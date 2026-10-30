@@ -1,17 +1,17 @@
-import { migrations } from '../../src/storage.js';
-import { Domain } from '../../src/domain.js';
-import { assertActive, withActiveWrite } from '../../src/lifecycle/guards.js';
+import { hash } from '../../src/storage.js';
 import { buildAccountExport } from '../../src/lifecycle/export.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import Database from 'better-sqlite3';
 import { Hono } from 'hono';
-import { createManualMeasurements, manualMeasurementMigrationSql } from '../../src/body/measurements.js';
+import { createManualMeasurements } from '../../src/body/measurements.js';
 import { createBodyMeasurementRoutes } from '../../src/body/routes.js';
 import { bodyCapabilities } from '../../src/body/index.js';
 import { manualRetentionFixture, seedHistoricalMeasurement } from './manual-retention-fixture.js';
 import { formatManualRetentionHeader } from '../../src/body/manual-retention-contract.js';
 import { DomainError } from '../../src/errors.js';
+import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
+import { appendSourceBodyMeasurementMigration, selectAccountModuleMigrations } from '../../src/integration/account-modules/migrations.js';
+import { baseMigrations, fixture } from '../integration/account-modules/fixture.js';
 
 test('manual measurement CRUD isolates accounts, canonicalizes units and hard deletes with replay protection', async t => {
   const f = manualRetentionFixture(); t.after(f.close);
@@ -33,7 +33,16 @@ test('manual measurement CRUD isolates accounts, canonicalizes units and hard de
   assert.equal((await request(`/${value.id}/delete`, {}, 'a', 'delete')).status, 200);
   assert.equal(db.prepare('SELECT 1 FROM body_manual_measurements WHERE id=?').get(value.id), undefined);
   assert.equal((await request('', input)).status, 404, 'creation receipt cannot resurrect deleted values');
-  const exported: unknown[] = []; service.lifecycleAdapter.export(a, { snapshotAtMs: Date.now(), append: (_category, data) => exported.push(data) }); assert.deepEqual(exported, [{ measurements: [weight] }]);
+  const exported: unknown[] = [];
+  assert.throws(() => service.lifecycleAdapter.export(a, { snapshotAtMs: Date.now(), append: () => {} }), { code: 'body_lifecycle_serialization_required' });
+  db.transaction(() => f.writer.guardLifecycleAdapter(service.lifecycleAdapter).export(a,
+    { snapshotAtMs: Date.now(), append: (_category, data) => { exported.push(data); } })).deferred();
+  assert.deepEqual(exported[0], { measurements: [weight] });
+  const evidence = exported.slice(1) as { kind: string; measurementId?: string; measurementPresent?: boolean; createdAt?: string }[];
+  assert.ok(evidence.some(row => row.kind === 'measurement-attribution' && row.measurementId === value.id && row.measurementPresent === false));
+  assert.ok(evidence.some(row => row.kind === 'measurement-attribution' && row.measurementId === weight.id && row.measurementPresent === true));
+  assert.equal(evidence.filter(row => row.kind === 'measurement-operation').length, 3);
+  assert.ok(evidence.filter(row => row.kind === 'measurement-operation').every(row => !Object.hasOwn(row, 'createdAt')));
   db.transaction(() => { assert.equal(service.lifecycleAdapter.purge('synthetic', a.accountId).status, 'complete'); assert.equal(service.lifecycleAdapter.verifySuppressed(a.accountId, 1).status, 'complete'); }).immediate();
   assert.equal(service.list(a).items.length, 0);
 });
@@ -47,20 +56,22 @@ test('body route and capabilities stay unavailable without explicit composition'
 
 
 test('legacy body lifecycle adapter exports only its account and purges historical measurements and receipts', t => {
-  const db = new Database(':memory:'); t.after(() => db.close());
-  for (const migration of migrations) db.exec(migration.sql);
-  db.exec(manualMeasurementMigrationSql); const domain = new Domain(db);
-  const contexts = ['one', 'two'].map(name => {
-    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)').run(name, name, `${name}@synthetic.invalid`, Date.now(), Date.now());
-    const accountId = domain.account(name, name);
-    db.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(name, name, `synthetic-${name}`, Date.now() + 600000, Date.now(), Date.now());
-    return { accountId, authUserId: name, sessionId: name, epoch: 0 };
-  });
-  const service = createManualMeasurements(db, { assertActive: actor => assertActive(db, actor), withActiveWrite: (actor, effect) => withActiveWrite(db, actor, effect), adultEligibility: () => ({ policy: 'self_reported_adult_v1', status: 'eligible', profileRevision: 0 }) });
+  const f = fixture(); t.after(f.close); const { db } = f;
+  const selected = appendSourceBodyMeasurementMigration(selectAccountModuleMigrations({ mode: 'source-only',
+    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, baseMigrations));
+  for (const migration of selected.filter(entry => entry.version > 16)) {
+    db.exec(migration.sql);
+    db.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
+  }
+  const contexts = [f.one, f.two], writer = createCanonicalAccountWriter(db);
+  const service = createManualMeasurements(db, writer.lifecycle);
   const first = seedHistoricalMeasurement(db, contexts[0]!.accountId, { kind: 'weight', value: 80, unit: 'kg', measuredOn: '2026-10-10', note: 'Synthetic account one' }, 'measurement', { value: 80, unit: 'kg' });
   const second = seedHistoricalMeasurement(db, contexts[1]!.accountId, { kind: 'weight', value: 90, unit: 'kg', measuredOn: '2026-10-10', note: 'Synthetic account two' }, 'measurement', { value: 90, unit: 'kg' });
   assert.throws(() => service.create(contexts[0]!, { kind: 'weight', value: 80, unit: 'kg', measuredOn: '2026-10-10' }, 'new'), { code: 'body_manual_retention_required' });
-  const exported = buildAccountExport(db, contexts[0]!, actor => assertActive(db, actor), [service.lifecycleAdapter]);
+  const exported = buildAccountExport(db, contexts[0]!, writer.lifecycle.assertActive, [writer.guardLifecycleAdapter(service.lifecycleAdapter)]);
+  const body = (JSON.parse(exported.json) as { records: { category: string; value: unknown }[] }).records.filter(row => row.category === 'body').map(row => row.value);
+  assert.deepEqual(body[1], { schema: 'form.body-manual-evidence-export/v1', kind: 'retention-schema', status: 'absent' });
+  assert.equal(body.length, 4);
   assert.ok(exported.json.includes(first.id)); assert.equal(exported.json.includes(second.id), false); assert.equal(exported.json.includes('Synthetic account two'), false);
   db.transaction(() => service.lifecycleAdapter.purge('synthetic-request', contexts[0]!.accountId)).immediate();
   assert.equal(service.list(contexts[0]!).items.length, 0); assert.equal(service.list(contexts[1]!).items.length, 1);

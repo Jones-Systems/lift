@@ -4,6 +4,7 @@ import type { Sqlite } from '../storage.js';
 import type { AccountContext, LifecycleBindings, LifecycleAdapter } from '../lifecycle/types.js';
 import { DomainError } from '../errors.js';
 import { createManualRetention } from './manual-retention.js';
+import { exportManualEvidence } from './manual-export.js';
 import { manualRetentionOwnedTables } from './manual-retention-migration.js';
 import { assertSourceManualRetentionHistory, type SourceMigrationReceipt } from '../integration/account-modules/migrations.js';
 import type { SourceManualRetentionSelection } from '../storage.js';
@@ -76,8 +77,26 @@ export function createManualMeasurements(db: Sqlite, lifecycle: LifecycleBinding
     category: 'body',
     inventory: actor => lifecycle.withActiveWrite(actor, () => ({ category: 'body', status: 'complete',
       count: allTables.reduce((total, table) => total + (db.prepare(`SELECT count(*) n FROM ${table} WHERE account_id=?`).get(actor.accountId) as { n: number }).n, 0) })),
-    export: (actor, snapshot) => { const items = service.list(actor).items; snapshot.append('body', { measurements: items });
-      return { category: 'body', status: 'unavailable', reason: 'manual_retention_metadata_omitted', count: items.length }; },
+    export: (context, snapshot) => {
+      serialized();
+      const actor = Object.freeze({ ...context });
+      return lifecycle.withActiveWrite(actor, () => {
+        lifecycle.assertActive(actor);
+        const history: SourceMigrationReceipt[] = [];
+        for (const raw of db.prepare('SELECT version,CASE WHEN length(CAST(checksum AS BLOB))=64 THEN checksum ELSE NULL END AS checksum FROM form_migrations').iterate()) {
+          const row = raw as SourceMigrationReceipt;
+          if (history.length >= 23 || typeof row.checksum !== 'string') throw new DomainError(503, 'body_manual_retention_migration_history_invalid');
+          history.push(row);
+        }
+        assertSourceManualRetentionHistory(history, !!sourceManualRetention);
+        const installed = manualRetentionOwnedTables.filter(table => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)).length;
+        if (!history.some(row => row.version === 21) || history.some(row => row.version === 23) !== !!sourceManualRetention ||
+            installed !== (sourceManualRetention ? 3 : 0) || ['body_manual_measurements', 'body_manual_receipts'].some(table =>
+              !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)))
+          throw new DomainError(503, 'body_manual_retention_migration_required');
+        return exportManualEvidence(db, lifecycle, actor, snapshot, !!sourceManualRetention);
+      });
+    },
     suppress: accountId => erase(accountId),
     purge: (_requestId, accountId) => erase(accountId),
     verifySuppressed: accountId => { serialized();
