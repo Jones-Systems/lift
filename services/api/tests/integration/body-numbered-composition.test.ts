@@ -302,9 +302,20 @@ test('numbered Body server uses guarded inventory export and ledger-proved origi
   assert.deepEqual(adapter.inventory(one.actor), { category: 'body', status: 'complete', count: 2 });
   assert.throws(() => adapter.inventory({ ...one.actor, sessionId: two.actor.sessionId }), { code: 'account_session_invalid' });
   const exported = buildAccountExport(server.db, one.actor, actor => lifecycle.assertActive(actor), [adapter]);
-  const exportManifest = JSON.parse(exported.json).manifest as { categories: { category: string; status: string; reason: string }[] };
-  assert.equal(exportManifest.categories.find(entry => entry.category === 'body')?.status, 'unavailable');
-  assert.equal(exportManifest.categories.find(entry => entry.category === 'body')?.reason, 'manual_retention_metadata_omitted');
+  const exportPayload = JSON.parse(exported.json) as { records: { category: string; value: unknown }[];
+    manifest: { complete: boolean; snapshotAtMs: number; categories: { category: string; status: string; count: number; reason?: string }[] } };
+  const exportManifest = exportPayload.manifest, bodyRecords = exportPayload.records.filter(entry => entry.category === 'body').map(entry => entry.value);
+  const storedMeasurement = server.db.prepare('SELECT created_at FROM body_manual_measurements WHERE account_id=? AND id=?')
+    .get(one.actor.accountId, first.body.id) as { created_at: string };
+  assert.deepEqual(bodyRecords, [
+    { measurements: [first.body] },
+    { schema: 'form.body-manual-evidence-export/v1', kind: 'retention-schema', status: 'absent' },
+    { schema: 'form.body-manual-evidence-export/v1', kind: 'measurement-metadata', measurementId: first.body.id, createdAt: storedMeasurement.created_at },
+    { schema: 'form.body-manual-evidence-export/v1', kind: 'measurement-operation', operation: 'create', measurementId: first.body.id },
+  ]);
+  assert.deepEqual(exportManifest.categories.find(entry => entry.category === 'body'), { category: 'body', status: 'complete', count: bodyRecords.length });
+  assert.equal(exported.complete, false); assert.equal(exportManifest.complete, false);
+  assert.equal(exportManifest.snapshotAtMs, exported.snapshotAtMs);
   assert.ok(exported.json.includes(first.body.id)); assert.equal(exported.json.includes(second.body.id), false);
   assert.equal(exported.json.includes('Synthetic account B must remain'), false); assert.equal(server.db.inTransaction, false);
   const before = bodyRows(server.db);
@@ -319,6 +330,7 @@ test('numbered Body server uses guarded inventory export and ledger-proved origi
     one.actor.sessionId, one.actor.epoch, 'account_delete', 'password', Date.now(), Date.now() + 600000);
   const disabled = lifecycle.confirm(one.actor, requestId, { grant, policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' });
   assert.equal(disabled.disabled, true); assert.equal(disabled.complete, false);
+  assert.equal(disabled.backupExpiryAt, null); assert.equal(disabled.billingCancellation, 'not_performed');
   const proof = authority.records.get(one.actor.accountId)!; assert.ok(proof); assert.equal(proof.epoch, 1);
   assert.equal(authority.records.has(two.actor.accountId), false);
   assert.deepEqual(server.db.prepare('SELECT state,epoch,suppression_seq FROM account_lifecycle WHERE account_id=?').get(one.actor.accountId),
