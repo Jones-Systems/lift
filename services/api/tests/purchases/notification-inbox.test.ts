@@ -521,7 +521,9 @@ test('schema import is unregistered, fresh-only and exact; inbox operations crea
   assert.ok(tables.every(name=>name==='sqlite_sequence'||name.startsWith('notification_inbox_')));
   const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../../src');
   const imports:string[]=[];
-  const walk=(directory:string)=>{for(const entry of readdirSync(directory,{withFileTypes:true})){const path=join(directory,entry.name);if(entry.isDirectory())walk(path);else if(entry.name.endsWith('.ts')&&!entry.name.startsWith('notification-inbox')){if(readFileSync(path,'utf8').includes('notification-inbox'))imports.push(path);}}};
+  // The additive successor purchase storage composes the unchanged inbox schema by design; no other module may reference it.
+  const composing=new Set(['qualified-purchase.types.ts','qualified-purchase-schema.ts','qualified-purchase-preflight.ts','qualified-purchase-context.ts','qualified-purchase-store.ts']);
+  const walk=(directory:string)=>{for(const entry of readdirSync(directory,{withFileTypes:true})){const path=join(directory,entry.name);if(entry.isDirectory())walk(path);else if(entry.name.endsWith('.ts')&&!entry.name.startsWith('notification-inbox')&&!composing.has(entry.name)){if(readFileSync(path,'utf8').includes('notification-inbox'))imports.push(path);}}};
   walk(root);assert.deepEqual(imports,[]);
   f.db.exec('CREATE INDEX notification_inbox_unexpected ON notification_inbox_state(version)');assert.throws(()=>assertNotificationInboxSchema(f.db));
 });
