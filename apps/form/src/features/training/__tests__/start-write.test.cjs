@@ -64,14 +64,21 @@ function find(tree, predicate) {
 function fixture(startWorkout, accountId = 'account-1') {
   const calls = { start: [], history: 0, reload: 0 };
   const plans = [plan('plan-a'), plan('plan-b')];
-  const slots = [], cleanups = []; let cursor = 0, key = 0, writes = 0;
+  const slots = [], cleanups = [], layoutCleanups = []; let cursor = 0, key = 0, writes = 0, layout = [], passive = [];
   // Persistent hook slots and mount cleanup drive the actual callbacks; this is not a native renderer.
+  // As in React's commit, mount effects run after render with layout effects before passive effects,
+  // and unmount runs layout cleanups first.
   const react = {
     useState(initial) { const index = cursor++; slots[index] ??= { value: typeof initial === 'function' ? initial() : initial };
       return [slots[index].value, next => { writes++; slots[index].value = typeof next === 'function' ? next(slots[index].value) : next; }]; },
     useRef(initial) { const index = cursor++; return slots[index] ??= { current: initial }; },
     useMemo: fn => fn(), useCallback: fn => fn,
-    useEffect(effect) { const index = cursor++; if (!slots[index]) { slots[index] = true; cleanups.push(effect()); } },
+    useEffect(effect) { const index = cursor++; if (!slots[index]) { slots[index] = true; passive.push(effect); } },
+    useLayoutEffect(effect) { const index = cursor++; if (!slots[index]) { slots[index] = true; layout.push(effect); } },
+  };
+  const commit = () => {
+    for (const effect of layout.splice(0)) layoutCleanups.push(effect());
+    for (const effect of passive.splice(0)) cleanups.push(effect());
   };
   const commands = load('../shared/commands.ts', name => name === 'react' ? react
     : name === '../../api/client' ? { ApiError, commandKey: () => `${accountId}-command-${++key}` } : unexpected(name));
@@ -95,12 +102,12 @@ function fixture(startWorkout, accountId = 'account-1') {
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} } });
-  const read = () => { cursor = 0; return TrainingHome(ctx); };
+  const read = () => { cursor = 0; const tree = TrainingHome(ctx); commit(); return tree; };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
   return { calls, plans, ctx, read, start, writes: () => writes,
     action: () => find(WorkoutStartScreen(start()), node => node.props.captureId === 'a-start'),
     async open() { read(); await drain(); find(read(), node => node.type === 'TodayScreen').onStart(); },
-    unmount() { cleanups.forEach(cleanup => cleanup?.()); },
+    unmount() { layoutCleanups.forEach(cleanup => cleanup?.()); cleanups.forEach(cleanup => cleanup?.()); },
   };
 }
 
