@@ -166,7 +166,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   }
   useEffect(() => {
     const app = AppState.addEventListener('change', state => {
-      if (state !== 'active') void securityAdmission.current?.host.depart();
+      if (state !== 'active') void securityAdmission.current?.host.background();
     });
     return () => { app.remove(); securityAdmission.current?.dispose(); securityAdmission.current = null; };
   }, []);

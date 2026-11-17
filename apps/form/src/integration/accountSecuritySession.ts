@@ -53,8 +53,6 @@ export function captureAccountSecuritySession(resources: FormResources, scope: R
     },
   });
   async function reacquire() {
-    // Departure may stop presentation while an originating replacement still owns transport custody.
-    if (passwordFlight) await passwordFlight;
     if (replacing || !isCurrentSession()) return null;
     const capturedAuth = auth;
     const current = () => !replacing && auth === capturedAuth && capturedAuth.isCurrent() && isCurrentSession();
@@ -98,7 +96,12 @@ export function captureAccountSecuritySession(resources: FormResources, scope: R
     update({ reading: true, readFailed: false });
     const flight = (async () => {
       let accepted = false;
-      try { accepted = await scope.returnToSettings?.(completion) === true; }
+      try {
+        // Host departure may stop presentation while an originating replacement still owns transport custody.
+        // Only this path waits; an ordinary close or reload during the replacement is still refused.
+        if (passwordFlight) await passwordFlight;
+        accepted = await scope.returnToSettings?.(completion) === true;
+      }
       catch { /* Only the read is retried; confirmed and unknown mutations are never replayed. */ }
       if (hostState.status !== 'disposed') update({ reading: false, readFailed: !accepted });
     })();
@@ -160,6 +163,8 @@ export function captureAccountSecuritySession(resources: FormResources, scope: R
     // Insertion teardown must fence synchronously without notifying React subscribers in that phase.
     fence: fenceAdmission,
     disposeWhenFenced() { if (!live) disposeHost(); },
+    /** Backgrounding expires a held credential flow; an idle host keeps its admission and account generation. */
+    background() { return hostCurrent() && hostState.flow ? depart() : Promise.resolve(); },
     depart, retryReturn, dispose: disposeAdmission,
   });
   return Object.freeze({ accountId: scope.accountId, sessionGeneration: scope.sessionGeneration, credentials, isCurrentSession,

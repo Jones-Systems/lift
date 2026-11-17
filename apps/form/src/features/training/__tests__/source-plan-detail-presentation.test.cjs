@@ -87,7 +87,8 @@ test('long unfamiliar values and duplicate exercises keep item identity, count a
   const input = wire();
   input.items[0].native.movement_pattern = 'Unfamiliar-pattern-'.repeat(10);
   input.items[0].native.role = 'Unfamiliar-role-'.repeat(10);
-  input.items[0].native.notes = ['a'.repeat(4000), '   ', 'last'];
+  // The maximum-length note must not contain any pin sentinel checked below, such as the 'a'-digest.
+  input.items[0].native.notes = ['x'.repeat(4000), '   ', 'last'];
   input.archived = true;
   const plan = decodePlan(input), before = structuredClone(plan);
   const headings = plan.items.map(sourcePlanItemHeading), rows = plan.items.map(sourcePlanItemRows);
@@ -95,7 +96,7 @@ test('long unfamiliar values and duplicate exercises keep item identity, count a
   assert.deepEqual(plan.items.map(item => item.id), ['first', 'second']);
   assert.equal(rows[0][0].detail, input.items[0].native.movement_pattern);
   assert.equal(rows[0][1].detail, input.items[0].native.role);
-  assert.deepEqual(rows[0].slice(-3).map(row => row.detail), ['a'.repeat(4000), '   ', 'last']);
+  assert.deepEqual(rows[0].slice(-3).map(row => row.detail), ['x'.repeat(4000), '   ', 'last']);
   assert.equal(sourcePlanSummaryRows(plan)[0].detail, 'Archived');
   const output = JSON.stringify([sourcePlanSummaryRows(plan), headings, rows]);
   for (const pin of ['synthetic/implementation', 'source-pin', 'implementation/catalog.json', 'variant/private-pin',

@@ -14,10 +14,15 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 const unexpected = name => { throw new Error(`Unexpected runtime import ${name}`); };
 
 // Dependency-aware hook slots execute the actual mount/queue callbacks without a native renderer or disk output.
+// As in React's commit, changed layout effects run (all cleanups, then all setups) before any passive effect,
+// and unmount runs layout cleanups before passive cleanups.
 function hooks() {
-  const slots = []; let cursor = 0, effects = [], writes = 0;
+  const slots = []; let cursor = 0, effects = [], layout = [], writes = 0;
   const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
   const react = {
+    useLayoutEffect(effect, deps) { const i = cursor++; if (!slots[i] || !same(slots[i].deps, deps)) {
+      const old = slots[i]; slots[i] = { deps, layout: true }; layout.push({ cleanup: () => old?.cleanup?.(), setup: () => { slots[i].cleanup = effect(); } });
+    } },
     useRef(value) { const i = cursor++; return slots[i] ??= { current: value }; },
     useState(value) { const i = cursor++; slots[i] ??= { value: typeof value === 'function' ? value() : value };
       return [slots[i].value, next => { writes++; slots[i].value = typeof next === 'function' ? next(slots[i].value) : next; }]; },
@@ -28,8 +33,12 @@ function hooks() {
       const old = slots[i]; slots[i] = { deps }; effects.push(() => { old?.cleanup?.(); slots[i].cleanup = effect(); });
     } },
   };
-  return { react, render(fn) { cursor = 0; effects = []; const result = fn(); const pending = effects; effects = []; pending.forEach(effect => effect()); return result; },
-    unmount() { slots.forEach(slot => slot?.cleanup?.()); }, writes: () => writes };
+  return { react, render(fn) { cursor = 0; effects = []; layout = []; const result = fn();
+      const pendingLayout = layout, pending = effects; layout = []; effects = [];
+      pendingLayout.forEach(effect => effect.cleanup()); pendingLayout.forEach(effect => effect.setup());
+      pending.forEach(effect => effect()); return result; },
+    unmount() { slots.forEach(slot => { if (slot?.layout) slot.cleanup?.(); }); slots.forEach(slot => { if (!slot?.layout) slot?.cleanup?.(); }); },
+    writes: () => writes };
 }
 function loader(react, key, appState) {
   const modules = new Map();
