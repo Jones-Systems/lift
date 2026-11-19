@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Domain } from '../domain.js';
+import { assertSynchronousPlanEffect, type Domain } from '../domain.js';
 import { DomainError } from '../errors.js';
 import type { CanonicalAccountWriter } from '../integration/account-modules/canonical-writer.js';
 import type { AccountContext } from '../lifecycle/types.js';
@@ -88,11 +88,7 @@ export function createPlanRevisionPort(domain: Domain, writer: CanonicalAccountW
             const next = domain.mutatePlanWithinWrite(context.accountId, intent.planId,
               { expectedRevision: intent.expectedRevision, items }, plan => {
                 assertWriter(context);
-                const effect: unknown = binding.afterPlanWriteWithinWrite(context, plan);
-                if (effect && typeof (effect as { then?: unknown }).then === 'function') {
-                  void Promise.resolve(effect).catch(() => {});
-                  throw new DomainError(503, 'plan_callback_must_be_synchronous');
-                }
+                assertSynchronousPlanEffect(binding.afterPlanWriteWithinWrite(context, plan));
                 assertWriter(context);
               });
             const body: Lineage = { operation: intent.receipt.operation, suggestionId: intent.receipt.suggestionId, planId: intent.planId, fromRevision: intent.expectedRevision,

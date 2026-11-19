@@ -1,5 +1,6 @@
 import { confirmedCaptureKind, validateStoredConfirmedCapture, type StoredConfirmedCapture } from './integration/first-plan/confirmed-capture.js';
 import { randomUUID } from 'node:crypto';
+import { types } from 'node:util';
 import { assertAccountActive, assertPrincipalActive } from './lifecycle/guards.js';
 import type { Exercise } from './catalog.js';
 import { DomainError, notFound, revision } from './errors.js';
@@ -21,6 +22,16 @@ type Patch<T> = { [K in keyof T]?: T[K] | undefined };
 export const defaultPreferences: Preferences = { mascot: 'scholarly', animationStyle: 'short', appMode: 'basic', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [], remindersEnabled: false };
 const now = () => new Date().toISOString();
 const parsed = <T>(data: string): T => JSON.parse(data) as T;
+
+export function assertSynchronousPlanEffect(effect: unknown): void {
+  if (types.isPromise(effect)) {
+    // Observe an already-started rejection without assimilating custom thenables.
+    void Promise.prototype.then.call(effect, undefined, () => {});
+    throw new DomainError(503, 'plan_callback_must_be_synchronous');
+  }
+  if (effect && typeof (effect as { then?: unknown }).then === 'function')
+    throw new DomainError(503, 'plan_callback_must_be_synchronous');
+}
 
 function stored<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
@@ -243,11 +254,7 @@ export class Domain {
       this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,?,?,?)').run(accountId, id, current.revision + 1, JSON.stringify({ ...next, archived: false }), now());
       this.retainItems(accountId, id, next.items);
       const result = this.plan(accountId, id);
-      const effect: unknown = afterPlanWriteWithinWrite(result);
-      if (effect && typeof (effect as { then?: unknown }).then === 'function') {
-        void Promise.resolve(effect).catch(() => {});
-        throw new DomainError(503, 'plan_callback_must_be_synchronous');
-      }
+      assertSynchronousPlanEffect(afterPlanWriteWithinWrite(result));
       assertAccountActive(this.db, accountId);
       return result;
     }).immediate();
