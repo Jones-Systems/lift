@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } fr
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sqlite } from '../../src/storage.js';
+import { notificationPayloadDigest } from '../../src/purchases/notification-inbox.js';
 import { initializeSyntheticNotificationInbox, notificationInboxSql } from '../../src/purchases/notification-inbox-schema.js';
 import { selectSourceSubscriptionStatusMigrations } from '../../src/purchases/status-source-migrations.js';
 import { assertEmptySource27ForQualifiedPurchases, openSyntheticQualifiedPurchaseStorage, reopenSyntheticQualifiedPurchaseStorage,
@@ -15,7 +16,7 @@ import { assertQualifiedPurchaseSchema, formMigrationsDefinition, genuinePredece
 import { allSchemaDigest, qualifiedNamespaceKey, validateQualifiedPurchaseConfiguration, validateQualifiedPurchasePolicy } from '../../src/purchases/qualified-purchase-context.js';
 import { ACCOUNT_A, ACCOUNT_B, ALL_NAMESPACES, PRD_A, PRD_B, SBX_A, SBX_B, STORE_GENERATION, STORE_ID, configurationFor, count, currentnessProbe, emptySource27,
   inboxPolicy, migrationRows, nsKey, policy, qualified, schemaObjects, scratch, seedAccount, seedCommand, seedDelivery, seedNotification, seedOwner,
-  seedProjection, seedProofObservation, seedReconciliation, seedStatusObservation, seedTransaction, sha, storeInput, tableCounts, userTables } from './qualified-purchase-fixture.js';
+  seedDependency, seedProjection, seedProofObservation, seedReconciliation, seedStatusObservation, seedTransaction, sha, storeInput, tableCounts, userTables } from './qualified-purchase-fixture.js';
 
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../src');
 const refused = (statement: () => unknown, pattern: RegExp) => assert.throws(statement, (error: unknown) => error instanceof Error && pattern.test(error.message), String(pattern));
@@ -72,7 +73,7 @@ test('fresh installation keeps genuine history 1..27, adds exactly the inbox and
 
   const added = names(f.db, 'qualified_apple_');
   assert.deepEqual([...added].sort(), qualifiedPurchaseDescriptors.map(item => item.name).sort());
-  assert.equal(qualifiedPurchaseDescriptors.filter(item => item.type === 'table').length, 16);
+  assert.equal(qualifiedPurchaseDescriptors.filter(item => item.type === 'table').length, 17);
   assert.equal(qualifiedPurchaseDescriptors.filter(item => item.name.startsWith('qualified_apple_fence_')).length, 33);
   assert.equal(f.storage.schemaDigest, allSchemaDigest(f.db));
   assert.equal(f.db.pragma('integrity_check', { simple: true }), 'ok');
@@ -109,12 +110,22 @@ test('the inbox schema and singleton row are installed byte-identically beside S
   assert.throws(() => initializeSyntheticNotificationInbox(f.db, { use: 'isolated-synthetic', storeId: 'other', generation: 'other', ingress: 'fixture', policy: inboxPolicy }), /isolated_fresh_inbox_required/);
 });
 
-test('successor SQL is unregistered additive DDL only: no migration row, cascade, update of old objects or DML', () => {
+test('successor SQL adds unregistered DDL with only the qualified acceptance and page progression effects', () => {
   const statements = qualifiedPurchaseSql.split(/;\n/).map(statement => statement.trim().replace(/;$/, '')).filter(Boolean);
   assert.equal(statements.length, qualifiedPurchaseDescriptors.length);
   for (const statement of statements) assert.match(statement, /^CREATE (TABLE|UNIQUE INDEX|INDEX|TRIGGER) qualified_apple_/);
   // Trigger events are named (BEFORE INSERT ON ...), so only data statements and foreign key actions are forbidden.
-  assert.doesNotMatch(qualifiedPurchaseSql, /\bALTER\b|\bDROP\b|\bON (DELETE|UPDATE)\b|\bINSERT INTO\b|\bREPLACE\b|\bDELETE FROM\b|\bUPDATE\s+\w+\s+SET\b|form_migrations|\bPRAGMA\b|\bVACUUM\b/i);
+  const pageAdvances = qualifiedPurchaseDescriptors.filter(item => item.name.endsWith('_pages_advance_parent'));
+  assert.deepEqual(pageAdvances.map(item => item.table).sort(),
+    ['qualified_apple_notification_history_pages', 'qualified_apple_reconciliation_pages']);
+  for (const { sql } of pageAdvances) {
+    assert.match(sql, /AFTER INSERT ON qualified_apple_\w+_pages BEGIN\s+UPDATE qualified_apple_\w+ SET expected_page=NEW.request_page\+1,\w+=NEW.\w+,outcome_json=NEW.outcome_json\s+WHERE namespace_key=NEW.namespace_key AND handle=NEW.handle; END$/);
+  }
+  const record = qualifiedPurchaseDescriptors.find(item => item.name === 'qualified_apple_notification_commits_record')!;
+  assert.equal(record.table, 'notification_inbox_operations');
+  assert.match(record.sql, /AFTER INSERT ON notification_inbox_operations[\s\S]+INSERT INTO qualified_apple_notification_commits\(namespace_key,notification_uuid,operation_id\)/);
+  const otherDdl = qualifiedPurchaseDescriptors.filter(item => !pageAdvances.includes(item) && item !== record).map(item => item.sql).join(';');
+  assert.doesNotMatch(otherDdl, /\bALTER\b|\bDROP\b|\bON (DELETE|UPDATE)\b|\bINSERT INTO\b|\bREPLACE\b|\bDELETE FROM\b|\bUPDATE\s+\w+\s+SET\b|form_migrations|\bPRAGMA\b|\bVACUUM\b/i);
   // Original predecessor objects are only ever the subject of refusal triggers, never created or altered.
   for (const item of qualifiedPurchaseDescriptors.filter(entry => (predecessorPurchaseTables as readonly string[]).includes(entry.table))) {
     assert.equal(item.type, 'trigger');
@@ -151,20 +162,38 @@ test('predecessor purchase tables are fenced for insert in the real installation
 test('the same identifiers coexist across two environments and two bundles; owner, transaction and cross-namespace links never fork or leak', async t => {
   const f = await qualified(t);
   seedAccount(f.db, ACCOUNT_A); seedAccount(f.db, ACCOUNT_B);
-  // One original transaction id and transaction id in all four namespaces, with a different owner per environment.
+  const inbox = f.inbox();
+  const observationId = sha('repeat-status-id'), eventKey = sha('repeat-status-event');
   for (const [index, namespace] of ALL_NAMESPACES.entries()) {
-    const account = index % 2 === 0 ? ACCOUNT_A : ACCOUNT_B;
+    const account = index === 3 ? ACCOUNT_B : ACCOUNT_A;
     seedOwner(f.db, namespace, '1000', account);
-    seedTransaction(f.db, namespace, { transactionId: '2000', original: '1000', account });
+    const tx = seedTransaction(f.db, namespace, { transactionId: '2000', original: '1000', account });
+    seedProofObservation(f.db, namespace, tx);
+    seedCommand(f.db, namespace, tx, { key: 'repeat-command', actor: account });
+    seedReconciliation(f.db, namespace, { handle: 'repeat-handle', original: '1000', actor: account });
+    seedStatusObservation(f.db, namespace, { original: '1000', account, observationId, eventKey, proof: tx });
+    const accepted = await inbox.accept(A_PAYLOADS[0], namespace, A_UUID);
+    const request = { operationId: randomUUID(), claim: inbox.claim(accepted.receiptId), applicationInput: 'repeat-input' };
+    assert.equal(inbox.committer().commit(request, db => seedNotification(db, namespace, { uuid: A_UUID, aggregateId: accepted.aggregateId,
+      receiptId: accepted.receiptId, original: '1000', account, request, payloadDigest: notificationPayloadDigest(accepted.capture.signedPayload) }), () => true).status, 'ok');
+    assert.equal(f.reader.reconciliation(f.context(account, namespace), 'repeat-handle')?.originalTransactionId, '1000');
   }
-  assert.equal(count(f.db, 'qualified_apple_owners'), 4);
-  assert.equal(count(f.db, 'qualified_apple_transactions'), 4);
+  const exactNamespaceKeys = ALL_NAMESPACES.map(nsKey).sort();
+  const repeated = (table: string, column: string, value: string) => assert.deepEqual(
+    f.db.prepare(`SELECT namespace_key FROM qualified_apple_${table} WHERE ${column}=? ORDER BY namespace_key`).pluck().all(value), exactNamespaceKeys);
+  repeated('owners', 'original_transaction_id', '1000');
+  repeated('transactions', 'transaction_id', '2000');
+  repeated('observations', 'proof_hash', sha('synthetic.2000.signature'));
+  repeated('commands', 'idempotency_key', 'repeat-command');
+  repeated('reconciliations', 'handle', 'repeat-handle');
+  repeated('status_observations', 'observation_id', observationId);
+  repeated('notifications', 'notification_uuid', A_UUID);
   assert.equal(nsKey(SBX_A), '{"provider":"Apple","bundleId":"com.example.form","environment":"Sandbox"}');
   assert.equal(new Set(ALL_NAMESPACES.map(nsKey)).size, 4);
   assert.equal(nsKey(PRD_A), qualifiedNamespaceKey({ ...PRD_A, appAppleId: 111 }), 'appAppleId is a configuration binding and never part of N');
 
   // Same-N reassignment is a primary key collision and an update or delete is refused.
-  refused(() => seedOwner(f.db, SBX_A, '1000', ACCOUNT_B), /UNIQUE constraint failed/);
+  refused(() => seedOwner(f.db, SBX_A, '1000', ACCOUNT_B), /qualified_apple_owners_replacement/);
   refused(() => f.db.prepare('UPDATE qualified_apple_owners SET account_id=?,app_account_token=? WHERE namespace_key=?').run(ACCOUNT_B.accountId, ACCOUNT_B.accountId, nsKey(SBX_A)), /qualified_apple_owners_immutable/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_owners WHERE namespace_key=?').run(nsKey(SBX_A)), /qualified_apple_owners_retained/);
   // A token must equal the owning account: no account is inferred from a similar token.
@@ -179,6 +208,49 @@ test('the same identifiers coexist across two environments and two bundles; owne
   refused(() => f.db.prepare('INSERT INTO qualified_apple_owners VALUES(?,?,?,?,?)').run('{"provider":"Apple","bundleId":"x.y.z","environment":"Sandbox"}', '3000', ACCOUNT_A.accountId, ACCOUNT_A.accountId, 1), /FOREIGN KEY constraint failed/);
 });
 
+test('every retained relation refuses SQLite replacement with recursive triggers off or on', async t => {
+  const f = await qualified(t);
+  const db = f.db, key = nsKey(SBX_A);
+  seedAccount(db, ACCOUNT_A); seedOwner(db, SBX_A, '1000', ACCOUNT_A);
+  const tx = seedTransaction(db, SBX_A, { transactionId: '2000', original: '1000', account: ACCOUNT_A });
+  seedProofObservation(db, SBX_A, tx);
+  seedCommand(db, SBX_A, tx, { key: 'command', actor: ACCOUNT_A });
+  seedDelivery(db, SBX_A, tx, { serverDeliveryId: 'delivery', actor: ACCOUNT_A });
+  db.prepare("INSERT INTO qualified_apple_grants VALUES(?, '2000', ?, 'grant', 'form_plus', 1000)").run(key, ACCOUNT_A.accountId);
+  seedReconciliation(db, SBX_A, { handle: 'reconciliation', original: '1000', actor: ACCOUNT_A });
+  db.prepare(`INSERT INTO qualified_apple_reconciliation_pages VALUES(?, 'reconciliation', 0, '{"providerRevision":null}', '{"items":[]}', 0, ?, NULL, '{}')`)
+    .run(key, sha('reconciliation'));
+  db.prepare("INSERT INTO qualified_apple_notification_history VALUES(?, 'history', '{}', '{}', 'policy1', ?, 0, NULL, '{}')").run(key, STORE_GENERATION);
+  db.prepare(`INSERT INTO qualified_apple_notification_history_pages VALUES(?, 'history', 0, NULL, '{}', '{"items":[]}', 0, ?, NULL, '{}')`)
+    .run(key, sha('history'));
+  const inbox = f.inbox(), accepted = await inbox.accept(A_PAYLOADS[0], SBX_A, A_UUID);
+  const request = { operationId: randomUUID(), claim: inbox.claim(accepted.receiptId), applicationInput: 'exact-effect' };
+  assert.equal(inbox.committer().commit(request, db => seedNotification(db, SBX_A, { uuid: A_UUID, aggregateId: accepted.aggregateId,
+    receiptId: accepted.receiptId, original: '1000', account: ACCOUNT_A, request,
+    payloadDigest: notificationPayloadDigest(accepted.capture.signedPayload) }), () => true).status, 'ok');
+  const { revision } = seedProjection(db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence', accepted });
+  seedDependency(db, SBX_A, { original: '1000', revision, aggregateId: accepted.aggregateId, version: 1 });
+
+  const tables = qualifiedPurchaseDescriptors.filter(item => item.type === 'table').map(item => item.name);
+  for (const recursive of ['OFF', 'ON']) {
+    db.pragma(`recursive_triggers=${recursive}`);
+    for (const table of tables) {
+      const contents = db.prepare(`SELECT rowid AS retained_row, * FROM ${table} ORDER BY rowid`);
+      const before = contents.all() as { retained_row: number }[];
+      assert.ok(before.length, table);
+      const rowid = before[0]!.retained_row;
+      for (const verb of ['REPLACE', 'INSERT OR REPLACE']) {
+        refused(() => db.prepare(`${verb} INTO ${table} SELECT * FROM ${table} WHERE rowid=?`).run(rowid), new RegExp(`${table}_replacement`));
+      }
+      const target = before[1]?.retained_row ?? rowid + 1000;
+      refused(() => db.prepare(`UPDATE OR REPLACE ${table} SET rowid=? WHERE rowid=?`).run(target, rowid),
+        new RegExp(`${table}_(immutable|rowid|advancing|bound_update)`));
+      assert.deepEqual(contents.all(), before, `${table} with recursive_triggers ${recursive}`);
+    }
+  }
+  assert.deepEqual(db.pragma('foreign_key_check'), []);
+});
+
 test('namespace rows enforce provider, verified environment and the Production appAppleId rule; configuration never forks N', async t => {
   const f = await qualified(t);
   const insert = f.db.prepare('INSERT INTO qualified_apple_namespaces VALUES(?,?,?,?,?)');
@@ -190,7 +262,7 @@ test('namespace rows enforce provider, verified environment and the Production a
   refused(() => insert.run(key('com.example.new', 'Sandbox'), 'Google', 'com.example.new', 'Sandbox', null), /CHECK constraint failed/);
   refused(() => insert.run('{"provider":"Apple","bundleId":"other","environment":"Sandbox"}', 'Apple', 'com.example.new', 'Sandbox', null), /CHECK constraint failed/);
   // The same bundle and environment cannot be inserted with a second appAppleId.
-  refused(() => insert.run(nsKey(PRD_A), 'Apple', PRD_A.bundleId, 'Production', 424242), /UNIQUE constraint failed/);
+  refused(() => insert.run(nsKey(PRD_A), 'Apple', PRD_A.bundleId, 'Production', 424242), /qualified_apple_namespaces_replacement/);
   refused(() => f.db.prepare('UPDATE qualified_apple_namespaces SET app_apple_id=? WHERE namespace_key=?').run(424242, nsKey(PRD_A)), /qualified_apple_namespaces_immutable/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_namespaces').run(), /qualified_apple_namespaces_retained/);
   assert.equal(count(f.db, 'qualified_apple_namespaces'), 4);
@@ -283,7 +355,9 @@ test('immutable, sticky and retained constraints on the identity, proof, grant, 
   refused(update('DELETE FROM qualified_apple_transactions WHERE namespace_key=?', key), /qualified_apple_transactions_retained/);
   refused(update('UPDATE qualified_apple_observations SET claims=? WHERE namespace_key=?', '{}', key), /qualified_apple_observations_immutable/);
   refused(update('DELETE FROM qualified_apple_observations WHERE namespace_key=?', key), /qualified_apple_observations_retained/);
-  // Evidence bytes are bounded by the stored policy, not by a literal in the trigger.
+  refused(update('UPDATE qualified_apple_transactions SET exact_jws=? WHERE namespace_key=?', 'j'.repeat(policy.maxEvidenceBytes + 1), key),
+    /qualified_apple_transactions_policy_exact_jws_update/);
+  // Evidence bytes are bounded by the stored policy.
   refused(() => seedTransaction(f.db, SBX_A, { transactionId: '2001', original: '1000', account: ACCOUNT_A, jws: 'j'.repeat(policy.maxEvidenceBytes + 1) }), /qualified_apple_transactions_policy_exact_jws/);
   refused(() => f.db.prepare('INSERT INTO qualified_apple_observations VALUES(?,?,?,?,?,?)').run(key, '2000', sha('other'), '{}', 'j'.repeat(policy.maxEvidenceBytes + 1), 1), /qualified_apple_observations_policy_exact_jws/);
 
@@ -294,16 +368,24 @@ test('immutable, sticky and retained constraints on the identity, proof, grant, 
   refused(() => seedCommand(f.db, SBX_A, { ...tx, proofHash: sha('unobserved') }, { key: 'command-two', actor: ACCOUNT_A }), /FOREIGN KEY constraint failed/);
   refused(() => seedCommand(f.db, SBX_A, { ...tx, productId: 'form.plus.lifetime' }, { key: 'command-three', actor: ACCOUNT_A }), /FOREIGN KEY constraint failed/);
 
+  const alternate = { ...tx, jws: 'alternate.synthetic.proof', proofHash: sha('alternate.synthetic.proof') };
+  seedProofObservation(f.db, SBX_A, alternate);
+  refused(() => seedDelivery(f.db, SBX_A, { ...tx, jws: 'wrong-proof-bytes' }, { serverDeliveryId: 'wrong-proof', actor: ACCOUNT_A }),
+    /qualified_apple_deliveries_proof/);
+  refused(() => seedDelivery(f.db, SBX_A, { ...tx, proofHash: sha('unobserved') }, { serverDeliveryId: 'no-proof', actor: ACCOUNT_A }),
+    /qualified_apple_deliveries_proof/);
   seedDelivery(f.db, SBX_A, tx, { serverDeliveryId: 'delivery-one', actor: ACCOUNT_A });
+  assert.deepEqual(f.db.prepare('SELECT transaction_id,account_id,proof_hash,exact_jws FROM qualified_apple_deliveries').get(),
+    { transaction_id: tx.transactionId, account_id: ACCOUNT_A.accountId, proof_hash: tx.proofHash, exact_jws: tx.jws });
   refused(update('UPDATE qualified_apple_deliveries SET server_delivery_id=?', 'delivery-two'), /qualified_apple_deliveries_immutable/);
   refused(update('DELETE FROM qualified_apple_deliveries'), /qualified_apple_deliveries_retained/);
-  refused(() => seedDelivery(f.db, SBX_A, { ...tx, proofHash: sha('another') }, { serverDeliveryId: 'delivery-one', actor: ACCOUNT_A }), /UNIQUE constraint failed/);
-  refused(() => seedDelivery(f.db, SBX_A, { ...tx, proofHash: sha('another') }, { serverDeliveryId: 'x'.repeat(129), actor: ACCOUNT_A }), /CHECK constraint failed/);
+  refused(() => seedDelivery(f.db, SBX_A, tx, { serverDeliveryId: 'delivery-one', actor: ACCOUNT_A }), /qualified_apple_deliveries_replacement/);
+  refused(() => seedDelivery(f.db, SBX_A, { ...tx, proofHash: alternate.proofHash, jws: alternate.jws }, { serverDeliveryId: 'x'.repeat(129), actor: ACCOUNT_A }), /CHECK constraint failed/);
   refused(() => seedDelivery(f.db, SBX_A, { ...tx, proofHash: sha('third'), jws: 'j'.repeat(policy.maxEvidenceBytes + 1) }, { serverDeliveryId: 'delivery-three', actor: ACCOUNT_A }), /qualified_apple_deliveries_policy_exact_jws/);
   f.db.prepare('INSERT INTO qualified_apple_grants VALUES(?,?,?,?,?,?)').run(key, '2000', ACCOUNT_A.accountId, 'grant-one', 'form_plus', 1000);
   refused(update('UPDATE qualified_apple_grants SET entitlement=?', 'form_plus'), /qualified_apple_grants_immutable/);
   refused(update('DELETE FROM qualified_apple_grants'), /qualified_apple_grants_retained/);
-  refused(() => f.db.prepare('INSERT INTO qualified_apple_grants VALUES(?,?,?,?,?,?)').run(key, '2000', ACCOUNT_A.accountId, 'grant-two', 'form_plus', 1000), /UNIQUE constraint failed/);
+  refused(() => f.db.prepare('INSERT INTO qualified_apple_grants VALUES(?,?,?,?,?,?)').run(key, '2000', ACCOUNT_A.accountId, 'grant-two', 'form_plus', 1000), /qualified_apple_grants_replacement/);
 });
 
 test('delivery identifiers are separate from every inbox receipt, work, aggregate and operation identifier', async t => {
@@ -316,46 +398,77 @@ test('delivery identifiers are separate from every inbox receipt, work, aggregat
   const operation = (f.db.prepare('SELECT operation_id FROM notification_inbox_operations LIMIT 1').get() as { operation_id: string }).operation_id;
   const identifiers = [accepted.receiptId, accepted.aggregateId, state.work_id, operation, claim.processingAttemptId];
   assert.equal(new Set(identifiers).size, identifiers.length);
-  for (const [index, id] of identifiers.entries()) {
-    refused(() => seedDelivery(f.db, SBX_A, { ...tx, proofHash: sha(`d${index}`) }, { serverDeliveryId: id, actor: ACCOUNT_A }), /qualified_apple_deliveries_identity_separate/);
+  seedProofObservation(f.db, SBX_A, tx);
+  for (const id of identifiers) {
+    refused(() => seedDelivery(f.db, SBX_A, tx, { serverDeliveryId: id, actor: ACCOUNT_A }), /qualified_apple_deliveries_identity_separate/);
   }
   seedDelivery(f.db, SBX_A, tx, { serverDeliveryId: 'server-delivery-distinct', actor: ACCOUNT_A });
   assert.equal(count(f.db, 'qualified_apple_deliveries'), 1);
 });
 
-test('reconciliation and notification-history pages advance one at a time, in order and within policy bounds', async t => {
+test('reconciliation and notification-history pages commit with exactly one checkpoint advance or roll back together', async t => {
   const f = await qualified(t);
   seedAccount(f.db, ACCOUNT_A); seedOwner(f.db, SBX_A, '1000', ACCOUNT_A);
   seedReconciliation(f.db, SBX_A, { handle: 'handle-one', original: '1000', actor: ACCOUNT_A });
   const key = nsKey(SBX_A);
-  const page = (number: number, items = 1, body = '{"items":[]}') => () => f.db.prepare('INSERT INTO qualified_apple_reconciliation_pages VALUES(?,?,?,?,?,?,?,?,?)')
-    .run(key, 'handle-one', number, '{}', body, items, sha(`page${number}`), null, '{}');
+  const observer = f.track(new Database(f.path, { readonly: true }));
+  const abort = (write: () => unknown) => f.db.transaction(() => { write(); throw new Error('synthetic rollback'); })();
+  const items = (n: number) => JSON.stringify({ items: Array<number>(n).fill(1) });
+  const page = (number: number, token: string | null, next: string | null, declared = 1, body = items(declared)) =>
+    () => f.db.prepare('INSERT INTO qualified_apple_reconciliation_pages VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(key, 'handle-one', number, JSON.stringify({ providerRevision: token }), body, declared, sha(body), next, '{"status":"page_ready"}');
+  const progress = () => observer.prepare('SELECT expected_page,provider_revision,outcome_json FROM qualified_apple_reconciliations').get();
+  const pending = progress();
   const advance = (to: number) => () => f.db.prepare('UPDATE qualified_apple_reconciliations SET expected_page=? WHERE handle=?').run(to, 'handle-one');
-  refused(page(1), /qualified_apple_reconciliation_pages_order/);
+  refused(page(1, null, null), /qualified_apple_reconciliation_pages_order/);
   refused(advance(1), /qualified_apple_reconciliations_advance/);
-  page(0)();
-  refused(page(0), /qualified_apple_reconciliation_pages_order|UNIQUE constraint failed/);
+  refused(() => abort(page(0, null, 'private-next')), /synthetic rollback/);
+  assert.deepEqual(progress(), pending);
+  assert.equal(count(observer, 'qualified_apple_reconciliation_pages'), 0);
+  page(0, null, 'private-next')();
+  assert.deepEqual(progress(), { expected_page: 1, provider_revision: 'private-next', outcome_json: '{"status":"page_ready"}' });
+  assert.equal(count(observer, 'qualified_apple_reconciliation_pages'), 1);
+  refused(page(0, null, 'private-next'), /qualified_apple_reconciliation_pages_(order|replacement)/);
   refused(advance(2), /qualified_apple_reconciliations_advance/);
-  advance(1)();
   refused(advance(0), /qualified_apple_reconciliations_advance/);
-  refused(page(2), /qualified_apple_reconciliation_pages_order/);
-  refused(page(1, policy.maxPageSize + 1), /qualified_apple_reconciliation_pages_policy_item_count/);
-  refused(page(1, 1, JSON.stringify({ pad: 'x'.repeat(policy.maxEvidenceBytes) })), /qualified_apple_reconciliation_pages_policy_body_json/);
-  page(1)();
+  refused(() => f.db.exec("UPDATE qualified_apple_reconciliations SET provider_revision='different'"), /qualified_apple_reconciliations_advance/);
+  refused(page(1, 'wrong-token', null), /qualified_apple_reconciliation_pages_order/);
+  refused(page(1, 'private-next', null, policy.maxPageSize + 1), /qualified_apple_reconciliation_pages_policy_item_count/);
+  refused(page(1, 'private-next', null, 1, items(policy.maxPageSize + 1)), /qualified_apple_reconciliation_pages_policy_item_count/);
+  refused(page(1, 'private-next', null, 1, '{"items":[1],"items":[1,2,3,4,5,6]}'), /qualified_apple_reconciliation_pages_policy_item_count/);
+  refused(page(1, 'private-next', null, 1, JSON.stringify({ pad: 'x'.repeat(policy.maxEvidenceBytes) })), /qualified_apple_reconciliation_pages_policy_body_json/);
+  page(1, 'private-next', null)();
+  assert.deepEqual(progress(), { expected_page: 2, provider_revision: null, outcome_json: '{"status":"page_ready"}' });
+  refused(page(2, null, null), /qualified_apple_reconciliation_pages_order/);
   refused(() => f.db.prepare('UPDATE qualified_apple_reconciliation_pages SET body_json=?').run('{}'), /qualified_apple_reconciliation_pages_immutable/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_reconciliation_pages').run(), /qualified_apple_reconciliation_pages_retained/);
   refused(() => f.db.prepare('UPDATE qualified_apple_reconciliations SET account_id=? WHERE handle=?').run(ACCOUNT_B.accountId, 'handle-one'), /qualified_apple_reconciliations_binding/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_reconciliations').run(), /qualified_apple_reconciliations_retained/);
 
   f.db.prepare('INSERT INTO qualified_apple_notification_history VALUES(?,?,?,?,?,?,?,?,?)').run(key, 'history-one', '{}', '{}', 'delivery1', STORE_GENERATION, 0, null, '{}');
-  const historyPage = (number: number, items: number, body = '{"items":[]}') => () => f.db.prepare('INSERT INTO qualified_apple_notification_history_pages VALUES(?,?,?,?,?,?,?,?,?,?)')
-    .run(key, 'history-one', number, null, '{}', body, items, sha(`history${number}`), null, '{}');
-  refused(historyPage(0, policy.maxHistoryItems + 1), /qualified_apple_notification_history_pages_policy_item_count/);
-  refused(historyPage(0, 1, JSON.stringify({ pad: 'x'.repeat(policy.maxHistoryPageBytes) })), /qualified_apple_notification_history_pages_policy_page_json/);
-  refused(historyPage(1, 1), /qualified_apple_notification_history_pages_order/);
-  historyPage(0, policy.maxHistoryItems)();
+  const historyPage = (number: number, token: string | null, next: string | null, declared: number, body = items(declared)) =>
+    () => f.db.prepare('INSERT INTO qualified_apple_notification_history_pages VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(key, 'history-one', number, token, '{}', body, declared, sha(body), next, '{"status":"pending"}');
+  const historyProgress = () => observer.prepare('SELECT expected_page,current_token,outcome_json FROM qualified_apple_notification_history').get();
+  const initial = historyProgress();
+  refused(historyPage(0, null, 'history-next', policy.maxHistoryItems + 1), /qualified_apple_notification_history_pages_policy_item_count/);
+  refused(historyPage(0, null, 'history-next', 1, items(policy.maxHistoryItems + 1)), /qualified_apple_notification_history_pages_policy_item_count/);
+  refused(historyPage(0, null, 'history-next', 1, '{"items":[1],"items":[1,2,3,4,5,6]}'), /qualified_apple_notification_history_pages_policy_item_count/);
+  refused(historyPage(0, null, 'history-next', 1, JSON.stringify({ pad: 'x'.repeat(policy.maxHistoryPageBytes) })), /qualified_apple_notification_history_pages_policy_page_json/);
+  refused(historyPage(1, null, null, 1), /qualified_apple_notification_history_pages_order/);
+  refused(() => abort(historyPage(0, null, 'history-next', 1)), /synthetic rollback/);
+  assert.deepEqual(historyProgress(), initial);
+  assert.equal(count(observer, 'qualified_apple_notification_history_pages'), 0);
+  historyPage(0, null, 'history-next', policy.maxHistoryItems)();
+  assert.equal(count(observer, 'qualified_apple_notification_history_pages'), 1);
+  assert.deepEqual(historyProgress(), { expected_page: 1, current_token: 'history-next', outcome_json: '{"status":"pending"}' });
+  refused(historyPage(0, null, 'history-next', 1), /qualified_apple_notification_history_pages_(order|replacement)/);
+  refused(historyPage(1, 'wrong-token', null, 1), /qualified_apple_notification_history_pages_order/);
+  refused(() => f.db.exec("UPDATE qualified_apple_notification_history SET current_token='other'"), /qualified_apple_notification_history_advance/);
   refused(() => f.db.prepare('UPDATE qualified_apple_notification_history SET expected_page=2').run(), /qualified_apple_notification_history_advance/);
-  f.db.prepare('UPDATE qualified_apple_notification_history SET expected_page=1').run();
+  historyPage(1, 'history-next', null, 1)();
+  assert.deepEqual(historyProgress(), { expected_page: 2, current_token: null, outcome_json: '{"status":"pending"}' });
+  refused(historyPage(2, null, null, 1), /qualified_apple_notification_history_pages_order/);
   refused(() => f.db.prepare('UPDATE qualified_apple_notification_history SET store_generation=?').run('other'), /qualified_apple_notification_history_binding/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_notification_history_pages').run(), /qualified_apple_notification_history_pages_retained/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_notification_history').run(), /qualified_apple_notification_history_retained/);
@@ -371,10 +484,10 @@ test('status observations take one global monotonic sequence; projections advanc
   const insert = (sequence: number) => () => f.db.prepare(`INSERT INTO qualified_apple_status_observations SELECT namespace_key,?,?,encoding_version,account_id,original_transaction_id,owner_binding_digest,
     event_kind,?,request_id,lifecycle_epoch,database_generation,schema_digest,continuity_digest,proof_transaction_id,proof_hash,binding_json,evidence_json,content_digest,observed_at_ms
     FROM qualified_apple_status_observations WHERE sequence=1`).run(sequence, sha(`copy${sequence}`), sha(`event${sequence}`));
-  refused(insert(2), /qualified_apple_status_observations_sequence|UNIQUE constraint failed/);
+  refused(insert(2), /qualified_apple_status_observations_(sequence|replacement)/);
   refused(insert(5), /qualified_apple_status_observations_sequence/);
   refused(insert(0), /qualified_apple_status_observations_sequence|CHECK constraint failed/);
-  insert(3)();
+  seedStatusObservation(f.db, PRD_A, { original: '1000', account: ACCOUNT_B });
   refused(() => f.db.prepare('UPDATE qualified_apple_status_observations SET observed_at_ms=1').run(), /qualified_apple_status_observations_immutable/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_status_observations').run(), /qualified_apple_status_observations_retained/);
   refused(() => seedStatusObservation(f.db, SBX_A, { original: '1000', account: ACCOUNT_B }), /FOREIGN KEY constraint failed/);
@@ -401,6 +514,29 @@ test('status observations take one global monotonic sequence; projections advanc
   assert.equal(count(f.db, 'qualified_apple_status_projection'), 1);
 });
 
+test('a status proof must resolve to the same account and original transaction in its namespace', async t => {
+  const f = await qualified(t);
+  seedAccount(f.db, ACCOUNT_A); seedAccount(f.db, ACCOUNT_B);
+  seedOwner(f.db, SBX_A, '1000', ACCOUNT_A); seedOwner(f.db, SBX_A, '1001', ACCOUNT_A); seedOwner(f.db, SBX_A, '1002', ACCOUNT_B);
+  const create = (transactionId: string, original: string, account: typeof ACCOUNT_A) => {
+    const proof = seedTransaction(f.db, SBX_A, { transactionId, original, account });
+    seedProofObservation(f.db, SBX_A, proof);
+    return proof;
+  };
+  const own = create('2000', '1000', ACCOUNT_A);
+  const otherLineage = create('2001', '1001', ACCOUNT_A);
+  const otherAccount = create('2002', '1002', ACCOUNT_B);
+  for (const proof of [otherLineage, otherAccount]) {
+    refused(() => seedStatusObservation(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, proof }), /qualified_apple_status_observations_proof/);
+  }
+  const { id } = seedStatusObservation(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, proof: own });
+  assert.deepEqual(f.db.prepare(`SELECT observation_id,account_id,original_transaction_id,proof_transaction_id,proof_hash
+    FROM qualified_apple_status_observations`).all(), [{
+    observation_id: id, account_id: ACCOUNT_A.accountId, original_transaction_id: '1000',
+    proof_transaction_id: '2000', proof_hash: own.proofHash,
+  }]);
+});
+
 test('exactly one account-only dispatch index serialises one active status request per account across lineages and namespaces', async t => {
   const f = await qualified(t);
   seedAccount(f.db, ACCOUNT_A); seedAccount(f.db, ACCOUNT_B);
@@ -415,13 +551,13 @@ test('exactly one account-only dispatch index serialises one active status reque
   };
   const active = (namespace: typeof SBX_A, original: string, account: typeof ACCOUNT_A, request: string, status: { id: string; sequence: number }) => () => {
     seedProjection(f.db, namespace, { original, account, observation: status });
-    f.db.prepare('UPDATE qualified_apple_status_projection SET revision=2,active_request_id=?,dispatch_state=?,request_deadline_ms=? WHERE namespace_key=? AND original_transaction_id=?')
+    f.db.prepare('UPDATE OR REPLACE qualified_apple_status_projection SET revision=2,active_request_id=?,dispatch_state=?,request_deadline_ms=? WHERE namespace_key=? AND original_transaction_id=?')
       .run(request, 'dispatching', 5_000_000, nsKey(namespace), original);
   };
   const one = dispatch(SBX_A, '1000', ACCOUNT_A), two = dispatch(SBX_A, '1001', ACCOUNT_A), three = dispatch(PRD_A, '1000', ACCOUNT_A), other = dispatch(SBX_A, '1002', ACCOUNT_B);
   active(SBX_A, '1000', ACCOUNT_A, one.observation.id, one.status)();
-  refused(active(SBX_A, '1001', ACCOUNT_A, two.observation.id, two.status), /UNIQUE constraint failed/);
-  refused(active(PRD_A, '1000', ACCOUNT_A, three.observation.id, three.status), /UNIQUE constraint failed/);
+  refused(active(SBX_A, '1001', ACCOUNT_A, two.observation.id, two.status), /qualified_apple_status_projection_dispatch_collision_update/);
+  refused(active(PRD_A, '1000', ACCOUNT_A, three.observation.id, three.status), /qualified_apple_status_projection_dispatch_collision_update/);
   active(SBX_A, '1002', ACCOUNT_B, other.observation.id, other.status)();
   // A request id must be a dispatch observation of the same lineage; a status observation cannot masquerade as one.
   const forged = dispatch(SBX_A, '1000', ACCOUNT_A);
@@ -431,32 +567,65 @@ test('exactly one account-only dispatch index serialises one active status reque
   assert.equal(actives.n, 2);
 });
 
-test('notification and dependency rows are bound to the exact inbox aggregate, namespace and version', async t => {
+test('notification application and projection dependency rows bind exact accepted inbox identities', async t => {
   const f = await qualified(t);
   seedAccount(f.db, ACCOUNT_A); seedOwner(f.db, SBX_A, '1000', ACCOUNT_A); seedOwner(f.db, PRD_A, '1000', ACCOUNT_A);
   const a = f.inbox(), accepted = await a.accept(A_PAYLOADS[0], SBX_A, A_UUID);
-  const aggregate = f.db.prepare('SELECT aggregate_id,version,notification_uuid FROM notification_inbox_aggregates').get() as { aggregate_id: string; version: number; notification_uuid: string };
-  assert.equal(aggregate.aggregate_id, accepted.aggregateId);
-  // Only the exact inbox aggregate for the same namespace and UUID can be referenced.
-  refused(() => seedNotification(f.db, SBX_A, { uuid: B_UUID, aggregateId: aggregate.aggregate_id, receiptId: accepted.receiptId, original: '1000', account: ACCOUNT_A }), /qualified_apple_notifications_bound/);
-  refused(() => seedNotification(f.db, PRD_A, { uuid: A_UUID, aggregateId: aggregate.aggregate_id, receiptId: accepted.receiptId, original: '1000', account: ACCOUNT_A }), /qualified_apple_notifications_bound/);
-  refused(() => seedNotification(f.db, SBX_A, { uuid: A_UUID, aggregateId: 'missing', receiptId: accepted.receiptId, original: '1000', account: ACCOUNT_A }), /qualified_apple_notifications_bound/);
-  seedNotification(f.db, SBX_A, { uuid: A_UUID, aggregateId: aggregate.aggregate_id, receiptId: accepted.receiptId, original: '1000', account: ACCOUNT_A });
+  const unrelated = await a.accept(A_PAYLOADS[1], SBX_A, B_UUID);
+  const claim = a.claim(accepted.receiptId);
+  const request = { operationId: randomUUID(), claim, applicationInput: 'exact-effect' };
+  const input = { uuid: A_UUID, aggregateId: accepted.aggregateId, receiptId: accepted.receiptId, original: '1000', account: ACCOUNT_A,
+    request, payloadDigest: notificationPayloadDigest(accepted.capture.signedPayload) };
+  const insert = (namespace = SBX_A, overrides: Partial<typeof input> = {}) => () => seedNotification(f.db, namespace, { ...input, ...overrides });
+  refused(insert(SBX_A, { uuid: B_UUID }), /qualified_apple_notifications_bound/);
+  refused(insert(PRD_A), /qualified_apple_notifications_bound/);
+  refused(insert(SBX_A, { aggregateId: unrelated.aggregateId }), /qualified_apple_notifications_bound/);
+  refused(insert(SBX_A, { receiptId: unrelated.receiptId }), /qualified_apple_notifications_bound/);
+  refused(insert(SBX_A, { payloadDigest: sha('wrong') }), /qualified_apple_notifications_bound/);
+  refused(insert(), /FOREIGN KEY constraint failed/);
+  const tampered = a.committer().commit(request, insert(SBX_A, { request: { ...request, applicationInput: 'other-effect' } }), () => true);
+  assert.notEqual(tampered.status, 'ok');
+  assert.equal(count(f.db, 'qualified_apple_notifications'), 0);
+  assert.equal(f.db.prepare('SELECT disposition FROM notification_inbox_state WHERE receipt_id=?').pluck().get(accepted.receiptId), 'claimed');
+  assert.equal(f.db.prepare('SELECT 1 FROM notification_inbox_operations WHERE operation_id=?').get(request.operationId), undefined);
+  const successful = a.committer().commit(request, insert(), () => true);
+  assert.equal(successful.status, 'ok');
+  assert.deepEqual(f.db.prepare('SELECT * FROM qualified_apple_notifications').get(), {
+    namespace_key: nsKey(SBX_A), notification_uuid: A_UUID, aggregate_id: accepted.aggregateId, receipt_id: accepted.receiptId,
+    payload_digest: input.payloadDigest, application_input: request.applicationInput, account_id: ACCOUNT_A.accountId,
+    original_transaction_id: '1000', outcome_json: '{"status":"applied"}', applied_at_ms: 1000,
+    operation_id: request.operationId,
+  });
   refused(() => f.db.prepare('UPDATE qualified_apple_notifications SET outcome_json=?').run('{}'), /qualified_apple_notifications_immutable/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_notifications').run(), /qualified_apple_notifications_retained/);
 
-  const projected = seedProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence' });
-  const dependency = (namespace: typeof SBX_A, revision: number, id: string, version: number) => () =>
-    f.db.prepare('INSERT INTO qualified_apple_projection_dependencies VALUES(?,?,?,?,?,?)').run(nsKey(namespace), '1000', revision, id, version, `aggregate:${id}`);
-  refused(dependency(SBX_A, projected.revision, aggregate.aggregate_id, aggregate.version + 1), /qualified_apple_projection_dependencies_bound/);
-  refused(dependency(SBX_A, projected.revision + 1, aggregate.aggregate_id, aggregate.version), /qualified_apple_projection_dependencies_bound/);
-  refused(dependency(SBX_A, projected.revision, 'missing', aggregate.version), /qualified_apple_projection_dependencies_bound/);
-  dependency(SBX_A, projected.revision, aggregate.aggregate_id, aggregate.version)();
+  const projected = seedProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence', accepted });
+  const dependency = (namespace: typeof SBX_A, revision: number, aggregateId: string, version: number) => () =>
+    seedDependency(f.db, namespace, { original: '1000', revision, aggregateId, version });
+  refused(dependency(SBX_A, projected.revision, accepted.aggregateId, 2), /qualified_apple_projection_dependencies_bound/);
+  refused(dependency(SBX_A, projected.revision + 1, accepted.aggregateId, 1), /qualified_apple_projection_dependencies_bound/);
+  refused(dependency(SBX_A, projected.revision, unrelated.aggregateId, 1), /qualified_apple_projection_dependencies_bound/);
+  dependency(SBX_A, projected.revision, accepted.aggregateId, 1)();
   refused(() => f.db.prepare('UPDATE qualified_apple_projection_dependencies SET aggregate_version=9').run(), /qualified_apple_projection_dependencies_immutable/);
   refused(() => f.db.prepare('DELETE FROM qualified_apple_projection_dependencies').run(), /qualified_apple_projection_dependencies_retained/);
-  // A production lineage cannot depend on the sandbox aggregate even with an identical UUID and number.
   seedProjection(f.db, PRD_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence' });
-  refused(dependency(PRD_A, 1, aggregate.aggregate_id, aggregate.version), /qualified_apple_projection_dependencies_bound/);
+  refused(dependency(PRD_A, 1, accepted.aggregateId, 1), /qualified_apple_projection_dependencies_bound/);
+
+  const context = f.context(ACCOUNT_A, SBX_A);
+  assert.equal(f.reader.projection(context, '1000').status, 'synthetic_current');
+  const application = f.db.prepare('SELECT * FROM qualified_apple_notifications').all();
+  const acceptance = f.db.prepare('SELECT * FROM qualified_apple_notification_commits').all();
+  assert.deepEqual(acceptance, [{ namespace_key: nsKey(SBX_A), notification_uuid: A_UUID, operation_id: request.operationId }]);
+  a.control.now = 32_000;
+  assert.equal(a.inbox.expireIdentityAndAudit(a.caps.dispose, { operationId: randomUUID(), receiptId: accepted.receiptId,
+    expectedVersion: successful.status === 'ok' ? successful.version : 0 }).status, 'ok');
+  assert.equal(f.db.prepare('SELECT 1 FROM notification_inbox_operations WHERE receipt_id=?').get(accepted.receiptId), undefined);
+  assert.equal(f.db.prepare('SELECT 1 FROM notification_inbox_receipts WHERE receipt_id=?').get(accepted.receiptId), undefined);
+  assert.deepEqual(f.reader.projection(context, '1000'), { status: 'held', reason: 'dependency_missing', revision: 1,
+    namespace: SBX_A, selectionGeneration: 'selection-one' });
+  assert.deepEqual(f.db.prepare('SELECT * FROM qualified_apple_notifications').all(), application);
+  assert.deepEqual(f.db.prepare('SELECT * FROM qualified_apple_notification_commits').all(), acceptance);
+  assertQualifiedPurchaseSchema(f.db);
 });
 
 test('the schema validator refuses every irregularity of the extended store and repairs nothing', async t => {
@@ -470,6 +639,17 @@ test('the schema validator refuses every irregularity of the extended store and 
     ['extra qualified index', db => db.exec('CREATE INDEX qualified_apple_extra ON qualified_apple_owners(created_at_ms)')],
     ['unreceipted table', db => db.exec('CREATE TABLE stray(x)')],
     ['altered old table', db => db.exec('ALTER TABLE form_accounts ADD COLUMN stray TEXT')],
+    ['changed quoted literal', db => {
+      db.unsafeMode(true);
+      db.pragma('writable_schema = ON');
+      try {
+        assert.equal(db.prepare(`UPDATE main.sqlite_master SET sql=replace(sql,'Auto-Renewable Subscription','Auto-Renewable  Subscription')
+          WHERE name='qualified_apple_transactions'`).run().changes, 1);
+      } finally {
+        db.pragma('writable_schema = OFF');
+        db.unsafeMode(false);
+      }
+    }],
     ['extra receipt', db => db.prepare('INSERT INTO form_migrations VALUES(28,?,?)').run('x', 'now')],
     ['removed receipt', db => db.exec('DELETE FROM form_migrations WHERE version=27')],
     ['changed receipt checksum', db => db.exec("UPDATE form_migrations SET checksum='tampered' WHERE version=3")],
@@ -510,6 +690,11 @@ test('the schema validator refuses every irregularity of the extended store and 
 test('exact EMPTY Source27 upgrade: verified backup, three attested phases, borrowed handle, atomic extension', async t => {
   const g = await emptySource27(t);
   const before = snapshot(g.db);
+  const rows = (db: Sqlite) => ({
+    exercises: db.prepare('SELECT id,data FROM exercises ORDER BY id').all(),
+    receipts: db.prepare('SELECT * FROM form_migrations ORDER BY version').all(),
+  });
+  const beforeRows = rows(g.db);
   assertEmptySource27ForQualifiedPurchases(g.db);
   const probe = currentnessProbe();
   const storage = await upgradeEmptySyntheticQualifiedPurchaseStorage(g.db, g.path, storeInput({ currentness: probe.currentness }));
@@ -524,9 +709,11 @@ test('exact EMPTY Source27 upgrade: verified backup, three attested phases, borr
   const old = new Database(backup, { readonly: true });
   try {
     assert.equal(snapshot(old), before, 'the verified backup is the exact pre-extension state');
+    assert.deepEqual(rows(old), beforeRows, 'every retained predecessor value is identical in the backup');
     assert.equal(names(old, 'qualified_apple_').length, 0);
   } finally { old.close(); }
   assertQualifiedPurchaseSchema(g.db);
+  assert.deepEqual(rows(g.db), beforeRows);
   assert.equal(storage.schemaDigest, allSchemaDigest(g.db));
   assert.deepEqual(migrationRows(g.db).map(row => row.version), Array.from({ length: 27 }, (_, index) => index + 1));
   assert.equal(count(g.db, 'qualified_apple_namespaces'), 4);
@@ -766,11 +953,12 @@ test('a failed qualified write or a failed terminal completion leaves neither th
   seedAccount(f.db, ACCOUNT_A);
   const a = f.inbox();
   const dispositions = (receiptId: string) => (f.db.prepare('SELECT disposition,reason FROM notification_inbox_state WHERE receipt_id=?').get(receiptId) as { disposition: string; reason: string });
-  const effect = (db: Sqlite, original: string, uuid: string, aggregateId: string, receiptId: string) => {
+  const effect = (db: Sqlite, original: string, accepted: Awaited<ReturnType<typeof a.accept>>, request: Parameters<ReturnType<typeof a.committer>['commit']>[0]) => {
     seedOwner(db, SBX_A, original, ACCOUNT_A);
     const tx = seedTransaction(db, SBX_A, { transactionId: `${original}9`, original, account: ACCOUNT_A });
     seedProofObservation(db, SBX_A, tx);
-    seedNotification(db, SBX_A, { uuid, aggregateId, receiptId, original, account: ACCOUNT_A });
+    seedNotification(db, SBX_A, { uuid: A_UUID, aggregateId: accepted.aggregateId, receiptId: accepted.receiptId,
+      original, account: ACCOUNT_A, request, payloadDigest: notificationPayloadDigest(accepted.capture.signedPayload) });
   };
   const sample = () => ({ owners: count(f.db, 'qualified_apple_owners'), transactions: count(f.db, 'qualified_apple_transactions'), notifications: count(f.db, 'qualified_apple_notifications') });
 
@@ -788,21 +976,37 @@ test('a failed qualified write or a failed terminal completion leaves neither th
 
   // 2. The qualified effect succeeds but the terminal completion guard fails: the whole transaction rolls back.
   let calls = 0;
-  const unguarded = a.committer().commit({ operationId: randomUUID(), claim: claimOne, applicationInput: 'effect-two' }, db => effect(db, '1000', A_UUID, one.aggregateId, one.receiptId), () => ++calls === 1);
+  const unguardedRequest = { operationId: randomUUID(), claim: claimOne, applicationInput: 'effect-two' };
+  const unguarded = a.committer().commit(unguardedRequest, db => effect(db, '1000', one, unguardedRequest), () => ++calls === 1);
   assert.notEqual(unguarded.status, 'ok');
   assert.deepEqual(sample(), { owners: 0, transactions: 0, notifications: 0 });
   assert.notEqual(dispositions(one.receiptId).disposition, 'applied');
 
   // 3. A throwing application callback is likewise atomic.
-  const thrown = a.committer().commit({ operationId: randomUUID(), claim: claimOne, applicationInput: 'effect-three' }, db => { effect(db, '1000', A_UUID, one.aggregateId, one.receiptId); throw new Error('application failed'); }, () => true);
+  const throwingRequest = { operationId: randomUUID(), claim: claimOne, applicationInput: 'effect-three' };
+  const thrown = a.committer().commit(throwingRequest, db => {
+    effect(db, '1000', one, throwingRequest); throw new Error('application failed');
+  }, () => true);
   assert.notEqual(thrown.status, 'ok');
   assert.deepEqual(sample(), { owners: 0, transactions: 0, notifications: 0 });
 
   // 4. Success persists the qualified effect and the applied disposition together.
-  const success = a.committer().commit({ operationId: randomUUID(), claim: claimOne, applicationInput: 'effect-four' }, db => effect(db, '1000', A_UUID, one.aggregateId, one.receiptId), () => true);
+  const successfulRequest = { operationId: randomUUID(), claim: claimOne, applicationInput: 'effect-four' };
+  const success = a.committer().commit(successfulRequest, db => effect(db, '1000', one, successfulRequest), () => true);
   assert.equal(success.status, 'ok', JSON.stringify(success));
   assert.deepEqual(sample(), { owners: 1, transactions: 1, notifications: 1 });
-  assert.equal(dispositions(one.receiptId).disposition, 'applied');
+  assert.deepEqual(dispositions(one.receiptId), { disposition: 'applied', reason: 'applied' });
+  const operation = f.db.prepare('SELECT receipt_id,input_json,result_json FROM notification_inbox_operations WHERE operation_id=?')
+    .get(successfulRequest.operationId) as { receipt_id: string; input_json: string; result_json: string };
+  assert.equal(operation.result_json, JSON.stringify(success));
+  assert.deepEqual(f.db.prepare('SELECT receipt_id,application_input,operation_id,payload_digest FROM qualified_apple_notifications').get(), {
+    receipt_id: operation.receipt_id, application_input: successfulRequest.applicationInput, operation_id: successfulRequest.operationId,
+    payload_digest: notificationPayloadDigest(one.capture.signedPayload),
+  });
+  assert.equal(operation.input_json, JSON.stringify({ kind: 'purchase_commit', ...successfulRequest }));
+  assert.deepEqual(f.db.prepare('SELECT * FROM qualified_apple_notification_commits').all(), [
+    { namespace_key: nsKey(SBX_A), notification_uuid: A_UUID, operation_id: successfulRequest.operationId },
+  ]);
   assert.deepEqual(f.db.pragma('foreign_key_check'), []);
 });
 

@@ -6,15 +6,16 @@ import { join } from 'node:path';
 import type { Sqlite } from '../../src/storage.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
 import { openSourceSubscriptionStatusStorage } from '../../src/purchases/status-source-migrations.js';
-import { NotificationInbox, newNotificationReceiptId } from '../../src/purchases/notification-inbox.js';
+import { NotificationInbox, newNotificationReceiptId, notificationPayloadDigest } from '../../src/purchases/notification-inbox.js';
+import { evidenceCanonical } from '../../src/lifecycle/evidence-codec.js';
 import { createSyntheticInboxAuthority } from '../../src/purchases/notification-inbox-capabilities.js';
 import type { InboxCapability, InboxCapture, InboxClaim, InboxNamespace, InboxOperation, InboxOuter, InboxPolicy, InboxResult,
   InboxSuccess } from '../../src/purchases/notification-inbox.types.js';
 import { openSyntheticQualifiedPurchaseStorage } from '../../src/purchases/qualified-purchase-preflight.js';
 import { allSchemaDigest, createSyntheticPurchaseAccessAuthority, qualifiedActorBinding, qualifiedNamespaceKey, qualifiedOwnerBindingDigest,
-  qualifiedSessionDigest } from '../../src/purchases/qualified-purchase-context.js';
+  qualifiedSessionDigest, qualifiedContinuityDigest, qualifiedProjectionReference, qualifiedStatusBinding, qualifiedStatusContentDigest } from '../../src/purchases/qualified-purchase-context.js';
 import { createQualifiedPurchaseReader } from '../../src/purchases/qualified-purchase-store.js';
-import type { PurchaseAccessContext, PurchaseNamespace, QualifiedPurchaseReader, QualifiedStorage, SyntheticAccessIssuer,
+import type { PurchaseAccessContext, PurchaseNamespace, QualifiedNotificationEvidence, QualifiedPurchaseReader, QualifiedStatusEvidence, QualifiedStorage, SyntheticAccessIssuer,
   SyntheticStoreInput } from '../../src/purchases/qualified-purchase.types.js';
 
 // Everything below is synthetic. No value is a default, live policy, product, bundle or credential.
@@ -119,55 +120,103 @@ export function seedCommand(db: Sqlite, namespace: PurchaseNamespace, tx: Seeded
   db.prepare('INSERT INTO qualified_apple_commands VALUES(?,?,?,?,?,?,?,?,?,?)').run(nsKey(namespace), tx.accountId, input.key, tx.transactionId, tx.productId, tx.proofHash,
     request, sha(request), qualifiedActorBinding(input.actor), input.selectionGeneration ?? 'selection-one');
 }
-export function seedReconciliation(db: Sqlite, namespace: PurchaseNamespace, input: { handle: string; original: string; actor: AccountContext; status?: string }): void {
+export function seedReconciliation(db: Sqlite, namespace: PurchaseNamespace, input: { handle: string; original: string; actor: AccountContext; status?: string; providerRevision?: string }): void {
   const key = nsKey(namespace);
   db.prepare('INSERT INTO qualified_apple_reconciliations VALUES(?,?,?,?,?,?,?,?,?,?)').run(key, input.handle, input.actor.accountId, input.original,
-    JSON.stringify({ key, original: input.original }), qualifiedActorBinding(input.actor), '{"page":0}', 0, null, JSON.stringify({ status: input.status ?? 'pending' }));
+    JSON.stringify({ key, original: input.original }), qualifiedActorBinding(input.actor), '{"page":0}', 0, input.providerRevision ?? null, JSON.stringify({ status: input.status ?? 'pending' }));
 }
-export function seedNotification(db: Sqlite, namespace: PurchaseNamespace, input: { uuid: string; aggregateId: string; receiptId: string; original: string; account: AccountContext }): void {
-  db.prepare('INSERT INTO qualified_apple_notifications VALUES(?,?,?,?,?,?,?,?,?,?)').run(nsKey(namespace), input.uuid, input.aggregateId, input.receiptId,
-    sha(input.receiptId), 'application1', input.account.accountId, input.original, '{"status":"applied"}', 1000);
+type ApplicationRequest = { operationId: string; claim: InboxClaim; applicationInput: string };
+export function seedNotification(db: Sqlite, namespace: PurchaseNamespace, input: { uuid: string; aggregateId: string; receiptId: string;
+  original: string; account: AccountContext; request: ApplicationRequest; payloadDigest: string }): void {
+  db.prepare('INSERT INTO qualified_apple_notifications VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(nsKey(namespace), input.uuid, input.aggregateId, input.receiptId,
+    input.payloadDigest, input.request.applicationInput, input.account.accountId, input.original, '{"status":"applied"}', 1000,
+    input.request.operationId);
 }
 let observationCounter = 0;
 export const nextSequence = (db: Sqlite): number => (db.prepare('SELECT coalesce(max(sequence),0)+1 n FROM qualified_apple_status_observations').get() as { n: number }).n;
 export type SeededObservation = { id: string; sequence: number };
-export function seedStatusObservation(db: Sqlite, namespace: PurchaseNamespace, input: { original: string; account: AccountContext; kind?: string; observedAtMs?: number;
-  epoch?: number; schemaDigest?: string; generation?: string; ownerDigest?: string; appAccountToken?: string }): SeededObservation {
-  const key = nsKey(namespace), id = sha(`observation:${++observationCounter}:${randomUUID()}`), sequence = nextSequence(db);
+type ObservationInput = { original: string; account: AccountContext; kind?: string; observedAtMs?: number;
+  epoch?: number; schemaDigest?: string; generation?: string; ownerDigest?: string; appAccountToken?: string;
+  provenance?: QualifiedStatusEvidence['provenance']; validUntilMs?: number | null; continuityDigest?: string;
+  notification?: QualifiedNotificationEvidence; proof?: Pick<SeededTransaction, 'transactionId' | 'proofHash'>;
+  contentDigest?: string; requestId?: string; observationId?: string; eventKey?: string };
+export function seedStatusObservation(db: Sqlite, namespace: PurchaseNamespace, input: ObservationInput): SeededObservation {
+  const key = nsKey(namespace), id = input.observationId ?? sha(`observation:${++observationCounter}:${randomUUID()}`), sequence = nextSequence(db);
   const owner = input.ownerDigest ?? qualifiedOwnerBindingDigest({ namespaceKey: key, originalTransactionId: input.original, accountId: input.account.accountId,
     appAccountToken: input.appAccountToken ?? input.account.accountId });
-  db.prepare(`INSERT INTO qualified_apple_status_observations(namespace_key,sequence,observation_id,encoding_version,account_id,original_transaction_id,owner_binding_digest,
-    event_kind,event_key,request_id,lifecycle_epoch,database_generation,schema_digest,continuity_digest,proof_transaction_id,proof_hash,binding_json,evidence_json,
-    content_digest,observed_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(key, sequence, id, 'qualified-status-v1', input.account.accountId, input.original, owner,
-    input.kind ?? 'status', sha(`event:${id}`), sha(`request:${id}`), input.epoch ?? input.account.epoch, input.generation ?? STORE_GENERATION,
-    input.schemaDigest ?? allSchemaDigest(db), sha('continuity'), null, null, '{}', '{}', sha(`content:${id}`), input.observedAtMs ?? 990_000);
+  const schema = input.schemaDigest ?? allSchemaDigest(db), generation = input.generation ?? STORE_GENERATION;
+  const binding = { namespace_key: key, account_id: input.account.accountId, original_transaction_id: input.original,
+    owner_binding_digest: owner, request_id: input.requestId ?? sha(`request:${id}`), lifecycle_epoch: input.epoch ?? input.account.epoch,
+    database_generation: generation, schema_digest: schema,
+    continuity_digest: input.continuityDigest ?? qualifiedContinuityDigest(STORE_ID, generation, schema) };
+  const evidence: QualifiedStatusEvidence = { version: 'qualified-status-evidence/v1', provenance: input.provenance ?? 'independent_status',
+    validUntilMs: input.validUntilMs === undefined ? 2_000_000 : input.validUntilMs, notifications: input.notification ? [input.notification] : [] };
+  const content = { observation_id: id, sequence, event_kind: input.kind ?? 'status', event_key: input.eventKey ?? sha(`event:${id}`),
+    observed_at_ms: input.observedAtMs ?? 990_000, binding_json: qualifiedStatusBinding(STORE_ID, binding),
+    evidence_json: evidenceCanonical(evidence), proof_transaction_id: input.proof?.transactionId ?? null, proof_hash: input.proof?.proofHash ?? null };
+  db.prepare(`INSERT INTO qualified_apple_status_observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    key, sequence, id, 'qualified-status-v1', binding.account_id, binding.original_transaction_id, owner, content.event_kind, content.event_key,
+    binding.request_id, binding.lifecycle_epoch, generation, schema, binding.continuity_digest, content.proof_transaction_id, content.proof_hash,
+    content.binding_json, content.evidence_json, input.contentDigest ?? qualifiedStatusContentDigest(content), content.observed_at_ms);
   return { id, sequence };
 }
-export function seedProjection(db: Sqlite, namespace: PurchaseNamespace, input: { original: string; account: AccountContext; observation?: SeededObservation;
-  state?: 'pending' | 'current' | 'held'; provenance?: 'independent_status' | 'notification_evidence'; validUntilMs?: number | null; epoch?: number;
-  schemaDigest?: string; generation?: string; ownerDigest?: string; lastSeenMs?: number; observedAtMs?: number }): { revision: number; observation: SeededObservation } {
+type ProjectionInput = ObservationInput & { observation?: SeededObservation; state?: 'pending' | 'current' | 'held'; lastSeenMs?: number;
+  accepted?: AcceptedNotification; notificationUUID?: string };
+function seedProjectionObservation(db: Sqlite, namespace: PurchaseNamespace, input: ProjectionInput): SeededObservation {
+  if (input.observation) return input.observation;
+  if (!input.accepted) return seedStatusObservation(db, namespace, input);
+  const { receiptId, aggregateId, capture } = input.accepted;
+  const retained = db.prepare(`SELECT a.notification_uuid,a.version,v.canonical_receipt_id,r.digest FROM notification_inbox_aggregates a
+    JOIN notification_inbox_variants v ON v.aggregate_id=a.aggregate_id JOIN notification_inbox_receipts r ON r.receipt_id=v.receipt_id
+    WHERE a.aggregate_id=? AND v.receipt_id=?`).get(aggregateId, receiptId) as
+    { notification_uuid: string; version: number; canonical_receipt_id: string; digest: string };
+  const transactionId = `${input.original}7`, jws = `synthetic.transaction.${Buffer.from(capture.signedPayload).toString()}`;
+  const proof = { transactionId, jws, proofHash: sha(jws), original: input.original, accountId: input.account.accountId, productId: 'form.plus.month' };
+  if (!db.prepare('SELECT 1 FROM qualified_apple_transactions WHERE namespace_key=? AND transaction_id=?').get(nsKey(namespace), transactionId)) {
+    seedTransaction(db, namespace, { ...proof, account: input.account });
+  }
+  if (!db.prepare('SELECT 1 FROM qualified_apple_observations WHERE namespace_key=? AND transaction_id=? AND proof_hash=?')
+    .get(nsKey(namespace), transactionId, proof.proofHash)) seedProofObservation(db, namespace, proof);
+  return seedStatusObservation(db, namespace, { ...input, proof, notification: {
+    aggregateId, aggregateVersion: retained.version, notificationUUID: input.notificationUUID ?? retained.notification_uuid, receiptId,
+    canonicalReceiptId: retained.canonical_receipt_id, payloadDigest: retained.digest, storeId: STORE_ID, storeGeneration: STORE_GENERATION,
+  } });
+}
+export const projectionReference = (db: Sqlite, namespace: PurchaseNamespace, observation: SeededObservation): string => {
+  const { content_digest } = db.prepare('SELECT content_digest FROM qualified_apple_status_observations WHERE namespace_key=? AND observation_id=?')
+    .get(nsKey(namespace), observation.id) as { content_digest: string };
+  return qualifiedProjectionReference(observation.id, content_digest);
+};
+export function seedProjection(db: Sqlite, namespace: PurchaseNamespace, input: ProjectionInput): { revision: number; observation: SeededObservation } {
   const key = nsKey(namespace);
-  const observation = input.observation ?? seedStatusObservation(db, namespace, { original: input.original, account: input.account,
-    ...(input.observedAtMs === undefined ? {} : { observedAtMs: input.observedAtMs }), ...(input.epoch === undefined ? {} : { epoch: input.epoch }),
-    ...(input.schemaDigest === undefined ? {} : { schemaDigest: input.schemaDigest }), ...(input.generation === undefined ? {} : { generation: input.generation }),
-    ...(input.ownerDigest === undefined ? {} : { ownerDigest: input.ownerDigest }) });
+  const observation = seedProjectionObservation(db, namespace, input);
   const owner = input.ownerDigest ?? qualifiedOwnerBindingDigest({ namespaceKey: key, originalTransactionId: input.original, accountId: input.account.accountId, appAccountToken: input.account.accountId });
+  const schema = input.schemaDigest ?? allSchemaDigest(db), generation = input.generation ?? STORE_GENERATION;
   db.prepare(`INSERT INTO qualified_apple_status_projection VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(key, input.original, input.account.accountId, owner,
-    'qualified-status-v1', 1, input.epoch ?? input.account.epoch, input.generation ?? STORE_GENERATION, input.schemaDigest ?? allSchemaDigest(db), sha('continuity'),
-    observation.id, input.state ?? 'current', input.provenance ?? 'independent_status', '{}', input.validUntilMs === undefined ? 2_000_000 : input.validUntilMs,
+    'qualified-status-v1', 1, input.epoch ?? input.account.epoch, generation, schema,
+    input.continuityDigest ?? qualifiedContinuityDigest(STORE_ID, generation, schema),
+    observation.id, input.state ?? 'current', input.provenance ?? 'independent_status', projectionReference(db, namespace, observation),
+    input.validUntilMs === undefined ? 2_000_000 : input.validUntilMs,
     null, null, null, input.lastSeenMs ?? 990_000);
   return { revision: 1, observation };
 }
 /** Independent reconciled revision: new status evidence, advancing the existing projection exactly one revision. */
-export function advanceProjection(db: Sqlite, namespace: PurchaseNamespace, input: { original: string; account: AccountContext; provenance: 'independent_status' | 'notification_evidence';
-  revision: number; validUntilMs?: number }): SeededObservation {
-  const observation = seedStatusObservation(db, namespace, { original: input.original, account: input.account });
-  db.prepare(`UPDATE qualified_apple_status_projection SET revision=?,current_observation_id=?,provenance_kind=?,valid_until_ms=?,last_seen_at_ms=?,projection_state='current'
-    WHERE namespace_key=? AND original_transaction_id=?`).run(input.revision, observation.id, input.provenance, input.validUntilMs ?? 2_000_000, 990_500, nsKey(namespace), input.original);
+export function advanceProjection(db: Sqlite, namespace: PurchaseNamespace, input: ProjectionInput & {
+  provenance: QualifiedStatusEvidence['provenance']; revision: number }): SeededObservation {
+  const observation = seedProjectionObservation(db, namespace, input);
+  db.prepare(`UPDATE qualified_apple_status_projection SET revision=?,current_observation_id=?,provenance_kind=?,projection_json=?,
+    valid_until_ms=?,last_seen_at_ms=?,projection_state='current' WHERE namespace_key=? AND original_transaction_id=?`)
+    .run(input.revision, observation.id, input.provenance, projectionReference(db, namespace, observation),
+      input.validUntilMs === undefined ? 2_000_000 : input.validUntilMs, 990_500, nsKey(namespace), input.original);
   return observation;
 }
-export function seedDependency(db: Sqlite, namespace: PurchaseNamespace, input: { original: string; revision: number; aggregateId: string; version: number }): void {
-  db.prepare('INSERT INTO qualified_apple_projection_dependencies VALUES(?,?,?,?,?,?)').run(nsKey(namespace), input.original, input.revision, input.aggregateId, input.version, `aggregate:${input.aggregateId}`);
+export function seedDependency(db: Sqlite, namespace: PurchaseNamespace, input: { original: string; revision: number; aggregateId: string; version: number; reference?: string }): void {
+  const reference = db.prepare(`SELECT e.value FROM qualified_apple_status_projection p JOIN qualified_apple_status_observations o
+    ON o.namespace_key=p.namespace_key AND o.observation_id=p.current_observation_id
+    JOIN json_each(o.evidence_json, '$.notifications') e WHERE p.namespace_key=? AND p.original_transaction_id=?`)
+    .pluck().get(nsKey(namespace), input.original) as string | undefined;
+  db.prepare('INSERT INTO qualified_apple_projection_dependencies VALUES(?,?,?,?,?,?)')
+    .run(nsKey(namespace), input.original, input.revision, input.aggregateId, input.version, input.reference ?? reference ?? '{}');
 }
 export const aggregateFor = (db: Sqlite, namespace: PurchaseNamespace, uuid: string) =>
   db.prepare('SELECT aggregate_id,version,conflicted,invalidation_required FROM notification_inbox_aggregates WHERE namespace_key=? AND notification_uuid=?')
@@ -179,9 +228,10 @@ export const ok = (result: InboxResult): InboxSuccess => {
   if (result.status !== 'ok') throw new Error(`inbox refused: ${result.status}`);
   return result;
 };
+type AcceptedNotification = { capture: InboxCapture; receiptId: string; aggregateId: string; result: InboxSuccess };
 export type InboxHarness = Readonly<{
   inbox: NotificationInbox; caps: Record<InboxOperation, InboxCapability>; control: { settled: boolean; now: number };
-  accept: (payload: string, namespace: InboxNamespace, notificationUUID: string) => Promise<{ capture: InboxCapture; receiptId: string; aggregateId: string; result: InboxSuccess }>;
+  accept: (payload: string, namespace: InboxNamespace, notificationUUID: string) => Promise<AcceptedNotification>;
   claim: (receiptId: string) => InboxClaim; request: (payload: string, namespace: InboxNamespace, notificationUUID: string) => InboxCapture;
   committer: () => ReturnType<NotificationInbox['createSyntheticPurchaseCommitter']>;
 }>;
@@ -219,6 +269,8 @@ export function composeInbox(db: Sqlite, scopes: readonly InboxNamespace[]): Inb
     if (!verified.verified) throw new Error('verification token missing');
     const result = ok(inbox.promote(caps.promote, { operationId: randomUUID(), receiptId: capture.receiptId, expectedVersion: ok(verified.result).version, verified: verified.verified }));
     const row = db.prepare('SELECT aggregate_id FROM notification_inbox_state WHERE receipt_id=?').get(capture.receiptId) as { aggregate_id: string };
+    if (notificationPayloadDigest(capture.signedPayload) !== (db.prepare('SELECT digest FROM notification_inbox_receipts WHERE receipt_id=?')
+      .pluck().get(capture.receiptId) as string)) throw new Error('captured payload identity mismatch');
     return { capture, receiptId: capture.receiptId, aggregateId: row.aggregate_id, result };
   };
   const claim = (receiptId: string): InboxClaim => {

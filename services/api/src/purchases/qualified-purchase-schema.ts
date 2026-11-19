@@ -41,13 +41,18 @@ const immutable = (on: string, name = `${on}_immutable`): SchemaDescriptor =>
 const retained = (on: string, name = `${on}_retained`): SchemaDescriptor =>
   trigger(name, on, `CREATE TRIGGER ${name} BEFORE DELETE ON ${on} ${refusal(name)}`);
 const policyJson = (key: string) => `(SELECT json_extract(policy_json,'$.${key}') FROM qualified_apple_store WHERE singleton=1)`;
-const policyBound = (on: string, column: string, key: string): SchemaDescriptor => {
-  const name = `${on}_policy_${column}`;
-  return trigger(name, on, `CREATE TRIGGER ${name} BEFORE INSERT ON ${on} WHEN length(CAST(NEW.${column} AS BLOB))>${policyJson(key)} ${refusal(name)}`);
+const policyBound = (on: string, column: string, key: string, event: 'INSERT' | 'UPDATE' = 'INSERT'): SchemaDescriptor => {
+  const name = `${on}_policy_${column}${event === 'UPDATE' ? '_update' : ''}`;
+  return trigger(name, on, `CREATE TRIGGER ${name} BEFORE ${event} ON ${on} WHEN length(CAST(NEW.${column} AS BLOB))>${policyJson(key)} ${refusal(name)}`);
 };
-const countBound = (on: string, column: string, key: string): SchemaDescriptor => {
-  const name = `${on}_policy_${column}`;
-  return trigger(name, on, `CREATE TRIGGER ${name} BEFORE INSERT ON ${on} WHEN NEW.${column}>${policyJson(key)} ${refusal(name)}`);
+const countBound = (on: string, body: string, key: string, byteLimit: string): SchemaDescriptor => {
+  const name = `${on}_policy_item_count`;
+  return trigger(name, on, `CREATE TRIGGER ${name} BEFORE INSERT ON ${on} WHEN
+    CASE WHEN length(CAST(NEW.${body} AS BLOB))<=${policyJson(byteLimit)}
+      THEN NEW.item_count>${policyJson(key)} OR json_type(NEW.${body},'$.items') IS NOT 'array'
+        OR (SELECT count(*) FROM json_each(NEW.${body}) WHERE key='items')<>1
+        OR json_array_length(NEW.${body},'$.items') IS NOT NEW.item_count
+    ELSE 0 END ${refusal(name)}`);
 };
 
 const statusEvidenceBound = (name: string, on: string, event: 'INSERT' | 'UPDATE') => {
@@ -55,7 +60,14 @@ const statusEvidenceBound = (name: string, on: string, event: 'INSERT' | 'UPDATE
     `(NEW.${id} IS NOT NULL AND NOT EXISTS(SELECT 1 FROM qualified_apple_status_observations o WHERE o.namespace_key=NEW.namespace_key AND o.observation_id=NEW.${id} ` +
     `AND o.event_kind='${kind}' AND o.account_id=NEW.account_id AND o.original_transaction_id=NEW.original_transaction_id AND o.owner_binding_digest=NEW.owner_binding_digest${extra}))`;
   return trigger(name, on, `CREATE TRIGGER ${name} BEFORE ${event} ON ${on} WHEN ` +
-    where('status', 'current_observation_id', ' AND o.lifecycle_epoch=NEW.lifecycle_epoch AND o.database_generation=NEW.database_generation AND o.schema_digest=NEW.schema_digest') +
+    where('status', 'current_observation_id', ` AND o.lifecycle_epoch=NEW.lifecycle_epoch AND o.database_generation=NEW.database_generation
+      AND o.schema_digest=NEW.schema_digest AND o.continuity_digest=NEW.continuity_digest
+      AND json_extract(o.evidence_json,'$.provenance')=NEW.provenance_kind
+      AND json_extract(o.evidence_json,'$.validUntilMs') IS NEW.valid_until_ms
+      AND NEW.projection_json=json_array('qualified-projection/v1',o.observation_id,o.content_digest)
+      AND (NEW.projection_state<>'current' OR NOT EXISTS(
+        SELECT 1 FROM qualified_apple_status_observations newer WHERE newer.namespace_key=o.namespace_key AND newer.account_id=o.account_id
+          AND newer.original_transaction_id=o.original_transaction_id AND newer.event_kind='status' AND newer.sequence>o.sequence))`) +
     ' OR ' + where('dispatch', 'active_request_id', '') + ` ${refusal(name)}`);
 };
 
@@ -64,7 +76,7 @@ const store = `${prefix}store`, namespaces = `${prefix}namespaces`, owners = `${
   observations = `${prefix}observations`, commands = `${prefix}commands`, deliveries = `${prefix}deliveries`, reconciliations = `${prefix}reconciliations`,
   reconciliationPages = `${prefix}reconciliation_pages`, notifications = `${prefix}notifications`, statusObservations = `${prefix}status_observations`,
   statusProjection = `${prefix}status_projection`, dependencies = `${prefix}projection_dependencies`, history = `${prefix}notification_history`,
-  historyPages = `${prefix}notification_history_pages`;
+  historyPages = `${prefix}notification_history_pages`, notificationCommits = `${prefix}notification_commits`;
 const ownerKey = (original: string, account: string) =>
   `FOREIGN KEY(namespace_key,${original},${account}) REFERENCES ${owners}(namespace_key,original_transaction_id,account_id)`;
 
@@ -124,7 +136,7 @@ const tables: readonly SchemaDescriptor[] = [
     owner_binding_json TEXT NOT NULL CHECK(json_valid(owner_binding_json) AND ${bytes('owner_binding_json', 2048)}),
     actor_binding_json TEXT NOT NULL CHECK(json_valid(actor_binding_json) AND ${bytes('actor_binding_json', 2048)}),
     query_json TEXT NOT NULL CHECK(json_valid(query_json) AND ${bytes('query_json', 4096)}),
-    expected_page INTEGER NOT NULL CHECK(typeof(expected_page)='integer' AND expected_page>=0), provider_revision TEXT CHECK(provider_revision IS NULL OR ${bytes('provider_revision', 256)}),
+    expected_page INTEGER NOT NULL CHECK(typeof(expected_page)='integer' AND expected_page>=0), provider_revision TEXT CHECK(provider_revision IS NULL OR ${bytes('provider_revision', 512)}),
     outcome_json TEXT NOT NULL CHECK(json_valid(outcome_json) AND ${bytes('outcome_json', 4096)}),
     PRIMARY KEY(namespace_key,handle), ${ownerKey('original_transaction_id', 'account_id')}`),
   table(reconciliationPages, `${NS}, handle TEXT NOT NULL, request_page INTEGER NOT NULL CHECK(typeof(request_page)='integer' AND request_page>=0),
@@ -137,7 +149,13 @@ const tables: readonly SchemaDescriptor[] = [
     receipt_id TEXT NOT NULL CHECK(${bytes('receipt_id', 128)}), payload_digest TEXT NOT NULL CHECK(${hex64('payload_digest')}),
     application_input TEXT NOT NULL CHECK(${bytes('application_input', 128)}), account_id TEXT NOT NULL, original_transaction_id TEXT NOT NULL,
     outcome_json TEXT NOT NULL CHECK(json_valid(outcome_json) AND ${bytes('outcome_json', 4096)}), applied_at_ms INTEGER NOT NULL CHECK(${millis('applied_at_ms')}),
-    PRIMARY KEY(namespace_key,notification_uuid), ${ownerKey('original_transaction_id', 'account_id')}`),
+    operation_id TEXT NOT NULL UNIQUE CHECK(${bytes('operation_id', 128)}),
+    PRIMARY KEY(namespace_key,notification_uuid), UNIQUE(namespace_key,notification_uuid,operation_id), ${ownerKey('original_transaction_id', 'account_id')},
+    FOREIGN KEY(namespace_key,notification_uuid,operation_id)
+      REFERENCES ${notificationCommits}(namespace_key,notification_uuid,operation_id) DEFERRABLE INITIALLY DEFERRED`),
+  table(notificationCommits, `${NS}, notification_uuid TEXT NOT NULL, operation_id TEXT NOT NULL,
+    PRIMARY KEY(namespace_key,notification_uuid,operation_id),
+    FOREIGN KEY(namespace_key,notification_uuid,operation_id) REFERENCES ${notifications}(namespace_key,notification_uuid,operation_id)`),
   table(statusObservations, `${NS}, sequence INTEGER NOT NULL UNIQUE CHECK(typeof(sequence)='integer' AND sequence>=1),
     observation_id TEXT NOT NULL CHECK(${hex64('observation_id')}), encoding_version TEXT NOT NULL CHECK(encoding_version='qualified-status-v1'),
     account_id TEXT NOT NULL, original_transaction_id TEXT NOT NULL, owner_binding_digest TEXT NOT NULL CHECK(${hex64('owner_binding_digest')}),
@@ -189,55 +207,189 @@ const tables: readonly SchemaDescriptor[] = [
     PRIMARY KEY(namespace_key,handle,request_page), FOREIGN KEY(namespace_key,handle) REFERENCES ${history}(namespace_key,handle)`),
 ];
 
-const advanceGuard = (on: string, pages: string, name: string): SchemaDescriptor => trigger(name, on,
-  `CREATE TRIGGER ${name} BEFORE UPDATE ON ${on} WHEN NEW.expected_page<>OLD.expected_page AND (NEW.expected_page<>OLD.expected_page+1 OR NOT EXISTS(` +
-  `SELECT 1 FROM ${pages} p WHERE p.namespace_key=OLD.namespace_key AND p.handle=OLD.handle AND p.request_page=OLD.expected_page)) ${refusal(name)}`);
-const pageOrder = (on: string, parent: string, name: string): SchemaDescriptor => trigger(name, on,
-  `CREATE TRIGGER ${name} BEFORE INSERT ON ${on} WHEN NEW.request_page<>coalesce((SELECT expected_page FROM ${parent} r WHERE r.namespace_key=NEW.namespace_key AND r.handle=NEW.handle),-1) ${refusal(name)}`);
+function pageProgression(parent: string, pages: string, token: string, requestToken: string, nextToken: string, requestShape = '1'): SchemaDescriptor[] {
+  const initial = `${parent}_initial`, order = `${pages}_order`, advance = `${parent}_advance`, commit = `${pages}_advance_parent`;
+  return [
+    trigger(initial, parent, `CREATE TRIGGER ${initial} BEFORE INSERT ON ${parent} WHEN NEW.expected_page<>0 ${refusal(initial)}`),
+    trigger(order, pages, `CREATE TRIGGER ${order} BEFORE INSERT ON ${pages} WHEN NOT EXISTS(
+      SELECT 1 FROM ${parent} r WHERE r.namespace_key=NEW.namespace_key AND r.handle=NEW.handle AND r.expected_page=NEW.request_page
+        AND r.${token} IS ${requestToken} AND (r.expected_page=0 OR r.${token} IS NOT NULL) AND (${requestShape})) ${refusal(order)}`),
+    trigger(advance, parent, `CREATE TRIGGER ${advance} BEFORE UPDATE ON ${parent}
+      WHEN (NEW.expected_page IS NOT OLD.expected_page OR NEW.${token} IS NOT OLD.${token}) AND NOT EXISTS(
+        SELECT 1 FROM ${pages} p WHERE p.namespace_key=OLD.namespace_key AND p.handle=OLD.handle AND p.request_page=OLD.expected_page
+          AND NEW.expected_page=OLD.expected_page+1 AND NEW.${token} IS p.${nextToken} AND NEW.outcome_json=p.outcome_json) ${refusal(advance)}`),
+    // AFTER INSERT makes the accepted immutable page and its checkpoint one SQLite statement, including in autocommit.
+    trigger(commit, pages, `CREATE TRIGGER ${commit} AFTER INSERT ON ${pages} BEGIN
+      UPDATE ${parent} SET expected_page=NEW.request_page+1,${token}=NEW.${nextToken},outcome_json=NEW.outcome_json
+      WHERE namespace_key=NEW.namespace_key AND handle=NEW.handle; END`),
+  ];
+}
 
-const aggregateExists = (extra: string) => `NOT EXISTS(SELECT 1 FROM notification_inbox_aggregates a WHERE a.aggregate_id=NEW.aggregate_id AND a.namespace_key=NEW.namespace_key${extra})`;
+// Guard every unique identity, including explicit rowids, before SQLite can delete a conflicting retained row.
+function insertCollision(on: string, ...keys: readonly string[][]): SchemaDescriptor {
+  const name = `${on}_replacement`;
+  const collision = [['rowid'], ...keys].map(key => '(' + key.map(column => `old.${column}=NEW.${column}`).join(' AND ') + ')').join(' OR ');
+  return trigger(name, on, `CREATE TRIGGER ${name} BEFORE INSERT ON ${on}
+    WHEN EXISTS(SELECT 1 FROM ${on} old WHERE ${collision}) ${refusal(name)}`);
+}
+
+const dispatchCollision = (event: 'INSERT' | 'UPDATE'): SchemaDescriptor => {
+  const name = `${statusProjection}_dispatch_collision_${event.toLowerCase()}`;
+  return trigger(name, statusProjection, `CREATE TRIGGER ${name} BEFORE ${event} ON ${statusProjection}
+    WHEN NEW.active_request_id IS NOT NULL AND EXISTS(SELECT 1 FROM ${statusProjection} p WHERE p.account_id=NEW.account_id
+      AND p.active_request_id IS NOT NULL ${event === 'UPDATE' ? 'AND p.rowid<>OLD.rowid' : ''}) ${refusal(name)}`);
+};
+
+// Shared by the application insert guard and the reader. A's promotion record is evidence of acceptance, separate from a digest.
+export const authenticatedNotificationVariant = `FROM main.notification_inbox_aggregates a
+  JOIN main.qualified_apple_namespaces n ON n.namespace_key=a.namespace_key
+  JOIN main.notification_inbox_variants v ON v.aggregate_id=a.aggregate_id
+  JOIN main.notification_inbox_variants c ON c.receipt_id=v.canonical_receipt_id AND c.aggregate_id=a.aggregate_id AND c.canonical_receipt_id=c.receipt_id
+  JOIN main.notification_inbox_receipts r ON r.receipt_id=v.receipt_id
+  JOIN main.notification_inbox_receipts cr ON cr.receipt_id=c.receipt_id AND cr.digest=r.digest AND cr.byte_length=r.byte_length
+  JOIN main.notification_inbox_state s ON s.receipt_id=r.receipt_id AND s.aggregate_id=a.aggregate_id AND s.authentication='verified'
+  JOIN main.notification_inbox_state cs ON cs.receipt_id=cr.receipt_id AND cs.aggregate_id=a.aggregate_id AND cs.authentication='verified'
+  JOIN main.notification_inbox_payloads b ON b.receipt_id=r.receipt_id AND typeof(b.bytes)='blob' AND length(b.bytes)=r.byte_length
+  JOIN main.notification_inbox_payloads cb ON cb.receipt_id=cr.receipt_id AND cb.bytes=b.bytes
+  JOIN main.notification_inbox_store i ON i.singleton=1
+  JOIN main.qualified_apple_store q ON q.singleton=1 AND q.generation=i.generation AND q.store_id=i.store_id
+  JOIN main.notification_inbox_operations op ON op.receipt_id=r.receipt_id
+    AND json_extract(op.input_json,'$.kind')='promote'
+    AND json_extract(op.input_json,'$.receiptId')=r.receipt_id
+    AND json_extract(op.input_json,'$.payloadDigest')=r.digest
+    AND json_extract(op.input_json,'$.byteLength')=r.byte_length
+    AND json_extract(op.input_json,'$.storeGeneration')=i.generation
+    AND json_extract(op.input_json,'$.outer.notificationUUID')=a.notification_uuid
+    AND json_extract(op.input_json,'$.outer.namespace.provider')=n.provider
+    AND json_extract(op.input_json,'$.outer.namespace.bundleId')=n.bundle_id
+    AND json_extract(op.input_json,'$.outer.namespace.environment')=n.environment
+    AND json_type(op.input_json,'$.outer.namespace.appAppleId') IN ('null','integer')
+    AND json_extract(op.input_json,'$.outer.namespace.appAppleId') IS n.app_apple_id
+    AND json_extract(op.result_json,'$.status')='ok' AND json_extract(op.result_json,'$.acknowledge')=1
+    AND json_extract(op.result_json,'$.receiptId')=r.receipt_id`;
+
 const supporting: readonly SchemaDescriptor[] = [
+  // A appends its operation after the callback. Only the minimal qualified acceptance identity survives A's independent erasure.
+  trigger(`${notificationCommits}_record`, 'notification_inbox_operations', `CREATE TRIGGER ${notificationCommits}_record
+    AFTER INSERT ON notification_inbox_operations WHEN EXISTS(SELECT 1 FROM ${notifications} WHERE operation_id=NEW.operation_id) BEGIN
+      INSERT INTO ${notificationCommits}(namespace_key,notification_uuid,operation_id)
+      SELECT namespace_key,notification_uuid,operation_id FROM ${notifications} WHERE operation_id=NEW.operation_id; END`),
+  trigger(`${notificationCommits}_bound`, notificationCommits, `CREATE TRIGGER ${notificationCommits}_bound BEFORE INSERT ON ${notificationCommits}
+    WHEN NOT EXISTS(SELECT 1 FROM ${notifications} n
+      JOIN notification_inbox_operations op ON op.operation_id=n.operation_id AND op.receipt_id=n.receipt_id
+      JOIN notification_inbox_state s ON s.receipt_id=n.receipt_id AND s.aggregate_id=n.aggregate_id
+      JOIN notification_inbox_work w ON w.work_id=s.work_id AND w.receipt_id=s.receipt_id AND w.disposition='applied'
+      JOIN notification_inbox_aggregates a ON a.aggregate_id=n.aggregate_id AND a.namespace_key=n.namespace_key AND a.notification_uuid=n.notification_uuid
+      JOIN notification_inbox_claims c ON c.receipt_id=n.receipt_id AND c.attempt_id=json_extract(op.input_json,'$.claim.processingAttemptId')
+        AND c.kind='processing' AND c.settled=1 AND c.generation=w.claim_generation
+      JOIN notification_inbox_store i ON i.singleton=1 AND c.store_generation=i.generation
+      WHERE n.namespace_key=NEW.namespace_key AND n.notification_uuid=NEW.notification_uuid AND n.operation_id=NEW.operation_id
+        AND s.authentication='verified' AND s.disposition='applied' AND s.reason='applied' AND a.conflicted=0 AND a.invalidation_required=0
+        AND (SELECT count(*) FROM json_each(op.input_json))=4
+        AND json_extract(op.input_json,'$.kind')='purchase_commit'
+        AND json_extract(op.input_json,'$.operationId')=n.operation_id
+        AND json_extract(op.input_json,'$.applicationInput')=n.application_input
+        AND (SELECT count(*) FROM json_each(op.input_json,'$.claim'))=7
+        AND json_extract(op.input_json,'$.claim.receiptId')=n.receipt_id
+        AND json_extract(op.input_json,'$.claim.workId')=w.work_id
+        AND json_extract(op.input_json,'$.claim.generation')=c.generation
+        AND json_extract(op.input_json,'$.claim.custodyId')=c.custody_id
+        AND json_extract(op.input_json,'$.claim.storeGeneration')=i.generation
+        AND (SELECT count(*) FROM json_each(op.input_json,'$.claim.versions'))=3
+        AND json_extract(op.input_json,'$.claim.versions.receipt')=s.version-1
+        AND json_extract(op.input_json,'$.claim.versions.work')=w.version-1
+        AND json_extract(op.input_json,'$.claim.versions.aggregate')=a.version
+        AND op.result_json=json_object('status','ok','receiptId',n.receipt_id,'version',s.version,'acknowledge',json('true'),
+          'workId',w.work_id,'aggregateVersion',a.version,'disposition','applied')) ${refusal(`${notificationCommits}_bound`)}`),
+  immutable(notificationCommits), retained(notificationCommits),
   index(`${prefix}status_one_dispatch_per_account`, statusProjection,
     `CREATE UNIQUE INDEX ${prefix}status_one_dispatch_per_account ON ${statusProjection}(account_id) WHERE active_request_id IS NOT NULL`),
   index(`${prefix}status_observation_account_sequence`, statusObservations,
     `CREATE INDEX ${prefix}status_observation_account_sequence ON ${statusObservations}(namespace_key,account_id,sequence)`),
-  index(`${prefix}status_observation_lineage_time`, statusObservations,
-    `CREATE INDEX ${prefix}status_observation_lineage_time ON ${statusObservations}(namespace_key,account_id,original_transaction_id,observed_at_ms,observation_id)`),
+  index(`${prefix}status_observation_lineage_sequence`, statusObservations,
+    `CREATE INDEX ${prefix}status_observation_lineage_sequence ON ${statusObservations}(namespace_key,account_id,original_transaction_id,sequence DESC) WHERE event_kind='status'`),
   index(`${prefix}owner_account`, owners, `CREATE INDEX ${prefix}owner_account ON ${owners}(account_id)`),
   immutable(namespaces), retained(namespaces),
-  trigger(`${store}_immutable`, store, `CREATE TRIGGER ${store}_immutable BEFORE UPDATE OF singleton,schema_version,fixture_kind,store_id,generation,predecessor_digest,extension_digest,configuration_json,policy_json ON ${store} ${refusal(`${store}_immutable`)}`),
+  immutable(store),
   retained(store),
   immutable(owners), retained(owners),
   trigger(`${transactions}_identity`, transactions, `CREATE TRIGGER ${transactions}_identity BEFORE UPDATE OF namespace_key,transaction_id,original_transaction_id,account_id,product_id,product_type,app_account_token,purchase_date_ms ON ${transactions} ${refusal(`${transactions}_identity`)}`),
+  trigger(`${transactions}_rowid`, transactions, `CREATE TRIGGER ${transactions}_rowid BEFORE UPDATE ON ${transactions} WHEN NEW.rowid IS NOT OLD.rowid ${refusal(`${transactions}_rowid`)}`),
   trigger(`${transactions}_sticky`, transactions, `CREATE TRIGGER ${transactions}_sticky BEFORE UPDATE ON ${transactions} WHEN (OLD.revocation_date_ms IS NOT NULL AND NEW.revocation_date_ms IS NULL) OR NEW.is_upgraded<OLD.is_upgraded OR NEW.signed_date_ms<OLD.signed_date_ms ${refusal(`${transactions}_sticky`)}`),
-  retained(transactions), policyBound(transactions, 'exact_jws', 'maxEvidenceBytes'),
+  retained(transactions), policyBound(transactions, 'exact_jws', 'maxEvidenceBytes'), policyBound(transactions, 'exact_jws', 'maxEvidenceBytes', 'UPDATE'),
   immutable(grants), retained(grants),
   immutable(observations), retained(observations), policyBound(observations, 'exact_jws', 'maxEvidenceBytes'), policyBound(observations, 'claims', 'maxEvidenceBytes'),
   immutable(commands), retained(commands),
   immutable(deliveries), retained(deliveries), policyBound(deliveries, 'exact_jws', 'maxEvidenceBytes'),
+  trigger(`${deliveries}_proof`, deliveries, `CREATE TRIGGER ${deliveries}_proof BEFORE INSERT ON ${deliveries}
+    WHEN length(CAST(NEW.exact_jws AS BLOB))<=${policyJson('maxEvidenceBytes')} AND NOT EXISTS(
+      SELECT 1 FROM ${observations} o WHERE o.namespace_key=NEW.namespace_key AND o.transaction_id=NEW.transaction_id
+        AND o.proof_hash=NEW.proof_hash AND o.exact_jws=NEW.exact_jws) ${refusal(`${deliveries}_proof`)}`),
   trigger(`${deliveries}_identity_separate`, deliveries, `CREATE TRIGGER ${deliveries}_identity_separate BEFORE INSERT ON ${deliveries} WHEN ` +
     `EXISTS(SELECT 1 FROM notification_inbox_receipts WHERE receipt_id=NEW.server_delivery_id) OR EXISTS(SELECT 1 FROM notification_inbox_work WHERE work_id=NEW.server_delivery_id) ` +
     `OR EXISTS(SELECT 1 FROM notification_inbox_aggregates WHERE aggregate_id=NEW.server_delivery_id) OR EXISTS(SELECT 1 FROM notification_inbox_operations WHERE operation_id=NEW.server_delivery_id) ` +
     `OR EXISTS(SELECT 1 FROM notification_inbox_claims WHERE attempt_id=NEW.server_delivery_id) ${refusal(`${deliveries}_identity_separate`)}`),
   trigger(`${reconciliations}_binding`, reconciliations, `CREATE TRIGGER ${reconciliations}_binding BEFORE UPDATE OF namespace_key,handle,account_id,original_transaction_id,owner_binding_json,actor_binding_json,query_json ON ${reconciliations} ${refusal(`${reconciliations}_binding`)}`),
-  advanceGuard(reconciliations, reconciliationPages, `${reconciliations}_advance`), retained(reconciliations),
-  immutable(reconciliationPages), retained(reconciliationPages), pageOrder(reconciliationPages, reconciliations, `${reconciliationPages}_order`),
-  policyBound(reconciliationPages, 'body_json', 'maxEvidenceBytes'), countBound(reconciliationPages, 'item_count', 'maxPageSize'),
+  ...pageProgression(reconciliations, reconciliationPages, 'provider_revision', "json_extract(NEW.request_json,'$.providerRevision')", 'next_cursor',
+    "json_type(NEW.request_json,'$.providerRevision') IN ('null','text')"), retained(reconciliations),
+  immutable(reconciliationPages), retained(reconciliationPages),
+  policyBound(reconciliationPages, 'body_json', 'maxEvidenceBytes'), countBound(reconciliationPages, 'body_json', 'maxPageSize', 'maxEvidenceBytes'),
   immutable(notifications), retained(notifications),
-  trigger(`${notifications}_bound`, notifications, `CREATE TRIGGER ${notifications}_bound BEFORE INSERT ON ${notifications} WHEN NOT EXISTS(SELECT 1 FROM notification_inbox_aggregates a WHERE a.aggregate_id=NEW.aggregate_id AND a.namespace_key=NEW.namespace_key AND a.notification_uuid=NEW.notification_uuid) ${refusal(`${notifications}_bound`)}`),
+  trigger(`${notifications}_bound`, notifications, `CREATE TRIGGER ${notifications}_bound BEFORE INSERT ON ${notifications} WHEN NOT EXISTS(
+    SELECT 1 ${authenticatedNotificationVariant}
+      WHERE a.aggregate_id=NEW.aggregate_id AND a.namespace_key=NEW.namespace_key AND a.notification_uuid=NEW.notification_uuid
+        AND r.receipt_id=NEW.receipt_id AND cr.receipt_id=r.receipt_id AND r.digest=NEW.payload_digest
+        AND s.disposition='claimed' AND a.conflicted=0 AND a.invalidation_required=0
+        AND EXISTS(SELECT 1 FROM notification_inbox_claims c JOIN notification_inbox_work w ON w.work_id=s.work_id
+          WHERE c.receipt_id=r.receipt_id AND c.kind='processing' AND c.settled=0 AND c.cancel_requested=0
+            AND c.store_generation=i.generation AND w.receipt_id=r.receipt_id AND w.claim_generation=c.generation)) ${refusal(`${notifications}_bound`)}`),
   immutable(statusObservations), retained(statusObservations), policyBound(statusObservations, 'evidence_json', 'maxEvidenceBytes'),
   trigger(`${statusObservations}_sequence`, statusObservations, `CREATE TRIGGER ${statusObservations}_sequence BEFORE INSERT ON ${statusObservations} WHEN NEW.sequence IS NOT (SELECT coalesce(max(sequence),0)+1 FROM ${statusObservations}) ${refusal(`${statusObservations}_sequence`)}`),
+  trigger(`${statusObservations}_proof`, statusObservations, `CREATE TRIGGER ${statusObservations}_proof BEFORE INSERT ON ${statusObservations}
+    WHEN NEW.proof_transaction_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ${transactions} t WHERE t.namespace_key=NEW.namespace_key
+      AND t.transaction_id=NEW.proof_transaction_id AND t.original_transaction_id=NEW.original_transaction_id AND t.account_id=NEW.account_id)
+    ${refusal(`${statusObservations}_proof`)}`),
   trigger(`${statusProjection}_binding`, statusProjection, `CREATE TRIGGER ${statusProjection}_binding BEFORE UPDATE OF namespace_key,original_transaction_id,account_id,owner_binding_digest ON ${statusProjection} ${refusal(`${statusProjection}_binding`)}`),
   retained(statusProjection),
-  trigger(`${statusProjection}_advancing`, statusProjection, `CREATE TRIGGER ${statusProjection}_advancing BEFORE UPDATE ON ${statusProjection} WHEN NEW.revision<>OLD.revision+1 OR NEW.last_seen_at_ms<OLD.last_seen_at_ms ${refusal(`${statusProjection}_advancing`)}`),
+  trigger(`${statusProjection}_advancing`, statusProjection, `CREATE TRIGGER ${statusProjection}_advancing BEFORE UPDATE ON ${statusProjection}
+    WHEN NEW.revision<>OLD.revision+1 OR NEW.last_seen_at_ms<OLD.last_seen_at_ms
+      OR (OLD.current_observation_id IS NOT NULL AND (NEW.current_observation_id IS NULL
+        OR (OLD.projection_state<>'current' AND NEW.projection_state='current' AND NEW.current_observation_id=OLD.current_observation_id)))
+    ${refusal(`${statusProjection}_advancing`)}`),
+  dispatchCollision('INSERT'), dispatchCollision('UPDATE'),
   statusEvidenceBound(`${statusProjection}_bound_insert`, statusProjection, 'INSERT'),
   statusEvidenceBound(`${statusProjection}_bound_update`, statusProjection, 'UPDATE'),
   immutable(dependencies), retained(dependencies),
-  trigger(`${dependencies}_bound`, dependencies, `CREATE TRIGGER ${dependencies}_bound BEFORE INSERT ON ${dependencies} WHEN NOT EXISTS(SELECT 1 FROM ${statusProjection} p WHERE p.namespace_key=NEW.namespace_key AND p.original_transaction_id=NEW.original_transaction_id AND p.revision=NEW.projection_revision) OR ${aggregateExists(' AND a.version=NEW.aggregate_version')} ${refusal(`${dependencies}_bound`)}`),
+  trigger(`${dependencies}_bound`, dependencies, `CREATE TRIGGER ${dependencies}_bound BEFORE INSERT ON ${dependencies} WHEN NOT EXISTS(
+    SELECT 1 FROM ${statusProjection} p JOIN ${statusObservations} o ON o.namespace_key=p.namespace_key AND o.observation_id=p.current_observation_id
+    JOIN json_each(o.evidence_json,'$.notifications') e JOIN notification_inbox_aggregates a ON a.aggregate_id=NEW.aggregate_id
+    WHERE p.namespace_key=NEW.namespace_key AND p.original_transaction_id=NEW.original_transaction_id AND p.revision=NEW.projection_revision
+      AND a.namespace_key=NEW.namespace_key AND a.version=NEW.aggregate_version AND e.value=NEW.evidence_reference
+      AND json_extract(e.value,'$.aggregateId')=a.aggregate_id AND json_extract(e.value,'$.aggregateVersion')=a.version
+      AND json_extract(e.value,'$.notificationUUID')=a.notification_uuid) ${refusal(`${dependencies}_bound`)}`),
   trigger(`${history}_binding`, history, `CREATE TRIGGER ${history}_binding BEFORE UPDATE OF namespace_key,handle,request_json,interval_json,policy_revision,store_generation ON ${history} ${refusal(`${history}_binding`)}`),
-  advanceGuard(history, historyPages, `${history}_advance`), retained(history),
-  immutable(historyPages), retained(historyPages), pageOrder(historyPages, history, `${historyPages}_order`),
-  policyBound(historyPages, 'page_json', 'maxHistoryPageBytes'), countBound(historyPages, 'item_count', 'maxHistoryItems'),
+  ...pageProgression(history, historyPages, 'current_token', 'NEW.request_token', 'next_token'), retained(history),
+  immutable(historyPages), retained(historyPages),
+  policyBound(historyPages, 'page_json', 'maxHistoryPageBytes'), countBound(historyPages, 'page_json', 'maxHistoryItems', 'maxHistoryPageBytes'),
+  ...[reconciliations, statusProjection, history].map(on => trigger(`${on}_rowid`, on,
+    `CREATE TRIGGER ${on}_rowid BEFORE UPDATE ON ${on} WHEN NEW.rowid IS NOT OLD.rowid ${refusal(`${on}_rowid`)}`)),
+  insertCollision(store, ['singleton']),
+  insertCollision(namespaces, ['namespace_key'], ['provider', 'bundle_id', 'environment']),
+  insertCollision(owners, ['namespace_key', 'original_transaction_id']),
+  insertCollision(transactions, ['namespace_key', 'transaction_id']),
+  insertCollision(grants, ['namespace_key', 'transaction_id'], ['namespace_key', 'id']),
+  insertCollision(observations, ['namespace_key', 'transaction_id', 'proof_hash']),
+  insertCollision(commands, ['namespace_key', 'account_id', 'idempotency_key']),
+  insertCollision(deliveries, ['namespace_key', 'transaction_id', 'proof_hash'], ['server_delivery_id']),
+  insertCollision(reconciliations, ['namespace_key', 'handle']),
+  insertCollision(reconciliationPages, ['namespace_key', 'handle', 'request_page']),
+  insertCollision(notifications, ['namespace_key', 'notification_uuid'], ['operation_id']),
+  insertCollision(notificationCommits, ['namespace_key', 'notification_uuid', 'operation_id']),
+  insertCollision(statusObservations, ['namespace_key', 'observation_id'], ['sequence'], ['namespace_key', 'account_id', 'event_kind', 'event_key']),
+  insertCollision(statusProjection, ['namespace_key', 'original_transaction_id']),
+  insertCollision(dependencies, ['namespace_key', 'original_transaction_id', 'projection_revision', 'aggregate_id']),
+  insertCollision(history, ['namespace_key', 'handle']),
+  insertCollision(historyPages, ['namespace_key', 'handle', 'request_page']),
 ];
 /** Fences every predecessor table. They are additive refusal triggers; the original SQL objects are untouched. */
 const fences: readonly SchemaDescriptor[] = predecessorPurchaseTables.flatMap(name => (['INSERT', 'UPDATE', 'DELETE'] as const).map(event => {
@@ -249,10 +401,9 @@ export const qualifiedPurchaseDescriptors: readonly SchemaDescriptor[] = Object.
 export const qualifiedPurchaseSql: string = qualifiedPurchaseDescriptors.map(item => item.sql).join(';\n') + ';';
 
 type Row = { type: string; name: string; tbl_name: string; sql: string | null };
-const normalized = (sql: string) => sql.replace(/\s+/g, ' ').trim().replace(/;$/, '');
 const schemaRows = (db: Sqlite): readonly Readonly<{ type: string; name: string; table: string; sql: string }>[] =>
-  (db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").all() as Row[])
-    .map(row => Object.freeze({ type: row.type, name: row.name, table: row.tbl_name, sql: row.sql === null ? '' : normalized(row.sql) }));
+  (db.prepare("SELECT type,name,tbl_name,sql FROM main.sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").all() as Row[])
+    .map(row => Object.freeze({ type: row.type, name: row.name, table: row.tbl_name, sql: row.sql ?? '' }));
 
 type Reference = Readonly<{ allJson: string; predecessorDigest: string; extensionDigest: string; tables: readonly string[]; predecessorJson: string }>;
 let reference: Reference | undefined;
@@ -288,7 +439,7 @@ export const genuinePredecessorSchema = (): Readonly<{ json: string; digest: str
 export const currentSchemaRows = schemaRows;
 
 export function predecessorPurchaseTablesEmpty(db: Sqlite): boolean {
-  return predecessorPurchaseTables.every(name => db.prepare(`SELECT 1 FROM ${name} LIMIT 1`).get() === undefined);
+  return predecessorPurchaseTables.every(name => db.prepare(`SELECT 1 FROM main.${name} LIMIT 1`).get() === undefined);
 }
 
 function fail(): never { throw new Error('qualified_purchase_schema_unavailable'); }
@@ -300,25 +451,25 @@ function fail(): never { throw new Error('qualified_purchase_schema_unavailable'
 export function assertQualifiedPurchaseSchema(db: Sqlite): void {
   try {
     if (!db.open || db.pragma('foreign_keys', { simple: true }) !== 1) fail();
-    assertSourceSubscriptionStatusHistory(db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[], true);
+    assertSourceSubscriptionStatusHistory(db.prepare('SELECT version,checksum FROM main.form_migrations ORDER BY version').all() as { version: number; checksum: string }[], true);
     const expected = genuineSchemaReference();
     if (JSON.stringify(schemaRows(db)) !== expected.allJson) fail();
     assertNotificationInboxSchema(db);
     const record = readQualifiedStore(db);
     if (record.predecessorDigest !== expected.predecessorDigest || record.extensionDigest !== expected.extensionDigest) fail();
-    const inbox = db.prepare('SELECT * FROM notification_inbox_store').all() as { singleton: number; store_id: string; generation: string; policy_json: string;
+    const inbox = db.prepare('SELECT * FROM main.notification_inbox_store').all() as { singleton: number; store_id: string; generation: string; policy_json: string;
       ingress: string; history_floor: number; fixture_kind: string }[];
     const slot = inbox[0];
     if (inbox.length !== 1 || !slot || slot.singleton !== 1 || slot.store_id !== record.storeId || slot.generation !== record.generation ||
         slot.fixture_kind !== 'isolated-synthetic' || !/^[a-zA-Z0-9_-]{1,128}$/.test(slot.ingress) || !Number.isSafeInteger(slot.history_floor) || slot.history_floor < 0) fail();
     validateInboxPolicy(JSON.parse(slot.policy_json) as InboxPolicy);
-    const rows = db.prepare(`SELECT namespace_key,provider,bundle_id,environment,app_apple_id FROM ${namespaces} ORDER BY namespace_key`).all() as
+    const rows = db.prepare(`SELECT namespace_key,provider,bundle_id,environment,app_apple_id FROM main.${namespaces} ORDER BY namespace_key`).all() as
       { namespace_key: string; provider: string; bundle_id: string; environment: string; app_apple_id: number | null }[];
     const configured = record.configuration.namespaces.map(item => ({ namespace_key: qualifiedNamespaceKey(item.namespace), provider: 'Apple',
       bundle_id: item.namespace.bundleId, environment: item.namespace.environment, app_apple_id: item.namespace.appAppleId }))
       .sort((one, two) => one.namespace_key < two.namespace_key ? -1 : 1);
     if (JSON.stringify(rows) !== JSON.stringify(configured)) fail();
     if (!predecessorPurchaseTablesEmpty(db)) fail();
-    if (db.pragma('integrity_check', { simple: true }) !== 'ok' || (db.pragma('foreign_key_check') as unknown[]).length !== 0) fail();
+    if (db.pragma('main.integrity_check', { simple: true }) !== 'ok' || (db.pragma('main.foreign_key_check') as unknown[]).length !== 0) fail();
   } catch { fail(); }
 }

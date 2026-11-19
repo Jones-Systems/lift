@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import type { AccountContext } from '../../src/lifecycle/types.js';
 import type { Sqlite } from '../../src/storage.js';
 import { QualifiedRefusal, createSyntheticPurchaseAccessAuthority } from '../../src/purchases/qualified-purchase-context.js';
 import { createQualifiedPurchaseReader } from '../../src/purchases/qualified-purchase-store.js';
 import type { PurchaseAccessContext, PurchaseNamespace, QualifiedObservationCursor, QualifiedProjectionRead } from '../../src/purchases/qualified-purchase.types.js';
-import { ACCOUNT_A, ACCOUNT_B, PRD_A, SBX_A, STORE_GENERATION, STORE_ID, advanceProjection, aggregateFor, count, nsKey, qualified, schemaObjects, seedAccount,
+import { ACCOUNT_A, ACCOUNT_B, PRD_A, SBX_A, STORE_GENERATION, STORE_ID, advanceProjection, aggregateFor, count, nsKey, projectionReference, qualified, schemaObjects, seedAccount,
   seedDependency, seedDelivery, seedOwner, seedProjection, seedProofObservation, seedReconciliation, seedStatusObservation, seedTransaction, sha, tableCounts,
   migrationRows } from './qualified-purchase-fixture.js';
 import type { QualifiedFixture } from './qualified-purchase-fixture.js';
@@ -126,9 +127,11 @@ test('forged, copied, foreign, revoked and closed contexts are refused; suppress
   assert.equal(refusal(() => createQualifiedPurchaseReader(f.db, { use: 'live' as never, clock: () => 1 })), 'invalid_request');
   assert.equal(refusal(() => f.db.transaction(() => createQualifiedPurchaseReader(f.db, { use: 'isolated-synthetic', clock: () => 1 }))()), 'transaction_not_allowed');
 
-  f.issuer.close();
-  assert.equal(refusal(() => f.reader.owner(context, '1000')), 'context_unavailable');
-  assert.equal(refusal(() => f.issuer.forOwner(ACCOUNT_A)), 'context_unavailable');
+  const closing = createSyntheticPurchaseAccessAuthority(f.db, { ...base, ...sync });
+  const issued = closing.forOwner(ACCOUNT_A);
+  closing.close();
+  assert.equal(refusal(() => f.reader.owner(issued, '1000')), 'context_unavailable');
+  assert.equal(refusal(() => closing.forOwner(ACCOUNT_A)), 'context_unavailable');
 });
 
 test('owner reads are scoped to the selected namespace and the calling account; another account\'s owner is indistinguishable from absent', async t => {
@@ -183,18 +186,18 @@ test('delivery receipts are released only to the original session and never expo
 test('reconciliation handles alone are neither a lookup key nor permission; metadata carries no query, binding or provider text', async t => {
   const f = await world(t);
   seedOwner(f.db, SBX_A, '1000', ACCOUNT_A);
-  seedReconciliation(f.db, SBX_A, { handle: 'handle-one', original: '1000', actor: ACCOUNT_A });
+  seedReconciliation(f.db, SBX_A, { handle: 'handle-one', original: '1000', actor: ACCOUNT_A, providerRevision: 'private_apple_continuation' });
   f.db.prepare('UPDATE qualified_apple_reconciliations SET outcome_json=? WHERE handle=?').run('{"status":"page_ready","private":"provider-detail"}', 'handle-one');
   seedReconciliation(f.db, SBX_A, { handle: 'handle-two', original: '1000', actor: ACCOUNT_A });
-  f.db.prepare('UPDATE qualified_apple_reconciliations SET outcome_json=? WHERE handle=?').run('{"status":"Not A Safe Value!"}', 'handle-two');
+  f.db.prepare('UPDATE qualified_apple_reconciliations SET outcome_json=? WHERE handle=?').run('{"status":"private_provider_text"}', 'handle-two');
   seedReconciliation(f.db, SBX_A, { handle: 'handle-three', original: '1000', actor: ACCOUNT_A });
   f.db.prepare('UPDATE qualified_apple_reconciliations SET outcome_json=? WHERE handle=?').run('[]', 'handle-three');
   const original = f.context(ACCOUNT_A, SBX_A);
   const metadata = f.reader.reconciliation(original, 'handle-one');
   assert.deepEqual(metadata, { namespace: { provider: 'Apple', bundleId: SBX_A.bundleId, environment: 'Sandbox', appAppleId: null }, handle: 'handle-one',
-    originalTransactionId: '1000', expectedPage: 0, providerRevision: null, outcomeKind: 'page_ready' });
+    originalTransactionId: '1000', expectedPage: 0, outcomeKind: 'page_ready' });
   const text = JSON.stringify(metadata);
-  for (const secret of ['provider-detail', 'query', 'actor', ACCOUNT_A.sessionId, ACCOUNT_A.authUserId]) assert.equal(text.includes(secret), false, secret);
+  for (const secret of ['private_apple_continuation', 'providerRevision', 'provider-detail', 'query', 'actor', ACCOUNT_A.sessionId, ACCOUNT_A.authUserId]) assert.equal(text.includes(secret), false, secret);
   assert.equal(f.reader.reconciliation(original, 'handle-two')?.outcomeKind, 'unknown');
   assert.equal(f.reader.reconciliation(original, 'handle-three')?.outcomeKind, 'unknown');
   assert.equal(f.reader.reconciliation(original, 'missing'), null);
@@ -290,7 +293,7 @@ test('every read is one immediate transaction that discards its result if author
     }
   }
   // A caller transaction is refused: the reader owns exactly one immediate transaction.
-  const context = f.context(ACCOUNT_A, SBX_A);
+  const context = flipped('selection', 99);
   assert.equal(refusal(() => f.db.transaction(() => f.reader.owner(context, '1000'))()), 'transaction_not_allowed');
   assert.equal(f.db.inTransaction, false);
   // A clock failure is a closed refusal; the reader never invents time.
@@ -308,7 +311,7 @@ test('every read is one immediate transaction that discards its result if author
   f.db.exec('CREATE INDEX drift_index ON form_accounts(created_at)');
   assert.equal(refusal(() => f.reader.owner(context, '1000')), 'store_unavailable');
   assert.equal(refusal(() => createQualifiedPurchaseReader(f.db, { use: 'isolated-synthetic', clock: () => f.clock.now })), 'store_unavailable');
-  assert.equal(refusal(() => f.reader.owner(f.issuer.forOwner(ACCOUNT_A), '1000')), 'store_unavailable');
+  assert.equal(refusal(() => f.reader.owner(context, '1000')), 'store_unavailable');
 });
 
 test('readers write nothing: no grant, acknowledgement, claim, work, transition or entitlement ever results from a read', async t => {
@@ -330,6 +333,47 @@ test('readers write nothing: no grant, acknowledgement, claim, work, transition 
     assert.equal(count(f.db, table), 0, table);
 });
 
+test('issuer replacement and revocation during any reader check invalidate the complete snapshot and cursor', async t => {
+  const f = await world(t);
+  seedOwner(f.db, SBX_A, '1000', ACCOUNT_A);
+  seedStatusObservation(f.db, SBX_A, { original: '1000', account: ACCOUNT_A });
+  seedStatusObservation(f.db, SBX_A, { original: '1000', account: ACCOUNT_A });
+  const baseline = { use: 'isolated-synthetic' as const, storeId: STORE_ID, generation: STORE_GENERATION,
+    configurationRevision: 'config1', policyRevision: 'policy1',
+    currentSelection: () => ({ namespace: SBX_A, generation: 'selection-one' }),
+    accountState: () => ({ suppressed: false, epoch: 0, current: true }), currentness: () => true };
+  const original = f.context(ACCOUNT_A, SBX_A);
+  const initial = f.reader.listObservationMetadata(original, { limit: 1 });
+  assert.ok(initial.cursor);
+  assert.equal(f.reader.listObservationMetadata(original, { limit: 1, cursor: initial.cursor }).records[0]?.sequence, 2);
+  const replacement = createSyntheticPurchaseAccessAuthority(f.db, { ...baseline, authorityGeneration: 'authority-two' });
+  const fresh = replacement.forOwner(ACCOUNT_A);
+  assert.equal(refusal(() => f.reader.owner(original, '1000')), 'context_unavailable');
+  assert.equal(refusal(() => f.issuer.forOwner(ACCOUNT_A)), 'context_unavailable');
+  assert.equal(refusal(() => f.reader.listObservationMetadata(fresh, { limit: 1, cursor: initial.cursor! })), 'stale_cursor');
+  f.issuer.close();
+  assert.ok(f.reader.owner(fresh, '1000'));
+  const secondPage = f.reader.listObservationMetadata(fresh, { limit: 1 });
+  assert.ok(secondPage.cursor);
+  const reusedGeneration = createSyntheticPurchaseAccessAuthority(f.db, { ...baseline, authorityGeneration: 'authority-two' });
+  assert.equal(refusal(() => f.reader.listObservationMetadata(reusedGeneration.forOwner(ACCOUNT_A),
+    { limit: 1, cursor: secondPage.cursor! })), 'stale_cursor');
+  for (const phase of [2, 3, 4]) {
+    let calls = 0;
+    const issuer = createSyntheticPurchaseAccessAuthority(f.db, { ...baseline, authorityGeneration: `guard-${phase}`,
+      currentness: () => {
+        if (++calls !== phase) return true;
+        // The inner checks run under the read lock. The final check also has to catch an actual replacement.
+        if (f.db.inTransaction) issuer.close();
+        else createSyntheticPurchaseAccessAuthority(f.db, { ...baseline, authorityGeneration: 'final-replacement' });
+        return true;
+      } });
+    const context = issuer.forOwner(ACCOUNT_A);
+    assert.equal(refusal(() => f.reader.owner(context, '1000')), 'context_unavailable', `check ${phase}`);
+    assert.equal(f.db.inTransaction, false);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Synchronous projection conflict gate over the inbox's exact aggregates
 // ---------------------------------------------------------------------------------------------------------------------
@@ -342,7 +386,7 @@ for (const order of [[0, 1], [1, 0]] as const) test(`a notification-backed proje
   const inbox = f.inbox(), first = await inbox.accept(variants[order[0]], SBX_A, A_UUID);
   const aggregate = aggregateFor(f.db, SBX_A, A_UUID)!;
   assert.equal(aggregate.aggregate_id, first.aggregateId);
-  const projected = seedProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence' });
+  const projected = seedProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence', accepted: first });
   seedDependency(f.db, SBX_A, { original: '1000', revision: projected.revision, aggregateId: aggregate.aggregate_id, version: aggregate.version });
   const context = f.context(ACCOUNT_A, SBX_A);
   assert.deepEqual(f.reader.projection(context, '1000'), { status: 'synthetic_current', namespace: { provider: 'Apple', bundleId: SBX_A.bundleId, environment: 'Sandbox', appAppleId: null },
@@ -377,7 +421,7 @@ test('identical UUIDs in another namespace or environment never affect the selec
   const sandbox = await inbox.accept(variants[0], SBX_A, A_UUID), production = await inbox.accept(variants[0], PRD_A, A_UUID);
   assert.notEqual(sandbox.aggregateId, production.aggregateId);
   for (const [namespace, account, original, accepted] of [[SBX_A, ACCOUNT_A, '1000', sandbox], [PRD_A, ACCOUNT_B, '1000', production]] as const) {
-    const projected = seedProjection(f.db, namespace, { original, account, provenance: 'notification_evidence' });
+    const projected = seedProjection(f.db, namespace, { original, account, provenance: 'notification_evidence', accepted });
     const aggregate = aggregateFor(f.db, namespace, A_UUID)!;
     assert.equal(aggregate.aggregate_id, accepted.aggregateId);
     seedDependency(f.db, namespace, { original, revision: projected.revision, aggregateId: aggregate.aggregate_id, version: aggregate.version });
@@ -398,7 +442,7 @@ test('identical UUIDs in another namespace or environment never affect the selec
 test('a missing, relocated, changed or invalidated aggregate, absent provenance and every stale binding hold the projection with a closed reason', async t => {
   const f = await world(t);
   const inbox = f.inbox();
-  await inbox.accept(variants[0], SBX_A, A_UUID);
+  const accepted = await inbox.accept(variants[0], SBX_A, A_UUID);
   const aggregate = aggregateFor(f.db, SBX_A, A_UUID)!;
   const lineages: [string, string][] = [];
   const lineage = (original: string, build: (original: string) => void, expected: string) => {
@@ -408,12 +452,15 @@ test('a missing, relocated, changed or invalidated aggregate, absent provenance 
   };
   const depends = (original: string, version = aggregate.version) => seedDependency(f.db, SBX_A, { original, revision: 1, aggregateId: aggregate.aggregate_id, version });
   const evidence = (original: string, extra: Partial<Parameters<typeof seedProjection>[2]> = {}) =>
-    seedProjection(f.db, SBX_A, { original, account: ACCOUNT_A, provenance: 'notification_evidence', ...extra });
+    seedProjection(f.db, SBX_A, { original, account: ACCOUNT_A, provenance: 'notification_evidence', accepted, ...extra });
 
   lineage('2000', original => { evidence(original); depends(original); }, 'synthetic_current');
   lineage('2001', original => seedProjection(f.db, SBX_A, { original, account: ACCOUNT_A }), 'synthetic_current');
   lineage('2002', original => { evidence(original); }, 'provenance_required');
-  lineage('2003', original => { seedProjection(f.db, SBX_A, { original, account: ACCOUNT_A }); depends(original); }, 'provenance_inconsistent');
+  lineage('2003', original => {
+    seedProjection(f.db, SBX_A, { original, account: ACCOUNT_A });
+    assert.throws(() => depends(original), /qualified_apple_projection_dependencies_bound/);
+  }, 'synthetic_current');
   lineage('2004', original => { evidence(original, { state: 'pending' }); depends(original); }, 'not_current');
   lineage('2005', original => { evidence(original, { state: 'held' }); depends(original); }, 'not_current');
   lineage('2006', original => { evidence(original, { validUntilMs: null }); depends(original); }, 'expired');
@@ -424,6 +471,8 @@ test('a missing, relocated, changed or invalidated aggregate, absent provenance 
   lineage('2011', original => { evidence(original, { generation: 'another-generation' }); depends(original); }, 'source_generation');
   lineage('2012', original => { evidence(original, { schemaDigest: sha('stale-schema') }); depends(original); }, 'source_generation');
   lineage('2013', original => { evidence(original, { observedAtMs: 1_500_000 }); depends(original); }, 'observation');
+  lineage('2014', original => { evidence(original, { continuityDigest: sha('different-continuity') }); depends(original); }, 'binding');
+  lineage('2015', original => { evidence(original, { contentDigest: sha('bad-canonical-content') }); depends(original); }, 'observation');
   const context = f.context(ACCOUNT_A, SBX_A);
   const read = (original: string) => isHeld(f.reader.projection(context, original));
   for (const [original, expected] of lineages) assert.equal(read(original), expected, original);
@@ -456,7 +505,7 @@ test('an independent reconciled revision excludes conflicted variants, a later n
   seedOwner(f.db, SBX_A, '1000', ACCOUNT_A);
   const inbox = f.inbox(), first = await inbox.accept(variants[0], SBX_A, A_UUID);
   const aggregate = aggregateFor(f.db, SBX_A, A_UUID)!;
-  const revision1 = seedProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence' });
+  const revision1 = seedProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence', accepted: first });
   seedDependency(f.db, SBX_A, { original: '1000', revision: revision1.revision, aggregateId: first.aggregateId, version: aggregate.version });
   const context = f.context(ACCOUNT_A, SBX_A);
   assert.equal(f.reader.projection(context, '1000').status, 'synthetic_current');
@@ -464,7 +513,10 @@ test('an independent reconciled revision excludes conflicted variants, a later n
   assert.equal(isHeld(f.reader.projection(context, '1000')), 'dependency_conflicted');
 
   // New independent status evidence supersedes it as revision 2 with no dependency on the conflicted aggregate.
-  advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status', revision: 2 });
+  const relabel = f.db.prepare("UPDATE qualified_apple_status_projection SET revision=2,provenance_kind='independent_status'");
+  assert.throws(() => relabel.run(), /qualified_apple_status_projection_bound_update/);
+  assert.equal(isHeld(f.reader.projection(context, '1000')), 'dependency_conflicted');
+  const independent = advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status', revision: 2 });
   const reconciled = f.reader.projection(context, '1000');
   assert.equal(reconciled.status, 'synthetic_current');
   assert.equal(reconciled.status === 'synthetic_current' && reconciled.revision, 2);
@@ -478,12 +530,84 @@ test('an independent reconciled revision excludes conflicted variants, a later n
 
   // A later notification-backed revision that depends on the still-conflicted aggregate is held again.
   const conflicted = aggregateFor(f.db, SBX_A, A_UUID)!;
-  advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence', revision: 3 });
+  advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence', revision: 3, accepted: first });
   seedDependency(f.db, SBX_A, { original: '1000', revision: 3, aggregateId: conflicted.aggregate_id, version: conflicted.version });
   const held = f.reader.projection(context, '1000');
   assert.equal(isHeld(held), 'dependency_conflicted');
   assert.equal(held.status === 'held' && held.revision, 3);
+  assert.throws(() => advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status',
+    revision: 4, observation: independent }), /qualified_apple_status_projection_bound_update/);
   // A fourth, independent revision is current again; no cache, sticky flag or replay carried the hold forward.
   advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status', revision: 4 });
   assert.equal(f.reader.projection(context, '1000').status, 'synthetic_current');
+});
+
+test('the exact authenticated notification and its retained bytes must remain available at read time', async t => {
+  const f = await world(t);
+  seedOwner(f.db, PRD_A, '1000', ACCOUNT_A);
+  const inbox = f.inbox(), accepted = await inbox.accept(variants[0], PRD_A, A_UUID);
+  const aggregate = aggregateFor(f.db, PRD_A, A_UUID)!;
+  const { revision } = seedProjection(f.db, PRD_A, { original: '1000', account: ACCOUNT_A, provenance: 'notification_evidence', accepted });
+  seedDependency(f.db, PRD_A, { original: '1000', revision, aggregateId: accepted.aggregateId, version: aggregate.version });
+  const context = f.context(ACCOUNT_A, PRD_A);
+  const read = () => isHeld(f.reader.projection(context, '1000'));
+  assert.equal(read(), 'synthetic_current');
+  const uuid = f.db.prepare('UPDATE notification_inbox_aggregates SET notification_uuid=? WHERE aggregate_id=?');
+  uuid.run(randomUUID(), accepted.aggregateId);
+  assert.equal(read(), 'dependency_evidence');
+  uuid.run(A_UUID, accepted.aggregateId);
+  const app = f.db.prepare('UPDATE notification_inbox_aggregates SET namespace_json=? WHERE aggregate_id=?');
+  app.run(JSON.stringify({ ...PRD_A, appAppleId: 7 }), accepted.aggregateId);
+  assert.equal(read(), 'dependency_evidence');
+  app.run(JSON.stringify(PRD_A), accepted.aggregateId);
+  const auth = f.db.prepare('UPDATE notification_inbox_state SET authentication=? WHERE receipt_id=?');
+  auth.run('rejected', accepted.receiptId);
+  assert.equal(read(), 'dependency_evidence');
+  auth.run('verified', accepted.receiptId);
+  const variant = f.db.prepare('SELECT * FROM notification_inbox_variants WHERE receipt_id=?').get(accepted.receiptId) as
+    { receipt_id: string; aggregate_id: string; canonical_receipt_id: string };
+  f.db.prepare('DELETE FROM notification_inbox_variants WHERE receipt_id=?').run(accepted.receiptId);
+  assert.equal(read(), 'dependency_evidence');
+  f.db.prepare('INSERT INTO notification_inbox_variants VALUES(?,?,?)').run(variant.receipt_id, variant.aggregate_id, variant.canonical_receipt_id);
+  const changeBytes = f.db.prepare('UPDATE notification_inbox_payloads SET bytes=? WHERE receipt_id=?');
+  changeBytes.run(Buffer.alloc(accepted.capture.signedPayload.length, 65), accepted.receiptId);
+  assert.equal(read(), 'dependency_evidence');
+  changeBytes.run(accepted.capture.signedPayload, accepted.receiptId);
+  assert.equal(read(), 'synthetic_current');
+  inbox.control.now = 15_000;
+  assert.equal(inbox.inbox.disposePayload(inbox.caps.dispose, { operationId: randomUUID(), receiptId: accepted.receiptId,
+    expectedVersion: accepted.result.version }).status, 'ok');
+  assert.equal(aggregateFor(f.db, PRD_A, A_UUID)?.version, aggregate.version);
+  assert.equal(read(), 'dependency_evidence');
+});
+
+test('latest status, canonical content and distinct restoration cannot bypass an unresolved dispatch', async t => {
+  const f = await world(t);
+  seedOwner(f.db, SBX_A, '1000', ACCOUNT_A); seedOwner(f.db, PRD_A, '2000', ACCOUNT_A);
+  const first = seedProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A });
+  const context = f.context(ACCOUNT_A, SBX_A);
+  const read = () => isHeld(f.reader.projection(context, '1000'));
+  assert.equal(read(), 'synthetic_current');
+  f.db.prepare("UPDATE qualified_apple_status_projection SET revision=2,projection_state='held'").run();
+  assert.throws(() => f.db.prepare("UPDATE qualified_apple_status_projection SET revision=3,projection_state='current'").run(),
+    /qualified_apple_status_projection_advancing/);
+  const current = advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status', revision: 3 });
+  assert.equal(read(), 'synthetic_current');
+  assert.throws(() => f.db.prepare('UPDATE qualified_apple_status_projection SET revision=4,current_observation_id=?,projection_json=?')
+    .run(first.observation.id, projectionReference(f.db, SBX_A, first.observation)), /qualified_apple_status_projection_bound_update/);
+  assert.throws(() => f.db.prepare("UPDATE qualified_apple_status_projection SET revision=4,projection_json='[]'").run(),
+    /qualified_apple_status_projection_bound_update/);
+  const latest = seedStatusObservation(f.db, SBX_A, { original: '1000', account: ACCOUNT_A });
+  assert.equal(read(), 'observation');
+  assert.throws(() => advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status',
+    revision: 4, observation: current }), /qualified_apple_status_projection_bound_update/);
+  advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status', revision: 4, observation: latest });
+  assert.equal(read(), 'synthetic_current');
+  seedProjection(f.db, PRD_A, { original: '2000', account: ACCOUNT_A });
+  const dispatch = seedStatusObservation(f.db, PRD_A, { original: '2000', account: ACCOUNT_A, kind: 'dispatch' });
+  f.db.prepare("UPDATE qualified_apple_status_projection SET revision=2,active_request_id=?,dispatch_state='unsettled',request_deadline_ms=100 WHERE namespace_key=?")
+    .run(dispatch.id, nsKey(PRD_A));
+  assert.equal(read(), 'dispatch_unresolved');
+  advanceProjection(f.db, SBX_A, { original: '1000', account: ACCOUNT_A, provenance: 'independent_status', revision: 5 });
+  assert.equal(read(), 'dispatch_unresolved');
 });

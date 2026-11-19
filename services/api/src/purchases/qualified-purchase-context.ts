@@ -97,7 +97,7 @@ export const configurationNamespaceCount = (configuration: QualifiedPurchaseConf
 
 /** Digest of every non-SQLite schema object: type, name, table and exact SQL. Matches the all-schema convention. */
 export function allSchemaDigest(db: Sqlite): string {
-  return evidenceDigest(db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").all());
+  return evidenceDigest(db.prepare("SELECT type,name,tbl_name,sql FROM main.sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").all());
 }
 
 export type QualifiedStoreRecord = Readonly<{
@@ -110,7 +110,7 @@ type StoreRow = { singleton: number; schema_version: string; fixture_kind: strin
 /** Reads and strictly validates the singleton store record. Any irregularity is unavailable, never repaired. */
 export function readQualifiedStore(db: Sqlite): QualifiedStoreRecord {
   try {
-    const rows = db.prepare('SELECT * FROM qualified_apple_store').all() as StoreRow[];
+    const rows = db.prepare('SELECT * FROM main.qualified_apple_store').all() as StoreRow[];
     const row = rows[0];
     if (rows.length !== 1 || !row || row.singleton !== 1 || row.schema_version !== QUALIFIED_SCHEMA_VERSION || row.fixture_kind !== 'isolated-synthetic' ||
         !identitySyntax.test(row.store_id) || !identitySyntax.test(row.generation) ||
@@ -135,16 +135,39 @@ export const qualifiedActorBinding = (actor: AccountContext): string =>
 export const qualifiedSessionDigest = (key: string, actor: AccountContext): string =>
   evidenceDigest(['qualified-session/v1', key, actor.accountId, actor.authUserId, actor.sessionId, actor.epoch]);
 
+// These encodings bind synthetic evidence to one store, owner, request and continuity.
+export const qualifiedContinuityDigest = (storeId: string, generation: string, schemaDigest: string): string =>
+  evidenceDigest(['qualified-continuity/v1', storeId, generation, schemaDigest]);
+
+export type QualifiedStatusBinding = {
+  namespace_key: string; account_id: string; original_transaction_id: string; owner_binding_digest: string;
+  request_id: string; lifecycle_epoch: number; database_generation: string; schema_digest: string; continuity_digest: string;
+};
+export const qualifiedStatusBinding = (storeId: string, row: QualifiedStatusBinding): string =>
+  evidenceCanonical(['qualified-status-binding/v1', storeId, row.namespace_key, row.account_id, row.original_transaction_id,
+    row.owner_binding_digest, row.request_id, row.lifecycle_epoch, row.database_generation, row.schema_digest, row.continuity_digest]);
+
+export const qualifiedStatusContentDigest = (row: {
+  observation_id: string; sequence: number; event_kind: string; event_key: string; observed_at_ms: number;
+  binding_json: string; evidence_json: string; proof_transaction_id: string | null; proof_hash: string | null;
+}): string => evidenceDigest(['qualified-status-content/v1', row.observation_id, row.sequence, row.event_kind, row.event_key,
+  row.observed_at_ms, row.binding_json, row.evidence_json, row.proof_transaction_id, row.proof_hash]);
+
+export const qualifiedProjectionReference = (observationId: string, contentDigest: string): string =>
+  evidenceCanonical(['qualified-projection/v1', observationId, contentDigest]);
+
 export type PurchaseAccessView = Readonly<{
   namespaceKey: string; namespace: PurchaseNamespace; actor: AccountContext; selectionGeneration: string;
-  sessionDigest: string; store: QualifiedStoreRecord; schemaDigest: string;
+  authority: Authority; sessionDigest: string; store: QualifiedStoreRecord; schemaDigest: string;
 }>;
+type Authority = Readonly<{ generation: string }>;
 type Binding = {
   db: Sqlite; namespaceKey: string; namespace: PurchaseNamespace; actor: AccountContext; selectionGeneration: string;
-  authorityGeneration: string; storeId: string; generation: string; configurationRevision: string; policyRevision: string;
+  authority: Authority; storeId: string; generation: string; configurationRevision: string; policyRevision: string;
   schemaDigest: string; input: SyntheticAccessInput; active: () => boolean;
 };
 const contexts = new WeakMap<object, Binding>();
+const authorities = new WeakMap<Sqlite, Authority>();
 
 const actorSyntax = (actor: AccountContext): boolean =>
   isRecord(actor) && exactKeys(actor, ['accountId', 'authUserId', 'sessionId', 'epoch']) &&
@@ -161,33 +184,37 @@ export function createSyntheticPurchaseAccessAuthority(db: Sqlite, input: Synthe
   try { store = readQualifiedStore(db); } catch { return refuse('store_unavailable'); }
   if (!input || input.use !== 'isolated-synthetic' || db.inTransaction || !db.open ||
       typeof input.currentSelection !== 'function' || typeof input.accountState !== 'function' || typeof input.currentness !== 'function' ||
-      !identitySyntax.test(input.authorityGeneration) || input.storeId !== store.storeId || input.generation !== store.generation ||
+      typeof input.authorityGeneration !== 'string' || !identitySyntax.test(input.authorityGeneration) ||
+      input.storeId !== store.storeId || input.generation !== store.generation ||
       input.configurationRevision !== store.configuration.revision || input.policyRevision !== store.policy.revision) return refuse('context_unavailable');
   const schemaDigest = allSchemaDigest(db);
-  let active = true;
+  const authority = Object.freeze({ generation: input.authorityGeneration });
+  const capturedInput = Object.freeze({ ...input });
+  authorities.set(db, authority);
+  const active = () => authorities.get(db) === authority;
   const revoked = new WeakSet<object>();
   return Object.freeze({
     forOwner(actor: AccountContext): PurchaseAccessContext {
-      if (!active || !actorSyntax(actor)) return refuse('context_unavailable');
+      if (!active() || !actorSyntax(actor)) return refuse('context_unavailable');
       const captured = Object.freeze({ accountId: actor.accountId, authUserId: actor.authUserId, sessionId: actor.sessionId, epoch: actor.epoch });
-      const mapped = db.prepare('SELECT auth_user_id FROM form_accounts WHERE id=?').get(captured.accountId) as { auth_user_id: string } | undefined;
+      const mapped = db.prepare('SELECT auth_user_id FROM main.form_accounts WHERE id=?').get(captured.accountId) as { auth_user_id: string } | undefined;
       if (!mapped || mapped.auth_user_id !== captured.authUserId) return refuse('account_unavailable');
-      const state = readState(input, captured);
+      const state = readState(capturedInput, captured);
       if (state.suppressed || !state.current || state.epoch !== captured.epoch) return refuse('account_unavailable');
-      const selection = readSelection(input, captured.accountId);
+      const selection = readSelection(capturedInput, captured.accountId);
       const key = qualifiedNamespaceKey(selection.namespace);
       const configured = store.configuration.namespaces.find(item => qualifiedNamespaceKey(item.namespace) === key);
       if (!configured || configured.namespace.appAppleId !== selection.namespace.appAppleId) return refuse('selection_changed');
-      if (callbackTrue(input.currentness) !== true) return refuse('context_unavailable');
+      if (!callbackTrue(capturedInput.currentness) || !active()) return refuse('context_unavailable');
       const context = Object.freeze(Object.create(null)) as PurchaseAccessContext;
       contexts.set(context, { db, namespaceKey: key, namespace: configured.namespace, actor: captured, selectionGeneration: selection.generation,
-        authorityGeneration: input.authorityGeneration, storeId: store.storeId, generation: store.generation,
-        configurationRevision: store.configuration.revision, policyRevision: store.policy.revision, schemaDigest, input,
-        active: () => active && !revoked.has(context) });
+        authority, storeId: store.storeId, generation: store.generation,
+        configurationRevision: store.configuration.revision, policyRevision: store.policy.revision, schemaDigest, input: capturedInput,
+        active: () => active() && !revoked.has(context) });
       return context;
     },
     revoke(context: PurchaseAccessContext): void { if (context && typeof context === 'object') revoked.add(context); },
-    close(): void { active = false; },
+    close(): void { if (active()) authorities.delete(db); },
   });
 }
 function callbackTrue(callback: () => unknown): boolean {
@@ -227,16 +254,17 @@ export function checkPurchaseAccess(db: Sqlite, context: PurchaseAccessContext, 
   if (store.storeId !== binding.storeId || store.generation !== binding.generation || store.policy.revision !== binding.policyRevision ||
       store.configuration.revision !== binding.configurationRevision || schemaDigest !== binding.schemaDigest || schemaDigest !== expectedSchemaDigest) return refuse('store_unavailable');
   if (callbackTrue(binding.input.currentness) !== true) return refuse('context_unavailable');
-  const mapped = db.prepare('SELECT auth_user_id FROM form_accounts WHERE id=?').get(binding.actor.accountId) as { auth_user_id: string } | undefined;
+  const mapped = db.prepare('SELECT auth_user_id FROM main.form_accounts WHERE id=?').get(binding.actor.accountId) as { auth_user_id: string } | undefined;
   if (!mapped || mapped.auth_user_id !== binding.actor.authUserId) return refuse('account_unavailable');
   const state = readState(binding.input, binding.actor);
   if (state.suppressed || !state.current || state.epoch !== binding.actor.epoch) return refuse('account_unavailable');
   const selection = readSelection(binding.input, binding.actor.accountId);
   if (qualifiedNamespaceKey(selection.namespace) !== binding.namespaceKey || selection.generation !== binding.selectionGeneration ||
       selection.namespace.appAppleId !== binding.namespace.appAppleId) return refuse('selection_changed');
+  if (!binding.active()) return refuse('context_unavailable');
   return Object.freeze({ namespaceKey: binding.namespaceKey, namespace: binding.namespace, actor: binding.actor,
     selectionGeneration: binding.selectionGeneration, sessionDigest: qualifiedSessionDigest(binding.namespaceKey, binding.actor),
-    store, schemaDigest });
+    authority: binding.authority, store, schemaDigest });
 }
 
 export { accountUuid, appleTransactionId };

@@ -49,7 +49,19 @@ export type QualifiedProjectionHoldReason =
   | 'not_current' | 'expired' | 'binding' | 'source_generation' | 'observation' | 'clock'
   | 'provenance_required' | 'provenance_inconsistent'
   | 'dependency_missing' | 'dependency_namespace' | 'dependency_changed'
-  | 'dependency_conflicted' | 'dependency_invalidated';
+  | 'dependency_conflicted' | 'dependency_invalidated' | 'dependency_evidence' | 'dispatch_unresolved';
+
+export type QualifiedNotificationEvidence = Readonly<{
+  aggregateId: string; aggregateVersion: number; notificationUUID: string;
+  receiptId: string; canonicalReceiptId: string; payloadDigest: string; storeId: string; storeGeneration: string;
+}>;
+
+export type QualifiedStatusEvidence = Readonly<{
+  version: 'qualified-status-evidence/v1';
+  provenance: 'independent_status' | 'notification_evidence';
+  validUntilMs: number | null;
+  notifications: readonly QualifiedNotificationEvidence[];
+}>;
 
 export type QualifiedProjectionRead =
   | Readonly<{ status: 'synthetic_current'; namespace: PurchaseNamespace; selectionGeneration: string; revision: number }>
@@ -71,7 +83,6 @@ export type QualifiedReconciliationMetadata = Readonly<{
   handle: string;
   originalTransactionId: string;
   expectedPage: number;
-  providerRevision: string | null;
   outcomeKind: string;
 }>;
 
