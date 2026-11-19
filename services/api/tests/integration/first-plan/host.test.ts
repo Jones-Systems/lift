@@ -75,6 +75,36 @@ test('concurrent identical commands commit one receipt/plan and receipts are acc
   assert.equal(f.count('plans'), 2); assert.equal(f.count('command_receipts'), 2);
 });
 
+test('failed concurrent preparation settles against the authorized first-plan receipt', async t => {
+  for (const state of ['exact', 'changed context', 'revoked session', 'different intent', 'no receipt'] as const) {
+    await t.test(state, async t => {
+      const f = fixture(t);
+      let rejectPreparation!: (error: Error) => void;
+      const failedPreparation = new Promise<never>((_resolve, reject) => { rejectPreparation = reject; });
+      const failingHost = createFirstPlanHost(f.domain, () => failedPreparation);
+      const savingHost = createFirstPlanHost(f.domain, async () => prepared());
+      const key = 'concurrent-preparation-failure';
+      const pending = failingHost.create(f.one, input, key);
+      const updateContext = () => f.domain.patchDocument<Profile>(f.one.accountId, 'profile',
+        { expectedRevision: 0, trainingContext: 'newly confirmed context' });
+      if (state === 'different intent') updateContext();
+      const saved = state === 'no receipt' ? undefined : await savingHost.create(f.one,
+        state === 'different intent' ? { ...input, profileRevision: 1 } : input, key);
+      if (state === 'changed context') updateContext();
+      if (state === 'revoked session') f.db.prepare('DELETE FROM session WHERE id=?').run(f.one.sessionId);
+      rejectPreparation(new Error('synthetic preparation outage'));
+      const expectedError = {
+        'revoked session': 'account_session_invalid', 'different intent': 'idempotency_mismatch',
+        'no receipt': 'first_plan_preparation_unavailable',
+      } as const;
+      if (state === 'exact' || state === 'changed context') assert.deepEqual(await pending, saved);
+      else await assert.rejects(pending, code(expectedError[state]));
+      assert.equal(f.count('plans'), saved ? 1 : 0);
+      assert.equal(f.count('command_receipts'), saved ? 1 : 0);
+    });
+  }
+});
+
 test('context/session/epoch changes during preparation prevent save, including error settlement', async t => {
   for (const change of ['context', 'session', 'epoch', 'error'] as const) {
     const f = fixture(t); let release!: () => void;

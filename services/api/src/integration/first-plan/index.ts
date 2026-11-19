@@ -70,11 +70,15 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       const parsed = firstPlanConfirmation.safeParse(input);
       if (!parsed.success) throw new DomainError(422, 'invalid_request');
       const confirmation = Object.freeze(parsed.data);
-      const attempt = (prepared?: { value: PreparedFirstPlan | PreparedSourceFirstPlan; captured: PlanningContext }): FirstPlanReceipt => {
+      const attempt = (prepared?: {
+        value: PreparedFirstPlan | PreparedSourceFirstPlan;
+        captured: PlanningContext;
+      } | 'preparation_failed'): FirstPlanReceipt => {
         const result = within(actor, () => command(db, actor.accountId, firstPlanOperation, key,
           confirmation, () => assertActive(db, actor), () => {
             if (!prepare) throw new DomainError(501, 'first_plan_unavailable');
             const current = context(actor, confirmation);
+            if (prepared === 'preparation_failed') throw new DomainError(503, 'first_plan_preparation_unavailable');
             if (!prepared) throw new PreparationRequired(current);
             if (canonical(current) !== canonical(prepared.captured)) throw new DomainError(409, 'first_plan_confirmation_stale');
             const source = prepared.value;
@@ -132,11 +136,7 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       }
       let prepared: PreparedFirstPlan | PreparedSourceFirstPlan;
       try { prepared = await prepare!(actor, captured); }
-      catch {
-        assertActive(db, actor);
-        context(actor, confirmation);
-        throw new DomainError(503, 'first_plan_preparation_unavailable');
-      }
+      catch { return attempt('preparation_failed'); }
       return attempt({ value: prepared, captured });
     },
   });
