@@ -310,6 +310,34 @@ test('domain and port reject asynchronous callbacks, roll back SQL and contain r
   }
 });
 
+test('rejecting a custom thenable never runs its deferred invalidation', async t => {
+  for (const boundary of ['domain', 'port']) {
+    await t.test(boundary, async t => {
+      const f = fixture(t);
+      let deferredCalls = 0;
+      const effect = () => {
+        f.binding.afterPlanWriteWithinWrite(f.one, { id: f.plan.id, revision: 2 });
+        return {
+          then(resolve: () => void) {
+            deferredCalls++;
+            f.binding.afterPlanWriteWithinWrite(f.one, { id: f.plan.id, revision: 2 });
+            resolve();
+          },
+        };
+      };
+      const port = createPlanRevisionPort(f.domain, f.writer, { afterPlanWriteWithinWrite: effect });
+      assert.throws(() => f.within(() => boundary === 'domain'
+        ? f.domain.mutatePlanWithinWrite(f.one.accountId, f.plan.id, { expectedRevision: 1, name: 'Rejected' }, effect)
+        : port.applyWithinWrite(f.one, f.accept)), /plan_callback_must_be_synchronous/);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(deferredCalls, 0);
+      assert.deepEqual(f.domain.plan(f.one.accountId, f.plan.id), f.plan);
+      assert.deepEqual(f.db.prepare('SELECT * FROM synthetic_plan_invalidations').all(), []);
+      assert.deepEqual(f.receipts(), []);
+    });
+  }
+});
+
 async function serverFixture(t: TestContext) {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'plan-revision-'));
