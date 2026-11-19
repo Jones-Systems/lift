@@ -68,6 +68,7 @@ API_TESTS = {
         "tests/lifecycle.test.ts",
         "tests/purchases/purchases.test.ts",
         "tests/purchases/qualified-purchase-read.test.ts",
+        "tests/purchases/qualified-purchase-preflight.test.ts",
         "tests/purchases/qualified-purchase-storage.test.ts",
         "tests/purchases/reconciliation.test.ts",
         "tests/purchases/status-codec.test.ts",

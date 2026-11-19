@@ -105,7 +105,7 @@ export type QualifiedPurchaseReader = Readonly<{
 /** Synthetic fixture quiescence attestation. It is neither operational authority nor producer settlement. */
 export type SyntheticCurrentness = Readonly<{
   generation: string;
-  check: (state: Readonly<{ db: Sqlite; storeId: string; generation: string; currentnessGeneration: string;
+  check: (state: Readonly<{ storeId: string; generation: string; currentnessGeneration: string;
     phase: 'before-backup' | 'after-backup' | 'under-lock' | 'reopen' }>) => unknown;
 }>;
 
