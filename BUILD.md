@@ -90,6 +90,31 @@ Screenshot capture permits two 60-second attempts with a five-second gap and
 separate output paths/logs. A successful PNG capture is still required. Inspect
 the resulting `launch.png` before claiming that the initial screen rendered.
 
+## Browser review with a synthetic account
+
+Use this loopback-only preview to review the real Form screens in a browser.
+Install the locked dependencies in both `apps/form` and `services/api` and use
+Node 24. The export and the synthetic backend must come from the same checkout.
+
+```sh
+cd apps/form
+EXPO_PUBLIC_FORM_API_URL=http://127.0.0.1:18857 npm run web
+cd ../..
+node --experimental-transform-types \
+  --import ./services/api/scripts/integration/source-hook.mjs \
+  apps/form/scripts/web-review.mjs apps/form/dist 18857
+```
+
+Open `http://127.0.0.1:18857/` and select **Continue with email**. Use the
+synthetic account in `apps/form/e2e/journeys.json`. The default preview
+prepares that account and its first plan. Add `empty` after the port to start
+with a fresh account registration and review onboarding. The preview discards
+its own database on shutdown. Each page reload requires signing in again.
+
+Open `http://127.0.0.1:18857/?gallery=1` for Open Mat, Club Circuit and Margin.
+The fixture provides no external model, native-only system services, or
+production data. Browser review does not qualify iPhone behavior.
+
 ## Synthetic installed-app journeys
 
 `Lift native E2E` (`lift-ios-e2e.yml`) is advisory and runs nightly at
