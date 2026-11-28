@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { createServer, request as requestHttp } from 'node:http';
@@ -84,9 +84,12 @@ async function seed(apiOrigin) {
     const headers = {
       Origin: apiOrigin,
       'Content-Type': 'application/json',
+      'Idempotency-Key': randomUUID(),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
-    const response = await fetch(apiOrigin + path, { method, headers, body: JSON.stringify(body) });
+    const response = await fetch(apiOrigin + path, {
+      method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
+    });
     if (!response.ok) throw new Error(`Fixture seed failed at ${path} (${response.status})`);
     return response;
   }
@@ -102,6 +105,7 @@ async function seed(apiOrigin) {
   const { revision } = await draft.json();
   await write('/v1/me/onboarding/complete', { expectedRevision: revision });
   await write('/v1/plans/first', { profileRevision: 1, preferencesRevision: 1 });
+  await write('/api/auth/sign-out', {});
 }
 
 let fixture;
