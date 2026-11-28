@@ -81,7 +81,11 @@ async function serveAsset(path, method, response) {
 async function seed(apiOrigin) {
   let token;
   async function write(path, body, method = 'POST') {
-    const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+    const headers = {
+      Origin: apiOrigin,
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
     const response = await fetch(apiOrigin + path, { method, headers, body: JSON.stringify(body) });
     if (!response.ok) throw new Error(`Fixture seed failed at ${path} (${response.status})`);
     return response;
