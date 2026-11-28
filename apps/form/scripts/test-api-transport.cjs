@@ -5,6 +5,16 @@ const base = 'http://127.0.0.1:8766';
 const storage = (saved = null) => ({ value: saved, async load() { return this.value; }, async save(value) { this.value = value; }, async clear() { this.value = null; } });
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
 
+test('default fetch retains the global receiver required by browsers', async t => {
+  const receiver = t.mock.method(globalThis, 'fetch', function () {
+    assert.equal(this, globalThis);
+    return Promise.resolve(json({ ready: true }));
+  });
+  const api = new FormTransport(base, storage());
+  assert.deepEqual(await api.request('/v1/me'), { ready: true });
+  assert.equal(receiver.mock.callCount(), 1);
+});
+
 test('unconfigured Activity reads accept JSON null without hiding invalid responses', async () => {
   const empty = new FormTransport(base, storage(), async () => json(null));
   for (const path of ['/v1/activity/calendar', '/v1/activity/schedule']) {

@@ -35,7 +35,7 @@ const contentTypes = {
 
 function forward(request, response, apiOrigin) {
   const headers = Object.fromEntries(
-    ['accept', 'authorization', 'content-type', 'content-length', 'idempotency-key']
+    ['accept', 'authorization', 'content-type', 'content-length', 'idempotency-key', 'x-form-manual-retention']
       .filter(name => request.headers[name] !== undefined)
       .map(name => [name, request.headers[name]]),
   );
