@@ -98,13 +98,14 @@ Node 24. The export and the synthetic backend must come from the same checkout.
 
 ```sh
 cd apps/form
-EXPO_PUBLIC_FORM_API_URL=http://127.0.0.1:18857 npm run web
+EXPO_PUBLIC_FORM_API_URL=http://127.0.0.1:18857 npm run web -- --clear
 cd ../..
 node --experimental-transform-types \
   --import ./services/api/scripts/integration/source-hook.mjs \
   apps/form/scripts/web-review.mjs apps/form/dist 18857
 ```
 
+Rebuild the web export when switching ports so Metro inlines the new origin.
 Open `http://127.0.0.1:18857/` and select **Continue with email**. Use the
 synthetic account in `apps/form/e2e/journeys.json`. The default preview
 prepares that account and its first plan. Add `empty` after the port to start
