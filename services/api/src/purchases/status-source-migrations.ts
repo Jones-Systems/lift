@@ -8,6 +8,7 @@ import { assertActionReauthenticationSchema } from '../lifecycle/reauthenticatio
 import { assertProviderRevocationSchema } from '../lifecycle/providers/outbox-migration.js';
 import { assertLifecycleEvidenceSchema } from '../lifecycle/evidence-store.js';
 import { sourceSubscriptionStatusMigration, assertSubscriptionStatusSchema } from './status-migration.js';
+import { SourceMigrationHistoryDigests } from '../integration/account-modules/migrations.js';
 
 export type SourceSubscriptionStatusSelection = 'selected-subscription-status-27';
 export type SourceSubscriptionStatusConfiguration = Readonly<{ mode: 'source-only'; cohort: 'subscription-status-v1' }>;
@@ -17,7 +18,10 @@ export function assertSourceSubscriptionStatusConfiguration(c: SourceSubscriptio
 }
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 export function selectSourceSubscriptionStatusMigrations(): readonly Migration[] {
-  return Object.freeze([...selectSourceActionReauthenticationMigrations(), sourceSubscriptionStatusMigration].map(m => Object.freeze({...m})));
+  return selectSubscriptionStatusMigrations();
+}
+function selectSubscriptionStatusMigrations(digests?: SourceMigrationHistoryDigests): readonly Migration[] {
+  return Object.freeze([...selectSourceActionReauthenticationMigrations(digests), sourceSubscriptionStatusMigration].map(m => Object.freeze({...m})));
 }
 export function assertSourceSubscriptionStatusSelection(selected: readonly Migration[]): void {
   const genuine = selectSourceSubscriptionStatusMigrations();
@@ -26,10 +30,12 @@ export function assertSourceSubscriptionStatusSelection(selected: readonly Migra
   assertSourceActionReauthenticationSelection(selected.slice(0,26));
 }
 export function assertSourceSubscriptionStatusHistory(rows: readonly {version:number; checksum:string}[], complete = false): void {
-  const genuine = selectSourceSubscriptionStatusMigrations();
-  if (rows.length > 27 || complete && rows.length !== 27 || rows.some((r,i) => r.version !== i+1 || r.checksum !== digest(genuine[i]!.sql)))
+  const digests = new SourceMigrationHistoryDigests();
+  const genuine = selectSubscriptionStatusMigrations(digests);
+  if (rows.length > 27 || complete && rows.length !== 27 || rows.some((r,i) =>
+    r.version !== i+1 || r.checksum !== SourceMigrationHistoryDigests.hash(genuine[i]!.sql, digests)))
     throw new Error('subscription_status_history_invalid');
-  assertSourceActionReauthenticationHistory(rows.slice(0,26), complete);
+  assertSourceActionReauthenticationHistory(rows.slice(0,26), complete, digests);
 }
 export function assertSubscriptionStatusPreflight(db: Sqlite, selected: boolean): void {
   const rows = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_migrations'").get()

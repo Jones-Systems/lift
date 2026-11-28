@@ -4,10 +4,11 @@ import { DomainError } from '../errors.js';
 import { selectSourceProviderRevocationMigrations, assertSourceProviderRevocationSelection,
   assertSourceProviderRevocationHistory } from './providers/source-migrations.js';
 import { sourceActionReauthenticationMigration, assertActionReauthenticationSchema } from './reauthentication-migration.js';
+import { SourceMigrationHistoryDigests } from '../integration/account-modules/migrations.js';
 
 const digest = (sql: string) => createHash('sha256').update(sql).digest('hex');
-export function selectSourceActionReauthenticationMigrations(): readonly Migration[] {
-  return Object.freeze([...selectSourceProviderRevocationMigrations(), sourceActionReauthenticationMigration].map(entry => Object.freeze({ ...entry })));
+export function selectSourceActionReauthenticationMigrations(digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
+  return Object.freeze([...selectSourceProviderRevocationMigrations(digests), sourceActionReauthenticationMigration].map(entry => Object.freeze({ ...entry })));
 }
 export function assertSourceActionReauthenticationSelection(selected: readonly Migration[]): void {
   const genuine = selectSourceActionReauthenticationMigrations();
@@ -15,11 +16,12 @@ export function assertSourceActionReauthenticationSelection(selected: readonly M
     throw new Error('action_reauthentication_selection_invalid');
   assertSourceProviderRevocationSelection(selected.slice(0, 25));
 }
-export function assertSourceActionReauthenticationHistory(applied: readonly { version: number; checksum: string }[], complete = false): void {
-  const genuine = selectSourceActionReauthenticationMigrations();
+export function assertSourceActionReauthenticationHistory(applied: readonly { version: number; checksum: string }[], complete = false,
+  digests?: SourceMigrationHistoryDigests): void {
+  const genuine = selectSourceActionReauthenticationMigrations(digests);
   if (applied.length > 26 || (complete && applied.length !== 26) || applied.some((entry, index) =>
-    entry.version !== index + 1 || entry.checksum !== digest(genuine[index]!.sql))) throw new Error('action_reauthentication_history_invalid');
-  assertSourceProviderRevocationHistory(applied.slice(0, 25), complete);
+    entry.version !== index + 1 || entry.checksum !== SourceMigrationHistoryDigests.hash(genuine[index]!.sql, digests))) throw new Error('action_reauthentication_history_invalid');
+  assertSourceProviderRevocationHistory(applied.slice(0, 25), complete, digests);
 }
 // Schema-bound Source25 intents cannot be adopted across the new all-schema digest.
 export function assertActionReauthenticationPreflight(db: Sqlite, selected: boolean): void {
