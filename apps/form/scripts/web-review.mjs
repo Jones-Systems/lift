@@ -13,7 +13,17 @@ if (!exportPath || !/^[0-9]+$/.test(portText ?? '') || port < 1024 || port > 655
   throw new Error('Usage: web-review.mjs <Expo web export directory> <loopback port> [seeded|empty]');
 }
 
-const origin = `http://127.0.0.1:${port}`;
+const localHost = `127.0.0.1:${port}`;
+const publicOrigin = process.env.FORM_REVIEW_TAILSCALE_ORIGIN;
+const ownerLogin = process.env.FORM_REVIEW_TAILSCALE_LOGIN;
+const origin = publicOrigin ?? `http://${localHost}`;
+const browser = new URL(origin);
+if (publicOrigin !== undefined || ownerLogin !== undefined) {
+  if (browser.protocol !== 'https:' || browser.origin !== publicOrigin ||
+      !browser.hostname.endsWith('.ts.net') || !ownerLogin || /[\s,]/.test(ownerLogin)) {
+    throw new Error('Hosted review requires an exact Tailscale HTTPS origin and one owner login');
+  }
+}
 const webRoot = await realpath(exportPath);
 await stat(join(webRoot, 'index.html'));
 const { account } = JSON.parse(await readFile(new URL('../e2e/journeys.json', import.meta.url), 'utf8'));
@@ -126,7 +136,8 @@ try {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-    if (request.headers.host !== `127.0.0.1:${port}` ||
+    if ((request.headers.host !== localHost && request.headers.host !== browser.host) ||
+        (ownerLogin !== undefined && request.headers['tailscale-user-login'] !== ownerLogin) ||
         (request.headers.origin !== undefined && request.headers.origin !== origin) ||
         !request.url?.startsWith('/') || request.url.startsWith('//')) {
       response.writeHead(403).end('Preview origin required');
@@ -135,6 +146,10 @@ try {
     try {
       const path = decodeURIComponent(new URL(request.url, origin).pathname);
       if (path.startsWith('/v1/') || path.startsWith('/api/auth/')) {
+        if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.origin !== origin) {
+          response.writeHead(403).end('Preview origin required');
+          return;
+        }
         forward(request, response, fixture.origin);
       } else if (!['GET', 'HEAD'].includes(request.method)) {
         response.writeHead(405).end('Method not allowed');

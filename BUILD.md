@@ -116,6 +116,14 @@ Open `http://127.0.0.1:18857/?gallery=1` for Open Mat, Club Circuit and Margin.
 The fixture provides no external model, native-only system services, or
 production data. Browser review does not qualify iPhone behavior.
 
+For an authorized tailnet review, build with the selected HTTPS origin as
+`EXPO_PUBLIC_FORM_API_URL`. At runtime set `FORM_REVIEW_TAILSCALE_ORIGIN` to
+the same origin and `FORM_REVIEW_TAILSCALE_LOGIN` to the owner's Tailscale
+login. Keep the gateway on IPv4 loopback behind Tailscale Serve, which supplies
+the verified `Tailscale-User-Login` request header. The browser gateway denies
+missing or different identities and denies writes with a different or missing
+browser origin. Keep the origin and owner login in host-local configuration.
+
 ## Synthetic installed-app journeys
 
 `Lift native E2E` (`lift-ios-e2e.yml`) is advisory and runs nightly at
