@@ -2,10 +2,12 @@ import React, { useLayoutEffect } from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { View } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { CommunityResources, type CommunityPost, type CommunityPostsPage } from '../../src/api/community';
+import { CommunityResources, type CommunityPostsPage } from '../../src/api/community';
 import { FormTransport } from '../../src/api/transport';
 import type { CommunityRuntimeContext } from '../../src/FormRuntime';
 import { CheckinsList, createCheckinsRenderer, type CheckinsContext } from '../../src/community/checkins-ui';
+
+import { G, P, C, D, at, post, currentPage, moderationPage, longContentPage, paginatedPage } from './community-checkins.fixtures';
 
 const mockActions = new Map<string, (() => void) | undefined>();
 let mockBack: (() => void) | undefined;
@@ -28,11 +30,6 @@ jest.mock('../../src/features/shared/ui', () => {
   };
 });
 
-const G = '11111111-1111-4111-8111-111111111111', P = '22222222-2222-4222-8222-222222222222';
-const C = '33333333-3333-4333-8333-333333333333', D = '44444444-4444-4444-8444-444444444444';
-const at = '2026-10-09T12:00:00.000Z';
-const post = (extra: Partial<CommunityPost> = {}): CommunityPost => ({ id: P, revision: 1, kind: 'check_in', state: 'published',
-  createdAt: at, expiresAt: at, ...extra });
 const json = (value: unknown, status = 200) => {
   const response = new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
   // Parse serialized bytes in the same Jest realm as the strict production parser.
@@ -49,7 +46,7 @@ function deferred() {
 }
 async function fixture() {
   const calls: Call[] = [], state: { generation: CommunityRuntimeContext['sessionGeneration']; page: CommunityPostsPage; response: ((call: Call) => Response | Promise<Response>) | null } = {
-    generation: 'session-one', page: { posts: [post({ text: 'Current page content', alias: 'Leaf', template: 'checking_in' })], nextCursor: C }, response: null,
+    generation: 'session-one', page: currentPage, response: null,
   };
   const transport = new FormTransport('https://form.renderer.invalid', {
     async load() { return null; }, async save() {}, async clear() {},
@@ -102,7 +99,7 @@ test('renderer factory composes the real controls with explicit idle loading and
 });
 
 test('published optional fields stay absent and full long content remains untruncated and read-only', async () => {
-  const f = await fixture(); f.state.page = { posts: [post(), post({ id: C, kind: 'win', text: 'W'.repeat(500), alias: 'A'.repeat(60) })], nextCursor: null };
+  const f = await fixture(); f.state.page = longContentPage;
   await render(<CheckinsList context={f.context} />); await refresh();
   expect(screen.getByText('Published check-in')).toBeTruthy(); expect(screen.getByText('Published win')).toBeTruthy();
   expect(screen.queryByText('Anonymous')).toBeNull(); expect(screen.queryByText('Checking in')).toBeNull();
@@ -114,8 +111,7 @@ test('published optional fields stay absent and full long content remains untrun
 });
 
 test('pending hidden and rejected rows show distinct generic notices without echoing their DTO content', async () => {
-  const f = await fixture(); f.state.page = { posts: (['pending', 'hidden', 'rejected'] as const).map((state, i) =>
-    post({ id: [P, C, D][i]!, state, alias: `Private ${state}`, text: `Secret ${state}`, template: 'at_my_pace' })), nextCursor: null };
+  const f = await fixture(); f.state.page = moderationPage;
   await render(<CheckinsList context={f.context} />); await refresh();
   for (const label of ['Pending post', 'Hidden post', 'Rejected post']) expect(screen.getByText(label)).toBeTruthy();
   expect(screen.getByText('This post is pending. Publication is not confirmed.')).toBeTruthy();
@@ -127,8 +123,7 @@ test('pending hidden and rejected rows show distinct generic notices without ech
 
 test('opaque next page replaces rows, empty pages can continue, and Refresh explicitly returns to the first page', async () => {
   const f = await fixture();
-  f.state.response = call => json(call.search.includes(C) ? { posts: [], nextCursor: D } :
-    call.search.includes(D) ? { posts: [post({ id: D, text: 'Later page' })], nextCursor: null } : f.state.page);
+  f.state.response = call => json(paginatedPage(new URLSearchParams(call.search).get('cursor'), f.state.page));
   await render(<CheckinsList context={f.context} />); await refresh();
   await fireEvent.press(screen.getByRole('button', { name: 'Next page' }));
   expect(f.calls[1]!.search).toBe(`?cursor=${C}`); expect(screen.queryByText('Current page content')).toBeNull();
