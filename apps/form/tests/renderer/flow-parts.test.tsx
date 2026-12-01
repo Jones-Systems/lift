@@ -25,7 +25,8 @@ describe('StepProgress', () => {
     expect(bar.props.accessible).toBe(true);
     expect(bar.props.accessibilityRole).toBe('progressbar');
     expect(bar.props.accessibilityLabel).toBe('Step 3 of 9');
-    expect(bar.props.accessibilityValue).toEqual({ min: 1, max: 9, now: 3, text: 'Step 3 of 9' });
+    // The label says it once. A value carrying the same words (or a percentage) would be read out a second time.
+    expect(bar.props.accessibilityValue).toBeUndefined();
     expect(screen.getByLabelText('Step 3 of 9')).toBeTruthy();
   });
 

@@ -33,9 +33,9 @@ export function stepText(step: number, total: number): string {
 export function StepProgress({ step, total, showLabel, accessibilityLabel, testID, style }: StepProgressProps) {
   const resolved = resolveStep(step, total);
   const text = accessibilityLabel ?? stepText(step, total);
+  // The label says "Step 3 of 9" once. A value carrying the same words, or a percentage, would be read out again.
   return (
-    <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={text}
-      accessibilityValue={{ min: 1, max: resolved.total, now: resolved.step, text }} style={[s.root, style]}>
+    <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={text} style={[s.root, style]}>
       {showLabel ? <Txt role="meta" tone="secondary" importantForAccessibility="no" accessibilityElementsHidden>{stepText(step, total)}</Txt> : null}
       <View style={s.track} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {Array.from({ length: resolved.total }, (_, index) => (
