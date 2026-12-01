@@ -96,6 +96,29 @@ test('schedule HTTP surface: derived read, template, idempotent changes, conflic
   assert.equal((await request(`/v1/schedule/changes/${changeId}?expectedRevision=3`, { token: one, method: 'DELETE' })).status, 404);
   assert.equal((await request(`/v1/schedule?${range}`, { token: two })).body.revision, 0, 'another account sees only its own schedule');
 
+  // Every day already has a session; a one-off joins it, after the template's session.
+  const oneOff = { expectedRevision: 3, kind: 'add', toDate: day(4), planId: lower.id };
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...oneOff, onConflict: 'shift' }, key: 'one-off-shift' })).body.error.code, 'invalid_request');
+  const added = await request('/v1/schedule/changes', { token: one, body: oneOff, key: 'one-off' });
+  assert.equal(added.status, 201); assert.equal(added.body.change.kind, 'add');
+  const withOneOff = (await request(`/v1/schedule?${range}`, { token: one })).body;
+  assert.deepEqual(withOneOff.template, before.template, 'a one-off leaves the weekly template alone');
+  assert.deepEqual(withOneOff.days.filter((entry: { date: string }) => entry.date === day(4)).map((entry: { added?: boolean }) => entry.added ?? false), [false, true]);
+  const putBack = await request('/v1/schedule/changes', { token: one, body: { expectedRevision: 4, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back' });
+  assert.equal(putBack.status, 201); assert.equal(putBack.body.change.fromDate, day(4));
+  assert.deepEqual((await request(`/v1/schedule?${range}`, { token: one })).body.days, before.days, 'Put back removes the one-off');
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { expectedRevision: 5, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back-again' })).body.error.code, 'put_back_conflict');
+  assert.equal((await request(`/v1/schedule/changes/${putBack.body.change.id}?expectedRevision=5`, { token: one, method: 'DELETE' })).status, 200);
+  assert.equal((await request(`/v1/schedule/changes/${added.body.change.id}?expectedRevision=6`, { token: one, method: 'DELETE' })).status, 200);
+  const bounded = { expectedRevision: 7, kind: 'shift', fromDate: day(1), days: 1, until: day(1) };
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...bounded, until: 'soon' }, key: 'bounded-bad' })).body.error.code, 'invalid_request');
+  const overflow = await request('/v1/schedule/changes', { token: one, body: bounded, key: 'bounded' });
+  assert.equal(overflow.status, 422); assert.equal(overflow.body.error.code, 'shift_overflow');
+  assert.deepEqual(overflow.body.error.details.sessions.map((entry: { date: string; toDate: string }) => [entry.date, entry.toDate]), [[day(1), day(2)]]);
+  const later = await request('/v1/schedule/template', { token: one, method: 'PUT', body: { expectedRevision: 7, zone: 'UTC', template: everyDay, effectiveFrom: day(7) } });
+  assert.equal(later.status, 200); assert.equal(later.body.effectiveFrom, day(7));
+  assert.equal((await request('/v1/schedule/template', { token: one, method: 'PUT', body: { expectedRevision: 8, zone: 'UTC', template: everyDay, effectiveFrom: day(-1) } })).body.error.code, 'schedule_date_in_past');
+
   const moved = await request('/v1/plans/item-moves', { token: one, key: 'exercise-move',
     body: { fromPlanId: upper.id, itemId: 'u2', toPlanId: lower.id, position: 0, expectedRevisions: { [upper.id]: 1, [lower.id]: 1 } } });
   assert.equal(moved.status, 200); assert.equal(moved.body.moveId, 'exercise-move');

@@ -7,6 +7,10 @@ export const scheduleRangeMaxDays = 62;
 export const scheduleMoveMaxDays = 62;
 export const scheduleShiftMaxDays = 7;
 export const scheduleChangesMax = 200;
+/** How far ahead a one-off session may be added, and how long a bounded shift may run. */
+export const scheduleHorizonDays = 366;
+/** Earlier weekly templates kept so past and pre-`effectiveFrom` days still resolve as they were planned. */
+export const schedulePreviousTemplatesMax = 52;
 
 export const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const zoneName = z.string().min(1).max(100);
@@ -20,26 +24,54 @@ export const templateEntry = z.object({
 export const scheduleTemplate = z.array(templateEntry).max(7)
   .refine(entries => new Set(entries.map(entry => entry.weekday)).size === entries.length, { message: 'One session per weekday' });
 
-const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civilDate, onConflict: z.enum(['swap', 'shift']).optional() };
-const skipFields = { kind: z.literal('skip'), fromDate: civilDate };
-const shiftFields = { kind: z.literal('shift'), fromDate: civilDate, days: z.number().int().min(1).max(scheduleShiftMaxDays) };
+/**
+ * Stable session id, unchanged by moves and re-reads: `t:<template date>:<planId>` for a template
+ * session and `a:<add change id>` for a one-off. Days with two sessions are targeted by it.
+ */
+export const sessionId = z.string().regex(/^(?:t:\d{4}-\d{2}-\d{2}:[a-zA-Z0-9_-]{1,80}|a:[0-9a-f-]{36})$/);
+// `sessionId` picks the session on `fromDate`; without it the date's first planned session is used.
+const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civilDate, onConflict: z.enum(['swap', 'shift']).optional(), sessionId: sessionId.optional() };
+const skipFields = { kind: z.literal('skip'), fromDate: civilDate, sessionId: sessionId.optional() };
+// `until` (inclusive) bounds a shift; without it every later session moves.
+const shiftFields = { kind: z.literal('shift'), fromDate: civilDate, days: z.number().int().min(1).max(scheduleShiftMaxDays), until: civilDate.optional() };
+// A one-off session on one date; the weekly template is unchanged. A day may hold more than one session.
+const addFields = { kind: z.literal('add'), toDate: civilDate, planId: resourceId };
+// Put back: the inverse of an earlier skip or one-off add, recorded as its own undoable change.
+const putBackFields = { kind: z.literal('putBack'), changeId: z.uuid() };
 const stored = { id: z.uuid(), createdAt: z.iso.datetime() };
 export const scheduleChange = z.union([
-  z.object({ ...stored, ...moveFields }).strict(),
+  // New moves and skips record their session (a move also its plan); ones stored before this lack them.
+  z.object({ ...stored, ...moveFields, planId: resourceId.optional() }).strict(),
   z.object({ ...stored, ...skipFields }).strict(),
   z.object({ ...stored, ...shiftFields }).strict(),
+  z.object({ ...stored, ...addFields }).strict(),
+  // `fromDate` is the target session's date, recorded by the server for the past-date rule on undo.
+  z.object({ ...stored, ...putBackFields, fromDate: civilDate }).strict(),
 ]);
+/** A template that governed sessions dated before `until` (exclusive), oldest first. */
+export const previousTemplate = z.object({ template: scheduleTemplate, until: civilDate }).strict();
 export const scheduleDocument = z.object({
-  zone: zoneName, template: scheduleTemplate, changes: z.array(scheduleChange).max(scheduleChangesMax),
+  zone: zoneName, template: scheduleTemplate,
+  /** The current template governs sessions dated on or after this date; absent means always. */
+  effectiveFrom: civilDate.optional(),
+  previous: z.array(previousTemplate).max(schedulePreviousTemplatesMax).optional(),
+  /** When the current template was saved; dated changes made before then keep their sessions. */
+  templateSavedAt: z.iso.datetime().optional(),
+  changes: z.array(scheduleChange).max(scheduleChangesMax),
 }).strict();
 
-export const templatePut = z.object({ expectedRevision, zone: zoneName, template: scheduleTemplate }).strict();
+/** `effectiveFrom` defaults to today; "from next week" passes next Monday. */
+export const templatePut = z.object({ expectedRevision, zone: zoneName, template: scheduleTemplate, effectiveFrom: civilDate.optional() }).strict();
 // `zone` is used only when the account has no schedule yet; afterwards the document zone governs.
 const createFields = { expectedRevision, zone: zoneName.optional() };
 export const changeCreate = z.union([
   z.object({ ...createFields, ...moveFields }).strict(),
   z.object({ ...createFields, ...skipFields }).strict(),
   z.object({ ...createFields, ...shiftFields }).strict(),
+  z.object({ ...createFields, ...addFields }).strict(),
+  // Put back names the change to reverse, or the session that change last touched.
+  z.object({ ...createFields, kind: z.literal('putBack'), changeId: z.uuid() }).strict(),
+  z.object({ ...createFields, kind: z.literal('putBack'), sessionId }).strict(),
 ]);
 export const scheduleQuery = z.object({ from: civilDate, to: civilDate, zone: zoneName.optional() }).strict();
 export const changeDeleteQuery = z.object({ expectedRevision: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict();
@@ -48,16 +80,19 @@ export type ScheduleTime = z.infer<typeof scheduleTime>;
 export type TemplateEntry = z.infer<typeof templateEntry>;
 export type ScheduleChange = z.infer<typeof scheduleChange>;
 export type ScheduleDocument = z.infer<typeof scheduleDocument>;
+export type PreviousTemplate = z.infer<typeof previousTemplate>;
 export type TemplatePut = z.infer<typeof templatePut>;
 export type ChangeCreate = z.infer<typeof changeCreate>;
 export type ScheduleDayStatus = 'planned' | 'done' | 'skipped';
 export type ScheduleDay = {
-  date: string; planId: string; planName: string; status: ScheduleDayStatus;
+  date: string; sessionId: string; planId: string; planName: string; status: ScheduleDayStatus;
   movedFrom?: string; time?: ScheduleTime; changeId?: string;
+  /** Present on a one-off session added by an `add` change; it is not part of the weekly template. */
+  added?: true;
 };
 export type ScheduleView = {
   revision: number; derived: boolean; zone: string; today: string;
-  template: TemplateEntry[]; changes: ScheduleChange[]; days: ScheduleDay[];
+  template: TemplateEntry[]; effectiveFrom?: string; changes: ScheduleChange[]; days: ScheduleDay[];
 };
 
 // Exercise moves that apply every week change saved plans; "just today" stays on session create.

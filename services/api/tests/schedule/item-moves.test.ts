@@ -102,3 +102,28 @@ test('moves require the canonical writer and a synchronous invalidation binding'
     expectedRevisions: { [f.upper.id]: 1 } }));
   assert.equal(f.revisionOf(f.upper.id), 1);
 });
+
+test('reordering one day\'s exercises: stable order, replay by key and only the latest move can be undone', t => {
+  // "Move up" and "Move down" are same-plan moves; `position` indexes the list with the moved item removed.
+  const f = moves(t);
+  const reorder = (key: string, itemId: string, position: number, revision: number) =>
+    f.move(key, { fromPlanId: f.upper.id, itemId, toPlanId: f.upper.id, position, expectedRevisions: { [f.upper.id]: revision } });
+  const down = reorder('down-u1', 'u1', 1, 1);
+  assert.deepEqual(f.ids(f.upper.id), ['u2', 'u1', 'u3'], 'the others keep their relative order');
+  assert.deepEqual(reorder('down-u1', 'u1', 1, 1), down, 'a retried request returns the first receipt and moves nothing again');
+  assert.equal(f.revisionOf(f.upper.id), 2);
+  rejects(() => reorder('down-u1', 'u1', 2, 1), 409, 'idempotency_mismatch');
+  rejects(() => f.within(() => f.port.move(f.one, undefined, { fromPlanId: f.upper.id, itemId: 'u3', toPlanId: f.upper.id, position: 0,
+    expectedRevisions: { [f.upper.id]: 2 } })), 400, 'idempotency_key_required');
+  rejects(() => reorder('stale-up', 'u3', 1, 1), 409, 'stale_revision');
+  reorder('up-u3', 'u3', 1, 2);
+  assert.deepEqual(f.ids(f.upper.id), ['u2', 'u3', 'u1']);
+  rejects(() => f.undo('down-u1', { [f.upper.id]: 3 }), 409, 'plan_changed_since_move');
+  assert.deepEqual(f.ids(f.upper.id), ['u2', 'u3', 'u1'], 'an earlier move cannot be undone past a later one');
+  f.undo('up-u3', { [f.upper.id]: 3 });
+  assert.deepEqual(f.ids(f.upper.id), ['u2', 'u1', 'u3'], 'undo restores the order before the latest move');
+  rejects(() => f.undo('down-u1', { [f.upper.id]: 4 }), 409, 'plan_changed_since_move');
+  reorder('last-u2', 'u2', 2, 4);
+  assert.deepEqual(f.ids(f.upper.id), ['u1', 'u3', 'u2'], 'the last position appends');
+  assert.deepEqual(f.invalidated, [`${f.upper.id}@2`, `${f.upper.id}@3`, `${f.upper.id}@4`, `${f.upper.id}@5`]);
+});
