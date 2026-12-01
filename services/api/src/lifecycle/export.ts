@@ -15,7 +15,7 @@ type Projection = { category: string; from: string; fields: string; json?: strin
 
 const profile = ['name', 'age', 'heightCm', 'weightKg', 'trainingBackground', 'trainingContext', 'injuryHistory', 'goals'];
 const preferences = ['appMode', 'loadUnit', 'heightUnit', 'coachVoice', 'communication', 'trainingDaysPerWeek', 'sessionMinutes', 'equipment', 'remindersEnabled', 'mascot', 'animationStyle'];
-const cues = ['kept', 'rejected', 'order', 'replacementRequested'];
+const cues = ['kept', 'rejected', 'order', 'replacementRequested', 'primary'];
 const item = ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'];
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];

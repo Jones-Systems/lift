@@ -58,7 +58,10 @@ export const planFields = z.object({
   items: z.array(planItem).min(1).max(50).refine(items => new Set(items.map(x => x.id)).size === items.length, { message: 'Duplicate item ID' }),
 }).strict();
 export const planPatch = planFields.partial().extend({ expectedRevision }).strict();
-export const sessionCreate = z.object({ planId: resourceId, expectedPlanRevision: expectedRevision }).strict();
+/** Optional ordered subset of the plan's item IDs. Omitted snapshots the whole plan in plan order. */
+export const sessionCreate = z.object({ planId: resourceId, expectedPlanRevision: expectedRevision,
+  itemIds: z.array(resourceId).min(1).max(50).refine(ids => new Set(ids).size === ids.length, { message: 'Duplicate item ID' }).optional(),
+}).strict();
 const setShape = {
   occurrenceId: resourceId,
   setNumber: z.number().int().min(1).max(100),
@@ -74,6 +77,9 @@ export const cuePatch = z.object({
   rejected: z.array(resourceId).max(20),
   order: z.array(resourceId).max(20),
   replacementRequested: z.array(resourceId).max(20),
+  /** Starred kept cues, in display order. The domain allows at most two so the refusal keeps its cue error code.
+   * Omitted keeps the stored stars that remain kept. */
+  primary: z.array(resourceId).max(20).optional(),
 }).strict();
 export const promoRedemption = z.object({ code: z.string().trim().min(3).max(64).regex(/^[A-Za-z0-9_-]+$/) }).strict();
 export const promoDefinition = z.object({
