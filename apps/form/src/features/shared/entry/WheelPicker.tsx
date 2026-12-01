@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
-  cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withTiming, type SharedValue,
+  cancelAnimation, interpolateColor, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDecay, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Txt } from '../../../variants/a/primitives';
@@ -24,7 +24,7 @@ import { L, t } from '../tokens';
 import {
   countOf, dragOffset, indexAtOffset, indexOfValue, parseTyped, rowFade, settleDuration, settleIndex, valueAtIndex, wheelMotion,
 } from './model';
-import { decimalsOf, formatNumber } from './units';
+import { clamp, decimalsOf, formatNumber } from './units';
 
 export type EntrySize = 'standard' | 'large';
 
@@ -146,59 +146,124 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
   const decimals = decimalsOf(column.step ?? 1);
   const format = column.format ?? ((value: number) => formatNumber(value, column.step ?? 1));
   const reach = Math.floor(visibleRows / 2) + wheelMotion.overscanRows;
-  const around = useCallback(
-    (index: number): readonly [number, number] => [Math.max(0, index - reach), Math.min(count - 1, index + reach)],
+  /** The rows to keep mounted for a band on `index`, plus the lead rows ahead of it when it is travelling (+1 later rows, -1 earlier). */
+  const windowFor = useCallback(
+    (index: number, direction = 0): readonly [number, number] => [
+      Math.max(0, index - reach - (direction < 0 ? wheelMotion.leadRows : 0)),
+      Math.min(count - 1, index + reach + (direction > 0 ? wheelMotion.leadRows : 0)),
+    ],
     [count, reach],
   );
+  const around = useCallback((index: number) => windowFor(index), [windowFor]);
 
   const offset = useSharedValue(valueIndex * rowHeight);
   const [win, setWin] = useState<readonly [number, number]>(() => around(valueIndex));
+  /** Sets the mounted rows, keeping the current window (and so skipping a render) when nothing changed. */
+  const showWindow = useCallback((next: readonly [number, number]) => {
+    setWin((now) => (now[0] === next[0] && now[1] === next[1] ? now : next));
+  }, []);
+  /** Called from the UI thread (through scheduleOnRN) as the band crosses a row, so the mounted rows follow it. */
+  const followBand = useCallback((row: number, direction: number) => showWindow(windowFor(row, direction)), [showWindow, windowFor]);
   const [typing, setTyping] = useState(false);
   const [focused, setFocused] = useState(false);
+  /** Bumped by every commit so the wheel looks again at what the parent answered, even when its value did not change. */
+  const [answered, setAnswered] = useState(0);
   const typingRef = useRef(false);
   const draft = useRef('');
   const lastTick = useRef(valueIndex);
   const ended = useRef(true);
+  /** True when a touch began while the rows were still travelling, so letting go there is a choice of row. */
+  const caught = useRef(false);
+  const shownRow = useRef(valueIndex);
+  shownRow.current = valueIndex;
   const startOffset = useRef(0);
   /** The row the rows are travelling to (or resting on), and the row height that offset was computed with. */
   const target = useRef({ index: valueIndex, rowHeight });
   const latest = useRef(column);
   latest.current = column;
 
+  // The mounted rows follow the band wherever it goes, including while a glide or a timed move carries it.
+  useAnimatedReaction(
+    () => Math.round(offset.value / rowHeight),
+    (row, previous) => {
+      if (previous !== null && row !== previous) scheduleOnRN(followBand, row, row > previous ? 1 : -1);
+    },
+    [rowHeight, followBand],
+  );
+
   /** Moves the rows to `index` (instantly under Reduce Motion or when no travel is needed). */
   const moveTo = useCallback((index: number, animate: boolean) => {
     const to = index * rowHeight;
-    const travel = Math.abs(to - offset.value);
     target.current = { index, rowHeight };
-    if (!animate || reduce || travel < 1) {
+    if (!animate || reduce || Math.abs(to - offset.value) < 1) {
       cancelAnimation(offset);
       offset.value = to;
-      setWin(around(index));
+      showWindow(around(index));
       return;
     }
-    const from = indexAtOffset(offset.value, rowHeight, count);
+    let from = indexAtOffset(offset.value, rowHeight, count);
+    // A long jump (Home, End, a typed number) animates only its last stretch: the rows in between would blur past
+    // unseen, and mounting them all would cost more than the move is worth.
+    if (Math.abs(index - from) > wheelMotion.leadRows) {
+      from = index - Math.sign(index - from) * wheelMotion.leadRows;
+      cancelAnimation(offset);
+      offset.value = from * rowHeight;
+    }
     // Keep every row between the start and the target mounted while the offset travels over them.
-    setWin([Math.max(0, Math.min(from, index) - reach), Math.min(count - 1, Math.max(from, index) + reach)]);
-    const duration = settleDuration(travel / rowHeight, { min: motionDuration.quick, max: motionDuration.ceiling });
+    showWindow([Math.max(0, Math.min(from, index) - reach), Math.min(count - 1, Math.max(from, index) + reach)]);
+    const duration = settleDuration(Math.abs(to - offset.value) / rowHeight, { min: motionDuration.quick, max: motionDuration.ceiling });
     // The completion callback is a worklet and runs on the UI thread, where a JS closure such as `around` cannot be
     // called. Work out the settled window here, on the JS thread, and only hand the plain result to scheduleOnRN.
     const settled = around(index);
     offset.value = withTiming(to, timingConfig(duration, false, motionEasing.out), (finished) => {
-      if (finished) scheduleOnRN(setWin, settled);
+      if (finished) scheduleOnRN(showWindow, settled);
     });
-  }, [around, count, offset, reach, reduce, rowHeight]);
+  }, [around, count, offset, reach, reduce, rowHeight, showWindow]);
 
-  /** Selects `index`: one selection haptic if the row changed, the new value to the parent, the rows to the row. */
-  const commit = useCallback((index: number) => {
+  /**
+   * Lets go of the wheel at `velocity` (points per second, capped, toward later rows when positive): Reanimated's
+   * decay carries the rows on from the finger's own speed along `wheelMotion.deceleration`, stops at the ends of the
+   * column, and a short timed move then settles it on `index`, the row `settleIndex` predicted for this release.
+   */
+  const glide = useCallback((index: number, velocity: number) => {
+    const to = index * rowHeight;
+    target.current = { index, rowHeight };
+    showWindow(windowFor(indexAtOffset(offset.value, rowHeight, count), Math.sign(velocity)));
+    // Configs and the settled window are made here, on the JS thread; the callbacks below run on the UI thread.
+    const snap = timingConfig(motionDuration.quick, false, motionEasing.out);
+    const settled = around(index);
+    offset.value = withDecay(
+      { velocity, deceleration: wheelMotion.deceleration, clamp: [0, (count - 1) * rowHeight], rubberBandEffect: false },
+      (finished) => {
+        if (!finished) return;
+        offset.value = withTiming(to, snap, (settledIn) => {
+          if (settledIn) scheduleOnRN(showWindow, settled);
+        });
+      },
+    );
+  }, [around, count, offset, rowHeight, showWindow, windowFor]);
+
+  /**
+   * Selects `index`: one selection haptic if the row changed, the new value to the parent, the rows to the row.
+   * A gesture that ends on the row the value already shows reports nothing, so a touch never rewrites a value that
+   * sits off the step grid (69.9 on a half-kilo wheel stays 69.9 until the person moves to another row).
+   */
+  const commit = useCallback((index: number, fromGesture = false, velocity = 0) => {
     const row = Math.min(count - 1, Math.max(0, Math.round(index)));
     if (row !== lastTick.current) {
       lastTick.current = row;
       haptic('selection');
     }
-    moveTo(row, true);
+    const glides = fromGesture && !reduce && Math.abs(velocity) >= wheelMotion.minGlideVelocity
+      && Math.abs(row * rowHeight - offset.value) >= rowHeight;
+    if (glides) glide(row, velocity);
+    else moveTo(row, true);
     const next = valueAtIndex(range, row);
-    if (next !== latest.current.value) latest.current.onChange(next);
-  }, [count, moveTo, range]);
+    const unmoved = fromGesture && row === indexOfValue(range, latest.current.value);
+    if (!unmoved && next !== latest.current.value) latest.current.onChange(next);
+    // The parent may refuse or clamp the change. Look at its answer even when its value did not move.
+    setAnswered((n) => n + 1);
+  }, [count, glide, moveTo, offset, range, reduce, rowHeight]);
   const commitRef = useRef(commit);
   commitRef.current = commit;
 
@@ -210,17 +275,19 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
     lastTick.current = valueIndex;
     moveTo(valueIndex, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valueIndex, rowHeight, count]);
+  }, [valueIndex, rowHeight, count, answered]);
 
   const pan = useMemo(() => Gesture.Pan()
     .runOnJS(true)
     .withTestId(id ? `${id}-pan` : `wheel-pan-${column.label}`)
+    // While a number is being typed the wheel stays still, so a touch in the entry is the entry's alone.
+    .enabled(!typing)
     .activeOffsetY([-DRAG_THRESHOLD, DRAG_THRESHOLD])
     .onBegin(() => {
       // A touch on a moving wheel catches it where it is.
       cancelAnimation(offset);
       ended.current = false;
-      draft.current = '';
+      caught.current = Math.abs(offset.value - target.current.index * rowHeight) >= 1;
       lastTick.current = indexAtOffset(offset.value, rowHeight, count);
       startOffset.current = offset.value;
     })
@@ -229,25 +296,30 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
       offset.value = next;
       const row = indexAtOffset(next, rowHeight, count);
       if (row !== lastTick.current) {
+        const direction = row > lastTick.current ? 1 : -1;
         lastTick.current = row;
         haptic('selection');
-        setWin(around(row));
+        showWindow(windowFor(row, direction));
       }
     })
     .onEnd((event) => {
       ended.current = true;
       // The release point comes from the final translation, not from whichever update ran last.
       const release = dragOffset(startOffset.current, event.translationY, rowHeight, count);
-      commitRef.current(settleIndex({ offset: release, velocity: -event.velocityY, rowHeight, count }));
+      const velocity = clamp(-event.velocityY, -wheelMotion.maxFlingVelocity, wheelMotion.maxFlingVelocity);
+      offset.value = release;
+      commitRef.current(settleIndex({ offset: release, velocity, rowHeight, count }), true, velocity);
     })
     .onFinalize(() => {
       if (ended.current) return;
-      // Cancelled, or a touch that never became a drag: settle on the nearest row.
       ended.current = true;
-      commitRef.current(indexAtOffset(offset.value, rowHeight, count));
+      // Cancelled, or a touch that never became a drag. A plain tap on a wheel at rest changes nothing; one that
+      // caught the rows in flight, or finds them away from the value's row, settles on the nearest row.
+      const row = indexAtOffset(offset.value, rowHeight, count);
+      if (caught.current || row !== shownRow.current) commitRef.current(row);
     }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [id, rowHeight, count, around, offset, column.label]);
+  [id, rowHeight, count, showWindow, windowFor, offset, column.label, typing]);
 
   /* ---- typing ---- */
 
@@ -298,7 +370,10 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
 
   const viewport = visibleRows * rowHeight;
   const bandTop = (viewport - rowHeight) / 2;
-  const selectedText = spokenValue(column, column.value);
+  // The wheel can only show a row, so a value off the step grid or outside the range is drawn (and announced) as the
+  // row nearest it. The parent's value is untouched until the person changes it.
+  const shownValue = valueAtIndex(range, valueIndex);
+  const selectedText = spokenValue(column, shownValue);
   const rows: ReactNode[] = [];
   for (let index = win[0]; index <= win[1]; index += 1) {
     const value = valueAtIndex(range, index);
@@ -310,7 +385,7 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
 
   return (
     <View testID={id} accessible accessibilityRole="adjustable" accessibilityLabel={name}
-      accessibilityValue={{ min: column.min, max: column.max, now: column.value, text: selectedText }}
+      accessibilityValue={{ min: column.min, max: column.max, now: shownValue, text: selectedText }}
       accessibilityHint="Swipe up or down to change the value. Double tap to type it."
       accessibilityActions={[
         { name: 'increment' }, { name: 'decrement' }, { name: 'activate', label: 'Type a value' },
@@ -325,7 +400,7 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
             {typing ? (
               <TextInput testID={id ? `${id}-input` : undefined} autoFocus selectTextOnFocus maxLength={String(column.max).length + decimals + 1}
                 keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done"
-                defaultValue={formatNumber(column.value, column.step ?? 1)} placeholderTextColor={t.color.secondary}
+                defaultValue={formatNumber(shownValue, column.step ?? 1)} placeholderTextColor={t.color.secondary}
                 accessibilityLabel={`${name}, type a value`} selectionColor={t.color.action}
                 onChangeText={(text) => { draft.current = text; }}
                 onSubmitEditing={(event) => finishTyping(event.nativeEvent.text)}

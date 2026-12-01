@@ -39,12 +39,24 @@ export function dragOffset(startOffset: number, translationY: number, rowHeight:
 /* ---------------- momentum ---------------- */
 
 export const wheelMotion = {
-  /** Per-millisecond velocity retention of Reanimated's `withDecay` default, which this matches. */
+  /**
+   * Per-millisecond velocity retention. It is `withDecay`'s default and the wheel hands exactly this value to
+   * `withDecay`, so a flick leaves at the finger's own speed and slows along the curve `flingDistance` predicts
+   * (the rate of a native scroll view). The release then snaps to its row.
+   */
   deceleration: 0.998,
   /** Release velocity is capped here (points per second) so one flick cannot shoot past everything. */
   maxFlingVelocity: 6000,
+  /** A release slower than this (points per second) just settles on its row; there is no glide to speak of. */
+  minGlideVelocity: 120,
   /** Rows kept rendered on each side of the band beyond the visible ones. */
   overscanRows: 3,
+  /**
+   * Extra rows kept rendered ahead of the band in the direction it travels, so a glide never outruns the window
+   * while the window catches up. It is also the longest stretch a timed move animates: a longer jump (Home, End,
+   * a typed number) lands this many rows from its target and slides the rest.
+   */
+  leadRows: 12,
 } as const;
 
 /** Points a release at `velocity` (pt/s, positive toward later rows) would travel on its own. */

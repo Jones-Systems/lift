@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { AccessibilityInfo, Dimensions, Platform, StyleSheet, Text } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import {
   WheelPicker, applyGesture, countOf, flingDistance, indexOfValue, maxRowsPerGesture, parseTyped, planGestures, settleIndex, spokenValue,
@@ -14,6 +15,14 @@ import {
 import { dragOffset, indexAtOffset, rowFade, settleDuration } from '../../src/features/shared/entry/model';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { Sheet } from '../../src/features/shared/ui';
+import {
+  clampFeetInches, cmToFeetInches, feetInchesToCm, heightInchLimits, IN_PER_FT,
+} from '../../src/features/shared/entry/units';
+import { animationProgress, flushAnimations, resetAnimations, stableReanimated } from './stable-reanimated';
+
+// This suite reads where the band is, so it uses a Reanimated stand-in whose shared values are stable across renders
+// and whose animation callbacks wait for `flushAnimations()`, as they do on the UI thread. Other suites keep the shared mock.
+jest.mock('react-native-reanimated', () => require('./stable-reanimated').stableReanimated);
 
 const AGE = { min: 13, max: 120 } as const;
 const hidden = { includeHiddenElements: true } as const;
@@ -26,6 +35,7 @@ afterEach(() => { setOs(os); });
 let fontScale = 1;
 beforeEach(() => {
   fontScale = 1;
+  resetAnimations();
   jest.spyOn(Dimensions, 'get').mockImplementation(() => ({ width: 402, height: 874, scale: 3, fontScale }));
 });
 
@@ -50,6 +60,19 @@ function AgeHarness({ initial = 34, onChange, size, reduceMotion = false }: {
 const action = (name: string) => ({ nativeEvent: { actionName: name } });
 const wheel = (id = 'age') => screen.getByTestId(id);
 const text = (id = 'age') => wheel(id).props.accessibilityValue.text as string;
+
+const flush = async () => { await act(async () => { flushAnimations(); }); };
+const rowTop = (id: string): number => {
+  const style = StyleSheet.flatten(screen.getByTestId(id, hidden).props.style);
+  return (style.transform as { translateY: number }[])[0].translateY;
+};
+const mountedRows = (id = 'age') => screen.queryAllByTestId(new RegExp(`^${id}-row-`), hidden).length;
+const tap = async (id = 'age') => {
+  await act(async () => { fireGestureHandler(getByGestureTestId(`${id}-pan`), [{ state: State.BEGAN }, { state: State.FAILED }]); });
+};
+const dragBy = async (id: string, translationY: number, velocityY = 0) => {
+  await act(async () => { fireGestureHandler(getByGestureTestId(`${id}-pan`), [{ translationY, velocityY }]); });
+};
 
 /* ---------------- model ---------------- */
 
@@ -397,6 +420,232 @@ describe('WheelPicker gestures and haptics', () => {
     await render(<AgeHarness onChange={onChange} reduceMotion />);
     await pan([{ translationY: -3 * wheelRowHeight('standard'), velocityY: 0 }]);
     expect(onChange).toHaveBeenCalledWith(37);
+  });
+});
+
+/* ---------------- where the band is ---------------- */
+
+describe('WheelPicker band position', () => {
+  const rowHeight = wheelRowHeight('standard');
+
+  test('after a drag the selected row sits on the band and its neighbours a row away', async () => {
+    quietHaptics();
+    await render(<AgeHarness />);
+    expect(rowTop('age-row-34')).toBe(0);
+    expect(rowTop('age-row-35')).toBe(rowHeight);
+    await dragBy('age', -5 * rowHeight);
+    await flush();
+    expect(text()).toBe('39 years');
+    expect(rowTop('age-row-39')).toBe(0);
+    expect(rowTop('age-row-38')).toBe(-rowHeight);
+  });
+
+  // A parent may refuse or clamp a change (the gallery's height wheel clamps feet and inches to 1' 8" ... 8' 6").
+  function HeightHarness({ startCm, onCm }: { startCm: number; onCm?: (cm: number) => void }) {
+    const [cm, setCm] = useState(startCm);
+    const { feet, inches } = cmToFeetInches(cm);
+    const set = (next: { feet: number; inches: number }) => { const to = feetInchesToCm(clampFeetInches(next)); setCm(to); onCm?.(to); };
+    return (
+      <MotionProvider reduceMotion={false}>
+        <WheelPicker label="Height" testID="height" columns={[
+          { key: 'feet', label: 'Feet', value: feet, onChange: (value) => set({ feet: value, inches }), min: Math.floor(heightInchLimits.min / IN_PER_FT), max: Math.floor(heightInchLimits.max / IN_PER_FT), unit: 'ft', spokenUnit: ['foot', 'feet'] },
+          { key: 'inches', label: 'Inches', value: inches, onChange: (value) => set({ feet, inches: value }), min: 0, max: IN_PER_FT - 1, unit: 'in', spokenUnit: ['inch', 'inches'] },
+        ]} />
+      </MotionProvider>
+    );
+  }
+
+  test('a parent that clamps a change back to the old value brings the band back: 8 ft 6 in, inches dragged to 11', async () => {
+    quietHaptics();
+    const onCm = jest.fn();
+    await render(<HeightHarness startCm={feetInchesToCm({ feet: 8, inches: 6 })} onCm={onCm} />);
+    expect(text('height-inches')).toBe('6 inches');
+    await dragBy('height-inches', -5 * rowHeight);
+    await flush();
+    expect(onCm).toHaveBeenCalledWith(feetInchesToCm({ feet: 8, inches: 6 }));
+    expect(text('height-inches')).toBe('6 inches');
+    expect(rowTop('height-inches-row-6')).toBe(0);
+    expect(rowTop('height-inches-row-11')).toBe(5 * rowHeight);
+  });
+
+  test('and at the lowest height: 1 ft 8 in, inches dragged to 0', async () => {
+    quietHaptics();
+    await render(<HeightHarness startCm={feetInchesToCm({ feet: 1, inches: 8 })} />);
+    expect(text('height-inches')).toBe('8 inches');
+    await dragBy('height-inches', 8 * rowHeight);
+    await flush();
+    expect(text('height-inches')).toBe('8 inches');
+    expect(rowTop('height-inches-row-8')).toBe(0);
+  });
+
+  test('a parent that refuses every change keeps the band on the value it holds', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<MotionProvider reduceMotion={false}>{agePicker(34, onChange)}</MotionProvider>);
+    await dragBy('age', -4 * rowHeight);
+    await flush();
+    expect(onChange).toHaveBeenCalledWith(38);
+    expect(rowTop('age-row-34')).toBe(0);
+    await fireEvent(wheel(), 'accessibilityAction', action('increment'));
+    await flush();
+    expect(rowTop('age-row-34')).toBe(0);
+  });
+
+  test('a value off the step grid or outside the range is drawn on the nearest row, and that is what is announced', async () => {
+    const kg = (value: number) => (
+      <WheelPicker label="Weight" testID="kg" columns={[{ label: 'Kilograms', value, onChange: () => undefined, min: 15, max: 500, step: 0.5, unit: 'kg', spokenUnit: 'kilograms' }]} />
+    );
+    const view = await render(kg(69.9));
+    expect(rowTop('kg-row-70')).toBe(0);
+    expect(wheel('kg').props.accessibilityValue).toEqual({ min: 15, max: 500, now: 70, text: '70.0 kilograms' });
+    await view.rerender(kg(900));
+    expect(rowTop('kg-row-500')).toBe(0);
+    expect(wheel('kg').props.accessibilityValue).toEqual({ min: 15, max: 500, now: 500, text: '500.0 kilograms' });
+    await view.rerender(kg(2));
+    expect(rowTop('kg-row-15')).toBe(0);
+    expect(wheel('kg').props.accessibilityValue.text).toBe('15.0 kilograms');
+  });
+
+  test('a plain tap leaves an off-step value alone instead of rewriting it to the nearest row', async () => {
+    const onChange = jest.fn();
+    await render(<WheelPicker label="Weight" testID="kg" columns={[{ label: 'Kilograms', value: 69.9, onChange, min: 15, max: 500, step: 0.5, unit: 'kg' }]} />);
+    await tap('kg');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('a tap that catches a moving wheel settles on the row it stopped on', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    await dragBy('age', -2 * rowHeight, -3000);
+    const flung = onChange.mock.calls.at(-1)?.[0] as number;
+    expect(flung).toBeGreaterThan(34 + 20);
+    await act(async () => { animationProgress(0.5); });
+    await tap();
+    const caught = onChange.mock.calls.at(-1)?.[0] as number;
+    expect(caught).toBeGreaterThan(34);
+    expect(caught).toBeLessThan(flung);
+    await flush();
+    expect(text()).toBe(`${caught} years`);
+    expect(rowTop(`age-row-${caught}`)).toBe(0);
+  });
+});
+
+/* ---------------- momentum ---------------- */
+
+describe('WheelPicker momentum', () => {
+  const rowHeight = wheelRowHeight('standard');
+  const decayCalls = () => (jest.spyOn(stableReanimated, 'withDecay') as unknown as jest.Mock<(config: Record<string, unknown>) => unknown>);
+
+  test('a flick glides at the release speed with Reanimated\'s deceleration, clamped to the column, then rests on its row', async () => {
+    quietHaptics();
+    const decay = decayCalls();
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    const gesture = { translationY: -2 * rowHeight, velocityY: -3000 };
+    const expected = valueAtIndex(AGE, applyGesture(indexOfValue(AGE, 34), gesture, rowHeight, countOf(AGE)));
+    await dragBy('age', gesture.translationY, gesture.velocityY);
+    expect(decay).toHaveBeenCalledTimes(1);
+    expect(decay.mock.calls[0][0]).toMatchObject({ velocity: 3000, deceleration: wheelMotion.deceleration, clamp: [0, (countOf(AGE) - 1) * rowHeight] });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(expected);
+    await flush();
+    expect(text()).toBe(`${expected} years`);
+    expect(rowTop(`age-row-${expected}`)).toBe(0);
+  });
+
+  test('the release speed is capped before the glide, in both directions', async () => {
+    quietHaptics();
+    const decay = decayCalls();
+    await render(<AgeHarness initial={60} />);
+    await dragBy('age', -100, -50000);
+    await dragBy('age', 100, 50000);
+    expect(decay.mock.calls.map(([config]) => config.velocity)).toEqual([wheelMotion.maxFlingVelocity, -wheelMotion.maxFlingVelocity]);
+  });
+
+  test('a slow release or Reduce Motion settles on the row without a glide', async () => {
+    quietHaptics();
+    const decay = decayCalls();
+    await render(<AgeHarness />);
+    await dragBy('age', -3 * rowHeight, 0);
+    await flush();
+    expect(decay).not.toHaveBeenCalled();
+    await screen.unmount();
+    await render(<AgeHarness reduceMotion />);
+    await dragBy('age', -2 * rowHeight, -4000);
+    expect(decay).not.toHaveBeenCalled();
+  });
+
+  test('only the rows near the band are mounted while a long flick settles', async () => {
+    quietHaptics();
+    await render(<AgeHarness />);
+    const counts: number[] = [mountedRows()];
+    await dragBy('age', -100, -6000);
+    counts.push(mountedRows());
+    for (const fraction of [0.25, 0.5, 0.75]) {
+      await act(async () => { animationProgress(fraction); });
+      counts.push(mountedRows());
+    }
+    await flush();
+    counts.push(mountedRows());
+    expect(Math.max(...counts)).toBeLessThanOrEqual(24);
+    expect(rowTop(`age-row-${text().split(' ')[0]}`)).toBe(0);
+  });
+
+  test('Home and End do not mount the whole column', async () => {
+    quietHaptics();
+    setOs('web');
+    await render(<AgeHarness />);
+    const counts: number[] = [];
+    for (const key of ['End', 'Home', 'End']) {
+      await fireEvent(wheel(), 'keyDown', { key, preventDefault: jest.fn() });
+      counts.push(mountedRows());
+      await flush();
+      counts.push(mountedRows());
+    }
+    expect(Math.max(...counts)).toBeLessThanOrEqual(24);
+    expect(text()).toBe('120 years');
+    expect(rowTop('age-row-120')).toBe(0);
+  });
+});
+
+/* ---------------- typing and touches ---------------- */
+
+describe('WheelPicker typing and touches', () => {
+  const open = async () => { await fireEvent.press(screen.getByTestId('age-value', hidden)); return screen.getByTestId('age-input', hidden); };
+
+  test('a touch inside the entry while typing keeps the draft, and leaving the field commits it', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '57');
+    await tap();
+    await fireEvent(screen.getByTestId('age-input', hidden), 'blur');
+    expect(onChange).toHaveBeenCalledWith(57);
+    expect(text()).toBe('57 years');
+  });
+
+  test('the wheel does not drag while a value is being typed', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    await open();
+    expect(getByGestureTestId('age-pan').config.enabled).toBe(false);
+    await dragBy('age', -3 * wheelRowHeight('standard'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('age-input', hidden)).toBeTruthy();
+  });
+
+  test('the pan is live again once the entry closes', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    const input = await open();
+    await fireEvent(input, 'submitEditing', { nativeEvent: { text: '40' } });
+    expect(getByGestureTestId('age-pan').config.enabled).not.toBe(false);
+    await dragBy('age', -2 * wheelRowHeight('standard'));
+    expect(onChange).toHaveBeenLastCalledWith(42);
   });
 });
 
