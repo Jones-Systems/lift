@@ -2,7 +2,9 @@ import { ApiError } from './transport';
 import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
   StoredPlan, SavedSet, StoredSetReceipt, StoredWorkoutSession, StoredHistory, StoredStats,
-  SourceStatsMetrics, StoredExerciseStats,
+  SourceStatsMetrics, StoredExerciseStats, SourceStatsCoverage, StatsBucketMetrics, StatsSeries, StatsRecords, StatsRecord,
+  ExerciseSeries, ExerciseSeriesPoint, E1rmBasis, MovementGroup, MovementGroupWeek,
+  Cue, CuePreferences,
 } from './domain';
 
 const invalid = (): never => { throw new Error('invalid_training_value'); };
@@ -279,6 +281,87 @@ function stats(value: unknown): StoredStats {
   if (legacy.reduce((sum, item) => sum + item.repetitions, 0) !== repetitions) return invalid();
   return { ...common, confirmedSets, repetitions, volumeKg, byExercise: legacy };
 }
+function civilDate(value: unknown): string {
+  const result = text(value, 10, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || new Date(`${result}T00:00:00Z`).toISOString().slice(0, 10) !== result) return invalid();
+  return result;
+}
+const nullable = <T>(value: unknown, parse: (value: unknown) => T): T | null => value === null ? null : parse(value);
+const kg = (value: unknown, max = 500) => num(value, 0, max, false);
+function statsCoverage(value: unknown, confirmedSets: number): SourceStatsCoverage {
+  const row = object(value, ['repetitionSets', 'loadSets', 'practiceSets']);
+  const result = { repetitionSets: num(row.repetitionSets, 0, confirmedSets), loadSets: num(row.loadSets, 0, confirmedSets), practiceSets: num(row.practiceSets, 0, confirmedSets) };
+  return result.loadSets > result.repetitionSets ? invalid() : result;
+}
+/** Bucket metrics: without `coverage` every set has reps and load; with it, missing figures are null. */
+function bucketMetrics(row: Record<string, unknown>): StatsBucketMetrics {
+  const confirmedSets = num(row.confirmedSets);
+  if (!has(row, 'coverage')) return { confirmedSets, repetitions: num(row.repetitions, confirmedSets, confirmedSets * 100),
+    volumeKg: kg(row.volumeKg, confirmedSets * 50000) };
+  const coverage = statsCoverage(row.coverage, confirmedSets);
+  const repetitions = coverage.repetitionSets === confirmedSets ? num(row.repetitions, confirmedSets, confirmedSets * 100) : row.repetitions === null ? null : invalid();
+  const volumeKg = coverage.loadSets === confirmedSets ? kg(row.volumeKg, confirmedSets * 50000) : row.volumeKg === null ? null : invalid();
+  return { confirmedSets, repetitions, volumeKg, coverage };
+}
+function e1rmBasis(value: unknown): E1rmBasis {
+  const row = object(value, ['formula', 'maxReps', 'label']);
+  return { formula: literal(row.formula, ['epley']), maxReps: num(row.maxReps, 1, 100), label: literal(row.label, ['estimated']) };
+}
+function statsSeries(value: unknown): StatsSeries {
+  const row = object(value, ['bucket', 'zone', 'items', 'streak', 'allTime', 'units', 'includesActiveConfirmedSets']);
+  const units = object(row.units, ['load', 'volume']), streak = object(row.streak, ['weeks', 'activeThisWeek']);
+  if (row.includesActiveConfirmedSets !== true || typeof streak.activeThisWeek !== 'boolean') return invalid();
+  const items = unique(array(row.items, item => {
+    const entry = object(item, ['start', 'completedSessions', 'confirmedSets', 'repetitions', 'volumeKg'], ['coverage']);
+    return { start: civilDate(entry.start), completedSessions: num(entry.completedSessions), ...bucketMetrics(entry) };
+  }, 1, 104), item => item.start);
+  if (items.some((item, index) => index > 0 && item.start <= items[index - 1]!.start)) return invalid();
+  const allTime = object(row.allTime, ['completedSessions', 'confirmedSets', 'repetitions', 'volumeKg'], ['coverage']);
+  return { bucket: literal(row.bucket, ['week', 'month', 'year']), zone: text(row.zone, 1, 100), items,
+    streak: { weeks: num(streak.weeks), activeThisWeek: streak.activeThisWeek },
+    allTime: { completedSessions: num(allTime.completedSessions), ...bucketMetrics(allTime) },
+    units: { load: literal(units.load, ['kg']), volume: literal(units.volume, ['kg-repetitions']) }, includesActiveConfirmedSets: true };
+}
+function statsRecord(value: unknown): StatsRecord {
+  const row = object(value, ['exerciseId', 'date', 'sessionId', 'setId', 'kind', 'weightKg', 'reps', 'e1rmKg', 'previousKg']);
+  return { exerciseId: id(row.exerciseId), date: civilDate(row.date), sessionId: id(row.sessionId), setId: id(row.setId),
+    kind: literal(row.kind, ['weight', 'e1rm']), weightKg: kg(row.weightKg), reps: num(row.reps, 1, 100),
+    e1rmKg: nullable(row.e1rmKg, value => kg(value, 5000)), previousKg: nullable(row.previousKg, value => kg(value, 5000)) };
+}
+function statsRecords(value: unknown): StatsRecords {
+  const row = object(value, ['zone', 'items', 'nextBefore', 'e1rm'], ['coverage']);
+  const nextBefore = row.nextBefore === null ? null : text(row.nextBefore, 1, 512);
+  if (nextBefore !== null && !/^[A-Za-z0-9_-]+$/.test(nextBefore)) return invalid();
+  const items = unique(array(row.items, statsRecord, 0, 50), item => `${item.setId}:${item.kind}`);
+  return { zone: text(row.zone, 1, 100), items, nextBefore, e1rm: e1rmBasis(row.e1rm),
+    ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, Number.MAX_SAFE_INTEGER) } : {}) };
+}
+function exerciseSeriesPoint(value: unknown): ExerciseSeriesPoint {
+  const row = object(value, ['date', 'sessionId', 'status', 'confirmedSets', 'topWeightKg', 'topReps', 'e1rmKg', 'volumeKg', 'isRecord'], ['coverage']);
+  const confirmedSets = num(row.confirmedSets, 1);
+  if (typeof row.isRecord !== 'boolean') return invalid();
+  return { date: civilDate(row.date), sessionId: id(row.sessionId), status: literal(row.status, ['active', 'completed']), confirmedSets,
+    topWeightKg: nullable(row.topWeightKg, kg), topReps: nullable(row.topReps, value => num(value, 1, 100)),
+    e1rmKg: nullable(row.e1rmKg, value => kg(value, 5000)), volumeKg: nullable(row.volumeKg, value => kg(value, confirmedSets * 50000)),
+    isRecord: row.isRecord, ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, confirmedSets) } : {}) };
+}
+const movementGroupNames: readonly MovementGroup[] = ['quads', 'glutes', 'hamstrings', 'chest', 'shoulders', 'triceps', 'back', 'biceps', 'calves'];
+function movementGroupWeek(value: unknown): MovementGroupWeek {
+  const row = object(value, ['week', 'zone', 'basis', 'typicalRange', 'items', 'unmapped']);
+  const range = object(row.typicalRange, ['min', 'max']), min = num(range.min, 0, 100), max = num(range.max, 1, 100);
+  if (min > max) return invalid();
+  const items = unique(array(row.items, item => {
+    const entry = object(item, ['group', 'confirmedSets', 'status', 'intensity']);
+    return { group: literal(entry.group, movementGroupNames), confirmedSets: num(entry.confirmedSets), status: literal(entry.status, ['below', 'within', 'above']),
+      intensity: num(entry.intensity, 0, 1, false) };
+  }, 0, 50), item => item.group);
+  const unmapped = unique(array(row.unmapped, item => {
+    const entry = object(item, ['exerciseId', 'confirmedSets']);
+    return { exerciseId: id(entry.exerciseId), confirmedSets: num(entry.confirmedSets, 1) };
+  }), item => item.exerciseId);
+  return { week: civilDate(row.week), zone: text(row.zone, 1, 100), basis: literal(row.basis, ['movement_pattern_default']),
+    typicalRange: { min, max }, items, unmapped };
+}
 function decode<T>(value: unknown, parse: (value: unknown) => T): T {
   try { return parse(data(value)); }
   catch { throw new ApiError(0, 'training_response_invalid', 'The training response could not be verified. Keep the original command before retrying.', true); }
@@ -298,3 +381,30 @@ export const decodeHistory = (value: unknown): StoredHistory => decode(value, va
   return { items: unique(array(row.items, session), item => item.id), nextBefore };
 });
 export const decodeStats = (value: unknown): StoredStats => decode(value, stats);
+export const decodeStatsSeries = (value: unknown): StatsSeries => decode(value, statsSeries);
+export const decodeStatsRecords = (value: unknown): StatsRecords => decode(value, statsRecords);
+export const decodeExerciseSeries = (value: unknown): ExerciseSeries => decode(value, value => {
+  const row = object(value, ['exerciseId', 'zone', 'items', 'e1rm']);
+  return { exerciseId: id(row.exerciseId), zone: text(row.zone, 1, 100), items: unique(array(row.items, exerciseSeriesPoint, 0, 60), item => item.sessionId), e1rm: e1rmBasis(row.e1rm) };
+});
+export const decodeMovementGroupWeek = (value: unknown): MovementGroupWeek => decode(value, movementGroupWeek);
+
+/** Maximum starred cues per movement; the API enforces the same limit. */
+const maxPrimaryCues = 2;
+function cue(value: unknown): Cue {
+  const row = object(value, ['id', 'text', 'required']);
+  return { id: id(row.id), text: nonblank(row.text, 2000), required: bool(row.required) };
+}
+function cuePreferences(value: unknown): CuePreferences {
+  const row = object(value, ['revision', 'exerciseId', 'kept', 'rejected', 'order', 'replacementRequested', 'requiredConstraints', 'availableCues'], ['primary']);
+  const ids = (entry: unknown) => unique(array(entry, id, 0, 50), item => item);
+  const kept = ids(row.kept);
+  // An older API omits `primary`; keep that distinct from "no stars" so the client can disable starring.
+  const primary = has(row, 'primary') ? ids(row.primary) : null;
+  if (primary && (primary.length > maxPrimaryCues || primary.some(item => !kept.includes(item)))) return invalid();
+  return { revision: num(row.revision), exerciseId: id(row.exerciseId), kept, rejected: ids(row.rejected), order: ids(row.order),
+    replacementRequested: ids(row.replacementRequested), primary,
+    requiredConstraints: unique(array(row.requiredConstraints, cue, 0, 50), item => item.id),
+    availableCues: unique(array(row.availableCues, cue, 0, 50), item => item.id) };
+}
+export const decodeCuePreferences = (value: unknown): CuePreferences => decode(value, cuePreferences);

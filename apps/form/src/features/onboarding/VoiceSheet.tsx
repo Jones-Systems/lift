@@ -1,7 +1,9 @@
-// OB-08 VoiceSheet: permission / listening / review / denied / unavailable. On-device Apple recognition only;
+// OB-08 VoiceSheet: permission / listening / review / denied / restricted / unavailable. On-device Apple recognition only;
 // there is no server or Grok fallback. Only reviewed text leaves this sheet.
+// AS-11: a denied or restricted state never dead-ends. It explains what voice needs, offers Open Settings and typing, and
+// re-reads (never re-requests) permission when the app returns to the foreground.
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, TextInput, View } from 'react-native';
 import type { SpeechAvailability, SpeechDraft } from '../../native/speech.types';
 import type { SpeechPort } from '../contract';
 import { COPY, speechUnavailableCopy } from '../shared/copy';
@@ -19,6 +21,7 @@ type State =
   | { kind: 'listening'; draft: SpeechDraft | null }
   | { kind: 'review'; draft: SpeechDraft; text: string }
   | { kind: 'denied' }
+  | { kind: 'restricted' }
   | { kind: 'unavailable' }
   | { kind: 'missed' };
 
@@ -27,8 +30,11 @@ type Capture = { generation: number; sessionId: string | null; drafts: Map<strin
 function classify(a: SpeechAvailability): State {
   if (a.available) return { kind: 'listening', draft: null };
   const p = a.permissions;
-  if (a.reason === 'permission_denied' || p?.microphone === 'denied' || p?.speech === 'denied'
-    || p?.microphone === 'restricted' || p?.speech === 'restricted') return { kind: 'denied' };
+  // Native reports `permission_denied` for denied and restricted alike, so read the permissions first. A denial the
+  // person can undo in Settings outranks a restriction they cannot; the reason alone only says "denied".
+  if (p?.microphone === 'denied' || p?.speech === 'denied') return { kind: 'denied' };
+  if (p?.microphone === 'restricted' || p?.speech === 'restricted') return { kind: 'restricted' };
+  if (a.reason === 'permission_denied') return { kind: 'denied' };
   if (a.reason === 'permission_required' || a.reason === 'permission_unknown'
     || p?.microphone === 'undetermined' || p?.speech === 'undetermined') return { kind: 'permission' };
   return { kind: 'unavailable' };
@@ -57,7 +63,8 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
     if (draft.state === 'review') setState({ kind: 'review', draft, text: draft.text });
     else if (draft.state === 'starting' || draft.state === 'recording' || draft.state === 'stopping') setState({ kind: 'listening', draft });
   };
-  const begin = async (attempt: Capture) => {
+  // `recheck` re-reads availability only: a transient probe failure keeps the recovery actions on screen.
+  const begin = async (attempt: Capture, recheck = false) => {
     try {
       const next = classify(await speech.availability(LOCALE));
       if (!isCurrent(attempt)) return;
@@ -71,7 +78,7 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
         if (draft) showDraft(draft);
       }
     } catch {
-      if (isCurrent(attempt)) { capture.current = null; setState({ kind: 'unavailable' }); }
+      if (isCurrent(attempt) && !recheck) { capture.current = null; setState({ kind: 'unavailable' }); }
     }
   };
 
@@ -92,6 +99,20 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
     // Each presentation owns its subscription and capture attempts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, speech]);
+
+  // Returning from Settings: read the permission again, without ever prompting. Only a person tapping
+  // "Allow microphone" can request it, so a denial cannot turn into a prompt loop.
+  const recovering = state.kind === 'denied' || state.kind === 'restricted';
+  useEffect(() => {
+    if (!visible || !recovering) return;
+    const sub = AppState.addEventListener('change', (status) => {
+      if (status !== 'active' || !capture.current) return;
+      void begin(nextCapture(), true);
+    });
+    return () => sub.remove();
+    // `begin` and `nextCapture` only touch refs and stable setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, recovering, speech]);
 
   const dismiss = () => { ++generation.current; capture.current = null; void speech.cancel().catch(() => undefined); onClose(); };
   const allow = async () => {
@@ -124,7 +145,7 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
 
   const titles: Record<State['kind'], string> = {
     checking: 'Answer with your voice', permission: 'Answer with your voice', listening: 'Listening',
-    review: 'Check what we heard', denied: 'Microphone is off', unavailable: 'Voice isn’t available', missed: 'Listening',
+    review: 'Check what we heard', denied: 'Microphone is off', restricted: 'Voice is restricted', unavailable: 'Voice isn’t available', missed: 'Listening',
   };
 
   return (
@@ -160,12 +181,13 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
           ) : null}
         </>
       ) : null}
-      {state.kind === 'denied' || state.kind === 'unavailable' ? (
+      {state.kind === 'denied' || state.kind === 'restricted' || state.kind === 'unavailable' ? (
         <View style={s.live}>
           <View style={[s.disc, s.discOff]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Icon name="mic-off" size={L.icon.standard} color={t.color.secondary} />
           </View>
-          <Txt role="body" style={s.flex}>{state.kind === 'denied' ? COPY.speechDenied : speechUnavailableCopy(LOCALE_NAME)}</Txt>
+          <Txt role="body" testID="a-voice-off-copy" style={s.flex}>{state.kind === 'denied' ? COPY.speechDenied
+            : state.kind === 'restricted' ? COPY.speechRestricted : speechUnavailableCopy(LOCALE_NAME)}</Txt>
         </View>
       ) : null}
       {state.kind === 'missed' ? <Notice kind="error" text={COPY.speechMissed} captureId="a-voice-error" announce /> : null}
@@ -213,6 +235,14 @@ function Actions({ state, onAllow, onDone, onCancel, onUse, onRetry, onTypeInste
         <>
           {onOpenSettings ? <PrimaryAction label="Open Settings" captureId="a-voice-settings" onPress={onOpenSettings} /> : null}
           <PlainAction label="Type instead" captureId="a-voice-type" chevron={null} placement="centered" onPress={onTypeInstead} />
+        </>
+      );
+    case 'restricted':
+      // Settings may not be able to lift a restriction, so typing leads and Settings stays reachable.
+      return (
+        <>
+          <PrimaryAction label="Type instead" captureId="a-voice-type" onPress={onTypeInstead} />
+          {onOpenSettings ? <PlainAction label="Open Settings" captureId="a-voice-settings" chevron={null} placement="centered" onPress={onOpenSettings} /> : null}
         </>
       );
     default:

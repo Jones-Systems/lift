@@ -33,6 +33,11 @@ export type Plan = Revision & {
   id: string; name: string; minutes: number; items: PlanItem[]; archived: boolean;
   createdAt: string; updatedAt: string;
 };
+export type PlanTemplateItem = Pick<PlanItem, 'exerciseId' | 'setTarget' | 'repMin' | 'repMax'>;
+export type PlanTemplate = {
+  id: string; name: string; level: NonNullable<Profile['trainingBackground']>; daysPerWeek: number; minutes: number;
+  equipment: string[]; sessions: { name: string; items: PlanTemplateItem[] }[];
+};
 export type PerformedSet = Revision & {
   id: string; occurrenceId: string; setNumber: number; reps: number; weightKg: number;
   status: 'draft' | 'confirmed' | 'voided'; createdAt: string; updatedAt: string;
@@ -45,6 +50,8 @@ export type WorkoutSession = Revision & {
 };
 export type CuePreferences = Revision & {
   kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[];
+  /** Up to two starred kept cues, in order. `null` means the API predates starred cues, so starring is unavailable. */
+  primary: string[] | null;
   exerciseId: string; requiredConstraints: Cue[]; availableCues: Cue[];
 };
 export type List<T> = { items: T[] };
@@ -53,6 +60,37 @@ export type Stats = {
   confirmedSets: number; repetitions: number; volumeKg: number; completedSessions: number;
   byExercise: { exerciseId: string; confirmedSets: number; repetitions: number; volumeKg: number; maxWeightKg: number }[];
   units: { load: 'kg'; volume: 'kg-repetitions' }; includesActiveConfirmedSets: boolean;
+};
+/** Training statistics under `/v1/stats/*`. Load figures are null and `coverage` is present when an unknown-load source set contributed. */
+export type StatsBucket = 'week' | 'month' | 'year';
+export type StatsBucketMetrics = { confirmedSets: number; repetitions: number | null; volumeKg: number | null; coverage?: SourceStatsCoverage };
+export type StatsSeries = {
+  bucket: StatsBucket; zone: string;
+  items: (StatsBucketMetrics & { start: string; completedSessions: number })[];
+  /** Consecutive Monday-to-Sunday weeks with a finished workout; the current week never breaks it. */
+  streak: { weeks: number; activeThisWeek: boolean };
+  allTime: StatsBucketMetrics & { completedSessions: number };
+  units: Stats['units']; includesActiveConfirmedSets: true;
+};
+/** Every e1RM is an estimate (Epley, 1 to `maxReps` repetitions) and is labelled "estimated". */
+export type E1rmBasis = { formula: 'epley'; maxReps: number; label: 'estimated' };
+export type StatsRecord = {
+  exerciseId: string; date: string; sessionId: string; setId: string; kind: 'weight' | 'e1rm';
+  weightKg: number; reps: number; e1rmKg: number | null; previousKg: number | null;
+};
+export type StatsRecords = { zone: string; items: StatsRecord[]; nextBefore: string | null; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
+export type ExerciseSeriesPoint = {
+  date: string; sessionId: string; status: 'active' | 'completed'; confirmedSets: number;
+  topWeightKg: number | null; topReps: number | null; e1rmKg: number | null; volumeKg: number | null;
+  isRecord: boolean; coverage?: SourceStatsCoverage;
+};
+export type ExerciseSeries = { exerciseId: string; zone: string; items: ExerciseSeriesPoint[]; e1rm: E1rmBasis };
+export type MovementGroup = 'quads' | 'glutes' | 'hamstrings' | 'chest' | 'shoulders' | 'triceps' | 'back' | 'biceps' | 'calves';
+/** General-fitness defaults (`basis`), shown as "typical range", not a prescription. */
+export type MovementGroupWeek = {
+  week: string; zone: string; basis: 'movement_pattern_default'; typicalRange: { min: number; max: number };
+  items: { group: MovementGroup; confirmedSets: number; status: 'below' | 'within' | 'above'; intensity: number }[];
+  unmapped: { exerciseId: string; confirmedSets: number }[];
 };
 export type EntitlementGrant = {
   id: string; entitlement: string; source: string; grantedAt: string; expiresAt: string | null;

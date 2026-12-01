@@ -33,6 +33,8 @@ export type SuppressionLedger = Readonly<{
   currentSequence: () => number;
   reconcileRestore: (apply: (record: DisableRecord) => void) => number;
 }>;
+// Runs inside the deletion confirmation transaction before suppression; a throw aborts the confirmation.
+export type ConfirmationErasure = (input: Readonly<{ context: AccountContext; requestId: string; now: number }>) => void;
 export type AdultEligibility = Readonly<{ policy: 'self_reported_adult_v1'; status: 'eligible' | 'not_adult' | 'unknown'; profileRevision: number | null }>;
 export type LifecycleBindings = Readonly<{
   assertActive: (context: AccountContext) => void;

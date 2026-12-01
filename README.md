@@ -51,6 +51,8 @@ operational evidence and source Git history are excluded. The full backend
 research projection build and tests that depend on that corpus require the
 private Form repository. The selected public checks and their limits are
 listed in [PUBLIC-TESTING.md](PUBLIC-TESTING.md).
+The Form app's screens, entry points and stable selectors are mapped in
+[apps/form/ui-map](apps/form/ui-map/README.md).
 
 Standard hosted macOS compute is free for public repositories under
 [GitHub's runner rules](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).

@@ -18,3 +18,13 @@ export const browserOriginsConfiguration = z.array(browserOrigin).max(20).refine
   { message: 'Browser origins must be unique.' });
 
 export { runtimeModulesConfiguration, parseRuntimeModules } from './runtime-modules/configuration.js';
+
+// Whole-account deletion is disabled unless this explicit configuration is supplied. Provider revocation is
+// optional inside it: without `apple`/`google`, deletion still completes and records `not_configured`.
+export const accountDeletionConfiguration = z.object({
+  mode: z.literal('complete-v1'),
+  providerRevocation: z.object({
+    apple: z.object({ clientId, clientSecret }).strict().optional(),
+    google: z.object({ enabled: z.literal(true) }).strict().optional(),
+  }).strict().optional(),
+}).strict();

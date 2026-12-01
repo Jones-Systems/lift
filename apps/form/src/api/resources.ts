@@ -3,14 +3,18 @@ import type { AccountSettings } from './settings';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt, type StoredFirstPlanReceipt } from './firstPlan';
 import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
-  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
+  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, PlanTemplate, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
+  StatsBucket, StatsSeries, StatsRecords, ExerciseSeries, MovementGroupWeek,
 } from './domain';
+import { decodeCuePreferences, decodeExerciseSeries, decodeMovementGroupWeek, decodeStatsRecords, decodeStatsSeries } from './trainingCodec';
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
-type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
+type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'> & { primary?: string[] };
 const resource = (id: string) => encodeURIComponent(id);
+const query = (values: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(values).flatMap(([key, value]) => value === undefined ? [] : [[key, String(value)]])).toString();
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
 export class FormResources {
@@ -63,6 +67,7 @@ export class FormResources {
     this.request<Onboarding>('/v1/me/onboarding/complete', 'POST', { expectedRevision: current.revision }, key);
   exercises = () => this.request<List<Exercise>>('/v1/exercises');
   plans = () => this.request<List<Plan>>('/v1/plans');
+  planTemplates = () => this.request<List<PlanTemplate>>('/v1/plan-templates');
   createFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<FirstPlanReceipt> => {
     const auth = this.api.captureAuthContext();
     const captured = captureFirstPlanConfirmation(confirmation);
@@ -84,8 +89,9 @@ export class FormResources {
     this.request<Plan>(`/v1/plans/${resource(current.id)}`, 'PATCH', { ...changes, expectedRevision: current.revision });
   archivePlan = (current: Plan, key: string) =>
     this.request<Plan>(`/v1/plans/${resource(current.id)}/archive`, 'POST', { expectedRevision: current.revision }, key);
-  startWorkout = (plan: Plan, key: string) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
-    { planId: plan.id, expectedPlanRevision: plan.revision }, key);
+  /** `itemIds` starts an ordered subset of the plan; omit it for the whole plan. Keep the same key and ids on retry. */
+  startWorkout = (plan: Plan, key: string, itemIds?: readonly string[]) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
+    { planId: plan.id, expectedPlanRevision: plan.revision, ...(itemIds ? { itemIds: [...itemIds] } : {}) }, key);
   workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
   addSet = (session: WorkoutSession, set: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(session.id)}/sets`, 'POST',
@@ -100,9 +106,25 @@ export class FormResources {
     this.request<WorkoutSession>(`/v1/workout-sessions/${resource(session.id)}/complete`, 'POST', { expectedRevision: session.revision }, key);
   history = (before?: string) => this.request<History>(`/v1/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   stats = () => this.request<Stats>('/v1/stats');
-  cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
-  saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
-    `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });
+  /** `zone` is the person's IANA time zone; weeks run Monday to Sunday there. */
+  statsSeries = async (bucket: StatsBucket, zone: string, count?: number): Promise<StatsSeries> =>
+    decodeStatsSeries(await this.request<unknown>(`/v1/stats/series?${query({ bucket, zone, count })}`));
+  statsRecords = async (zone: string, before?: string, limit?: number): Promise<StatsRecords> =>
+    decodeStatsRecords(await this.request<unknown>(`/v1/stats/records?${query({ zone, limit, before })}`));
+  exerciseSeries = async (exerciseId: string, zone: string, limit?: number): Promise<ExerciseSeries> =>
+    decodeExerciseSeries(await this.request<unknown>(`/v1/stats/exercises/${resource(exerciseId)}/series?${query({ zone, limit })}`));
+  /** `week` is the Monday that starts the week; omitted, the current week. */
+  movementGroupWeek = async (zone: string, week?: string): Promise<MovementGroupWeek> =>
+    decodeMovementGroupWeek(await this.request<unknown>(`/v1/stats/groups?${query({ zone, week })}`));
+  cues = async (exerciseId: string): Promise<CuePreferences> => {
+    const value = await this.request<unknown>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
+    // A read changes nothing, so an unverifiable response is unavailable data rather than an unknown effect.
+    try { return decodeCuePreferences(value); }
+    catch { throw new ApiError(502, 'cue_response_invalid', 'Your cue settings could not be verified. Try again.'); }
+  };
+  /** Omitting `primary` keeps the stored stars that stay kept; send it only against an API that reported it. */
+  saveCues = async (current: CuePreferences, changes: CueFields): Promise<CuePreferences> => decodeCuePreferences(await this.request<unknown>(
+    `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision }));
   /** The schedule codec loads on first use, like source training, so existing resource consumers are unchanged. */
   private scheduleCodec = () => import('./schedule');
   /** Inclusive civil-date window (at most 62 days). `zone` only seeds a schedule that does not exist yet. */
