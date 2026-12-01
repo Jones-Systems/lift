@@ -314,7 +314,8 @@
         "apps/form/tests/renderer/runtime-auth.test.tsx",
         "apps/form/tests/renderer/source-plan-detail.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
-        "apps/form/tests/renderer/training-context-runtime.test.tsx"
+        "apps/form/tests/renderer/training-context-runtime.test.tsx",
+        "apps/form/tests/renderer/voice-permission-recovery.test.tsx"
       ]
     },
     {
