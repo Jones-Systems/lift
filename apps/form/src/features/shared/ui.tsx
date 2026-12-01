@@ -14,6 +14,8 @@ import { FieldError } from './inline';
 import { L, t } from './tokens';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
+export { NumberField, WheelPicker, type EntrySize, type NumberFieldProps, type WheelColumn, type WheelPickerProps } from './entry';
+export { PermissionPrimer, StepProgress, type PermissionPrimerProps, type StepProgressProps } from './flow';
 export { FoundationProvider, ShellStack } from './foundation';
 export { PaperFigure, PoseFigure, figureMovementFor, type FigureMovement, type FigureState } from './illustration';
 export { FieldError, InlineStatus, StatusBadge, BusyIndicator, useInlineTask } from './inline';
