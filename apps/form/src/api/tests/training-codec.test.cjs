@@ -14,7 +14,7 @@ function load(file, imports = {}) {
 }
 const transport = load('transport');
 const codec = load('trainingCodec', { './transport': transport });
-const { decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats } = codec;
+const { decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats, decodeCuePreferences } = codec;
 const clone = value => JSON.parse(JSON.stringify(value));
 const date = '2026-10-11T12:00:00.000Z';
 const unknown = error => error instanceof transport.ApiError && error.code === 'training_response_invalid' && error.effectUnknown;
@@ -239,6 +239,21 @@ test('hostile prototypes, symbols, hidden fields, sparse arrays and cyclic data 
 test('malformed write receipts stay effect-unknown and expose no retry or replacement command', () => {
   rejectsMutations(() => ({ set: session().sets[0], sessionRevision: 11 }), decodeSetReceipt, [v => { v.sessionRevision = -1; },
     v => { delete v.set; }, v => { v.set.performance.reps = null; }, v => { v.retry = true; }]);
-  assert.deepEqual(Object.keys(codec).sort(), ['decodeHistory', 'decodePerformedSet', 'decodePlan', 'decodeSetReceipt', 'decodeSourcePerformance', 'decodeStats', 'decodeWorkoutSession'].sort());
+  assert.deepEqual(Object.keys(codec).sort(), ['decodeCuePreferences', 'decodeHistory', 'decodePerformedSet', 'decodePlan', 'decodeSetReceipt', 'decodeSourcePerformance', 'decodeStats', 'decodeWorkoutSession'].sort());
   for (const decode of Object.values(codec)) for (const value of [null, [], undefined, 1, 'response']) assert.throws(() => decode(value), unknown);
+});
+
+const cues = (extra = {}) => ({ revision: 3, exerciseId: 'goblet-squat', kept: ['steady-setup', 'controlled-tempo'], rejected: [],
+  order: ['steady-setup', 'controlled-tempo'], replacementRequested: [], ...extra,
+  requiredConstraints: [{ id: 'comfortable-range', text: 'Use a controlled range you can perform comfortably.', required: true }],
+  availableCues: [{ id: 'controlled-tempo', text: 'Move with control.', required: false }, { id: 'steady-setup', text: 'Pause to check your setup between sets.', required: false }] });
+test('cue preferences keep starred cues and mark an API without stars as unavailable, not empty', () => {
+  assert.deepEqual(decodeCuePreferences(cues({ primary: ['controlled-tempo'] })).primary, ['controlled-tempo']);
+  assert.deepEqual(decodeCuePreferences(cues({ primary: [] })).primary, []);
+  const older = decodeCuePreferences(cues());
+  assert.equal(older.primary, null); assert.deepEqual(older.kept, ['steady-setup', 'controlled-tempo']);
+  for (const primary of [['steady-setup', 'controlled-tempo', 'steady-setup'], ['controlled-tempo', 'controlled-tempo'], ['comfortable-range'], 'steady-setup', null])
+    assert.throws(() => decodeCuePreferences(cues({ primary })), unknown);
+  assert.throws(() => decodeCuePreferences({ ...cues(), invented: true }), unknown);
+  assert.throws(() => decodeCuePreferences(cues({ kept: ['steady-setup'], order: ['steady-setup'], primary: ['controlled-tempo'] })), unknown);
 });
