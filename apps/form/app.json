@@ -9,7 +9,6 @@
     "ios": {
       "bundleIdentifier": "com.jonessystems.form.private",
       "buildNumber": "1",
-      "appleTeamId": "2CUPSQS986",
       "supportsTablet": false,
       "usesAppleSignIn": true,
       "infoPlist": {
