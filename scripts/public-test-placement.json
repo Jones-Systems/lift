@@ -229,6 +229,7 @@
         "apps/form/src/features/bug-intake/tests/controller.test.cjs",
         "apps/form/src/features/bug-intake/tests/flow.test.cjs",
         "apps/form/src/features/bug-intake/tests/outcome.test.cjs",
+        "apps/form/src/features/onboarding/__tests__/commit.test.cjs",
         "apps/form/src/features/onboarding/__tests__/draft.test.cjs",
         "apps/form/src/features/onboarding/__tests__/flow.test.cjs",
         "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs",
