@@ -44,8 +44,8 @@ class BreadthTests(unittest.TestCase):
         contract = breadth.selection(ROOT)
         manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
         discovered, hosted = contract["discovered_test_files"], contract["existing_hosted_test_files"]
-        self.assertEqual(len(discovered), 316)
-        self.assertEqual(sum(len(g["files"]) for g in manifest["groups"]), 316)
+        self.assertEqual(len(discovered), 318)
+        self.assertEqual(sum(len(g["files"]) for g in manifest["groups"]), 318)
         self.assertEqual(len(hosted), 76)
         self.assertEqual(sum(len(g["files"]) for g in contract["blocked_groups"]), 32)
         self.assertFalse(contract["all_coverage_available"])
@@ -62,8 +62,8 @@ class BreadthTests(unittest.TestCase):
     def test_commands_preserve_nested_voice_transport_and_adapter_selection(self):
         commands = breadth.selection(ROOT)["commands"]
         selected = {c["group"]: c for c in commands}
-        self.assertEqual(len(selected["app-breadth"]["test_sources"]), 82)
-        self.assertEqual(len(selected["app-renderer"]["test_sources"]), 2)
+        self.assertEqual(len(selected["app-breadth"]["test_sources"]), 83)
+        self.assertEqual(len(selected["app-renderer"]["test_sources"]), 3)
         self.assertIn("src/api/tests/phone-signin.test.cjs", selected["app-breadth"]["argv"])
         self.assertNotIn("scripts/test-api-transport.cjs", selected["app-breadth"]["argv"])
         self.assertIn("tests/voice/portable-session.test.mjs", selected["website"]["argv"])
@@ -98,6 +98,24 @@ class BreadthTests(unittest.TestCase):
             ("apps/form/src/activity/presentation/tests/presentation.test.cjs", "app-breadth"),
             ("apps/form/src/activity/presentation/tests/draft-editing.test.cjs", "app-breadth"),
             ("apps/form/tests/renderer/activity-presentation.test.tsx", "app-renderer"),
+        )
+        for source, group in modules:
+            with self.subTest(source=source):
+                self.assertEqual([g["id"] for g in manifest["groups"] if source in g["files"]], [group])
+                self.assertEqual(selected[group]["cwd"], "apps/form")
+                self.assertEqual(selected[group]["test_sources"].count(source), 1)
+                self.assertEqual(sum(c["test_sources"].count(source) for c in commands), 1)
+                argument = source.removeprefix("apps/form/")
+                self.assertEqual(selected[group]["argv"].count(argument), 1)
+                self.assertEqual(sum(c["argv"].count(argument) for c in commands), 1)
+
+    def test_personal_exercise_modules_have_exact_group_membership_and_one_command_argument_each(self):
+        manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
+        commands = breadth.selection(ROOT)["commands"]
+        selected = {c["group"]: c for c in commands}
+        modules = (
+            ("apps/form/src/activity/presentation/tests/personal-exercises.test.cjs", "app-breadth"),
+            ("apps/form/tests/renderer/activity-personal-exercises.test.tsx", "app-renderer"),
         )
         for source, group in modules:
             with self.subTest(source=source):

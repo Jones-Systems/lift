@@ -1,23 +1,37 @@
 import type { ActivityRuntimeContext } from '../../FormRuntime';
 import { ActivityEntryConsumer, type ActivityEntryState, type ActivityRead } from '../entryConsumer';
-import type { ActivityEntry, ExerciseRef } from '../contracts';
+import type { ActivityEntry, ExerciseRef, PersonalExercise } from '../contracts';
 import type { PendingActivityCommand } from '../drafts/controller';
 import type { DraftResult } from '../drafts/model';
 import { instantMilliseconds, localDateAt, parseCivilDate, validTimeZone } from '../drafts/dates';
 import { clone, invalidateReview, receiptMatches, reviewProblems, sameValue, validEntry, validSnapshot } from './draftEditing';
+import {
+  EXERCISE_COPY, EXERCISE_PAGE_SIZE, blankExerciseDraft, draftFromFields, editExerciseDraft, exerciseEntryBlock, exerciseFailureText,
+  exerciseFieldChanged, exerciseFieldsFromDraft, exerciseReload, fieldsOfExercise, personalIntentOpen, validExercisePage, validPersonalExercise,
+  type ExerciseFieldDraft, type ExerciseFilter, type ExerciseMode, type ExerciseReceipt, type ExerciseReload, type ExerciseWork,
+} from './personalExercises';
 
 export type ActivityView = { readonly context: ActivityRuntimeContext; readonly attachment: number };
-export type ActivityRoute = 'list' | 'calendar' | 'editor' | 'review' | 'speech' | 'detail' | 'void';
+export type ActivityRoute = 'list' | 'calendar' | 'editor' | 'review' | 'speech' | 'detail' | 'void' | 'exercises' | 'exercise-edit' | 'exercise-review';
+export type ExercisesSnapshot = {
+  status: 'idle' | 'loading' | 'ready' | 'unavailable'; filter: ExerciseFilter; rows: PersonalExercise[];
+  nextCursor: string | null; more: boolean; error: string | null; receipt: ExerciseReceipt | null;
+  work: (ExerciseWork & { reload: ExerciseReload }) | null;
+};
 export type ActivitySnapshot = {
   available: boolean; consumer: ActivityEntryState | null; route: ActivityRoute; viewEpoch: number; editVersion: number;
   selectedDate: string; rows: ActivityEntry[]; listStatus: 'idle' | 'loading' | 'ready' | 'unavailable';
   nextCursor: string | null; more: boolean; listError: string | null;
   detail: ActivityRead<ActivityEntry>; receipt: ActivityEntry | null; busy: boolean; notice: string | null;
-  integrityUnavailable: boolean; custodyUnavailable: boolean;
+  integrityUnavailable: boolean; custodyUnavailable: boolean; exercises: ExercisesSnapshot;
 };
 type ActionStamp = { view: ActivityView; epoch: number; editVersion: number; draftEpoch: number; route: ActivityRoute };
 type ReadTicket = { stamp: ActionStamp; id: string; minimumRevision: number };
 type Issued = { epoch: number; command: PendingActivityCommand };
+type ExerciseChannel = 'personal-create' | 'personal-change';
+type ExerciseIssued = { channel: ExerciseChannel; operation: ExerciseMode; id: string | null; expectedRevision: number | null };
+type ExerciseTarget = { channel: ExerciseChannel; operation: ExerciseMode; id: string | null; expectedRevision: number | null; fields: unknown };
+const EXERCISE_ROUTES: readonly ActivityRoute[] = ['exercises', 'exercise-edit', 'exercise-review'];
 const unresolved = (phase: string) => phase === 'saving' || phase === 'unknown';
 export function pendingChannels(state: ActivityEntryState): string[] {
   return [
@@ -69,6 +83,19 @@ export class ActivityPresentation {
   private calendarReviewZone: string | null = null;
   private review: { epoch: number; version: number; result: DraftResult } | null = null;
   private origin: { route: 'list' | 'detail'; entry: ActivityEntry | null } = { route: 'list', entry: null };
+  // Personal-exercise leaf. Rows, field drafts and the receipt are memory-only; command custody stays in the consumer.
+  private exerciseRows: PersonalExercise[] = [];
+  private exerciseStatus: ExercisesSnapshot['status'] = 'idle';
+  private exerciseFilter: ExerciseFilter = 'current';
+  private exerciseCursor: string | null = null;
+  private exerciseMore = false;
+  private exerciseError: string | null = null;
+  private exerciseRequest = 0;
+  private exerciseWork: ExerciseWork | null = null;
+  private exerciseReceipt: ExerciseReceipt | null = null;
+  private exerciseIssued: ExerciseIssued | null = null;
+  private exerciseCompleted = false;
+  private exerciseTicket: { stamp: ActionStamp; id: string } | null = null;
 
   constructor(private readonly binding: ActivityRuntimeContext) {
     if (binding.sessionGeneration !== binding.activity.sessionGeneration) throw new Error('activity_session_mismatch');
@@ -95,6 +122,20 @@ export class ActivityPresentation {
         return catalog;
       }),
       entries: (query: Parameters<ActivityRuntimeContext['activity']['resources']['entries']>[0]) => read(() => binding.activity.resources.entries(query)),
+      personalExercises: (query?: Parameters<ActivityRuntimeContext['activity']['resources']['personalExercises']>[0]) => read(async () => {
+        const page = await binding.activity.resources.personalExercises(query);
+        if (!validExercisePage(page, query?.retired === undefined ? null : query.retired === 'true', query?.cursor ?? null)) throw { status: 502, code: 'activity_personal_exercises_unavailable' };
+        return page;
+      }),
+      // A fresh personal read is admitted only inside the explicit begin that issued its ticket, for that attachment.
+      personalExercise: async (id: string) => {
+        const ticket = this.exerciseTicket;
+        if (!ticket || ticket.id !== id || !this.admit(ticket.stamp)) throw { status: 409, code: 'view_read_expired' };
+        const exercise = await binding.activity.resources.personalExercise(id);
+        if (this.exerciseTicket !== ticket || !this.admit(ticket.stamp)) throw { status: 409, code: 'view_read_expired' };
+        if (!validPersonalExercise(exercise, id)) throw { status: 502, code: 'invalid_personal_exercise_response' };
+        return exercise;
+      },
       adherence: (from: string, to: string) => read(async () => {
         const value = await binding.activity.resources.adherence(from, to);
         if (!value || value.policyVersion !== 'activity-adherence-v1' || instantMilliseconds(value.asOf) === null
@@ -149,6 +190,12 @@ export class ActivityPresentation {
       this.route = 'detail';
     }
     if (this.route === 'calendar' && this.state.calendarIntent.phase === 'configured') this.route = 'list';
+    if (this.exerciseStatus === 'loading') { this.exerciseRequest += 1; this.exerciseMore = false; this.exerciseStatus = 'idle'; }
+    if (this.exerciseCompleted && this.exerciseReceipt && (this.route === 'exercise-edit' || this.route === 'exercise-review')) {
+      // A personal save finished while detached: show its receipt, never replay the detached continuation.
+      this.exerciseCompleted = false; this.exerciseWork = null; this.exerciseFilter = 'current'; this.exerciseStatus = 'idle';
+      this.exerciseRows = []; this.exerciseCursor = null; this.route = 'exercises';
+    }
     if (['structuredReview', 'rejected'].includes(this.state.draft.phase) && this.state.draft.result?.candidate.performedConfirmed)
       this.consumer.edit(invalidateReview(this.state.draft.result, true));
     this.publish(); return this.view;
@@ -162,7 +209,9 @@ export class ActivityPresentation {
     this.retired = true; this.view = null; this.viewEpoch += 1; this.review = null;
     this.rows = []; this.detail = { status: 'idle' }; this.receipt = null; this.issued = null;
     this.voidIssued = null; this.origin = { route: 'list', entry: null }; this.selectedDate = ''; this.nextCursor = null; this.listError = null;
-    this.notice = 'The account session changed. Old Activity actions are unavailable. Any unconfirmed original request remains unresolved; do not repeat it under another sign-in.';
+    this.exerciseRows = []; this.exerciseWork = null; this.exerciseReceipt = null; this.exerciseIssued = null; this.exerciseCompleted = false;
+    this.exerciseCursor = null; this.exerciseError = null; this.exerciseStatus = 'idle'; this.exerciseMore = false; this.exerciseTicket = null;
+    this.notice ='The account session changed. Old Activity actions are unavailable. Any unconfirmed original request remains unresolved; do not repeat it under another sign-in.';
     this.publish();
   }
   getSnapshot = (): ActivitySnapshot => this.snapshot;
@@ -195,15 +244,34 @@ export class ActivityPresentation {
       if (!this.validVoidReceipt(state.voidIntent.entry)) this.integrityFailure();
       else { this.receipt = clone(state.voidIntent.entry); this.receiptAwaitingView = true; }
     }
+    if (previous) this.recordExerciseReceipt(previous, state);
     this.publish();
+  }
+  /** Keeps only a personal receipt for the command this presentation issued; the consumer has already matched it to that command. */
+  private recordExerciseReceipt(previous: ActivityEntryState, state: ActivityEntryState): void {
+    const issued = this.exerciseIssued;
+    if (!issued) return;
+    const created = state.personalCreateIntent, change = state.personalChangeIntent;
+    let receipt: ExerciseReceipt | null = null;
+    if (issued.channel === 'personal-create' && created.phase === 'created' && previous.personalCreateIntent.phase !== 'created'
+      && created.exercise.revision === 1 && validPersonalExercise(created.exercise)) receipt = { operation: 'create', exercise: clone(created.exercise) };
+    if (issued.channel === 'personal-change' && change.phase === 'saved' && previous.personalChangeIntent.phase !== 'saved'
+      && change.operation === issued.operation && change.exercise.id === issued.id && issued.expectedRevision !== null
+      && change.exercise.revision === issued.expectedRevision + 1 && validPersonalExercise(change.exercise)) receipt = { operation: issued.operation, exercise: clone(change.exercise) };
+    if (receipt) { this.exerciseReceipt = receipt; this.exerciseCompleted = true; }
   }
   private publish(): void {
     const available = this.current() && this.state?.available !== false;
+    const work = available && this.exerciseWork ? { ...clone(this.exerciseWork), reload: exerciseReload(this.state, this.exerciseWork) } : null;
+    const exercises: ExercisesSnapshot = available
+      ? { status: this.exerciseStatus, filter: this.exerciseFilter, rows: clone(this.exerciseRows), nextCursor: this.exerciseCursor, more: this.exerciseMore,
+        error: this.exerciseError, receipt: clone(this.exerciseReceipt), work }
+      : { status: 'idle', filter: this.exerciseFilter, rows: [], nextCursor: null, more: false, error: null, receipt: null, work: null };
     this.snapshot = { available, consumer: available ? clone(this.state) : null, route: this.route,
       viewEpoch: this.viewEpoch, editVersion: this.editVersion, selectedDate: this.selectedDate,
       rows: available ? clone(this.rows) : [], listStatus: this.listStatus, nextCursor: this.nextCursor, more: this.more,
       listError: this.listError, detail: available ? clone(this.detail) : { status: 'idle' }, receipt: available ? clone(this.receipt) : null,
-      busy: this.busy, notice: this.notice, integrityUnavailable: this.integrityUnavailable, custodyUnavailable: this.custodyUnavailable };
+      busy: this.busy, notice: this.notice, integrityUnavailable: this.integrityUnavailable, custodyUnavailable: this.custodyUnavailable, exercises };
     for (const observer of this.observers) observer();
   }
   private stamp(view: ActivityView): ActionStamp {
@@ -235,6 +303,9 @@ export class ActivityPresentation {
     const date = this.selectedDate, cursor = this.nextCursor;
     const voidTarget = this.state.voidIntent.phase === 'review' ? clone(this.state.voidIntent.entry) : null;
     const calendarTarget = this.state.calendarIntent.phase === 'review' && this.calendarReviewZone === this.state.calendarIntent.timeZone ? this.calendarReviewZone : null;
+    const exerciseTargets = this.exerciseRows.map(row => ({ id: row.id, revision: row.revision }));
+    const exerciseFilter = this.exerciseFilter, exerciseCursor = this.exerciseCursor;
+    const exerciseTarget = this.exerciseConfirmTarget();
     return {
       initialize: () => this.perform(stamp, async () => {
         if (this.state.calendar.status === 'idle') await this.consumer.loadCalendar();
@@ -243,6 +314,7 @@ export class ActivityPresentation {
           this.receiptAwaitingView = false;
           await this.saved(stamp, this.receipt);
         }
+        if (this.admit(stamp) && this.route === 'exercises' && this.exerciseStatus === 'idle') await this.loadExercises(stamp, false);
       }),
       showReceipt: () => this.perform(stamp, async () => {
         if (this.receiptAwaitingView && this.receipt) { this.receiptAwaitingView = false; await this.saved(stamp, this.receipt); }
@@ -306,6 +378,67 @@ export class ActivityPresentation {
       confirmVoid: () => this.perform(stamp, async () => {
         if (voidTarget && this.state.voidIntent.phase === 'review' && sameValue(voidTarget, this.state.voidIntent.entry)) await this.confirmVoid(stamp);
       }),
+      // Personal exercises: entry only from the list with no other intent or root draft open.
+      openExercises: () => this.perform(stamp, async () => {
+        if (this.route !== 'list' || exerciseEntryBlock(this.state)) return;
+        this.exerciseFilter = 'current'; this.exerciseRows = []; this.exerciseCursor = null; this.exerciseStatus = 'idle'; this.exerciseError = null;
+        this.exerciseReceipt = null; this.exerciseWork = null; this.exerciseIssued = null; this.exerciseCompleted = false;
+        this.navigate('exercises');
+        await this.loadExercises(this.stamp(stamp.view), false);
+      }),
+      reloadExercises: () => this.perform(stamp, async () => { if (this.route === 'exercises') await this.loadExercises(stamp, false); }),
+      setExerciseFilter: (filter: ExerciseFilter) => this.perform(stamp, async () => {
+        if (this.route !== 'exercises' || (filter !== 'current' && filter !== 'retired') || filter === this.exerciseFilter) return;
+        this.exerciseFilter = filter; this.exerciseReceipt = null;
+        await this.loadExercises(stamp, false);
+      }),
+      loadMoreExercises: () => this.perform(stamp, async () => {
+        if (this.route === 'exercises' && exerciseFilter === this.exerciseFilter && exerciseCursor === this.exerciseCursor) await this.loadExercises(stamp, true);
+      }),
+      beginExerciseCreate: () => this.perform(stamp, () => {
+        if (this.route !== 'exercises' || this.exerciseStatus === 'loading') return;
+        this.exerciseWork = { mode: 'create', id: null, name: '', fields: blankExerciseDraft(), base: null, problems: [] };
+        this.exerciseReceipt = null; this.exerciseIssued = null; this.exerciseCompleted = false;
+        this.navigate('exercise-edit');
+      }),
+      beginExerciseEdit: (id: string) => this.perform(stamp, async () => {
+        const row = exerciseTargets.find(target => target.id === id);
+        if (row && this.route === 'exercises' && this.exerciseFilter === 'current'
+          && this.exerciseRows.some(item => item.id === id && item.revision === row.revision && !item.retired)) await this.startExerciseChange(stamp, 'edit', id);
+      }),
+      beginExerciseRetire: (id: string) => this.perform(stamp, async () => {
+        const row = exerciseTargets.find(target => target.id === id);
+        if (row && this.route === 'exercises' && this.exerciseFilter === 'current'
+          && this.exerciseRows.some(item => item.id === id && item.revision === row.revision && !item.retired)) await this.startExerciseChange(stamp, 'retire', id);
+      }),
+      // After a 409, a rejection or a lost review the old revision cannot be saved: only an explicit fresh read reopens the editor.
+      freshExerciseEdit: () => this.perform(stamp, async () => {
+        const work = this.exerciseWork;
+        if (this.route === 'exercise-edit' && work?.mode === 'edit' && work.id && exerciseReload(this.state, work)) await this.startExerciseChange(stamp, 'edit', work.id);
+      }),
+      setExerciseField: (patch: Partial<ExerciseFieldDraft>) => this.perform(stamp, () => {
+        const work = this.exerciseWork;
+        if (!work || this.route !== 'exercise-edit' || work.mode === 'retire' || exerciseReload(this.state, work)) return;
+        this.exerciseWork = { ...work, fields: editExerciseDraft(work.fields, patch), problems: [] }; this.notice = null; this.publish();
+      }),
+      reviewExercise: () => this.perform(stamp, () => {
+        const work = this.exerciseWork;
+        if (!work || this.route !== 'exercise-edit' || work.mode === 'retire' || exerciseReload(this.state, work)) return;
+        const result = exerciseFieldsFromDraft(work.fields);
+        if (!result.ok) { this.exerciseWork = { ...work, problems: result.problems }; this.notice = EXERCISE_COPY.fieldHint; this.publish(); return; }
+        if (work.mode === 'edit' && !exerciseFieldChanged(work.fields, work.base)) { this.notice = EXERCISE_COPY.noChanges; this.publish(); return; }
+        if (work.mode === 'create') this.consumer.reviewPersonalExercise(result.fields); else this.consumer.reviewPersonalExerciseEdit(result.fields);
+        this.exerciseWork = { ...work, problems: [] };
+        this.navigate('exercise-review');
+      }),
+      // A personal save that finished under another attachment is shown only by this explicit action (or the next attach()).
+      showExerciseReceipt: () => this.perform(stamp, async () => {
+        if (this.exerciseCompleted && this.exerciseReceipt && (this.route === 'exercise-edit' || this.route === 'exercise-review')) await this.finishExercise(stamp);
+      }),
+      confirmExercise: () => this.perform(stamp, async () => {
+        const current = this.exerciseConfirmTarget();
+        if (this.route === 'exercise-review' && exerciseTarget && current && sameValue(exerciseTarget, current)) await this.confirmExercise(stamp, current);
+      }),
       retry: (channel: string) => this.retry(stamp, channel),
       freshReview: () => this.perform(stamp, () => this.freshReview(stamp)),
       back: () => this.perform(stamp, async () => {
@@ -317,6 +450,7 @@ export class ActivityPresentation {
           this.detail = this.origin.entry ? { status: 'ready', value: this.origin.entry } : { status: 'idle' };
           this.navigate(this.origin.route);
         } else if (this.route === 'detail') this.navigate('list');
+        else if (EXERCISE_ROUTES.includes(this.route)) await this.exerciseBack(stamp);
         else if (this.admit(stamp)) stamp.view.context.close();
       }),
     };
@@ -494,11 +628,126 @@ export class ActivityPresentation {
     }
     if (channel === 'void' && this.state.voidIntent.phase === 'voided') await this.voidSaved(stamp, this.state.voidIntent.entry);
     if (channel === 'calendar' && this.state.calendarIntent.phase === 'configured') this.navigate('list');
+    if (channel === 'personal-create' || channel === 'personal-change') await this.exerciseSettled(stamp, channel);
   }
   private async refreshDay(stamp: ActionStamp): Promise<void> {
     if (!this.selectedDate || !this.admit(stamp)) return;
     this.listStatus = 'idle';
     await this.loadDay(stamp, this.selectedDate, false);
+  }
+  /** Pages are read only on an explicit action: an exact returned cursor or a fresh first page. Nothing here sends a command. */
+  private async loadExercises(stamp: ActionStamp, more: boolean): Promise<void> {
+    const filter = this.exerciseFilter, cursor = more ? this.exerciseCursor : null;
+    if (more && (!cursor || this.exerciseStatus !== 'ready' || this.exerciseMore)) return;
+    const request = ++this.exerciseRequest;
+    if (!more) { this.exerciseRows = []; this.exerciseCursor = null; this.exerciseStatus = 'loading'; }
+    this.exerciseMore = more; this.exerciseError = null; this.publish();
+    await this.consumer.loadPersonalExercises({ limit: EXERCISE_PAGE_SIZE, retired: filter === 'retired' ? 'true' : 'false', ...(cursor ? { cursor } : {}) });
+    if (request !== this.exerciseRequest) return;
+    if (!this.admit(stamp) || filter !== this.exerciseFilter) {
+      this.exerciseMore = false; if (this.exerciseStatus === 'loading') this.exerciseStatus = 'idle'; this.publish(); return;
+    }
+    const result = this.state.personalExercises;
+    if (result.status === 'ready' && validExercisePage(result.value, filter === 'retired', cursor)) {
+      const previous = more ? this.exerciseRows : [];
+      const ids = new Set(previous.map(row => row.id));
+      this.exerciseRows = [...previous, ...result.value.items.filter(row => !ids.has(row.id))];
+      this.exerciseCursor = result.value.nextCursor; this.exerciseStatus = 'ready';
+    } else {
+      const retained = more && this.exerciseRows.length > 0;
+      this.exerciseStatus = retained ? 'ready' : 'unavailable';
+      this.exerciseError = retained ? EXERCISE_COPY.moreUnavailable : EXERCISE_COPY.unavailable;
+    }
+    this.exerciseMore = false; this.publish();
+  }
+  private async refreshExercises(stamp: ActionStamp): Promise<void> {
+    if (!this.admit(stamp)) return;
+    this.exerciseStatus = 'idle';
+    await this.loadExercises(stamp, false);
+  }
+  /** The explicit fresh read behind an edit or a retire. The consumer holds the exact revision that the command will carry. */
+  private async startExerciseChange(stamp: ActionStamp, operation: 'edit' | 'retire', id: string): Promise<void> {
+    if (this.route !== 'exercises' && this.route !== 'exercise-edit') return;
+    this.busy = true; this.exerciseTicket = { stamp, id }; this.publish();
+    let refresh = false;
+    try {
+      if (operation === 'edit') await this.consumer.beginPersonalExerciseEdit(id); else await this.consumer.beginPersonalExerciseRetirement(id);
+      if (!this.admit(stamp)) return;
+      const intent = this.state.personalChangeIntent;
+      const opened = intent.phase === 'editing' ? operation === 'edit' && intent.exercise.id === id
+        : intent.phase === 'review' && intent.operation === 'retire' && operation === 'retire' && intent.exercise.id === id;
+      if (opened && (intent.phase === 'editing' || intent.phase === 'review')) {
+        const base = fieldsOfExercise(intent.exercise);
+        this.exerciseWork = { mode: operation, id, name: intent.exercise.name, fields: draftFromFields(base), base, problems: [] };
+        this.exerciseReceipt = null; this.exerciseIssued = null; this.exerciseCompleted = false;
+        this.navigate(operation === 'edit' ? 'exercise-edit' : 'exercise-review');
+      } else {
+        const error = intent.phase === 'rejected' ? intent.error : null;
+        this.notice = exerciseFailureText(error, operation);
+        refresh = this.route === 'exercises' && (error?.code === 'exercise_retired' || error?.status === 404);
+      }
+    } finally { this.exerciseTicket = null; this.busy = false; this.publish(); }
+    if (refresh && this.admit(stamp)) await this.refreshExercises(stamp);
+  }
+  private exerciseConfirmTarget(): ExerciseTarget | null {
+    const create = this.state.personalCreateIntent, change = this.state.personalChangeIntent;
+    if (create.phase === 'review') return { channel: 'personal-create', operation: 'create', id: null, expectedRevision: null, fields: clone(create.fields) };
+    if (change.phase === 'review') return { channel: 'personal-change', operation: change.operation, id: change.exercise.id, expectedRevision: change.exercise.revision, fields: clone(change.fields) };
+    return null;
+  }
+  private async confirmExercise(stamp: ActionStamp, target: ExerciseTarget): Promise<void> {
+    if (this.exerciseWork?.mode !== target.operation) return;
+    this.exerciseIssued = { channel: target.channel, operation: target.operation, id: target.id, expectedRevision: target.expectedRevision };
+    this.exerciseReceipt = null; this.exerciseCompleted = false;
+    this.busy = true; this.publish();
+    try {
+      if (target.channel === 'personal-create') await this.consumer.confirmPersonalExercise(); else await this.consumer.confirmPersonalExerciseChange();
+    } catch (error) {
+      const phase = (target.channel === 'personal-create' ? this.state.personalCreateIntent : this.state.personalChangeIntent).phase;
+      if (phase === 'review') this.exerciseIssued = null;
+      throw error;
+    } finally { this.busy = false; this.publish(); }
+    await this.exerciseSettled(stamp, target.channel);
+  }
+  /** Navigates only for the attachment that issued the command; a detached completion is shown by attach() from the retained receipt. */
+  private async exerciseSettled(stamp: ActionStamp, channel: ExerciseChannel): Promise<void> {
+    const issued = this.exerciseIssued;
+    if (!issued || issued.channel !== channel || !this.admit(stamp)) return;
+    const intent = channel === 'personal-create' ? this.state.personalCreateIntent : this.state.personalChangeIntent;
+    if (this.exerciseCompleted && this.exerciseReceipt) await this.finishExercise(stamp);
+    else if (intent.phase === 'rejected' || intent.phase === 'stale') {
+      const retire = issued.operation === 'retire';
+      this.exerciseIssued = null;
+      if (retire) { this.exerciseWork = null; this.navigate('exercises'); } else this.navigate('exercise-edit');
+      this.notice = exerciseFailureText(intent.error, issued.operation); this.publish();
+      if (retire) await this.refreshExercises(this.stamp(stamp.view));
+    }
+  }
+  private async finishExercise(stamp: ActionStamp): Promise<void> {
+    this.exerciseCompleted = false; this.exerciseWork = null; this.exerciseFilter = 'current'; this.exerciseIssued = null;
+    this.navigate('exercises');
+    await this.refreshExercises(this.stamp(stamp.view));
+  }
+  /** Leaves like the calendar route: cancel only when the consumer still holds an unsent personal review. Cancel also ends the root draft. */
+  private async exerciseBack(stamp: ActionStamp): Promise<void> {
+    if (this.route === 'exercise-review' && this.exerciseWork && this.exerciseWork.mode !== 'retire' && !this.exerciseCompleted) { this.navigate('exercise-edit'); return; }
+    if (this.route === 'exercises') {
+      // Personal saves invalidate the catalog and a cancel resets every read: restore the list's baseline reads.
+      this.exerciseReceipt = null; this.navigate('list');
+      const next = this.stamp(stamp.view);
+      if (this.state.calendar.status === 'idle') await this.consumer.loadCalendar();
+      if (this.admit(next) && this.state.catalog.status === 'idle') await this.consumer.loadCatalog();
+      return;
+    }
+    if (personalIntentOpen(this.state)) {
+      await this.consumer.cancel();
+      if (!this.admit(stamp)) return;
+    }
+    const completed = this.exerciseCompleted && this.exerciseReceipt !== null;
+    this.exerciseCompleted = false; this.exerciseWork = null; this.exerciseIssued = null;
+    this.navigate('exercises');
+    if (completed) { this.exerciseFilter = 'current'; await this.refreshExercises(this.stamp(stamp.view)); }
+    else if (this.exerciseStatus === 'idle') await this.loadExercises(this.stamp(stamp.view), false);
   }
 }
 

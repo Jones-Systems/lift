@@ -7,6 +7,7 @@ import type { ActivityDraft, DraftItem, DraftLoad } from '../drafts/model';
 import { loadText } from '../screens/model';
 import { parseCivilDate, validTimeZone } from '../drafts/dates';
 import { sameValue } from './draftEditing';
+import { exerciseEntryBlock } from './personalExercises';
 import { failureText, pendingChannels, type ActivityActions, type ActivitySnapshot } from './presentation';
 
 export function ActivityAction({ label, onPress, reason, busy, secondary, id }: {
@@ -126,6 +127,10 @@ export function ActivityList({ snapshot, actions }: { snapshot: ActivitySnapshot
       : <Txt role="body">{`Fixed calendar: ${calendar.value.timeZone}; activated ${calendar.value.activationDate}; revision ${calendar.value.revision}`}</Txt>
       : <Notice kind="warning" text={calendar.status === 'loading' ? 'Loading Activity calendar.' : 'Activity calendar has not been established. A read failure does not mean setup is missing.'}
         action={calendar.status === 'loading' ? null : { label: 'Load Activity calendar', onPress: () => { void actions.reloadCalendar(); } }} />}
+    {exerciseEntryBlock(state) === null ? <RowGroup heading="Exercises">
+      <AccountRow label="Your exercises" detail="Add, change or retire exercises you created." last testID="activity-open-exercises"
+        onPress={() => { void actions.openExercises(); }} />
+    </RowGroup> : <Txt role="meta" tone="secondary">{exerciseEntryBlock(state)}</Txt>}
     <TextAnswer label="Civil date (YYYY-MM-DD)" value={date} onChangeText={setDate} testID="activity-list-date" autoCapitalize="none" />
     <ActivityAction secondary label="Load date" reason={!parseCivilDate(date) ? 'Enter a civil date in YYYY-MM-DD form.' : null} onPress={() => { void actions.loadDay(date); }} busy={snapshot.listStatus === 'loading'} />
     <ActivityAction label="Log activity" reason={reason ?? (date !== snapshot.selectedDate ? 'Load the entered civil date before logging.' : null)} onPress={() => { void actions.beginManual(); }} id="activity-log" />

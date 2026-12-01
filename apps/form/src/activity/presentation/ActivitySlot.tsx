@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ActivityRuntimeContext } from '../../FormRuntime';
 import { Notice } from '../../features/shared/ui';
 import { ActivityEditor } from './ActivityEditor';
+import { ActivityExerciseEditor, ActivityExerciseList, ActivityExerciseReview, exerciseRouteBack, exerciseRouteTitle } from './ActivityExercises';
 import { ActivityReview } from './ActivityReview';
 import { ActivityCalendarScreen, ActivityDetail, ActivityFrame, ActivityList, ActivitySpeech, ActivityStatus, ActivityVoidReview } from './ActivityScreens';
 import { activityPresentation, pendingChannels, type ActivityView } from './presentation';
@@ -25,11 +26,11 @@ export function ActivitySlot({ context }: { context: ActivityRuntimeContext }) {
     || (snapshot.consumer ? pendingChannels(snapshot.consumer).length > 0 : true);
   const showReceiptWhileReading = snapshot.busy && snapshot.route === 'detail' && snapshot.receipt !== null
     && !snapshot.integrityUnavailable && !snapshot.custodyUnavailable && snapshot.consumer !== null && pendingChannels(snapshot.consumer).length === 0;
-  const title = snapshot.route === 'list' ? 'Activity' : snapshot.route === 'calendar' ? 'Activity calendar'
+  const title = exerciseRouteTitle(snapshot) ?? (snapshot.route === 'list' ? 'Activity' : snapshot.route === 'calendar' ? 'Activity calendar'
     : snapshot.route === 'editor' ? 'Edit activity draft' : snapshot.route === 'review' ? 'Review activity'
-      : snapshot.route === 'detail' ? 'Activity entry' : snapshot.route === 'void' ? 'Review void' : 'Review speech';
-  const back = blocked ? undefined : snapshot.route === 'list' ? 'Today' : snapshot.route === 'review' ? 'Edit draft'
-    : ['editor', 'speech', 'void', 'calendar'].includes(snapshot.route) ? 'Discard unsaved input' : 'Activity date';
+      : snapshot.route === 'detail' ? 'Activity entry' : snapshot.route === 'void' ? 'Review void' : 'Review speech');
+  const back = blocked ? undefined : exerciseRouteBack(snapshot) ?? (snapshot.route === 'list' ? 'Today' : snapshot.route === 'review' ? 'Edit draft'
+    : ['editor', 'speech', 'void', 'calendar'].includes(snapshot.route) ? 'Discard unsaved input' : 'Activity date');
   return <ActivityFrame title={title} back={back} onBack={() => { void actions.back(); }}>
     <ActivityStatus snapshot={snapshot} actions={actions} />
     {(!blocked || showReceiptWhileReading) && snapshot.available ? <>
@@ -40,6 +41,9 @@ export function ActivitySlot({ context }: { context: ActivityRuntimeContext }) {
       {snapshot.route === 'detail' ? <ActivityDetail snapshot={snapshot} actions={actions} /> : null}
       {snapshot.route === 'void' ? <ActivityVoidReview snapshot={snapshot} actions={actions} /> : null}
       {snapshot.route === 'speech' ? <ActivitySpeech snapshot={snapshot} actions={actions} /> : null}
+      {snapshot.route === 'exercises' ? <ActivityExerciseList snapshot={snapshot} actions={actions} /> : null}
+      {snapshot.route === 'exercise-edit' ? <ActivityExerciseEditor snapshot={snapshot} actions={actions} /> : null}
+      {snapshot.route === 'exercise-review' ? <ActivityExerciseReview snapshot={snapshot} actions={actions} /> : null}
     </> : null}
   </ActivityFrame>;
 }
