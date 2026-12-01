@@ -27,6 +27,7 @@ import { createBodyMeasurementRoutes, createManualRetentionRoutes } from './body
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
 import { browserOriginsConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
+import { mountScheduleRoutes } from './schedule/index.js';
 import { createCommunityRoutes, createFeatureBoardRoutes, createCommunityExtensionRoutes } from './community/index.js';
 import { createSourceRequestFactories, createRuntimeRequestFactories, type SourceRequestFactoryConfiguration } from './lifecycle/request-factories.js';
 import { createSourceAccountModules, selectAccountModuleMigrations, createSourceTrainingLifecycleAdapters, hasRetainedFeedbackWithinWrite,
@@ -241,7 +242,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.use('*', cors({
       origin: origin => trustedOrigins.includes(origin) ? origin : undefined,
-      allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
       exposeHeaders: ['set-auth-token'], credentials: true, maxAge: 600,
     }));
@@ -402,6 +403,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       writer.assertWithinWrite(actor);
     };
     const firstPlan = createFirstPlanHost(domain, config.sourceFirstPlan, { writer, afterPlanWriteWithinWrite });
+    mountScheduleRoutes(app, { domain, writer, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });
       writer.assertWithinWrite(actor);

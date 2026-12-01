@@ -19,11 +19,15 @@ const cues = ['kept', 'rejected', 'order', 'replacementRequested'];
 const item = ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'];
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];
+// Schedule document (kind `schedule`): weekly template, time-of-day hints and dated changes.
+const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'onConflict', 'createdAt'];
+// Schedule change and every-week exercise move receipts.
+const scheduleReceipt = [...schedule, 'revision', 'change', 'removed', 'moveId', 'undoOf', 'revisions', 'fromRevision', 'toRevision', 'plans'];
 const claims = ['transactionId', 'originalTransactionId', 'bundleId', 'environment', 'productId', 'type', 'appAccountToken', 'inAppOwnershipType', 'purchaseDate', 'signedDate', 'quantity', 'expiresDate', 'revocationDate', 'revocationReason', 'isUpgraded'];
 const receipt = [...profile, ...preferences, ...cues, ...plan, ...set, ...claims, 'step', 'answers', 'preferences', 'completedAt', 'status',
   'set', 'sessionRevision', 'planId', 'planRevision', 'planSnapshot', 'startedAt', 'occurrences', 'sets', 'itemId', 'position', 'target',
   'exerciseId', 'requiredConstraints', 'availableCues', 'text', 'grant', 'grants', 'charged', 'entitlement', 'source', 'sourceId', 'grantedAt',
-  'expiresAt', 'active', 'purchases', 'serverDeliveryId'];
+  'expiresAt', 'active', 'purchases', 'serverDeliveryId', ...scheduleReceipt];
 
 const projections: readonly Projection[] = [
   { category: 'identity', from: 'form_accounts a JOIN "user" u ON u.id=a.auth_user_id', fields: 'a.id AS accountId,u.name AS name,u.email AS email,u.emailVerified AS emailVerified,u.phoneNumber AS phoneNumber,u.phoneNumberVerified AS phoneNumberVerified,a.created_at AS createdAt' },
@@ -202,7 +206,8 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (source.category === 'documents' || source.category === 'documentRevisions') {
             const kind = row.kind;
             shape = kind === 'profile' ? profile : kind === 'preferences' ? preferences : kind === 'onboarding'
-              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
+              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? schedule
+              : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
             if (!shape && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';
               entry.omittedCount = (entry.omittedCount ?? 0) + 1; continue;
