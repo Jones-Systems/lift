@@ -141,3 +141,33 @@ export type SourceStats = SourceStatsMetrics & {
   units: Stats['units']; includesActiveConfirmedSets: boolean;
 };
 export type StoredStats = Stats | SourceStats;
+
+/** Weekly schedule (`/v1/schedule`): civil dates in the schedule zone. Streaks never read it. */
+export type ScheduleWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' } | { kind: 'exact'; at: string };
+export type ScheduleTemplateEntry = { weekday: ScheduleWeekday; planId: string; time?: ScheduleTime };
+export type ScheduleConflictChoice = 'swap' | 'shift';
+export type ScheduleChangeInput =
+  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice }
+  | { kind: 'skip'; fromDate: string }
+  | { kind: 'shift'; fromDate: string; days: number };
+export type ScheduleChange = ScheduleChangeInput & { id: string; createdAt: string };
+export type ScheduleDay = {
+  date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
+  movedFrom?: string; time?: ScheduleTime; changeId?: string;
+};
+export type Schedule = Revision & {
+  derived: boolean; zone: string; today: string;
+  template: ScheduleTemplateEntry[]; changes: ScheduleChange[]; days: ScheduleDay[];
+};
+export type ScheduleTemplateReceipt = Revision & { zone: string; template: ScheduleTemplateEntry[] };
+export type ScheduleChangeReceipt = Revision & { change: ScheduleChange };
+export type ScheduleUndoReceipt = Revision & { removed: ScheduleChange };
+/** Every-week exercise moves; "just today" changes travel on session create instead. */
+export type PlanItemMoveInput =
+  | { kind?: 'move'; fromPlanId: string; itemId: string; toPlanId: string; position: number }
+  | { kind: 'swap'; first: { planId: string; itemId: string }; second: { planId: string; itemId: string } };
+export type PlanItemMoveReceipt = {
+  moveId: string; kind: 'move' | 'swap'; undoOf: string | null;
+  revisions: { planId: string; fromRevision: number; toRevision: number }[]; plans: Plan[];
+};
