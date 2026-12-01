@@ -72,6 +72,26 @@ test('uses equipment membership and the estimate upper bound, never the requeste
   }
 });
 
+test('an onboarding-shaped equipment list qualifies the fallback only when both machine and body weight are chosen', () => {
+  // The policy needs bodyweight, wall and machine. Onboarding stores `machines` and never `wall`.
+  const attempt = equipment => {
+    const f = sourceFixture(); f.context.preferences.equipment = equipment;
+    return { f, result: produceFallbackCandidate(f.request) };
+  };
+  for (const equipment of [['bodyweight', 'machines'], ['machines', 'bodyweight', 'dumbbells', 'barbell', 'bands']]) {
+    const { f, result } = attempt(equipment);
+    assert.equal(result.status, 'produced');
+    assert.deepEqual(result.candidate, f.candidate);
+  }
+  for (const equipment of [
+    ['bodyweight'], ['machines'], ['dumbbells', 'barbell', 'bands'], ['dumbbells', 'machines'], ['wall', 'bodyweight'], [],
+  ]) {
+    const { result } = attempt(equipment);
+    assert.equal(result.status, 'blocked', JSON.stringify(equipment));
+    assert.equal(result.gaps[0].code, 'fallback_equipment_unavailable');
+  }
+});
+
 test('requires confirmed context and returns isolated frozen policy and recipe values', () => {
   const f = sourceFixture();
   const produced = produceFallbackCandidate(f.request);

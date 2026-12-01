@@ -116,6 +116,24 @@ test('confirmed preference time and equipment override any conflicting receipt e
   assert.equal(selectFirstPlan(duplicate.request, duplicate.ports).status, 'ready');
 });
 
+test('onboarding equipment keys satisfy native machine and wall requirements at the planning boundary', () => {
+  const attempt = (stored, required) => {
+    const f = fixture(); f.request.context.preferences.equipment = stored;
+    withReceipt(f, receipt => {
+      for (const item of receipt.candidate.items) item.equipment = required;
+      return receipt;
+    });
+    return selectFirstPlan(f.request, f.ports);
+  };
+  assert.equal(attempt(['bodyweight', 'machines'], ['machine', 'wall']).status, 'ready');
+  assert.equal(attempt(['bodyweight'], ['wall']).status, 'ready');
+  assert.equal(attempt(['machines'], ['machine']).status, 'ready');
+  for (const [stored, required] of [[['bodyweight'], ['machine']], [['machines'], ['wall']], [['dumbbells', 'barbell', 'bands'], ['wall']]]) {
+    const result = attempt(stored, required);
+    assert.equal(result.status, 'infeasible'); assert(codes(result).includes('equipment_missing'));
+  }
+});
+
 test('free-text context never supplies a missing or unqualified categorical context', () => {
   for (const [change, expected] of [
     [receipt => { receipt.structuredContext = null; }, 'context_unknown'],
