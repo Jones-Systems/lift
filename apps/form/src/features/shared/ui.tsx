@@ -14,6 +14,8 @@ import { FieldError } from './inline';
 import { L, t } from './tokens';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
+export { FoundationProvider, ShellStack } from './foundation';
+export { TabTransition } from './motionTransitions';
 
 export function selectionHaptic() {
   if (Platform.OS === 'ios') void Haptics.selectionAsync().catch(() => undefined);
