@@ -99,7 +99,7 @@ class BreadthTests(unittest.TestCase):
                        "src/integration/tests/account-security-host.test.cjs"):
             self.assertIn("apps/form/" + source, selected["app-breadth"]["test_sources"])
             self.assertEqual(selected["app-breadth"]["argv"].count(source), 1)
-        self.assertEqual(len(selected["app-renderer"]["test_sources"]), 7)
+        self.assertEqual(selected["app-renderer"]["test_sources"], self.group_files(manifest, "app-renderer"))
         for source in ("tests/renderer/context-review.test.tsx", "tests/renderer/source-plan-detail.test.tsx",
                        "tests/renderer/training-context-runtime.test.tsx",
                        "tests/renderer/change-password.test.tsx", "tests/renderer/change-email.test.tsx",
