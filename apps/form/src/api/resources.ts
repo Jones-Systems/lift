@@ -110,15 +110,18 @@ export class FormResources {
     const codec = await this.scheduleCodec();
     return codec.decodeSchedule(await this.request<unknown>(`/v1/schedule?${codec.scheduleQuery(from, to, zone)}`));
   };
-  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) => {
+  /** `effectiveFrom` defaults to today on the server; "from next week" passes next Monday. Earlier days keep their template. */
+  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone, effectiveFrom?: string) => {
     const codec = await this.scheduleCodec();
     return codec.decodeScheduleTemplateReceipt(await this.request<unknown>('/v1/schedule/template', 'PUT',
-      { expectedRevision: current.revision, zone, template }));
+      { expectedRevision: current.revision, zone, template, ...(effectiveFrom ? { effectiveFrom } : {}) }));
   };
   /**
-   * Move, skip, shift (optionally bounded by an inclusive `until`) or add a one-off session. A move or add onto an
-   * occupied day fails with `schedule_date_occupied` until `onConflict` is chosen; a bounded shift that would land a
-   * session on a day keeping its own fails with `schedule_shift_collides`. Undo with `undoScheduleChange`.
+   * Move, skip, shift (optionally bounded by an inclusive `until`), add a one-off session, or Put back an earlier skip
+   * or one-off. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen; a
+   * bounded shift that would push sessions past `until` fails with `shift_overflow` listing them (offer the unbounded
+   * shift); Put back fails with `put_back_conflict` once that session was started or changed. Undo the latest change
+   * with `undoScheduleChange`.
    */
   changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) => {
     const codec = await this.scheduleCodec();
