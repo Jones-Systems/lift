@@ -19,7 +19,7 @@ prove that a new test was selected.
 | Existing hosted | Current public runner selection, native identity and CI placement contracts; retain their existing triggers. |
 | `api-breadth` | Compile API TypeScript with `tsc`; run emitted TS tests and original MJS/CJS tests using the existing source hook. Never run the private projection build. |
 | `app-breadth` | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. |
-| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx` and the shared foundation, paper figure and gallery registry suites; onboarding remains in the existing hosted group. |
+| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx`, the shared foundation, paper figure and gallery registry suites, context review, source-plan detail, the Training context runtime mount, both frozen credential leaves and the account-security host composition; onboarding remains in the existing hosted group. |
 | `website` | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
 | `adapter-unit` | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
 | `breadth-contract` | This runner's selection, result and lifecycle contract runs inside the breadth job. |
@@ -134,3 +134,5 @@ the full breadth command above on Node 24. Workflow/source changes additionally
 retain the existing `ci-placement`, native identity and public runner contracts
 under their existing owners. Source completion, local passing evidence and an
 exact-SHA hosted qualification are separate results.
+
+The account-security host adds one real-transport integration module to `app-breadth` and its actual App/Runtime/shell/Settings composition module to `app-renderer`. The two frozen password/email presentation modules also join `app-renderer` exactly once. These are source-authored checks; executable, native, provider and authenticated acceptance remain unqualified until separately run.
