@@ -28,6 +28,8 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-apple-authentication",
+      "expo-notifications",
+      "./plugins/withLocalNotificationsOnly",
       [
         "expo-build-properties",
         {
