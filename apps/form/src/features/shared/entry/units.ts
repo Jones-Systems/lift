@@ -34,6 +34,11 @@ export function decimalsOf(step: number): number {
   return 6;
 }
 
+/** Precision shared by the step, the start of its grid, and the bounds. */
+export function rangeDecimals(min: number, max: number, step = 1): number {
+  return Math.max(decimalsOf(Math.abs(min)), decimalsOf(Math.abs(max)), decimalsOf(step));
+}
+
 /** Rounds to `places` decimal places, half away from zero (so 2.5 → 3 and -2.5 → -3). */
 export function roundTo(value: number, places = 0): number {
   if (!Number.isFinite(value)) return value;
@@ -50,15 +55,16 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/**
- * Snaps `value` to the nearest `min + k * step` inside `[min, max]`. The result is rounded to the step's own
- * decimals so floating-point drift (0.1 + 0.2) never reaches the screen or the saved value.
- */
+/** Snaps `value` to the nearest `min + k * step` inside `[min, max]`. */
 export function snapToStep(value: number, min: number, max: number, step = 1): number {
   if (!(step > 0)) return clamp(value, min, max);
-  const count = Math.floor((max - min) / step + 1e-9);
-  const index = clamp(Math.round((value - min) / step), 0, count);
-  return roundTo(min + index * step, decimalsOf(step));
+  const index = clamp(Math.round((value - min) / step), 0, stepCount(min, max, step) - 1);
+  return valueAtStep(min, max, step, index);
+}
+
+/** Reads a step from the grid, removing floating-point drift and keeping the result within the bounds. */
+export function valueAtStep(min: number, max: number, step: number, index: number): number {
+  return clamp(roundTo(min + index * step, rangeDecimals(min, max, step)), min, max);
 }
 
 /** Number of selectable values in `[min, max]` at `step` (both ends included). */

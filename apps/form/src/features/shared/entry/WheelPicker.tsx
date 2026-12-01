@@ -7,7 +7,7 @@
 // Built on react-native-gesture-handler and react-native-reanimated only. Sheet-agnostic: it is an ordinary View
 // (wrapped in its own GestureHandlerRootView so gestures also work inside a Modal), so it can sit in a screen or
 // be passed as the children of the shared Sheet.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View, type AccessibilityActionEvent,
 } from 'react-native';
@@ -22,11 +22,11 @@ import { haptic, motionDuration, motionEasing, timingConfig } from '../motion';
 import { useReduceMotion } from '../motionProvider';
 import { L, t } from '../tokens';
 import {
-  countOf, dragOffset, glideDuration, indexAtOffset, indexOfValue, parseTyped, rowFade, settleDuration, settleIndex, valueAtIndex,
+  countOf, dragOffset, formatEntryValue, glideDuration, indexAtOffset, indexOfValue, parseTyped, rowFade, settleDuration, settleIndex, valueAtIndex,
   wheelMotion,
 } from './model';
 import { InputDoneBar, useDoneBarId } from './InputDoneBar';
-import { clamp, decimalsOf, formatNumber } from './units';
+import { clamp, rangeDecimals } from './units';
 
 export type EntrySize = 'standard' | 'large';
 
@@ -45,7 +45,7 @@ export type WheelColumn = {
   unit?: string;
   /** Unit spoken with the value, or `[singular, plural]` ("year", "years"). Defaults to `unit`. */
   spokenUnit?: string | readonly [one: string, other: string];
-  /** Row text. Defaults to the number with the decimals its step needs. */
+  /** Row text. Defaults to the number at the range's precision. */
   format?: (value: number) => string;
   testID?: string;
 };
@@ -93,7 +93,7 @@ function spokenUnitFor(column: WheelColumn, value: number): string {
 
 /** "34 years": the value with its unit, as announced. */
 export function spokenValue(column: WheelColumn, value: number): string {
-  const text = (column.format ?? ((v: number) => formatNumber(v, column.step ?? 1)))(value);
+  const text = column.format ? column.format(value) : formatEntryValue(value, column);
   const unit = spokenUnitFor(column, value);
   return unit ? `${text} ${unit}` : text;
 }
@@ -133,6 +133,7 @@ export function WheelPicker({ label, columns, size, unitSelector, testID }: Whee
 /* ---------------- column ---------------- */
 
 type WebKeyEvent = { key: string; preventDefault?: () => void };
+type WheelEdit = Readonly<{ context: string }>;
 
 function WheelColumnView({ column, id, name, size, rowHeight }: {
   column: WheelColumn; id: string | undefined; name: string; size: EntrySize; rowHeight: number;
@@ -147,8 +148,8 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
   );
   const count = countOf(range);
   const valueIndex = indexOfValue(range, column.value);
-  const decimals = decimalsOf(column.step ?? 1);
-  const format = column.format ?? ((value: number) => formatNumber(value, column.step ?? 1));
+  const decimals = rangeDecimals(range.min, range.max, range.step);
+  const format = column.format ?? ((value: number) => formatEntryValue(value, range));
   const reach = Math.floor(visibleRows / 2) + wheelMotion.overscanRows;
   /** The rows to keep mounted for a band on `index`, plus the lead rows ahead of it when it is travelling (+1 later rows, -1 earlier). */
   const windowFor = useCallback(
@@ -168,15 +169,25 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
   }, []);
   /** Called from the UI thread (through scheduleOnRN) as the band crosses a row, so the mounted rows follow it. */
   const followBand = useCallback((row: number, direction: number) => showWindow(windowFor(row, direction)), [showWindow, windowFor]);
-  const [typing, setTyping] = useState(false);
+  const editContext = JSON.stringify([range.min, range.max, range.step ?? 1, column.unit, column.spokenUnit]);
+  const [session, setSession] = useState<WheelEdit | null>(null);
+  const edit = session?.context === editContext ? session : null;
+  const typing = edit !== null;
+  const activeEdit = useRef<WheelEdit | null>(null);
+  const latestEditContext = useRef(editContext);
+  latestEditContext.current = editContext;
+  useLayoutEffect(() => {
+    if (activeEdit.current && activeEdit.current.context !== editContext) {
+      activeEdit.current = null;
+      setSession(null);
+    }
+  }, [editContext]);
   const [focused, setFocused] = useState(false);
   const doneBarId = useDoneBarId();
   /** Bumped by every commit so the wheel looks again at what the parent answered, even when its value did not change. */
   const [answered, setAnswered] = useState(0);
-  const typingRef = useRef(false);
-  const draft = useRef('');
-  /** True once anything has been typed into the open entry. Until then the input still shows the displayed value, not a choice. */
-  const touched = useRef(false);
+  /** Null until the user edits the text. The initial text is just the displayed row. */
+  const draft = useRef<string | null>(null);
   const lastTick = useRef(valueIndex);
   const ended = useRef(true);
   /** True when a touch began while the rows were still travelling, so letting go there is a choice of row. */
@@ -305,7 +316,8 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
         showWindow(windowFor(row, direction));
       }
     })
-    .onEnd((event) => {
+    .onEnd((event, success) => {
+      if (!success) return;
       ended.current = true;
       // The release point comes from the final translation, not from whichever update ran last.
       const release = dragOffset(startOffset.current, event.translationY, rowHeight, count);
@@ -320,6 +332,7 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
       // caught the rows in flight, or finds them away from the value's row, settles on the nearest row.
       const row = indexAtOffset(offset.value, rowHeight, count);
       if (caught.current || row !== shownRow.current) commitRef.current(row);
+      else if (offset.value !== row * rowHeight) commitRef.current(row, true);
     }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [id, rowHeight, count, showWindow, windowFor, offset, column.label, typing]);
@@ -327,18 +340,18 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
   /* ---- typing ---- */
 
   const startTyping = useCallback(() => {
-    if (typingRef.current) return;
-    typingRef.current = true;
-    draft.current = '';
-    touched.current = false;
-    setTyping(true);
+    if (activeEdit.current) return;
+    const next = { context: latestEditContext.current };
+    activeEdit.current = next;
+    draft.current = null;
+    setSession(next);
   }, []);
 
-  const finishTyping = useCallback((text: string) => {
-    if (!typingRef.current) return;
-    typingRef.current = false;
-    setTyping(false);
-    const result = parseTyped(text, range);
+  const finishTyping = useCallback((session: WheelEdit, text: string | null) => {
+    if (activeEdit.current !== session || latestEditContext.current !== session.context) return;
+    activeEdit.current = null;
+    setSession(null);
+    const result = parseTyped(text ?? '', range);
     if (result.kind !== 'value') return;
     commit(indexOfValue(range, result.value));
     if (result.clamped) {
@@ -366,7 +379,7 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
     const rows: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -count, End: count };
     if (event.key === 'Enter') { event.preventDefault?.(); startTyping(); return; }
     const delta = rows[event.key];
-    if (delta === undefined || typingRef.current) return;
+    if (delta === undefined || activeEdit.current) return;
     event.preventDefault?.();
     step(delta);
   }, [count, startTyping, step]);
@@ -414,21 +427,22 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
           </View>
         </GestureDetector>
       </View>
-      {typing ? (
+      {edit ? (
         <View style={[s.bandOverlay, { top: bandTop, height: rowHeight }]}>
-          <TextInput testID={id ? `${id}-input` : undefined} autoFocus selectTextOnFocus maxLength={String(column.max).length + decimals + 1}
+          <TextInput testID={id ? `${id}-input` : undefined} autoFocus selectTextOnFocus
+            maxLength={Math.max(String(range.min).length, String(range.max).length) + decimals + 1}
             keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done" inputAccessoryViewID={doneBarId}
-            defaultValue={formatNumber(shownValue, column.step ?? 1)} placeholderTextColor={t.color.secondary}
+            defaultValue={formatEntryValue(shownValue, range)} placeholderTextColor={t.color.secondary}
             accessibilityLabel={`${name}, type a value`} selectionColor={t.color.action}
-            onChangeText={(text) => { touched.current = true; draft.current = text; }}
+            onChangeText={(text) => { if (activeEdit.current === edit) draft.current = text; }}
             // Return in an entry nobody typed into must not re-read the displayed text: it is the nearest row, and
             // reading it back would rewrite a value that sits between rows (69.9 shown as 70.0 would become 70).
-            onSubmitEditing={(event) => finishTyping(touched.current ? event.nativeEvent.text : '')}
-            onBlur={() => finishTyping(draft.current)}
+            onSubmitEditing={(event) => finishTyping(edit, draft.current === null ? null : event.nativeEvent.text)}
+            onBlur={() => finishTyping(edit, draft.current)}
             style={[typeStyles[role], s.input]} />
         </View>
       ) : null}
-      {typing ? <InputDoneBar nativeID={doneBarId} size={size} testID={id ? `${id}-done` : undefined} onDone={() => finishTyping(draft.current)} /> : null}
+      {edit ? <InputDoneBar nativeID={doneBarId} size={size} testID={id ? `${id}-done` : undefined} onDone={() => finishTyping(edit, draft.current)} /> : null}
     </View>
   );
 }

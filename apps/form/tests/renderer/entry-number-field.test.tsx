@@ -106,6 +106,29 @@ describe('buttons', () => {
     expect(valueText()).toBe('12.3');
   });
 
+  test.each([false, true])('each press uses the controlled value after refusal (pressIn: %s)', async (pressIn) => {
+    const onChange = jest.fn();
+    await render(<NumberField label="Weight" testID="kg" min={0} max={300} value={12} onChange={onChange} />);
+    const plus = screen.getByTestId('kg-increase');
+    for (let i = 0; i < 2; i += 1) {
+      if (pressIn) {
+        await fireEvent(plus, 'pressIn');
+        await fireEvent(plus, 'pressOut');
+      }
+      await fireEvent.press(plus);
+    }
+    expect(onChange.mock.calls).toEqual([[13], [13]]);
+    expect(screen.getByTestId('kg-value').props.accessibilityValue.now).toBe(12);
+  });
+
+  test('a whole step preserves a fractional bound', async () => {
+    const onChange = jest.fn();
+    await render(<Field initial={1.5} min={0.5} max={2.5} step={1} onChange={onChange} />);
+    await fireEvent.press(screen.getByTestId('kg-increase'));
+    expect(onChange.mock.calls).toEqual([[2.5]]);
+    expect(valueText()).toBe('2.5');
+  });
+
   test('the first press from an empty field lands on the start value', async () => {
     const onChange = jest.fn();
     const view = await render(<Field initial={null} startAt={60} onChange={onChange} />);
@@ -152,6 +175,17 @@ describe('hold to repeat', () => {
   async function advance(ms: number) { await act(async () => { jest.advanceTimersByTime(ms); }); }
   const held = async (label: string) => { await fireEvent(screen.getByLabelText(label), 'pressIn'); };
   const released = async (label: string) => { await fireEvent(screen.getByLabelText(label), 'pressOut'); };
+
+  test('a held button also reconciles the parent value between repeat ticks', async () => {
+    jest.useFakeTimers();
+    const onChange = jest.fn();
+    await render(<NumberField label="Weight" min={0} max={300} value={12} onChange={onChange} />);
+    await held('Increase Weight');
+    await advance(holdRepeat.delayMs);
+    await advance(holdRepeat.intervalMs);
+    await released('Increase Weight');
+    expect(onChange.mock.calls).toEqual([[13], [13]]);
+  });
 
   test('starts after 400 ms, then repeats every 80 ms, and stops on release', async () => {
     expect(holdRepeat).toEqual({ delayMs: 400, intervalMs: 80, hapticTicks: 3 });
@@ -310,6 +344,18 @@ describe('tap to type', () => {
 });
 
 describe('out-of-range input', () => {
+  test.each(['-20', '−20'])('pasting %s in a nonnegative field shows a range error', async (typed) => {
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    await fireEvent.press(screen.getByTestId('kg-value'));
+    const input = screen.getByTestId('kg-input');
+    await fireEvent.changeText(input, typed);
+    await fireEvent(input, 'blur');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText(typed)).toBeTruthy();
+    expect(screen.getByText('Enter a number from 0 to 300 kg.')).toBeTruthy();
+  });
+
   const enter = async (typed: string) => {
     await fireEvent.press(screen.getByTestId('kg-value'));
     await fireEvent(screen.getByTestId('kg-input'), 'submitEditing', { nativeEvent: { text: typed } });
@@ -665,6 +711,34 @@ describe('a rejected entry does not outlive the range it was rejected against', 
     await fireEvent.press(screen.getByTestId('kg-value'));
     await fireEvent(screen.getByTestId('kg-input'), 'submitEditing', { nativeEvent: { text: typed } });
   };
+
+  test.each([
+    { description: 'draft digits', typed: '80', next: { value: 176.4, unit: 'lb', max: 660 } },
+    { description: 'a cleared draft', typed: '', next: { value: 220.5, unit: 'lb', max: 660 } },
+    { description: 'a draft in the same unit with a new range', typed: '80', next: { value: 90, max: 200 } },
+  ])('an open edit drops $description after its context changes', async ({ typed, next }) => {
+    const onChange = jest.fn();
+    const view = await render(field({ value: 100, step: 0.1, onChange }));
+    await fireEvent.press(screen.getByTestId('kg-value'));
+    const input = screen.getByTestId('kg-input');
+    await fireEvent.changeText(input, typed);
+    const staleBlur = input.props.onBlur;
+    onChange.mockClear();
+
+    await view.rerender(field({ step: 0.1, onChange, ...next }));
+    await act(async () => { staleBlur(); });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('kg-input')).toBeNull();
+    expect(screen.getByTestId('kg-value').props.accessibilityValue.now).toBe(next.value);
+
+    await fireEvent.press(screen.getByTestId('kg-value'));
+    const current = screen.getByTestId('kg-input');
+    await fireEvent.changeText(current, '91.5');
+    await act(async () => { staleBlur(); });
+    expect(screen.getByTestId('kg-input')).toBeTruthy();
+    await fireEvent(current, 'blur');
+    expect(onChange).toHaveBeenCalledWith(91.5);
+  });
 
   test('a new maximum clears the old message and shows the value again', async () => {
     const view = await render(field({}));

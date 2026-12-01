@@ -5,7 +5,7 @@
 // Test IDs follow the old stepper: the field carries `testID` and the label "<label>, <value>", the buttons are
 // labelled "Decrease <label>" / "Increase <label>" (journeys tap those), and the error is `<testID>-error`.
 // New IDs: `<testID>-decrease`, `-increase`, `-value`, `-input` and `-chip-<p|n><amount>`.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle,
 } from 'react-native';
@@ -17,9 +17,9 @@ import { FieldError } from '../inline';
 import { haptic } from '../motion';
 import { L, t } from '../tokens';
 import { InputDoneBar, useDoneBarId } from './InputDoneBar';
-import { checkTyped, holdRepeat, rangeMessage } from './model';
+import { checkTyped, formatEntryValue, holdRepeat, rangeMessage } from './model';
 import { useColorPress } from './press';
-import { decimalsOf, formatNumber, roundTo } from './units';
+import { formatNumber, rangeDecimals, roundTo } from './units';
 import type { EntrySize } from './WheelPicker';
 
 export type NumberFieldProps = {
@@ -45,7 +45,7 @@ export type NumberFieldProps = {
   size?: EntrySize;
   /** A message from the screen (a server rejection, say). It wins over the field's own range message. */
   errorMessage?: string | null;
-  /** Row text. Defaults to the number with the decimals its step needs. */
+  /** Row text. Defaults to the number at the range's precision. */
   format?: (value: number) => string;
   /** Stretch to the full width instead of sharing a row. */
   full?: boolean;
@@ -65,43 +65,49 @@ function chipId(amount: number): string {
   return `${amount < 0 ? 'n' : 'p'}${Math.abs(amount)}`.replace('.', '_');
 }
 
+type NumberEdit = Readonly<{ context: string; start: number | null }>;
+
 export function NumberField(props: NumberFieldProps) {
   const { label, value, onChange, min, max, step = 1, unit, startAt, quickSteps = [], errorMessage, testID, focused: focusedProp } = props;
   const { large } = useTextScale();
   const size: EntrySize = props.size ?? (large ? 'large' : 'standard');
   const outline = useEssentialOutline();
-  const decimals = decimalsOf(step);
-  const format = props.format ?? ((n: number) => formatNumber(n, step));
+  const range = useMemo(() => ({ min, max, step }), [min, max, step]);
+  const decimals = rangeDecimals(min, max, step);
+  const format = props.format ?? ((n: number) => formatEntryValue(n, range));
   // A chip shows its own amount ("+5", "+2.5"), not the field's decimals: step 2.5 must not turn "+5" into "+5.0".
   const amountText = props.format ?? ((n: number) => formatNumber(n, n));
-  const range = useMemo(() => ({ min, max, step }), [min, max, step]);
   const stacked = size === 'large';
 
-  const [editing, setEditing] = useState(false);
+  const editContext = JSON.stringify([min, max, step, unit]);
+  const [session, setSession] = useState<NumberEdit | null>(null);
+  const edit = session?.context === editContext ? session : null;
+  const activeEdit = useRef<NumberEdit | null>(null);
   const [focused, setFocused] = useState(false);
   const doneBarId = useDoneBarId();
+  useLayoutEffect(() => {
+    if (activeEdit.current && activeEdit.current.context !== editContext) {
+      activeEdit.current = null;
+      setSession(null);
+      setFocused(false);
+    }
+  }, [editContext]);
   /**
-   * What a rejected entry was rejected against: the same range, unit and value. A draft belongs to that context
-   * only, so a new unit, bounds or a value set by the screen drops it at render time rather than leaving a stale
-   * message and a number that no longer means anything.
+   * A rejected entry belongs to the range, unit and controlled value it was rejected against.
    */
-  const context = `${min}|${max}|${unit ?? ''}|${value ?? ''}`;
-  const contextRef = useRef(context);
-  contextRef.current = context;
+  const context = `${editContext}|${value ?? ''}`;
   /** The text the person typed and its problem, kept on screen until they edit again or press a button. */
   const [stored, setDraft] = useState<{ text: string; error: string | null; context: string } | null>(null);
   const draft = stored && stored.context === context ? stored : null;
   const draftRef = useRef('');
   const invalidText = useRef<{ text: string; context: string } | null>(null);
-  const editingRef = useRef(false);
-  /** The value when typing began, which a rejected entry puts back (typing commits in-range readings as it goes). */
-  const editStart = useRef<number | null>(null);
 
-  const latest = useRef({ value, onChange, min, max, step, startAt, decimals });
-  latest.current = { value, onChange, min, max, step, startAt, decimals };
-  /** Value after the most recent step: a held button reads this so a repeat never works from a stale prop. */
+  const latest = useRef({ value, onChange, min, max, step, startAt, decimals, editContext, context });
+  latest.current = { value, onChange, min, max, step, startAt, decimals, editContext, context };
+  // Reconcile each repeat with the controlled value, including a render where the parent kept the same value.
+  const [repeats, recordRepeat] = useState(0);
   const current = useRef<number | null>(value);
-  useEffect(() => { current.current = value; }, [value]);
+  useLayoutEffect(() => { current.current = value; }, [value, repeats, editContext]);
 
   const spoken = (n: number) => (unit ? `${format(n)} ${unit}` : format(n));
   const shown = value === null ? '—' : format(value);
@@ -109,7 +115,7 @@ export function NumberField(props: NumberFieldProps) {
   /** Applies a signed change (or sets an absolute value) with clamping; returns false when nothing changed. */
   const apply = useCallback((to: number): boolean => {
     const l = latest.current;
-    const next = roundTo(Math.min(l.max, Math.max(l.min, to)), l.decimals);
+    const next = Math.min(l.max, Math.max(l.min, roundTo(to, l.decimals)));
     if (next === current.current) return false;
     current.current = next;
     invalidText.current = null;
@@ -134,15 +140,16 @@ export function NumberField(props: NumberFieldProps) {
   /* ---- typing ---- */
 
   const startEditing = useCallback(() => {
-    if (editingRef.current) return;
-    editingRef.current = true;
-    // Typing again after a rejected entry resumes that entry so it can be corrected, not retyped. A rejection made
-    // against another range or unit is not resumed.
-    const resume = invalidText.current && invalidText.current.context === contextRef.current ? invalidText.current.text : null;
-    draftRef.current = resume ?? (latest.current.value === null ? '' : formatNumber(latest.current.value, latest.current.step));
-    editStart.current = latest.current.value;
+    if (activeEdit.current) return;
+    const l = latest.current;
+    const next = { context: l.editContext, start: l.value };
+    activeEdit.current = next;
+    current.current = l.value;
+    // Resume a rejected draft only if its original context still applies.
+    const resume = invalidText.current?.context === l.context ? invalidText.current.text : null;
+    draftRef.current = resume ?? (l.value === null ? '' : formatEntryValue(l.value, l));
     setDraft(null);
-    setEditing(true);
+    setSession(next);
   }, []);
 
   /**
@@ -150,9 +157,10 @@ export function NumberField(props: NumberFieldProps) {
    * value. Only when the field held a value before typing began: a rejected entry puts that value back, and from an
    * empty field there is none to put back, so nothing is reported until the entry closes.
    */
-  const typed = useCallback((text: string) => {
+  const typed = useCallback((session: NumberEdit, text: string) => {
+    if (activeEdit.current !== session || latest.current.editContext !== session.context) return;
     draftRef.current = text;
-    if (editStart.current === null) return;
+    if (session.start === null) return;
     const result = checkTyped(text, range);
     if (result.ok) apply(result.value);
   }, [apply, range]);
@@ -163,12 +171,13 @@ export function NumberField(props: NumberFieldProps) {
    * field, are not what the person meant to keep). `quiet` skips the closing haptic when a button press, which gives
    * its own, closed the entry.
    */
-  const finishEditing = useCallback((text: string, quiet = false) => {
-    if (!editingRef.current) return;
-    editingRef.current = false;
-    setEditing(false);
+  const finishEditing = useCallback((session: NumberEdit, text: string, quiet = false) => {
     const l = latest.current;
-    const start = editStart.current;
+    if (activeEdit.current !== session || l.editContext !== session.context) return;
+    activeEdit.current = null;
+    setSession(null);
+    setFocused(false);
+    const start = session.start;
     const restore = () => {
       if (start !== null && current.current !== start) {
         current.current = start;
@@ -180,7 +189,7 @@ export function NumberField(props: NumberFieldProps) {
       invalidText.current = null;
       apply(result.value);
       // Typing reported the value as it went and stayed quiet; the one haptic is for the entry that closes on a new value.
-      if (!quiet && current.current !== editStart.current) haptic('selection');
+      if (!quiet && current.current !== start) haptic('selection');
       setDraft(null);
       return;
     }
@@ -188,7 +197,7 @@ export function NumberField(props: NumberFieldProps) {
     if (result.reason === 'empty') { invalidText.current = null; setDraft(null); return; }
     // Keep what was typed on screen with the reason. The context is the one the parent will render with once it has
     // taken the value back.
-    const rejectedAgainst = `${l.min}|${l.max}|${unit ?? ''}|${current.current ?? ''}`;
+    const rejectedAgainst = `${session.context}|${current.current ?? ''}`;
     invalidText.current = { text, context: rejectedAgainst };
     setDraft({ text, error: rangeMessage({ min: l.min, max: l.max }, unit, format), context: rejectedAgainst });
   }, [apply, format, range, unit]);
@@ -200,7 +209,9 @@ export function NumberField(props: NumberFieldProps) {
    * without a press-in, so press and press-in both call it).
    */
   const commitEntry = useCallback(() => {
-    if (editingRef.current) finishEditing(draftRef.current, true);
+    // Each adjustment begins at the parent's value. Finishing a draft can propose a new starting point.
+    current.current = latest.current.value;
+    if (activeEdit.current) finishEditing(activeEdit.current, draftRef.current, true);
   }, [finishEditing]);
 
   /* ---- hold to repeat ---- */
@@ -223,13 +234,17 @@ export function NumberField(props: NumberFieldProps) {
     const tick = () => {
       held.current = true;
       if (!nudge(direction)) { stop(); return; }
+      recordRepeat((count) => count + 1);
       ticks.current += 1;
       // The press already gave its haptic; a held repeat ticks for the first few steps and then stays quiet.
       if (ticks.current <= holdRepeat.hapticTicks) haptic('selection');
     };
     timers.current.delay = setTimeout(() => {
       tick();
-      timers.current.interval = setInterval(tick, holdRepeat.intervalMs);
+      if (timers.current.delay !== null) {
+        timers.current.delay = null;
+        timers.current.interval = setInterval(tick, holdRepeat.intervalMs);
+      }
     }, holdRepeat.delayMs);
   }, [commitEntry, nudge, stop]);
 
@@ -243,6 +258,7 @@ export function NumberField(props: NumberFieldProps) {
   /* ---- assistive tech ---- */
 
   const onAccessibilityAction = useCallback((event: AccessibilityActionEvent) => {
+    current.current = latest.current.value;
     switch (event.nativeEvent.actionName) {
       case 'increment': if (nudge(1)) haptic('selection'); break;
       case 'decrement': if (nudge(-1)) haptic('selection'); break;
@@ -258,6 +274,7 @@ export function NumberField(props: NumberFieldProps) {
   /** Web: the number is a slider (`adjustable`), so it takes the slider keys. Enter and Space press it, which opens typing. */
   const onKeyDown = useCallback((event: { key: string; preventDefault?: () => void }) => {
     const l = latest.current;
+    current.current = l.value;
     switch (event.key) {
       case 'ArrowUp': case 'ArrowRight': nudge(1); break;
       case 'ArrowDown': case 'ArrowLeft': nudge(-1); break;
@@ -279,20 +296,21 @@ export function NumberField(props: NumberFieldProps) {
   const field = (
     <View testID={testID} accessibilityLabel={`${label}, ${value === null ? 'no value' : spoken(value)}`}
       accessibilityHint={message || undefined}
-      style={[s.field, outline, focusedProp || focused || editing ? s.fieldFocused : null, message ? s.fieldError : null]}>
+      style={[s.field, outline, focusedProp || focused || edit ? s.fieldFocused : null, message ? s.fieldError : null]}>
       <Txt role="meta" tone="secondary">{label}</Txt>
       <View style={s.row}>
         <StepButton icon="minus" label={`Decrease ${label}`} target={target} disabled={atMin} testID={testID ? `${testID}-decrease` : undefined}
           onPressIn={() => holdStart(-1)} onPressOut={stop} onPress={() => press(-1)} />
-        {editing ? (
+        {edit ? (
           <TextInput testID={testID ? `${testID}-input` : undefined} autoFocus selectTextOnFocus
-            keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done" maxLength={String(max).length + decimals + 1}
+            keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done"
+            maxLength={Math.max(String(min).length, String(max).length) + decimals + 1}
             inputAccessoryViewID={doneBarId}
             defaultValue={draftRef.current} accessibilityLabel={`${label}, type a value`} selectionColor={t.color.action}
-            onChangeText={typed}
-            onSubmitEditing={(event) => finishEditing(event.nativeEvent.text)}
-            onFocus={() => setFocused(true)}
-            onBlur={() => { setFocused(false); finishEditing(draftRef.current); }}
+            onChangeText={(text) => typed(edit, text)}
+            onSubmitEditing={(event) => finishEditing(edit, event.nativeEvent.text)}
+            onFocus={() => { if (activeEdit.current === edit) setFocused(true); }}
+            onBlur={() => finishEditing(edit, draftRef.current)}
             maxFontSizeMultiplier={maxMultiplier(role)} style={[typeStyles[role], s.value, s.input]} />
         ) : (
           <Pressable testID={testID ? `${testID}-value` : undefined} accessibilityRole="adjustable"
@@ -332,7 +350,7 @@ export function NumberField(props: NumberFieldProps) {
       {field}
       {chips}
       <FieldError message={message} testID={errorId} />
-      {editing ? <InputDoneBar nativeID={doneBarId} size={size} testID={testID ? `${testID}-done` : undefined} onDone={() => finishEditing(draftRef.current)} /> : null}
+      {edit ? <InputDoneBar nativeID={doneBarId} size={size} testID={testID ? `${testID}-done` : undefined} onDone={() => finishEditing(edit, draftRef.current)} /> : null}
     </View>
   );
 }

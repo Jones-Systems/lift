@@ -1,7 +1,7 @@
 // Pure models behind the entry controls: wheel geometry and settling, the gesture model the wheel test
 // reasons with, typed-number parsing and the hold-to-repeat timing. No React, no animation library, so the
 // rules are testable without rendering and the components stay thin.
-import { clamp, decimalsOf, roundTo, snapToStep, stepCount } from './units';
+import { clamp, rangeDecimals, roundTo, snapToStep, stepCount, valueAtStep } from './units';
 
 export type EntryRange = Readonly<{ min: number; max: number; step?: number }>;
 
@@ -14,9 +14,8 @@ export function countOf(range: EntryRange): number {
 
 /** The value at a row index; the index is clamped and the result carries no floating-point drift. */
 export function valueAtIndex(range: EntryRange, index: number): number {
-  const step = range.step ?? 1;
   const row = clamp(Math.round(index), 0, countOf(range) - 1);
-  return roundTo(range.min + row * step, decimalsOf(step));
+  return valueAtStep(range.min, range.max, range.step ?? 1, row);
 }
 
 /** The row index of the value nearest `value` (clamped into the range). */
@@ -164,14 +163,15 @@ export type TypedNumber =
   | Readonly<{ kind: 'value'; value: number; clamped: 'min' | 'max' | null }>;
 
 /**
- * Normalises what a number pad produced: trims, accepts a decimal comma and drops anything but digits and one
- * point. Where decimals are not allowed the fraction is dropped ("12.5" reads as 12), never glued on (125).
+ * Normalises what a number pad produced, preserving a leading minus and accepting a decimal comma.
+ * Where decimals are not allowed the fraction is dropped ("12.5" reads as 12).
  */
 export function cleanNumberText(text: string, allowDecimal: boolean): string {
   let seen = false;
   let out = '';
   for (const char of text.trim().replace(',', '.')) {
     if (char >= '0' && char <= '9') out += char;
+    else if ((char === '-' || char === '−') && out === '') out = '-';
     else if (char === '.') {
       if (!allowDecimal) break;
       if (!seen) { seen = true; out += char; }
@@ -185,7 +185,7 @@ export function cleanNumberText(text: string, allowDecimal: boolean): string {
  * outside the range is clamped (and says which end) because a wheel can only land inside its range.
  */
 export function parseTyped(text: string, range: EntryRange): TypedNumber {
-  const decimals = decimalsOf(range.step ?? 1);
+  const decimals = rangeDecimals(range.min, range.max, range.step);
   const cleaned = cleanNumberText(text, decimals > 0);
   if (cleaned === '') return text.trim() === '' ? { kind: 'empty' } : { kind: 'invalid' };
   const number = Number(cleaned);
@@ -200,16 +200,22 @@ export type NumberCheck =
 
 /** Strict reading for the number field: a value outside the range is an error to show, never a silent clamp. */
 export function checkTyped(text: string, range: EntryRange): NumberCheck {
-  const decimals = decimalsOf(range.step ?? 1);
+  const decimals = rangeDecimals(range.min, range.max, range.step);
   const cleaned = cleanNumberText(text, decimals > 0);
   if (cleaned === '') return { ok: false, reason: text.trim() === '' ? 'empty' : 'invalid' };
   const number = Number(cleaned);
   if (!Number.isFinite(number)) return { ok: false, reason: 'invalid' };
-  // A typed value keeps the digits the person entered up to the step's decimals; it is not snapped to a step
+  // A typed value keeps the digits the person entered up to the range's precision; it is not snapped to a step
   // grid, so 13 stays 13 in a field that steps by 5.
   const value = roundTo(number, decimals);
   if (value < range.min || value > range.max) return { ok: false, reason: 'range' };
   return { ok: true, value };
+}
+
+/** Formats a value at the precision of its entry range. */
+export function formatEntryValue(value: number, range: EntryRange): string {
+  const decimals = rangeDecimals(range.min, range.max, range.step);
+  return roundTo(value, decimals).toFixed(decimals);
 }
 
 /** `Enter a number from 12 to 20 kg.` The one message for an out-of-range or unreadable entry. */

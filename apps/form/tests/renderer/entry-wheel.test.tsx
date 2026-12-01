@@ -78,6 +78,13 @@ const dragBy = async (id: string, translationY: number, velocityY = 0) => {
 /* ---------------- model ---------------- */
 
 describe('wheel model', () => {
+  test('whole steps preserve a fractional origin and stay within fractional bounds', () => {
+    const range = { min: 0.5, max: 2.5, step: 1 };
+    expect(Array.from({ length: countOf(range) }, (_, index) => valueAtIndex(range, index))).toEqual([0.5, 1.5, 2.5]);
+    expect(parseTyped('2.5', range)).toEqual({ kind: 'value', value: 2.5, clamped: null });
+    expect(parseTyped('3', { ...range, max: 2.4 })).toEqual({ kind: 'value', value: 1.5, clamped: 'max' });
+  });
+
   test('rows map to values and back, clamped, with no floating-point drift', () => {
     expect(countOf(AGE)).toBe(108);
     expect(valueAtIndex(AGE, 0)).toBe(13);
@@ -279,6 +286,47 @@ describe('WheelPicker accessibility', () => {
 describe('WheelPicker tap to type', () => {
   const open = async () => { await fireEvent.press(screen.getByTestId('age-value', hidden)); return screen.getByTestId('age-input', hidden); };
 
+  test('pasting a negative age clamps to the lower bound and announces it', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '-34');
+    await fireEvent(input, 'submitEditing', { nativeEvent: { text: '-34' } });
+    expect(onChange.mock.calls).toEqual([[13]]);
+    expect(text()).toBe('13 years');
+    expect(announce).toHaveBeenLastCalledWith('13 years, the lowest allowed');
+  });
+
+  test.each(['lb', 'kg'])('a keyed column drops its open edit after changing to %s with a new range', async (unit) => {
+    const onChange = jest.fn();
+    const picker = (value: number, max: number, currentUnit: string) => (
+      <WheelPicker label="Weight" testID="weight" columns={[{
+        key: 'weight', label: 'Weight', value, min: 0, max, step: 0.1, unit: currentUnit, onChange,
+      }]} />
+    );
+    const view = await render(picker(100, 300, 'kg'));
+    await fireEvent.press(screen.getByTestId('weight-value', hidden));
+    const input = screen.getByTestId('weight-input', hidden);
+    await fireEvent.changeText(input, '80');
+    const staleBlur = input.props.onBlur;
+
+    const next = unit === 'lb' ? 220.5 : 100;
+    await view.rerender(picker(next, 660, unit));
+    await act(async () => { staleBlur(); });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('weight-input', hidden)).toBeNull();
+    expect(text('weight')).toBe(`${next.toFixed(1)} ${unit}`);
+
+    await fireEvent.press(screen.getByTestId('weight-value', hidden));
+    const current = screen.getByTestId('weight-input', hidden);
+    await fireEvent.changeText(current, '95.5');
+    await act(async () => { staleBlur(); });
+    expect(screen.getByTestId('weight-input', hidden)).toBeTruthy();
+    await fireEvent(current, 'blur');
+    expect(onChange.mock.calls).toEqual([[95.5]]);
+  });
+
   test('tapping the selected value opens a number pad entry that commits on submit', async () => {
     const onChange = jest.fn();
     await render(<AgeHarness onChange={onChange} />);
@@ -350,6 +398,22 @@ describe('WheelPicker gestures and haptics', () => {
   const pan = async (events: Record<string, number>[]) => {
     await act(async () => { fireGestureHandler(getByGestureTestId('age-pan'), events); });
   };
+
+  test.each([[1, 35], [0.25, 34]])('an active pan cancelled at %s rows settles on %s without flinging', async (rows, age) => {
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    const translationY = -rows * wheelRowHeight('standard');
+    const velocityY = -2000;
+    await pan([
+      { state: State.BEGAN, translationY: 0, velocityY: 0 },
+      { state: State.ACTIVE, translationY: 0, velocityY: 0 },
+      { state: State.ACTIVE, translationY, velocityY },
+      { state: State.CANCELLED, translationY, velocityY },
+    ]);
+    await flush();
+    expect(onChange.mock.calls).toEqual(age === 34 ? [] : [[age]]);
+    expect(rowTop(`age-row-${age}`)).toBe(0);
+  });
 
   test('dragging up by five rows selects the age five later, with one selection haptic', async () => {
     const haptics = quietHaptics();
