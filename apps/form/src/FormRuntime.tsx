@@ -11,6 +11,7 @@ import { signInWithApple } from './api/appleSignIn';
 import { BodyFlow, bodyPrivacySummary } from './body';
 import { bindFormNativeModule } from './native/runtime';
 import type { FormSpeechNative } from './native/speech.types';
+import { openAppSettings } from './native/openSettings';
 import { createSharedVoice, type SharedVoiceScope, type SharedVoiceStandardConfiguration, type SharedVoiceStandardInvalidation } from './integration/sharedVoice';
 import { nativeReceiptCustody } from './account-lifecycle/native';
 import { createLifecycleSession, type LifecycleShellBinding } from './integration/lifecycleSession';
@@ -155,6 +156,7 @@ export function FormRuntime({ resources = formResources, standardNative, standar
 
   return <FormAccountApp
     {...slots}
+    onOpenSystemSettings={slots.onOpenSystemSettings ?? openAppSettings}
     resources={resources}
     onBeforeVoiceExit={input => {
       void stopScopedVoice(input.scope, input.reason).catch(() => {});
