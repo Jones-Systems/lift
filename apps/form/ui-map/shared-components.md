@@ -162,7 +162,7 @@ Reading the table: `FoundationProvider`, `ShellStack`, `TabTransition`, `useToas
 
 - Do not describe the foundation as live in the product. `FOUNDATION.md` says "Not mounted yet" and a repository-wide search finds no product consumer of the provider, toast, stack, tab transition or figure.
 - Success and error feedback in the product today is the `Notice` component inline in each screen, not a toast.
-- The consumer tables are generated; if you add a component to `ui.tsx` or a new consumer, regenerate rather than hand-editing. The drift check does not recompute them.
+- The consumer tables are a snapshot of the import graph at the source revision, and no script that recomputes them is committed. If you add a component to `ui.tsx` or a new consumer, update the table by hand. The drift check does not recompute them.
 - Re-exports from `ui.tsx` make a component importable, which is not the same as mounted.
 - Toast ids are doubled when rendered (`toast-` plus the supplied id); see [gallery](gallery.md).
 - `FoundationGallery.tsx` and `FigureGallery.tsx` are gallery pages, not product screens.

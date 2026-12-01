@@ -24,7 +24,7 @@ A project-owned map of what a person can see and drive in the native Form app (`
 - Sign-in and account creation, onboarding, Today, workout, plans, cues, progress (stats, history, session detail), body, settings and account.
 - Voice coaching, activity, community, feature board, membership and wearables. These are **inventory only**: the code exists but the shipped app does not mount them (each area page says exactly why).
 - The web gallery (`?gallery=1`): the foundation and figure pages and the three design variants.
-- Shared components and the consumers of each, as a generated snapshot.
+- Shared components and the consumers of each, as a snapshot of the import graph.
 
 **Excluded**
 
@@ -160,13 +160,13 @@ It runs in the `app-breadth` group of [scripts/public-test-placement.json](../..
 - every `*Screen`, `*Screens`, `*Flow`, `*Slot`, `*Sheet` and gallery `.tsx` file maps to a surface that anchors it, and every non-test `.tsx` file under `apps/form/src` is anchored or excluded with a reason;
 - every Maestro `id:` is covered by a mapped selector.
 
-**It does not check**: that the described behaviour is still true, that copy or layout is unchanged, that a surface is still reachable, the generated consumer tables, or anything about native code. It also does not fail when source gains a `testID` the map does not list; it only reports the count. At the source revision every literal `testID` or `captureId` in the product screens is listed, and the 45 that are not (of 308) are all layout ids in gallery variants A and C (`variants/a/screens.tsx`, `variants/c/*.tsx`). A passing check means the map still points at real code, not that the map is right.
+**It does not check**: that the described behaviour is still true, that copy or layout is unchanged, that a surface is still reachable, the consumer tables, or anything about native code. It also does not fail when source gains a `testID` the map does not list; it only reports the count. At the source revision every literal `testID` or `captureId` in the product screens is listed, and the 45 that are not (of 308) are all layout ids in gallery variants A and C (`variants/a/screens.tsx`, `variants/c/*.tsx`). A passing check means the map still points at real code, not that the map is right.
 
 ## Keeping the map current
 
 Update the map in the same PR as the UI change, and name it in the paired Form PR. When you add or remove a screen, route, phase, tab or `testID`, edit [surfaces.json](surfaces.json) and the area page together; the drift check fails until the two agree with source.
 
-The consumer tables on the [shared components page](shared-components.md) are a generated snapshot of the import graph at the source revision. Refresh them when you change who imports `ui.tsx`, `parts.tsx` or the foundation modules.
+The consumer tables on the [shared components page](shared-components.md) are a snapshot of the import graph at the source revision. No script that recomputes them is committed, so refresh them by hand when you change who imports `ui.tsx`, `parts.tsx` or the foundation modules.
 
 ## Schema
 

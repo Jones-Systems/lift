@@ -208,7 +208,7 @@ test('markdown: relative links, anchors and path:line references resolve', (t) =
     }
   }
   t.diagnostic(`${checked} path:line references checked`);
-  if (lineDrift.length) t.diagnostic(`${lineDrift.length} selector anchors moved to another line (regenerate or edit the page): ${lineDrift.slice(0, 5).join('; ')}${lineDrift.length > 5 ? '; ...' : ''}`);
+  if (lineDrift.length) t.diagnostic(`${lineDrift.length} selector anchors moved to another line (update the page): ${lineDrift.slice(0, 5).join('; ')}${lineDrift.length > 5 ? '; ...' : ''}`);
   report(problems, 'Markdown references are broken:');
 });
 
