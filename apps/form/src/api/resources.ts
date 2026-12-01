@@ -4,12 +4,16 @@ import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirst
 import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
   Onboarding, PerformedSet, Plan, Preferences, Profile, Stats, WorkoutSession,
+  StatsBucket, StatsSeries, StatsRecords, ExerciseSeries, MovementGroupWeek,
 } from './domain';
+import { decodeExerciseSeries, decodeMovementGroupWeek, decodeStatsRecords, decodeStatsSeries } from './trainingCodec';
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
 type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
 const resource = (id: string) => encodeURIComponent(id);
+const query = (values: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(values).flatMap(([key, value]) => value === undefined ? [] : [[key, String(value)]])).toString();
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
 export class FormResources {
@@ -99,6 +103,16 @@ export class FormResources {
     this.request<WorkoutSession>(`/v1/workout-sessions/${resource(session.id)}/complete`, 'POST', { expectedRevision: session.revision }, key);
   history = (before?: string) => this.request<History>(`/v1/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   stats = () => this.request<Stats>('/v1/stats');
+  /** `zone` is the person's IANA time zone; weeks run Monday to Sunday there. */
+  statsSeries = async (bucket: StatsBucket, zone: string, count?: number): Promise<StatsSeries> =>
+    decodeStatsSeries(await this.request<unknown>(`/v1/stats/series?${query({ bucket, zone, count })}`));
+  statsRecords = async (zone: string, before?: string, limit?: number): Promise<StatsRecords> =>
+    decodeStatsRecords(await this.request<unknown>(`/v1/stats/records?${query({ zone, limit, before })}`));
+  exerciseSeries = async (exerciseId: string, zone: string, limit?: number): Promise<ExerciseSeries> =>
+    decodeExerciseSeries(await this.request<unknown>(`/v1/stats/exercises/${resource(exerciseId)}/series?${query({ zone, limit })}`));
+  /** `week` is the Monday that starts the week; omitted, the current week. */
+  movementGroupWeek = async (zone: string, week?: string): Promise<MovementGroupWeek> =>
+    decodeMovementGroupWeek(await this.request<unknown>(`/v1/stats/groups?${query({ zone, week })}`));
   cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
   saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
     `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });
