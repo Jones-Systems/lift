@@ -3,10 +3,13 @@ import type { Sqlite } from '../storage.js';
 import { suppressionAuthority } from './guards.js';
 import type { AccountLifecycle } from './service.js';
 import type { DisableRecord, SuppressionLedger } from './types.js';
+import { registeredStoreCategories } from './deletion-stores.js';
 
 declare const authorityBrand: unique symbol;
 export type LocalPurgeAuthority = Readonly<{ [authorityBrand]: true }>;
-const qualifiedCategories = Object.freeze(['usage_limits', 'bugIntake', 'activity', 'trainingFeedback', 'progressComparison', 'body']);
+// Registry stores (deletion-stores.ts) are qualified by registration; their purge is account-scoped by construction.
+const qualifiedCategories = Object.freeze(['usage_limits', 'bugIntake', 'activity', 'trainingFeedback', 'progressComparison', 'body',
+  ...registeredStoreCategories()]);
 export const localPurgeQualifiedCategories: readonly string[] = qualifiedCategories;
 export type LocalPurgeFrame = Readonly<{
   db: Sqlite; requestId: string; accountId: string; authUserId: string; epoch: number; sequence: number;

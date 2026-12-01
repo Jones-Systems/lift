@@ -28,6 +28,7 @@ import { createManualMeasurements, type ManualMeasurements } from './body/measur
 import { accountDeletionConfiguration, browserOriginsConfiguration } from './configuration.js';
 import { AccountDeletionExecutor, createIdentityErasure, type AccountDeletionConfiguration } from './lifecycle/account-deletion.js';
 import type { RevocationFetch } from './lifecycle/providers/direct-revocation.js';
+import { mountedAccountStoreAdapters } from './lifecycle/deletion-stores.js';
 import { mountActivityRoutes } from './activity/routes.js';
 import { createCommunityRoutes, createFeatureBoardRoutes, createCommunityExtensionRoutes } from './community/index.js';
 import { createSourceRequestFactories, createRuntimeRequestFactories, type SourceRequestFactoryConfiguration } from './lifecycle/request-factories.js';
@@ -207,8 +208,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
+    // Registered per-user stores join deletion automatically once their tables are installed.
+    const storeAdapters = config.lifecycle ? mountedAccountStoreAdapters(db).map(adapter => writer.guardLifecycleAdapter(adapter)) : [];
     const adapters = [...suppliedAdapters, ...(lifecycleFactories?.adapters ?? []), ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters];
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...storeAdapters];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     let lifecycle = config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger, undefined, undefined, undefined,

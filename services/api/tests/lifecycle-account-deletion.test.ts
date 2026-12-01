@@ -13,6 +13,9 @@ import { AccountDeletionExecutor, createIdentityErasure, eraseAuthIdentity, isEr
   type AccountDeletionConfiguration } from '../src/lifecycle/account-deletion.js';
 import { appleRevokeUrl, googleRevokeUrl, revokeProviderToken, type RevocationFetch } from '../src/lifecycle/providers/direct-revocation.js';
 import { createSourceAccountModules } from '../src/integration/account-modules/index.js';
+import { accountDeletionStores, createAccountStoreAdapter, mountedAccountStoreAdapters, registeredStoreCategories,
+  validateAccountDeletionStores, type AccountDeletionStore } from '../src/lifecycle/deletion-stores.js';
+import { localPurgeQualifiedCategories } from '../src/lifecycle/purge-executor.js';
 import { createCanonicalAccountWriter } from '../src/integration/account-modules/canonical-writer.js';
 import { usageMigrationSql } from '../src/usage-limits/index.js';
 import { bugIntakeMigrationSql } from '../src/bug-intake/index.js';
@@ -247,6 +250,39 @@ test('deletion refuses unconfirmed, unknown and mixed-cohort requests and gates 
   assert.equal(unqualified.count('documents', 'account_id', A.accountId), 0);
   assert.equal(unqualified.count('account', 'userId', A.authUserId), 0);
   assert.equal((await unqualified.executor.resumePending()).length, 1);
+});
+
+test('per-store registry validates entries, purges only the deleting account and qualifies registered categories', t => {
+  for (const category of registeredStoreCategories()) assert.ok(localPurgeQualifiedCategories.includes(category), category);
+  assert.equal(validateAccountDeletionStores(accountDeletionStores), accountDeletionStores);
+  const store: AccountDeletionStore = { category: 'syntheticStore', tables: [{ table: 'synthetic_child', accountColumn: 'account_id' },
+    { table: 'synthetic_parent', accountColumn: 'owner_account_id' }] };
+  for (const invalid of [[{ ...store, category: 'community' }], [store, store], [{ category: 'other', tables: [] }],
+    [{ category: 'other', tables: [{ table: 'session', accountColumn: 'userId' }] }],
+    [{ category: 'other', tables: [{ table: 'x; DROP TABLE plans', accountColumn: 'account_id' }] }],
+    [{ category: 'other', tables: [{ table: 'synthetic_child', accountColumn: 'account_id OR 1=1' }] }]] as AccountDeletionStore[][])
+    assert.throws(() => validateAccountDeletionStores(invalid), code('account_deletion_store_invalid'));
+  const db = new Database(':memory:'); t.after(() => db.close()); db.pragma('foreign_keys = ON');
+  assert.deepEqual(mountedAccountStoreAdapters(db, [store]), []);
+  db.exec('CREATE TABLE synthetic_parent(id TEXT PRIMARY KEY, owner_account_id TEXT NOT NULL)');
+  assert.throws(() => mountedAccountStoreAdapters(db, [store]), code('account_deletion_store_incomplete'));
+  db.exec('CREATE TABLE synthetic_child(id TEXT PRIMARY KEY, parent_id TEXT NOT NULL REFERENCES synthetic_parent(id), account_id TEXT NOT NULL)');
+  assert.throws(() => createAccountStoreAdapter(db, { ...store, tables: [{ table: 'synthetic_child', accountColumn: 'missing' }] }), code('account_deletion_store_schema_mismatch'));
+  for (const owner of [A.accountId, B.accountId]) for (const n of [1, 2]) {
+    db.prepare('INSERT INTO synthetic_parent VALUES(?,?)').run(`${owner}-p${n}`, owner);
+    db.prepare('INSERT INTO synthetic_child VALUES(?,?,?)').run(`${owner}-c${n}`, `${owner}-p${n}`, owner);
+  }
+  const [adapter] = mountedAccountStoreAdapters(db, [store]);
+  assert.equal(adapter!.category, 'syntheticStore');
+  assert.equal(adapter!.inventory(A).count, 4);
+  const before = db.prepare('SELECT * FROM synthetic_parent WHERE owner_account_id=? ORDER BY id').all(B.accountId);
+  assert.deepEqual(adapter!.purge(requestId, A.accountId), { status: 'complete', count: 4 });
+  assert.equal(adapter!.inventory(A).count, 0);
+  assert.equal(adapter!.inventory(B).count, 4);
+  assert.deepEqual(db.prepare('SELECT * FROM synthetic_parent WHERE owner_account_id=? ORDER BY id').all(B.accountId), before);
+  assert.deepEqual(adapter!.purge(requestId, A.accountId), { status: 'complete', count: 0 });
+  assert.throws(() => adapter!.purge(requestId, ''), code('account_deletion_store_scope_required'));
+  assert.equal(adapter!.export(A, { snapshotAtMs: 0, append: () => undefined }).status, 'unavailable');
 });
 
 async function server(t: TestContext, accountDeletion: AccountDeletionConfiguration | undefined, fetch?: RevocationFetch) {
