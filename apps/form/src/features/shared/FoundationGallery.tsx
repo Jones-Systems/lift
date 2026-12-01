@@ -1,12 +1,12 @@
 // Gallery page for the shared foundation (web: ?gallery=1&foundation=1). Exercises toasts, inline errors and
-// status, motion primitives, icons, light layers and the movement illustration with synthetic copy only.
+// status, motion primitives, icons, light layers and a still paper figure with synthetic copy only.
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
 import { FoundationProvider } from './foundation';
 import { Icon, semanticIcon } from './icons';
-import { MovementIllustration } from './illustration';
+import { PaperFigure } from './illustration';
 import { BusyIndicator, InlineStatus, StatusBadge } from './inline';
 import { LightBackdrop, LightSurface } from './light';
 import { Highlight, Shake } from './motionFeedback';
@@ -124,7 +124,6 @@ function InlineDemo() {
 function MotionDemo() {
   const [sets, setSets] = useState(2);
   const [done, setDone] = useState(false);
-  const [breath, setBreath] = useState<number | null>(null);
   const total = 5;
   return (
     <Card title="Motion" testID="demo-motion">
@@ -149,10 +148,7 @@ function MotionDemo() {
       </View>
       <PlainAction label={done ? 'Hide completion' : 'Show completion'} captureId="demo-complete" onPress={() => setDone((value) => !value)} />
       <CompletionMoment visible={done} title="Workout complete" detail="Nice, steady work today." testID="demo-completion" />
-      <View style={s.row}>
-        <MovementIllustration movement="goblet-squat" size="small" breathKey={breath} />
-        <PlainAction label="Breathe" captureId="demo-breathe" onPress={() => setBreath(Date.now())} />
-      </View>
+      <PaperFigure movement="squat" size={120} testID="demo-figure" />
     </Card>
   );
 }

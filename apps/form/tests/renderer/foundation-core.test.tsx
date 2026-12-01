@@ -5,7 +5,7 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ReduceMotion } from 'react-native-reanimated';
 import { hasIcon, Icon, iconNames, semanticIcon } from '../../src/features/shared/icons';
-import { MovementIllustration, poseForMovement } from '../../src/features/shared/illustration';
+import { figureMovementFor, PaperFigure } from '../../src/features/shared/illustration';
 import { fadeTiming, haptic, motionDuration, springConfig, staggerDelay, timingConfig } from '../../src/features/shared/motion';
 import { MotionProvider, useMotionState, useReduceMotion } from '../../src/features/shared/motionProvider';
 
@@ -95,22 +95,19 @@ describe('icons', () => {
 });
 
 describe('movement illustrations', () => {
-  test('draw a figure only where the pose matches the movement', () => {
-    expect(poseForMovement({ exerciseId: 'goblet-squat' })).toBe('squat');
-    expect(poseForMovement('Goblet squat')).toBe('squat');
-    expect(poseForMovement({ exerciseId: 'bench-press', name: 'Bench press' })).toBeNull();
-    expect(poseForMovement('split squat')).toBeNull();
-    expect(poseForMovement(null)).toBeNull();
+  test('map an exercise to an authored movement only where the clip shows that pattern', () => {
+    expect(figureMovementFor({ exerciseId: 'goblet-squat' })).toBe('squat');
+    expect(figureMovementFor('Goblet squat')).toBe('squat');
+    expect(figureMovementFor('Romanian deadlift')).toBe('hinge');
+    expect(figureMovementFor({ exerciseId: 'push-up' })).toBe('push');
+    expect(figureMovementFor({ exerciseId: 'bench-press', name: 'Bench press' })).toBeNull();
+    expect(figureMovementFor('split squat')).toBeNull();
+    expect(figureMovementFor(null)).toBeNull();
   });
 
-  test('unmatched movements render nothing or the empty mat, never the squat figure', async () => {
-    const { toJSON, rerender } = await render(<MovementIllustration movement="bench-press" testID="art" />);
-    expect(toJSON()).toBeNull();
-    await rerender(<MovementIllustration movement="bench-press" fallback="mat" testID="art" />);
+  test('figures are decorative by default and excluded from accessibility queries', async () => {
+    await render(<MotionProvider reduceMotion><PaperFigure movement="squat" size={120} testID="art" /></MotionProvider>);
     expect(screen.getByTestId('art', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
-    await rerender(<MotionProvider reduceMotion><MovementIllustration movement="goblet-squat" breathKey={1} testID="art" /></MotionProvider>);
-    expect(screen.getByTestId('art', { includeHiddenElements: true })).toBeTruthy();
-    // Decorative art is excluded from accessibility queries.
     expect(screen.queryByTestId('art')).toBeNull();
   });
 });

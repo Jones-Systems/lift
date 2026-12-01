@@ -43,8 +43,6 @@ export const motionDuration = {
   toastError: 7000,
   /** Minimum time an actionable but non-persistent toast stays visible. */
   toastActionMin: 10000,
-  /** One ambient breath of the Open Mat figure (decorative; off under Reduce Motion). */
-  breath: 4000,
 } as const;
 
 /** Travel distances in points. Small amplitude for an audience reading between sets. */

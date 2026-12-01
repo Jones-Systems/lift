@@ -1,8 +1,10 @@
-// Shell-level foundation: one provider for the motion preference, toasts and Today→Workout continuity, and
-// the route-stack transition container. The account shell mounts both, so signed-out, onboarding and
-// signed-in screens share one toast host. Screens import these through `./ui`.
+// Shell-level foundation: one provider for the motion preference, figure renderers, toasts and
+// Today→Workout continuity, and the route-stack transition container. The account shell is meant to mount
+// both (a later slice does that), so signed-out, onboarding and signed-in screens share one toast host.
+// Screens import these through `./ui`.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
+import { IllustrationProvider, type IllustrationRenderer } from './illustration';
 import { ContinuityProvider } from './motionContinuity';
 import { MotionProvider } from './motionProvider';
 import { StackTransition, useStackDirection } from './motionTransitions';
@@ -27,19 +29,23 @@ function ToastScope({ scopeKey }: { scopeKey: ScopeKey }) {
  * root element in every shell phase so toasts survive phase changes; change `scopeKey` (the account session)
  * to drop toasts that belong to the previous session. `reduceMotion` overrides the system value (tests, gallery).
  */
-export function FoundationProvider({ children, scopeKey, reduceMotion, toastPlacement, toastBottomOffset }: {
+export function FoundationProvider({ children, scopeKey, reduceMotion, toastPlacement, toastBottomOffset, renderers }: {
   children: ReactNode;
   scopeKey?: ScopeKey;
   reduceMotion?: boolean;
   toastPlacement?: 'top' | 'bottom';
   toastBottomOffset?: number;
+  /** Figure renderers tried before the default paper rig (for example a Skia renderer). */
+  renderers?: readonly IllustrationRenderer[];
 }) {
   return (
     <MotionProvider reduceMotion={reduceMotion}>
-      <ToastProvider placement={toastPlacement} bottomOffset={toastBottomOffset}>
-        <ToastScope scopeKey={scopeKey} />
-        <ContinuityProvider>{children}</ContinuityProvider>
-      </ToastProvider>
+      <IllustrationProvider renderers={renderers}>
+        <ToastProvider placement={toastPlacement} bottomOffset={toastBottomOffset}>
+          <ToastScope scopeKey={scopeKey} />
+          <ContinuityProvider>{children}</ContinuityProvider>
+        </ToastProvider>
+      </IllustrationProvider>
     </MotionProvider>
   );
 }
