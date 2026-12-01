@@ -6,6 +6,7 @@ import type { FirstPlanPorts, FirstPlanRequest, FirstPlanResult, Gap, PlanCandid
 export type * from './types.js';
 export { normalizeFirstPlanInput, normalizeSourceFirstPlanInput, prescriptionKey, sourcePrescriptionKey } from './normalization.js';
 export { selectSourceFirstPlan } from './source-selection.js';
+export { normalizePlanningEquipment } from './equipment.js';
 export { produceFallbackCandidate, FALLBACK_POLICY } from './fallback-producer.js';
 export type { FallbackProductionRequest, FallbackProductionResult } from './fallback-producer.js';
 

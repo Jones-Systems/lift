@@ -60,15 +60,38 @@ test('rejects absent and inconsistent registration without aliasing native names
 });
 
 test('uses equipment membership and the estimate upper bound, never the requested time as a prescription', () => {
-  for (const equipment of ['bodyweight', 'wall', 'machine']) {
+  for (const equipment of ['bodyweight', 'machine']) {
     const f = sourceFixture(); f.context.preferences.equipment = f.context.preferences.equipment.filter(value => value !== equipment);
     assert.equal(produceFallbackCandidate(f.request).gaps[0].code, 'fallback_equipment_unavailable');
   }
+  // `wall` is derived from `bodyweight` at the planning boundary, so dropping the explicit key alone still qualifies.
+  const noWall = sourceFixture(); noWall.context.preferences.equipment = noWall.context.preferences.equipment.filter(value => value !== 'wall');
+  assert.equal(produceFallbackCandidate(noWall.request).status, 'produced');
   for (const minutes of [5, 15, 24, 25, 26, 90]) {
     const f = sourceFixture(); f.context.preferences.sessionMinutes = minutes;
     const result = produceFallbackCandidate(f.request);
     if (minutes < 25) assert.equal(result.gaps[0].code, 'fallback_time_exceeds_limit');
     else assert.deepEqual(result.candidate.plan.duration, { kind: 'estimated-range', minMinutes: 15, maxMinutes: 25 });
+  }
+});
+
+test('an onboarding-shaped equipment list qualifies the fallback only when both machine and body weight are chosen', () => {
+  // The policy needs bodyweight, wall and machine. Onboarding stores `machines` and never `wall`.
+  const attempt = equipment => {
+    const f = sourceFixture(); f.context.preferences.equipment = equipment;
+    return { f, result: produceFallbackCandidate(f.request) };
+  };
+  for (const equipment of [['bodyweight', 'machines'], ['machines', 'bodyweight', 'dumbbells', 'barbell', 'bands']]) {
+    const { f, result } = attempt(equipment);
+    assert.equal(result.status, 'produced');
+    assert.deepEqual(result.candidate, f.candidate);
+  }
+  for (const equipment of [
+    ['bodyweight'], ['machines'], ['dumbbells', 'barbell', 'bands'], ['dumbbells', 'machines'], ['wall', 'bodyweight'], [],
+  ]) {
+    const { result } = attempt(equipment);
+    assert.equal(result.status, 'blocked', JSON.stringify(equipment));
+    assert.equal(result.gaps[0].code, 'fallback_equipment_unavailable');
   }
 });
 

@@ -164,6 +164,7 @@
         "services/api/tests/native-settings-smoke.test.mjs",
         "services/api/tests/phone/phone.test.ts",
         "services/api/tests/planning/constraints/constraints.test.mjs",
+        "services/api/tests/planning/first-plan/equipment.test.mjs",
         "services/api/tests/planning/first-plan/selection.test.mjs",
         "services/api/tests/progress-comparison/comparison.test.mjs",
         "services/api/tests/progress-comparison/persistence.test.mjs",
