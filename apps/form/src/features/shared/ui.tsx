@@ -14,6 +14,11 @@ import { FieldError } from './inline';
 import { L, t } from './tokens';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
+export { FoundationProvider, ShellStack } from './foundation';
+export { PaperFigure, PoseFigure, figureMovementFor, type FigureMovement, type FigureState } from './illustration';
+export { FieldError, InlineStatus, StatusBadge, BusyIndicator, useInlineTask } from './inline';
+export { TabTransition } from './motionTransitions';
+export { useToast, type ToastApi, type ToastOptions } from './toast';
 
 export function selectionHaptic() {
   if (Platform.OS === 'ios') void Haptics.selectionAsync().catch(() => undefined);

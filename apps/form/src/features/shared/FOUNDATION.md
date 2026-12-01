@@ -17,15 +17,20 @@ Motion and works without a network.
 | `foundation.tsx` | `FoundationProvider`, `ShellStack` |
 | `tokens.ts`, `contrast.ts`, `light.tsx` | `light` tokens and `lightTextPairs`; WCAG helpers; `LightBackdrop`, `LightSurface`, `Sheen`, `elevationStyle` |
 | `icons.tsx`, `lucideIcons.ts` | `Icon`, `iconSize`, `semanticIcon`, `hasIcon`, `iconNames`; Lucide path data |
-| `illustration.tsx` | `MovementIllustration`, `poseForMovement` |
-| `FoundationGallery.tsx` | Gallery page; on web open `?gallery=1&foundation=1` |
+| `illustration.tsx` | `PaperFigure` (alias `PoseFigure`), `IllustrationRenderer`, `IllustrationProvider`, `paperRigRenderer`, `figureMovementFor` |
+| `figure/` | The paper rig (`rig.ts`), clip format and sampler (`clip.ts`), authored exercise files (`exercises/*.json`), default SVG renderer and the figure gallery page |
+| `FoundationGallery.tsx` | Gallery page; on web open `?gallery=1&page=foundation` (`&foundation=1` still works) |
+| `../../gallery/registry.tsx` | Gallery page registry: `?gallery=1&page=<id>`; an unknown id lists the pages |
 
 ## Mounting
 
-`FormAccountApp` renders `FoundationProvider` as the root of every phase (loading, error, signed out,
+Not mounted yet: this slice only adds the modules and gallery pages. The shell slice is to make
+`FormAccountApp` render `FoundationProvider` as the root of every phase (loading, error, signed out,
 onboarding, signed in), so one toast host survives sign-in and route changes. Its `scopeKey` is the account
 session: when it changes, all toasts are cleared so one session's messages and Undo/Retry actions never reach
-the next. The signed-in route stack is wrapped in `ShellStack`, and Training tab content in `TabTransition`.
+the next. The signed-in route stack is to be wrapped in `ShellStack`, and Training tab content in
+`TabTransition`. Figure renderers other than the paper rig are registered through `FoundationProvider`'s
+`renderers` prop.
 Screens never mount providers of their own; `useToast()` outside a provider is a silent no-op, and
 `useReduceMotion()` outside one reads the system setting itself.
 
@@ -158,12 +163,31 @@ add the pair to `lightTextPairs` so the test covers it.
 - Path data is copied unchanged from Lucide (ISC; Feather portions MIT); see the header of
   `lucideIcons.ts`. Add icons by copying the exact Lucide nodes.
 
-## Movement illustration
+## Paper figure
 
-`MovementIllustration` draws an Open Mat figure only when `poseForMovement(movement)` matches a generated
-pose (today: squat variants). Otherwise it renders nothing, or the empty mat with `fallback="mat"`; it never
-shows a mismatched figure. Pass `breathKey` to play one short breath (under 5 s) of the figure; off under
-Reduce Motion. Illustrations are decorative and never carry meaning.
+Screens render `<PaperFigure movement="squat" state="demo" size={240} />` and nothing else; they never import
+card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
+
+- **One rig.** 15 rigid paper cards (head, torso, pelvis, two upper arms, forearms, hands, thighs, shins,
+  feet) on pivots, side view, facing right. One physical material: flat art tokens with a thin pale cut edge.
+  No gradients, glows or shadows.
+- **Hinge-only.** A card rotates about its pivot and rides its parent. Nothing scales, stretches, fades or
+  morphs. Joint angles are clamped to anatomical limits (`JOINT_LIMITS`).
+- **Exercises are data.** Each exercise is one JSON file in `figure/exercises/` with 3–6 key poses (joint
+  angles in anatomical degrees), hold and travel times, easing, the planted floor contacts and the still pose.
+  `validateClip` checks shape, limits, timing, lag and that planted contacts touch the floor at every key.
+  Add a file and list it in `figure/exercises/index.ts`; no component changes. Angles are authored by hand:
+  never commit motion-capture files, video or third-party animation data, and record the author in `source`.
+- **States.** `still` holds the still pose; `demo` loops the clip from a clock (a pure function of elapsed
+  time, so 60 and 120 Hz agree) or follows a `progress` shared value; `celebrate` is the one bold moment per
+  screen (arms rise with a ~10 % settling overshoot). Reduce Motion always shows `still`. `paused` holds a
+  looping figure, for one that is off screen or covered.
+- **Swappable renderer.** `IllustrationRenderer { id, supports(movement, state), Figure }`. Registered
+  renderers are tried first; anything they do not support is drawn by `paperRigRenderer`, which draws every
+  movement (the standing pose where no clip exists yet), so a missing figure never leaves a hole. A Skia or
+  Rive renderer reuses `solveRig` and the clip data.
+- **Accessibility.** Decorative and hidden from assistive tech unless given a `label`; text carries the
+  instruction. `figureMovementFor(exercise)` returns a movement only where an authored clip shows it.
 
 ## Testing
 
