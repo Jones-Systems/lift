@@ -12,13 +12,14 @@ import {
   WheelPicker, applyGesture, countOf, flingDistance, indexOfValue, maxRowsPerGesture, parseTyped, planGestures, settleIndex, spokenValue,
   valueAtIndex, wheelMotion, wheelRowHeight, wheelVisibleRows, type EntrySize, type WheelColumn,
 } from '../../src/features/shared/entry';
-import { dragOffset, indexAtOffset, rowFade, settleDuration } from '../../src/features/shared/entry/model';
+import { dragOffset, glideDuration, indexAtOffset, rowFade, settleDuration } from '../../src/features/shared/entry/model';
+import { motionDuration } from '../../src/features/shared/motion';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { Sheet } from '../../src/features/shared/ui';
 import {
   clampFeetInches, cmToFeetInches, feetInchesToCm, heightInchLimits, IN_PER_FT,
 } from '../../src/features/shared/entry/units';
-import { animationProgress, flushAnimations, resetAnimations, stableReanimated } from './stable-reanimated';
+import { animationProgress, decayRest, flushAnimations, playFrames, resetAnimations, stableReanimated, type Trajectory } from './stable-reanimated';
 
 // This suite reads where the band is, so it uses a Reanimated stand-in whose shared values are stable across renders
 // and whose animation callbacks wait for `flushAnimations()`, as they do on the UI thread. Other suites keep the shared mock.
@@ -124,6 +125,23 @@ describe('wheel model', () => {
     expect(settleDuration(5, bounds)).toBe(200);
     expect(settleDuration(90, bounds)).toBe(400);
     expect(settleDuration(-90, bounds)).toBe(400);
+  });
+
+  test('a glide takes 3 * distance / speed, so an ease-out cubic leaves at the finger\'s speed, inside the glide bounds', () => {
+    const open = { min: 0, max: 1e9 };
+    expect(glideDuration(100, 1000, open)).toBeCloseTo(300);
+    expect(glideDuration(-100, -1000, open)).toBeCloseTo(300);
+    expect(glideDuration(-100, 1000, open)).toBeCloseTo(300);
+    // A release's distance is proportional to its speed, so every glide that goes the whole way takes the same ~1.5 s.
+    for (const speed of [120, 600, 3000, wheelMotion.maxFlingVelocity]) {
+      expect(glideDuration(flingDistance(speed), speed, open)).toBeCloseTo(1497, 0);
+    }
+    const bounds = { min: 160, max: wheelMotion.maxGlideMs };
+    expect(glideDuration(10, 6000, bounds)).toBe(160);
+    expect(glideDuration(5000, 100, bounds)).toBe(wheelMotion.maxGlideMs);
+    expect(glideDuration(500, 0, bounds)).toBe(160);
+    expect(wheelMotion.maxGlideMs).toBeGreaterThan(1497);
+    expect(wheelMotion.maxGlideMs).toBeLessThanOrEqual(2000);
   });
 
   test('gesture model: any age from 13 to 120 is reachable from any age in at most three gestures', () => {
@@ -535,18 +553,26 @@ describe('WheelPicker band position', () => {
 
 describe('WheelPicker momentum', () => {
   const rowHeight = wheelRowHeight('standard');
-  const decayCalls = () => (jest.spyOn(stableReanimated, 'withDecay') as unknown as jest.Mock<(config: Record<string, unknown>) => unknown>);
+  const bounds = { min: motionDuration.quick, max: wheelMotion.maxGlideMs };
+  type TimingConfig = { duration: number; easing: unknown };
+  const timingCalls = () => (jest.spyOn(stableReanimated, 'withTiming') as unknown as jest.Mock<(to: number, config: TimingConfig) => unknown>);
 
-  test('a flick glides at the release speed with Reanimated\'s deceleration, clamped to the column, then rests on its row', async () => {
+  test('a flick is one timed move straight to the row it picked, over the time that starts it at the finger\'s speed', async () => {
     quietHaptics();
-    const decay = decayCalls();
+    const decay = jest.spyOn(stableReanimated, 'withDecay');
+    const timing = timingCalls();
     const onChange = jest.fn();
     await render(<AgeHarness onChange={onChange} />);
     const gesture = { translationY: -2 * rowHeight, velocityY: -3000 };
     const expected = valueAtIndex(AGE, applyGesture(indexOfValue(AGE, 34), gesture, rowHeight, countOf(AGE)));
     await dragBy('age', gesture.translationY, gesture.velocityY);
-    expect(decay).toHaveBeenCalledTimes(1);
-    expect(decay.mock.calls[0][0]).toMatchObject({ velocity: 3000, deceleration: wheelMotion.deceleration, clamp: [0, (countOf(AGE) - 1) * rowHeight] });
+    expect(decay).not.toHaveBeenCalled();
+    expect(timing).toHaveBeenCalledTimes(1);
+    const [to, config] = timing.mock.calls[0];
+    expect(to).toBe(indexOfValue(AGE, expected) * rowHeight);
+    const release = indexOfValue(AGE, 34) * rowHeight + 2 * rowHeight;
+    expect(config.duration).toBe(glideDuration(to - release, 3000, bounds));
+    expect(config.duration).toBeGreaterThan(motionDuration.ceiling);
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith(expected);
     await flush();
@@ -556,24 +582,31 @@ describe('WheelPicker momentum', () => {
 
   test('the release speed is capped before the glide, in both directions', async () => {
     quietHaptics();
-    const decay = decayCalls();
+    const timing = timingCalls();
     await render(<AgeHarness initial={60} />);
+    const column = (countOf(AGE) - 1) * rowHeight;
     await dragBy('age', -100, -50000);
     await dragBy('age', 100, 50000);
-    expect(decay.mock.calls.map(([config]) => config.velocity)).toEqual([wheelMotion.maxFlingVelocity, -wheelMotion.maxFlingVelocity]);
+    const [up, down] = timing.mock.calls.map(([, config]) => config.duration);
+    // At the cap the glide takes about 3 * distance / 6000 pt/s. An uncapped 50000 pt/s would be clamped to 160 ms.
+    expect(up).toBe(glideDuration(column - (indexOfValue(AGE, 60) * rowHeight + 100), wheelMotion.maxFlingVelocity, bounds));
+    expect(down).toBe(glideDuration(timing.mock.calls[1][0] - (column - 100), -wheelMotion.maxFlingVelocity, bounds));
+    expect(Math.min(up, down)).toBeGreaterThan(1000);
   });
 
-  test('a slow release or Reduce Motion settles on the row without a glide', async () => {
+  test('a slow release settles on the row with a short timed move, and Reduce Motion with none', async () => {
     quietHaptics();
-    const decay = decayCalls();
+    const timing = timingCalls();
     await render(<AgeHarness />);
-    await dragBy('age', -3 * rowHeight, 0);
+    await dragBy('age', -(2 * rowHeight + rowHeight * 0.4), 0);
     await flush();
-    expect(decay).not.toHaveBeenCalled();
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing.mock.calls[0][1].duration).toBeLessThanOrEqual(motionDuration.ceiling);
     await screen.unmount();
+    timing.mockClear();
     await render(<AgeHarness reduceMotion />);
     await dragBy('age', -2 * rowHeight, -4000);
-    expect(decay).not.toHaveBeenCalled();
+    expect(timing).not.toHaveBeenCalled();
   });
 
   test('only the rows near the band are mounted while a long flick settles', async () => {
@@ -606,6 +639,78 @@ describe('WheelPicker momentum', () => {
     expect(Math.max(...counts)).toBeLessThanOrEqual(24);
     expect(text()).toBe('120 years');
     expect(rowTop('age-row-120')).toBe(0);
+  });
+});
+
+/* ---------------- where a glide lands ---------------- */
+
+describe('WheelPicker glide', () => {
+  const rowHeight = wheelRowHeight('standard');
+  const frameSpeeds = ({ values, frameMs }: Trajectory) => values.slice(1).map((value, i) => Math.abs(value - values[i]) / (frameMs / 1000));
+
+  /** Flicks a wheel resting on 13 up at `velocity` and plays the whole motion frame by frame at `hz`. */
+  async function flick(velocity: number, hz: number) {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<AgeHarness initial={13} onChange={onChange} />);
+    await dragBy('age', -100, -velocity);
+    const reported = onChange.mock.calls.at(-1)?.[0] as number;
+    let flights: Trajectory[] = [];
+    await act(async () => { flights = playFrames(hz); });
+    const flight = flights.reduce((longest, one) => (one.values.length > longest.values.length ? one : longest));
+    return { reported, flight, onChange };
+  }
+
+  const cases = [[6000, 60], [6000, 120], [2500, 60], [2500, 120], [600, 120]] as const;
+
+  test.each(cases)('a %i pt/s flick at %i Hz ends on the row onChange reported', async (velocity, hz) => {
+    const { reported, flight } = await flick(velocity, hz);
+    expect(reported).toBeGreaterThan(13 + 4);
+    expect(flight.values.at(-1)).toBe(indexOfValue(AGE, reported) * rowHeight);
+    expect(text()).toBe(`${reported} years`);
+    expect(rowTop(`age-row-${reported}`)).toBe(0);
+  });
+
+  test.each(cases)('a %i pt/s flick at %i Hz leaves no more than a row to snap, and never speeds up after the release', async (velocity, hz) => {
+    const { flight } = await flick(velocity, hz);
+    const lastStretch = Math.ceil(motionDuration.quick / flight.frameMs);
+    expect(Math.abs(flight.values.at(-1)! - flight.values.at(-1 - lastStretch)!)).toBeLessThanOrEqual(rowHeight);
+    const speeds = frameSpeeds(flight);
+    for (let i = 1; i < speeds.length; i += 1) expect(speeds[i]).toBeLessThanOrEqual(speeds[i - 1] + 1e-6);
+  });
+
+  test.each(cases)('a %i pt/s flick at %i Hz leaves at the finger\'s own speed, give or take rounding to a row', async (velocity, hz) => {
+    const { flight } = await flick(velocity, hz);
+    const reach = flingDistance(velocity);
+    expect(Math.max(...frameSpeeds(flight))).toBeLessThanOrEqual((velocity * (reach + rowHeight / 2)) / reach);
+  });
+
+  test('the motion finishes within the glide bound', async () => {
+    const { flight } = await flick(wheelMotion.maxFlingVelocity, 60);
+    expect((flight.values.length - 1) * flight.frameMs).toBeLessThanOrEqual(wheelMotion.maxGlideMs + 2 * flight.frameMs);
+  });
+
+  test('the wheel never hands a flick to withDecay, whose own curve stops short of the model', async () => {
+    const decay = jest.spyOn(stableReanimated, 'withDecay');
+    await flick(wheelMotion.maxFlingVelocity, 120);
+    expect(decay).not.toHaveBeenCalled();
+    // Reanimated 4.5.1's decay multiplies the speed by exp(-(1 - d) * totalElapsed * 0.1) every frame, so how far it
+    // goes depends on the refresh rate: about 69% of flingDistance at 60 Hz and 50% at 120 Hz.
+    const config = { velocity: wheelMotion.maxFlingVelocity, deceleration: wheelMotion.deceleration };
+    const model = flingDistance(wheelMotion.maxFlingVelocity);
+    expect(decayRest(0, config, 60) / model).toBeGreaterThan(0.6);
+    expect(decayRest(0, config, 60) / model).toBeLessThan(0.78);
+    expect(decayRest(0, config, 120) / model).toBeGreaterThan(0.4);
+    expect(decayRest(0, config, 120) / model).toBeLessThan(0.6);
+  });
+
+  test('one selection haptic per committed flick, given at the release', async () => {
+    const haptics = quietHaptics();
+    await render(<AgeHarness initial={13} />);
+    await dragBy('age', -100, -wheelMotion.maxFlingVelocity);
+    expect(haptics).toHaveBeenCalledTimes(1);
+    await act(async () => { playFrames(120); });
+    expect(haptics).toHaveBeenCalledTimes(1);
   });
 });
 

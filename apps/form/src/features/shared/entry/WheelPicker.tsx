@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
-  cancelAnimation, interpolateColor, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDecay, withTiming, type SharedValue,
+  cancelAnimation, Easing, interpolateColor, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Txt } from '../../../variants/a/primitives';
@@ -22,7 +22,8 @@ import { haptic, motionDuration, motionEasing, timingConfig } from '../motion';
 import { useReduceMotion } from '../motionProvider';
 import { L, t } from '../tokens';
 import {
-  countOf, dragOffset, indexAtOffset, indexOfValue, parseTyped, rowFade, settleDuration, settleIndex, valueAtIndex, wheelMotion,
+  countOf, dragOffset, glideDuration, indexAtOffset, indexOfValue, parseTyped, rowFade, settleDuration, settleIndex, valueAtIndex,
+  wheelMotion,
 } from './model';
 import { InputDoneBar, useDoneBarId } from './InputDoneBar';
 import { clamp, decimalsOf, formatNumber } from './units';
@@ -69,6 +70,8 @@ const VISIBLE_ROWS: Record<EntrySize, number> = { standard: 5, large: 3 };
 const VALUE_ROLE: Record<EntrySize, TypeRole> = { standard: 'value', large: 'stat' };
 /** Pointer travel before a touch counts as a drag rather than a tap on the value. */
 const DRAG_THRESHOLD = t.space.s8;
+/** The curve of a glide: it leaves at the finger's speed and slows to rest on its row. Built once, on the JS thread. */
+const GLIDE_EASING = Easing.out(Easing.cubic);
 
 /** Row height: 44 pt standard, 64 pt large (always above the 56 pt minimum), growing with the value's line height. */
 export function wheelRowHeight(size: EntrySize, scale = 1): number {
@@ -223,26 +226,22 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
   }, [around, count, offset, reach, reduce, rowHeight, showWindow]);
 
   /**
-   * Lets go of the wheel at `velocity` (points per second, capped, toward later rows when positive): Reanimated's
-   * decay carries the rows on from the finger's own speed along `wheelMotion.deceleration`, stops at the ends of the
-   * column, and a short timed move then settles it on `index`, the row `settleIndex` predicted for this release.
+   * Lets go of the wheel at `velocity` (points per second, capped, toward later rows when positive): one timed move
+   * straight to `index`, the row `settleIndex` picked for this release. An ease-out cubic over `glideDuration` leaves
+   * at the finger's own speed and ends on that row, so the motion finishes where `onChange` said it would and there
+   * is no jump at the end. (Reanimated's `withDecay` stops short of the model's rest point by an amount that depends
+   * on the refresh rate, which left a long snap to make up the rest.)
    */
   const glide = useCallback((index: number, velocity: number) => {
     const to = index * rowHeight;
     target.current = { index, rowHeight };
     showWindow(windowFor(indexAtOffset(offset.value, rowHeight, count), Math.sign(velocity)));
-    // Configs and the settled window are made here, on the JS thread; the callbacks below run on the UI thread.
-    const snap = timingConfig(motionDuration.quick, false, motionEasing.out);
+    // The config and the settled window are made here, on the JS thread; the callback below runs on the UI thread.
+    const duration = glideDuration(to - offset.value, velocity, { min: motionDuration.quick, max: wheelMotion.maxGlideMs });
     const settled = around(index);
-    offset.value = withDecay(
-      { velocity, deceleration: wheelMotion.deceleration, clamp: [0, (count - 1) * rowHeight], rubberBandEffect: false },
-      (finished) => {
-        if (!finished) return;
-        offset.value = withTiming(to, snap, (settledIn) => {
-          if (settledIn) scheduleOnRN(showWindow, settled);
-        });
-      },
-    );
+    offset.value = withTiming(to, timingConfig(duration, false, GLIDE_EASING), (finished) => {
+      if (finished) scheduleOnRN(showWindow, settled);
+    });
   }, [around, count, offset, rowHeight, showWindow, windowFor]);
 
   /**

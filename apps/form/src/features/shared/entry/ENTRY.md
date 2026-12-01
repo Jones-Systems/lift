@@ -45,11 +45,17 @@ onboarding-specific props. Gallery: `?gallery=1&page=entry`.
 - A parent may refuse or clamp a change (the gallery's height wheel clamps feet and inches to 1′ 8″ … 8′ 6″). The
   wheel looks at the parent's answer after every commit, even if its value did not move, and the band returns to
   the value the parent holds.
-- Drag follows the finger one row at a time. A release faster than 120 pt/s (capped at 6000 pt/s) is handed to
-  Reanimated's `withDecay` at that speed with the model's deceleration (0.998 per ms, a native scroll view's rate),
-  clamped to the ends of the column, and a short timed move then settles it on its row. The row the release will
-  settle on is worked out when the finger lifts and is what `onChange` reports at once. A slower release, and
-  every release under Reduce Motion, settles on its row without a glide. Touching a moving wheel catches it.
+- Drag follows the finger one row at a time. A release faster than 120 pt/s (capped at 6000 pt/s) glides. The row
+  it will settle on is worked out when the finger lifts, from a native scroll view's deceleration (0.998 per ms, so
+  a release at speed v travels about 0.5·v points, clamped to the ends of the column), and is what `onChange`
+  reports at once. The glide is one `withTiming` straight to that row with an ease-out cubic over
+  `glideDuration` = 3 × distance ÷ speed (about 1.5 s for any flick that goes the whole way, never more than
+  1.6 s), which leaves at the finger's own speed and ends exactly on the reported row: there is no second move to
+  make up a shortfall. (`withDecay` is not used: Reanimated 4.5.1 multiplies the speed by a total-elapsed-time
+  factor every frame, so it covers about 69% of that distance at 60 Hz and 50% at 120 Hz, and the rest had to be
+  snapped.) A glide is momentum a touch interrupts, not a UI transition, so the 400 ms transition ceiling is for
+  the wheel's short timed moves only. A slower release, and every release under Reduce Motion, settles on its row
+  without a glide. Touching a moving wheel catches it. One selection haptic is given at the release.
 - Only the rows near the band are mounted: the visible rows plus three beyond them, and twelve more ahead of the
   band while it travels (at most 23). A long jump (Home, End, a typed number) animates only its last twelve rows.
 - One selection haptic per value (`haptic('selection')`, iOS only): per row crossed while dragging, once when a
@@ -79,8 +85,11 @@ One gesture is a drag across the visible rows followed by a release at no more t
 (`maxRowsPerGesture`: 73 rows at Standard, 49 at Large for 64 pt rows). `planGestures` builds the gestures that
 move the band between two rows and `applyGesture` replays them, so `entry-wheel` proves, for every start and every
 destination (all 108 × 108 ages), that any age from 13 to 120 is reachable from any other in at most three gestures
-at every row height the component uses. The model is the decay's rest point, so the real glide ends where the
-model says (`flingDistance` uses the same deceleration `withDecay` is given).
+at every row height the component uses. The model is where a native scroll view's momentum would stop
+(`flingDistance`), and the wheel animates straight to the row that picks, so the motion ends on the row the model
+and `onChange` name. `entry-wheel` plays the real motion frame by frame at 60 and 120 Hz (`playFrames` in
+`stable-reanimated.ts`, with Reanimated's own easing and `rigidDecay` arithmetic) and checks that it ends on that row,
+leaves no more than a row to snap in its last 160 ms and never speeds up after the release.
 
 ### UI-thread code
 
