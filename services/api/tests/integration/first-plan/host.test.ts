@@ -4,6 +4,7 @@ import { Domain } from '../../../src/domain.js';
 import { DomainError } from '../../../src/errors.js';
 import { assertActive, withActiveWrite } from '../../../src/lifecycle/guards.js';
 import { buildAccountExport } from '../../../src/lifecycle/export.js';
+import { createCanonicalAccountWriter } from '../../../src/integration/account-modules/canonical-writer.js';
 import { createFirstPlanHost } from '../../../src/integration/first-plan/index.js';
 import { firstPlanOperation } from '../../../src/integration/first-plan/contracts.js';
 import { command } from '../../../src/storage.js';
@@ -63,6 +64,23 @@ test('exact replay survives changed context and missing source binding without r
   assert.equal(calls, 1); assert.equal(f.count('plans'), 1);
   f.db.prepare('DELETE FROM session WHERE id=?').run(f.one.sessionId);
   await assert.rejects(host.create(f.one, input, 'same'), code('account_session_invalid'));
+});
+
+test('write-hook mutations cannot change the first-plan receipt or its replay', async t => {
+  const f = fixture(t);
+  const writer = createCanonicalAccountWriter(f.db);
+  const host = createFirstPlanHost(f.domain, async () => prepared(), {
+    writer,
+    afterPlanWriteWithinWrite(actor, plan) {
+      writer.assertWithinWrite(actor);
+      plan.name = 'Changed after save';
+    },
+  });
+  const receipt = await host.create(f.one, input, 'write-hook-mutation');
+  assert.deepEqual(receipt.plan, f.domain.plan(f.one.accountId, receipt.plan.id));
+  assert.deepEqual(await host.create(f.one, input, 'write-hook-mutation'), receipt);
+  assert.equal(f.count('plans'), 1);
+  assert.equal(f.count('command_receipts'), 1);
 });
 
 test('concurrent identical commands commit one receipt/plan and receipts are account scoped', async t => {
