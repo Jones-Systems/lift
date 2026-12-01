@@ -298,7 +298,8 @@
         "apps/form/src/voice-coaching/realtime/tests/controller.test.cjs",
         "apps/form/src/voice-coaching/realtime/tests/host-controller.test.cjs",
         "apps/form/src/voice-coaching/realtime/tests/peer-slot.test.cjs",
-        "apps/form/src/voice-coaching/standard/tests/controller.test.cjs"
+        "apps/form/src/voice-coaching/standard/tests/controller.test.cjs",
+        "apps/form/ui-map/check.test.cjs"
       ]
     },
     {
