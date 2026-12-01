@@ -20,6 +20,7 @@ import { createManualMeasurements } from '../src/body/measurements.js';
 import { manualMeasurementMigrationSql } from '../src/body/manual-measurement-migration.js';
 import { manualRetentionMigrationSql } from '../src/body/manual-retention-migration.js';
 import { suppressionLedger } from './integration/account-modules/fixture.js';
+import { scheduleFixture } from './schedule/fixture.js';
 
 const context: AccountContext = { accountId: 'form-a', authUserId: 'auth-a', sessionId: 'auth-session-a', epoch: 0 };
 const date = '2026-10-09T00:00:00.000Z';
@@ -669,4 +670,53 @@ test('preserved capture bindings remain inside aggregate byte and depth limits w
   })]), packaging);
   assert.equal(f.db.inTransaction, false);
   assert.equal(f.export().bytes, baseline.bytes);
+});
+
+test('the schedule document, its history and change receipts export through the safe field projection', () => fixture(db => {
+  for (const suffix of ['a', 'b']) {
+    const account = `form-${suffix}`;
+    const current = { zone: 'Europe/London', privateNote: `schedule-private-${suffix}`,
+      template: [{ weekday: 1, planId: `plan-${suffix}`, time: { kind: 'exact', at: '07:15', hidden: 'nested-secret' } }],
+      changes: [{ id: `change-current-${suffix}`, kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-02', onConflict: 'swap', createdAt: date }] };
+    db.prepare('INSERT INTO documents VALUES (?,?,2,?)').run(account, 'schedule', JSON.stringify(current));
+    db.prepare('INSERT INTO document_revisions VALUES (?,?,?,?,?)').run(account, 'schedule', 1,
+      JSON.stringify({ zone: 'UTC', template: [], changes: [{ id: `change-history-${suffix}`, kind: 'shift', fromDate: '2027-02-01', days: 2, createdAt: date }] }), date);
+    db.prepare('INSERT INTO document_revisions VALUES (?,?,?,?,?)').run(account, 'schedule', 2, JSON.stringify(current), date);
+    db.prepare('INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)').run(account, 'schedule.change.create', `schedule-key-${suffix}`, 'schedule-intent-hash', 201,
+      JSON.stringify({ revision: 2, change: { id: `change-receipt-${suffix}`, kind: 'skip', fromDate: '2027-03-04', createdAt: date }, token: 'receipt-token-secret' }), date);
+    db.prepare('INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)').run(account, 'plan.item_move', `move-key-${suffix}`, 'move-intent-hash', 200,
+      JSON.stringify({ moveId: `move-receipt-${suffix}`, kind: 'move', undoOf: null, revisions: [{ planId: `plan-${suffix}`, fromRevision: 1, toRevision: 2 }],
+        plans: [{ id: `plan-${suffix}`, name: `moved-plan-${suffix}`, items: [] }] }), date);
+  }
+  const result = buildAccountExport(db, context, () => {});
+  for (const marker of ['change-current', 'change-history', 'change-receipt', 'move-receipt', 'moved-plan'])  {
+    assert.ok(result.json.includes(`${marker}-a`), `missing own ${marker}`);
+    assert.equal(result.json.includes(`${marker}-b`), false, `other account ${marker}`);
+  }
+  for (const secret of ['schedule-private', 'nested-secret', 'receipt-token-secret', 'schedule-intent-hash', 'move-intent-hash'])
+    assert.equal(result.json.includes(secret), false, `leaked ${secret}`);
+  const payload = unpack(result.json);
+  const documents = payload.manifest.categories.find(entry => entry.category === 'documents')!;
+  assert.equal(documents.status, 'complete', 'the schedule kind has a safe projection');
+  assert.equal(documents.count, 5);
+  const schedule = payload.records.find(record => record.category === 'documents' && record.value.kind === 'schedule')!;
+  assert.deepEqual(schedule.value.data, { zone: 'Europe/London', template: [{ weekday: 1, planId: 'plan-a', time: { kind: 'exact', at: '07:15' } }],
+    changes: [{ id: 'change-current-a', kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-02', onConflict: 'swap', createdAt: date }] });
+  const move = payload.records.find(record => record.category === 'operationHistory' && record.value.operation === 'plan.item_move')!;
+  assert.deepEqual((move.value.result as Record<string, unknown>).revisions, [{ planId: 'plan-a', fromRevision: 1, toRevision: 2 }]);
+}));
+
+test('a schedule written by the service exports losslessly and stays in the account-purged documents tables', t => {
+  const f = scheduleFixture(t);
+  const plan = f.createPlan('Upper');
+  f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 0, zone: 'America/New_York',
+    template: [{ weekday: 3, planId: plan.id, time: { kind: 'evening' } }] }));
+  f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }));
+  const stored = JSON.parse((f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind='schedule'").get(f.one.accountId) as { data: string }).data) as unknown;
+  const payload = unpack(buildAccountExport(f.db, f.one, () => {}).json);
+  assert.deepEqual(payload.records.find(record => record.category === 'documents' && record.value.kind === 'schedule')?.value.data, stored);
+  assert.equal(payload.records.filter(record => record.category === 'documentRevisions' && record.value.kind === 'schedule').length, 2);
+  assert.equal(payload.manifest.categories.find(entry => entry.category === 'documents')?.status, 'complete');
+  // Whole-account purge deletes every account row in these tables; the schedule owns no other storage.
+  assert.deepEqual(f.db.prepare("SELECT DISTINCT kind FROM documents WHERE account_id=? AND kind NOT IN ('profile','preferences','onboarding')").all(f.one.accountId), [{ kind: 'schedule' }]);
 });
