@@ -2,6 +2,6 @@
 export { FormAccountApp } from './shell/FormAccountApp';
 export type {
   AccountSecuritySlotContext, AppMode, BodySlotContext, FeatureSlotContext, FormAccountAppProps, FormAccountSnapshot, HomeSlotContext, IdentityPorts,
-  PhoneAuthPort, PhoneChallenge, PlanDraft, SaveResult, SessionAction, SessionPhase, SettingsSlotContext, SpeechPort,
+  PhoneAuthPort, PhoneChallenge, PlanDraft, SaveResult, SessionAction, SessionPhase, SettingsReminders, SettingsSlotContext, SpeechPort,
   BodyChoiceRow, BodyPrivacySummary, SettingsEditTarget,
 } from './contract';
