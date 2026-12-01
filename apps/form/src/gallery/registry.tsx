@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { EntryGallery } from '../features/shared/entry/EntryGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
+import { SystemGallery } from '../features/shared/system/SystemGallery';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -32,6 +33,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Entry',
     description: 'Snapping wheel, number field, step indicator and permission primer, at Standard and Large size.',
     Component: EntryGallery,
+  },
+  {
+    id: 'system',
+    title: 'System',
+    description: 'Open Mat 4 buttons, cards, rows, chips, segments, header, tab bar and workout strip, with Mode and Text size switches.',
+    Component: SystemGallery,
   },
 ];
 
