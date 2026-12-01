@@ -40,15 +40,21 @@ export function dragOffset(startOffset: number, translationY: number, rowHeight:
 
 export const wheelMotion = {
   /**
-   * Per-millisecond velocity retention. It is `withDecay`'s default and the wheel hands exactly this value to
-   * `withDecay`, so a flick leaves at the finger's own speed and slows along the curve `flingDistance` predicts
-   * (the rate of a native scroll view). The release then snaps to its row.
+   * Per-millisecond velocity retention of a native scroll view's momentum. It decides how far a release travels
+   * (`flingDistance`) and so which row the wheel picks. It is not handed to Reanimated: `withDecay` multiplies the
+   * speed by its own total-elapsed-time factor every frame and covers about 69% of this distance at 60 Hz and 50% at
+   * 120 Hz, so the glide is a timed move straight to the row that was picked (`glideDuration`).
    */
   deceleration: 0.998,
   /** Release velocity is capped here (points per second) so one flick cannot shoot past everything. */
   maxFlingVelocity: 6000,
   /** A release slower than this (points per second) just settles on its row; there is no glide to speak of. */
   minGlideVelocity: 120,
+  /**
+   * Longest glide in milliseconds. A release at the capped speed needs 3 * distance / speed, about 1.5 s; this is
+   * momentum that a touch interrupts, not a UI transition, so the 400 ms transition ceiling does not apply to it.
+   */
+  maxGlideMs: 1600,
   /** Rows kept rendered on each side of the band beyond the visible ones. */
   overscanRows: 3,
   /**
@@ -72,11 +78,26 @@ export function settleIndex(args: { offset: number; velocity: number; rowHeight:
 
 /**
  * How long a timed move takes for `rows` rows: 160 ms for a nudge, 8 ms more per row, never past the 400 ms
- * transition ceiling. The wheel only times short moves (at most `wheelMotion.leadRows`, so under 260 ms); a flick
- * glides with `withDecay` instead. The bounds are passed in so this stays free of the motion module.
+ * transition ceiling. The wheel only times short moves this way (at most `wheelMotion.leadRows`, so under 260 ms); a
+ * flick takes `glideDuration`. The bounds are passed in so this stays free of the motion module.
  */
 export function settleDuration(rows: number, bounds: Readonly<{ min: number; max: number }>): number {
   return clamp(bounds.min + Math.abs(rows) * 8, bounds.min, bounds.max);
+}
+
+/** Speed at the start of an ease-out cubic move, in distances per duration: `1 - (1 - t) ** 3` starts at 3. */
+const CUBIC_OUT_START_SLOPE = 3;
+
+/**
+ * How long a glide of `points` takes when it leaves at `velocity` (pt/s). An ease-out cubic starts at
+ * `3 * distance / duration`, so `duration = 3 * distance / speed` makes the glide start at the finger's own speed and
+ * slow to rest exactly on the row the release picked. Held inside `bounds` (milliseconds), so a short run to the end
+ * of the column is not a blink and a slow release is not a crawl.
+ */
+export function glideDuration(points: number, velocity: number, bounds: Readonly<{ min: number; max: number }>): number {
+  const speed = Math.abs(velocity);
+  const raw = speed > 0 ? (CUBIC_OUT_START_SLOPE * Math.abs(points) * 1000) / speed : bounds.min;
+  return clamp(raw, bounds.min, bounds.max);
 }
 
 /* ---------------- row fade ---------------- */

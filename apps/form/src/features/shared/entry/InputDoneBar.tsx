@@ -9,6 +9,7 @@ import Animated from 'react-native-reanimated';
 import { Txt } from '../../../variants/a/primitives';
 import { L, t } from '../tokens';
 import { useColorPress } from './press';
+import type { EntrySize } from './WheelPicker';
 
 /** The id that joins a TextInput (`inputAccessoryViewID`) to its bar. Undefined where there is no bar. */
 export function useDoneBarId(): string | undefined {
@@ -16,15 +17,23 @@ export function useDoneBarId(): string | undefined {
   return Platform.OS === 'ios' ? `entry-done-${raw.replace(/[^a-zA-Z0-9]/g, '')}` : undefined;
 }
 
-export function InputDoneBar({ nativeID, onDone, testID }: { nativeID: string | undefined; onDone: () => void; testID?: string }) {
+/** The Done button's smallest height: 44 pt at Standard, the 56 pt button minimum at Large, like the entry it belongs to. */
+export function doneBarTarget(size: EntrySize): number {
+  return size === 'large' ? L.button.minHeight : L.field.controlTarget;
+}
+
+export function InputDoneBar({ nativeID, size, onDone, testID }: {
+  nativeID: string | undefined; size: EntrySize; onDone: () => void; testID?: string;
+}) {
   const press = useColorPress(t.color.surface, t.color.selection);
   if (Platform.OS !== 'ios' || !nativeID) return null;
+  const target = doneBarTarget(size);
   return (
     <InputAccessoryView nativeID={nativeID}>
       <View style={s.bar}>
         <Pressable testID={testID} accessibilityRole="button" accessibilityLabel="Done" onPressIn={press.onPressIn} onPressOut={press.onPressOut}
-          onPress={() => { onDone(); Keyboard.dismiss(); }} style={s.target}>
-          <Animated.View style={[s.button, press.style]}>
+          onPress={() => { onDone(); Keyboard.dismiss(); }} style={[s.target, { minHeight: target }]}>
+          <Animated.View style={[s.button, { minHeight: target }, press.style]}>
             <Txt role="bodyStrong" tone="action">Done</Txt>
           </Animated.View>
         </Pressable>
@@ -38,9 +47,9 @@ const s = StyleSheet.create({
     alignItems: 'flex-end', backgroundColor: t.color.canvas, borderTopWidth: t.stroke.divider, borderTopColor: t.color.line,
     paddingHorizontal: L.frame.gutter, paddingVertical: t.space.s8,
   },
-  target: { minHeight: L.field.controlTarget, minWidth: L.frame.minimumTarget, justifyContent: 'center' },
+  target: { minWidth: L.frame.minimumTarget, justifyContent: 'center' },
   button: {
-    minHeight: L.field.controlTarget, borderRadius: t.radius.capsule, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
+    borderRadius: t.radius.capsule, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
     backgroundColor: t.color.surface, paddingHorizontal: t.space.s20, alignItems: 'center', justifyContent: 'center',
   },
 });
