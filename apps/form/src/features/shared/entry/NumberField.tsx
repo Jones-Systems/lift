@@ -332,7 +332,7 @@ export function NumberField(props: NumberFieldProps) {
       {field}
       {chips}
       <FieldError message={message} testID={errorId} />
-      {editing ? <InputDoneBar nativeID={doneBarId} testID={testID ? `${testID}-done` : undefined} onDone={() => finishEditing(draftRef.current)} /> : null}
+      {editing ? <InputDoneBar nativeID={doneBarId} size={size} testID={testID ? `${testID}-done` : undefined} onDone={() => finishEditing(draftRef.current)} /> : null}
     </View>
   );
 }

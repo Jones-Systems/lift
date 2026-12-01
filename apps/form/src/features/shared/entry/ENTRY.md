@@ -9,7 +9,7 @@ onboarding-specific props. Gallery: `?gallery=1&page=entry`.
 | --- | --- |
 | `entry/WheelPicker.tsx` | `WheelPicker` (one or two columns), `wheelRowHeight`, `wheelVisibleRows`, `spokenValue` |
 | `entry/NumberField.tsx` | `NumberField`, `numberFieldTarget` |
-| `entry/InputDoneBar.tsx` | The iOS "Done" bar above the number pad (core `InputAccessoryView`), shared by the wheel and the number field |
+| `entry/InputDoneBar.tsx` | The iOS "Done" bar above the number pad (core `InputAccessoryView`), shared by the wheel and the number field and sized to the entry (`size`) |
 | `entry/units.ts` | Pure cm ↔ ft/in and kg ↔ lb, `roundTo`, `clamp`, `snapToStep`, formatters, `bodyLimits` |
 | `entry/model.ts` | Pure wheel geometry, momentum and gesture model, typed-number parsing, `holdRepeat` timing, `rowFade` |
 | `entry/press.ts` | `useColorPress`: colour-only press feedback over the 90 ms press timing |
@@ -44,7 +44,9 @@ onboarding-specific props. Gallery: `?gallery=1&page=entry`.
   snapped to the column (`step`, clamped to `min`…`max`). The wheel follows a parent that changes `value`.
 - A parent may refuse or clamp a change (the gallery's height wheel clamps feet and inches to 1′ 8″ … 8′ 6″). The
   wheel looks at the parent's answer after every commit, even if its value did not move, and the band returns to
-  the value the parent holds.
+  the value the parent holds. This assumes the parent updates `value` synchronously, in the same event as `onChange`
+  (a state setter does). A parent that answers later, after a request or a debounce, would see the band return to
+  the old row at once and then move again when the new value arrives.
 - Drag follows the finger one row at a time. A release faster than 120 pt/s (capped at 6000 pt/s) glides. The row
   it will settle on is worked out when the finger lifts, from a native scroll view's deceleration (0.998 per ms, so
   a release at speed v travels about 0.5·v points, clamped to the ends of the column), and is what `onChange`
@@ -62,8 +64,11 @@ onboarding-specific props. Gallery: `?gallery=1&page=entry`.
   release commits its row, once per typed or adjusted change. No haptic when a step is clamped.
 - Tap the selected value to type it on a number pad (decimal pad for fractional steps). A number outside the
   range clamps to the nearest end and is announced ("120 years, the highest allowed"). While a number is being
-  typed the wheel does not drag, so a touch in the entry is the entry's alone. On iOS a "Done" bar sits above the
-  pad (the pad has no return key); the entry also commits on return, on Done and when the field loses focus.
+  typed the wheel does not drag, so a touch in the entry is the entry's alone, and the selected row's own number is
+  hidden so the old value cannot show through the input. On iOS a "Done" bar sits above the pad (the pad has no
+  return key; 44 pt at Standard, 56 pt at Large); the entry also commits on return, on Done and when the field
+  loses focus. Closing an entry nobody typed into commits nothing, so return never re-reads the displayed text (a
+  value between rows, 69.9 shown as 70.0, stays 69.9).
 - Values off the grid. The wheel draws (and announces) the row nearest the value: 69.9 on a half-kilo wheel shows
   70.0 and a value outside the range shows the nearest end, so the band and the spoken value always agree. The
   parent's value is not touched until the person acts: a plain tap, or a drag that ends on the row it started on,

@@ -175,6 +175,8 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
   const [answered, setAnswered] = useState(0);
   const typingRef = useRef(false);
   const draft = useRef('');
+  /** True once anything has been typed into the open entry. Until then the input still shows the displayed value, not a choice. */
+  const touched = useRef(false);
   const lastTick = useRef(valueIndex);
   const ended = useRef(true);
   /** True when a touch began while the rows were still travelling, so letting go there is a choice of row. */
@@ -328,6 +330,7 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
     if (typingRef.current) return;
     typingRef.current = true;
     draft.current = '';
+    touched.current = false;
     setTyping(true);
   }, []);
 
@@ -380,7 +383,7 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
     const value = valueAtIndex(range, index);
     rows.push(
       <WheelRow key={index} index={index} offset={offset} rowHeight={rowHeight} top={bandTop} role={role} text={format(value)}
-        testID={id ? `${id}-row-${value}` : undefined} />,
+        hideText={typing && index === valueIndex} testID={id ? `${id}-row-${value}` : undefined} />,
     );
   }
 
@@ -417,21 +420,24 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
             keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done" inputAccessoryViewID={doneBarId}
             defaultValue={formatNumber(shownValue, column.step ?? 1)} placeholderTextColor={t.color.secondary}
             accessibilityLabel={`${name}, type a value`} selectionColor={t.color.action}
-            onChangeText={(text) => { draft.current = text; }}
-            onSubmitEditing={(event) => finishTyping(event.nativeEvent.text)}
+            onChangeText={(text) => { touched.current = true; draft.current = text; }}
+            // Return in an entry nobody typed into must not re-read the displayed text: it is the nearest row, and
+            // reading it back would rewrite a value that sits between rows (69.9 shown as 70.0 would become 70).
+            onSubmitEditing={(event) => finishTyping(touched.current ? event.nativeEvent.text : '')}
             onBlur={() => finishTyping(draft.current)}
             style={[typeStyles[role], s.input]} />
         </View>
       ) : null}
-      {typing ? <InputDoneBar nativeID={doneBarId} testID={id ? `${id}-done` : undefined} onDone={() => finishTyping(draft.current)} /> : null}
+      {typing ? <InputDoneBar nativeID={doneBarId} size={size} testID={id ? `${id}-done` : undefined} onDone={() => finishTyping(draft.current)} /> : null}
     </View>
   );
 }
 
 /* ---------------- row ---------------- */
 
-function WheelRow({ index, offset, rowHeight, top, role, text, testID }: {
-  index: number; offset: SharedValue<number>; rowHeight: number; top: number; role: TypeRole; text: string; testID?: string;
+function WheelRow({ index, offset, rowHeight, top, role, text, hideText, testID }: {
+  index: number; offset: SharedValue<number>; rowHeight: number; top: number; role: TypeRole; text: string; hideText: boolean;
+  testID?: string;
 }) {
   // Distance from the band in rows (fractional while moving). Opacity and colour follow it per row; the row
   // translates rigidly with the offset.
@@ -448,7 +454,7 @@ function WheelRow({ index, offset, rowHeight, top, role, text, testID }: {
   });
   return (
     <Animated.View testID={testID} pointerEvents="none" style={[s.row, { top, height: rowHeight }, frame]}>
-      <Animated.Text maxFontSizeMultiplier={maxMultiplier(role)} numberOfLines={1} style={[typeStyles[role], tint]}>{text}</Animated.Text>
+      <Animated.Text maxFontSizeMultiplier={maxMultiplier(role)} numberOfLines={1} style={[typeStyles[role], tint, hideText && s.rowTextHidden]}>{text}</Animated.Text>
     </Animated.View>
   );
 }
@@ -476,4 +482,6 @@ const s = StyleSheet.create({
   unit: { position: 'absolute', right: t.space.s16, pointerEvents: 'none' },
   input: { color: t.color.action, textAlign: 'center', paddingVertical: t.space.s0, paddingHorizontal: t.space.s16 },
   row: { position: 'absolute', left: t.space.s0, right: t.space.s0, alignItems: 'center', justifyContent: 'center' },
+  /** The selected row while its value is being typed: the transparent input sits over it and would show it through. */
+  rowTextHidden: { opacity: 0 },
 });

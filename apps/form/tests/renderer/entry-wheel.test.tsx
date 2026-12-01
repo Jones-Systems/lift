@@ -425,6 +425,7 @@ describe('WheelPicker gestures and haptics', () => {
     await render(<AgeHarness />);
     await fireEvent.press(screen.getByTestId('age-value', hidden));
     const input = screen.getByTestId('age-input', hidden);
+    await fireEvent.changeText(input, '50');
     await fireEvent(input, 'submitEditing', { nativeEvent: { text: '50' } });
     expect(haptics).toHaveBeenCalledTimes(1);
     setOs('android');
@@ -719,16 +720,76 @@ describe('WheelPicker glide', () => {
 describe('WheelPicker typing and touches', () => {
   const open = async () => { await fireEvent.press(screen.getByTestId('age-value', hidden)); return screen.getByTestId('age-input', hidden); };
 
-  test('a touch inside the entry while typing keeps the draft, and leaving the field commits it', async () => {
+  test('a drag attempted while typing is not delivered to the wheel, and the draft is committed when the field is left', async () => {
     quietHaptics();
     const onChange = jest.fn();
     await render(<AgeHarness onChange={onChange} />);
     const input = await open();
     await fireEvent.changeText(input, '57');
+    // The pan is disabled while typing, and RNGH's test driver delivers nothing to a disabled gesture, so onBegin
+    // never runs: no animation is cancelled and no touch is treated as a pick of a row.
+    expect(getByGestureTestId('age-pan').config.enabled).toBe(false);
     await tap();
+    await dragBy('age', -3 * wheelRowHeight('standard'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(rowTop('age-row-34')).toBe(0);
     await fireEvent(screen.getByTestId('age-input', hidden), 'blur');
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith(57);
     expect(text()).toBe('57 years');
+  });
+
+  test('while typing, the selected row\'s own number is not drawn under the input; the rows around it are', async () => {
+    quietHaptics();
+    await render(<AgeHarness />);
+    const rowOpacity = (value: number) => StyleSheet.flatten(screen.getByText(String(value), hidden).props.style).opacity as number | undefined;
+    expect(rowOpacity(34)).toBeUndefined();
+    const input = await open();
+    expect(rowOpacity(34)).toBe(0);
+    expect(rowOpacity(35)).toBeUndefined();
+    expect(rowOpacity(33)).toBeUndefined();
+    await fireEvent.changeText(input, '57');
+    await fireEvent(input, 'submitEditing', { nativeEvent: { text: '57' } });
+    await flush();
+    expect(screen.queryByTestId('age-input', hidden)).toBeNull();
+    expect(rowOpacity(57)).toBeUndefined();
+    expect(rowOpacity(58)).toBeUndefined();
+  });
+
+  test('return in an entry nobody typed into changes nothing, so a value off the step grid is not rewritten', async () => {
+    const onChange = jest.fn();
+    await render(<WheelPicker label="Weight" testID="kg" columns={[{ label: 'Kilograms', value: 69.9, onChange, min: 15, max: 500, step: 0.5, unit: 'kg' }]} />);
+    await fireEvent.press(screen.getByTestId('kg-value', hidden));
+    const input = screen.getByTestId('kg-input', hidden);
+    expect(input.props.defaultValue).toBe('70.0');
+    await fireEvent(input, 'submitEditing', { nativeEvent: { text: '70.0' } });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('kg-input', hidden)).toBeNull();
+    // Done and leaving the field never re-read the displayed text either.
+    await fireEvent.press(screen.getByTestId('kg-value', hidden));
+    await fireEvent(screen.getByTestId('kg-input', hidden), 'blur');
+    expect(onChange).not.toHaveBeenCalled();
+    // Typing the same digits is a choice, and is committed.
+    await fireEvent.press(screen.getByTestId('kg-value', hidden));
+    await fireEvent.changeText(screen.getByTestId('kg-input', hidden), '70');
+    await fireEvent(screen.getByTestId('kg-input', hidden), 'submitEditing', { nativeEvent: { text: '70' } });
+    expect(onChange).toHaveBeenCalledWith(70);
+  });
+
+  test('the Done bar is at least 44 pt at Standard and at least 56 pt at Large', async () => {
+    const barSizes = () => {
+      const done = screen.getByTestId('age-done', hidden);
+      const inner = done.children[0] as { props: { style?: unknown } };
+      return [StyleSheet.flatten(done.props.style).minHeight, StyleSheet.flatten(inner.props.style as never).minHeight] as number[];
+    };
+    const view = await render(<AgeHarness size="standard" />);
+    await open();
+    expect(barSizes().every((size) => size >= 44)).toBe(true);
+    expect(Math.max(...barSizes())).toBeLessThan(56);
+    await view.unmount();
+    await render(<AgeHarness size="large" />);
+    await open();
+    expect(barSizes().every((size) => size >= 56)).toBe(true);
   });
 
   test('the wheel does not drag while a value is being typed', async () => {
@@ -780,6 +841,7 @@ describe('WheelPicker typing and touches', () => {
     const onChange = jest.fn();
     await render(<AgeHarness onChange={onChange} />);
     const input = await open();
+    await fireEvent.changeText(input, '40');
     await fireEvent(input, 'submitEditing', { nativeEvent: { text: '40' } });
     expect(getByGestureTestId('age-pan').config.enabled).not.toBe(false);
     await dragBy('age', -2 * wheelRowHeight('standard'));

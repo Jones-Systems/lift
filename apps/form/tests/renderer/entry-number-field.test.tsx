@@ -512,6 +512,22 @@ describe('typing commits as it goes', () => {
     expect(valueText()).toBe('45');
   });
 
+  test('the Done bar is at least 44 pt at Standard and at least 56 pt at Large', async () => {
+    const barSizes = () => {
+      const done = screen.getByTestId('kg-done', hidden);
+      const inner = done.children[0] as { props: { style?: unknown } };
+      return [StyleSheet.flatten(done.props.style).minHeight, StyleSheet.flatten(inner.props.style as never).minHeight] as number[];
+    };
+    const view = await render(<Field size="standard" />);
+    await open();
+    expect(barSizes().every((size) => size >= 44)).toBe(true);
+    expect(Math.max(...barSizes())).toBeLessThan(56);
+    await view.unmount();
+    await render(<Field size="large" />);
+    await open();
+    expect(barSizes().every((size) => size >= 56)).toBe(true);
+  });
+
   test('Done on a rejected entry leaves the error showing', async () => {
     quietHaptics();
     await render(<Field initial={12} />);
