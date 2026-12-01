@@ -29,10 +29,10 @@ File counts per group are not repeated here: the manifest is the single source,
 and `python3 -B scripts/run-public-breadth.py --list` prints the current selection.
 The contract test derives every count from the manifest, so adding a test file
 needs only its manifest entry. The public runner's `lifecycle-runtime` group
-selects exactly 36 API modules, including purchases, reconciliation, status
+selects exactly 37 API modules, including purchases, reconciliation, status
 reader, codec and both Source27 suites exactly once. The three existing purchase
 suites move from `api-breadth` to existing hosted placement; the two new suites
-join hosted placement. API discovery has 105 ordinary modules and 175 total
+join hosted placement. API discovery has 106 ordinary modules and 176 total
 files. The Source27 fixture helper is required/digested/compiled source only,
 excluded from discovery, invocation and module counts. The codec's 18 synthetic
 cases establish bounded syntax, content identities and conservative ordering.
@@ -45,6 +45,11 @@ or transparent migration is qualified. Default16/v1/default-off remain unchanged
 These synthetic checks do not qualify live Apple proof/transport, activation,
 authenticated/native outcomes, operational restore, retention or adoption;
 full backend/PLAN17 remains partial.
+The whole-account deletion suite joins core API discovery and existing hosted
+placement exactly once. It covers synthetic confirmation-time identity erasure,
+scoped local purge, cross-user isolation, idempotent resume and injected Apple/
+Google revocation outcomes; it does not qualify live provider revocation,
+community purge, backup expiry or runtime activation.
 The two Source26 suites join core API discovery
 and existing hosted placement exactly once. Their shared fixture helper is a
 required compiled source input, excluded from test discovery, invocation and
