@@ -282,6 +282,10 @@
       "placement": "breadth",
       "reason": "The remaining React Native renderer suite runs with the existing Jest command.",
       "files": [
+        "apps/form/tests/renderer/pose/claims.test.tsx",
+        "apps/form/tests/renderer/pose/lift-review.test.tsx",
+        "apps/form/tests/renderer/pose/proportions.test.tsx",
+        "apps/form/tests/renderer/pose/thresholds.test.tsx",
         "apps/form/tests/renderer/runtime-auth.test.tsx"
       ]
     },
