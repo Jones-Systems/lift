@@ -243,7 +243,12 @@
         "foundation": "gallery.foundation-page",
         "figure": "gallery.figure-page"
       },
-      "excluded": []
+      "excluded": [
+        {
+          "name": "entry",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        }
+      ]
     },
     "galleryDirections": {
       "source": "apps/form/src/types.ts",
@@ -363,6 +368,10 @@
           "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
         },
         {
+          "name": "apps/form/src/features/shared/entry/EntryGallery.tsx",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        },
+        {
           "name": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx",
           "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
         },
@@ -387,6 +396,30 @@
         },
         {
           "name": "apps/form/src/features/credentials/change-password/ChangePasswordScreen.tsx",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        },
+        {
+          "name": "apps/form/src/features/shared/entry/EntryGallery.tsx",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        },
+        {
+          "name": "apps/form/src/features/shared/entry/InputDoneBar.tsx",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        },
+        {
+          "name": "apps/form/src/features/shared/entry/NumberField.tsx",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        },
+        {
+          "name": "apps/form/src/features/shared/entry/WheelPicker.tsx",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        },
+        {
+          "name": "apps/form/src/features/shared/flow/PermissionPrimer.tsx",
+          "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
+        },
+        {
+          "name": "apps/form/src/features/shared/flow/StepProgress.tsx",
           "reason": "Added by a PR merged with the map in integration train 1, after the map's source revision; not yet mapped."
         },
         {

@@ -305,12 +305,17 @@
     {
       "id": "app-renderer",
       "placement": "breadth",
-      "reason": "The remaining React Native renderer suites, including the shared foundation, paper figure and gallery registry suites, run with the existing Jest command.",
+      "reason": "The remaining React Native renderer suites, including the shared foundation, paper figure, gallery registry, entry control and flow part suites, run with the existing Jest command.",
       "files": [
         "apps/form/tests/renderer/account-security-host.test.tsx",
         "apps/form/tests/renderer/change-email.test.tsx",
         "apps/form/tests/renderer/change-password.test.tsx",
         "apps/form/tests/renderer/context-review.test.tsx",
+        "apps/form/tests/renderer/entry-number-field.test.tsx",
+        "apps/form/tests/renderer/entry-units.test.tsx",
+        "apps/form/tests/renderer/entry-wheel.test.tsx",
+        "apps/form/tests/renderer/entry-worklets.test.tsx",
+        "apps/form/tests/renderer/flow-parts.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/inline.test.tsx",
