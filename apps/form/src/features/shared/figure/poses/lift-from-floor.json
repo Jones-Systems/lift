@@ -1,0 +1,16 @@
+{
+  "id": "lift-from-floor",
+  "version": 1,
+  "movement": "hinge",
+  "label": "Lift from the floor",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearAnkle","at":[118,220]},
+  "planted": ["nearToe","nearHeel","farToe","farHeel"],
+  "stillKey": "reach",
+  "lag": {"neck":0.08,"shoulderFar":0.05},
+  "keys": [
+    {"id":"stand","holdMs":400,"toNextMs":800,"ease":"in","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":4,"elbowNear":0,"wristNear":0,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"lowering","holdMs":0,"toNextMs":700,"ease":"out","angles":{"pelvis":26,"spine":2,"neck":-8,"shoulderNear":28,"elbowNear":0,"wristNear":0,"shoulderFar":26,"elbowFar":0,"wristFar":0,"hipNear":56,"kneeNear":44,"ankleNear":14,"hipFar":56,"kneeFar":44,"ankleFar":14}},
+    {"id":"reach","holdMs":300,"toNextMs":950,"ease":"inOut","angles":{"pelvis":52,"spine":6,"neck":-22,"shoulderNear":58,"elbowNear":0,"wristNear":0,"shoulderFar":56,"elbowFar":0,"wristFar":0,"hipNear":118,"kneeNear":102,"ankleNear":36,"hipFar":118,"kneeFar":102,"ankleFar":36}}
+  ]
+}
