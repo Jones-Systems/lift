@@ -1,0 +1,95 @@
+{
+  "id": "romanian-deadlift",
+  "version": 1,
+  "movement": "hinge",
+  "label": "Romanian deadlift",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearAnkle",
+    "at": [
+      100,
+      220
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel"
+  ],
+  "stillKey": "stand",
+  "lag": {
+    "neck": 0.06
+  },
+  "keys": [
+    {
+      "id": "stand",
+      "holdMs": 400,
+      "toNextMs": 1000,
+      "ease": "in",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 2,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": -2,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "hinge",
+      "holdMs": 0,
+      "toNextMs": 700,
+      "ease": "out",
+      "angles": {
+        "pelvis": 40,
+        "spine": 0,
+        "neck": -8,
+        "shoulderNear": 40,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": 38,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 50,
+        "kneeNear": 15,
+        "ankleNear": 5,
+        "hipFar": 50,
+        "kneeFar": 15,
+        "ankleFar": 5
+      }
+    },
+    {
+      "id": "bottom",
+      "holdMs": 250,
+      "toNextMs": 1300,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": 78,
+        "spine": 2,
+        "neck": -18,
+        "shoulderNear": 80,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": 78,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 90,
+        "kneeNear": 20,
+        "ankleNear": 8,
+        "hipFar": 90,
+        "kneeFar": 20,
+        "ankleFar": 8
+      }
+    }
+  ]
+}
