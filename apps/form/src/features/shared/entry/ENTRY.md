@@ -107,13 +107,20 @@ on a device. `entry-worklets` reads every file in `entry/` and `flow/` and fails
 <NumberField label="Weight, kg" unit="kg" value={kg} onChange={setKg} min={0} max={300} step={2.5} quickSteps={[-10, -5, 5, 10]} />
 ```
 
-- Tap the number to type it. Every keystroke that reads as a number inside the range reaches `onChange` at once
-  (typing "20" reports 2, then 20), so a screen never reads a stale value. On iOS a "Done" bar sits above the pad
-  (it has no return key); return, Done and leaving the field close the entry. Out-of-range or unreadable text shows
-  an inline `FieldError` ("Enter a number from 0 to 300 kg.") when the entry closes, keeps the typed text on screen
-  and puts the value back to what it was before typing began (the "5" and "50" of "500" are not kept); typing again
-  resumes that text. `errorMessage` from the screen wins over the field's own. A rejected entry belongs to the range,
+- Tap the number to type it. When the field held a value, every keystroke that reads as a number inside the range
+  reaches `onChange` at once (typing "20" reports 2, then 20), so a screen never reads a stale value. When the
+  field was empty (`value: null`) nothing is reported while typing: the entry reports once, when it closes, because
+  a rejected entry has no earlier value to go back to. On iOS a "Done" bar sits above the pad (it has no return key);
+  return, Done and leaving the field close the entry. Out-of-range or unreadable text shows an inline `FieldError`
+  ("Enter a number from 0 to 300 kg.") when the entry closes, keeps the typed text on screen and puts the value back
+  to what it was before typing began (the "5" and "50" of "500" are not kept); typing again resumes that text. An
+  entry cleared to nothing also puts the value back (12, typed over to 45, backspaced to empty, closes on 12) and
+  shows no error. `errorMessage` from the screen wins over the field's own. A rejected entry belongs to the range,
   unit and value it was rejected against: a new `min`, `max`, `unit` or a `value` set by the screen drops it.
+- A press on minus, plus or a chip while a number is being typed closes the entry first (committing what was typed,
+  or putting the value back if it was rejected) and then steps from that number, so the closing input can never
+  commit its stale text over the step. It does this on press-in and again on press, because assistive tech presses
+  without a press-in. The closing haptic is skipped: one press, one haptic.
 - Minus and plus step by `step`. Held, they repeat after 400 ms and then every 80 ms (`holdRepeat`), stop at the
   ends, and give a haptic for the first three repeats only. Large changes never need a hold: typing and the
   optional `quickSteps` chips ("+5", "−10") reach any value.

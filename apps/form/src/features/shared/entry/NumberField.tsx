@@ -131,41 +131,6 @@ export function NumberField(props: NumberFieldProps) {
     return apply(base() + direction * l.step);
   }, [apply, base]);
 
-  /* ---- hold to repeat ---- */
-
-  const timers = useRef<{ delay: ReturnType<typeof setTimeout> | null; interval: ReturnType<typeof setInterval> | null }>({ delay: null, interval: null });
-  const held = useRef(false);
-  const ticks = useRef(0);
-  const stop = useCallback(() => {
-    if (timers.current.delay) clearTimeout(timers.current.delay);
-    if (timers.current.interval) clearInterval(timers.current.interval);
-    timers.current = { delay: null, interval: null };
-  }, []);
-  useEffect(() => stop, [stop]);
-
-  const holdStart = useCallback((direction: -1 | 1) => {
-    stop();
-    held.current = false;
-    ticks.current = 0;
-    const tick = () => {
-      held.current = true;
-      if (!nudge(direction)) { stop(); return; }
-      ticks.current += 1;
-      // The press already gave its haptic; a held repeat ticks for the first few steps and then stays quiet.
-      if (ticks.current <= holdRepeat.hapticTicks) haptic('selection');
-    };
-    timers.current.delay = setTimeout(() => {
-      tick();
-      timers.current.interval = setInterval(tick, holdRepeat.intervalMs);
-    }, holdRepeat.delayMs);
-  }, [nudge, stop]);
-
-  const press = useCallback((direction: -1 | 1) => {
-    // A hold that already repeated has done its work; its release is not another step.
-    if (held.current) { held.current = false; return; }
-    if (nudge(direction)) haptic('selection');
-  }, [nudge]);
-
   /* ---- typing ---- */
 
   const startEditing = useCallback(() => {
@@ -180,40 +145,100 @@ export function NumberField(props: NumberFieldProps) {
     setEditing(true);
   }, []);
 
-  /** Each keystroke that reads as a number inside the range reaches the parent at once, so no screen reads a stale value. */
+  /**
+   * Each keystroke that reads as a number inside the range reaches the parent at once, so no screen reads a stale
+   * value. Only when the field held a value before typing began: a rejected entry puts that value back, and from an
+   * empty field there is none to put back, so nothing is reported until the entry closes.
+   */
   const typed = useCallback((text: string) => {
     draftRef.current = text;
+    if (editStart.current === null) return;
     const result = checkTyped(text, range);
     if (result.ok) apply(result.value);
   }, [apply, range]);
 
-  const finishEditing = useCallback((text: string) => {
+  /**
+   * Closes the entry. A reading inside the range stands; empty text or a rejected entry puts the value back to what it
+   * was before typing began (readings reported on the way, the "5" and "50" of "500" or the "4" left by clearing the
+   * field, are not what the person meant to keep). `quiet` skips the closing haptic when a button press, which gives
+   * its own, closed the entry.
+   */
+  const finishEditing = useCallback((text: string, quiet = false) => {
     if (!editingRef.current) return;
     editingRef.current = false;
     setEditing(false);
     const l = latest.current;
+    const start = editStart.current;
+    const restore = () => {
+      if (start !== null && current.current !== start) {
+        current.current = start;
+        l.onChange(start);
+      }
+    };
     const result = checkTyped(text, range);
     if (result.ok) {
       invalidText.current = null;
       apply(result.value);
       // Typing reported the value as it went and stayed quiet; the one haptic is for the entry that closes on a new value.
-      if (current.current !== editStart.current) haptic('selection');
+      if (!quiet && current.current !== editStart.current) haptic('selection');
       setDraft(null);
       return;
     }
+    restore();
     if (result.reason === 'empty') { invalidText.current = null; setDraft(null); return; }
-    // Keep what was typed on screen with the reason, and put the value back to what it was before typing began:
-    // readings committed on the way (the "5" and "50" of "500") are not what the person meant to keep.
-    const start = editStart.current;
-    if (start !== null && current.current !== start) {
-      current.current = start;
-      l.onChange(start);
-    }
-    // The context the parent will render with once it has taken the value back.
+    // Keep what was typed on screen with the reason. The context is the one the parent will render with once it has
+    // taken the value back.
     const rejectedAgainst = `${l.min}|${l.max}|${unit ?? ''}|${current.current ?? ''}`;
     invalidText.current = { text, context: rejectedAgainst };
     setDraft({ text, error: rangeMessage({ min: l.min, max: l.max }, unit, format), context: rejectedAgainst });
   }, [apply, format, range, unit]);
+
+  /**
+   * Closes an open entry, committing what was typed. A press on a step button or chip does this first and then steps
+   * from that number: host screens keep taps from blurring the field, so without it the input stays open and commits
+   * its stale text over the step when it closes. Harmless when nothing is open (a press from assistive tech may arrive
+   * without a press-in, so press and press-in both call it).
+   */
+  const commitEntry = useCallback(() => {
+    if (editingRef.current) finishEditing(draftRef.current, true);
+  }, [finishEditing]);
+
+  /* ---- hold to repeat ---- */
+
+  const timers = useRef<{ delay: ReturnType<typeof setTimeout> | null; interval: ReturnType<typeof setInterval> | null }>({ delay: null, interval: null });
+  const held = useRef(false);
+  const ticks = useRef(0);
+  const stop = useCallback(() => {
+    if (timers.current.delay) clearTimeout(timers.current.delay);
+    if (timers.current.interval) clearInterval(timers.current.interval);
+    timers.current = { delay: null, interval: null };
+  }, []);
+  useEffect(() => stop, [stop]);
+
+  const holdStart = useCallback((direction: -1 | 1) => {
+    commitEntry();
+    stop();
+    held.current = false;
+    ticks.current = 0;
+    const tick = () => {
+      held.current = true;
+      if (!nudge(direction)) { stop(); return; }
+      ticks.current += 1;
+      // The press already gave its haptic; a held repeat ticks for the first few steps and then stays quiet.
+      if (ticks.current <= holdRepeat.hapticTicks) haptic('selection');
+    };
+    timers.current.delay = setTimeout(() => {
+      tick();
+      timers.current.interval = setInterval(tick, holdRepeat.intervalMs);
+    }, holdRepeat.delayMs);
+  }, [commitEntry, nudge, stop]);
+
+  const press = useCallback((direction: -1 | 1) => {
+    commitEntry();
+    // A hold that already repeated has done its work; its release is not another step.
+    if (held.current) { held.current = false; return; }
+    if (nudge(direction)) haptic('selection');
+  }, [commitEntry, nudge]);
 
   /* ---- assistive tech ---- */
 
@@ -293,7 +318,7 @@ export function NumberField(props: NumberFieldProps) {
         return (
           <Chip key={amount} testID={testID ? `${testID}-chip-${chipId(amount)}` : undefined} target={target} blocked={blocked}
             accessibilityLabel={`${amount < 0 ? 'Subtract' : 'Add'} ${amountText(Math.abs(amount))}${unit ? ` ${unit}` : ''} ${amount < 0 ? 'from' : 'to'} ${label}`}
-            onPress={() => { if (apply(base() + amount)) haptic('selection'); }}>
+            onPressIn={commitEntry} onPress={() => { commitEntry(); if (apply(base() + amount)) haptic('selection'); }}>
             <Txt role="bodyStrong" tone={blocked ? 'secondary' : 'action'}>{`${sign}${amountText(Math.abs(amount))}`}</Txt>
           </Chip>
         );
@@ -328,14 +353,16 @@ function StepButton({ icon, label, target, disabled, testID, onPressIn, onPressO
   );
 }
 
-function Chip({ testID, target, blocked, accessibilityLabel, onPress, children }: {
-  testID?: string; target: number; blocked: boolean; accessibilityLabel: string; onPress: () => void; children: ReactNode;
+function Chip({ testID, target, blocked, accessibilityLabel, onPressIn, onPress, children }: {
+  testID?: string; target: number; blocked: boolean; accessibilityLabel: string; onPressIn: () => void; onPress: () => void;
+  children: ReactNode;
 }) {
   const outline = useEssentialOutline();
   const press = useColorPress(t.color.surface, t.color.selection);
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: blocked }} disabled={blocked} onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={onPress}
+      accessibilityState={{ disabled: blocked }} disabled={blocked} onPressIn={() => { press.onPressIn(); onPressIn(); }}
+      onPressOut={press.onPressOut} onPress={onPress}
       style={{ minHeight: target, minWidth: L.frame.minimumTarget }}>
       <Animated.View style={[s.chip, outline, blocked ? s.chipBlocked : press.style]}>{children}</Animated.View>
     </Pressable>

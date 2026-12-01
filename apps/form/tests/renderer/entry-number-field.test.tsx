@@ -423,6 +423,67 @@ describe('typing commits as it goes', () => {
     expect(onChange).toHaveBeenLastCalledWith(12);
   });
 
+  test('on an empty field nothing is reported until the entry closes, so a rejected entry leaves no value nobody chose', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={null} max={300} onChange={onChange} />);
+    const input = await open();
+    for (const text of ['5', '50', '500']) await fireEvent.changeText(input, text);
+    expect(onChange).not.toHaveBeenCalled();
+    await fireEvent(input, 'blur');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText('Enter a number from 0 to 300 kg.')).toBeTruthy();
+    // The screen still holds nothing, and the label says so rather than naming the "50" a keystroke passed through.
+    expect(screen.getByTestId('kg').props.accessibilityLabel).toBe('Weight, kg, no value');
+  });
+
+  test('on an empty field an in-range entry is reported once, when it closes', async () => {
+    const haptics = quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={null} max={300} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '4');
+    await fireEvent.changeText(input, '45');
+    expect(onChange).not.toHaveBeenCalled();
+    await fireEvent(input, 'blur');
+    expect(onChange.mock.calls.map(([value]) => value)).toEqual([45]);
+    expect(screen.getByTestId('kg').props.accessibilityLabel).toBe('Weight, kg, 45 kg');
+    expect(haptics).toHaveBeenCalledTimes(1);
+  });
+
+  test('clearing the field puts the value back to what it was before typing began', async () => {
+    const haptics = quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    for (const text of ['4', '45', '4', '']) await fireEvent.changeText(input, text);
+    await fireEvent(input, 'blur');
+    expect(onChange).toHaveBeenLastCalledWith(12);
+    expect(screen.getByTestId('kg').props.accessibilityLabel).toBe('Weight, kg, 12 kg');
+    expect(valueText()).toBe('12');
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+    // The entry closed on the value it began with: no change, so no haptic.
+    expect(haptics).not.toHaveBeenCalled();
+  });
+
+  test('Done on a cleared field restores the value too, and an untouched empty entry changes nothing', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    let input = await open();
+    await fireEvent.changeText(input, '30');
+    await fireEvent.changeText(input, '');
+    await fireEvent.press(screen.getByTestId('kg-done', hidden));
+    expect(onChange.mock.calls.map(([value]) => value)).toEqual([30, 12]);
+    expect(valueText()).toBe('12');
+    onChange.mockClear();
+    input = await open();
+    await fireEvent.changeText(input, '');
+    await fireEvent(input, 'blur');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(valueText()).toBe('12');
+  });
+
   test('one selection haptic when an entry that changed the value closes, none when it did not', async () => {
     const haptics = quietHaptics();
     await render(<Field initial={12} />);
@@ -466,6 +527,115 @@ describe('typing commits as it goes', () => {
     const input = await open();
     expect(input.props.inputAccessoryViewID).toBeUndefined();
     expect(screen.queryByTestId('kg-done', hidden)).toBeNull();
+  });
+});
+
+describe('a button or chip press while a number is being typed', () => {
+  // Host screens keep taps from blurring the field (keyboardShouldPersistTaps="handled"), so a press does not close the
+  // entry by itself. A real touch is pressIn, press, pressOut; assistive tech activates with press alone.
+  const open = async () => { await fireEvent.press(screen.getByTestId('kg-value')); return screen.getByTestId('kg-input'); };
+  const touch = async (testID: string) => {
+    const control = screen.getByTestId(testID);
+    await fireEvent(control, 'pressIn');
+    await fireEvent.press(control);
+    await fireEvent(control, 'pressOut');
+  };
+  const reported = (onChange: jest.Mock) => onChange.mock.calls.map(([value]) => value);
+
+  test('plus takes the typed number and steps from it; the stale text is not committed over it when the field closes', async () => {
+    const haptics = quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '50');
+    await touch('kg-increase');
+    expect(screen.queryByTestId('kg-input')).toBeNull();
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([50, 51]);
+    expect(valueText()).toBe('51');
+    // One press, one haptic: the entry that the press closed stays quiet.
+    expect(haptics).toHaveBeenCalledTimes(1);
+  });
+
+  test('minus likewise', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '50');
+    await touch('kg-decrease');
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([50, 49]);
+    expect(valueText()).toBe('49');
+  });
+
+  test('a chip adds to the typed number', async () => {
+    const haptics = quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} quickSteps={[10]} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '20');
+    await touch('kg-chip-p10');
+    expect(screen.queryByTestId('kg-input')).toBeNull();
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([20, 30]);
+    expect(valueText()).toBe('30');
+    expect(haptics).toHaveBeenCalledTimes(1);
+  });
+
+  test('a press that arrives without a pressIn (assistive tech) does the same', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} quickSteps={[10]} onChange={onChange} />);
+    let input = await open();
+    await fireEvent.changeText(input, '50');
+    await fireEvent.press(screen.getByTestId('kg-increase'));
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([50, 51]);
+    input = await open();
+    await fireEvent.changeText(input, '20');
+    await fireEvent.press(screen.getByTestId('kg-chip-p10'));
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([50, 51, 20, 30]);
+  });
+
+  test('on an empty field the first press commits what was typed, then steps from it', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={null} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '50');
+    await touch('kg-increase');
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([50, 51]);
+  });
+
+  test('a press after an out-of-range entry steps from the value the screen holds and clears the error', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '500');
+    await touch('kg-increase');
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([13]);
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+    expect(valueText()).toBe('13');
+  });
+
+  test('a held button starts from the typed number', async () => {
+    jest.useFakeTimers();
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '50');
+    const plus = screen.getByTestId('kg-increase');
+    await fireEvent(plus, 'pressIn');
+    await act(async () => { jest.advanceTimersByTime(holdRepeat.delayMs + holdRepeat.intervalMs); });
+    await fireEvent(plus, 'pressOut');
+    await fireEvent(input, 'blur');
+    expect(reported(onChange)).toEqual([50, 51, 52]);
   });
 });
 
