@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo, Dimensions, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { NumberField, numberFieldTarget, type NumberFieldProps } from '../../src/features/shared/entry';
@@ -23,7 +23,9 @@ beforeEach(() => {
   fontScale = 1;
   jest.spyOn(Dimensions, 'get').mockImplementation(() => ({ width: 402, height: 874, scale: 3, fontScale }));
 });
-afterEach(() => { jest.useRealTimers(); });
+const os = Platform.OS;
+const setOs = (value: string) => Object.defineProperty(Platform, 'OS', { value, configurable: true });
+afterEach(() => { jest.useRealTimers(); setOs(os); });
 
 const quietHaptics = () => jest.spyOn(Haptics, 'selectionAsync').mockResolvedValue(undefined);
 
@@ -387,6 +389,152 @@ describe('out-of-range input', () => {
   });
 });
 
+describe('typing commits as it goes', () => {
+  const open = async () => { await fireEvent.press(screen.getByTestId('kg-value')); return screen.getByTestId('kg-input'); };
+
+  test('an in-range reading reaches the parent before the field is left, so Continue never sees a stale value', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    await fireEvent.changeText(input, '2');
+    expect(onChange).toHaveBeenLastCalledWith(2);
+    await fireEvent.changeText(input, '20');
+    expect(onChange).toHaveBeenLastCalledWith(20);
+    // Nothing more is committed when the field is left: the value is already 20.
+    await fireEvent(input, 'blur');
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(valueText()).toBe('20');
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+  });
+
+  test('an entry that ends out of range shows the error when the field is left and puts the value back', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    for (const text of ['5', '50', '500']) await fireEvent.changeText(input, text);
+    expect(onChange.mock.calls.map(([value]) => value)).toEqual([5, 50]);
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+    await fireEvent(input, 'blur');
+    expect(screen.getByText('Enter a number from 0 to 300 kg.')).toBeTruthy();
+    expect(valueText()).toBe('500');
+    // The value the screen holds is what it was before typing began, as the error says.
+    expect(onChange).toHaveBeenLastCalledWith(12);
+  });
+
+  test('on iOS the pad has a Done bar that finishes the entry', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} onChange={onChange} />);
+    const input = await open();
+    expect(typeof input.props.inputAccessoryViewID).toBe('string');
+    await fireEvent.changeText(input, '45');
+    await fireEvent.press(screen.getByTestId('kg-done', hidden));
+    expect(onChange).toHaveBeenLastCalledWith(45);
+    expect(screen.queryByTestId('kg-input')).toBeNull();
+    expect(valueText()).toBe('45');
+  });
+
+  test('Done on a rejected entry leaves the error showing', async () => {
+    quietHaptics();
+    await render(<Field initial={12} />);
+    const input = await open();
+    await fireEvent.changeText(input, '900');
+    await fireEvent.press(screen.getByTestId('kg-done', hidden));
+    expect(screen.getByTestId('kg-error')).toBeTruthy();
+  });
+
+  test('other platforms have no accessory bar', async () => {
+    setOs('android');
+    await render(<Field initial={12} />);
+    const input = await open();
+    expect(input.props.inputAccessoryViewID).toBeUndefined();
+    expect(screen.queryByTestId('kg-done', hidden)).toBeNull();
+  });
+});
+
+describe('a rejected entry does not outlive the range it was rejected against', () => {
+  const field = (props: Partial<NumberFieldProps>) => (
+    <MotionProvider reduceMotion>
+      <NumberField label="Weight, kg" unit="kg" testID="kg" size="standard" min={0} max={300} value={12} onChange={() => undefined} {...props} />
+    </MotionProvider>
+  );
+  const reject = async (typed = '500') => {
+    await fireEvent.press(screen.getByTestId('kg-value'));
+    await fireEvent(screen.getByTestId('kg-input'), 'submitEditing', { nativeEvent: { text: typed } });
+  };
+
+  test('a new maximum clears the old message and shows the value again', async () => {
+    const view = await render(field({}));
+    await reject();
+    expect(screen.getByText('Enter a number from 0 to 300 kg.')).toBeTruthy();
+    await view.rerender(field({ max: 600 }));
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+    expect(valueText()).toBe('12');
+  });
+
+  test('a new unit or minimum clears it', async () => {
+    const view = await render(field({}));
+    await reject();
+    await view.rerender(field({ unit: 'lb', max: 660 }));
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+    await reject('900');
+    expect(screen.getByText('Enter a number from 0 to 660 lb.')).toBeTruthy();
+    await view.rerender(field({ unit: 'lb', max: 660, min: 5 }));
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+  });
+
+  test('a value set by the screen clears it, and typing starts from the new value', async () => {
+    const view = await render(field({}));
+    await reject();
+    await view.rerender(field({ value: 40 }));
+    expect(screen.queryByTestId('kg-error')).toBeNull();
+    expect(valueText()).toBe('40');
+    await fireEvent.press(screen.getByTestId('kg-value'));
+    expect(screen.getByTestId('kg-input').props.defaultValue).toBe('40');
+  });
+
+  test('the same range and value keep the message on screen', async () => {
+    const view = await render(field({}));
+    await reject();
+    await view.rerender(field({}));
+    expect(screen.getByText('Enter a number from 0 to 300 kg.')).toBeTruthy();
+  });
+});
+
+describe('keys on the web', () => {
+  const key = async (name: string) => {
+    const preventDefault = jest.fn();
+    await fireEvent(screen.getByTestId('kg-value'), 'keyDown', { key: name, preventDefault });
+    return preventDefault;
+  };
+
+  test('Up and Right step up, Down and Left step down, Home and End go to the ends', async () => {
+    setOs('web');
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<Field initial={12} min={0} max={20} step={2} onChange={onChange} />);
+    expect((await key('ArrowUp')).mock.calls).toHaveLength(1);
+    expect(onChange).toHaveBeenLastCalledWith(14);
+    await key('ArrowRight');
+    expect(onChange).toHaveBeenLastCalledWith(16);
+    await key('ArrowDown');
+    await key('ArrowLeft');
+    expect(onChange).toHaveBeenLastCalledWith(12);
+    await key('End');
+    expect(onChange).toHaveBeenLastCalledWith(20);
+    await key('Home');
+    expect(onChange).toHaveBeenLastCalledWith(0);
+    expect((await key('a')).mock.calls).toHaveLength(0);
+  });
+
+  test('native builds attach no key handling', async () => {
+    await render(<Field />);
+    expect(screen.getByTestId('kg-value').props.onKeyDown).toBeUndefined();
+  });
+});
+
 describe('quick-step chips', () => {
   test('Basic has none; Advanced shows signed chips that add and subtract', async () => {
     const onChange = jest.fn();
@@ -461,14 +609,26 @@ describe('screen reader', () => {
 });
 
 describe('press feedback', () => {
-  test('buttons and chips change colour only: no scale, travel or shadow while pressed', async () => {
+  // The visible surface is the Animated.View inside each Pressable; the Pressable only sizes the target.
+  const surface = (id: string) => {
+    const inner = screen.getByTestId(id).children[0] as { props: { style?: unknown } };
+    return StyleSheet.flatten(inner.props.style as never) as Record<string, unknown>;
+  };
+
+  test('buttons and chips change colour only: no scale, travel or shadow on the surface, pressed or not', async () => {
     quietHaptics();
     await render(<Field quickSteps={[5]} />);
     for (const id of ['kg-decrease', 'kg-increase', 'kg-chip-p5']) {
       const control = screen.getByTestId(id);
+      const rest = surface(id);
+      expect(Object.keys(rest)).toContain('backgroundColor');
       await fireEvent(control, 'pressIn');
-      expect(JSON.stringify(styleOf(id))).not.toMatch(/scale|translate|shadow|elevation|transform/);
+      const pressed = surface(id);
       await fireEvent(control, 'pressOut');
+      for (const style of [rest, pressed]) {
+        expect(Object.keys(style).filter((key) => /transform|scale|translate|shadow|elevation/i.test(key))).toEqual([]);
+        expect(JSON.stringify(style)).not.toMatch(/scale|translate/);
+      }
     }
   });
 

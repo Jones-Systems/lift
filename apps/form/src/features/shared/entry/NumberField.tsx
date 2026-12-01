@@ -7,7 +7,7 @@
 // New IDs: `<testID>-decrease`, `-increase`, `-value`, `-input` and `-chip-<p|n><amount>`.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  AccessibilityInfo, Pressable, StyleSheet, TextInput, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle,
+  AccessibilityInfo, Platform, Pressable, StyleSheet, TextInput, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { Txt } from '../../../variants/a/primitives';
@@ -16,6 +16,7 @@ import { Icon } from '../icons';
 import { FieldError } from '../inline';
 import { haptic } from '../motion';
 import { L, t } from '../tokens';
+import { InputDoneBar, useDoneBarId } from './InputDoneBar';
 import { checkTyped, holdRepeat, rangeMessage } from './model';
 import { useColorPress } from './press';
 import { decimalsOf, formatNumber, roundTo } from './units';
@@ -78,11 +79,23 @@ export function NumberField(props: NumberFieldProps) {
 
   const [editing, setEditing] = useState(false);
   const [focused, setFocused] = useState(false);
+  const doneBarId = useDoneBarId();
+  /**
+   * What a rejected entry was rejected against: the same range, unit and value. A draft belongs to that context
+   * only, so a new unit, bounds or a value set by the screen drops it at render time rather than leaving a stale
+   * message and a number that no longer means anything.
+   */
+  const context = `${min}|${max}|${unit ?? ''}|${value ?? ''}`;
+  const contextRef = useRef(context);
+  contextRef.current = context;
   /** The text the person typed and its problem, kept on screen until they edit again or press a button. */
-  const [draft, setDraft] = useState<{ text: string; error: string | null } | null>(null);
+  const [stored, setDraft] = useState<{ text: string; error: string | null; context: string } | null>(null);
+  const draft = stored && stored.context === context ? stored : null;
   const draftRef = useRef('');
-  const invalidText = useRef<string | null>(null);
+  const invalidText = useRef<{ text: string; context: string } | null>(null);
   const editingRef = useRef(false);
+  /** The value when typing began, which a rejected entry puts back (typing commits in-range readings as it goes). */
+  const editStart = useRef<number | null>(null);
 
   const latest = useRef({ value, onChange, min, max, step, startAt, decimals });
   latest.current = { value, onChange, min, max, step, startAt, decimals };
@@ -158,12 +171,21 @@ export function NumberField(props: NumberFieldProps) {
   const startEditing = useCallback(() => {
     if (editingRef.current) return;
     editingRef.current = true;
-    // Typing again after a rejected entry resumes that entry so it can be corrected, not retyped.
-    draftRef.current = invalidText.current
-      ?? (latest.current.value === null ? '' : formatNumber(latest.current.value, latest.current.step));
+    // Typing again after a rejected entry resumes that entry so it can be corrected, not retyped. A rejection made
+    // against another range or unit is not resumed.
+    const resume = invalidText.current && invalidText.current.context === contextRef.current ? invalidText.current.text : null;
+    draftRef.current = resume ?? (latest.current.value === null ? '' : formatNumber(latest.current.value, latest.current.step));
+    editStart.current = latest.current.value;
     setDraft(null);
     setEditing(true);
   }, []);
+
+  /** Each keystroke that reads as a number inside the range reaches the parent at once, so no screen reads a stale value. */
+  const typed = useCallback((text: string) => {
+    draftRef.current = text;
+    const result = checkTyped(text, range);
+    if (result.ok) apply(result.value);
+  }, [apply, range]);
 
   const finishEditing = useCallback((text: string) => {
     if (!editingRef.current) return;
@@ -178,9 +200,17 @@ export function NumberField(props: NumberFieldProps) {
       return;
     }
     if (result.reason === 'empty') { invalidText.current = null; setDraft(null); return; }
-    // Keep what was typed on screen with the reason, and leave the value alone.
-    invalidText.current = text;
-    setDraft({ text, error: rangeMessage({ min: l.min, max: l.max }, unit, format) });
+    // Keep what was typed on screen with the reason, and put the value back to what it was before typing began:
+    // readings committed on the way (the "5" and "50" of "500") are not what the person meant to keep.
+    const start = editStart.current;
+    if (start !== null && current.current !== start) {
+      current.current = start;
+      l.onChange(start);
+    }
+    // The context the parent will render with once it has taken the value back.
+    const rejectedAgainst = `${l.min}|${l.max}|${unit ?? ''}|${current.current ?? ''}`;
+    invalidText.current = { text, context: rejectedAgainst };
+    setDraft({ text, error: rangeMessage({ min: l.min, max: l.max }, unit, format), context: rejectedAgainst });
   }, [apply, format, range, unit]);
 
   /* ---- assistive tech ---- */
@@ -197,6 +227,20 @@ export function NumberField(props: NumberFieldProps) {
   useEffect(() => {
     if (draft?.error) AccessibilityInfo.announceForAccessibility(draft.error);
   }, [draft?.error]);
+
+  /** Web: the number is a slider (`adjustable`), so it takes the slider keys. Enter and Space press it, which opens typing. */
+  const onKeyDown = useCallback((event: { key: string; preventDefault?: () => void }) => {
+    const l = latest.current;
+    switch (event.key) {
+      case 'ArrowUp': case 'ArrowRight': nudge(1); break;
+      case 'ArrowDown': case 'ArrowLeft': nudge(-1); break;
+      case 'Home': apply(l.min); break;
+      case 'End': apply(l.max); break;
+      default: return;
+    }
+    event.preventDefault?.();
+  }, [apply, nudge]);
+  const web = Platform.OS === 'web' ? ({ focusable: true, onKeyDown } as object) : null;
 
   const message = errorMessage || draft?.error || null;
   const role = VALUE_ROLE[size];
@@ -216,8 +260,9 @@ export function NumberField(props: NumberFieldProps) {
         {editing ? (
           <TextInput testID={testID ? `${testID}-input` : undefined} autoFocus selectTextOnFocus
             keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done" maxLength={String(max).length + decimals + 1}
+            inputAccessoryViewID={doneBarId}
             defaultValue={draftRef.current} accessibilityLabel={`${label}, type a value`} selectionColor={t.color.action}
-            onChangeText={(text) => { draftRef.current = text; }}
+            onChangeText={typed}
             onSubmitEditing={(event) => finishEditing(event.nativeEvent.text)}
             onFocus={() => setFocused(true)}
             onBlur={() => { setFocused(false); finishEditing(draftRef.current); }}
@@ -227,7 +272,7 @@ export function NumberField(props: NumberFieldProps) {
             accessibilityLabel={label} accessibilityValue={{ min, max, now: value ?? undefined, text: value === null ? 'no value' : spoken(value) }}
             accessibilityHint="Double tap to type a value." accessibilityActions={[
               { name: 'increment' }, { name: 'decrement' }, { name: 'activate', label: 'Type a value' },
-            ]} onAccessibilityAction={onAccessibilityAction} onPress={startEditing}
+            ]} onAccessibilityAction={onAccessibilityAction} onPress={startEditing} {...web}
             style={[s.value, s.valueTap, { minHeight: target }]}>
             <Txt role={role} tone={draft ? 'error' : 'ink'} numberOfLines={1} adjustsFontSizeToFit style={s.valueText}>{draft ? draft.text : shown}</Txt>
           </Pressable>
@@ -260,6 +305,7 @@ export function NumberField(props: NumberFieldProps) {
       {field}
       {chips}
       <FieldError message={message} testID={errorId} />
+      {editing ? <InputDoneBar nativeID={doneBarId} testID={testID ? `${testID}-done` : undefined} onDone={() => finishEditing(draftRef.current)} /> : null}
     </View>
   );
 }

@@ -24,6 +24,7 @@ import { L, t } from '../tokens';
 import {
   countOf, dragOffset, indexAtOffset, indexOfValue, parseTyped, rowFade, settleDuration, settleIndex, valueAtIndex, wheelMotion,
 } from './model';
+import { InputDoneBar, useDoneBarId } from './InputDoneBar';
 import { clamp, decimalsOf, formatNumber } from './units';
 
 export type EntrySize = 'standard' | 'large';
@@ -166,6 +167,7 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
   const followBand = useCallback((row: number, direction: number) => showWindow(windowFor(row, direction)), [showWindow, windowFor]);
   const [typing, setTyping] = useState(false);
   const [focused, setFocused] = useState(false);
+  const doneBarId = useDoneBarId();
   /** Bumped by every commit so the wheel looks again at what the parent answered, even when its value did not change. */
   const [answered, setAnswered] = useState(0);
   const typingRef = useRef(false);
@@ -383,37 +385,46 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
     );
   }
 
+  // The typing input is a sibling of the adjustable element, not inside it: the adjustable groups its children into one
+  // screen-reader stop and its rows are hidden from assistive tech, so an input inside would be out of reach. While
+  // a number is being typed the adjustable steps aside and the input is the one stop.
   return (
-    <View testID={id} accessible accessibilityRole="adjustable" accessibilityLabel={name}
-      accessibilityValue={{ min: column.min, max: column.max, now: shownValue, text: selectedText }}
-      accessibilityHint="Swipe up or down to change the value. Double tap to type it."
-      accessibilityActions={[
-        { name: 'increment' }, { name: 'decrement' }, { name: 'activate', label: 'Type a value' },
-      ]}
-      onAccessibilityAction={onAccessibilityAction}
-      style={[s.column, focused && s.columnFocused]} {...web}>
-      <GestureDetector gesture={pan}>
-        <View style={[s.viewport, { height: viewport }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <View pointerEvents="none" style={[s.band, outline, { top: bandTop, height: rowHeight }]} />
-          {rows}
-          <View style={[s.bandOverlay, { top: bandTop, height: rowHeight }]}>
-            {typing ? (
-              <TextInput testID={id ? `${id}-input` : undefined} autoFocus selectTextOnFocus maxLength={String(column.max).length + decimals + 1}
-                keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done"
-                defaultValue={formatNumber(shownValue, column.step ?? 1)} placeholderTextColor={t.color.secondary}
-                accessibilityLabel={`${name}, type a value`} selectionColor={t.color.action}
-                onChangeText={(text) => { draft.current = text; }}
-                onSubmitEditing={(event) => finishTyping(event.nativeEvent.text)}
-                onBlur={() => finishTyping(draft.current)}
-                style={[typeStyles[role], s.input]} />
-            ) : (
-              <Pressable testID={id ? `${id}-value` : undefined} accessibilityLabel="Type a value" accessibilityRole="button"
-                onPress={startTyping} style={s.valueTap} />
-            )}
-            {column.unit && !typing ? <Txt role="meta" tone="secondary" style={s.unit}>{column.unit}</Txt> : null}
+    <View style={[s.column, focused && s.columnFocused]}>
+      <View testID={id} accessible accessibilityRole="adjustable" accessibilityLabel={name}
+        accessibilityValue={{ min: column.min, max: column.max, now: shownValue, text: selectedText }}
+        accessibilityHint="Swipe up or down to change the value. Double tap to type it."
+        accessibilityActions={[
+          { name: 'increment' }, { name: 'decrement' }, { name: 'activate', label: 'Type a value' },
+        ]}
+        accessibilityElementsHidden={typing} importantForAccessibility={typing ? 'no-hide-descendants' : 'auto'}
+        onAccessibilityAction={onAccessibilityAction} {...web}>
+        <GestureDetector gesture={pan}>
+          <View style={[s.viewport, { height: viewport }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View pointerEvents="none" style={[s.band, outline, { top: bandTop, height: rowHeight }]} />
+            {rows}
+            <View style={[s.bandOverlay, { top: bandTop, height: rowHeight }]}>
+              {!typing ? (
+                <Pressable testID={id ? `${id}-value` : undefined} accessibilityLabel="Type a value" accessibilityRole="button"
+                  onPress={startTyping} style={s.valueTap} />
+              ) : null}
+              {column.unit && !typing ? <Txt role="meta" tone="secondary" style={s.unit}>{column.unit}</Txt> : null}
+            </View>
           </View>
+        </GestureDetector>
+      </View>
+      {typing ? (
+        <View style={[s.bandOverlay, { top: bandTop, height: rowHeight }]}>
+          <TextInput testID={id ? `${id}-input` : undefined} autoFocus selectTextOnFocus maxLength={String(column.max).length + decimals + 1}
+            keyboardType={decimals > 0 ? 'decimal-pad' : 'number-pad'} returnKeyType="done" inputAccessoryViewID={doneBarId}
+            defaultValue={formatNumber(shownValue, column.step ?? 1)} placeholderTextColor={t.color.secondary}
+            accessibilityLabel={`${name}, type a value`} selectionColor={t.color.action}
+            onChangeText={(text) => { draft.current = text; }}
+            onSubmitEditing={(event) => finishTyping(event.nativeEvent.text)}
+            onBlur={() => finishTyping(draft.current)}
+            style={[typeStyles[role], s.input]} />
         </View>
-      </GestureDetector>
+      ) : null}
+      {typing ? <InputDoneBar nativeID={doneBarId} testID={id ? `${id}-done` : undefined} onDone={() => finishTyping(draft.current)} /> : null}
     </View>
   );
 }

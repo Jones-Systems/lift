@@ -9,6 +9,7 @@ onboarding-specific props. Gallery: `?gallery=1&page=entry`.
 | --- | --- |
 | `entry/WheelPicker.tsx` | `WheelPicker` (one or two columns), `wheelRowHeight`, `wheelVisibleRows`, `spokenValue` |
 | `entry/NumberField.tsx` | `NumberField`, `numberFieldTarget` |
+| `entry/InputDoneBar.tsx` | The iOS "Done" bar above the number pad (core `InputAccessoryView`), shared by the wheel and the number field |
 | `entry/units.ts` | Pure cm ↔ ft/in and kg ↔ lb, `roundTo`, `clamp`, `snapToStep`, formatters, `bodyLimits` |
 | `entry/model.ts` | Pure wheel geometry, momentum and gesture model, typed-number parsing, `holdRepeat` timing, `rowFade` |
 | `entry/press.ts` | `useColorPress`: colour-only press feedback over the 90 ms press timing |
@@ -41,15 +42,30 @@ onboarding-specific props. Gallery: `?gallery=1&page=entry`.
 
 - Controlled. A drag, flick, tap-to-type, arrow key or screen-reader step all end in one `onChange` with a value
   snapped to the column (`step`, clamped to `min`…`max`). The wheel follows a parent that changes `value`.
-- Drag follows the finger one row at a time; a release carries momentum (Reanimated's decay rate, release speed
-  capped at 6000 pt/s) and snaps to a row. Under Reduce Motion the release lands on its row without travel.
-- One selection haptic per value (`haptic('selection')`, iOS only): per row crossed while dragging, once at the
-  settle of a flick, once per typed or adjusted change. No haptic when a step is clamped.
+- A parent may refuse or clamp a change (the gallery's height wheel clamps feet and inches to 1′ 8″ … 8′ 6″). The
+  wheel looks at the parent's answer after every commit, even if its value did not move, and the band returns to
+  the value the parent holds.
+- Drag follows the finger one row at a time. A release faster than 120 pt/s (capped at 6000 pt/s) is handed to
+  Reanimated's `withDecay` at that speed with the model's deceleration (0.998 per ms, a native scroll view's rate),
+  clamped to the ends of the column, and a short timed move then settles it on its row. The row the release will
+  settle on is worked out when the finger lifts and is what `onChange` reports at once. A slower release, and
+  every release under Reduce Motion, settles on its row without a glide. Touching a moving wheel catches it.
+- Only the rows near the band are mounted: the visible rows plus three beyond them, and twelve more ahead of the
+  band while it travels (at most 23). A long jump (Home, End, a typed number) animates only its last twelve rows.
+- One selection haptic per value (`haptic('selection')`, iOS only): per row crossed while dragging, once when a
+  release commits its row, once per typed or adjusted change. No haptic when a step is clamped.
 - Tap the selected value to type it on a number pad (decimal pad for fractional steps). A number outside the
-  range clamps to the nearest end and is announced ("120 years, the highest allowed").
+  range clamps to the nearest end and is announced ("120 years, the highest allowed"). While a number is being
+  typed the wheel does not drag, so a touch in the entry is the entry's alone. On iOS a "Done" bar sits above the
+  pad (the pad has no return key); the entry also commits on return, on Done and when the field loses focus.
+- Values off the grid. The wheel draws (and announces) the row nearest the value: 69.9 on a half-kilo wheel shows
+  70.0 and a value outside the range shows the nearest end, so the band and the spoken value always agree. The
+  parent's value is not touched until the person acts: a plain tap, or a drag that ends on the row it started on,
+  reports nothing, so 69.9 stays 69.9. Moving to another row reports that row's value.
 - Accessibility: each column is one `adjustable` element named for the group and column ("Height, Feet") whose
   value is announced with its unit ("5 feet"); `increment` and `decrement` step by one row, the `activate` action
-  opens typing. The rows themselves are hidden from assistive tech.
+  opens typing. The rows themselves are hidden from assistive tech. While typing, the adjustable steps aside and
+  the number input (labelled "Height, Feet, type a value") is the one stop, reachable by VoiceOver and TalkBack.
 - Web keys (focusable): Down or Page Down = later value (rows run in value order from the top), Up or Page Up =
   earlier, Home and End, Enter opens typing.
 - Sheet-agnostic: it is an ordinary view with its own `GestureHandlerRootView`, so it works in a screen or as the
@@ -61,8 +77,19 @@ onboarding-specific props. Gallery: `?gallery=1&page=entry`.
 
 One gesture is a drag across the visible rows followed by a release at no more than the capped velocity
 (`maxRowsPerGesture`: 73 rows at Standard, 49 at Large for 64 pt rows). `planGestures` builds the gestures that
-move the band between two rows and `applyGesture` replays them, so `entry-wheel` proves that any age from 13 to 120
-is reachable from any other in at most three gestures at every row height the component uses.
+move the band between two rows and `applyGesture` replays them, so `entry-wheel` proves, for every start and every
+destination (all 108 × 108 ages), that any age from 13 to 120 is reachable from any other in at most three gestures
+at every row height the component uses. The model is the decay's rest point, so the real glide ends where the
+model says (`flingDistance` uses the same deceleration `withDecay` is given).
+
+### UI-thread code
+
+Animation completion callbacks, animated styles, reactions and any gesture handler not pinned with
+`.runOnJS(true)` are worklets. They may call other worklets, Reanimated and `Math`, and hand a plain JS function and
+plain values to `scheduleOnRN`; calling a closure (`useCallback`, a setter) throws on a device, and so does computing
+a `scheduleOnRN` argument with a call. Compute on the JS thread first, as `moveTo` and `glide` do. The wheel's pan
+handlers stay on the JS thread (`.runOnJS(true)`); moving them to the UI thread is deferred until it can be checked
+on a device. `entry-worklets` reads every file in `entry/` and `flow/` and fails on such a call.
 
 ## NumberField
 
@@ -71,9 +98,13 @@ is reachable from any other in at most three gestures at every row height the co
 <NumberField label="Weight, kg" unit="kg" value={kg} onChange={setKg} min={0} max={300} step={2.5} quickSteps={[-10, -5, 5, 10]} />
 ```
 
-- Tap the number to type it; the value commits on Done or when the field loses focus. Out-of-range or unreadable
-  text shows an inline `FieldError` ("Enter a number from 0 to 300 kg."), keeps the typed text on screen and
-  leaves the value alone; typing again resumes that text. `errorMessage` from the screen wins over the field's own.
+- Tap the number to type it. Every keystroke that reads as a number inside the range reaches `onChange` at once
+  (typing "20" reports 2, then 20), so a screen never reads a stale value. On iOS a "Done" bar sits above the pad
+  (it has no return key); return, Done and leaving the field close the entry. Out-of-range or unreadable text shows
+  an inline `FieldError` ("Enter a number from 0 to 300 kg.") when the entry closes, keeps the typed text on screen
+  and puts the value back to what it was before typing began (the "5" and "50" of "500" are not kept); typing again
+  resumes that text. `errorMessage` from the screen wins over the field's own. A rejected entry belongs to the range,
+  unit and value it was rejected against: a new `min`, `max`, `unit` or a `value` set by the screen drops it.
 - Minus and plus step by `step`. Held, they repeat after 400 ms and then every 80 ms (`holdRepeat`), stop at the
   ends, and give a haptic for the first three repeats only. Large changes never need a hold: typing and the
   optional `quickSteps` chips ("+5", "−10") reach any value.
@@ -81,7 +112,17 @@ is reachable from any other in at most three gestures at every row height the co
 - Test IDs keep the stepper scheme: `testID` on the field with the label "Weight, kg, 12 kg", buttons labelled
   "Decrease <label>" and "Increase <label>" (Maestro taps these), the message at `<testID>-error`. New:
   `<testID>-decrease`, `-increase`, `-value`, `-input`, `-chips`, `-chip-<p|n><amount>` (`.` becomes `_`).
-- The number is also an `adjustable` element (`increment`, `decrement`, `activate` to type).
+- The number is also an `adjustable` element (`increment`, `decrement`, `activate` to type). On the web it takes the
+  slider keys: Up or Right = one step up, Down or Left = one step down, Home and End = the ends.
+
+## Reading a value while an entry is open
+
+A wheel commits typed text on return, Done or blur, not as it is typed (a half-typed "3" must not move the band to
+13). A number field reports in-range text as it is typed, but a half-typed number can still be a different number
+(the "1" of "120"). So **a screen must not read or act on a value while an entry is open**: not on a Continue press,
+not in an effect. On iOS the Done bar closes the entry; hosts that keep taps from blurring the field
+(`keyboardShouldPersistTaps="handled"`) should dismiss the keyboard (`Keyboard.dismiss()`) before reading, or keep
+their primary action out of reach until the entry is closed.
 
 ## Press feedback and light
 
@@ -98,8 +139,9 @@ inch survives a trip through centimetres, and every whole pound survives a trip 
 
 ## StepProgress and PermissionPrimer
 
-`<StepProgress step={3} total={9} />` draws one thin segment per step and announces "Step 3 of 9" as a single
-`progressbar` (`showLabel` also prints it; `accessibilityLabel` overrides the words). Changes are instant.
+`<StepProgress step={3} total={9} />` draws one thin segment per step and announces "Step 3 of 9" once, as the label
+of a single `progressbar` with no separate value (so it is not read twice; `showLabel` also prints it and
+`accessibilityLabel` overrides the words). Changes are instant.
 
 `<PermissionPrimer title asking why note? onAllow onNotNow busy? />` says what is about to be asked and why, with
 "Continue" and "Not now". The caller requests the system permission from `onAllow` and never before; "Not now"

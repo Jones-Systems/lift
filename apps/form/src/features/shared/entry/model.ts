@@ -71,8 +71,9 @@ export function settleIndex(args: { offset: number; velocity: number; rowHeight:
 }
 
 /**
- * How long the settle animation takes for a move of `rows` rows: 160 ms for a nudge growing to the 400 ms
- * transition ceiling for a long flick. The bounds are passed in so this stays free of the motion module.
+ * How long a timed move takes for `rows` rows: 160 ms for a nudge, 8 ms more per row, never past the 400 ms
+ * transition ceiling. The wheel only times short moves (at most `wheelMotion.leadRows`, so under 260 ms); a flick
+ * glides with `withDecay` instead. The bounds are passed in so this stays free of the motion module.
  */
 export function settleDuration(rows: number, bounds: Readonly<{ min: number; max: number }>): number {
   return clamp(bounds.min + Math.abs(rows) * 8, bounds.min, bounds.max);

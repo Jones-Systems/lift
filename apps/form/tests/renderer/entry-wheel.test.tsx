@@ -138,8 +138,8 @@ describe('wheel model', () => {
     const count = countOf(AGE);
     for (const [rowHeight, visibleRows] of layouts) {
       expect(3 * maxRowsPerGesture(rowHeight, visibleRows)).toBeGreaterThanOrEqual(count - 1);
-      // Every destination from every fourth start and from both ends keeps the sweep quick without leaving gaps.
-      for (let from = 0; from < count; from += from % 4 === 0 && from + 4 < count ? 4 : count - 1 - from || 1) {
+      // Every start and every destination: all count * count pairs, at every layout.
+      for (let from = 0; from < count; from += 1) {
         for (let to = 0; to < count; to += 1) {
           const plan = planGestures(from, to, rowHeight, visibleRows, count);
           expect(plan.length).toBeLessThanOrEqual(3);
@@ -635,6 +635,39 @@ describe('WheelPicker typing and touches', () => {
     await dragBy('age', -3 * wheelRowHeight('standard'));
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByTestId('age-input', hidden)).toBeTruthy();
+  });
+
+  test('the typing input is reachable by assistive tech, not buried in the hidden rows', async () => {
+    await render(<AgeHarness />);
+    await open();
+    // No includeHiddenElements here: a hidden input is what VoiceOver would not find.
+    expect(screen.getByTestId('age-input')).toBeTruthy();
+    expect(screen.getByLabelText('Age, type a value')).toBeTruthy();
+  });
+
+  test('on iOS the number pad has a Done bar that commits what was typed, once', async () => {
+    quietHaptics();
+    const onChange = jest.fn();
+    await render(<AgeHarness onChange={onChange} />);
+    const input = await open();
+    expect(typeof input.props.inputAccessoryViewID).toBe('string');
+    const done = screen.getByTestId('age-done', hidden);
+    expect(done.props.accessibilityLabel).toBe('Done');
+    await fireEvent.changeText(input, '57');
+    expect(onChange).not.toHaveBeenCalled();
+    await fireEvent.press(done);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(57);
+    expect(text()).toBe('57 years');
+    expect(screen.queryByTestId('age-input', hidden)).toBeNull();
+  });
+
+  test('other platforms have no accessory bar (their pad has its own way to finish)', async () => {
+    setOs('android');
+    await render(<AgeHarness />);
+    const input = await open();
+    expect(input.props.inputAccessoryViewID).toBeUndefined();
+    expect(screen.queryByTestId('age-done', hidden)).toBeNull();
   });
 
   test('the pan is live again once the entry closes', async () => {
