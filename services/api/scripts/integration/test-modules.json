@@ -14,6 +14,7 @@
     "core": [
       "tests/backend.test.ts",
       "tests/cues-primary.test.ts",
+      "tests/lifecycle-account-deletion.test.ts",
       "tests/lifecycle-completion.test.ts",
       "tests/lifecycle-coverage.test.ts",
       "tests/lifecycle-evidence-codec.test.ts",

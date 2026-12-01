@@ -28,6 +28,15 @@ export type AccountSettings = {
       supported: false;
       status: 'unavailable';
       reason: 'retentionCleanupNotImplemented';
+    } | {
+      supported: true;
+      status: 'available';
+      method: 'POST';
+      path: '/v1/me/deletion-requests';
+      confirmPath: '/v1/me/deletion-requests/{requestId}/confirm';
+      statusPath: '/v1/account-deletion/status';
+      reauthentication: 'password';
+      billingCancellation: 'notIncluded';
     };
   };
   policies: {
@@ -48,7 +57,7 @@ export type AccountSettings = {
       status: 'pendingIntegration';
       contractOwner: 'rootBodyContract';
       bodyRetention: 'unavailable';
-      accountDataDeletion: 'unavailable';
+      accountDataDeletion: 'available' | 'unavailable';
     };
   };
 };

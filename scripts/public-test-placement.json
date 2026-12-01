@@ -36,6 +36,7 @@
         "services/api/tests/integration/account-modules/composition.test.ts",
         "services/api/tests/integration/account-modules/server.test.ts",
         "services/api/tests/integration/request-factories.test.ts",
+        "services/api/tests/lifecycle-account-deletion.test.ts",
         "services/api/tests/lifecycle-completion.test.ts",
         "services/api/tests/lifecycle-coverage.test.ts",
         "services/api/tests/lifecycle-evidence-codec.test.ts",

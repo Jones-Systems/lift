@@ -19,7 +19,7 @@ function unavailable(reason: BodyUnavailableReason) {
   return { status: 'unavailable' as const, qualification: 'unqualified' as const, reason };
 }
 
-export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetentionEnabled = false) {
+export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetentionEnabled = false, accountDeletionSupported = false) {
   return {
     schema: 'form.body-capabilities/v1' as const,
     manualRetention: { schema: MANUAL_RETENTION_CAPABILITY_SCHEMA, protocol: MANUAL_RETENTION_PROTOCOL,
@@ -50,7 +50,7 @@ export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetent
     progress: manualMeasurementsEnabled ? { status: 'available' as const, provenance: 'manual_reported' as const, scope: 'manual_only' as const } : unavailable('protective_storage_and_deletion_unqualified'),
     bodyDeletion: manualMeasurementsEnabled ? { status: 'available' as const, provenance: 'manual_reported' as const, scope: 'manual_only' as const } : unavailable('protective_storage_and_deletion_unqualified'),
     bodyExport: manualMeasurementsEnabled ? { status: 'available' as const, provenance: 'manual_reported' as const, scope: 'manual_only' as const } : unavailable('protective_storage_and_deletion_unqualified'),
-    accountDeletion: unavailable('account_deletion_unavailable'),
+    accountDeletion: accountDeletionSupported ? { status: 'available' as const, scope: 'whole_account' as const } : unavailable('account_deletion_unavailable'),
     externalProvider: unavailable('external_provider_unqualified'),
     sharedSystemImprovement: unavailable('improvement_lifecycle_unqualified'),
   };

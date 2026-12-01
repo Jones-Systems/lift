@@ -25,7 +25,10 @@ import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
 import { createBodyMeasurementRoutes, createManualRetentionRoutes } from './body/routes.js';
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
-import { browserOriginsConfiguration } from './configuration.js';
+import { accountDeletionConfiguration, browserOriginsConfiguration } from './configuration.js';
+import { AccountDeletionExecutor, createIdentityErasure, type AccountDeletionConfiguration } from './lifecycle/account-deletion.js';
+import type { RevocationFetch } from './lifecycle/providers/direct-revocation.js';
+import { mountedAccountStoreAdapters } from './lifecycle/deletion-stores.js';
 import { mountActivityRoutes } from './activity/routes.js';
 import { mountScheduleRoutes } from './schedule/index.js';
 import { createCommunityRoutes, createFeatureBoardRoutes, createCommunityExtensionRoutes } from './community/index.js';
@@ -56,6 +59,9 @@ export type SourceTrainingConfiguration = Pick<SourceTrainingFeedbackBindings, '
 export type ServerConfig = {
   runtimeOwner?: RuntimeOwner;
   publicStagedLifecycleEnabled?: boolean;
+  // Explicit opt-in: confirmation also erases identity, purges locally and attempts provider revocation.
+  accountDeletion?: AccountDeletionConfiguration;
+  accountDeletionTransport?: RevocationFetch;
   sourceRequestFactories?: SourceRequestFactoryConfiguration;
   sourceBodyMeasurements?: (db: Sqlite, bindings: LifecycleBindings) => ManualMeasurements;
   sourceAccountModules?: SourceAccountModuleConfiguration;
@@ -103,7 +109,7 @@ function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
 
-export type FormServer = { lifecycle?: AccountLifecycle; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; close: (clean?: boolean) => void | Promise<void> };
+export type FormServer = { lifecycle?: AccountLifecycle; accountDeletion?: AccountDeletionExecutor; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; close: (clean?: boolean) => void | Promise<void> };
 export async function createServer(config: ServerConfig): Promise<FormServer> {
   try { return await createServerCandidate(config); }
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
@@ -113,7 +119,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   let packaged: PackagedFormFollowupProjection | undefined;
   let groundedConfiguration = config.sourceGroundedAnswers;
   if (runtime) {
-    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled) throw new Error('Runtime ownership cannot mix source injections');
+    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled || config.accountDeletion || config.accountDeletionTransport) throw new Error('Runtime ownership cannot mix source injections');
     assertRuntimeOwner(runtime);
     packaged = await readPackagedFormFollowupProjection();
     assertRuntimeOwner(runtime);
@@ -123,6 +129,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   const groundedAnswers = createGroundedAnswerHost(groundedConfiguration);
   const publicLifecycle = config.publicStagedLifecycleEnabled === true;
   if (publicLifecycle && !config.lifecycle) throw new Error('Public lifecycle requires internal lifecycle');
+  const deletionConfiguration = config.accountDeletion ? accountDeletionConfiguration.parse(config.accountDeletion) : undefined;
+  if ((deletionConfiguration || config.accountDeletionTransport) && !publicLifecycle) throw new Error('Account deletion requires the public lifecycle routes');
   if (config.secret.length < 32) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
   const url = new URL(config.baseURL);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
@@ -203,11 +211,18 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
+    // Registered per-user stores join deletion automatically once their tables are installed.
+    const storeAdapters = config.lifecycle ? mountedAccountStoreAdapters(db).map(adapter => writer.guardLifecycleAdapter(adapter)) : [];
     const adapters = [...suppliedAdapters, ...(lifecycleFactories?.adapters ?? []), ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters];
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...storeAdapters];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
-    let lifecycle = config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger) : undefined;
+    let lifecycle = config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger, undefined, undefined, undefined,
+      deletionConfiguration ? createIdentityErasure(db) : undefined) : undefined;
+    const accountDeletion = lifecycle && deletionConfiguration ? new AccountDeletionExecutor(db, lifecycle, deletionConfiguration,
+      config.accountDeletionTransport ? { transport: config.accountDeletionTransport } : {}) : undefined;
+    // Supported only when confirmation reaches a qualified purge for every mounted module.
+    const deletionSupported = publicLifecycle && !!accountDeletion?.purgeQualified();
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);
     const auth = createAuth(db, { baseURL: url.origin, secret: config.secret, trustedOrigins, registration,
@@ -228,7 +243,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       textModeration:!!config.sourceRequestFactories?.communityExtension?.textModeration,
       enrollment:!!config.sourceRequestFactories?.communityExtension?.textModeration,
       limiter:runtimeFactories?.limiter.readiness() ?? 'unavailable',
-      publicStagedLifecycle:publicLifecycle, accountDeletion:{supported:false,purge:false,complete:false},
+      publicStagedLifecycle:publicLifecycle, accountDeletion:{supported:deletionSupported,purge:deletionSupported,complete:deletionSupported},
       batchApplication:false, publication:false, providerQualification:false });
     const purchases = createAppleSandboxPurchases(db, appleConfig);
     const app = new Hono<Env>(), transcription = new Transcription(db, config.grok);
@@ -380,7 +395,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       });
       mountActivityRoutes(app, { service: integration.service, context: c => c.get('activityContext') });
     } else app.all('/v1/activity/*', () => { throw new DomainError(503, 'activity_persistability_unavailable'); });
-    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention)));
+    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, deletionSupported)));
     app.route('/v1/body/measurements', createBodyMeasurementRoutes({
       context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
       ...(bodyMeasurements ? { serviceFor: () => bodyMeasurements } : {}),
@@ -416,9 +431,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(result.body as Record<string, unknown>, result.status);
     };
     app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)) }));
-    app.get('/v1/me/settings', c => c.json({ ...readAccountSettings(db, account(c), c.get('authUserId')), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
+    app.get('/v1/me/settings', c => c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), deletionSupported), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
       status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation: publicLifecycle, passwordActionReauthentication: publicLifecycle,
-      phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: false, exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } }));
+      phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: deletionSupported, exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } }));
     app.post('/v1/me/account-action-grants', async c => {
       if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, actionGrantRequest);
@@ -436,7 +451,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.post('/v1/me/deletion-requests/:requestId/confirm', async c => {
       if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionConfirmation);
-      return c.json(lifecycle.confirm(c.get('accountContext'), z.uuid().parse(c.req.param('requestId')), input));
+      const requestId = z.uuid().parse(c.req.param('requestId'));
+      const confirmed = lifecycle.confirm(c.get('accountContext'), requestId, input);
+      if (!accountDeletion) return c.json(confirmed);
+      // Confirmation is durable; a purge/revocation failure leaves a retryable request reported by the status receipt.
+      try {
+        const deletion = await accountDeletion.execute(requestId);
+        return c.json({ ...lifecycle.statusView(requestId), deletion });
+      } catch { return c.json({ ...confirmed, deletion: { requestId, phase: confirmed.phase, complete: false, retry: 'pending' } }); }
     });
     app.post('/v1/me/account-export', async c => {
       if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
@@ -553,7 +575,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(await transcription.transcribe(account(c), c.req.header('idempotency-key'), new Uint8Array(await c.req.arrayBuffer()), c.get('accountContext')), 201);
     });
     app.get('/v1/transcriptions/:attemptId', c => c.json(transcription.get(account(c), id(c, 'attemptId'))));
-    return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
+    return { ...(lifecycle?{lifecycle}:{}), ...(accountDeletion?{accountDeletion}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
         if(closing) return new Response(null,{status:503});
         runtime?.assertServing();

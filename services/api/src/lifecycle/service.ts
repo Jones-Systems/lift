@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { DomainError } from '../errors.js';
 import { canonical, hash, type Sqlite } from '../storage.js';
 import { assertActive, bindSuppressionAuthority, hasLifecycleSchema, suppressionAuthority, withActiveWrite } from './guards.js';
-import type { AccountContext, DisableRecord, LifecycleAdapter, SuppressionLedger } from './types.js';
+import type { AccountContext, ConfirmationErasure, DisableRecord, LifecycleAdapter, SuppressionLedger } from './types.js';
 import { usageOwnedTables } from '../usage-limits/migration.js';
 import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
 import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
@@ -24,14 +24,16 @@ export const deletionConfirmation = z.object({ grant: secretSchema, policyVersio
 export const deletionStatusRequest = z.object({ requestId: z.uuid() }).strict();
 export const exportRequest = z.object({ grant: secretSchema }).strict();
 type RequestRow = { id: string; account_id: string; command_key: string; intent_hash: string; phase: string;
- requested_at_ms: number; disabled_at_ms: number | null; local_purged_at_ms: number | null; status_token_hash: string; status_token_expires_at_ms: number };
+ requested_at_ms: number; disabled_at_ms: number | null; local_purged_at_ms: number | null; completed_at_ms?: number | null; status_token_hash: string; status_token_expires_at_ms: number };
 const categories = ['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community'];
 const localCoreTables = ['command_receipts', 'transcription_attempts', 'set_revisions', 'performed_sets', 'session_occurrences',
   'workout_sessions', 'plan_item_ids', 'plan_revisions', 'plans', 'document_revisions', 'documents', 'entitlement_grants'];
 
 export class AccountLifecycle {
   constructor(private readonly db: Sqlite, readonly adapters: readonly LifecycleAdapter[], ledger: SuppressionLedger,
-    private readonly clock: () => number = Date.now, private readonly evidenceStore?: LifecycleEvidenceStore, private readonly providerConfirmation?: ProviderConfirmationHook) {
+    private readonly clock: () => number = Date.now, private readonly evidenceStore?: LifecycleEvidenceStore, private readonly providerConfirmation?: ProviderConfirmationHook,
+    private readonly confirmationErasure?: ConfirmationErasure) {
+    if (confirmationErasure && (evidenceStore || providerConfirmation)) throw new DomainError(503, 'account_deletion_cohort_conflict');
     evidenceStore?.assertDatabase(db);
     if (!hasLifecycleSchema(db)) throw new DomainError(503, 'lifecycle_migration_required');
     if (new Set(adapters.map(x => x.category)).size !== adapters.length) throw new Error('Duplicate lifecycle category');
@@ -50,6 +52,7 @@ export class AccountLifecycle {
     bindLocalPurgeExecutor(this, db);
   }
   assertActive(context: AccountContext): void { assertActive(this.db, context); }
+  externalEvidenceBound(): boolean { return !!this.evidenceStore || !!this.providerConfirmation; }
   private grant(context: AccountContext, token: string, purpose: 'account_delete' | 'account_export'): void {
     const row = this.db.prepare('SELECT epoch,purpose,method,expires_at_ms,consumed_at_ms FROM account_action_grants WHERE token_hash=? AND account_id=? AND session_id=?')
       .get(hash(token), context.accountId, context.sessionId) as { epoch: number; purpose: string; method: string; expires_at_ms: number; consumed_at_ms: number | null } | undefined;
@@ -115,6 +118,8 @@ export class AccountLifecycle {
         const now = verified?.usedAtMs ?? this.clock();
         const providerCapture = this.providerConfirmation?.capture({ context, requestId, now });
         if (authority) recheckSourceActionProofUse(authority, this.db, context, input.grant, requestId);
+        // Identity erasure must precede suppression: the lifecycle trigger forbids user-row updates once disabled.
+        this.confirmationErasure?.({ context, requestId, now });
         // The independent ledger commits first. Main rollback must never undo that suppression.
         const evidence = suppressionAuthority(this.db).recordDisable({ accountId: context.accountId, authUserId: context.authUserId,
           epoch: context.epoch + 1, requestId, disabledAtMs: now });
@@ -286,6 +291,12 @@ export class AccountLifecycle {
       throw new DomainError(503, 'deletion_status_unknown');
     }
   }
+  // Internal read for a route that has just confirmed this request in the same authenticated call.
+  statusView(requestId: string) {
+    const row = this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow | undefined;
+    if (!row) throw new DomainError(404, 'not_found');
+    return this.view(row);
+  }
   private view(row: RequestRow, phase?: string) {
     const steps = this.db.prepare('SELECT category,status,retain_until_ms FROM account_deletion_steps WHERE request_id=? ORDER BY category').all(row.id) as { category: string; status: string; retain_until_ms: number | null }[];
     let projection: LocalEvidenceProjection | null = null;
@@ -296,7 +307,7 @@ export class AccountLifecycle {
     }
     return { requestId: row.id, phase: phase ?? row.phase, initiated: true, disabled: !!row.disabled_at_ms || phase === 'disabled_pending_reconciliation',
       localPurged: this.evidenceStore ? projection?.localPurged === true : row.local_purged_at_ms !== null,
-      complete: false, requestedAt: new Date(row.requested_at_ms).toISOString(),
+      complete: row.phase === 'complete' && typeof row.completed_at_ms === 'number', requestedAt: new Date(row.requested_at_ms).toISOString(),
       backupExpiryAt: null, billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source', steps };
   }
 }
