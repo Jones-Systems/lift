@@ -30,6 +30,10 @@ const count = (value: unknown, min: number, max: number): number =>
 const list = <T>(value: unknown, item: (entry: unknown) => T, max = 500): T[] =>
   Array.isArray(value) && value.length <= max ? value.map(item) : invalid();
 
+/** Stable session id: `t:<template date>:<planId>` or `a:<add change id>`. */
+const SESSION_ID = /^(?:t:\d{4}-\d{2}-\d{2}:[a-zA-Z0-9_-]{1,80}|a:[0-9a-f-]{36})$/;
+const session = (row: Record<string, unknown>) => Object.hasOwn(row, 'sessionId') ? { sessionId: text(row.sessionId, SESSION_ID) } : {};
+
 function time(value: unknown): ScheduleTime {
   const row = record(value, ['kind'], ['at']);
   if (row.kind === 'exact') return { kind: 'exact', at: text(record(value, ['kind', 'at']).at, /^(?:[01]\d|2[0-3]):[0-5]\d$/) };
@@ -42,7 +46,7 @@ function entry(value: unknown): ScheduleTemplateEntry {
     ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
 }
 export function decodeScheduleChange(value: unknown): ScheduleChange {
-  const base = record(value, ['id', 'createdAt', 'kind'], ['fromDate', 'toDate', 'onConflict', 'days', 'until', 'planId', 'changeId']);
+  const base = record(value, ['id', 'createdAt', 'kind'], ['fromDate', 'toDate', 'onConflict', 'days', 'until', 'planId', 'changeId', 'sessionId']);
   const stored = { id: text(base.id), createdAt: text(base.createdAt) };
   if (base.kind === 'add') {
     const row = record(value, ['id', 'createdAt', 'kind', 'toDate', 'planId']);
@@ -54,12 +58,13 @@ export function decodeScheduleChange(value: unknown): ScheduleChange {
   }
   const common = { ...stored, fromDate: date(base.fromDate) };
   if (base.kind === 'move') {
-    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict']);
+    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict', 'sessionId', 'planId']);
     if (Object.hasOwn(row, 'onConflict') && !SCHEDULE_CONFLICT_CHOICES.includes(row.onConflict as ScheduleConflictChoice)) return invalid();
-    return { ...common, kind: 'move', toDate: date(row.toDate),
+    return { ...common, kind: 'move', toDate: date(row.toDate), ...session(row),
+      ...(Object.hasOwn(row, 'planId') ? { planId: text(row.planId) } : {}),
       ...(Object.hasOwn(row, 'onConflict') ? { onConflict: row.onConflict as ScheduleConflictChoice } : {}) };
   }
-  if (base.kind === 'skip') { record(value, ['id', 'createdAt', 'kind', 'fromDate']); return { ...common, kind: 'skip' }; }
+  if (base.kind === 'skip') return { ...common, kind: 'skip', ...session(record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['sessionId'])) };
   if (base.kind === 'shift') {
     const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'days'], ['until']);
     return { ...common, kind: 'shift', days: count(row.days, 1, 7), ...(Object.hasOwn(row, 'until') ? { until: date(row.until) } : {}) };
@@ -67,10 +72,10 @@ export function decodeScheduleChange(value: unknown): ScheduleChange {
   return invalid();
 }
 function day(value: unknown): ScheduleDay {
-  const row = record(value, ['date', 'planId', 'planName', 'status'], ['movedFrom', 'time', 'changeId', 'added']);
+  const row = record(value, ['date', 'sessionId', 'planId', 'planName', 'status'], ['movedFrom', 'time', 'changeId', 'added']);
   if (!['planned', 'done', 'skipped'].includes(row.status as string)) return invalid();
   if (Object.hasOwn(row, 'added') && row.added !== true) return invalid();
-  return { date: date(row.date), planId: text(row.planId), planName: text(row.planName), status: row.status as ScheduleDay['status'],
+  return { date: date(row.date), sessionId: text(row.sessionId, SESSION_ID), planId: text(row.planId), planName: text(row.planName), status: row.status as ScheduleDay['status'],
     ...(Object.hasOwn(row, 'movedFrom') ? { movedFrom: date(row.movedFrom) } : {}),
     ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}),
     ...(Object.hasOwn(row, 'changeId') ? { changeId: text(row.changeId) } : {}),

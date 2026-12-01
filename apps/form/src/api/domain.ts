@@ -148,18 +148,26 @@ export type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' }
 export type ScheduleTemplateEntry = { weekday: ScheduleWeekday; planId: string; time?: ScheduleTime };
 export type ScheduleConflictChoice = 'swap' | 'shift';
 export type ScheduleChangeInput =
-  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice }
-  | { kind: 'skip'; fromDate: string }
+  /** `sessionId` targets one session on `fromDate` (needed when a day has two); otherwise the day's first. */
+  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice; sessionId?: string }
+  | { kind: 'skip'; fromDate: string; sessionId?: string }
   /** `until` (inclusive) bounds the shift to sessions up to that date; without it every later session moves. */
   | { kind: 'shift'; fromDate: string; days: number; until?: string }
   /** One session on one date from any active plan; the weekly template is unchanged. A day may hold several. */
   | { kind: 'add'; toDate: string; planId: string }
   /** Put back: the inverse of an earlier skip (restores it) or one-off add (removes it), as its own change. */
-  | { kind: 'putBack'; changeId: string };
-export type ScheduleChange = (Exclude<ScheduleChangeInput, { kind: 'putBack' }> | { kind: 'putBack'; changeId: string; fromDate: string })
-  & { id: string; createdAt: string };
+  | { kind: 'putBack'; changeId: string }
+  | { kind: 'putBack'; sessionId: string };
+/** Stored moves and skips name their session (moves also its plan); ones saved before session ids may not. */
+export type ScheduleChange = (
+  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice; sessionId?: string; planId?: string }
+  | { kind: 'skip'; fromDate: string; sessionId?: string }
+  | Extract<ScheduleChangeInput, { kind: 'shift' | 'add' }>
+  | { kind: 'putBack'; changeId: string; fromDate: string }
+) & { id: string; createdAt: string };
 export type ScheduleDay = {
-  date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
+  /** Stable across moves and re-reads: `t:<template date>:<planId>` or `a:<add change id>`. */
+  date: string; sessionId: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
   movedFrom?: string; time?: ScheduleTime; changeId?: string;
   /** A one-off session from an `add` change. */
   added?: true;

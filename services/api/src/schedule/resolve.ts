@@ -14,11 +14,13 @@ export type ResolvePlan = Readonly<{ name: string }>;
 /** The current template with its effective date and the earlier templates it replaced. */
 export type TemplateSource = readonly TemplateEntry[] | Readonly<{
   template: readonly TemplateEntry[]; effectiveFrom?: string | undefined; previous?: readonly PreviousTemplate[] | undefined;
+  templateSavedAt?: string | undefined;
 }>;
 export type ResolveInput = Readonly<{
   template: readonly TemplateEntry[];
   effectiveFrom?: string | undefined;
   previous?: readonly PreviousTemplate[] | undefined;
+  templateSavedAt?: string | undefined;
   changes: readonly ScheduleChange[];
   /** Active (non-archived) plans by id. Template entries for other plans are dropped. */
   plans: ReadonlyMap<string, ResolvePlan>;
@@ -28,11 +30,12 @@ export type ResolveInput = Readonly<{
   to: string;
 }>;
 type Slot = {
-  origin: number; date: number; planId: string; skipped: boolean; time?: ScheduleTime; changeId?: string;
+  /** Stable session id: `t:<template date>:<planId>` or `a:<add change id>`. */
+  id: string; origin: number; date: number; planId: string; skipped: boolean; time?: ScheduleTime; changeId?: string;
   /** 0 for template sessions, else the one-off's position in the change list plus one. */
   order: number; added?: true;
 };
-export type SessionRef = { date: string; planId: string; originDate: string; changeId?: string };
+export type SessionRef = { sessionId: string; date: string; planId: string; originDate: string; changeId?: string };
 
 const msPerDay = 86_400_000;
 export function dayNumber(date: string): number {
@@ -68,13 +71,19 @@ function entryFor(source: TemplateSource, plans: ReadonlyMap<string, ResolvePlan
   };
 }
 
+const periodsOf = (source: TemplateSource) =>
+  (Array.isArray(source) ? { template: source as readonly TemplateEntry[] } : source) as Exclude<TemplateSource, readonly TemplateEntry[]>;
+export const templateSessionId = (day: number, planId: string) => `t:${civilFromDay(day)}:${planId}`;
+
 export function applyChanges(source: TemplateSource, changes: readonly ScheduleChange[],
   plans: ReadonlyMap<string, ResolvePlan>, first: number, last: number): Slot[] {
-  const margin = reach(changes), entry = entryFor(source, plans);
+  const margin = reach(changes), entry = entryFor(source, plans), periods = periodsOf(source);
+  const effectiveFrom = periods.effectiveFrom ? dayNumber(periods.effectiveFrom) : -Infinity;
   const slots: Slot[] = [];
   for (let day = first - margin; day <= last + margin; day++) {
     const found = entry(day);
-    if (found) slots.push({ origin: day, date: day, planId: found.planId, skipped: false, order: 0, ...(found.time ? { time: found.time } : {}) });
+    if (found) slots.push({ id: templateSessionId(day, found.planId), origin: day, date: day, planId: found.planId, skipped: false, order: 0,
+      ...(found.time ? { time: found.time } : {}) });
   }
   const plannedAt = (day: number, except?: Slot) => slots.find(slot => slot !== except && !slot.skipped && slot.date === day);
   const kinds = new Map(changes.map(change => [change.id, change.kind]));
@@ -83,7 +92,7 @@ export function applyChanges(source: TemplateSource, changes: readonly ScheduleC
       // A one-off session joins resolution as its own slot, so later changes can move or skip it too.
       if (!plans.has(change.planId)) return;
       const to = dayNumber(change.toDate);
-      slots.push({ origin: to, date: to, planId: change.planId, skipped: false, changeId: change.id, order: index + 1, added: true });
+      slots.push({ id: `a:${change.id}`, origin: to, date: to, planId: change.planId, skipped: false, changeId: change.id, order: index + 1, added: true });
       return;
     }
     if (change.kind === 'putBack') {
@@ -101,7 +110,18 @@ export function applyChanges(source: TemplateSource, changes: readonly ScheduleC
       for (const slot of slots) if (!slot.skipped && slot.date >= from && slot.date <= until) { slot.date += change.days; slot.changeId = change.id; }
       return;
     }
-    const source = plannedAt(from);
+    let source = change.sessionId === undefined ? plannedAt(from)
+      : slots.find(slot => slot.id === change.sessionId && !slot.skipped && slot.date === from);
+    // A dated change made before the current template took effect wins over that template: a skip
+    // still clears the day, and a moved template session keeps its plan on the day it was moved to.
+    if (!source && change.sessionId?.startsWith('t:') && periods.templateSavedAt !== undefined
+      && change.createdAt < periods.templateSavedAt && from >= effectiveFrom) {
+      if (change.kind === 'skip') source = plannedAt(from);
+      else if (change.planId !== undefined && plans.has(change.planId)) {
+        source = { id: change.sessionId, origin: dayNumber(change.sessionId.slice(2, 12)), date: from, planId: change.planId, skipped: false, order: 0 };
+        slots.push(source);
+      }
+    }
     if (!source) return;
     if (change.kind === 'skip') { source.skipped = true; source.changeId = change.id; return; }
     const to = dayNumber(change.toDate);
@@ -128,30 +148,56 @@ export function resolveSchedule(input: ResolveInput): ScheduleDay[] {
     .map(slot => {
       const date = civilFromDay(slot.date);
       const status = input.finished.has(`${date}|${slot.planId}`) ? 'done' : slot.skipped ? 'skipped' : 'planned';
-      return { date, planId: slot.planId, planName: input.plans.get(slot.planId)!.name, status,
+      return { date, sessionId: slot.id, planId: slot.planId, planName: input.plans.get(slot.planId)!.name, status,
         ...(slot.date !== slot.origin ? { movedFrom: civilFromDay(slot.origin) } : {}),
         ...(slot.time ? { time: slot.time } : {}), ...(slot.changeId ? { changeId: slot.changeId } : {}),
         ...(slot.added ? { added: true as const } : {}) };
     });
 }
 
-const ref = (slot: Slot): SessionRef => ({ date: civilFromDay(slot.date), planId: slot.planId, originDate: civilFromDay(slot.origin),
+const ref = (slot: Slot): SessionRef => ({ sessionId: slot.id, date: civilFromDay(slot.date), planId: slot.planId, originDate: civilFromDay(slot.origin),
   ...(slot.changeId ? { changeId: slot.changeId } : {}) });
 
 /** Planned (not skipped) sessions on one date after every change, for write-time checks. */
 export function plannedOn(source: TemplateSource, changes: readonly ScheduleChange[],
-  plans: ReadonlyMap<string, ResolvePlan>, date: string): { planId: string }[] {
+  plans: ReadonlyMap<string, ResolvePlan>, date: string): SessionRef[] {
   const day = dayNumber(date);
-  return applyChanges(source, changes, plans, day, day).filter(slot => !slot.skipped && slot.date === day)
-    .sort(byDay).map(slot => ({ planId: slot.planId }));
+  return applyChanges(source, changes, plans, day, day).filter(slot => !slot.skipped && slot.date === day).sort(byDay).map(ref);
 }
 
-/** The session on `date` that still carries `changeId` after every change, if any. */
+/** The session on `date` carrying `changeId` after every change, if any. */
 export function sessionCarrying(source: TemplateSource, changes: readonly ScheduleChange[],
   plans: ReadonlyMap<string, ResolvePlan>, date: string, changeId: string): SessionRef | undefined {
   const day = dayNumber(date);
   const slot = applyChanges(source, changes, plans, day, day).find(entry => entry.changeId === changeId && entry.date === day);
   return slot ? ref(slot) : undefined;
+}
+
+/** One session by its stable id after every change, wherever it has moved. */
+export function sessionById(source: TemplateSource, changes: readonly ScheduleChange[], plans: ReadonlyMap<string, ResolvePlan>,
+  id: string): SessionRef | undefined {
+  const anchor = id.startsWith('t:') ? id.slice(2, 12)
+    : changes.find((change): change is Extract<ScheduleChange, { kind: 'add' }> => change.kind === 'add' && `a:${change.id}` === id)?.toDate;
+  if (anchor === undefined) return undefined;
+  const day = dayNumber(anchor), slot = applyChanges(source, changes, plans, day, day).find(entry => entry.id === id);
+  return slot ? ref(slot) : undefined;
+}
+
+export type PutBackTarget = { session: SessionRef } | { supersededBy: string | null };
+/**
+ * Where Put back of `target` (a skip or one-off add) stands: the session it still governs, or the
+ * later change that superseded it (null when the target no longer had any session to govern).
+ */
+export function putBackTarget(source: TemplateSource, changes: readonly ScheduleChange[], plans: ReadonlyMap<string, ResolvePlan>,
+  target: Extract<ScheduleChange, { kind: 'skip' | 'add' }>): PutBackTarget {
+  const index = changes.indexOf(target), date = target.kind === 'skip' ? target.fromDate : target.toDate, day = dayNumber(date);
+  const then = applyChanges(source, changes.slice(0, index + 1), plans, day, day).find(slot => slot.changeId === target.id && slot.date === day);
+  if (!then) return { supersededBy: null };
+  const now = applyChanges(source, changes, plans, day, day).find(slot => slot.id === then.id);
+  if (now?.changeId === target.id && now.date === day) return { session: ref(now) };
+  if (now?.changeId) return { supersededBy: now.changeId };
+  const later = changes.slice(index + 1).findLast(change => change.kind === 'putBack' && change.changeId === target.id);
+  return { supersededBy: later?.id ?? null };
 }
 
 /** Planned sessions a shift bounded by `until` would push past it, with the date each would land on. */
