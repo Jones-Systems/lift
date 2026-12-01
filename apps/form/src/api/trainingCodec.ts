@@ -2,7 +2,7 @@ import { ApiError } from './transport';
 import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
   StoredPlan, SavedSet, StoredSetReceipt, StoredWorkoutSession, StoredHistory, StoredStats,
-  SourceStatsMetrics, StoredExerciseStats,
+  SourceStatsMetrics, StoredExerciseStats, Cue, CuePreferences,
 } from './domain';
 
 const invalid = (): never => { throw new Error('invalid_training_value'); };
@@ -298,3 +298,23 @@ export const decodeHistory = (value: unknown): StoredHistory => decode(value, va
   return { items: unique(array(row.items, session), item => item.id), nextBefore };
 });
 export const decodeStats = (value: unknown): StoredStats => decode(value, stats);
+
+/** Maximum starred cues per movement; the API enforces the same limit. */
+const maxPrimaryCues = 2;
+function cue(value: unknown): Cue {
+  const row = object(value, ['id', 'text', 'required']);
+  return { id: id(row.id), text: nonblank(row.text, 2000), required: bool(row.required) };
+}
+function cuePreferences(value: unknown): CuePreferences {
+  const row = object(value, ['revision', 'exerciseId', 'kept', 'rejected', 'order', 'replacementRequested', 'requiredConstraints', 'availableCues'], ['primary']);
+  const ids = (entry: unknown) => unique(array(entry, id, 0, 50), item => item);
+  const kept = ids(row.kept);
+  // An older API omits `primary`; keep that distinct from "no stars" so the client can disable starring.
+  const primary = has(row, 'primary') ? ids(row.primary) : null;
+  if (primary && (primary.length > maxPrimaryCues || primary.some(item => !kept.includes(item)))) return invalid();
+  return { revision: num(row.revision), exerciseId: id(row.exerciseId), kept, rejected: ids(row.rejected), order: ids(row.order),
+    replacementRequested: ids(row.replacementRequested), primary,
+    requiredConstraints: unique(array(row.requiredConstraints, cue, 0, 50), item => item.id),
+    availableCues: unique(array(row.availableCues, cue, 0, 50), item => item.id) };
+}
+export const decodeCuePreferences = (value: unknown): CuePreferences => decode(value, cuePreferences);

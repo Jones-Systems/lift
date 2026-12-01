@@ -1,5 +1,6 @@
 import { ApiError, formApi, type FormApi } from './client';
 import type { AccountSettings } from './settings';
+import { decodeCuePreferences } from './trainingCodec';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt, type StoredFirstPlanReceipt } from './firstPlan';
 import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
@@ -8,7 +9,7 @@ import type {
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
-type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
+type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'> & { primary?: string[] };
 const resource = (id: string) => encodeURIComponent(id);
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
@@ -83,8 +84,9 @@ export class FormResources {
     this.request<Plan>(`/v1/plans/${resource(current.id)}`, 'PATCH', { ...changes, expectedRevision: current.revision });
   archivePlan = (current: Plan, key: string) =>
     this.request<Plan>(`/v1/plans/${resource(current.id)}/archive`, 'POST', { expectedRevision: current.revision }, key);
-  startWorkout = (plan: Plan, key: string) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
-    { planId: plan.id, expectedPlanRevision: plan.revision }, key);
+  /** `itemIds` starts an ordered subset of the plan; omit it for the whole plan. Keep the same key and ids on retry. */
+  startWorkout = (plan: Plan, key: string, itemIds?: readonly string[]) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
+    { planId: plan.id, expectedPlanRevision: plan.revision, ...(itemIds ? { itemIds: [...itemIds] } : {}) }, key);
   workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
   addSet = (session: WorkoutSession, set: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(session.id)}/sets`, 'POST',
@@ -99,9 +101,15 @@ export class FormResources {
     this.request<WorkoutSession>(`/v1/workout-sessions/${resource(session.id)}/complete`, 'POST', { expectedRevision: session.revision }, key);
   history = (before?: string) => this.request<History>(`/v1/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   stats = () => this.request<Stats>('/v1/stats');
-  cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
-  saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
-    `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });
+  cues = async (exerciseId: string): Promise<CuePreferences> => {
+    const value = await this.request<unknown>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
+    // A read changes nothing, so an unverifiable response is unavailable data rather than an unknown effect.
+    try { return decodeCuePreferences(value); }
+    catch { throw new ApiError(502, 'cue_response_invalid', 'Your cue settings could not be verified. Try again.'); }
+  };
+  /** Omitting `primary` keeps the stored stars that stay kept; send it only against an API that reported it. */
+  saveCues = async (current: CuePreferences, changes: CueFields): Promise<CuePreferences> => decodeCuePreferences(await this.request<unknown>(
+    `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision }));
   entitlements = () => this.request<Entitlements>('/v1/entitlements');
   redeem = (code: string, key: string) => this.request<{ grant: Omit<Entitlements['grants'][number], 'active'>; charged: false }>(
     '/v1/promo-redemptions', 'POST', { code }, key);

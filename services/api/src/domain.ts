@@ -15,7 +15,7 @@ type PlanRow = DocumentRow & { id: string; archived: number; created_at: string;
 type SessionRow = { id: string; plan_id: string; plan_revision: number; revision: number; snapshot: string; status: 'active' | 'completed'; started_at: string; completed_at: string | null };
 type SetRow = { id: string; occurrence_id: string; set_number: number; revision: number; reps: number | null; weight_kg: number | null; performance?: string | null; status: 'draft' | 'confirmed' | 'voided'; created_at: string; updated_at: string };
 type SetInput = { occurrenceId: string; setNumber: number; reps: number; weightKg: number; status: 'draft' | 'confirmed'; expectedRevision: number };
-type CuePreferences = { kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[] };
+type CuePreferences = { kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[]; primary?: string[] };
 type Onboarding = { step: string; answers: Partial<Profile>; preferences: Partial<Preferences>; status: 'draft' | 'completed'; completedAt: string | null };
 type Patch<T> = { [K in keyof T]?: T[K] | undefined };
 export const defaultPreferences: Preferences = { mascot: 'scholarly', animationStyle: 'short', appMode: 'basic', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [], remindersEnabled: false };
@@ -264,15 +264,24 @@ export class Domain {
         : { name: current.name, minutes: current.minutes, items: current.items }), archived: true }), now());
     return this.plan(accountId, id);
   }
-  startSession(accountId: string, planId: string, expected: number) {
+  /** Snapshot the plan, or only `itemIds` in that order, into a new active session. */
+  startSession(accountId: string, planId: string, expected: number, itemIds?: readonly string[] | undefined) {
     assertAccountActive(this.db, accountId);
     const plan = this.plan(accountId, planId); revision(plan.revision, expected);
+    if (itemIds !== undefined && 'schema' in plan) throw new DomainError(422, 'unsupported_for_source_plan');
     if ('schema' in plan) this.requireSourcePrescription();
     if (plan.archived) throw new DomainError(409, 'plan_archived');
+    let snapshot: SavedPlan = plan;
+    if (itemIds !== undefined && !('schema' in plan)) {
+      const byId = new Map(plan.items.map(item => [item.id, item]));
+      if (itemIds.length < 1 || itemIds.length > plan.items.length || new Set(itemIds).size !== itemIds.length || itemIds.some(id => !byId.has(id)))
+        throw new DomainError(422, 'invalid_session_items');
+      snapshot = { ...plan, items: itemIds.map(id => byId.get(id)!) };
+    }
     const id = randomUUID();
     this.db.prepare('INSERT INTO workout_sessions VALUES (?,?,?,?,1,?,\'active\',?,NULL)')
-      .run(accountId, id, planId, plan.revision, JSON.stringify(plan), now());
-    plan.items.forEach((item, position) => this.db.prepare('INSERT INTO session_occurrences VALUES (?,?,?,?,?,?,?)')
+      .run(accountId, id, planId, plan.revision, JSON.stringify(snapshot), now());
+    snapshot.items.forEach((item, position) => this.db.prepare('INSERT INTO session_occurrences VALUES (?,?,?,?,?,?,?)')
       .run(accountId, id, randomUUID(), item.id, exerciseIdFor(item), position, JSON.stringify(item)));
     return this.session(accountId, id);
   }
@@ -466,19 +475,31 @@ export class Domain {
         if (!existing) this.createDocument(accountId, kind, { kept: exercise.cues.map(x => x.id), rejected: [], order: exercise.cues.map(x => x.id), replacementRequested: [] });
       }).immediate();
     }
-    return { ...this.document<CuePreferences>(accountId, kind), exerciseId, requiredConstraints: exercise.requiredConstraints, availableCues: exercise.cues };
+    const { primary, ...rest } = this.document<CuePreferences>(accountId, kind);
+    return { ...rest, primary: primary ?? [], exerciseId, requiredConstraints: exercise.requiredConstraints, availableCues: exercise.cues };
   }
-  patchCues(accountId: string, exerciseId: string, input: CuePreferences & { expectedRevision: number }) {
+  patchCues(accountId: string, exerciseId: string, input: Patch<Pick<CuePreferences, 'primary'>> & Omit<CuePreferences, 'primary'> & { expectedRevision: number }) {
     assertAccountActive(this.db, accountId);
     const exercise = this.exercise(exerciseId);
     const valid = new Set(exercise.cues.map(x => x.id));
-    for (const ids of [input.kept, input.rejected, input.order, input.replacementRequested]) {
+    for (const ids of [input.kept, input.rejected, input.order, input.replacementRequested, ...(input.primary ? [input.primary] : [])]) {
       if (new Set(ids).size !== ids.length || ids.some(id => !valid.has(id))) throw new DomainError(422, 'invalid_cue_preferences');
     }
     if (input.kept.some(id => input.rejected.includes(id)) || input.order.length !== input.kept.length || input.order.some(id => !input.kept.includes(id)))
       throw new DomainError(422, 'invalid_cue_preferences');
+    // A starred cue must stay kept: at most two, each in `kept`. Hiding a cue unstars it in the same write.
+    if (input.primary && (input.primary.length > 2 || input.primary.some(id => !input.kept.includes(id))))
+      throw new DomainError(422, 'invalid_cue_preferences');
     this.cues(accountId, exerciseId);
-    this.patchDocument<CuePreferences>(accountId, `cues:${exerciseId}`, input);
+    const kind = `cues:${exerciseId}`;
+    this.db.transaction(() => {
+      assertAccountActive(this.db, accountId);
+      const { revision: actual, ...current } = this.document<CuePreferences>(accountId, kind);
+      revision(actual, input.expectedRevision);
+      const { expectedRevision: _expected, ...changes } = input;
+      const primary = changes.primary ?? (current.primary ?? []).filter(id => changes.kept.includes(id));
+      this.writeDocument(accountId, kind, actual, { ...current, ...changes, primary });
+    }).immediate();
     return this.cues(accountId, exerciseId);
   }
   configurePromos(definitions: PromoDefinition[]): void {

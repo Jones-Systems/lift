@@ -12,8 +12,9 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { ApiError, FormTransport } = transport;
-const decoder = load('firstPlan', { './transport': transport, './trainingCodec': load('trainingCodec', { './transport': transport }) });
-const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder });
+const trainingCodec = load('trainingCodec', { './transport': transport });
+const decoder = load('firstPlan', { './transport': transport, './trainingCodec': trainingCodec });
+const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder, './trainingCodec': trainingCodec });
 const confirmation = () => ({ profileRevision: 4, preferencesRevision: 7 });
 function receipt() {
   return { plan: { id: 'plan_saved', name: 'Saved plan', minutes: 30, revision: 0, archived: false,
