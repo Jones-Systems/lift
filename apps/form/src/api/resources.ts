@@ -115,7 +115,11 @@ export class FormResources {
     return codec.decodeScheduleTemplateReceipt(await this.request<unknown>('/v1/schedule/template', 'PUT',
       { expectedRevision: current.revision, zone, template }));
   };
-  /** Move, skip or shift. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
+  /**
+   * Move, skip, shift (optionally bounded by an inclusive `until`) or add a one-off session. A move or add onto an
+   * occupied day fails with `schedule_date_occupied` until `onConflict` is chosen; a bounded shift that would land a
+   * session on a day keeping its own fails with `schedule_shift_collides`. Undo with `undoScheduleChange`.
+   */
   changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) => {
     const codec = await this.scheduleCodec();
     return codec.decodeScheduleChangeReceipt(await this.request<unknown>('/v1/schedule/changes', 'POST',

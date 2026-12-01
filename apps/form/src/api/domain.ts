@@ -150,11 +150,16 @@ export type ScheduleConflictChoice = 'swap' | 'shift';
 export type ScheduleChangeInput =
   | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice }
   | { kind: 'skip'; fromDate: string }
-  | { kind: 'shift'; fromDate: string; days: number };
+  /** `until` (inclusive) bounds the shift to sessions up to that date; without it every later session moves. */
+  | { kind: 'shift'; fromDate: string; days: number; until?: string }
+  /** One session on one date from any active plan; the weekly template is unchanged. Undo removes it. */
+  | { kind: 'add'; toDate: string; planId: string; onConflict?: 'shift' };
 export type ScheduleChange = ScheduleChangeInput & { id: string; createdAt: string };
 export type ScheduleDay = {
   date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
   movedFrom?: string; time?: ScheduleTime; changeId?: string;
+  /** A one-off session from an `add` change. */
+  added?: true;
 };
 export type Schedule = Revision & {
   derived: boolean; zone: string; today: string;

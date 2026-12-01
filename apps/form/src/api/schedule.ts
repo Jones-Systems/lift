@@ -4,7 +4,7 @@ import type {
   ScheduleTemplateReceipt, ScheduleTime, ScheduleUndoReceipt,
 } from './domain';
 
-/** A move onto an occupied day returns 409 with exactly these choices. */
+/** A move onto an occupied day returns 409 with exactly these choices; a one-off add offers only `shift`. */
 export const SCHEDULE_CONFLICT_CODE = 'schedule_date_occupied';
 export const SCHEDULE_CONFLICT_CHOICES: readonly ScheduleConflictChoice[] = Object.freeze(['swap', 'shift']);
 export const SCHEDULE_RANGE_MAX_DAYS = 62;
@@ -42,8 +42,15 @@ function entry(value: unknown): ScheduleTemplateEntry {
     ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
 }
 export function decodeScheduleChange(value: unknown): ScheduleChange {
-  const base = record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['toDate', 'onConflict', 'days']);
-  const common = { id: text(base.id), createdAt: text(base.createdAt), fromDate: date(base.fromDate) };
+  const base = record(value, ['id', 'createdAt', 'kind'], ['fromDate', 'toDate', 'onConflict', 'days', 'until', 'planId']);
+  const stored = { id: text(base.id), createdAt: text(base.createdAt) };
+  if (base.kind === 'add') {
+    const row = record(value, ['id', 'createdAt', 'kind', 'toDate', 'planId'], ['onConflict']);
+    if (Object.hasOwn(row, 'onConflict') && row.onConflict !== 'shift') return invalid();
+    return { ...stored, kind: 'add', toDate: date(row.toDate), planId: text(row.planId),
+      ...(Object.hasOwn(row, 'onConflict') ? { onConflict: 'shift' as const } : {}) };
+  }
+  const common = { ...stored, fromDate: date(base.fromDate) };
   if (base.kind === 'move') {
     const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict']);
     if (Object.hasOwn(row, 'onConflict') && !SCHEDULE_CONFLICT_CHOICES.includes(row.onConflict as ScheduleConflictChoice)) return invalid();
@@ -51,16 +58,21 @@ export function decodeScheduleChange(value: unknown): ScheduleChange {
       ...(Object.hasOwn(row, 'onConflict') ? { onConflict: row.onConflict as ScheduleConflictChoice } : {}) };
   }
   if (base.kind === 'skip') { record(value, ['id', 'createdAt', 'kind', 'fromDate']); return { ...common, kind: 'skip' }; }
-  if (base.kind === 'shift') return { ...common, kind: 'shift', days: count(record(value, ['id', 'createdAt', 'kind', 'fromDate', 'days']).days, 1, 7) };
+  if (base.kind === 'shift') {
+    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'days'], ['until']);
+    return { ...common, kind: 'shift', days: count(row.days, 1, 7), ...(Object.hasOwn(row, 'until') ? { until: date(row.until) } : {}) };
+  }
   return invalid();
 }
 function day(value: unknown): ScheduleDay {
-  const row = record(value, ['date', 'planId', 'planName', 'status'], ['movedFrom', 'time', 'changeId']);
+  const row = record(value, ['date', 'planId', 'planName', 'status'], ['movedFrom', 'time', 'changeId', 'added']);
   if (!['planned', 'done', 'skipped'].includes(row.status as string)) return invalid();
+  if (Object.hasOwn(row, 'added') && row.added !== true) return invalid();
   return { date: date(row.date), planId: text(row.planId), planName: text(row.planName), status: row.status as ScheduleDay['status'],
     ...(Object.hasOwn(row, 'movedFrom') ? { movedFrom: date(row.movedFrom) } : {}),
     ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}),
-    ...(Object.hasOwn(row, 'changeId') ? { changeId: text(row.changeId) } : {}) };
+    ...(Object.hasOwn(row, 'changeId') ? { changeId: text(row.changeId) } : {}),
+    ...(Object.hasOwn(row, 'added') ? { added: true as const } : {}) };
 }
 export function decodeSchedule(value: unknown): Schedule {
   const row = record(value, ['revision', 'derived', 'zone', 'today', 'template', 'changes', 'days']);
