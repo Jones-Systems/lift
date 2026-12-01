@@ -48,6 +48,14 @@ The existing `Lift iOS simulator` workflow remains a paired Form qualification
 hold under PAIRED-DEVELOPMENT.md; E2E's advisory status does not release it.
 Public checks and launch retain PR `edited` events for that refresh route.
 
+For an already-authorized pair, obtain the Form PR number from its assigned
+owner before opening the Lift PR. Include the standalone `Form-PR: NUMBER`
+line in the opening Lift body, then record the reciprocal `Lift-PR: NUMBER`
+line in the Form PR. Editing the Lift body after opening restarts public checks
+and can queue another simulator run for the same head and base when the PR
+matches the simulator path filters. Follow [PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md)
+for deliberate refreshes and Form verification reruns for the current head and base.
+
 Target required-check PR-to-green latency is median 10 minutes and p90
 20 minutes, including queue time; target required-job duration is 390 seconds.
 These are measurement budgets, not permission to skip checks, relax assertions,
