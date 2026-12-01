@@ -1,0 +1,5096 @@
+{
+  "schema": "lift-ui-surface-map/v0",
+  "schemaNote": "Local v0 adaptation. The common human contract is `ui-surface-map/v1` (Markdown); this map is JSON plus Markdown and uses different field names, so it does not claim that contract.",
+  "mapId": "form-native-app",
+  "repository": "lift",
+  "declaredScope": "apps/form (the Form native app source and its web export)",
+  "sourceRevision": "bd826867e98043abb451a9d72584e5de62f400de",
+  "coverageBasis": "Static reading of every non-test .tsx file under apps/form/src and App.tsx, the route, phase, tab, body, onboarding and gallery unions, and selectors extracted from source; plus a limited web run of the gallery and the signed-out shell on the source revision.",
+  "completeness": "partial",
+  "completenessReason": "Every product and gallery .tsx file is mapped or listed, but only the web gallery and the signed-out entry were driven. Authenticated screens, native behaviour and the E2E journeys were not run. Headless lanes are inventory only.",
+  "freshness": "current",
+  "lastVerifiedRevision": "bd826867e98043abb451a9d72584e5de62f400de",
+  "lastMaintenanceResult": "clean",
+  "evidenceEnum": [
+    "unverified",
+    "verified",
+    "blocked",
+    "inconclusive"
+  ],
+  "mountedEnum": {
+    "yes": "mounted by the shipped app",
+    "partial": "some entries mounted",
+    "gallery-only": "reachable only from the web gallery",
+    "no": "not mounted (headless, orphaned or needs a slot the app does not supply)"
+  },
+  "variantsEnum": {
+    "appMode": [
+      "supported",
+      "n/a"
+    ],
+    "textSize": [
+      "supported",
+      "planned",
+      "n/a"
+    ],
+    "dynamicType": [
+      "system",
+      "n/a"
+    ]
+  },
+  "selectorNotes": "A trailing `*` marks a dynamic suffix (the source builds the id with a template literal). An entry with `parent` is derived from that id by a shared component.",
+  "docDir": "apps/form/ui-map",
+  "areas": [
+    {
+      "id": "shell-navigation",
+      "title": "Shell and navigation",
+      "doc": "apps/form/ui-map/shell-navigation.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "auth",
+      "title": "Sign-in and account creation",
+      "doc": "apps/form/ui-map/auth.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "onboarding",
+      "title": "Onboarding",
+      "doc": "apps/form/ui-map/onboarding.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "today",
+      "title": "Today and the Training tabs",
+      "doc": "apps/form/ui-map/today.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "workout",
+      "title": "Workout start and the active workout",
+      "doc": "apps/form/ui-map/workout.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "plans",
+      "title": "Plans and plan edit",
+      "doc": "apps/form/ui-map/plans.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "cues",
+      "title": "Cues",
+      "doc": "apps/form/ui-map/cues.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "progress",
+      "title": "Progress, history and session detail",
+      "doc": "apps/form/ui-map/progress.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "body",
+      "title": "Body assessment (manual, session-only)",
+      "doc": "apps/form/ui-map/body.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "settings-account",
+      "title": "Settings, account and form access",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "mounted": "yes"
+    },
+    {
+      "id": "voice-coaching",
+      "title": "Voice coaching (standard, realtime and native drivers)",
+      "doc": "apps/form/ui-map/voice-coaching.md",
+      "mounted": "no"
+    },
+    {
+      "id": "activity-community-board",
+      "title": "Activity, community, feature board and other unmounted seams",
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "mounted": "no"
+    },
+    {
+      "id": "membership",
+      "title": "Membership",
+      "doc": "apps/form/ui-map/membership.md",
+      "mounted": "no"
+    },
+    {
+      "id": "wearables-health",
+      "title": "Wearables and health import",
+      "doc": "apps/form/ui-map/wearables-health.md",
+      "mounted": "no"
+    },
+    {
+      "id": "gallery",
+      "title": "Gallery, design previews and variants A, B and C",
+      "doc": "apps/form/ui-map/gallery.md",
+      "mounted": "gallery-only"
+    },
+    {
+      "id": "shared-components",
+      "title": "Shared components and the foundation (W1-FOUND)",
+      "doc": "apps/form/ui-map/shared-components.md",
+      "mounted": "partial"
+    }
+  ],
+  "inventories": {
+    "shellRoutes": {
+      "source": "apps/form/src/features/shell/FormAccountApp.tsx",
+      "extractor": "names in `type Route =` up to `type Data`",
+      "mapped": {
+        "home": "today.screen",
+        "account": "account.main",
+        "plans": "plans.list",
+        "plan-edit": "plans.edit",
+        "source-plan-detail": "shell.context-source-slots",
+        "cues-index": "cues.movement-list",
+        "cues": "cues.editor",
+        "access": "account.access",
+        "settings": "settings.main",
+        "account-security": "credentials.lane",
+        "membership": "membership.lane",
+        "health": "wearables.lane",
+        "body": "body.flow",
+        "community": "community.lane",
+        "activity": "activity.lane",
+        "context-confirmation": "shell.context-source-slots",
+        "feature-requests": "feature-board.lane"
+      },
+      "excluded": []
+    },
+    "sessionPhases": {
+      "source": "apps/form/src/features/contract.ts",
+      "extractor": "union members of `type SessionPhase`",
+      "mapped": {
+        "restoring": "shell.phase-loading",
+        "loading": "shell.phase-loading",
+        "error": "shell.phase-error",
+        "signed-out": "auth.sign-in",
+        "onboarding": "onboarding.flow",
+        "ready": "shell.route-stack"
+      },
+      "excluded": []
+    },
+    "trainingTabs": {
+      "source": "apps/form/src/features/training/TrainingSlot.tsx",
+      "extractor": "union members of `type Tab`",
+      "mapped": {
+        "today": "today.screen",
+        "workout": "workout.start",
+        "coach": "today.coach-tab",
+        "progress": "progress.stats"
+      },
+      "excluded": []
+    },
+    "progressRoutes": {
+      "source": "apps/form/src/features/training/TrainingSlot.tsx",
+      "extractor": "`name:` members of `type ProgressRoute`",
+      "mapped": {
+        "stats": "progress.stats",
+        "history": "progress.history",
+        "session": "progress.session-detail"
+      },
+      "excluded": []
+    },
+    "bodyRoutes": {
+      "source": "apps/form/src/body/session.ts",
+      "extractor": "union members of `type BodyRoute`",
+      "mapped": {
+        "overview": "body.flow",
+        "purpose": "body.flow",
+        "protocol": "body.flow",
+        "measure": "body.flow",
+        "results": "body.flow",
+        "choices": "body.flow",
+        "limits": "body.flow"
+      },
+      "excluded": []
+    },
+    "onboardingScreens": {
+      "source": "apps/form/src/features/onboarding/model.ts",
+      "extractor": "union members of `type OnboardingScreen`",
+      "mapped": {
+        "name": "onboarding.flow",
+        "age": "onboarding.flow",
+        "body": "onboarding.flow",
+        "outcome-pain": "onboarding.flow",
+        "goals": "onboarding.flow",
+        "outcome-plans": "onboarding.flow",
+        "experience": "onboarding.flow",
+        "injury": "onboarding.flow",
+        "injury-check": "onboarding.flow",
+        "injury-pause": "onboarding.flow",
+        "coach": "onboarding.flow",
+        "plan": "onboarding.flow",
+        "ready": "onboarding.flow"
+      },
+      "excluded": []
+    },
+    "galleryPages": {
+      "source": "apps/form/src/gallery/registry.tsx",
+      "extractor": "`id:` values of `galleryPages`",
+      "mapped": {
+        "foundation": "gallery.foundation-page",
+        "figure": "gallery.figure-page"
+      },
+      "excluded": []
+    },
+    "galleryDirections": {
+      "source": "apps/form/src/types.ts",
+      "extractor": "union members of `type DirectionId`",
+      "mapped": {
+        "a": "gallery.variant-a-screens",
+        "b": "gallery.variant-b",
+        "c": "gallery.variant-c"
+      },
+      "excluded": []
+    },
+    "galleryScreens": {
+      "source": "apps/form/src/types.ts",
+      "extractor": "union members of `type ScreenId`",
+      "mapped": {
+        "today": "gallery.variant-a-screens",
+        "plan": "gallery.variant-a-screens",
+        "workout": "gallery.variant-a-screens",
+        "coach": "gallery.variant-a-screens",
+        "progress": "gallery.variant-a-screens"
+      },
+      "excluded": []
+    },
+    "screenFiles": {
+      "source": "apps/form/src",
+      "extractor": "every `.tsx` file whose name ends in Screen, Screens, Flow, Slot, Sheet or Gallery (case-insensitive), plus FormRuntime.tsx and App.tsx",
+      "note": "Each mapped surface must list the file among its sourceAnchors.",
+      "mapped": {
+        "apps/form/App.tsx": [
+          "shell.entry",
+          "gallery.hub"
+        ],
+        "apps/form/src/FormRuntime.tsx": [
+          "shell.entry"
+        ],
+        "apps/form/src/GalleryShell.tsx": [
+          "gallery.hub"
+        ],
+        "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx": [
+          "account-lifecycle.screen"
+        ],
+        "apps/form/src/body/BodyFlow.tsx": [
+          "body.flow"
+        ],
+        "apps/form/src/features/account/AccountScreens.tsx": [
+          "account.main",
+          "account.access"
+        ],
+        "apps/form/src/features/auth/AuthFlow.tsx": [
+          "auth.sign-in",
+          "auth.email",
+          "auth.phone-number"
+        ],
+        "apps/form/src/features/cues/CuesScreen.tsx": [
+          "cues.editor"
+        ],
+        "apps/form/src/features/onboarding/OnboardingFlow.tsx": [
+          "onboarding.flow"
+        ],
+        "apps/form/src/features/onboarding/VoiceSheet.tsx": [
+          "onboarding.voice-sheet"
+        ],
+        "apps/form/src/features/plans/PlansScreens.tsx": [
+          "plans.list",
+          "plans.edit"
+        ],
+        "apps/form/src/features/shared/FoundationGallery.tsx": [
+          "gallery.foundation-page"
+        ],
+        "apps/form/src/features/shared/figure/FigureGallery.tsx": [
+          "gallery.figure-page"
+        ],
+        "apps/form/src/features/shell/FormAccountApp.tsx": [
+          "shell.route-stack"
+        ],
+        "apps/form/src/features/training/TrainingSlot.tsx": [
+          "today.screen"
+        ],
+        "apps/form/src/features/training/WorkoutScreen.tsx": [
+          "workout.active"
+        ],
+        "apps/form/src/features/training/screens.tsx": [
+          "today.screen",
+          "workout.start",
+          "progress.stats"
+        ],
+        "apps/form/src/gallery/registry.tsx": [
+          "gallery.page-index"
+        ],
+        "apps/form/src/settings/SettingsScreen.tsx": [
+          "settings.main"
+        ],
+        "apps/form/src/variants/a/screens.tsx": [
+          "gallery.variant-a-screens"
+        ],
+        "apps/form/src/variants/b/screens.tsx": [
+          "gallery.variant-b"
+        ],
+        "apps/form/src/variants/b/sheet.tsx": [
+          "gallery.variant-b"
+        ],
+        "apps/form/src/variants/c/screens.tsx": [
+          "gallery.variant-c"
+        ]
+      },
+      "excluded": []
+    },
+    "tsxFiles": {
+      "source": "apps/form/src",
+      "extractor": "every non-test `.tsx` file under apps/form/src must be a sourceAnchors path of some surface or listed in excluded with a reason",
+      "mapped": {},
+      "excluded": []
+    }
+  },
+  "surfaces": [
+    {
+      "id": "shell.entry",
+      "kind": "surface",
+      "title": "App entry and runtime",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/App.tsx",
+          "symbol": "gallery"
+        },
+        {
+          "path": "apps/form/src/FormRuntime.tsx",
+          "symbol": "export function FormRuntime"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "form2-root-frame",
+          "file": "apps/form/App.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Expo web `/`",
+        "Native app launch"
+      ],
+      "states": [
+        "product",
+        "gallery (web `?gallery=1`)"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md"
+    },
+    {
+      "id": "shell.phase-loading",
+      "kind": "state",
+      "title": "Loading and restoring phase",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "phase === 'restoring'"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-loading",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "App launch while the session restores"
+      ],
+      "states": [
+        "loading"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md"
+    },
+    {
+      "id": "shell.phase-error",
+      "kind": "state",
+      "title": "Fatal error phase",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "phase === 'error'"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-error",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Restore or account load fails"
+      ],
+      "states": [
+        "error",
+        "offline"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md"
+    },
+    {
+      "id": "shell.route-stack",
+      "kind": "transition",
+      "title": "Route stack above Today",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "type Route ="
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "switch (route.name)"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Today avatar",
+        "Settings rows",
+        "Account rows"
+      ],
+      "states": [
+        "home",
+        "pushed",
+        "navigation-blocked"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md"
+    },
+    {
+      "id": "shell.tab-bar",
+      "kind": "component",
+      "title": "Training tab bar mount",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "<TabBar current={tab}"
+        },
+        {
+          "path": "apps/form/src/variants/a/frame.tsx",
+          "symbol": "export function TabBar"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-tabbar",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "testID": "a-tab-*",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Today",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "name": "Plan",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "name": "Workout",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "name": "Coach",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "name": "Progress",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Visible on every Training tab"
+      ],
+      "states": [
+        "today",
+        "workout",
+        "coach",
+        "progress"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md",
+      "notes": "In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A."
+    },
+    {
+      "id": "shell.today-fallback",
+      "kind": "surface",
+      "title": "Fallback Today (TodayEntry)",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "function TodayEntry"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-today",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        },
+        {
+          "testID": "a-account-entry",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        },
+        {
+          "testID": "a-today-title",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        },
+        {
+          "testID": "a-today-primary",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Settings, ",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Only when `renderHome` is omitted"
+      ],
+      "states": [
+        "no plan",
+        "has plan"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md"
+    },
+    {
+      "id": "shell.cues-index",
+      "kind": "surface",
+      "title": "Cues movement list",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "function CuesIndex"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-cues-index",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Cues",
+        "Account > Cues"
+      ],
+      "states": [
+        "list"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md"
+    },
+    {
+      "id": "auth.sign-in",
+      "kind": "surface",
+      "title": "Sign-in hub",
+      "area": "auth",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/auth/AuthFlow.tsx",
+          "symbol": "function SignInScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-sign-in",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-title",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-notice",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-error",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-pending",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-email",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-apple",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-google",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-phone",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signin-email-link",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Continue with email",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "name": "Continue with Apple",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "name": "Continue with Google",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "name": "Continue with phone number",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "name": "Use email instead",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Signed-out phase",
+        "Web `/` with no session"
+      ],
+      "states": [
+        "offline (capabilities not loaded)",
+        "providers pending",
+        "providers available",
+        "entry notice",
+        "provider pending",
+        "provider error"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/auth.md",
+      "evidenceDetail": "Offline and providers-pending states, web export, API unreachable, 2026-12-01."
+    },
+    {
+      "id": "auth.email",
+      "kind": "surface",
+      "title": "Email sign-in and account creation",
+      "area": "auth",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/auth/AuthFlow.tsx",
+          "symbol": "function EmailScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-email",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-email-title",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-name-field",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-email-field",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-email-field-input",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx",
+          "parent": "a-email-field"
+        },
+        {
+          "testID": "a-password-field",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-password-field-input",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx",
+          "parent": "a-password-field"
+        },
+        {
+          "testID": "a-password-hint",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-email-error",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-email-submit",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-email-mode",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Sign in",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "name": "Show password",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Sign-in hub > Continue with email"
+      ],
+      "states": [
+        "sign-in",
+        "create (allowlist registration only)",
+        "invalid credentials",
+        "busy"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/auth.md",
+      "evidenceDetail": "Sign-in mode only (screen renders, back returns); submit and create mode not driven."
+    },
+    {
+      "id": "auth.phone-number",
+      "kind": "surface",
+      "title": "Phone number",
+      "area": "auth",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/auth/AuthFlow.tsx",
+          "symbol": "function PhoneScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-phone-number",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-phone-title",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-phone-error",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-phone-field",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-phone-submit",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Text me a code",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Sign-in hub > Continue with phone number (needs server phone capability and a port)"
+      ],
+      "states": [
+        "empty (submit disabled)",
+        "valid number",
+        "busy",
+        "error"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/auth.md"
+    },
+    {
+      "id": "auth.phone-code",
+      "kind": "surface",
+      "title": "Phone code",
+      "area": "auth",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/auth/AuthFlow.tsx",
+          "symbol": "function PhoneScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-phone-code",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-otp-field",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-resend",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Phone number > Text me a code"
+      ],
+      "states": [
+        "countdown",
+        "resend available",
+        "error"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/auth.md"
+    },
+    {
+      "id": "auth.provider-availability",
+      "kind": "feature",
+      "title": "Provider availability rule",
+      "area": "auth",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/auth/AuthFlow.tsx",
+          "symbol": "const available = useMemo"
+        },
+        {
+          "path": "apps/form/src/FormRuntime.tsx",
+          "symbol": "const runtimeIdentity"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Server capabilities plus runtime identity ports"
+      ],
+      "states": [
+        "apple",
+        "google (never, no port)",
+        "phone"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/auth.md"
+    },
+    {
+      "id": "onboarding.flow",
+      "kind": "surface",
+      "title": "Onboarding flow (13 screens)",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "symbol": "export function OnboardingFlow"
+        },
+        {
+          "path": "apps/form/src/features/onboarding/model.ts",
+          "symbol": "export type OnboardingScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-onboarding-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-onboarding-notice",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-name-field",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-name-field-input",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "parent": "a-name-field"
+        },
+        {
+          "testID": "a-name-mic",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-age-field",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-skip",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-units",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-units-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "parent": "a-units"
+        },
+        {
+          "testID": "a-height-field",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-weight-field",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-stat",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-question",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-goal-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-echo",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-exp-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-exp-notes",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-area-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-injury-note",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-injury-mic",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-check-no",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-check-yes",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-check-unsure",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-pause-notice",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-urgent-care",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-style-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-reminders",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-days-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-minutes-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-equipment-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-build",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-go-today",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-ready-title",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-ready-plan",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-ready-saved",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-continue",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-footer",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-step",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-footer-secondary",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Build my plan",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "name": "Go to Today",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Shell phase `onboarding`"
+      ],
+      "states": [
+        "name",
+        "age",
+        "body",
+        "outcome-pain",
+        "goals",
+        "outcome-plans",
+        "experience",
+        "injury",
+        "injury-check",
+        "injury-pause",
+        "coach",
+        "plan",
+        "ready",
+        "banner",
+        "first plan unavailable"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md"
+    },
+    {
+      "id": "onboarding.resume",
+      "kind": "transition",
+      "title": "Resume from saved server step",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/onboarding/model.ts",
+          "symbol": "export function resumeScreen"
+        },
+        {
+          "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "symbol": "const [stack, setStack]"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Shell phase `onboarding` with a saved step"
+      ],
+      "states": [
+        "measurements to age",
+        "goals",
+        "background to experience",
+        "injuries to injury",
+        "preferences to coach",
+        "review to plan"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md"
+    },
+    {
+      "id": "onboarding.sources-sheet",
+      "kind": "surface",
+      "title": "Sources sheet",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "symbol": "SourcesSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-sources-sheet",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-sources-close",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-source",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-sources",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Open source",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Sources link on an evidence screen"
+      ],
+      "states": [
+        "open",
+        "closed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md"
+    },
+    {
+      "id": "onboarding.urgent-sheet",
+      "kind": "surface",
+      "title": "Urgent-care sheet",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "symbol": "a-urgent-sheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-urgent-sheet",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-urgent-close",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        },
+        {
+          "testID": "a-urgent-care",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "When to get urgent care",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "injury-pause > When to get urgent care"
+      ],
+      "states": [
+        "open",
+        "closed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md"
+    },
+    {
+      "id": "onboarding.voice-sheet",
+      "kind": "surface",
+      "title": "Voice dictation sheet",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/onboarding/VoiceSheet.tsx",
+          "symbol": "export function VoiceSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-voice-sheet",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-close",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-live",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-partial",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-transcript",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-error",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-allow",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-type",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-done",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-cancel",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-use",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-retry",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "testID": "a-voice-settings",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Allow microphone",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "name": "Type instead",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "name": "Use this",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "name": "Transcript",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        },
+        {
+          "name": "Answer with your voice",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Mic button on the name, experience-note and injury-note fields"
+      ],
+      "states": [
+        "checking",
+        "permission",
+        "listening",
+        "review",
+        "denied (permission-denied)",
+        "unavailable",
+        "missed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md"
+    },
+    {
+      "id": "today.screen",
+      "kind": "surface",
+      "title": "Today",
+      "area": "today",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "export function TodayScreen"
+        },
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "export function TrainingSlot"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-today",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-account-entry",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-title",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-primary",
+          "file": "apps/form/src/features/training/screens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Settings, ",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Resume workout",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Create a plan",
+          "file": "apps/form/src/features/training/screens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Signed-in home",
+        "Tab Today",
+        "Onboarding > Go to Today"
+      ],
+      "states": [
+        "no plan",
+        "plan ready",
+        "workout in progress",
+        "advanced week summary"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/today.md"
+    },
+    {
+      "id": "today.entry-rows",
+      "kind": "feature",
+      "title": "Entry rows under Today",
+      "area": "today",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "const entries"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-entry-activity",
+          "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        },
+        {
+          "testID": "a-entry-community",
+          "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        },
+        {
+          "testID": "a-entry-body",
+          "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Today, below the primary action"
+      ],
+      "states": [
+        "body only (shipped)",
+        "activity (unmounted)",
+        "community (unmounted)"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "partial",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/today.md",
+      "notes": "Only `a-entry-body` is supplied in the shipped app."
+    },
+    {
+      "id": "today.coach-tab",
+      "kind": "surface",
+      "title": "Coach tab (placeholder)",
+      "area": "today",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "export function CoachUnavailable"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-coach",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-coach-status",
+          "file": "apps/form/src/features/training/screens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Coach",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Tab Coach"
+      ],
+      "states": [
+        "unavailable"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/today.md"
+    },
+    {
+      "id": "today.source-training-seam",
+      "kind": "feature",
+      "title": "Source-training renderer seam",
+      "area": "today",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "needsSource"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Any account whose plans or history use the source format"
+      ],
+      "states": [
+        "unavailable notice (no renderer supplied)"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/today.md",
+      "notes": "The renderer prop is never supplied, so the seam shows an info notice instead."
+    },
+    {
+      "id": "workout.start",
+      "kind": "surface",
+      "title": "Workout start (tab root)",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "export function WorkoutStartScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-workout-start",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-workout-start-title",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-resume",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-create-plan",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-start-plan-*",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-start",
+          "file": "apps/form/src/features/training/screens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Resume ",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Start ",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Create a plan",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Workout",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Tab Workout",
+        "Today > Start"
+      ],
+      "states": [
+        "loading",
+        "load error",
+        "no plans",
+        "plans",
+        "resume available",
+        "start pending",
+        "start unknown",
+        "start failed"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md"
+    },
+    {
+      "id": "workout.active",
+      "kind": "surface",
+      "title": "Active workout",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/WorkoutScreen.tsx",
+          "symbol": "export function WorkoutScreen"
+        },
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "function ActiveWorkout"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-workout",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-reps",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-weight",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-setlog-*",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-required",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-finish",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-cue",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-target",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-primary",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-log-another",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-cue-settings",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-totals",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-all-movements",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-target-table",
+          "file": "apps/form/src/features/training/parts.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Finish workout",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "name": "Log another set",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "name": "Cue settings",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "name": "Check what saved",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Workout start > Start or Resume",
+        "Today > Resume workout",
+        "Session detail > Resume"
+      ],
+      "states": [
+        "movement view",
+        "basic",
+        "advanced",
+        "required constraints",
+        "target reached",
+        "write unknown",
+        "refresh error",
+        "no movements"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md"
+    },
+    {
+      "id": "workout.edit-set-sheet",
+      "kind": "surface",
+      "title": "Edit set and remove confirmation",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/WorkoutScreen.tsx",
+          "symbol": "function EditSetSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-edit-set",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-set-save",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-set-remove",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-remove-sheet",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-set-remove-confirm",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Save changes",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Tap a logged set during an active session"
+      ],
+      "states": [
+        "edit",
+        "remove confirmation"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md"
+    },
+    {
+      "id": "workout.finish-sheet",
+      "kind": "surface",
+      "title": "Finish sheet",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/WorkoutScreen.tsx",
+          "symbol": "function FinishSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-finish-sheet",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-finish-confirm",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Finish in the nav bar",
+        "Finish workout after the last movement"
+      ],
+      "states": [
+        "ready",
+        "waiting for saves",
+        "pending",
+        "unknown",
+        "failed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md"
+    },
+    {
+      "id": "workout.source-workout-seam",
+      "kind": "feature",
+      "title": "Source workout and rest timer seam",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "function ActiveSourceWorkout"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Accounts with source-format sessions"
+      ],
+      "states": [
+        "unavailable notice"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md",
+      "notes": "The presenter is never supplied; rest timing exists only in the headless workout machinery and gallery variant A."
+    },
+    {
+      "id": "plans.list",
+      "kind": "surface",
+      "title": "Plans list",
+      "area": "plans",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/plans/PlansScreens.tsx",
+          "symbol": "export function PlansScreen"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'plans':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-plans",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plans-title",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-active",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-edit",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-*",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-create",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Create a plan",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "name": "Edit plan",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "name": "Plan",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Tab Plan",
+        "Today > Create a plan",
+        "Settings > Plans",
+        "Account > Plans"
+      ],
+      "states": [
+        "empty",
+        "list",
+        "load error"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/plans.md"
+    },
+    {
+      "id": "plans.edit",
+      "kind": "surface",
+      "title": "Plan edit and create",
+      "area": "plans",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/plans/PlansScreens.tsx",
+          "symbol": "export function PlanEditScreen"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'plan-edit':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-plan-edit",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-done",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-title",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-move-*",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-add",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Add a movement",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "name": "Done",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Plans list > Create a plan, Edit plan or a plan row"
+      ],
+      "states": [
+        "new plan",
+        "existing plan",
+        "done disabled",
+        "banner (stale, unknown, failed)",
+        "advanced detail"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/plans.md"
+    },
+    {
+      "id": "plans.picker-sheet",
+      "kind": "surface",
+      "title": "Movement picker sheet",
+      "area": "plans",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/plans/PlansScreens.tsx",
+          "symbol": "a-pick-sheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-pick-sheet",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-pick-close",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Plan edit > Add a movement",
+        "New plan on mount"
+      ],
+      "states": [
+        "open",
+        "closed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/plans.md"
+    },
+    {
+      "id": "plans.movement-sheet",
+      "kind": "surface",
+      "title": "Movement sheet",
+      "area": "plans",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/plans/PlansScreens.tsx",
+          "symbol": "function MovementSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-move-sheet",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-move-close",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-move-save",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-move-weight",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-move-rep-min",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-move-rep-max",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-move-sets",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-move-remove",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Add to plan",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Picker > a movement",
+        "Plan edit > a movement row"
+      ],
+      "states": [
+        "new movement",
+        "existing movement"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/plans.md"
+    },
+    {
+      "id": "cues.editor",
+      "kind": "surface",
+      "title": "Cue editor",
+      "area": "cues",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/cues/CuesScreen.tsx",
+          "symbol": "export function CuesScreen"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'cues':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-cues",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cues-done",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cues-title",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cues-locked",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cues-mine",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cue-proposal",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cue-cancel-request",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cues-basic-footnote",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cue-*",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cue-replace-*",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cue-restore",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Done",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "name": "Cancel request",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Cues movement list > a movement",
+        "Advanced workout > Cue settings"
+      ],
+      "states": [
+        "loading",
+        "basic",
+        "advanced",
+        "replacement requested",
+        "dirty",
+        "banner"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/cues.md"
+    },
+    {
+      "id": "cues.movement-list",
+      "kind": "surface",
+      "title": "Cues movement list (cross-reference)",
+      "area": "cues",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "function CuesIndex"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-cues-index",
+          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Cues",
+        "Account > Cues"
+      ],
+      "states": [
+        "list"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/cues.md",
+      "notes": "The screen is documented in shell-navigation.md; listed here so a Cues journey has both ends."
+    },
+    {
+      "id": "progress.stats",
+      "kind": "surface",
+      "title": "Progress (stats)",
+      "area": "progress",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "export function StatsScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-stats",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-progress-heading",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-progress-empty",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-progress-primary",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-progress-stat",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-history-all",
+          "file": "apps/form/src/features/training/screens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "See all workouts",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Progress",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Tab Progress",
+        "Finish workout"
+      ],
+      "states": [
+        "loading",
+        "error",
+        "empty",
+        "populated",
+        "stale",
+        "advanced"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/progress.md"
+    },
+    {
+      "id": "progress.history",
+      "kind": "surface",
+      "title": "History",
+      "area": "progress",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "export function HistoryScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-history",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-history-title",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-history-end",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-history-more",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-history-*",
+          "file": "apps/form/src/features/training/parts.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Show more",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Progress > See all workouts"
+      ],
+      "states": [
+        "loading",
+        "error",
+        "empty",
+        "list",
+        "paging",
+        "end of list"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/progress.md"
+    },
+    {
+      "id": "progress.session-detail",
+      "kind": "surface",
+      "title": "Session detail (read-only)",
+      "area": "progress",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "export function SessionDetailScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-session",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-session-title",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-session-resume",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-target-table",
+          "file": "apps/form/src/features/training/parts.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Resume workout",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "History row",
+        "Stats recent workout",
+        "Finish workout"
+      ],
+      "states": [
+        "loading",
+        "error",
+        "completed",
+        "not finished"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/progress.md"
+    },
+    {
+      "id": "body.flow",
+      "kind": "surface",
+      "title": "Body assessment flow",
+      "area": "body",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/body/BodyFlow.tsx",
+          "symbol": "export function BodyFlow"
+        },
+        {
+          "path": "apps/form/src/body/session.ts",
+          "symbol": "export type BodyRoute"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "body-covered",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-close",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-cleared",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-title",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-overview",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-continue",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-unavailable-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-limits",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-choice-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-purpose",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-purpose-continue",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-session-only",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-protocol",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-protocol-enter",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-view",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-check-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-measure",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-measure-commit",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-draft-error",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-construct-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-side-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-value",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-value-input",
+          "file": "apps/form/src/body/BodyFlow.tsx",
+          "parent": "body-value"
+        },
+        {
+          "testID": "body-unit",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-by-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-tool-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-remove",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-added-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-results",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-done",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-result-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-ratio-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-ephemeral",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-choices",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-privacy-*",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-limits-page",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Today > Body assessment",
+        "Settings > Body assessment",
+        "Account > Body assessment"
+      ],
+      "states": [
+        "overview",
+        "purpose",
+        "protocol",
+        "measure",
+        "draft error",
+        "results",
+        "choices",
+        "limits",
+        "covered",
+        "cleared notice"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/body.md"
+    },
+    {
+      "id": "body.entry-rows",
+      "kind": "action",
+      "title": "Body entry rows",
+      "area": "body",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "testID: 'a-entry-body'"
+        },
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "a-row-body-assessment"
+        },
+        {
+          "path": "apps/form/src/features/account/AccountScreens.tsx",
+          "symbol": "a-row-body-assessment"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-entry-body",
+          "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        },
+        {
+          "testID": "a-row-body-assessment",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-body-assessment",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Today",
+        "Settings",
+        "Account"
+      ],
+      "states": [
+        "present when a Body renderer exists"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/body.md"
+    },
+    {
+      "id": "body.capabilities",
+      "kind": "resource",
+      "title": "Body capability table",
+      "area": "body",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/body/capabilities.ts",
+          "symbol": "export const BODY_CAPABILITIES"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-body-*",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-body-status",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Read by overview, purpose, choices and Settings > Privacy & data"
+      ],
+      "states": [
+        "manualSession: implemented_unverified",
+        "camera, estimates, anatomical: unsupported",
+        "retention: unconfigured"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/body.md"
+    },
+    {
+      "id": "body.privacy-summary",
+      "kind": "state",
+      "title": "Body privacy rows in Settings",
+      "area": "body",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "a-body-status"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-body-*",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-body-status",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Privacy & data"
+      ],
+      "states": [
+        "ready rows",
+        "loading",
+        "error",
+        "unavailable status line"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/body.md"
+    },
+    {
+      "id": "settings.main",
+      "kind": "surface",
+      "title": "Settings",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "function SettingsScreen"
+        },
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "export function SettingsSlot"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-settings",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-settings-title",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-settings-identity",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-name",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-age",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-body",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-experience",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-goals",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-injury",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-plans",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-schedule",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-equipment",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-coach",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-cues",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-unit-load",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-unit-load-*",
+          "file": "apps/form/src/settings/SettingsScreen.tsx",
+          "parent": "a-unit-load"
+        },
+        {
+          "testID": "a-unit-height",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-unit-height-*",
+          "file": "apps/form/src/settings/SettingsScreen.tsx",
+          "parent": "a-unit-height"
+        },
+        {
+          "testID": "a-reminders",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-reminders-footnote",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-privacy",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-body-assessment",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-access",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-revoke-others",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-revoke-all",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-sign-out",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-deletion-status",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Sign out",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "name": "Sign out of other devices",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "name": "Sign out everywhere",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "name": "Workout reminders",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Today avatar"
+      ],
+      "states": [
+        "loading settings",
+        "settings error",
+        "mode known",
+        "mode unknown",
+        "mode pending",
+        "preference write notice",
+        "session actions",
+        "other devices signed out"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "settings.app-mode",
+      "kind": "feature",
+      "title": "App experience (Basic or Advanced) switch",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "a-mode-group"
+        },
+        {
+          "path": "apps/form/src/settings/appMode.ts",
+          "symbol": "export function appModeFrom"
+        },
+        {
+          "path": "apps/form/src/FormRuntime.tsx",
+          "symbol": "useState<AppMode>('basic')"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-mode-group",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-mode-basic",
+          "file": "apps/form/src/settings/SettingsScreen.tsx",
+          "parent": "a-mode-*"
+        },
+        {
+          "testID": "a-mode-advanced",
+          "file": "apps/form/src/settings/SettingsScreen.tsx",
+          "parent": "a-mode-*"
+        },
+        {
+          "testID": "a-mode-unknown",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-mode-retry",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-mode-footnote",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > App experience"
+      ],
+      "states": [
+        "known",
+        "unknown",
+        "pending",
+        "unknown result"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "settings.signout-sheet",
+      "kind": "surface",
+      "title": "Session confirmation sheet",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "a-signout-sheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-signout-sheet",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-signout-close",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-signout-confirm",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-signout-cancel",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Sign out, Sign out of other devices, Sign out everywhere"
+      ],
+      "states": [
+        "confirm",
+        "pending",
+        "unknown",
+        "failed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "settings.privacy",
+      "kind": "surface",
+      "title": "Privacy & data page",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "function PrivacyScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-settings-privacy",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-privacy-title",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-voice-status",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-body-*",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-body-status",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-deletion-status",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Privacy & data"
+      ],
+      "states": [
+        "body rows ready",
+        "body loading",
+        "body error",
+        "body status line"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "settings.community-rows",
+      "kind": "action",
+      "title": "Community and feature-request rows",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "a-row-community"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-row-community",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-feature-requests",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings, when the host supplies the openers"
+      ],
+      "states": [
+        "absent in the shipped app"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "account.main",
+      "kind": "surface",
+      "title": "Account",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/account/AccountScreens.tsx",
+          "symbol": "export function AccountScreen"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'account':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-account",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-account-title",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-row-plans",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-row-coach",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-row-cues",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-row-body",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-row-injury",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-row-body-assessment",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-row-access",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-delete-status",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-sign-out",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Sign out",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Settings profile and training rows (shipped app)"
+      ],
+      "states": [
+        "rows",
+        "banner",
+        "signing out"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "account.edit-sheets",
+      "kind": "surface",
+      "title": "Account edit sheets (coach, body details, injuries)",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/account/AccountScreens.tsx",
+          "symbol": "export function CoachSheet"
+        },
+        {
+          "path": "apps/form/src/features/account/AccountScreens.tsx",
+          "symbol": "export function BodySheet"
+        },
+        {
+          "path": "apps/form/src/features/account/AccountScreens.tsx",
+          "symbol": "export function InjurySheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-coach-close",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-body-close",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-injury-close",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Account > Coach style, Body details, Injuries"
+      ],
+      "states": [
+        "edit",
+        "saving",
+        "stale",
+        "unknown",
+        "failed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "account.access",
+      "kind": "surface",
+      "title": "Form access",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/account/AccountScreens.tsx",
+          "symbol": "export function AccessScreen"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'access':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-access",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-access-title",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-access-active",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-access-error",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-code-field",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-redeem",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "testID": "a-see-memberships",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Redeem code",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        },
+        {
+          "name": "See membership options",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Settings > Form access",
+        "Account > Form access"
+      ],
+      "states": [
+        "active",
+        "redeem",
+        "redeeming",
+        "error",
+        "membership link (unmounted)"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md"
+    },
+    {
+      "id": "voice.dictation-entry",
+      "kind": "feature",
+      "title": "Dictation (via the onboarding voice sheet)",
+      "area": "voice-coaching",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/onboarding/VoiceSheet.tsx",
+          "symbol": "export function VoiceSheet"
+        },
+        {
+          "path": "apps/form/src/FormRuntime.tsx",
+          "symbol": "createSharedVoice"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-voice-sheet",
+          "file": "apps/form/src/features/onboarding/VoiceSheet.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Onboarding mic buttons"
+      ],
+      "states": [
+        "see onboarding.voice-sheet"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/voice-coaching.md"
+    },
+    {
+      "id": "voice.status-line",
+      "kind": "state",
+      "title": "Voice availability status line",
+      "area": "voice-coaching",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "a-voice-status"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-voice-status",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Privacy & data"
+      ],
+      "states": [
+        "unverified availability text"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/voice-coaching.md"
+    },
+    {
+      "id": "voice.standard-realtime",
+      "kind": "feature",
+      "title": "Standard and realtime voice coaching (headless)",
+      "area": "voice-coaching",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/voice-coaching/session-controller.ts",
+          "symbol": "VoiceSessionController"
+        },
+        {
+          "path": "apps/form/src/voice-coaching/standard/index.ts",
+          "symbol": "createStandardVoiceConsumer"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/voice-coaching.md"
+    },
+    {
+      "id": "activity.lane",
+      "kind": "feature",
+      "title": "Activity (headless)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/activity/index.ts",
+          "symbol": "intentionally not exported yet"
+        },
+        {
+          "path": "apps/form/src/activity/screens/model.ts",
+          "symbol": "export function modePresentation"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none (Today row `a-entry-activity` is unreachable)"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "community.lane",
+      "kind": "feature",
+      "title": "Community matching and sharing (headless)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/community/matching/index.ts",
+          "symbol": "export { MatchingController }"
+        },
+        {
+          "path": "apps/form/src/community/sharing/index.ts",
+          "symbol": "export const privateSharingFlags"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none (Today row `a-entry-community` and Settings row `a-row-community` are unreachable)"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "feature-board.lane",
+      "kind": "feature",
+      "title": "Feature board (headless)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/feature-board/controller.ts",
+          "symbol": "export type FeatureBoardSnapshot"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none (Settings row `a-row-feature-requests` is unreachable)"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "account-lifecycle.screen",
+      "kind": "surface",
+      "title": "Account lifecycle screen (orphaned)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx",
+          "symbol": "export function AccountLifecycleScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "account-lifecycle",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-status",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-password",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-export",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-request",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-confirmation",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-confirm",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-status-check",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none (no importer outside its folder)"
+      ],
+      "states": [
+        "export unavailable status",
+        "deletion request",
+        "confirmation"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "credentials.lane",
+      "kind": "feature",
+      "title": "Credentials and account security (headless)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/credentials/index.ts",
+          "symbol": "createForgotPasswordController"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'account-security':"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none (route needs `renderAccountSecurity`)"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "bug-intake.lane",
+      "kind": "feature",
+      "title": "Bug intake (headless)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/bug-intake/index.ts",
+          "symbol": "export { BugIntakeController"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "mascot.lane",
+      "kind": "feature",
+      "title": "Mascot companion lifecycle (headless)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/mascot/lifecycle.ts",
+          "symbol": "export type CompanionPhase"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none"
+      ],
+      "states": [
+        "idle",
+        "thinking",
+        "retrieving",
+        "responding",
+        "answered",
+        "ready",
+        "error"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "shell.context-source-slots",
+      "kind": "transition",
+      "title": "Context confirmation and source slots (renderers not supplied)",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'context-confirmation':"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'source-plan-detail':"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none"
+      ],
+      "states": [
+        "renders nothing without a renderer"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md"
+    },
+    {
+      "id": "membership.lane",
+      "kind": "feature",
+      "title": "Membership and family seats (headless)",
+      "area": "membership",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/membership/index.ts",
+          "symbol": "export { MembershipController }"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'membership':"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none (route needs `renderMembership`)"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/membership.md"
+    },
+    {
+      "id": "membership.storekit",
+      "kind": "resource",
+      "title": "StoreKit binding",
+      "area": "membership",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/native/storeKit.types.ts",
+          "symbol": "'pending' | 'cancelled' | 'unavailable'"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none"
+      ],
+      "states": [
+        "pending",
+        "cancelled",
+        "unavailable"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/membership.md"
+    },
+    {
+      "id": "membership.see-options",
+      "kind": "action",
+      "title": "See membership options on Form access",
+      "area": "membership",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/account/AccountScreens.tsx",
+          "symbol": "a-see-memberships"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-see-memberships",
+          "file": "apps/form/src/features/account/AccountScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Form access, when purchases are configured and `onMemberships` is supplied"
+      ],
+      "states": [
+        "absent in the shipped app"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/membership.md"
+    },
+    {
+      "id": "wearables.lane",
+      "kind": "feature",
+      "title": "Health import and purge (headless)",
+      "area": "wearables-health",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/wearables/index.ts",
+          "symbol": "export { createHealthImport }"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'health':"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none (route needs `renderHealth`)"
+      ],
+      "states": [
+        "no screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/wearables-health.md"
+    },
+    {
+      "id": "wearables.healthkit",
+      "kind": "resource",
+      "title": "HealthKit native binding",
+      "area": "wearables-health",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/native/healthKit.types.ts",
+          "symbol": "availability(): Promise"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none"
+      ],
+      "states": [
+        "available",
+        "unavailable_device",
+        "restricted"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/wearables-health.md"
+    },
+    {
+      "id": "gallery.hub",
+      "kind": "surface",
+      "title": "Gallery hub",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/GalleryShell.tsx",
+          "symbol": "function Hub"
+        },
+        {
+          "path": "apps/form/App.tsx",
+          "symbol": "get('gallery')"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `/?gallery=1`"
+      ],
+      "states": [
+        "hub"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "Hub text and labels observed on web, 2026-12-01."
+    },
+    {
+      "id": "gallery.page-index",
+      "kind": "surface",
+      "title": "Gallery page index",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "export function GalleryPageIndex"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "gallery-page-index",
+          "file": "apps/form/src/gallery/registry.tsx"
+        },
+        {
+          "testID": "gallery-page-*",
+          "file": "apps/form/src/gallery/registry.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=<unknown id>`"
+      ],
+      "states": [
+        "unknown id"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "Unknown page id listed both pages, web, 2026-12-01."
+    },
+    {
+      "id": "gallery.foundation-page",
+      "kind": "surface",
+      "title": "Foundation gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/FoundationGallery.tsx",
+          "symbol": "export function FoundationGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "export const galleryPages"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "demo-motion-*",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toasts",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toast-success",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toast-offline",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toast-error",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toast-undo",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-saved",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-offline",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-error",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-undo",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-retried",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-inline",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-plan-name",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-plan-name-input",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx",
+          "parent": "demo-plan-name"
+        },
+        {
+          "testID": "demo-inline-save",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-inline-status",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-motion",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-log-set",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-reset",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-complete",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-completion",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-figure",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-icons",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-host",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        },
+        {
+          "testID": "toast-action",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        },
+        {
+          "testID": "toast-dismiss",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=foundation`"
+      ],
+      "states": [
+        "motion choice",
+        "toasts",
+        "inline errors",
+        "motion demos",
+        "figure",
+        "icons"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "First-render ids and the error toast with Retry observed on web, 2026-12-01; success toast not observed."
+    },
+    {
+      "id": "gallery.figure-page",
+      "kind": "surface",
+      "title": "Paper figure gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/figure/FigureGallery.tsx",
+          "symbol": "export function FigureGallery"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "figure-motion-*",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        },
+        {
+          "testID": "figure-toggle-demo",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        },
+        {
+          "testID": "figure-card-*",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        },
+        {
+          "testID": "figure-*",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        },
+        {
+          "testID": "figure-fallback-row",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        },
+        {
+          "testID": "figure-still-squat",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        },
+        {
+          "testID": "figure-celebrate",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        },
+        {
+          "testID": "figure-celebrate-play",
+          "file": "apps/form/src/features/shared/figure/FigureGallery.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=figure`"
+      ],
+      "states": [
+        "system motion",
+        "reduced",
+        "full",
+        "play demonstrations",
+        "hold still poses",
+        "fallback",
+        "celebrate"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "Page ids observed on web, 2026-12-01; animation behaviour not assessed."
+    },
+    {
+      "id": "gallery.toast",
+      "kind": "component",
+      "title": "Toast (host, action, dismiss)",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/toast.tsx",
+          "symbol": "toast-host"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "toast-host",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        },
+        {
+          "testID": "toast-action",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        },
+        {
+          "testID": "toast-dismiss",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        },
+        {
+          "testID": "demo-toast-success",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toast-offline",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toast-error",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "demo-toast-undo",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-saved",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-offline",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-error",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-undo",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        },
+        {
+          "testID": "toast-retried",
+          "file": "apps/form/src/features/shared/FoundationGallery.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Foundation page toast buttons"
+      ],
+      "states": [
+        "error with Retry",
+        "retried",
+        "success",
+        "offline",
+        "undo"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "inconclusive",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "Error toast and Retry observed; the retry-success toast vanished within about 400 ms; success, offline and undo not observed."
+    },
+    {
+      "id": "gallery.variant-a-screens",
+      "kind": "surface",
+      "title": "Variant A screens and states",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/variants/a/index.tsx",
+          "symbol": "a-variant-root"
+        },
+        {
+          "path": "apps/form/src/variants/a/model.ts",
+          "symbol": "export const FIXTURE_STATES"
+        },
+        {
+          "path": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/a/art.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/a/components.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/a/primitives.tsx"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-variant-root",
+          "file": "apps/form/src/variants/a/index.tsx"
+        },
+        {
+          "testID": "a-screen-today",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-screen-plan",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-screen-workout",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-screen-coach",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-screen-progress",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-workout-heading",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-workout-list",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-tabbar",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "testID": "a-tab-*",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        },
+        {
+          "testID": "chrome-status",
+          "file": "apps/form/src/variants/a/frame.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&direction=a&screen=<id>&state=<id>`"
+      ],
+      "states": [
+        "today: default",
+        "plan: default, rest-day, changed",
+        "workout: default, field-error, resting, finish-review",
+        "coach: default, review, applied",
+        "progress: default, empty"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "Only workout + resting was driven (web, 2026-12-01); other screens and states unverified."
+    },
+    {
+      "id": "gallery.variant-a-rest",
+      "kind": "state",
+      "title": "Variant A workout resting state (rest timer UI)",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/variants/a/screens.tsx",
+          "symbol": "a-rest-panel"
+        },
+        {
+          "path": "apps/form/src/variants/a/components.tsx",
+          "symbol": "a-rest-skip"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-rest-panel",
+          "file": "apps/form/src/variants/a/screens.tsx"
+        },
+        {
+          "testID": "a-rest-skip",
+          "file": "apps/form/src/variants/a/components.tsx"
+        },
+        {
+          "testID": "a-set-*",
+          "file": "apps/form/src/variants/a/components.tsx"
+        },
+        {
+          "testID": "a-notice",
+          "file": "apps/form/src/variants/a/primitives.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&direction=a&screen=workout&state=resting`"
+      ],
+      "states": [
+        "resting"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "Rest panel, countdown, skip and notice observed on web, 2026-12-01."
+    },
+    {
+      "id": "gallery.variant-a-showcase",
+      "kind": "surface",
+      "title": "Variant A showcase (design system)",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/variants/a/showcase.tsx",
+          "symbol": "const ORDER"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-showcase-root",
+          "file": "apps/form/src/variants/a/index.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&direction=a&showcase=1`"
+      ],
+      "states": [
+        "eight sections"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md"
+    },
+    {
+      "id": "gallery.variant-b",
+      "kind": "surface",
+      "title": "Variant B (Club Circuit) screens, presets and showcase",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/variants/b/index.tsx",
+          "symbol": "b.showcase"
+        },
+        {
+          "path": "apps/form/src/variants/b/model.ts",
+          "symbol": "export const PRESETS"
+        },
+        {
+          "path": "apps/form/src/variants/b/screens.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/b/components.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/b/sheet.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/b/theme.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/b/showcase.tsx"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "b.screen.*",
+          "file": "apps/form/src/variants/b/index.tsx"
+        },
+        {
+          "testID": "b.showcase",
+          "file": "apps/form/src/variants/b/index.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&direction=b&screen=<id>&state=<preset>`"
+      ],
+      "states": [
+        "named presets per screen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md"
+    },
+    {
+      "id": "gallery.variant-c",
+      "kind": "surface",
+      "title": "Variant C (Margin) screens, fixtures and showcase",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/variants/c/index.tsx",
+          "symbol": "c-showcase-screen"
+        },
+        {
+          "path": "apps/form/src/variants/c/model.ts",
+          "symbol": "export function initialState"
+        },
+        {
+          "path": "apps/form/src/variants/c/screens.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/c/components.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/c/primitives.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/c/navigation.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/c/theme.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/c/showcase.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/c/assets/icons.tsx"
+        },
+        {
+          "path": "apps/form/src/variants/c/assets/tick-mark.tsx"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "c-showcase-screen",
+          "file": "apps/form/src/variants/c/index.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&direction=c&screen=<id>&state=<fixture>`"
+      ],
+      "states": [
+        "default",
+        "moved",
+        "confirmed",
+        "saved",
+        "applied"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md"
+    },
+    {
+      "id": "gallery.native-deep-link",
+      "kind": "transition",
+      "title": "Native deep link into the gallery (not wired)",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/GalleryShell.tsx",
+          "symbol": "form2directions"
+        },
+        {
+          "path": "apps/form/App.tsx",
+          "symbol": "get('gallery')"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "none verified"
+      ],
+      "states": [
+        "stale scheme in a comment; App.tsx never mounts the gallery on native"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "no",
+      "evidence": "blocked",
+      "doc": "apps/form/ui-map/gallery.md",
+      "evidenceDetail": "Needs a hosted simulator build; and the gallery is not mounted on native by App.tsx."
+    },
+    {
+      "id": "shared.ui-kit",
+      "kind": "component",
+      "title": "Shared UI kit (ui.tsx)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/ui.tsx",
+          "symbol": "export function Screen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-back",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-wordmark",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-question",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-step",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-open-mat-art",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-footer",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-continue",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-footer-secondary",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-mic",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-source",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-sources",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Back to ",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "name": "Answer with your voice",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "name": "Close",
+          "file": "apps/form/src/features/shared/ui.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Imported by every product screen"
+      ],
+      "states": [
+        "screen",
+        "nav",
+        "footer",
+        "rows",
+        "sheet",
+        "fields",
+        "notice"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.training-parts",
+      "kind": "component",
+      "title": "Training parts (parts.tsx)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/parts.tsx",
+          "symbol": "export function SetLogRow"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Workout, Today, Progress screens"
+      ],
+      "states": [
+        "set row states",
+        "target table",
+        "empty block",
+        "skeleton"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.icons",
+      "kind": "component",
+      "title": "Icons",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/icons.tsx",
+          "symbol": "export function Icon"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Cues, plans, workout, voice sheet, kit"
+      ],
+      "states": [
+        "icon set"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.field-error",
+      "kind": "component",
+      "title": "FieldError (inline errors, reached through the kit)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/inline.tsx",
+          "symbol": "export function FieldError"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "TextAnswer and StepperField errors"
+      ],
+      "states": [
+        "message shown",
+        "no message"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.foundation-provider",
+      "kind": "component",
+      "title": "FoundationProvider and ShellStack (not mounted)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/foundation.tsx",
+          "symbol": "export function FoundationProvider"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Gallery pages only"
+      ],
+      "states": [
+        "unmounted in the product"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.toast",
+      "kind": "component",
+      "title": "Toast (not mounted)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/toast.tsx",
+          "symbol": "toast-host"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "toast-host",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        },
+        {
+          "testID": "toast-action",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        },
+        {
+          "testID": "toast-dismiss",
+          "file": "apps/form/src/features/shared/toast.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Gallery foundation page only"
+      ],
+      "states": [
+        "host",
+        "action",
+        "dismiss"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "inconclusive",
+      "doc": "apps/form/ui-map/shared-components.md",
+      "evidenceDetail": "Error toast and Retry observed on web; retry-success lifetime inconclusive; success, offline and undo not observed."
+    },
+    {
+      "id": "shared.motion",
+      "kind": "component",
+      "title": "Motion primitives, transitions and continuity (not mounted)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/motionPrimitives.tsx"
+        },
+        {
+          "path": "apps/form/src/features/shared/motionProvider.tsx"
+        },
+        {
+          "path": "apps/form/src/features/shared/motionFeedback.tsx"
+        },
+        {
+          "path": "apps/form/src/features/shared/motionTransitions.tsx"
+        },
+        {
+          "path": "apps/form/src/features/shared/motionContinuity.tsx"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Gallery foundation page only"
+      ],
+      "states": [
+        "press",
+        "entrance",
+        "completion moment",
+        "tab transition",
+        "stack transition"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.light",
+      "kind": "component",
+      "title": "Light surfaces (not mounted)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/light.tsx"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Gallery foundation page only"
+      ],
+      "states": [
+        "backdrop",
+        "surface",
+        "sheen"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.paper-figure",
+      "kind": "component",
+      "title": "PaperFigure and the paper rig (not mounted)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/illustration.tsx",
+          "symbol": "PaperFigure"
+        },
+        {
+          "path": "apps/form/src/features/shared/figure/PaperRigSvg.tsx"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Gallery foundation and figure pages only"
+      ],
+      "states": [
+        "still pose",
+        "authored loop",
+        "fallback",
+        "celebrate"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "verified",
+      "doc": "apps/form/ui-map/shared-components.md",
+      "evidenceDetail": "Figure page ids observed on web, 2026-12-01; animation behaviour not assessed."
+    },
+    {
+      "id": "shared.text-scale",
+      "kind": "feature",
+      "title": "Large-text handling (system Dynamic Type)",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/variants/a/theme.ts",
+          "symbol": "export function useTextScale"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "System text size"
+      ],
+      "states": [
+        "standard",
+        "large (font scale at or above 2)"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    }
+  ]
+}
