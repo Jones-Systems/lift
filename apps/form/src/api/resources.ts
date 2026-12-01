@@ -3,7 +3,7 @@ import type { AccountSettings } from './settings';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt, type StoredFirstPlanReceipt } from './firstPlan';
 import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
-  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
+  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, PlanTemplate, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
   StatsBucket, StatsSeries, StatsRecords, ExerciseSeries, MovementGroupWeek,
 } from './domain';
@@ -67,6 +67,7 @@ export class FormResources {
     this.request<Onboarding>('/v1/me/onboarding/complete', 'POST', { expectedRevision: current.revision }, key);
   exercises = () => this.request<List<Exercise>>('/v1/exercises');
   plans = () => this.request<List<Plan>>('/v1/plans');
+  planTemplates = () => this.request<List<PlanTemplate>>('/v1/plan-templates');
   createFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<FirstPlanReceipt> => {
     const auth = this.api.captureAuthContext();
     const captured = captureFirstPlanConfirmation(confirmation);

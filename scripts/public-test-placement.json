@@ -164,6 +164,8 @@
         "services/api/tests/integration/training-feedback/context-association.test.ts",
         "services/api/tests/native-settings-smoke.test.mjs",
         "services/api/tests/phone/phone.test.ts",
+        "services/api/tests/plan-templates/routes.test.ts",
+        "services/api/tests/plan-templates/templates.test.ts",
         "services/api/tests/planning/constraints/constraints.test.mjs",
         "services/api/tests/planning/first-plan/equipment.test.mjs",
         "services/api/tests/planning/first-plan/selection.test.mjs",

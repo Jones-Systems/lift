@@ -33,6 +33,11 @@ export type Plan = Revision & {
   id: string; name: string; minutes: number; items: PlanItem[]; archived: boolean;
   createdAt: string; updatedAt: string;
 };
+export type PlanTemplateItem = Pick<PlanItem, 'exerciseId' | 'setTarget' | 'repMin' | 'repMax'>;
+export type PlanTemplate = {
+  id: string; name: string; level: NonNullable<Profile['trainingBackground']>; daysPerWeek: number; minutes: number;
+  equipment: string[]; sessions: { name: string; items: PlanTemplateItem[] }[];
+};
 export type PerformedSet = Revision & {
   id: string; occurrenceId: string; setNumber: number; reps: number; weightKg: number;
   status: 'draft' | 'confirmed' | 'voided'; createdAt: string; updatedAt: string;

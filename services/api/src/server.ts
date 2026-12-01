@@ -40,6 +40,7 @@ import { createTrainingFeedbackRoutes } from './training-feedback/routes.js';
 import type { FeedbackSourceKey } from './training-feedback/ledger-types.js';
 import { createBugIntakeRoutes } from './bug-intake/index.js';
 import { createTrainingStatsRoutes } from './training-stats/index.js';
+import { createPlanTemplateRoutes } from './plan-templates/index.js';
 import { bugIntakeOwnedTables } from './bug-intake/migration.js';
 import { usageOwnedTables } from './usage-limits/migration.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
@@ -469,6 +470,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.get('/v1/exercises', c => c.json({ items: domain.exercises() }));
     app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(id(c, 'exerciseId'))));
+    app.route('/v1/plan-templates', createPlanTemplateRoutes());
     app.get('/v1/plans', c => c.json({ items: domain.plans(account(c)) }));
     app.post('/v1/plans/first', async c => {
       const input = await body(c, s.firstPlanConfirmation);
