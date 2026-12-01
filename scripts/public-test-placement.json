@@ -241,7 +241,9 @@
         "apps/form/src/features/onboarding/__tests__/flow.test.cjs",
         "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs",
         "apps/form/src/features/plans/__tests__/plan-write.test.cjs",
+        "apps/form/src/features/training/__tests__/context-review-presentation.test.cjs",
         "apps/form/src/features/training/__tests__/source-model.test.cjs",
+        "apps/form/src/features/training/__tests__/source-plan-detail-presentation.test.cjs",
         "apps/form/src/features/training/__tests__/source-rest.test.cjs",
         "apps/form/src/features/training/__tests__/source-training-mount.test.cjs",
         "apps/form/src/features/training/__tests__/start-write.test.cjs",
@@ -292,6 +294,7 @@
       "placement": "breadth",
       "reason": "The remaining React Native renderer suites, including the shared foundation, paper figure and gallery registry suites, run with the existing Jest command.",
       "files": [
+        "apps/form/tests/renderer/context-review.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/inline.test.tsx",
@@ -301,6 +304,7 @@
         "apps/form/tests/renderer/paper-figure.test.tsx",
         "apps/form/tests/renderer/phone-recovery.test.tsx",
         "apps/form/tests/renderer/runtime-auth.test.tsx",
+        "apps/form/tests/renderer/source-plan-detail.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx"
       ]
     },

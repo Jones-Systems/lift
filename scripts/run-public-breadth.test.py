@@ -94,6 +94,13 @@ class BreadthTests(unittest.TestCase):
         selected = {c["group"]: c for c in commands}
         manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
         self.assertEqual(selected["app-breadth"]["test_sources"], self.group_files(manifest, "app-breadth"))
+        for source in ("src/features/training/__tests__/context-review-presentation.test.cjs",
+                       "src/features/training/__tests__/source-plan-detail-presentation.test.cjs"):
+            self.assertIn("apps/form/" + source, selected["app-breadth"]["test_sources"])
+            self.assertEqual(selected["app-breadth"]["argv"].count(source), 1)
+        for source in ("tests/renderer/context-review.test.tsx", "tests/renderer/source-plan-detail.test.tsx"):
+            self.assertIn("apps/form/" + source, selected["app-renderer"]["test_sources"])
+            self.assertEqual(selected["app-renderer"]["argv"].count(source), 1)
         self.assertIn("src/api/tests/phone-signin.test.cjs", selected["app-breadth"]["argv"])
         self.assertNotIn("scripts/test-api-transport.cjs", selected["app-breadth"]["argv"])
         self.assertIn("tests/renderer/phone-recovery.test.tsx", selected["app-renderer"]["argv"])
