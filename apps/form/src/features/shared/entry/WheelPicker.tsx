@@ -180,8 +180,11 @@ function WheelColumnView({ column, id, name, size, rowHeight }: {
     // Keep every row between the start and the target mounted while the offset travels over them.
     setWin([Math.max(0, Math.min(from, index) - reach), Math.min(count - 1, Math.max(from, index) + reach)]);
     const duration = settleDuration(travel / rowHeight, { min: motionDuration.quick, max: motionDuration.ceiling });
+    // The completion callback is a worklet and runs on the UI thread, where a JS closure such as `around` cannot be
+    // called. Work out the settled window here, on the JS thread, and only hand the plain result to scheduleOnRN.
+    const settled = around(index);
     offset.value = withTiming(to, timingConfig(duration, false, motionEasing.out), (finished) => {
-      if (finished) scheduleOnRN(setWin, around(index));
+      if (finished) scheduleOnRN(setWin, settled);
     });
   }, [around, count, offset, reach, reduce, rowHeight]);
 

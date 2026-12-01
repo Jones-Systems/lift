@@ -285,6 +285,7 @@
         "apps/form/tests/renderer/entry-number-field.test.tsx",
         "apps/form/tests/renderer/entry-units.test.tsx",
         "apps/form/tests/renderer/entry-wheel.test.tsx",
+        "apps/form/tests/renderer/entry-worklets.test.tsx",
         "apps/form/tests/renderer/flow-parts.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
