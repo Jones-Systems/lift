@@ -1,9 +1,10 @@
 appId: com.jonessystems.form.private
 ---
-# Capability resolution removes the connection notice and moves the email buttons.
+# Capability resolution moves the email buttons. a-signin-ready is exposed only after capabilities resolved
+# successfully; a-signin-error doubles as loading/connection and real error state, so absence is not readiness.
 - extendedWaitUntil:
-    notVisible:
-      id: a-signin-error
+    visible:
+      id: a-signin-ready
     timeout: 30000
 - runFlow:
     when:

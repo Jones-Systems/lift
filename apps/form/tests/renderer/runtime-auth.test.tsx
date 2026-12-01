@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, AppState, View } from 'react-native';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { FormRuntime } from '../../src/FormRuntime';
 import { FormTransport, type SessionStorage } from '../../src/api/transport';
 import { FormResources } from '../../src/api/resources';
@@ -171,6 +171,82 @@ test.each(['allowlist', 'closed'] as const)('empty-session startup applies defer
   expect(calls).toEqual(['/v1/capabilities']);
   if (registration === 'allowlist') expect(screen.getByText('Create an account')).toBeTruthy();
   else expect(screen.queryByTestId('a-email-mode')).toBeNull();
+});
+
+const signInCapabilities = { authentication: {
+  emailPassword: { status: 'configured', registration: 'closed', passwordRecovery: 'unconfigured' },
+  apple: { status: 'unconfigured' }, google: { status: 'unconfigured' }, phone: { status: 'unconfigured' },
+  session: { transport: 'bearer', expiresInSeconds: 3600 } } };
+
+async function mountSignedOut(capabilities: () => Promise<Response>) {
+  const storage: SessionStorage = {
+    async load() { return null; },
+    async save() { throw new Error('Empty-session startup must not save a session'); },
+    async clear() {},
+  };
+  const api = new FormTransport(origin, storage, async url => {
+    const path = new URL(String(url)).pathname;
+    if (path !== '/v1/capabilities') throw new Error(`Unexpected startup request: ${path}`);
+    return capabilities();
+  });
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
+}
+
+function capabilityDiagnostics() {
+  return jest.spyOn(console, 'info').mockImplementation(() => {});
+}
+
+test('sign-in readiness is exposed when capabilities resolve immediately', async () => {
+  const info = capabilityDiagnostics();
+  await mountSignedOut(async () => json(signInCapabilities));
+  expect(await screen.findByTestId('a-signin-ready')).toBeTruthy();
+  expect(screen.queryByTestId('a-signin-error')).toBeNull();
+  expect(screen.getByTestId('a-signin-email')).toBeTruthy();
+  expect(info).toHaveBeenCalledTimes(1);
+  expect(info).toHaveBeenCalledWith('[form] capabilities', { outcome: 'ready', attempt: 1, durationMs: expect.any(Number) });
+});
+
+test('sign-in readiness stays absent while capabilities are deferred, and only the connection notice shows', async () => {
+  const info = capabilityDiagnostics();
+  const response = deferred<Response>();
+  pendingCleanup.push(async () => { response.resolve(json(signInCapabilities)); });
+  await mountSignedOut(() => response.promise);
+  expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
+  expect(screen.getByTestId('a-signin-error')).toBeTruthy();
+  expect(screen.queryByTestId('a-signin-ready')).toBeNull();
+  expect(info).not.toHaveBeenCalled();
+
+  await act(async () => { response.resolve(json(signInCapabilities)); });
+
+  expect(await screen.findByTestId('a-signin-ready')).toBeTruthy();
+  expect(screen.queryByTestId('a-signin-error')).toBeNull();
+  expect(info).toHaveBeenCalledTimes(1);
+  expect(info).toHaveBeenCalledWith('[form] capabilities', { outcome: 'ready', attempt: 1, durationMs: expect.any(Number) });
+});
+
+test('failed capabilities keep the real error without readiness, and retry exposes readiness with sanitized diagnostics', async () => {
+  const info = capabilityDiagnostics();
+  let requests = 0;
+  await mountSignedOut(async () => ++requests === 1
+    ? json({ error: { code: 'synthetic_unavailable', message: 'Synthetic capability failure' } }, 503)
+    : json(signInCapabilities));
+  expect(await screen.findByTestId('a-signin-error')).toBeTruthy();
+  await waitFor(() => expect(info).toHaveBeenCalledTimes(1));
+  expect(screen.getByTestId('a-signin-error')).toBeTruthy();
+  expect(screen.queryByTestId('a-signin-ready')).toBeNull();
+
+  await fireEvent.press(screen.getByText('Try again'));
+
+  expect(await screen.findByTestId('a-signin-ready')).toBeTruthy();
+  expect(screen.queryByTestId('a-signin-error')).toBeNull();
+  expect(requests).toBe(2);
+  expect(info.mock.calls).toEqual([
+    ['[form] capabilities', { outcome: 'failed', attempt: 1, durationMs: expect.any(Number) }],
+    ['[form] capabilities', { outcome: 'ready', attempt: 2, durationMs: expect.any(Number) }],
+  ]);
+  const emitted = JSON.stringify(info.mock.calls);
+  for (const secret of ['synthetic', origin, 'unavailable', 'Bearer']) expect(emitted).not.toContain(secret);
 });
 
 async function assertRetainedBlocked(f: Awaited<ReturnType<typeof mountRuntime>>, retained: SettingsSlotContext) {
