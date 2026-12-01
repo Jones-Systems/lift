@@ -44,9 +44,13 @@ class BreadthTests(unittest.TestCase):
         contract = breadth.selection(ROOT)
         manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
         discovered, hosted = contract["discovered_test_files"], contract["existing_hosted_test_files"]
-        self.assertEqual(len(discovered), 314)
-        self.assertEqual(len(hosted), 76)
-        self.assertEqual(sum(len(g["files"]) for g in contract["blocked_groups"]), 32)
+        listed = [source for group in manifest["groups"] for source in group["files"]]
+        # Counts come from the manifest, so adding a file to one group is the only edit a new test needs.
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(sorted(listed), discovered)
+        self.assertEqual(sorted(self.group_files(manifest, "existing-hosted")), hosted)
+        self.assertEqual(sum(len(g["files"]) for g in contract["blocked_groups"]),
+                         sum(len(g["files"]) for g in manifest["groups"] if g["placement"] == "blocked"))
         self.assertFalse(contract["all_coverage_available"])
         for files in (discovered + ["scripts/new.test.py"], discovered[1:]):
             with self.assertRaisesRegex(ValueError, "Placement drift"):
@@ -58,10 +62,38 @@ class BreadthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "hosted selection changed"):
             breadth.partition(ROOT, manifest, discovered, hosted[1:])
 
+    def test_manifest_edit_alone_adds_a_file_and_listed_file_that_is_missing_still_fails(self):
+        manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
+        discovered = breadth.discover(ROOT)
+        hosted = self.group_files(manifest, "existing-hosted")
+        added = "services/api/tests/synthetic-added.test.ts"
+        grown = copy.deepcopy(manifest)
+        next(g for g in grown["groups"] if g["id"] == "api-breadth")["files"].append(added)
+        selected = {g["id"]: g for g in breadth.partition(ROOT, grown, discovered + [added], hosted)}
+        self.assertEqual(len(selected["api-breadth"]["files"]),
+                         len(self.group_files(manifest, "api-breadth")) + 1)
+        # The same manifest entry without the file on disk is a stale listing and fails.
+        with self.assertRaisesRegex(ValueError, "Placement drift.*stale"):
+            breadth.partition(ROOT, grown, discovered, hosted)
+        # The same file on disk without its manifest entry is unknown and fails.
+        with self.assertRaisesRegex(ValueError, "Placement drift.*unknown"):
+            breadth.partition(ROOT, manifest, discovered + [added], hosted)
+        # Growing the hosted group needs the hosted selection to follow; a manifest-only edit fails.
+        grown_hosted = copy.deepcopy(manifest)
+        grown_hosted["groups"][0]["files"].append(added)
+        with self.assertRaisesRegex(ValueError, "hosted selection changed"):
+            breadth.partition(ROOT, grown_hosted, discovered + [added], hosted)
+        breadth.partition(ROOT, grown_hosted, discovered + [added], hosted + [added])
+
+    @staticmethod
+    def group_files(manifest, group_id):
+        return next(g["files"] for g in manifest["groups"] if g["id"] == group_id)
+
     def test_commands_preserve_nested_voice_transport_and_adapter_selection(self):
         commands = breadth.selection(ROOT)["commands"]
         selected = {c["group"]: c for c in commands}
-        self.assertEqual(len(selected["app-breadth"]["test_sources"]), 80)
+        manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
+        self.assertEqual(selected["app-breadth"]["test_sources"], self.group_files(manifest, "app-breadth"))
         self.assertIn("src/api/tests/phone-signin.test.cjs", selected["app-breadth"]["argv"])
         self.assertNotIn("scripts/test-api-transport.cjs", selected["app-breadth"]["argv"])
         self.assertIn("tests/voice/portable-session.test.mjs", selected["website"]["argv"])
