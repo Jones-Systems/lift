@@ -96,6 +96,7 @@ class BreadthTests(unittest.TestCase):
         self.assertEqual(selected["app-breadth"]["test_sources"], self.group_files(manifest, "app-breadth"))
         self.assertIn("src/api/tests/phone-signin.test.cjs", selected["app-breadth"]["argv"])
         self.assertNotIn("scripts/test-api-transport.cjs", selected["app-breadth"]["argv"])
+        self.assertIn("tests/renderer/phone-recovery.test.tsx", selected["app-renderer"]["argv"])
         self.assertIn("tests/voice/portable-session.test.mjs", selected["website"]["argv"])
         self.assertEqual(selected["adapter-unit"]["argv"], ["node", "--test", "--test-reporter=tap",
                          "--test-concurrency=1", "tests/adapter.test.mjs", "tests/domain-ports.test.mjs",

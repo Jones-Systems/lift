@@ -1,5 +1,6 @@
 import type { RegisteredBinding, RegistrationPin } from '../../catalog-qualification/registered-identity.js';
 import { sourcePrescriptionPlanFields } from '../../schemas.js';
+import { normalizePlanningEquipment } from './equipment.js';
 import { FALLBACK_POLICY } from './fallback-policy.js';
 import { freeze, normalizeContext, sourceSchema } from './normalization.js';
 import type { ContextConfirmation, Gap, PlanningContext, SourcePlanCandidate, SourceReference } from './types.js';
@@ -24,7 +25,8 @@ export function produceFallbackCandidate(request: FallbackProductionRequest): Fa
   if (policy?.qualification !== 'qualified' || !source.success ||
     Object.entries(FALLBACK_POLICY.source).some(([field, value]) =>
       source.data[field as keyof SourceReference] !== value)) return blocked('fallback_policy_unavailable');
-  if (FALLBACK_POLICY.equipment.some(equipment => !context.context.preferences.equipment.includes(equipment)))
+  const available = normalizePlanningEquipment(context.context.preferences.equipment);
+  if (FALLBACK_POLICY.equipment.some(equipment => !available.includes(equipment)))
     return blocked('fallback_equipment_unavailable');
   if (context.context.preferences.sessionMinutes < FALLBACK_POLICY.duration.maxMinutes)
     return blocked('fallback_time_exceeds_limit');

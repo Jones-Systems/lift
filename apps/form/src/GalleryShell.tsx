@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
 import VariantB from './variants/b';
@@ -18,7 +19,8 @@ const SCREEN_LABELS: Record<ScreenId, string> = {
   progress: 'Progress',
 };
 
-export type Route = { direction: DirectionId | null; screen: ScreenId; showcase: boolean; state?: string };
+/** `page` opens a registered gallery page (`?gallery=1&page=<id>`); an unknown or empty id lists the pages. */
+export type Route = { direction: DirectionId | null; screen: ScreenId; showcase: boolean; state?: string; page?: string };
 
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
 const IS_WEB = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -61,6 +63,11 @@ export function parseRoute(url: string | null | undefined): Route {
   const segment = (deepLink?.[2] ?? '').toLowerCase();
   const screen = (query.get('screen') ?? segment).toLowerCase();
   const showcaseFlag = (query.get('showcase') ?? '').toLowerCase();
+  const page = query.get('page');
+  if (page !== undefined) return { ...HUB, page: page.trim().toLowerCase() };
+  // `&foundation=1` predates the page registry and stays as an alias for `&page=foundation`.
+  const foundationFlag = (query.get('foundation') ?? '').toLowerCase();
+  if (foundationFlag === '1' || foundationFlag === 'true' || direction === 'foundation') return { ...HUB, page: 'foundation' };
   if (!isDirectionId(direction)) return HUB;
   return {
     direction,
@@ -71,6 +78,7 @@ export function parseRoute(url: string | null | undefined): Route {
 }
 
 export function routeQuery(route: Route): string {
+  if (route.page !== undefined) return `?gallery=1&page=${encodeURIComponent(route.page)}`;
   if (!route.direction) return '';
   const showcase = route.showcase ? '&showcase=1' : '';
   const state = route.state ? `&state=${encodeURIComponent(route.state)}` : '';
@@ -81,7 +89,12 @@ function initialWebRoute(): Route | null {
   return IS_WEB ? parseRoute(window.location.href) : null;
 }
 
+/** Design gallery. Renders nothing in a release native build (see galleryReachable). */
 export function GalleryShell() {
+  return galleryReachable() ? <GalleryShellContent /> : null;
+}
+
+function GalleryShellContent() {
   // Native waits for the launch URL so a deep link never flashes the hub.
   const [route, setRoute] = useState<Route | null>(initialWebRoute);
   const [mount, setMount] = useState(0);
@@ -127,6 +140,7 @@ export function GalleryShell() {
   );
 
   if (!route) return <View style={styles.fill} />;
+  if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
   const Variant = VARIANTS[route.direction];
   return (
@@ -170,6 +184,15 @@ function Hub({ onOpen }: { onOpen: (route: Route) => void }) {
             </View>
           </View>
         ))}
+        <View style={styles.direction}>
+          <Text accessibilityRole="header" style={styles.directionTitle}>Gallery pages</Text>
+          <Text style={styles.hubNote}>Fixture-driven pages for shared components and screens.</Text>
+          <View style={styles.choices}>
+            {galleryPages.map((page) => (
+              <Choice key={page.id} label={page.title} onPress={() => onOpen({ ...HUB, page: page.id })} />
+            ))}
+          </View>
+        </View>
         <View style={styles.direction}>
           <Text accessibilityRole="header" style={styles.directionTitle}>Original Form 2 resources</Text>
           <Text style={styles.hubNote}>The recovered UI system, component library and clickable app that informed these directions.</Text>

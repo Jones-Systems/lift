@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { normalizeSourceFirstPlanInput, prescriptionKey, sourcePrescriptionKey } from '../first-plan/index.js';
+import { normalizePlanningEquipment, normalizeSourceFirstPlanInput, prescriptionKey, sourcePrescriptionKey } from '../first-plan/index.js';
 import type {
   Binding, ConstraintDecision, ConstraintRuleTrace, EvaluationInput, Gap, JsonValue,
   QualifiedCatalog, SourceEvaluationInput, SourceReference,
@@ -215,7 +215,7 @@ function evaluateReceipt(input: ReceiptInput<ReceiptItem>, catalog: QualifiedCat
     ...receipt.snapshot,
     limits: {
       maxMinutes: input.context.preferences.sessionMinutes,
-      equipment: [...new Set(input.context.preferences.equipment)],
+      equipment: normalizePlanningEquipment(input.context.preferences.equipment),
       context: receipt.structuredContext?.value ?? null,
     },
     candidates: [{ ...receipt.candidate, minutes: input.candidate.plan.minutes }],

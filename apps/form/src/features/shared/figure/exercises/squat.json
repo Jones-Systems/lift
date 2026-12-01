@@ -1,0 +1,96 @@
+{
+  "id": "squat",
+  "version": 1,
+  "movement": "squat",
+  "label": "Bodyweight squat",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearAnkle",
+    "at": [
+      104,
+      220
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel"
+  ],
+  "stillKey": "stand",
+  "lag": {
+    "neck": 0.08,
+    "shoulderFar": 0.05
+  },
+  "keys": [
+    {
+      "id": "stand",
+      "holdMs": 500,
+      "toNextMs": 900,
+      "ease": "in",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 4,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": -3,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "descent",
+      "holdMs": 0,
+      "toNextMs": 900,
+      "ease": "out",
+      "angles": {
+        "pelvis": 18,
+        "spine": 3,
+        "neck": -10,
+        "shoulderNear": 70,
+        "elbowNear": 10,
+        "wristNear": 0,
+        "shoulderFar": 64,
+        "elbowFar": 14,
+        "wristFar": 0,
+        "hipNear": 60,
+        "kneeNear": 62,
+        "ankleNear": 20,
+        "hipFar": 60,
+        "kneeFar": 62,
+        "ankleFar": 20
+      }
+    },
+    {
+      "id": "bottom",
+      "holdMs": 250,
+      "toNextMs": 1100,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": 40,
+        "spine": 5,
+        "neck": -25,
+        "shoulderNear": 130,
+        "elbowNear": 10,
+        "wristNear": 0,
+        "shoulderFar": 124,
+        "elbowFar": 14,
+        "wristFar": 0,
+        "hipNear": 115,
+        "kneeNear": 110,
+        "ankleNear": 35,
+        "hipFar": 115,
+        "kneeFar": 110,
+        "ankleFar": 35
+      }
+    }
+  ]
+}
