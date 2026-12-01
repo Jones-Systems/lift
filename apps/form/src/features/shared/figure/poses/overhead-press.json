@@ -1,0 +1,16 @@
+{
+  "id": "overhead-press",
+  "version": 1,
+  "movement": "press",
+  "label": "Overhead press",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearAnkle","at":[112,220]},
+  "planted": ["nearToe","nearHeel","farToe","farHeel"],
+  "stillKey": "top",
+  "lag": {"shoulderFar":0.06,"elbowFar":0.06,"neck":0.1},
+  "keys": [
+    {"id":"rack","holdMs":250,"toNextMs":700,"ease":"out","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":28,"elbowNear":142,"wristNear":-10,"shoulderFar":24,"elbowFar":144,"wristFar":-10,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"top","holdMs":300,"toNextMs":600,"ease":"in","angles":{"pelvis":0,"spine":-3,"neck":-6,"shoulderNear":172,"elbowNear":4,"wristNear":0,"shoulderFar":166,"elbowFar":6,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"lowering","holdMs":0,"toNextMs":650,"ease":"out","angles":{"pelvis":0,"spine":-1,"neck":-3,"shoulderNear":104,"elbowNear":72,"wristNear":0,"shoulderFar":98,"elbowFar":76,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}}
+  ]
+}
