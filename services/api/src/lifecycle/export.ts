@@ -20,7 +20,7 @@ const item = ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'];
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];
 // Schedule document (kind `schedule`): weekly template, time-of-day hints and dated changes.
-const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'until', 'onConflict', 'createdAt'];
+const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'until', 'onConflict', 'createdAt', 'effectiveFrom', 'previous', 'changeId'];
 // Schedule change and every-week exercise move receipts.
 const scheduleReceipt = [...schedule, 'revision', 'change', 'removed', 'moveId', 'undoOf', 'revisions', 'fromRevision', 'toRevision', 'plans'];
 const claims = ['transactionId', 'originalTransactionId', 'bundleId', 'environment', 'productId', 'type', 'appAccountToken', 'inAppOwnershipType', 'purchaseDate', 'signedDate', 'quantity', 'expiresDate', 'revocationDate', 'revocationReason', 'isUpgraded'];

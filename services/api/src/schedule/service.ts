@@ -4,14 +4,36 @@ import type { Domain } from '../domain.js';
 import { DomainError, revision } from '../errors.js';
 import { assertAccountActive } from '../lifecycle/guards.js';
 import type { Preferences } from '../schemas.js';
-import { changeDates, civilFromDay, crowdedDates, dayNumber, derivedWeekdays, plannedOn, resolveSchedule, type ResolvePlan } from './resolve.js';
-import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleHorizonDays, scheduleMoveMaxDays, scheduleRangeMaxDays,
-  type ChangeCreate, type ScheduleChange, type ScheduleDocument, type ScheduleView, type TemplateEntry, type TemplatePut } from './schemas.js';
+import { changeDates, civilFromDay, dayNumber, derivedWeekdays, plannedOn, resolveSchedule, sessionCarrying, shiftOverflow, type ResolvePlan } from './resolve.js';
+import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleHorizonDays, scheduleMoveMaxDays, schedulePreviousTemplatesMax, scheduleRangeMaxDays,
+  type ChangeCreate, type PreviousTemplate, type ScheduleChange, type ScheduleDocument, type ScheduleView, type TemplateEntry, type TemplatePut } from './schemas.js';
 
 type Row = { revision: number; data: string };
 type Current = { revision: number; derived: boolean; document: ScheduleDocument };
 export type ScheduleQuery = Readonly<{ from: string; to: string; zone?: string | undefined }>;
 export type ScheduleService = ReturnType<typeof createScheduleService>;
+
+/**
+ * Earlier templates after a new one takes effect on `from`: every period that started before `from`
+ * ends there at the latest, and periods starting on or after it are replaced. Oldest periods beyond
+ * the cap are dropped (they only describe long-past days); a leading empty template adds nothing.
+ */
+export function supersede(document: Readonly<Pick<ScheduleDocument, 'template' | 'effectiveFrom' | 'previous'>>, from: string): PreviousTemplate[] {
+  // Each period covers [start, end); '' stands for "always" and sorts before every date.
+  const periods: { template: TemplateEntry[]; start: string; end: string | null }[] = [];
+  let start = '';
+  for (const period of document.previous ?? []) { periods.push({ template: period.template, start, end: period.until }); start = period.until; }
+  const opens = document.effectiveFrom && document.effectiveFrom > start ? document.effectiveFrom : start;
+  if (opens > start) periods.push({ template: [], start, end: opens }); // days between periods had no template
+  periods.push({ template: document.template, start: opens, end: null });
+  const kept: PreviousTemplate[] = [];
+  for (const period of periods) {
+    if (period.start >= from) break;
+    kept.push({ template: period.template, until: period.end === null || period.end > from ? from : period.end });
+  }
+  while (kept.length && !kept[0]!.template.length) kept.shift();
+  return kept.slice(-schedulePreviousTemplatesMax);
+}
 
 /**
  * Streaks and statistics never read this document: they count finished workouts only, so moving,
@@ -92,40 +114,74 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     if (to < from) throw new DomainError(422, 'invalid_schedule_range');
     if (dayNumber(to) - dayNumber(from) + 1 > scheduleRangeMaxDays) throw new DomainError(422, 'schedule_range_too_large');
     if (query.zone !== undefined) assertTimeZone(query.zone);
-    const state = current(accountId, query.zone), { zone, template, changes } = state.document;
+    const state = current(accountId, query.zone), document = state.document, { zone, template, changes } = document;
     const plans = activePlans(accountId);
-    const days = resolveSchedule({ template, changes, plans, finished: finishedOn(accountId, zone, from, to), from, to });
-    return { revision: state.revision, derived: state.derived, zone, today: today(zone), template, changes, days };
+    const days = resolveSchedule({ template, effectiveFrom: document.effectiveFrom, previous: document.previous, changes, plans,
+      finished: finishedOn(accountId, zone, from, to), from, to });
+    return { revision: state.revision, derived: state.derived, zone, today: today(zone), template,
+      ...(document.effectiveFrom ? { effectiveFrom: document.effectiveFrom } : {}), changes, days };
   }
 
+  /** Workouts started (in progress or finished) on one civil date, as `${date}|${planId}` and the bare date. */
+  const startedOn = (accountId: string, zone: string, date: string): Set<string> => {
+    const { dayStartAt, dayEndAt } = dayBoundaries(date, zone);
+    const rows = db.prepare('SELECT plan_id FROM workout_sessions WHERE account_id=? AND started_at>=? AND started_at<?')
+      .all(accountId, dayStartAt, dayEndAt) as { plan_id: string }[];
+    return new Set(rows.flatMap(row => [`${date}|${row.plan_id}`, date]));
+  };
+
+  /**
+   * The new template governs sessions on or after `effectiveFrom` (default today). Earlier days keep
+   * the template they were planned with. A day already played today keeps its plan, so the new
+   * template then starts tomorrow.
+   */
   function putTemplate(accountId: string, input: TemplatePut) {
     const zone = assertTimeZone(input.zone);
     const state = current(accountId, zone);
     revision(state.revision, input.expectedRevision);
     const plans = activePlans(accountId);
     for (const entry of input.template) requireActive(accountId, plans, entry.planId);
+    const now = today(zone), explicit = input.effectiveFrom !== undefined;
+    let from = explicit ? assertCivilDate(input.effectiveFrom!) : now;
+    if (from < now) throw new DomainError(422, 'schedule_date_in_past');
+    if (dayNumber(from) - dayNumber(now) > scheduleHorizonDays) throw new DomainError(422, 'schedule_effective_too_far');
+    if (from === now && startedOn(accountId, state.document.zone, now).has(now)) from = civilFromDay(dayNumber(now) + 1);
     const template = [...input.template].sort((a, b) => a.weekday - b.weekday);
-    const next = write(accountId, state, { ...state.document, zone, template });
-    return { revision: next, zone, template };
+    // A derived template was only ever a suggestion; it is kept for earlier days only when asked to start later.
+    const keepCurrent = !state.derived || from > now;
+    const previous = keepCurrent ? supersede(state.document, from) : [];
+    const document: ScheduleDocument = { zone, template, ...(state.derived && !explicit && from === now ? {} : { effectiveFrom: from }),
+      ...(previous.length ? { previous } : {}), changes: state.document.changes };
+    const next = write(accountId, state, document);
+    return { revision: next, zone, template, ...(document.effectiveFrom ? { effectiveFrom: document.effectiveFrom } : {}) };
   }
 
   function addChange(accountId: string, input: ChangeCreate) {
     const state = current(accountId, input.zone);
     revision(state.revision, input.expectedRevision);
-    const { zone, template, changes } = state.document;
+    const document = state.document, { zone, changes } = document;
     if (changes.length >= scheduleChangesMax) throw new DomainError(422, 'schedule_change_limit');
     const plans = activePlans(accountId);
-    notPast(zone, ...changeDates(input));
     const now = today(zone);
-    const occupied = (date: string, choices: readonly string[]) => {
-      const occupant = plannedOn(template, changes, plans, date)[0];
-      if (occupant) throw new DomainError(409, 'schedule_date_occupied', 'That day already has a session.', { date, planId: occupant.planId, choices });
-    };
+    let target: { fromDate: string } | undefined;
+    if (input.kind === 'putBack') {
+      const prior = changes.find(entry => entry.id === input.changeId);
+      if (!prior) throw new DomainError(404, 'schedule_change_not_found');
+      if (prior.kind !== 'skip' && prior.kind !== 'add') throw new DomainError(422, 'put_back_unsupported');
+      const date = prior.kind === 'skip' ? prior.fromDate : prior.toDate;
+      notPast(zone, date);
+      const session = sessionCarrying(document, changes, plans, date, prior.id);
+      if (!session) throw new DomainError(409, 'put_back_conflict', 'That session has changed since.', { changeId: prior.id, reason: 'changed' });
+      if (startedOn(accountId, zone, date).has(`${date}|${session.planId}`))
+        throw new DomainError(409, 'put_back_conflict', 'That session has been started.', { changeId: prior.id, reason: 'started' });
+      target = { fromDate: date };
+    } else {
+      notPast(zone, ...changeDates(input));
+    }
     if (input.kind === 'add') {
       requireActive(accountId, plans, input.planId);
       if (dayNumber(input.toDate) - dayNumber(now) > scheduleHorizonDays) throw new DomainError(422, 'schedule_add_too_far');
-      if (input.onConflict === undefined) occupied(input.toDate, ['shift']);
-    } else {
+    } else if (input.kind !== 'putBack') {
       if (input.kind === 'move') {
         const distance = Math.abs(dayNumber(input.toDate) - dayNumber(input.fromDate));
         if (distance === 0) throw new DomainError(422, 'schedule_move_same_date');
@@ -135,24 +191,25 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
         if (assertCivilDate(input.until) < input.fromDate) throw new DomainError(422, 'schedule_shift_until_before_start');
         if (dayNumber(input.until) - dayNumber(input.fromDate) > scheduleHorizonDays) throw new DomainError(422, 'schedule_shift_until_too_far');
       }
-      const source = plannedOn(template, changes, plans, input.fromDate);
+      const source = plannedOn(document, changes, plans, input.fromDate);
       if (input.kind !== 'shift' && !source.length) throw new DomainError(409, 'schedule_no_session_on_date');
       // A session already finished today stays where it was done.
       if (input.fromDate === now && source.length && finishedOn(accountId, zone, now, now).has(`${now}|${source[0]!.planId}`))
         throw new DomainError(409, 'schedule_session_finished');
-      if (input.kind === 'move' && input.onConflict === undefined) occupied(input.toDate, ['swap', 'shift']);
+      if (input.kind === 'move' && input.onConflict === undefined) {
+        const occupant = plannedOn(document, changes, plans, input.toDate)[0];
+        if (occupant) throw new DomainError(409, 'schedule_date_occupied', 'That day already has a session.',
+          { date: input.toDate, planId: occupant.planId, choices: ['swap', 'shift'] });
+      }
+      if (input.kind === 'shift' && input.until !== undefined) {
+        // Nothing is dropped or spilled: the person chooses the unbounded shift instead.
+        const sessions = shiftOverflow(document, changes, plans, { fromDate: input.fromDate, until: input.until, days: input.days });
+        if (sessions.length) throw new DomainError(422, 'shift_overflow', 'Some sessions would move past the end date.', { until: input.until, sessions });
+      }
     }
     const { expectedRevision: _expected, zone: _zone, ...fields } = input;
-    const change = { id: randomUUID(), createdAt: new Date(clock()).toISOString(), ...fields } as ScheduleChange;
-    const nextChanges = [...changes, change];
-    if (change.kind === 'shift' && change.until !== undefined) {
-      // A bounded shift can land its last sessions on days after `until` that keep their own session.
-      const window = [change.fromDate, civilFromDay(dayNumber(change.until) + change.days)] as const;
-      const before = new Set(crowdedDates(template, changes, plans, ...window).map(entry => entry.date));
-      const collision = crowdedDates(template, nextChanges, plans, ...window).find(entry => !before.has(entry.date));
-      if (collision) throw new DomainError(409, 'schedule_shift_collides', 'That day already has a session.', collision);
-    }
-    const next = write(accountId, state, { zone, template, changes: nextChanges });
+    const change = { id: randomUUID(), createdAt: new Date(clock()).toISOString(), ...fields, ...target } as ScheduleChange;
+    const next = write(accountId, state, { ...document, changes: [...changes, change] });
     return { revision: next, change };
   }
 

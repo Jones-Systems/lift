@@ -9,6 +9,8 @@ export const scheduleShiftMaxDays = 7;
 export const scheduleChangesMax = 200;
 /** How far ahead a one-off session may be added, and how long a bounded shift may run. */
 export const scheduleHorizonDays = 366;
+/** Earlier weekly templates kept so past and pre-`effectiveFrom` days still resolve as they were planned. */
+export const schedulePreviousTemplatesMax = 52;
 
 export const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const zoneName = z.string().min(1).max(100);
@@ -26,20 +28,31 @@ const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civil
 const skipFields = { kind: z.literal('skip'), fromDate: civilDate };
 // `until` (inclusive) bounds a shift; without it every later session moves.
 const shiftFields = { kind: z.literal('shift'), fromDate: civilDate, days: z.number().int().min(1).max(scheduleShiftMaxDays), until: civilDate.optional() };
-// A one-off session on one date; the weekly template is unchanged. Only `shift` resolves a conflict.
-const addFields = { kind: z.literal('add'), toDate: civilDate, planId: resourceId, onConflict: z.literal('shift').optional() };
+// A one-off session on one date; the weekly template is unchanged. A day may hold more than one session.
+const addFields = { kind: z.literal('add'), toDate: civilDate, planId: resourceId };
+// Put back: the inverse of an earlier skip or one-off add, recorded as its own undoable change.
+const putBackFields = { kind: z.literal('putBack'), changeId: z.uuid() };
 const stored = { id: z.uuid(), createdAt: z.iso.datetime() };
 export const scheduleChange = z.union([
   z.object({ ...stored, ...moveFields }).strict(),
   z.object({ ...stored, ...skipFields }).strict(),
   z.object({ ...stored, ...shiftFields }).strict(),
   z.object({ ...stored, ...addFields }).strict(),
+  // `fromDate` is the target session's date, recorded by the server for the past-date rule on undo.
+  z.object({ ...stored, ...putBackFields, fromDate: civilDate }).strict(),
 ]);
+/** A template that governed sessions dated before `until` (exclusive), oldest first. */
+export const previousTemplate = z.object({ template: scheduleTemplate, until: civilDate }).strict();
 export const scheduleDocument = z.object({
-  zone: zoneName, template: scheduleTemplate, changes: z.array(scheduleChange).max(scheduleChangesMax),
+  zone: zoneName, template: scheduleTemplate,
+  /** The current template governs sessions dated on or after this date; absent means always. */
+  effectiveFrom: civilDate.optional(),
+  previous: z.array(previousTemplate).max(schedulePreviousTemplatesMax).optional(),
+  changes: z.array(scheduleChange).max(scheduleChangesMax),
 }).strict();
 
-export const templatePut = z.object({ expectedRevision, zone: zoneName, template: scheduleTemplate }).strict();
+/** `effectiveFrom` defaults to today; "from next week" passes next Monday. */
+export const templatePut = z.object({ expectedRevision, zone: zoneName, template: scheduleTemplate, effectiveFrom: civilDate.optional() }).strict();
 // `zone` is used only when the account has no schedule yet; afterwards the document zone governs.
 const createFields = { expectedRevision, zone: zoneName.optional() };
 export const changeCreate = z.union([
@@ -47,6 +60,7 @@ export const changeCreate = z.union([
   z.object({ ...createFields, ...skipFields }).strict(),
   z.object({ ...createFields, ...shiftFields }).strict(),
   z.object({ ...createFields, ...addFields }).strict(),
+  z.object({ ...createFields, ...putBackFields }).strict(),
 ]);
 export const scheduleQuery = z.object({ from: civilDate, to: civilDate, zone: zoneName.optional() }).strict();
 export const changeDeleteQuery = z.object({ expectedRevision: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict();
@@ -55,6 +69,7 @@ export type ScheduleTime = z.infer<typeof scheduleTime>;
 export type TemplateEntry = z.infer<typeof templateEntry>;
 export type ScheduleChange = z.infer<typeof scheduleChange>;
 export type ScheduleDocument = z.infer<typeof scheduleDocument>;
+export type PreviousTemplate = z.infer<typeof previousTemplate>;
 export type TemplatePut = z.infer<typeof templatePut>;
 export type ChangeCreate = z.infer<typeof changeCreate>;
 export type ScheduleDayStatus = 'planned' | 'done' | 'skipped';
@@ -66,7 +81,7 @@ export type ScheduleDay = {
 };
 export type ScheduleView = {
   revision: number; derived: boolean; zone: string; today: string;
-  template: TemplateEntry[]; changes: ScheduleChange[]; days: ScheduleDay[];
+  template: TemplateEntry[]; effectiveFrom?: string; changes: ScheduleChange[]; days: ScheduleDay[];
 };
 
 // Exercise moves that apply every week change saved plans; "just today" stays on session create.

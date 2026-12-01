@@ -25,11 +25,17 @@ export function scheduleFixture(t: TestContext, now = '2027-03-03T15:00:00.000Z'
     f.db.prepare('UPDATE workout_sessions SET completed_at=? WHERE account_id=? AND id=?').run(completedAt, actor.accountId, session.id);
     return session.id;
   }, actor);
+  /** Starts a workout and stamps it at `startedAt`, since the domain uses the real clock. */
+  const start = (planId: string, startedAt: string, actor = f.one) => within(() => {
+    const session = domain.startSession(actor.accountId, planId, domain.plan(actor.accountId, planId).revision);
+    f.db.prepare('UPDATE workout_sessions SET started_at=? WHERE account_id=? AND id=?').run(startedAt, actor.accountId, session.id);
+    return session.id;
+  }, actor);
   const scheduleRows = (accountId = f.one.accountId) => ({
     documents: (f.db.prepare("SELECT count(*) AS n FROM documents WHERE account_id=? AND kind='schedule'").get(accountId) as { n: number }).n,
     revisions: (f.db.prepare("SELECT count(*) AS n FROM document_revisions WHERE account_id=? AND kind='schedule'").get(accountId) as { n: number }).n,
   });
-  return { ...f, domain, writer, service, within, item, createPlan, finish, scheduleRows,
+  return { ...f, domain, writer, service, within, item, createPlan, finish, start, scheduleRows,
     setNow: (value: string) => { instant = Date.parse(value); } };
 }
 

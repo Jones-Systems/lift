@@ -741,12 +741,16 @@ test('a schedule written by the service exports losslessly and stays in the acco
     template: [{ weekday: 3, planId: plan.id, time: { kind: 'evening' } }] }));
   f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }));
   f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 2, kind: 'add', toDate: '2027-03-06', planId: plan.id }));
-  f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 3, kind: 'shift', fromDate: '2027-03-10', days: 1, until: '2027-03-10' }));
+  const skip = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 3, kind: 'skip', fromDate: '2027-03-10' }));
+  f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 4, kind: 'putBack', changeId: skip.change.id }));
+  f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 5, kind: 'shift', fromDate: '2027-03-17', days: 1, until: '2027-03-20' }));
+  f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 6, zone: 'America/New_York', template: [{ weekday: 4, planId: plan.id }], effectiveFrom: '2027-03-22' }));
   const stored = JSON.parse((f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind='schedule'").get(f.one.accountId) as { data: string }).data) as unknown;
   const payload = unpack(buildAccountExport(f.db, f.one, () => {}).json);
   assert.deepEqual(payload.records.find(record => record.category === 'documents' && record.value.kind === 'schedule')?.value.data, stored);
-  assert.ok(JSON.stringify(stored).includes('"until":"2027-03-10"'), 'the bounded shift and one-off are stored and exported in full');
-  assert.equal(payload.records.filter(record => record.category === 'documentRevisions' && record.value.kind === 'schedule').length, 4);
+  for (const field of ['"until":"2027-03-20"', '"kind":"add"', '"kind":"putBack"', `"changeId":"${skip.change.id}"`, '"effectiveFrom":"2027-03-22"', '"previous":['])
+    assert.ok(JSON.stringify(stored).includes(field), `stored and exported in full: ${field}`);
+  assert.equal(payload.records.filter(record => record.category === 'documentRevisions' && record.value.kind === 'schedule').length, 7);
   assert.equal(payload.manifest.categories.find(entry => entry.category === 'documents')?.status, 'complete');
   // Whole-account purge deletes every account row in these tables; the schedule owns no other storage.
   assert.deepEqual(f.db.prepare("SELECT DISTINCT kind FROM documents WHERE account_id=? AND kind NOT IN ('profile','preferences','onboarding')").all(f.one.accountId), [{ kind: 'schedule' }]);
