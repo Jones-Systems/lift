@@ -25,13 +25,29 @@ const genuineBase = composeAccountMigrations(activityMigration, communityMigrati
   extension: communityExtensionMigration, board: { version: featureBoardMigrationVersion, sql: featureBoardMigrationSql },
 });
 
-export function selectAccountModuleMigrations(configuration: SourceAccountModuleConfiguration, base: readonly Migration[] | undefined): readonly Migration[] {
+// Source27 history validation owns a fresh instance for its synchronous call chain.
+export class SourceMigrationHistoryDigests {
+  readonly #bySql = new Map<string, string>();
+
+  static hash(sql: string, digests?: SourceMigrationHistoryDigests): string {
+    if (!digests) return hash(sql);
+    const existing = digests.#bySql.get(sql);
+    if (existing !== undefined) return existing;
+    const checksum = hash(sql);
+    digests.#bySql.set(sql, checksum);
+    return checksum;
+  }
+}
+
+export function selectAccountModuleMigrations(configuration: SourceAccountModuleConfiguration, base: readonly Migration[] | undefined,
+  digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
   if (configuration.mode !== 'source-only' || !['usage-and-bug-intake', 'usage-bug-and-training-feedback',
     'usage-bug-training-feedback-and-source-prescription', 'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(configuration.modules) ||
       Object.keys(configuration).some(key => key !== 'mode' && key !== 'modules'))
     throw new DomainError(503, 'account_modules_configuration_invalid');
   if (!base || base.length !== 16 || genuineBase.length !== 16 ||
-      base.some((entry, index) => entry.version !== index + 1 || hash(entry.sql) !== hash(genuineBase[index]!.sql)))
+      base.some((entry, index) => entry.version !== index + 1 ||
+        SourceMigrationHistoryDigests.hash(entry.sql, digests) !== SourceMigrationHistoryDigests.hash(genuineBase[index]!.sql, digests)))
     throw new DomainError(503, 'account_modules_migration_prerequisites_required');
   return Object.freeze([...genuineBase, ...(configuration.modules !== 'usage-and-bug-intake'
     ? [sourceProgressComparisonMigration, sourceFeedbackMigration] : []),
@@ -42,39 +58,44 @@ export function selectAccountModuleMigrations(configuration: SourceAccountModule
     .map(entry => Object.freeze({ ...entry })));
 }
 
-export function appendSourceBodyMeasurementMigration(base: readonly Migration[] | undefined): readonly Migration[] {
+export function appendSourceBodyMeasurementMigration(base: readonly Migration[] | undefined,
+  digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
   const genuineFull = selectAccountModuleMigrations({ mode: 'source-only',
-    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, genuineBase);
+    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, genuineBase, digests);
   if (!base || base.length !== 20 || genuineFull.length !== 20 ||
-      base.some((entry, index) => entry.version !== index + 1 || hash(entry.sql) !== hash(genuineFull[index]!.sql)))
+      base.some((entry, index) => entry.version !== index + 1 ||
+        SourceMigrationHistoryDigests.hash(entry.sql, digests) !== SourceMigrationHistoryDigests.hash(genuineFull[index]!.sql, digests)))
     throw new DomainError(503, 'body_measurement_migration_prerequisites_required');
   return Object.freeze([...genuineFull, sourceBodyMeasurementMigration].map(entry => Object.freeze({ ...entry })));
 }
 
 export type SourceMigrationReceipt = Readonly<{ version: number; checksum: string }>;
-function genuineReportedLoadMigrations(body: boolean, retention = false): readonly Migration[] {
+function genuineReportedLoadMigrations(body: boolean, retention: boolean, digests?: SourceMigrationHistoryDigests): readonly Migration[] {
   const base = selectAccountModuleMigrations({ mode: 'source-only',
-    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, genuineBase);
+    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, genuineBase, digests);
   return [...base, ...(body ? [sourceBodyMeasurementMigration] : []), sourceReportedLoadMigration, ...(retention ? [sourceManualRetentionMigration] : [])];
 }
-export function assertSourceReportedLoadSelection(selected: readonly Migration[]): void {
+export function assertSourceReportedLoadSelection(selected: readonly Migration[],
+  digests: SourceMigrationHistoryDigests | undefined = undefined): void {
   if (selected.some(entry => entry.version === 23) && !selected.some(entry => entry.version === 21))
     throw new DomainError(503, 'source_reported_load_migration_prerequisites_required');
-  const genuine = genuineReportedLoadMigrations(selected.some(entry => entry.version === 21), selected.some(entry => entry.version === 23));
+  const genuine = genuineReportedLoadMigrations(selected.some(entry => entry.version === 21), selected.some(entry => entry.version === 23), digests);
   if (selected.length !== genuine.length || selected.some((entry, index) =>
-    entry.version !== genuine[index]!.version || hash(entry.sql) !== hash(genuine[index]!.sql)))
+    entry.version !== genuine[index]!.version ||
+    SourceMigrationHistoryDigests.hash(entry.sql, digests) !== SourceMigrationHistoryDigests.hash(genuine[index]!.sql, digests)))
     throw new DomainError(503, 'source_reported_load_migration_prerequisites_required');
 }
-export function appendSourceReportedLoadMigration(base: readonly Migration[] | undefined): readonly Migration[] {
+export function appendSourceReportedLoadMigration(base: readonly Migration[] | undefined,
+  digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
   const selected = base?.at(-1)?.version === 23
     ? [...base.slice(0, -1), sourceReportedLoadMigration, base.at(-1)!]
     : [...(base ?? []), sourceReportedLoadMigration];
-  assertSourceReportedLoadSelection(selected);
+  assertSourceReportedLoadSelection(selected, digests);
   return Object.freeze(selected.map(entry => Object.freeze({ ...entry })));
 }
-export function assertSourceReportedLoadHistory(applied: readonly SourceMigrationReceipt[], complete = false): void {
-  const genuine = genuineReportedLoadMigrations(applied.some(entry => entry.version === 21), applied.some(entry => entry.version === 23));
-  const byVersion = new Map(genuine.map(entry => [entry.version, hash(entry.sql)]));
+export function assertSourceReportedLoadHistory(applied: readonly SourceMigrationReceipt[], complete = false, digests?: SourceMigrationHistoryDigests): void {
+  const genuine = genuineReportedLoadMigrations(applied.some(entry => entry.version === 21), applied.some(entry => entry.version === 23), digests);
+  const byVersion = new Map(genuine.map(entry => [entry.version, SourceMigrationHistoryDigests.hash(entry.sql, digests)]));
   const versions = new Set(applied.map(entry => entry.version));
   if (versions.size !== applied.length || applied.some(entry => byVersion.get(entry.version) !== entry.checksum))
     throw new DomainError(503, 'source_reported_load_migration_history_invalid');
@@ -85,25 +106,28 @@ export function assertSourceReportedLoadHistory(applied: readonly SourceMigratio
     throw new DomainError(503, 'source_reported_load_migration_history_invalid');
 }
 
-function genuineManualRetentionMigrations(load: boolean): readonly Migration[] {
+function genuineManualRetentionMigrations(load: boolean, digests?: SourceMigrationHistoryDigests): readonly Migration[] {
   const full = selectAccountModuleMigrations({ mode: 'source-only',
-    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, genuineBase);
+    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, genuineBase, digests);
   return [...full, sourceBodyMeasurementMigration, ...(load ? [sourceReportedLoadMigration] : []), sourceManualRetentionMigration];
 }
-export function assertSourceManualRetentionSelection(selected: readonly Migration[]): void {
-  const genuine = genuineManualRetentionMigrations(selected.some(entry => entry.version === 22));
+export function assertSourceManualRetentionSelection(selected: readonly Migration[],
+  digests: SourceMigrationHistoryDigests | undefined = undefined): void {
+  const genuine = genuineManualRetentionMigrations(selected.some(entry => entry.version === 22), digests);
   if (selected.length !== genuine.length || selected.some((entry, index) =>
-    entry.version !== genuine[index]!.version || hash(entry.sql) !== hash(genuine[index]!.sql)))
+    entry.version !== genuine[index]!.version ||
+    SourceMigrationHistoryDigests.hash(entry.sql, digests) !== SourceMigrationHistoryDigests.hash(genuine[index]!.sql, digests)))
     throw new DomainError(503, 'body_manual_retention_migration_prerequisites_required');
 }
-export function appendSourceManualRetentionMigration(base: readonly Migration[] | undefined): readonly Migration[] {
+export function appendSourceManualRetentionMigration(base: readonly Migration[] | undefined,
+  digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
   const selected = [...(base ?? []), sourceManualRetentionMigration];
-  assertSourceManualRetentionSelection(selected);
+  assertSourceManualRetentionSelection(selected, digests);
   return Object.freeze(selected.map(entry => Object.freeze({ ...entry })));
 }
-export function assertSourceManualRetentionHistory(applied: readonly SourceMigrationReceipt[], complete = false): void {
-  const genuine = genuineManualRetentionMigrations(applied.some(entry => entry.version === 22));
-  const byVersion = new Map(genuine.map(entry => [entry.version, hash(entry.sql)]));
+export function assertSourceManualRetentionHistory(applied: readonly SourceMigrationReceipt[], complete = false, digests?: SourceMigrationHistoryDigests): void {
+  const genuine = genuineManualRetentionMigrations(applied.some(entry => entry.version === 22), digests);
+  const byVersion = new Map(genuine.map(entry => [entry.version, SourceMigrationHistoryDigests.hash(entry.sql, digests)]));
   const versions = new Set(applied.map(entry => entry.version));
   const prefix = applied.filter(entry => entry.version <= 21).sort((a, b) => a.version - b.version);
   if (versions.size !== applied.length || applied.some(entry => byVersion.get(entry.version) !== entry.checksum) ||

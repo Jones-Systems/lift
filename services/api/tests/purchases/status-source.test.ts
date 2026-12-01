@@ -8,7 +8,7 @@ import { createSourceAppleSubscriptionStatus } from '../../src/purchases/status-
 import { readSourceSubscriptionStatusContinuity,consumeSourceSubscriptionStatusContinuity,
   bindSourceSubscriptionStatusContinuityWitness,readSourceActionContinuity } from '../../src/lifecycle/reauthentication-proof.js';
 import { bindSourceLifecycleCurrentness } from '../../src/lifecycle/evidence-store.js';
-import { openSourceSubscriptionStatusStorage,selectSourceSubscriptionStatusMigrations } from '../../src/purchases/status-source-migrations.js';
+import { assertSourceSubscriptionStatusHistory,openSourceSubscriptionStatusStorage,selectSourceSubscriptionStatusMigrations } from '../../src/purchases/status-source-migrations.js';
 import { openStorage, hash } from '../../src/storage.js';
 import { source26Fixture } from '../lifecycle-reauthentication-fixture.js';
 import { evidenceCanonical } from '../../src/lifecycle/evidence-codec.js';
@@ -76,6 +76,40 @@ test('real fresh full1-27 admission validates selection before creating paths',a
   const f=await source27Fixture(t),path=f.base.root+'/fresh/main.sqlite';
   const opened=await openSourceSubscriptionStatusStorage(path,configuration);try {assert.equal(count(opened.db,'form_migrations'),27);} finally {opened.db.close();}
   await assert.rejects(()=>openSourceSubscriptionStatusStorage(f.base.root+'/invalid/main.sqlite',{...configuration,extra:true} as never));
+});
+
+test('Source27 migration history preserves genuine prefixes and rejects malformed receipts in order', () => {
+  const full = selectSourceSubscriptionStatusMigrations().map(({version, sql}) => ({
+    version, checksum: createHash('sha256').update(sql).digest('hex'),
+  }));
+  const error = { name: 'Error', message: 'subscription_status_history_invalid' };
+  for (let length = 0; length < full.length; length++) {
+    const prefix = full.slice(0, length);
+    assert.doesNotThrow(() => assertSourceSubscriptionStatusHistory(prefix));
+    assert.throws(() => assertSourceSubscriptionStatusHistory(prefix, true), error);
+  }
+  assert.doesNotThrow(() => assertSourceSubscriptionStatusHistory(full, true));
+  const [first, second, ...rest] = full;
+  assert.ok(first && second);
+  const badDigest = { ...first, checksum: second.checksum };
+  assert.notEqual(badDigest.checksum, first.checksum);
+  const malformed = {
+    wrongDigest: [badDigest, second, ...rest],
+    swapped: [second, first, ...rest],
+    duplicate: [first, first, ...rest],
+    missing: [first, ...rest],
+    unknownVersion: [...full.slice(0, -1), { ...full.at(-1)!, version: 28 }],
+    extra: [...full, { ...full.at(-1)!, version: 28 }],
+  };
+  for (const [kind, rows] of Object.entries(malformed)) {
+    for (const complete of [false, true])
+      assert.throws(() => assertSourceSubscriptionStatusHistory(rows, complete), error, kind);
+  }
+  const unread = () => assert.fail('History validation should have already rejected the input');
+  assert.throws(() => assertSourceSubscriptionStatusHistory([{ get version() { return unread(); }, checksum: '' }], true), error);
+  assert.throws(() => assertSourceSubscriptionStatusHistory([{ version: 2, get checksum() { return unread(); } }]), error);
+  assert.throws(() => assertSourceSubscriptionStatusHistory([badDigest, { get version() { return unread(); }, checksum: '' }]), error);
+  assert.doesNotThrow(() => assertSourceSubscriptionStatusHistory(full, true));
 });
 
 test('pending27 refuses every old challenge/proof state and unreceipted reconciliation objects, before backup',async t=>{
