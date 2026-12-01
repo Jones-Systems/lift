@@ -101,9 +101,21 @@ leaves no more than a row to snap in its last 160 ms and never speeds up after t
 Animation completion callbacks, animated styles, reactions and any gesture handler not pinned with
 `.runOnJS(true)` are worklets. They may call other worklets, Reanimated and `Math`, and hand a plain JS function and
 plain values to `scheduleOnRN`; calling a closure (`useCallback`, a setter) throws on a device, and so does computing
-a `scheduleOnRN` argument with a call. Compute on the JS thread first, as `moveTo` and `glide` do. The wheel's pan
-handlers stay on the JS thread (`.runOnJS(true)`); moving them to the UI thread is deferred until it can be checked
-on a device. `entry-worklets` reads every file in `entry/` and `flow/` and fails on such a call.
+a `scheduleOnRN` argument with a call. Compute on the JS thread first, as `moveTo` and `glide` do.
+
+`entry-worklets` is a static read of call names in every file in `entry/` and `flow/`, not proof that a device
+accepts the code. It checks the callbacks of `withTiming`, `withSpring`, `withDecay` and `withRepeat`, the functions
+given to `useAnimatedStyle`, `useDerivedValue`, `useAnimatedReaction`, `useAnimatedProps`, `useFrameCallback`,
+`useAnimatedScrollHandler`, `runOnUI` and `scheduleOnUI`, unpinned gesture handlers and `'worklet'` functions, when
+they are written inline or are named functions declared in the same file, and it flags a call that computes a
+`scheduleOnRN` argument. A callback it cannot see (imported, returned by a hook, read from a property or chosen by an
+expression) fails the test instead of passing it. It does not look inside functions nested in a callback and does not
+check what a callback captures. It takes a called function to be a worklet by its name alone: Reanimated's own
+imports, and any name that a file in `entry/` or `flow/` declares with the `'worklet'` directive (`rowFade`). A passing
+audit is necessary, not sufficient.
+
+The wheel's pan handlers stay on the JS thread (`.runOnJS(true)`). Moving them to the UI thread is deferred until it can
+be checked on a device, and **no product screen should adopt the wheel until that is done and checked on a device.**
 
 ## NumberField
 
