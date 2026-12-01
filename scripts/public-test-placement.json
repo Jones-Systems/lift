@@ -300,7 +300,8 @@
         "apps/form/tests/renderer/motion.test.tsx",
         "apps/form/tests/renderer/paper-figure.test.tsx",
         "apps/form/tests/renderer/runtime-auth.test.tsx",
-        "apps/form/tests/renderer/toast.test.tsx"
+        "apps/form/tests/renderer/toast.test.tsx",
+        "apps/form/tests/renderer/training-scheduling.test.tsx"
       ]
     },
     {
