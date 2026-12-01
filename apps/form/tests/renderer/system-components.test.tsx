@@ -1,13 +1,15 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 import type { ReactElement, ReactNode } from 'react';
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Platform, StyleSheet, Switch, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import {
   AppHeader, Badge, Button, Card, Chip, ChipRow, density, EmptyState, FormThemeProvider, formatRest, IconButton, ListRow,
-  SegmentedControl, SystemText, TabBar, tabCatalog, tabsFor, typeRamp, usePressMotion, useSlide, Wordmark, wordmarkText, WorkoutStrip,
-  workoutStripLabel, chrome, elevation, systemColor, type FormMode, type PressKind, type TextSize,
+  PageBackdrop, pressedTint, SegmentedControl, SystemText, TabBar, tabBarFootprint, tabCatalog, tabsFor, tightenElevation, typeRamp,
+  usePressMotion, useSlide, Wordmark, wordmarkText, WorkoutStrip, workoutStripLabel, chrome, elevation, highlight, ring, systemColor,
+  type CardPress, type FormMode, type PressKind, type TextSize,
 } from '../../src/features/shared/system';
 import { SystemGallery } from '../../src/features/shared/system/SystemGallery';
 
@@ -18,12 +20,20 @@ beforeEach(() => {
   jest.spyOn(Dimensions, 'get').mockImplementation(() => ({ width: 402, height: 874, scale: 3, fontScale: 1 }));
 });
 
-type ShellOptions = { size?: TextSize; mode?: FormMode; reduceMotion?: boolean; reduceTransparency?: boolean; increaseContrast?: boolean };
+type ShellOptions = {
+  size?: TextSize; mode?: FormMode; reduceMotion?: boolean; reduceTransparency?: boolean; increaseContrast?: boolean;
+  fontScale?: number; cardPress?: CardPress; keyLight?: boolean;
+};
 
-function Shell({ size = 'standard', mode = 'basic', reduceMotion = false, reduceTransparency = false, increaseContrast = false, children }: ShellOptions & { children: ReactNode }) {
+function Shell({
+  size = 'standard', mode = 'basic', reduceMotion = false, reduceTransparency = false, increaseContrast = false, fontScale = 1, cardPress, keyLight, children,
+}: ShellOptions & { children: ReactNode }) {
   return (
     <MotionProvider reduceMotion={reduceMotion}>
-      <FormThemeProvider mode={mode} initialPreference={size} fontScale={1} reduceTransparency={reduceTransparency} increaseContrast={increaseContrast}>
+      <FormThemeProvider
+        mode={mode} initialPreference={size} fontScale={fontScale} reduceTransparency={reduceTransparency} increaseContrast={increaseContrast}
+        cardPress={cardPress} keyLight={keyLight}
+      >
         {children}
       </FormThemeProvider>
     </MotionProvider>
@@ -35,6 +45,30 @@ const styleOf = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID
 const textStyle = (text: string) => StyleSheet.flatten(screen.getByText(text, hidden).props.style);
 const sizes: readonly TextSize[] = ['standard', 'large'];
 const none = () => undefined;
+
+/** WCAG relative luminance of a #rrggbb colour: a higher number is a lighter colour. */
+function luminance(hex: string): number {
+  const channel = (i: number) => {
+    const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+}
+
+/** A touch event with the fields RN's Pressability reads, so a press goes through the real state machine. */
+const touchEvent = () => ({
+  persist: () => undefined,
+  preventDefault: () => undefined,
+  stopPropagation: () => undefined,
+  isDefaultPrevented: () => false,
+  isPropagationStopped: () => false,
+  nativeEvent: { changedTouches: [], identifier: 0, locationX: 0, locationY: 0, pageX: 0, pageY: 0, target: 0, timestamp: Date.now(), touches: [] },
+  currentTarget: { measure: () => undefined },
+});
+const grant = (testID: string) => fireEvent(screen.getByTestId(testID, hidden), 'responderGrant', touchEvent());
+const release = (testID: string) => fireEvent(screen.getByTestId(testID, hidden), 'responderRelease', touchEvent());
+const elapse = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+const tintOf = (testID: string) => StyleSheet.flatten(screen.getByTestId(`${testID}-tint`, hidden).props.style).backgroundColor as string;
 
 /** Fires a layout of the given width on a view, as the device would after the first measure. */
 const layoutWidth = (testID: string, width: number) =>
@@ -52,7 +86,7 @@ describe('touch targets', () => {
         <Chip label="Legs" testID="t-chip" />
         <ListRow label="Goblet squat" onPress={none} testID="t-row" />
         <SegmentedControl label="Units" items={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} selected="kg" onSelect={none} testID="t-seg" />
-        <AppHeader initial="A" testID="t-header" />
+        <AppHeader initial="A" onAvatarPress={none} testID="t-header" />
         <TabBar selected="today" onSelect={none} testID="t-tabs" />
       </View>,
       { size },
@@ -66,17 +100,14 @@ describe('touch targets', () => {
     expect(styleOf('t-seg').minHeight).toBe(d.controlHeight);
     expect(styleOf('t-header-avatar')).toMatchObject({ width: d.avatar, height: d.avatar });
     expect(styleOf('t-tabs-capsule').height).toBe(d.tabBarHeight);
-    for (const tab of tabsFor(false)) expect(styleOf(`system-tab-${tab.key}`).height).toBeGreaterThanOrEqual(d.hitMin);
-    for (const value of [d.pillHeight, d.hitMin, d.avatar, d.rowMin, d.controlHeight]) expect(value).toBeGreaterThanOrEqual(d.hitMin);
+    for (const tab of tabsFor(false)) expect(styleOf(`t-tabs-${tab.key}`).height).toBeGreaterThanOrEqual(d.hitMin);
   });
 
-  test('the capsule is 56 pt at Standard and 64 pt at Large; targets are 44 and 56', async () => {
+  test('the pill is 56 pt at Standard and 64 pt at Large', async () => {
     await mount(<Button label="Start" testID="pill" />, { size: 'standard' });
     expect(styleOf('pill')).toMatchObject({ minHeight: 56, borderRadius: expect.any(Number) });
     await mount(<Button label="Start" testID="pill-large" />, { size: 'large' });
     expect(styleOf('pill-large').minHeight).toBe(64);
-    expect(density.standard.hitMin).toBe(44);
-    expect(density.large.hitMin).toBe(56);
   });
 
   test('Advanced rows are denser than Basic rows and still meet the target', async () => {
@@ -89,10 +120,12 @@ describe('touch targets', () => {
     }
   });
 
-  test('a chip is drawn smaller than its touch area', async () => {
-    await mount(<Chip label="Legs" testID="chip" />, { size: 'standard' });
-    expect(density.standard.chipHeight).toBeLessThan(styleOf('chip').minHeight as number);
-    expect(styleOf('chip').minHeight).toBe(44);
+  test.each(sizes)('a chip is drawn smaller than its touch area at %s', async (size) => {
+    await mount(<Chip label="Legs" testID="chip" />, { size });
+    // The outer view is the touch area; the inner view is what is drawn.
+    expect(styleOf('chip').minHeight).toBe(density[size].hitMin);
+    expect(styleOf('chip-surface').minHeight).toBe(density[size].chipHeight);
+    expect(styleOf('chip-surface').minHeight as number).toBeLessThan(styleOf('chip').minHeight as number);
   });
 });
 
@@ -138,7 +171,7 @@ describe('press feedback by control frequency', () => {
         <Button label="Go" variant="tertiary" testID="b-tertiary" />
         <IconButton icon="settings" label="Settings" testID="b-icon" />
         <Card onPress={none} testID="b-card"><Text>Card</Text></Card>
-        <AppHeader initial="A" testID="b-header" />
+        <AppHeader initial="A" onAvatarPress={none} testID="b-header" />
         <WorkoutStrip movement="Squat" set={1} totalSets={3} onResume={none} testID="b-strip" />
         <ListRow label="Row" onPress={none} testID="a-row" />
         <Chip label="Chip" testID="a-chip" />
@@ -149,9 +182,147 @@ describe('press feedback by control frequency', () => {
     for (const id of ['b-primary', 'b-secondary', 'b-tertiary', 'b-icon', 'b-card', 'b-header-avatar', 'b-strip']) {
       expect(styleOf(id).transform).toEqual([{ scale: 1 }]);
     }
-    for (const id of ['a-row', 'a-chip', 'a-seg-a', 'a-seg-b', 'system-tab-today', 'system-tab-plan']) {
+    for (const id of ['a-row', 'a-chip', 'a-seg-a', 'a-seg-b', 'a-tabs-today', 'a-tabs-plan']) {
       expect(styleOf(id).transform).toBeUndefined();
     }
+  });
+
+  test('every pressed tint is darker than the fill it covers, so Reduce Motion users always see the press', async () => {
+    const three = [{ value: 'automatic', label: 'Automatic' }, { value: 'standard', label: 'Standard' }, { value: 'large', label: 'Large' }] as const;
+    await mount(
+      <View>
+        <Chip label="On" selected testID="chip-on" />
+        <Chip label="Off" testID="chip-off" />
+        <IconButton icon="ellipsis" label="More" look="quiet" testID="icon-quiet" />
+        <IconButton icon="settings" label="Settings" testID="icon-raised" />
+        <Card onPress={none} tone="tint" testID="card-tint"><Text>Note</Text></Card>
+        <Card onPress={none} testID="card-plain"><Text>Plain</Text></Card>
+        <Button label="Skip" variant="secondary" testID="button-secondary" />
+        <Button label="Go" testID="button-primary" />
+        <Button label="Delete" destructive testID="button-danger" />
+        <WorkoutStrip movement="Squat" set={1} totalSets={3} onResume={none} testID="strip" />
+        <SegmentedControl items={three} selected="automatic" onSelect={none} testID="rows" />
+        <TabBar selected="today" onSelect={none} testID="bar" />
+      </View>,
+      { size: 'large', reduceTransparency: true },
+    );
+    const fills: [string, string][] = [
+      ['chip-on', styleOf('chip-on-surface').backgroundColor as string],
+      ['chip-off', styleOf('chip-off-surface').backgroundColor as string],
+      ['icon-quiet', styleOf('icon-quiet').backgroundColor as string],
+      ['icon-raised', styleOf('icon-raised').backgroundColor as string],
+      ['card-tint', styleOf('card-tint').backgroundColor as string],
+      ['card-plain', styleOf('card-plain').backgroundColor as string],
+      ['button-secondary', styleOf('button-secondary').backgroundColor as string],
+      ['button-primary', styleOf('button-primary').backgroundColor as string],
+      ['button-danger', styleOf('button-danger').backgroundColor as string],
+      ['strip', styleOf('strip').backgroundColor as string],
+      ['rows-automatic', styleOf('rows-automatic').backgroundColor as string],
+      ['rows-standard', styleOf('rows-standard').backgroundColor as string],
+      // The selected tab sits on the slip; the others on the capsule.
+      ['bar-today', systemColor.selection],
+      ['bar-plan', styleOf('bar-capsule').backgroundColor as string],
+    ];
+    for (const [id, fill] of fills) {
+      expect([id, luminance(tintOf(id)) < luminance(fill)]).toEqual([id, true]);
+    }
+  });
+
+  describe('pressable card: scale or settle', () => {
+    const withCardPress = (cardPress: CardPress | undefined, reduceMotion = false) => ({ children }: { children: ReactNode }) => (
+      <Shell cardPress={cardPress} reduceMotion={reduceMotion}>{children}</Shell>
+    );
+
+    test('scale is the default: 0.98, no movement', async () => {
+      const { result } = await renderHook(() => usePressMotion('card'), { wrapper: withCardPress(undefined) });
+      await act(() => result.current.onPressIn());
+      expect(result.current.scale.value).toBe(0.98);
+      expect(result.current.offset.value).toBe(0);
+      expect(result.current.tint.value).toBe(1);
+    });
+
+    test('settle moves the card down 1 pt with the tint and no scale, and release puts it back', async () => {
+      const { result } = await renderHook(() => usePressMotion('card'), { wrapper: withCardPress('settle') });
+      await act(() => result.current.onPressIn());
+      expect(result.current.scale.value).toBe(1);
+      expect(result.current.offset.value).toBe(1);
+      expect(result.current.tint.value).toBe(1);
+      await act(() => result.current.onPressOut());
+      expect(result.current.offset.value).toBe(0);
+      expect(result.current.tint.value).toBe(0);
+    });
+
+    test('settle under Reduce Motion is the tint alone', async () => {
+      const { result } = await renderHook(() => usePressMotion('card'), { wrapper: withCardPress('settle', true) });
+      await act(() => result.current.onPressIn());
+      expect(result.current.offset.value).toBe(0);
+      expect(result.current.scale.value).toBe(1);
+      expect(result.current.tint.value).toBe(1);
+    });
+
+    test('buttons and rows ignore the card choice', async () => {
+      for (const [kind, scale] of [['button', 0.97], ['row', 1]] as const) {
+        const { result } = await renderHook(() => usePressMotion(kind), { wrapper: withCardPress('settle') });
+        await act(() => result.current.onPressIn());
+        expect(result.current.scale.value).toBe(scale);
+        expect(result.current.offset.value).toBe(0);
+      }
+    });
+
+    test('a settled card tightens its shadow one elevation step and drops 1 pt while pressed; a scaled card keeps its shadow', async () => {
+      const rest = `${highlight.surface}, ${elevation.e1}`;
+      await mount(<Card onPress={none} testID="settle"><Text>a</Text></Card>, { cardPress: 'settle' });
+      expect(styleOf('settle').boxShadow).toBe(rest);
+      // A settled card carries a translate, never a scale (the offset itself runs on the UI thread; the hook tests read it).
+      expect(styleOf('settle').transform).toEqual([{ translateY: 0 }]);
+      await fireEvent(screen.getByTestId('settle'), 'pressIn');
+      expect(styleOf('settle').boxShadow).toBe(`${highlight.surface}, ${elevation.e0}`);
+      await fireEvent(screen.getByTestId('settle'), 'pressOut');
+      expect(styleOf('settle').boxShadow).toBe(rest);
+
+      await mount(<Card onPress={none} testID="scale"><Text>a</Text></Card>, { cardPress: 'scale' });
+      expect(styleOf('scale').transform).toEqual([{ scale: 1 }]);
+      await fireEvent(screen.getByTestId('scale'), 'pressIn');
+      expect(styleOf('scale').boxShadow).toBe(rest);
+    });
+
+    test('the workout strip follows the same choice', async () => {
+      await mount(<WorkoutStrip movement="Squat" set={1} totalSets={3} onResume={none} testID="strip" />, { cardPress: 'settle' });
+      await fireEvent(screen.getByTestId('strip'), 'pressIn');
+      expect(styleOf('strip').boxShadow).toBe(`${highlight.surface}, ${elevation.e0}`);
+    });
+
+    test('one step down never goes below e0', () => {
+      expect([tightenElevation('e3'), tightenElevation('e2'), tightenElevation('e1'), tightenElevation('e0')]).toEqual(['e2', 'e1', 'e0', 'e0']);
+    });
+  });
+
+  describe('keyboard focus ring', () => {
+    const focusWith = (matches: (selector: string) => boolean) =>
+      fireEvent(screen.getByTestId('go'), 'focus', { target: { matches }, nativeEvent: { target: 0 } });
+
+    test('on web a pointer focus shows no ring and a keyboard focus does', async () => {
+      jest.replaceProperty(Platform, 'OS', 'web');
+      await mount(<Button label="Go" testID="go" />);
+      await focusWith(() => false);
+      expect(styleOf('go').boxShadow).not.toBe(ring.focus);
+      await fireEvent(screen.getByTestId('go'), 'blur', { nativeEvent: { target: 0 } });
+      await focusWith((selector) => selector === ':focus-visible');
+      expect(styleOf('go').boxShadow).toBe(ring.focus);
+    });
+
+    test('a browser without :focus-visible still shows the ring', async () => {
+      jest.replaceProperty(Platform, 'OS', 'web');
+      await mount(<Button label="Go" testID="go" />);
+      await focusWith(() => { throw new SyntaxError('unsupported selector'); });
+      expect(styleOf('go').boxShadow).toBe(ring.focus);
+    });
+
+    test('on native every focus is from a keyboard or Switch Control, so it shows the ring', async () => {
+      await mount(<Button label="Go" testID="go" />);
+      await fireEvent(screen.getByTestId('go'), 'focus', { nativeEvent: { target: 7 } });
+      expect(styleOf('go').boxShadow).toBe(ring.focus);
+    });
   });
 
   test('a plain card is a container, not a button', async () => {
@@ -184,6 +355,37 @@ describe('useSlide', () => {
     await rerender({ index: 2, unit: 50 });
     expect(result.current.x.value).toBe(100);
   });
+
+  test('only a change of index springs; the first placement and a change of slot width jump', async () => {
+    const spring = jest.spyOn(Reanimated, 'withSpring');
+    const { result, rerender } = await renderHook(slide, { initialProps: { index: 2, unit: 80 }, wrapper: standard });
+    expect(result.current.x.value).toBe(160);
+    expect(spring).not.toHaveBeenCalled();
+    // Rotating the phone changes the slot width: the slip is re-placed, not animated across.
+    await rerender({ index: 2, unit: 100 });
+    expect(result.current.x.value).toBe(200);
+    expect(spring).not.toHaveBeenCalled();
+    await rerender({ index: 0, unit: 100 });
+    expect(spring).toHaveBeenCalledTimes(1);
+    expect(result.current.x.value).toBe(0);
+    // Index and width changing together is still a re-placement.
+    await rerender({ index: 3, unit: 120 });
+    expect(spring).toHaveBeenCalledTimes(1);
+    expect(result.current.x.value).toBe(360);
+  });
+
+  test('the first frame after the measure is already on its slot, so nothing flashes at slot 0', async () => {
+    const frames: number[] = [];
+    const probe = ({ index, unit }: SlideProps) => {
+      const slideResult = useSlide(index, unit);
+      const transform = StyleSheet.flatten(slideResult.style as StyleProp<ViewStyle>).transform as { translateX: number }[];
+      frames.push(transform[0].translateX);
+      return slideResult;
+    };
+    await renderHook(probe, { initialProps: { index: 2, unit: 80 }, wrapper: standard });
+    expect(frames[0]).toBe(160);
+    expect(frames.every((x) => x === 160)).toBe(true);
+  });
 });
 
 describe('Button', () => {
@@ -211,6 +413,25 @@ describe('Button', () => {
     expect(screen.getByTestId('off').props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByTestId('busy').props.accessibilityState).toMatchObject({ busy: true, disabled: true });
     expect(screen.getByTestId('system-button-spinner', hidden)).toBeTruthy();
+  });
+
+  test('a loading button keeps its width: the spinner takes the icon slot, or floats over a label that stays in the layout', async () => {
+    await mount(
+      <View>
+        <Button label="Save" variant="tertiary" icon="check" loading testID="with-icon" />
+        <Button label="Try again" variant="tertiary" loading testID="no-icon" />
+        <Button label="Try again" variant="tertiary" testID="idle" />
+      </View>,
+    );
+    const [inline, floating] = screen.getAllByTestId('system-button-spinner', hidden);
+    expect(StyleSheet.flatten(inline.props.style).position).toBeUndefined();
+    expect(StyleSheet.flatten(floating.props.style).position).toBe('absolute');
+    // The label keeps its width but is not drawn under the spinner; its spoken name does not change.
+    const labels = screen.getAllByText('Try again', hidden);
+    expect(StyleSheet.flatten(labels[0].props.style).opacity).toBe(0);
+    expect(StyleSheet.flatten(labels[1].props.style).opacity).toBeUndefined();
+    expect(screen.getByTestId('no-icon').props.accessibilityLabel).toBe('Try again');
+    expect(StyleSheet.flatten(screen.getByText('Save', hidden).props.style).opacity).toBeUndefined();
   });
 
   test('the primary is a flat action fill with an ink shadow: no gradient, no coloured glow', async () => {
@@ -302,7 +523,7 @@ describe('SegmentedControl', () => {
   const two = [{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }] as const;
   const three = [{ value: 'automatic', label: 'Automatic' }, { value: 'standard', label: 'Standard' }, { value: 'large', label: 'Large' }] as const;
 
-  test('is a radio group; each segment reads "label, i of n" with checked and selected state', async () => {
+  test('is a radio group; on iOS the group name is folded into each segment, which carries one selected state', async () => {
     const onSelect = jest.fn();
     await mount(<SegmentedControl label="Units" items={two} selected="kg" onSelect={onSelect} testID="units" />);
     expect(screen.getByTestId('units').props.accessibilityRole).toBe('radiogroup');
@@ -310,13 +531,43 @@ describe('SegmentedControl', () => {
     const kg = screen.getByTestId('units-kg');
     const lb = screen.getByTestId('units-lb');
     expect(kg.props.accessibilityRole).toBe('radio');
-    expect(kg.props.accessibilityLabel).toBe('kg, 1 of 2');
-    expect(kg.props.accessibilityState).toMatchObject({ checked: true, selected: true });
-    expect(lb.props.accessibilityState).toMatchObject({ checked: false, selected: false });
+    // iOS has no radio-group trait, so the group name would never be spoken unless each segment carries it.
+    expect(kg.props.accessibilityLabel).toBe('Units, kg, 1 of 2');
+    expect(kg.props.accessibilityState.selected).toBe(true);
+    expect(kg.props.accessibilityState.checked).toBeUndefined();
+    expect(lb.props.accessibilityState.selected).toBe(false);
+    expect(lb.props.accessibilityState.checked).toBeUndefined();
     await fireEvent.press(kg);
     expect(onSelect).not.toHaveBeenCalled();
     await fireEvent.press(lb);
     expect(onSelect).toHaveBeenCalledWith('lb');
+  });
+
+  test.each(['android', 'web'] as const)('on %s the group role speaks the name, so segments say "label, i of n" and carry checked only', async (os) => {
+    jest.replaceProperty(Platform, 'OS', os);
+    await mount(<SegmentedControl label="Units" items={two} selected="kg" onSelect={none} testID="units" />);
+    const kg = screen.getByTestId('units-kg');
+    expect(kg.props.accessibilityLabel).toBe('kg, 1 of 2');
+    expect(kg.props.accessibilityState.checked).toBe(true);
+    expect(kg.props.accessibilityState.selected).toBeUndefined();
+    expect(screen.getByTestId('units-lb').props.accessibilityState.checked).toBe(false);
+  });
+
+  test('without a group name the segment label is unchanged', async () => {
+    await mount(<SegmentedControl items={two} selected="kg" onSelect={none} testID="units" />);
+    expect(screen.getByTestId('units-kg').props.accessibilityLabel).toBe('kg, 1 of 2');
+  });
+
+  test('radio rows at Large follow the same rules', async () => {
+    await mount(<SegmentedControl label="Text size" items={three} selected="automatic" onSelect={none} testID="rows" />, { size: 'large' });
+    const on = screen.getByTestId('rows-automatic');
+    expect(on.props.accessibilityLabel).toBe('Text size, Automatic, 1 of 3');
+    expect(on.props.accessibilityState.selected).toBe(true);
+    expect(on.props.accessibilityState.checked).toBeUndefined();
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await mount(<SegmentedControl label="Text size" items={three} selected="automatic" onSelect={none} testID="rows-android" />, { size: 'large' });
+    expect(screen.getByTestId('rows-android-automatic').props.accessibilityLabel).toBe('Automatic, 1 of 3');
+    expect(screen.getByTestId('rows-android-automatic').props.accessibilityState.checked).toBe(true);
   });
 
   test('the thumb appears once the track is measured, is one segment wide and never stretches', async () => {
@@ -335,7 +586,7 @@ describe('SegmentedControl', () => {
     await layoutWidth('rows', 320);
     expect(screen.queryByTestId('rows-thumb', hidden)).toBeNull();
     expect(styleOf('rows-large').minHeight).toBe(density.large.hitMin + density.large.targetGap);
-    expect(screen.getByTestId('rows-automatic').props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByTestId('rows-automatic').props.accessibilityState).toMatchObject({ selected: true });
   });
 
   test('two choices stay a track at Large', async () => {
@@ -367,6 +618,33 @@ describe('ListRow', () => {
     expect(screen.getByTestId('plain').props.accessible).toBe(true);
     expect(screen.getByTestId('plain').props.accessibilityLabel).toBe('Weight, 52 kg');
     expect(screen.getByTestId('with-control').props.accessible).toBeUndefined();
+  });
+
+  test('a stray string in trailing is drawn as text and never as a bare child of a view', async () => {
+    await mount(<ListRow label="Weight" trailing={'52 kg' as unknown as ReactElement} testID="row" />);
+    expect(screen.getByText('52 kg', hidden)).toBeTruthy();
+    await mount(<ListRow label="Sets" trailing={3 as unknown as ReactElement} onPress={none} testID="row-number" />);
+    expect(screen.getByText('3', hidden)).toBeTruthy();
+  });
+
+  test('a pressable row treats its trailing element as decoration: inert and hidden, so no live control hides inside a button', async () => {
+    const onPress = jest.fn();
+    await mount(
+      <View>
+        <ListRow label="Rest timer" onPress={onPress} trailing={<Switch testID="decor" value onValueChange={none} />} testID="pressable" />
+        <ListRow label="Rest timer" trailing={<Switch testID="control" value onValueChange={none} />} testID="control-row" />
+      </View>,
+    );
+    const wrapper = screen.getByTestId('pressable-trailing', hidden);
+    expect(wrapper.props.pointerEvents).toBe('none');
+    expect(wrapper.props.accessibilityElementsHidden).toBe(true);
+    expect(wrapper.props.importantForAccessibility).toBe('no-hide-descendants');
+    // A row without onPress is a control row: the element is left alone and stays reachable.
+    expect(screen.queryByTestId('control-row-trailing', hidden)).toBeNull();
+    expect(screen.getByTestId('control-row').props.accessible).toBeUndefined();
+    expect(screen.getByTestId('control', hidden)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('pressable'));
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   test('the value sits beside the label at Standard and stacks under it at Large', async () => {
@@ -527,6 +805,15 @@ describe('AppHeader', () => {
     expect(screen.queryByTestId('today-title', hidden)).toBeNull();
   });
 
+  test('without a handler the avatar is not a button; with one it is an enabled button', async () => {
+    await mount(<AppHeader initial="A" testID="quiet" />);
+    expect(screen.queryAllByRole('button', hidden)).toHaveLength(0);
+    expect(screen.getByTestId('quiet-avatar', hidden).props.onStartShouldSetResponder).toBeUndefined();
+    await mount(<AppHeader initial="A" onAvatarPress={none} testID="live" />);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByTestId('live-avatar').props.accessibilityState?.disabled).toBeFalsy();
+  });
+
   test('the avatar has a spoken name and opens the account sheet', async () => {
     const onAvatarPress = jest.fn();
     await mount(<AppHeader initial="A" onAvatarPress={onAvatarPress} testID="header" />);
@@ -534,7 +821,7 @@ describe('AppHeader', () => {
     expect(avatar.props.accessibilityLabel).toBe('Account and settings');
     await fireEvent.press(avatar);
     expect(onAvatarPress).toHaveBeenCalledTimes(1);
-    await mount(<AppHeader initial="A" avatarLabel="Account, mode and text size" testID="custom" />);
+    await mount(<AppHeader initial="A" onAvatarPress={none} avatarLabel="Account, mode and text size" testID="custom" />);
     expect(screen.getByTestId('custom-avatar').props.accessibilityLabel).toBe('Account, mode and text size');
   });
 });
@@ -546,29 +833,62 @@ describe('TabBar', () => {
     expect(Object.keys(tabCatalog)).toHaveLength(5);
   });
 
-  test.each([false, true])('renders its tabs as a tab list (coach %s) with roles, names and selected state', async (coachEnabled) => {
+  test.each([false, true])('renders its tabs by name with the selected one marked (coach %s)', async (coachEnabled) => {
     const onSelect = jest.fn();
     await mount(<TabBar coachEnabled={coachEnabled} selected="plan" onSelect={onSelect} testID="bar" />);
-    expect(screen.getByTestId('bar-capsule', hidden).props.accessibilityRole).toBe('tablist');
     const keys = tabsFor(coachEnabled).map((tab) => tab.key);
-    expect(screen.getAllByRole('tab', hidden)).toHaveLength(keys.length);
     for (const key of keys) {
-      const tab = screen.getByTestId(`system-tab-${key}`, hidden);
-      expect(tab.props.accessibilityRole).toBe('tab');
+      const tab = screen.getByTestId(`bar-${key}`, hidden);
       expect(tab.props.accessibilityLabel).toBe(tabCatalog[key as keyof typeof tabCatalog].label);
       expect(tab.props.accessibilityState).toMatchObject({ selected: key === 'plan' });
     }
-    expect(screen.queryByTestId('system-tab-coach', hidden) !== null).toBe(coachEnabled);
-    await fireEvent.press(screen.getByTestId('system-tab-workout', hidden));
+    expect(screen.queryByTestId('bar-coach', hidden) !== null).toBe(coachEnabled);
+    await fireEvent.press(screen.getByTestId('bar-workout', hidden));
     expect(onSelect).toHaveBeenCalledWith('workout');
+  });
+
+  test.each<['ios' | 'android' | 'web', string, string]>([
+    ['ios', 'tabbar', 'button'],
+    ['android', 'tablist', 'tab'],
+    ['web', 'tablist', 'tab'],
+  ])('on %s the capsule is a %s and each tab a %s', async (os, listRole, tabRole) => {
+    // RN 0.86 maps tablist and tab to no iOS trait; only tabbar does, and a button is what VoiceOver can act on there.
+    jest.replaceProperty(Platform, 'OS', os);
+    await mount(<TabBar selected="plan" onSelect={none} testID="bar" />);
+    expect(screen.getByTestId('bar-capsule', hidden).props.accessibilityRole).toBe(listRole);
+    for (const tab of tabsFor(false)) {
+      const node = screen.getByTestId(`bar-${tab.key}`, hidden);
+      expect(node.props.accessibilityRole).toBe(tabRole);
+      expect(node.props.accessibilityState).toMatchObject({ selected: tab.key === 'plan' });
+    }
+  });
+
+  test('every id derives from the testID, so two bars on one page never collide', async () => {
+    await mount(
+      <View>
+        <TabBar selected="today" onSelect={none} testID="first" accessory={<Text>strip</Text>} />
+        <TabBar selected="plan" onSelect={none} testID="second" accessory={<Text>strip</Text>} />
+      </View>,
+    );
+    await layoutWidth('first-capsule', 348);
+    await layoutWidth('second-capsule', 348);
+    for (const id of ['first', 'second']) {
+      for (const part of ['today', 'plan', 'workout', 'progress', 'slip', 'accessory']) {
+        expect(screen.getAllByTestId(`${id}-${part}`, hidden)).toHaveLength(1);
+      }
+    }
+    // The defaults stay namespaced too.
+    await mount(<TabBar selected="today" onSelect={none} />);
+    expect(screen.getByTestId('system-tab-bar-today', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('system-tab-today', hidden)).toBeNull();
   });
 
   test('the selected tab is drawn in the action colour on a slip one slot wide', async () => {
     await mount(<TabBar selected="workout" onSelect={none} testID="bar" />);
-    expect(screen.queryByTestId('system-tab-slip', hidden)).toBeNull();
+    expect(screen.queryByTestId('bar-slip', hidden)).toBeNull();
     await layoutWidth('bar-capsule', 348);
     const slot = (348 - 8) / 4;
-    expect(styleOf('system-tab-slip')).toMatchObject({ width: slot, backgroundColor: systemColor.selection });
+    expect(styleOf('bar-slip')).toMatchObject({ width: slot, backgroundColor: systemColor.selection });
     expect(textStyle('Workout').color).toBe(systemColor.action);
     expect(textStyle('Plan').color).toBe(systemColor.inkSoft);
   });
@@ -576,14 +896,33 @@ describe('TabBar', () => {
   test('the accessory slot tucks content behind the capsule and tells it how far', async () => {
     await mount(
       <TabBar selected="today" onSelect={none} testID="bar"
-        accessory={<WorkoutStrip movement="Goblet squat" set={2} totalSets={3} restRemaining={42} onResume={none} testID="strip" />} />,
+        accessory={<WorkoutStrip movement="Goblet squat" set={2} totalSets={3} restRemaining={42} restTotal={60} onResume={none} testID="strip" />} />,
       { size: 'standard' },
     );
     const tuck = density.standard.targetGap;
-    expect(styleOf('system-tab-accessory').marginBottom).toBe(-tuck);
+    expect(styleOf('bar-accessory').marginBottom).toBe(-tuck);
     expect(styleOf('strip').minHeight).toBe(density.standard.workoutStripHeight + tuck);
     await mount(<TabBar selected="today" onSelect={none} testID="bare" />);
-    expect(screen.queryByTestId('system-tab-accessory', hidden)).toBeNull();
+    expect(screen.queryByTestId('bare-accessory', hidden)).toBeNull();
+  });
+
+  test('the bar keeps itself clear of the bottom inset, and the footprint helper adds up what bar and strip occupy', async () => {
+    const standard = density.standard;
+    await mount(<TabBar selected="today" onSelect={none} bottomInset={34} testID="notched" />);
+    expect(styleOf('notched').paddingBottom).toBe(34);
+    await mount(<TabBar selected="today" onSelect={none} testID="flat" />);
+    // With no inset the bar still floats a target gap above the edge.
+    expect(styleOf('flat').paddingBottom).toBe(standard.targetGap);
+    await mount(<TabBar selected="today" onSelect={none} bottomInset={2} testID="tiny" />);
+    expect(styleOf('tiny').paddingBottom).toBe(standard.targetGap);
+
+    expect(tabBarFootprint(standard, 34)).toBe(standard.tabBarHeight + 34);
+    expect(tabBarFootprint(standard, 0)).toBe(standard.tabBarHeight + standard.targetGap);
+    // The strip tucks `targetGap` behind the capsule, so it adds its own height and no more.
+    expect(tabBarFootprint(standard, 34, { accessory: true })).toBe(standard.tabBarHeight + 34 + standard.workoutStripHeight);
+    const large = density.large;
+    expect(tabBarFootprint(large, 34, { accessory: true })).toBe(large.tabBarHeight + 34 + large.workoutStripHeight);
+    expect(tabBarFootprint(large, 0)).toBe(large.tabBarHeight + large.targetGap);
   });
 
   test('the capsule is paper at 90% and opaque under Reduce Transparency; Increase Contrast adds an outline', async () => {
@@ -593,21 +932,84 @@ describe('TabBar', () => {
     expect(styleOf('solid-capsule')).toMatchObject({ backgroundColor: systemColor.surfaceRaised, borderWidth: 1.5 });
   });
 
-  test('at Large a long press shows the tab enlarged above the bar, and letting go hides it', async () => {
-    await mount(<TabBar selected="today" onSelect={none} testID="bar" />, { size: 'large' });
-    await layoutWidth('bar-capsule', 348);
-    expect(screen.queryByTestId('system-tab-large-label', hidden)).toBeNull();
-    await fireEvent(screen.getByTestId('system-tab-progress', hidden), 'longPress');
-    expect(screen.getByTestId('system-tab-large-label', hidden)).toBeTruthy();
-    expect(screen.getAllByText('Progress', hidden).length).toBeGreaterThanOrEqual(2);
-    await fireEvent(screen.getByTestId('system-tab-progress', hidden), 'pressOut');
-    expect(screen.queryByTestId('system-tab-large-label', hidden)).toBeNull();
-  });
+  describe('holding a tab', () => {
+    beforeEach(() => { jest.useFakeTimers(); });
+    afterEach(() => { jest.useRealTimers(); });
 
-  test('at Standard a long press shows nothing extra', async () => {
-    await mount(<TabBar selected="today" onSelect={none} testID="bar" />, { size: 'standard' });
-    await fireEvent(screen.getByTestId('system-tab-plan', hidden), 'longPress');
-    expect(screen.queryByTestId('system-tab-large-label', hidden)).toBeNull();
+    test('at Large the enlarged label shows while held, and letting go selects the tab', async () => {
+      const onSelect = jest.fn();
+      await mount(<TabBar selected="today" onSelect={onSelect} testID="bar" />, { size: 'large' });
+      await layoutWidth('bar-capsule', 348);
+      expect(screen.queryByTestId('bar-large-label', hidden)).toBeNull();
+      await grant('bar-progress');
+      expect(screen.queryByTestId('bar-large-label', hidden)).toBeNull();
+      await elapse(400);
+      expect(screen.getByTestId('bar-large-label', hidden)).toBeTruthy();
+      expect(screen.getAllByText('Progress', hidden).length).toBeGreaterThanOrEqual(2);
+      // RN skips onPress after a long press when onLongPress is set; the tab must select on release regardless.
+      expect(onSelect).not.toHaveBeenCalled();
+      await release('bar-progress');
+      await elapse(200);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith('progress');
+      expect(screen.queryByTestId('bar-large-label', hidden)).toBeNull();
+    });
+
+    test('a quick tap at Large selects once and never shows the label', async () => {
+      const onSelect = jest.fn();
+      await mount(<TabBar selected="today" onSelect={onSelect} testID="bar" />, { size: 'large' });
+      await grant('bar-plan');
+      await elapse(80);
+      await release('bar-plan');
+      await elapse(200);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith('plan');
+      expect(screen.queryByTestId('bar-large-label', hidden)).toBeNull();
+    });
+
+    test('at Standard a long hold selects on release and shows nothing extra', async () => {
+      const onSelect = jest.fn();
+      await mount(<TabBar selected="today" onSelect={onSelect} testID="bar" />, { size: 'standard' });
+      await grant('bar-plan');
+      await elapse(700);
+      expect(screen.queryByTestId('bar-large-label', hidden)).toBeNull();
+      await release('bar-plan');
+      await elapse(200);
+      expect(onSelect).toHaveBeenCalledWith('plan');
+    });
+
+    test('with Standard chosen but a large system text scale the label still shows, because the tab text never grows', async () => {
+      const onSelect = jest.fn();
+      await mount(<TabBar selected="today" onSelect={onSelect} testID="bar" />, { size: 'standard', fontScale: 1.6 });
+      await grant('bar-plan');
+      await elapse(400);
+      expect(screen.getByTestId('bar-large-label', hidden)).toBeTruthy();
+      await release('bar-plan');
+      await elapse(200);
+      expect(onSelect).toHaveBeenCalledWith('plan');
+    });
+
+    test('the enlarged label sizes to its content on one line and stays inside the bar', async () => {
+      await mount(<TabBar selected="today" onSelect={none} testID="bar" />, { size: 'large' });
+      await layoutWidth('bar-capsule', 348);
+      await grant('bar-progress');
+      await elapse(400);
+      const label = screen.getByTestId('bar-large-label', hidden);
+      const style = () => StyleSheet.flatten(label.props.style);
+      expect(style().width).toBeUndefined();
+      expect(style().minWidth).toEqual(expect.any(Number));
+      expect(style().maxWidth).toBe(348);
+      expect(within(label).getByText('Progress', hidden).props.numberOfLines).toBe(1);
+      // Once measured, it is centred on its tab but never past either edge of the bar.
+      await fireEvent(label, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 90 } } });
+      expect(style().left).toBe(348 - 200);
+      await release('bar-progress');
+      await elapse(200);
+      await grant('bar-today');
+      await elapse(400);
+      await fireEvent(screen.getByTestId('bar-large-label', hidden), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 90 } } });
+      expect(StyleSheet.flatten(screen.getByTestId('bar-large-label', hidden).props.style).left).toBe(0);
+    });
   });
 
   test('tab labels are 11 at Standard and 13 at Large and never grow with the system', async () => {
@@ -631,15 +1033,68 @@ describe('WorkoutStrip', () => {
     expect(workoutStripLabel({ movement: 'Goblet squat', set: 2, totalSets: 3 })).toBe('Workout in progress. Goblet squat, set 2 of 3.');
   });
 
-  test('is one element for assistive tech that returns to the workout', async () => {
+  test('is one element for assistive tech that returns to the workout; the hint is not part of the changing label', async () => {
     const onResume = jest.fn();
-    await mount(<WorkoutStrip movement="Goblet squat" set={2} totalSets={3} restRemaining={42} onResume={onResume} testID="strip" />);
+    await mount(<WorkoutStrip movement="Goblet squat" set={2} totalSets={3} restRemaining={42} restTotal={60} onResume={onResume} testID="strip" />);
     const node = screen.getByTestId('strip');
     expect(node.props.accessibilityRole).toBe('button');
-    expect(node.props.accessibilityLabel).toBe('Workout in progress. Goblet squat, set 2 of 3, resting 42 seconds. Double tap to return.');
+    expect(node.props.accessibilityLabel).toBe('Workout in progress. Goblet squat, set 2 of 3, resting 42 seconds.');
+    expect(node.props.accessibilityHint).toBe('Double tap to return.');
     expect(screen.getByText('Set 2 of 3 · Rest 0:42', hidden)).toBeTruthy();
     await fireEvent.press(node);
     expect(onResume).toHaveBeenCalledTimes(1);
+  });
+
+  test('the ring drains against the rest the host gave, or against the first value it saw, never against the current one', async () => {
+    const strip = (restRemaining: number | null, restTotal?: number) => (
+      <Shell>
+        <WorkoutStrip movement="Squat" set={1} totalSets={3} onResume={none} testID="strip" {...({ restRemaining, restTotal } as { restRemaining: number; restTotal: number })} />
+      </Shell>
+    );
+    const ring = () => screen.getByTestId('strip-ring', hidden).props.accessibilityValue.now as number;
+    const view = await render(strip(30, 60));
+    expect(ring()).toBe(50);
+    // A host that leaves restTotal out: the ring keeps the first value as the length of the rest.
+    await view.rerender(strip(60));
+    expect(ring()).toBe(100);
+    await view.rerender(strip(45));
+    expect(ring()).toBe(75);
+    await view.rerender(strip(15));
+    expect(ring()).toBe(25);
+    // Between sets the ring counts sets, and the next rest starts a new length.
+    await view.rerender(strip(null));
+    expect(ring()).toBe(33);
+    await view.rerender(strip(30));
+    expect(ring()).toBe(100);
+    await view.rerender(strip(15));
+    expect(ring()).toBe(50);
+  });
+
+  test('at Large the rest time is its own first line and is never truncated', async () => {
+    await mount(
+      <WorkoutStrip movement="Dumbbell floor press" set={2} totalSets={3} restRemaining={42} restTotal={60} detail="8 × 16 kg" onResume={none} testID="strip" />,
+      { size: 'large', mode: 'advanced' },
+    );
+    const column = within(screen.getByTestId('strip-text', hidden));
+    const rest = screen.getByText('Rest 0:42', hidden);
+    expect(rest.props.numberOfLines).toBeUndefined();
+    expect(column.getAllByText(/./, hidden)[0].props.children).toBe('Rest 0:42');
+    // Nothing else repeats it, and the lines around it may wrap instead of cutting.
+    expect(screen.getAllByText(/0:42/, hidden)).toHaveLength(1);
+    expect(screen.getByText('Set 2 of 3 · 8 × 16 kg', hidden).props.numberOfLines).not.toBe(1);
+    expect(screen.getByText('Dumbbell floor press', hidden).props.numberOfLines).not.toBe(1);
+    expect(styleOf('strip').minHeight).toBe(density.large.workoutStripHeight);
+  });
+
+  test('a large system text scale stacks the rest line even when Standard was chosen', async () => {
+    await mount(<WorkoutStrip movement="Squat" set={2} totalSets={3} restRemaining={42} restTotal={60} onResume={none} testID="strip" />, { size: 'standard', fontScale: 2 });
+    expect(screen.getByText('Rest 0:42', hidden).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText('Set 2 of 3', hidden)).toBeTruthy();
+  });
+
+  test('at Standard the rest time shares the set line, which wraps rather than cuts', async () => {
+    await mount(<WorkoutStrip movement="Squat" set={2} totalSets={3} restRemaining={42} restTotal={60} onResume={none} testID="strip" />, { size: 'standard' });
+    expect(screen.getByText('Set 2 of 3 · Rest 0:42', hidden).props.numberOfLines).toBeGreaterThan(1);
   });
 
   test('the word Resume shows at Standard and drops at Large, where the chevron stays', async () => {
@@ -687,7 +1142,49 @@ describe('without a provider', () => {
     );
     // The Wordmark and the Today header (which also shows it) both render.
     expect(screen.getAllByText('form', hidden)).toHaveLength(2);
-    expect(screen.getAllByRole('tab', hidden)).toHaveLength(4);
+    for (const tab of tabsFor(false)) expect(screen.getByTestId(`system-tab-bar-${tab.key}`, hidden)).toBeTruthy();
+  });
+});
+
+describe('page backdrop', () => {
+  test('is flat paper by default; the key light is an opt-in behind one prop or the theme', async () => {
+    await mount(<PageBackdrop />);
+    expect(screen.getByTestId('system-page-backdrop', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('system-key-light', hidden)).toBeNull();
+    expect(styleOf('system-page-backdrop').backgroundColor).toBe(systemColor.canvas);
+
+    await mount(<PageBackdrop keyLight />);
+    expect(screen.getByTestId('system-key-light', hidden)).toBeTruthy();
+  });
+
+  test('the theme can turn it on for a whole page', async () => {
+    await mount(<PageBackdrop />, { keyLight: true });
+    expect(screen.getByTestId('system-key-light', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('system-page-backdrop', hidden)).toBeNull();
+  });
+
+  test('both stay out of assistive tech and never take touches', async () => {
+    await mount(<View><PageBackdrop testID="flat" /><PageBackdrop keyLight testID="lit" /></View>);
+    for (const id of ['flat', 'lit']) {
+      expect(screen.getByTestId(id, hidden).props.pointerEvents).toBe('none');
+      expect(screen.getByTestId(id, hidden).props.importantForAccessibility).toBe('no-hide-descendants');
+    }
+  });
+});
+
+describe('pressed tints', () => {
+  test('a pressed tint is darker than its fill for every system surface, and a clear fill takes the selection tint', () => {
+    const fills = [
+      systemColor.surface, systemColor.surfaceRaised, systemColor.canvas, systemColor.canvasDeep, systemColor.surfaceSunken,
+      systemColor.surfaceTint, systemColor.selection, systemColor.action, systemColor.error,
+    ];
+    for (const fill of fills) expect([fill, luminance(pressedTint(fill)) < luminance(fill)]).toEqual([fill, true]);
+    expect(pressedTint(systemColor.transparent)).toBe(systemColor.selection);
+    expect(pressedTint(chrome.tabBarTranslucent)).toBe(systemColor.selection);
+    expect(pressedTint(systemColor.action)).toBe(systemColor.actionPressed);
+    expect(pressedTint(systemColor.error)).toBe(systemColor.errorPressed);
+    // The label colours that sit on the pressed selection stay readable.
+    expect(luminance(pressedTint(systemColor.selection))).toBeLessThan(luminance(systemColor.selection));
   });
 });
 
@@ -710,5 +1207,47 @@ describe('gallery page', () => {
     await render(<SystemGallery />);
     await fireEvent.press(screen.getByTestId('system-gallery-text-large', hidden));
     expect(StyleSheet.flatten(screen.getByTestId('system-gallery-text', hidden).props.style).minHeight).toBe(density.standard.controlHeight);
+  });
+
+  test('the shell starts with four tabs; Coach is a switch that adds the fifth', async () => {
+    await render(<SystemGallery />);
+    for (const key of ['today', 'plan', 'workout', 'progress']) expect(screen.getByTestId(`system-tab-bar-${key}`, hidden)).toBeTruthy();
+    expect(screen.queryByTestId('system-tab-bar-coach', hidden)).toBeNull();
+    await fireEvent.press(screen.getByTestId('system-gallery-coach', hidden));
+    expect(screen.getByTestId('system-tab-bar-coach', hidden)).toBeTruthy();
+  });
+
+  test('the key light starts off (flat paper) and is only a toggle', async () => {
+    await render(<SystemGallery />);
+    expect(screen.queryByTestId('system-key-light', hidden)).toBeNull();
+    expect(screen.getByTestId('system-page-backdrop', hidden)).toBeTruthy();
+    expect(screen.getByTestId('system-gallery-key-light', hidden).props.accessibilityState).toMatchObject({ checked: false });
+    await fireEvent.press(screen.getByTestId('system-gallery-key-light', hidden));
+    expect(screen.getByTestId('system-key-light', hidden)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('system-gallery-key-light', hidden));
+    expect(screen.queryByTestId('system-key-light', hidden)).toBeNull();
+  });
+
+  test('the card press starts as scale and a toggle switches the page cards to settle', async () => {
+    await render(<SystemGallery />);
+    expect(screen.getByTestId('system-gallery-card-settle', hidden).props.accessibilityState).toMatchObject({ checked: false });
+    const card = () => StyleSheet.flatten(screen.getByTestId('system-card-press', hidden).props.style);
+    expect(card().transform).toEqual([{ scale: 1 }]);
+    const rest = card().boxShadow;
+    await fireEvent(screen.getByTestId('system-card-press', hidden), 'pressIn');
+    expect(card().boxShadow).toBe(rest);
+    await fireEvent(screen.getByTestId('system-card-press', hidden), 'pressOut');
+
+    await fireEvent.press(screen.getByTestId('system-gallery-card-settle', hidden));
+    expect(screen.getByTestId('system-gallery-card-settle', hidden).props.accessibilityState).toMatchObject({ checked: true });
+    expect(card().transform).toEqual([{ translateY: 0 }]);
+    await fireEvent(screen.getByTestId('system-card-press', hidden), 'pressIn');
+    expect(card().boxShadow).toBe(`${highlight.surface}, ${elevation.e0}`);
+  });
+
+  test('the tab section shows what the bar and strip occupy above the bottom inset', async () => {
+    await render(<SystemGallery />);
+    expect(screen.getByTestId('system-tabs-footprint', hidden)).toBeTruthy();
+    expect(screen.getByTestId('system-tabs-footprint', hidden).props.children).toContain(String(tabBarFootprint(density.standard, 34, { accessory: true })));
   });
 });

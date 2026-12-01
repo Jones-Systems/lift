@@ -2,14 +2,18 @@
 // spring (it jumps under Reduce Motion). Each segment is the full track height, so every touch target is at
 // least the hit minimum (44 pt, 56 at Large). At Large, three or more choices become a stack of radio rows,
 // because three segments do not fit a Large label. A segment press is class A: colour only.
+//
+// Accessibility: the group is a `radiogroup` and each segment a `radio`. iOS has no radio-group trait, so the group
+// name would never be spoken; on iOS each segment folds it in ("Text size, Large, 2 of 2") and carries `selected`
+// (the iOS trait). Elsewhere a segment says "Large, 2 of 2" and carries `checked`. Never both states.
 import { useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { Icon } from '../../icons';
 import { PressSurface } from '../press';
 import { useSlide } from '../slide';
 import { useFormTheme } from '../theme';
-import { chrome, elevation, highlight, stroke } from '../tokens';
+import { chrome, elevation, highlight, pressedTint, stroke } from '../tokens';
 import { SystemText } from './Text';
 
 export type SegmentItem<T extends string> = { value: T; label: string; testID?: string };
@@ -24,6 +28,15 @@ export type SegmentedControlProps<T extends string> = {
 };
 
 const PAD = 4;
+
+/** The spoken name and state of one segment: see the file header for why they differ on iOS. */
+function segmentSemantics(group: string | undefined, label: string, index: number, count: number, on: boolean) {
+  const ios = Platform.OS === 'ios';
+  return {
+    accessibilityLabel: `${ios && group ? `${group}, ` : ''}${label}, ${index + 1} of ${count}`,
+    accessibilityState: ios ? { selected: on } : { checked: on },
+  };
+}
 
 export function SegmentedControl<T extends string>(props: SegmentedControlProps<T>) {
   const { large } = useFormTheme();
@@ -70,8 +83,7 @@ function Track<T extends string>({ items, selected, onSelect, label, testID }: S
             haptic="selection"
             onPress={() => { if (!on) onSelect(item.value); }}
             accessibilityRole="radio"
-            accessibilityLabel={`${item.label}, ${i + 1} of ${items.length}`}
-            accessibilityState={{ checked: on, selected: on }}
+            {...segmentSemantics(label, item.label, i, items.length, on)}
             testID={item.testID ?? (testID ? `${testID}-${item.value}` : undefined)}
           >
             <SystemText role={on ? 'bodyStrong' : 'meta'} tone={on ? 'ink' : 'secondary'} style={styles.text}>{item.label}</SystemText>
@@ -104,14 +116,13 @@ function RadioRows<T extends string>({ items, selected, onSelect, label, testID 
           <PressSurface
             key={item.value}
             kind="row"
-            tint={color.surfaceTint}
+            tint={pressedTint(on ? color.selection : color.surface)}
             radius={radius.control}
             style={row}
             haptic="selection"
             onPress={() => { if (!on) onSelect(item.value); }}
             accessibilityRole="radio"
-            accessibilityLabel={`${item.label}, ${i + 1} of ${items.length}`}
-            accessibilityState={{ checked: on, selected: on }}
+            {...segmentSemantics(label, item.label, i, items.length, on)}
             testID={item.testID ?? (testID ? `${testID}-${item.value}` : undefined)}
           >
             <SystemText role={on ? 'bodyStrong' : 'body'} style={styles.rowText}>{item.label}</SystemText>

@@ -1,7 +1,7 @@
 // Open Mat 4 system tokens: density and the type ramp per text size, focus ring, elevation steps and press
 // motion. Additive to `../tokens` (the Open Mat values and the v3 light layers): nothing there is edited, and
-// every colour below is an existing Open Mat or paper value except two derived roles (`disabledText`,
-// `chartFill`). The press constants reuse the shared motion tokens.
+// every colour below is an existing Open Mat or paper value except the derived roles (`disabledText`,
+// `chartFill`, `selectionPressed`, `errorPressed`). The press constants reuse the shared motion tokens.
 //
 // Two sizes exist: `standard` and `large`. Large is a designed layout (rows stack, targets are at least 56 pt),
 // not a zoom, so each size has its own table rather than one table multiplied. Components read these through
@@ -16,14 +16,19 @@ export const textSizes: readonly TextSize[] = ['standard', 'large'];
 /** System text scale (`fontScale`) from which Automatic resolves to Large, and the Largest sub-tier. */
 export const textSizeThreshold = { large: 1.57, largest: 2.39 } as const;
 
-/** Largest point size any text role is allowed to reach through the system text scale. */
+/**
+ * The point size at which the ordinary text roles stop growing with the system text scale: each role's
+ * `maxFontSizeMultiplier` is `typeCeiling` over its own size, rounded to 0.01, so a role can land a fraction of a
+ * point past it, and a role that already starts above it (Large `value`) does not grow. Three groups are outside
+ * this rule: display roles stop at `displayMultiplierCap` (1.5x), and the wordmark and tab labels never grow.
+ */
 export const typeCeiling = 32;
 
 /* ---------------- colour ---------------- */
 
 /**
  * Colour roles for the system components. The hex values are the fixed Open Mat set (`t.color`) and the paper
- * layers (`light.color`); `disabledText` and `chartFill` are the only derived roles.
+ * layers (`light.color`); `disabledText`, `chartFill`, `selectionPressed` and `errorPressed` are the derived roles.
  */
 export const systemColor = {
   canvas: light.color.paper,
@@ -50,6 +55,8 @@ export const systemColor = {
   warning: t.color.warning,
   warningSurface: t.color.warningSurface,
   error: t.color.error,
+  /** Derived: the selection fill while pressed, 6% toward ink (action text on it stays above 4.5:1). */
+  selectionPressed: '#dae6e1',
   /** Derived: the solid destructive fill while pressed (white text stays above 7:1). */
   errorPressed: '#862428',
   errorSurface: t.color.errorSurface,
@@ -230,25 +237,85 @@ export const ring = {
 /**
  * Press feedback by control frequency. Class A (repeated controls: rows, chips, segments, tabs, switches)
  * changes colour only. Class B (commit and navigation controls: buttons, pressable cards) changes colour and
- * scales. Press-in is a 90 ms timing and release uses the snappy spring. Under Reduce Motion every press is
+ * moves. Press-in is a 90 ms timing and release uses the snappy spring. Under Reduce Motion every press is
  * colour only.
  */
 export type PressClass = 'A' | 'B';
 export type PressKind = 'button' | 'card' | 'row';
+
+/**
+ * How a pressable card moves. `scale` shrinks it to 0.98. `settle` sinks it `press.settleOffset` pt and tightens its
+ * shadow one elevation step, with no scale. Both also apply the tint.
+ */
+export type CardPress = 'scale' | 'settle';
 
 export const press = {
   inMs: motionDuration.press,
   /** Release uses this spring preset from `motion.ts`. */
   release: 'snappy',
   scale: { button: motionScale.button, card: motionScale.card, row: 1 },
+  /** Pressable cards and the workout strip. An open owner choice: `scale` until it is decided. */
+  card: 'scale' as CardPress,
+  /** How far a `settle` card sinks while pressed, in points. */
+  settleOffset: 1,
 } as const;
 
-/** Scale a press settles at: 0.97 buttons, 0.98 cards, 1 for rows and every other repeated control. */
-export function pressScale(kind: PressKind, reduceMotion: boolean): number {
-  return reduceMotion ? 1 : press.scale[kind];
+/** Scale a press settles at: 0.97 buttons, 0.98 cards, 1 for rows, every other repeated control and a settled card. */
+export function pressScale(kind: PressKind, reduceMotion: boolean, cardPress: CardPress = press.card): number {
+  if (reduceMotion || (kind === 'card' && cardPress === 'settle')) return 1;
+  return press.scale[kind];
+}
+
+/** How far a surface sinks while pressed: `press.settleOffset` for a settled card, otherwise 0 (and always 0 under Reduce Motion). */
+export function pressOffset(kind: PressKind, reduceMotion: boolean, cardPress: CardPress = press.card): number {
+  return !reduceMotion && kind === 'card' && cardPress === 'settle' ? press.settleOffset : 0;
 }
 
 export const pressClassOf: Record<PressKind, PressClass> = { button: 'B', card: 'B', row: 'A' };
+
+/** One elevation step tighter: the shadow of a settled card while pressed. e0 stays e0. */
+export function tightenElevation(step: ElevationStep): ElevationStep {
+  return step === 'e3' ? 'e2' : step === 'e2' ? 'e1' : 'e0';
+}
+
+/** WCAG relative luminance of a `#rrggbb` colour: the higher, the lighter. */
+export function luminanceOf(hex: string): number {
+  const channel = (i: number) => {
+    const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+}
+
+const hexColor = /^#[0-9a-f]{6}$/i;
+
+/** Tints from light to dark: each is the next step a pressed surface can reach from the one above it. */
+const tintRamp = [systemColor.surfaceTint, systemColor.selection, systemColor.selectionPressed] as const;
+/** A tint must be at least this much darker (in luminance) than the fill, or a press is not seen. */
+const TINT_STEP = 0.02;
+
+/**
+ * The tint faded over a surface while it is pressed, always darker than the surface's own fill, so a press is
+ * visible without any motion. Action and destructive fills use their pressed roles. Other opaque fills take the first
+ * tint in the ramp that is clearly darker (white and paper take the pale tint, the pale tint takes the selection
+ * colour, the selection colour takes `selectionPressed`). A fill that is clear or translucent, which sits on a page
+ * or a card, takes the selection colour.
+ */
+export function pressedTint(fill: string): string {
+  if (fill === systemColor.action) return systemColor.actionPressed;
+  if (fill === systemColor.error) return systemColor.errorPressed;
+  if (!hexColor.test(fill)) return systemColor.selection;
+  const limit = luminanceOf(fill) - TINT_STEP;
+  return tintRamp.find((tint) => luminanceOf(tint) <= limit) ?? systemColor.selectionPressed;
+}
+
+/* ---------------- page light ---------------- */
+
+/**
+ * The page behind a screen. An open owner choice: flat paper (optionally with a paper sun) or a quiet key light.
+ * Flat until it is decided; `PageBackdrop` and the provider's `keyLight` prop switch it without touching a screen.
+ */
+export const pageLight: { keyLight: boolean } = { keyLight: false };
 
 /* ---------------- chrome ---------------- */
 

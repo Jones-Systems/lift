@@ -3,14 +3,16 @@
 // (a later slice); `useFormTheme()` also works without it, using the defaults (Automatic text size, Basic mode)
 // so a component or a gallery page never fails for a missing provider.
 //
-// Automatic follows the system text scale through the existing `useTextScale()` reading: Large from 1.57, with
-// a Largest flag from 2.39. The preference lives in memory; persistence is an injected adapter (none by default).
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { TextStyle } from 'react-native';
-import { useAccessibilityPrefs, usePrefs, useTextScale } from '../../../variants/a/theme';
+// Automatic follows the system text scale (the window's `fontScale`, the same reading as `useTextScale()`): Large
+// from 1.57, with a Largest flag from 2.39. Only a change of that number re-renders a component; a window change
+// that leaves it alone does not. The preference lives in memory; persistence is an injected adapter (none by
+// default).
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Dimensions, type TextStyle } from 'react-native';
+import { useAccessibilityPrefs, usePrefs } from '../../../variants/a/theme';
 import {
-  density, maxMultiplierFor, radius, systemColor, tabularRoles, tabularStyle, textSizeThreshold, typeRamp,
-  type Density, type SystemColor, type SystemRadius, type SystemTypeRole, type TextSize,
+  density, maxMultiplierFor, pageLight, press, radius, systemColor, tabularRoles, tabularStyle, textSizeThreshold, typeRamp,
+  type CardPress, type Density, type SystemColor, type SystemRadius, type SystemTypeRole, type TextSize,
 } from './tokens';
 
 export type TextSizePreference = 'automatic' | 'standard' | 'large';
@@ -35,10 +37,13 @@ export function resolveTextSize(preference: TextSizePreference, fontScale: numbe
   return { textSize, largest: textSize === 'large' && scale >= textSizeThreshold.largest };
 }
 
-/** Where the text size preference is kept between launches. Read once at mount; written on every change. */
+/**
+ * Where the text size preference is kept between launches. Read once, when the provider mounts (a store handed in
+ * later is used for writes only); written on every change. Either call may return a promise or any promise-like.
+ */
 export type TextSizeStore = Readonly<{
-  read: () => TextSizePreference | null | undefined | Promise<TextSizePreference | null | undefined>;
-  write: (preference: TextSizePreference) => void | Promise<void>;
+  read: () => TextSizePreference | null | undefined | PromiseLike<TextSizePreference | null | undefined>;
+  write: (preference: TextSizePreference) => void | PromiseLike<void>;
 }>;
 
 export type FormTheme = Readonly<{
@@ -61,6 +66,10 @@ export type FormTheme = Readonly<{
   maxMultiplier: (role: SystemTypeRole) => number;
   reduceTransparency: boolean;
   increaseContrast: boolean;
+  /** Page backdrop: false is flat paper, true adds the quiet key light (`PageBackdrop`). An open owner choice, off by default. */
+  keyLight: boolean;
+  /** How pressable cards and the workout strip move when pressed. An open owner choice, `scale` by default. */
+  cardPress: CardPress;
 }>;
 
 const styleCache = new Map<TextSize, Record<SystemTypeRole, TextStyle>>();
@@ -86,6 +95,8 @@ type ThemeInputs = {
   fontScale: number;
   reduceTransparency: boolean;
   increaseContrast: boolean;
+  keyLight: boolean;
+  cardPress: CardPress;
 };
 
 function buildTheme(input: ThemeInputs): FormTheme {
@@ -106,11 +117,32 @@ function buildTheme(input: ThemeInputs): FormTheme {
     maxMultiplier: (role) => maxMultiplierFor(role, textSize),
     reduceTransparency: input.reduceTransparency,
     increaseContrast: input.increaseContrast,
+    keyLight: input.keyLight,
+    cardPress: input.cardPress,
   };
 }
 
 const ThemeContext = createContext<FormTheme | null>(null);
 const noop = () => undefined;
+
+function isThenable<T>(value: unknown): value is PromiseLike<T> {
+  return typeof (value as { then?: unknown } | null | undefined)?.then === 'function';
+}
+
+/* The system text scale, as a number: a window change that leaves it alone bails out of the render. */
+const readFontScale = () => Dimensions.get('window').fontScale;
+const readNoScale = () => 1;
+const subscribeFontScale = (onChange: () => void) => {
+  const subscription = Dimensions.addEventListener('change', onChange);
+  return () => subscription.remove();
+};
+const subscribeNothing = () => noop;
+
+/** `active` false (a provider is in charge) subscribes to nothing. */
+function useSystemFontScale(active: boolean): number {
+  const read = active ? readFontScale : readNoScale;
+  return useSyncExternalStore(active ? subscribeFontScale : subscribeNothing, read, read);
+}
 
 export type FormThemeProviderProps = {
   children?: ReactNode;
@@ -125,12 +157,17 @@ export type FormThemeProviderProps = {
   /** Pin Reduce Transparency or Increase Contrast (tests and the gallery). Omit to follow the system. */
   reduceTransparency?: boolean;
   increaseContrast?: boolean;
+  /** Page backdrop: flat paper (false) or with the quiet key light (true). Defaults to `pageLight.keyLight`, which is off. */
+  keyLight?: boolean;
+  /** How pressable cards move when pressed. Defaults to `press.card`, which is `scale`. */
+  cardPress?: CardPress;
 };
 
 export function FormThemeProvider({
   children, mode = 'basic', initialPreference = 'automatic', store, fontScale, reduceTransparency, increaseContrast,
+  keyLight = pageLight.keyLight, cardPress = press.card,
 }: FormThemeProviderProps) {
-  const system = useTextScale();
+  const systemScale = useSystemFontScale(fontScale === undefined);
   const prefs = useAccessibilityPrefs();
   const [preference, setPreferenceState] = useState<TextSizePreference>(initialPreference);
   // A stored value only seeds the preference; a choice made before it arrives is never overwritten.
@@ -138,21 +175,24 @@ export function FormThemeProvider({
   const storeRef = useRef(store);
   storeRef.current = store;
 
+  // Read once. A store handed in as a fresh object every render is not read again, and a choice made before an
+  // asynchronous read returns is never overwritten.
   useEffect(() => {
-    if (!store) return undefined;
+    const current = storeRef.current;
+    if (!current) return undefined;
     let active = true;
     const apply = (value: TextSizePreference | null | undefined) => {
       if (active && !chosen.current && isTextSizePreference(value)) setPreferenceState(value);
     };
     try {
-      const stored = store.read();
-      if (stored instanceof Promise) stored.then(apply, noop);
+      const stored = current.read();
+      if (isThenable<TextSizePreference | null | undefined>(stored)) stored.then(apply, noop);
       else apply(stored);
     } catch {
       // An unreadable store behaves as no store.
     }
     return () => { active = false; };
-  }, [store]);
+  }, []);
 
   const setPreference = useCallback((next: TextSizePreference) => {
     if (!isTextSizePreference(next)) return;
@@ -160,36 +200,41 @@ export function FormThemeProvider({
     setPreferenceState(next);
     try {
       const written = storeRef.current?.write(next);
-      if (written instanceof Promise) written.catch(noop);
+      // A rejected write is swallowed: the choice still holds for this launch.
+      if (isThenable<void>(written)) written.then(undefined, noop);
     } catch {
       // The choice still holds for this launch.
     }
   }, []);
 
-  const scale = fontScale ?? system.fontScale;
+  const scale = fontScale ?? systemScale;
   const blur = reduceTransparency ?? prefs.reduceTransparency;
   const contrast = increaseContrast ?? prefs.increaseContrast;
   const value = useMemo(
-    () => buildTheme({ mode, preference, setPreference, fontScale: scale, reduceTransparency: blur, increaseContrast: contrast }),
-    [mode, preference, setPreference, scale, blur, contrast],
+    () => buildTheme({
+      mode, preference, setPreference, fontScale: scale, reduceTransparency: blur, increaseContrast: contrast, keyLight, cardPress,
+    }),
+    [mode, preference, setPreference, scale, blur, contrast, keyLight, cardPress],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 /**
  * The theme in force: text size, mode, density, type and colour roles. Without a provider it uses the defaults
- * and the accessibility preferences a parent already shares (one OS subscription lives in the provider).
+ * and the accessibility preferences a parent already shares (one OS subscription lives in the provider). Under a
+ * provider it subscribes to nothing; without one it follows the system text scale and re-renders only when that
+ * number changes.
  */
 export function useFormTheme(): FormTheme {
   const context = useContext(ThemeContext);
-  const { fontScale } = useTextScale();
+  const fontScale = useSystemFontScale(context === null);
   const prefs = usePrefs();
-  const fallback = useMemo(
-    () => buildTheme({
+  return useMemo(
+    () => context ?? buildTheme({
       mode: 'basic', preference: 'automatic', setPreference: noop, fontScale,
       reduceTransparency: prefs.reduceTransparency, increaseContrast: prefs.increaseContrast,
+      keyLight: pageLight.keyLight, cardPress: press.card,
     }),
-    [fontScale, prefs.reduceTransparency, prefs.increaseContrast],
+    [context, fontScale, prefs.reduceTransparency, prefs.increaseContrast],
   );
-  return context ?? fallback;
 }

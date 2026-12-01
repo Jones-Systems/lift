@@ -1,21 +1,23 @@
 // Gallery page for the system (web: ?gallery=1&page=system). Every component appears in every state, with in-page
 // switches for Mode (Basic or Advanced), Text size (Standard or Large), Reduce Motion and Reduce Transparency, so
-// all four mode and size combinations can be viewed live. On web the starting state can be set in the address
-// (`&mode=advanced&text=large&motion=reduced&transparency=reduced`). A composed Today shell shows the parts
-// together. Synthetic values only; nothing here imports a product screen.
+// all four mode and size combinations can be viewed live. Two open owner choices are toggles that start off: the
+// page key light (flat paper otherwise) and the card press (scale otherwise, settle when on). On web the starting
+// state can be set in the address (`&mode=advanced&text=large&motion=reduced&transparency=reduced&workout=off&coach=on`
+// and `&keylight=on&card=settle`). A composed Today shell shows the parts together. Synthetic values only; nothing
+// here imports a product screen.
 import { useMemo, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FoundationProvider } from '../foundation';
 import { PaperFigure } from '../illustration';
-import { LightBackdrop } from '../light';
 import {
-  AppHeader, Badge, Button, Card, Chip, ChipRow, EmptyState, IconButton, ListRow, SegmentedControl, SystemText, TabBar, WorkoutStrip,
-  tabsFor,
+  AppHeader, Badge, Button, Card, Chip, ChipRow, EmptyState, IconButton, ListRow, PageBackdrop, SegmentedControl, SystemText, TabBar,
+  WorkoutStrip, tabBarFootprint, tabsFor,
 } from './components';
 import { FormThemeProvider, useFormTheme, type FormMode, type TextSizePreference } from './theme';
 import {
-  chrome, density, elevation, highlight, pressClassOf, systemColor, textSizeThreshold, typeRamp, type SystemTypeRole, type TextSize,
+  chrome, density, elevation, highlight, press, pressClassOf, systemColor, textSizeThreshold, typeRamp,
+  type CardPress, type SystemTypeRole, type TextSize,
 } from './tokens';
 
 type Settings = {
@@ -24,15 +26,25 @@ type Settings = {
   reduceMotion: boolean;
   reduceTransparency: boolean;
   running: boolean;
+  /** The fifth tab. Off by default: the tab set is four. */
   coach: boolean;
+  /** Open owner choice, off (flat paper). */
+  keyLight: boolean;
+  /** Open owner choice, `scale`. */
+  cardPress: CardPress;
 };
+
+/** A home-indicator inset, to show the footprint helper at work. */
+const SAMPLE_INSET = 34;
 
 const MODES = [{ value: 'basic', label: 'Basic' }, { value: 'advanced', label: 'Advanced' }] as const;
 const SIZES = [{ value: 'standard', label: 'Standard' }, { value: 'large', label: 'Large' }] as const;
 
 /** Reads the starting state from the address on web; native and tests start at Basic, Standard. */
 function initialSettings(): Settings {
-  const base: Settings = { mode: 'basic', text: 'standard', reduceMotion: false, reduceTransparency: false, running: true, coach: true };
+  const base: Settings = {
+    mode: 'basic', text: 'standard', reduceMotion: false, reduceTransparency: false, running: true, coach: false, keyLight: false, cardPress: press.card,
+  };
   if (Platform.OS !== 'web' || typeof window === 'undefined') return base;
   const query = new URLSearchParams(window.location.search);
   return {
@@ -42,7 +54,9 @@ function initialSettings(): Settings {
     reduceMotion: query.get('motion') === 'reduced',
     reduceTransparency: query.get('transparency') === 'reduced',
     running: query.get('workout') !== 'off',
-    coach: query.get('coach') !== 'off',
+    coach: query.get('coach') === 'on',
+    keyLight: query.get('keylight') === 'on',
+    cardPress: query.get('card') === 'settle' ? 'settle' : 'scale',
   };
 }
 
@@ -53,7 +67,7 @@ export function SystemGallery() {
   return (
     <FoundationProvider reduceMotion={settings.reduceMotion ? true : undefined}>
       <View style={s.fill}>
-        <LightBackdrop />
+        <PageBackdrop keyLight={settings.keyLight} />
         <SafeScroll controls={<Controls settings={settings} change={change} />}>
           {/* The page below remounts when the text size changes so the provider starts from the new preference. */}
           <FormThemeProvider
@@ -61,6 +75,8 @@ export function SystemGallery() {
             mode={settings.mode}
             initialPreference={preference}
             reduceTransparency={settings.reduceTransparency}
+            keyLight={settings.keyLight}
+            cardPress={settings.cardPress}
           >
             <Showcase settings={settings} change={change} />
           </FormThemeProvider>
@@ -103,6 +119,8 @@ function Controls({ settings, change }: { settings: Settings; change: (patch: Pa
           <Chip label="Reduce Transparency" selected={settings.reduceTransparency} onPress={() => change({ reduceTransparency: !settings.reduceTransparency })} testID="system-gallery-reduce-transparency" />
           <Chip label="Workout running" selected={settings.running} onPress={() => change({ running: !settings.running })} testID="system-gallery-running" />
           <Chip label="Coach" selected={settings.coach} onPress={() => change({ coach: !settings.coach })} testID="system-gallery-coach" />
+          <Chip label="Key light" selected={settings.keyLight} onPress={() => change({ keyLight: !settings.keyLight })} testID="system-gallery-key-light" />
+          <Chip label="Cards settle" selected={settings.cardPress === 'settle'} onPress={() => change({ cardPress: settings.cardPress === 'settle' ? 'scale' : 'settle' })} testID="system-gallery-card-settle" />
         </ScrollView>
       </View>
     </FormThemeProvider>
@@ -133,7 +151,7 @@ function Showcase({ settings, change }: { settings: Settings; change: (patch: Pa
     <View testID={`system-gallery-page-${theme.mode}-${theme.textSize}`} style={[s.page, { paddingHorizontal: theme.density.gutter }]}>
       <SystemText role="pageTitle" accessibilityRole="header" style={s.title}>System</SystemText>
       <SystemText tone="secondary">
-        {`Mode ${theme.mode}, text size ${theme.textSize}. Press feedback follows control frequency: repeated controls change colour, commit controls also scale.`}
+        {`Mode ${theme.mode}, text size ${theme.textSize}. Press feedback follows control frequency: repeated controls change colour, commit controls also move.`}
       </SystemText>
       <TodayShell settings={settings} change={change} />
       <ButtonsSection />
@@ -157,6 +175,10 @@ function TodayShell({ settings, change }: { settings: Settings; change: (patch: 
   const [tab, setTab] = useState('today');
   const [rest, setRest] = useState<number | null>(42);
   const tabs = useMemo(() => tabsFor(settings.coach), [settings.coach]);
+  const strip = {
+    movement: 'Goblet squat', set: 2, totalSets: 3, detail: '8 × 16 kg',
+    onResume: () => setRest((current) => (current === null ? 42 : null)),
+  };
   const active = tabs.some((item) => item.key === tab) ? tab : 'today';
   const title = tabs.find((item) => item.key === active)?.label;
   const rows = advanced
@@ -196,21 +218,15 @@ function TodayShell({ settings, change }: { settings: Settings; change: (patch: 
             </Card>
           )}
         </View>
-        <View style={[s.shellBar, { paddingHorizontal: d.targetGap, paddingBottom: d.targetGap, paddingTop: d.stackGap }]}>
+        <View style={[s.shellBar, { paddingHorizontal: d.targetGap, paddingTop: d.stackGap }]}>
           <TabBar
             tabs={tabs}
             selected={active}
             onSelect={setTab}
             accessory={settings.running ? (
-              <WorkoutStrip
-                movement="Goblet squat"
-                set={2}
-                totalSets={3}
-                restRemaining={rest}
-                restTotal={60}
-                detail="8 × 16 kg"
-                onResume={() => setRest((current) => (current === null ? 42 : null))}
-              />
+              rest === null
+                ? <WorkoutStrip {...strip} />
+                : <WorkoutStrip {...strip} restRemaining={rest} restTotal={60} />
             ) : undefined}
           />
         </View>
@@ -281,8 +297,8 @@ function CardsSection() {
         <SystemText role="bodyStrong">A note</SystemText>
         <SystemText tone="secondary" role="meta">Used for hints and plain explanations.</SystemText>
       </Card>
-      <Label>Pressable card: class B, colour and scale 0.98</Label>
-      <Card onPress={() => undefined} accessibilityLabel="Last session, 31 minutes, 11 sets">
+      <Label>Pressable card: class B, colour plus scale 0.98 (or settle, with the Cards settle switch)</Label>
+      <Card onPress={() => undefined} accessibilityLabel="Last session, 31 minutes, 11 sets" testID="system-card-press">
         <View style={s.rowSpread}>
           <View style={s.flex}>
             <SystemText role="bodyStrong">Last session</SystemText>
@@ -376,10 +392,11 @@ function HeaderSection() {
 }
 
 function TabsSection({ settings }: { settings: Settings }) {
+  const { density: d } = useFormTheme();
   const [five, setFive] = useState('today');
   const [four, setFour] = useState('plan');
   return (
-    <Section title="Tab bar" note="Five tabs with Coach, four without. The slip slides on the snappy spring. At Large, long-press a tab for the enlarged label." press="tabs are class A: colour only" testID="system-tabs">
+    <Section title="Tab bar" note="Five tabs with Coach, four without. The slip slides on the snappy spring. At Large, hold a tab for the enlarged label; letting go selects it." press="tabs are class A: colour only" testID="system-tabs">
       <Label>Five tabs, workout strip in the accessory slot</Label>
       <TabBar
         testID="system-tabs-five"
@@ -390,6 +407,10 @@ function TabsSection({ settings }: { settings: Settings }) {
       />
       <Label>Four tabs, no accessory</Label>
       <TabBar testID="system-tabs-four" selected={four} onSelect={setFour} />
+      <Label>Bottom inset: the bar floats clear of it; the footprint is what content needs below it</Label>
+      <SystemText role="meta" tone="secondary" testID="system-tabs-footprint">
+        {`With a ${SAMPLE_INSET} pt inset the bar and strip occupy ${tabBarFootprint(d, SAMPLE_INSET, { accessory: true })} pt, the bar alone ${tabBarFootprint(d, SAMPLE_INSET)} pt.`}
+      </SystemText>
     </Section>
   );
 }

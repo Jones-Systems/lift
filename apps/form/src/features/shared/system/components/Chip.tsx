@@ -6,7 +6,7 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { Icon } from '../../icons';
 import { PressSurface } from '../press';
 import { useFormTheme } from '../theme';
-import { stroke } from '../tokens';
+import { pressedTint, stroke } from '../tokens';
 import { SystemText } from './Text';
 
 export type ChipProps = {
@@ -22,6 +22,7 @@ export type ChipProps = {
 export function Chip({ label, selected = false, removable = false, disabled = false, onPress, testID }: ChipProps) {
   const { color, density, radius, increaseContrast } = useFormTheme();
   const ring = selected ? stroke.selected : increaseContrast ? stroke.selected : stroke.control;
+  const fill = disabled ? color.disabledSurface : selected ? color.selection : color.surface;
   const style: ViewStyle = {
     minHeight: density.chipHeight,
     paddingHorizontal: density.stackGap + 2,
@@ -30,7 +31,7 @@ export function Chip({ label, selected = false, removable = false, disabled = fa
     flexDirection: 'row',
     alignItems: 'center',
     gap: density.targetGap - 2,
-    backgroundColor: disabled ? color.disabledSurface : selected ? color.selection : color.surface,
+    backgroundColor: fill,
     borderWidth: disabled ? 0 : ring,
     borderColor: selected ? color.action : increaseContrast ? color.ink : color.controlBorder,
   };
@@ -40,7 +41,7 @@ export function Chip({ label, selected = false, removable = false, disabled = fa
       kind="row"
       hit={density.hitMin}
       outerStyle={styles.outer}
-      tint={color.surfaceTint}
+      tint={pressedTint(fill)}
       radius={radius.capsule}
       style={style}
       disabled={disabled}

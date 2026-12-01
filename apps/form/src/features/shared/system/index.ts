@@ -8,9 +8,9 @@ export {
 } from './press';
 export { useSlide } from './slide';
 export {
-  chrome, density, displayRoles, elevation, highlight, maxMultiplierFor, press, pressClassOf, pressScale, radius, ring, stroke,
-  systemColor, textSizeThreshold, textSizes, typeCeiling, typeRamp,
-  type Density, type ElevationStep, type PressClass, type PressKind, type SystemColor, type SystemColorRole, type SystemRadius,
+  chrome, density, displayRoles, elevation, highlight, maxMultiplierFor, pageLight, press, pressClassOf, pressedTint, pressOffset, pressScale,
+  radius, ring, stroke, systemColor, textSizeThreshold, textSizes, tightenElevation, typeCeiling, typeRamp,
+  type CardPress, type Density, type ElevationStep, type PressClass, type PressKind, type SystemColor, type SystemColorRole, type SystemRadius,
   type SystemTypeRole, type TextSize, type TypeSpec,
 } from './tokens';
 export * from './components';

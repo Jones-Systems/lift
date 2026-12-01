@@ -1,10 +1,11 @@
 // The header row of a tab root. Today shows the wordmark at the leading edge; other roots show their title in
 // the same slot. The date and a round avatar trail it. The avatar is the way into the account and mode sheet,
-// so it is a real target (44 pt, 56 at Large) with a spoken name. The row scrolls away with the page.
+// so with `onAvatarPress` it is a real target (44 pt, 56 at Large) with a spoken name; without one it is a plain
+// disc that assistive tech skips, never an enabled button that does nothing. The row scrolls away with the page.
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { useFormTheme } from '../theme';
-import { elevation, highlight } from '../tokens';
+import { elevation, highlight, pressedTint } from '../tokens';
 import { PressSurface } from '../press';
 import { SystemText } from './Text';
 import { Wordmark } from './Wordmark';
@@ -25,6 +26,11 @@ export type AppHeaderProps = {
 
 export function AppHeader({ title, date, initial, onAvatarPress, avatarLabel = 'Account and settings', trailing, testID = 'system-app-header' }: AppHeaderProps) {
   const { color, density, radius } = useFormTheme();
+  const disc: ViewStyle = {
+    width: density.avatar, height: density.avatar, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: color.surface, boxShadow: `${highlight.surface}, ${elevation.e1}`,
+  };
+  const initialText = <SystemText role="bodyStrong" tone="ink" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{initial}</SystemText>;
   return (
     <View testID={testID} style={[styles.row, { minHeight: density.navHeight, paddingHorizontal: density.gutter, gap: density.stackGap }]}>
       <View style={styles.lead}>
@@ -32,20 +38,23 @@ export function AppHeader({ title, date, initial, onAvatarPress, avatarLabel = '
       </View>
       {date ? <SystemText role="meta" tone="secondary" numberOfLines={1} testID={`${testID}-date`}>{date}</SystemText> : null}
       {trailing}
-      <PressSurface
-        kind="button"
-        tint={color.surfaceTint}
-        radius={radius.capsule}
-        style={{
-          width: density.avatar, height: density.avatar, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: color.surface, boxShadow: `${highlight.surface}, ${elevation.e1}`,
-        }}
-        onPress={onAvatarPress}
-        accessibilityLabel={avatarLabel}
-        testID={`${testID}-avatar`}
-      >
-        <SystemText role="bodyStrong" tone="ink" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{initial}</SystemText>
-      </PressSurface>
+      {onAvatarPress ? (
+        <PressSurface
+          kind="button"
+          tint={pressedTint(color.surface)}
+          radius={radius.capsule}
+          style={disc}
+          onPress={onAvatarPress}
+          accessibilityLabel={avatarLabel}
+          testID={`${testID}-avatar`}
+        >
+          {initialText}
+        </PressSurface>
+      ) : (
+        <View testID={`${testID}-avatar`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={disc}>
+          {initialText}
+        </View>
+      )}
     </View>
   );
 }

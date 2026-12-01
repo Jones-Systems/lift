@@ -10,7 +10,7 @@ import { motionEasing, timingConfig, type HapticIntent } from '../../motion';
 import { useReduceMotion } from '../../motionProvider';
 import { PressSurface } from '../press';
 import { useFormTheme } from '../theme';
-import { elevation, highlight, stroke } from '../tokens';
+import { elevation, highlight, pressedTint, stroke } from '../tokens';
 import { SystemText, type TextTone } from './Text';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary';
@@ -22,7 +22,10 @@ export type ButtonProps = {
   /** Error colours: text for secondary and tertiary, a solid fill for primary (use inside a confirmation). */
   destructive?: boolean;
   icon?: IconName;
-  /** Shows a spinner, keeps the label and the width, and ignores presses. */
+  /**
+   * Shows a spinner and ignores presses. The width never changes: the spinner takes the icon's place, or with no icon
+   * it floats over the label, which keeps its room in the layout but is not drawn under the spinner.
+   */
   loading?: boolean;
   disabled?: boolean;
   /** Primary and secondary fill the row by default; tertiary hugs its content. */
@@ -37,7 +40,8 @@ export type ButtonProps = {
 const SPIN_MS = 900;
 const SPIN_REDUCED_MS = 1800;
 
-function Spinner({ color, size }: { color: string; size: number }) {
+/** `floating` lays the spinner over the middle of the button instead of in the row, for a button with no icon to replace. */
+function Spinner({ color, size, floating }: { color: string; size: number; floating: boolean }) {
   const reduce = useReduceMotion();
   const turn = useSharedValue(0);
   useEffect(() => {
@@ -46,7 +50,7 @@ function Spinner({ color, size }: { color: string; size: number }) {
   }, [reduce]);
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   return (
-    <Reanimated.View testID="system-button-spinner" style={spin}>
+    <Reanimated.View testID="system-button-spinner" style={[floating ? styles.floating : null, spin]}>
       <Icon name="loader-circle" size={size} color={color} />
     </Reanimated.View>
   );
@@ -106,7 +110,6 @@ export function Button({
   };
 
   const inkColor = color[tone];
-  const glyph: IconName | undefined = loading ? 'loader-circle' : icon;
   return (
     <PressSurface
       kind="button"
@@ -121,8 +124,8 @@ export function Button({
       accessibilityState={{ busy: loading }}
       testID={testID}
     >
-      {loading ? <Spinner color={inkColor} size={density.icon} /> : glyph ? <Icon name={glyph} size={density.icon} color={inkColor} /> : null}
-      <SystemText role="button" tone={tone} style={styles.label}>{label}</SystemText>
+      {loading ? <Spinner color={inkColor} size={density.icon} floating={icon === undefined} /> : icon ? <Icon name={icon} size={density.icon} color={inkColor} /> : null}
+      <SystemText role="button" tone={tone} style={[styles.label, loading && icon === undefined ? styles.held : null]}>{label}</SystemText>
     </PressSurface>
   );
 }
@@ -144,17 +147,18 @@ export type IconButtonProps = {
 export function IconButton({ icon, label, onPress, look = 'raised', dot = false, disabled = false, haptic, testID }: IconButtonProps) {
   const { color, density, radius } = useFormTheme();
   const size = density.hitMin;
+  const fill = disabled ? color.disabledSurface : look === 'raised' ? color.surface : color.selection;
   const style: ViewStyle = {
     width: size,
     height: size,
     borderRadius: radius.capsule,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: disabled ? color.disabledSurface : look === 'raised' ? color.surface : color.selection,
+    backgroundColor: fill,
     boxShadow: look === 'raised' && !disabled ? `${highlight.surface}, ${elevation.e1}` : undefined,
   };
   return (
-    <PressSurface kind="button" tint={color.surfaceTint} radius={radius.capsule} style={style} haptic={haptic} disabled={disabled}
+    <PressSurface kind="button" tint={pressedTint(fill)} radius={radius.capsule} style={style} haptic={haptic} disabled={disabled}
       onPress={onPress} accessibilityLabel={label} testID={testID}>
       <Icon name={icon} size={density.icon} color={disabled ? color.disabledText : color.ink} />
       {dot ? <View style={[styles.dot, { backgroundColor: color.action, borderColor: color.surface }]} /> : null}
@@ -164,5 +168,8 @@ export function IconButton({ icon, label, onPress, look = 'raised', dot = false,
 
 const styles = StyleSheet.create({
   label: { flexShrink: 1, textAlign: 'center' },
+  /** The label of a loading button with no icon: it keeps its width and is not drawn under the floating spinner. */
+  held: { opacity: 0 },
+  floating: { position: 'absolute', alignSelf: 'center' },
   dot: { position: 'absolute', top: 8, right: 8, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
 });

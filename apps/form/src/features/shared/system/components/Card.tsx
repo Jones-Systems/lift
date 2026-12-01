@@ -1,11 +1,12 @@
 // Cards: white paper on the warm page, separated by an ink-tinted shadow and a one-pixel lit top edge. A plain
-// card is a container; a pressable card is a navigation target (class B press: colour and scale 0.98, colour
-// only under Reduce Motion). A card never carries a glow or a gradient.
+// card is a container; a pressable card is a navigation target (class B press: colour plus the card press, which
+// is scale 0.98 or settle, an open owner choice; colour only under Reduce Motion). A card never carries a glow or
+// a gradient.
 import type { ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { PressSurface } from '../press';
 import { useFormTheme } from '../theme';
-import { elevation, highlight, stroke, type ElevationStep } from '../tokens';
+import { elevation, highlight, pressedTint, stroke, type ElevationStep } from '../tokens';
 
 export type CardProps = {
   children?: ReactNode;
@@ -27,8 +28,9 @@ export function Card({
   children, onPress, tone = 'plain', elevation: step = 'e1', padded = true, accessibilityLabel, accessibilityHint, style, testID,
 }: CardProps) {
   const { color, density, radius, increaseContrast } = useFormTheme();
+  const fill = tone === 'tint' ? color.surfaceTint : color.surface;
   const surface: ViewStyle = {
-    backgroundColor: tone === 'tint' ? color.surfaceTint : color.surface,
+    backgroundColor: fill,
     borderRadius: radius.card,
     borderCurve: 'continuous',
     padding: padded ? density.cardPadding : 0,
@@ -38,7 +40,7 @@ export function Card({
   };
   if (!onPress) return <View testID={testID} style={[surface, style]}>{children}</View>;
   return (
-    <PressSurface kind="card" tint={color.surfaceTint} radius={radius.card} style={[surface, style]} onPress={onPress}
+    <PressSurface kind="card" elevation={step} tint={pressedTint(fill)} radius={radius.card} style={[surface, style]} onPress={onPress}
       accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} testID={testID}>
       {children}
     </PressSurface>

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { act, renderHook } from '@testing-library/react-native';
+import { act, render, renderHook } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Dimensions } from 'react-native';
 import {
-  chrome, density, displayRoles, elevation, FormThemeProvider, maxMultiplierFor, press, pressClassOf, pressScale, resolveTextSize,
+  chrome, density, displayRoles, elevation, FormThemeProvider, maxMultiplierFor, pageLight, press, pressClassOf, pressScale, resolveTextSize,
   ring, systemColor, textSizeThreshold, typeCeiling, typeRamp, typeStylesFor, useFormTheme,
   type FormThemeProviderProps, type SystemTypeRole, type TextSize, type TextSizePreference, type TextSizeStore,
 } from '../../src/features/shared/system';
@@ -113,6 +113,49 @@ describe('FormThemeProvider', () => {
   });
 });
 
+describe('theme re-renders', () => {
+  const window = (width: number, fontScale: number) => ({
+    window: { width, height: 874, scale: 3, fontScale },
+    screen: { width, height: 874, scale: 3, fontScale },
+  });
+  const count = () => {
+    const renders = { value: 0 };
+    const Probe = () => { useFormTheme(); renders.value += 1; return null; };
+    return { renders, Probe };
+  };
+
+  test('a window change that leaves the text scale alone re-renders nobody, with or without a provider', async () => {
+    const { renders, Probe } = count();
+    await render(<FormThemeProvider><Probe /></FormThemeProvider>);
+    await render(<Probe />);
+    const before = renders.value;
+    await act(async () => { Dimensions.set(window(500, 1)); });
+    await act(async () => { Dimensions.set(window(402, 1)); });
+    expect(renders.value).toBe(before);
+  });
+
+  test('a change of text scale reaches a component with no provider, and a provider keeps its own pin', async () => {
+    const free = await renderHook(() => useFormTheme());
+    const pinned = await renderHook(() => useFormTheme(), { wrapper: providerWith({ fontScale: 1 }) });
+    expect(free.result.current.textSize).toBe('standard');
+    scaleTo(1.7);
+    await act(async () => { Dimensions.set(window(402, 1.7)); });
+    expect(free.result.current).toMatchObject({ textSize: 'large', fontScale: 1.7 });
+    expect(pinned.result.current).toMatchObject({ textSize: 'standard', fontScale: 1 });
+  });
+
+  test('the key light is off and cards scale until a provider says otherwise', async () => {
+    expect(pageLight.keyLight).toBe(false);
+    expect(press.card).toBe('scale');
+    const plain = await renderHook(() => useFormTheme(), { wrapper: providerWith({}) });
+    expect(plain.result.current).toMatchObject({ keyLight: false, cardPress: 'scale' });
+    const bare = await renderHook(() => useFormTheme());
+    expect(bare.result.current).toMatchObject({ keyLight: false, cardPress: 'scale' });
+    const chosen = await renderHook(() => useFormTheme(), { wrapper: providerWith({ keyLight: true, cardPress: 'settle' }) });
+    expect(chosen.result.current).toMatchObject({ keyLight: true, cardPress: 'settle' });
+  });
+});
+
 describe('text size preference', () => {
   test('is held in memory and changes the resolved size', async () => {
     const { result } = await renderHook(() => useFormTheme(), { wrapper: providerWith({ initialPreference: 'standard' }) });
@@ -167,6 +210,58 @@ describe('text size preference', () => {
     const async = await renderHook(() => useFormTheme(), { wrapper: providerWith({ store: rejecting }) });
     await act(async () => { async.result.current.setPreference('standard'); });
     expect(async.result.current.preference).toBe('standard');
+  });
+});
+
+describe('preference store', () => {
+  const thenable = <T,>(settle: (resolve: (value: T) => void, reject: (reason: unknown) => void) => void) => ({
+    then: jest.fn((resolve?: (value: T) => void, reject?: (reason: unknown) => void) => {
+      void Promise.resolve().then(() => settle(resolve ?? (() => undefined), reject ?? (() => undefined)));
+    }),
+  });
+
+  test('is read once, however often the parent hands in a new object', async () => {
+    const read = jest.fn<TextSizeStore['read']>(() => 'large');
+    const write = jest.fn<TextSizeStore['write']>();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <FormThemeProvider store={{ read, write }}>{children}</FormThemeProvider>
+    );
+    const { result, rerender } = await renderHook(() => useFormTheme(), { wrapper });
+    await rerender({});
+    await rerender({});
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(result.current.preference).toBe('large');
+    await act(() => result.current.setPreference('standard'));
+    expect(write).toHaveBeenCalledWith('standard');
+    await rerender({});
+    expect(result.current.preference).toBe('standard');
+  });
+
+  test('a read that returns a promise-like that is not a native Promise still seeds the preference', async () => {
+    const pending = thenable<TextSizePreference>((resolve) => resolve('large'));
+    const store: TextSizeStore = { read: () => pending as unknown as Promise<TextSizePreference>, write: () => undefined };
+    const { result } = await renderHook(() => useFormTheme(), { wrapper: providerWith({ store }) });
+    await act(async () => { await Promise.resolve(); });
+    expect(pending.then).toHaveBeenCalled();
+    expect(result.current.preference).toBe('large');
+  });
+
+  test('a rejected write is handled, native Promise or not, and the choice holds for this launch', async () => {
+    const failure = thenable<void>((_resolve, reject) => reject(new Error('denied')));
+    const store: TextSizeStore = { read: () => null, write: () => failure as unknown as Promise<void> };
+    const { result } = await renderHook(() => useFormTheme(), { wrapper: providerWith({ store }) });
+    await act(async () => { result.current.setPreference('large'); await Promise.resolve(); });
+    expect(failure.then).toHaveBeenCalledWith(undefined, expect.any(Function));
+    expect(result.current.preference).toBe('large');
+
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+    const rejecting: TextSizeStore = { read: () => null, write: () => Promise.reject(new Error('read-only')) };
+    const native = await renderHook(() => useFormTheme(), { wrapper: providerWith({ store: rejecting }) });
+    await act(async () => { native.result.current.setPreference('standard'); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(native.result.current.preference).toBe('standard');
   });
 });
 
@@ -300,6 +395,14 @@ describe('elevation, ring and press tokens', () => {
 
   test('under Reduce Motion nothing scales', () => {
     for (const kind of ['button', 'card', 'row'] as const) expect(pressScale(kind, true)).toBe(1);
+  });
+
+  test('the card press is an owner choice that stays switchable: scale until decided, settle sinks 1 pt with no scale', () => {
+    expect(press.card).toBe('scale');
+    expect(press.settleOffset).toBe(1);
+    expect(pressScale('card', false, 'scale')).toBe(0.98);
+    expect(pressScale('card', false, 'settle')).toBe(1);
+    expect(pressScale('button', false, 'settle')).toBe(0.97);
   });
 
   test('press classes: buttons and cards are B, repeated controls are A', () => {
