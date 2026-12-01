@@ -1,0 +1,21 @@
+
+> form-private@1.0.0 test:renderer
+> jest --runInBand --runTestsByPath tests/renderer/onboarding-save.test.tsx
+
+PASS tests/renderer/onboarding-save.test.tsx (10.659 s)
+  ✓ injury Continue advances after the submitted Knee state commits and its save succeeds (444 ms)
+  ✓ an injury edit during save stays visible and requires resubmission at the acknowledged revision (36 ms)
+  ✓ an empty injury answer advances directly to coach after saving (12 ms)
+  ✓ injury acknowledgement no saves before following its existing route (27 ms)
+  ✓ injury acknowledgement yes saves before following its existing route (18 ms)
+  ✓ injury acknowledgement unsure saves before following its existing route (17 ms)
+  ✓ an expired session cannot advance after an injury acknowledgement or dispatch another save (15 ms)
+  ✓ repeated Continue while the injury save is pending sends one request and never completes onboarding (18 ms)
+  ✓ stale injury save reloads the server revision and retains local edits for explicit reapply (20 ms)
+  ✓ unconfirmed injury save blocks new intent and explicitly retries the captured patch (19 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       10 passed, 10 total
+Snapshots:   0 total
+Time:        11.214 s
+Ran all test suites within paths "tests/renderer/onboarding-save.test.tsx".

@@ -1,0 +1,167 @@
+{
+  "schema": "lift.public-check-groups/v1",
+  "groups": [
+    "api-compile",
+    "native-e2e-app"
+  ],
+  "commands": [
+    {
+      "group": "api-compile",
+      "cwd": "services/api",
+      "argv": [
+        "node",
+        "node_modules/typescript/bin/tsc",
+        "-p",
+        "tsconfig.json"
+      ],
+      "test_sources": [
+        "services/api/tsconfig.json"
+      ]
+    },
+    {
+      "group": "native-e2e-app",
+      "cwd": "apps/form",
+      "argv": [
+        "node",
+        "--test",
+        "--test-concurrency=1",
+        "src/integration/tests/account-switch-session.test.cjs",
+        "src/integration/tests/settings-mode-http.test.cjs",
+        "src/integration/tests/manual-progress-session.test.cjs",
+        "src/integration/tests/runtime-lifecycle-composition.test.cjs"
+      ],
+      "test_sources": [
+        "apps/form/src/integration/tests/account-switch-session.test.cjs",
+        "apps/form/src/integration/tests/settings-mode-http.test.cjs",
+        "apps/form/src/integration/tests/manual-progress-session.test.cjs",
+        "apps/form/src/integration/tests/runtime-lifecycle-composition.test.cjs"
+      ]
+    },
+    {
+      "group": "native-e2e-app",
+      "cwd": "apps/form",
+      "argv": [
+        "npm",
+        "run",
+        "test:renderer",
+        "--",
+        "--runTestsByPath",
+        "tests/renderer/onboarding-save.test.tsx"
+      ],
+      "test_sources": [
+        "apps/form/tests/renderer/onboarding-save.test.tsx",
+        "apps/form/jest.config.cjs",
+        "apps/form/tests/renderer/setup.ts",
+        "apps/form/tests/renderer/resolver.cjs"
+      ]
+    }
+  ],
+  "manifest_sha256": "47e0f1d15f180b38fc2592d78d880e7812f7fc2afba4f47bfd2383ecb660e59f",
+  "source_sha": "48d3da7362b4798477ff0a3c2dbe1c27afd31200",
+  "helper_sha256": "5da27bda1d44ab02634c6586ba73e94b0e81b5b477ed7002c2e4ec80d6dcc95c",
+  "input_sha256": {
+    "services/api/tsconfig.json": "1066778f72ac996cc5457e108576afa2a3bf7c79a0c33932f2f216457dc8e146",
+    "apps/form/src/integration/tests/account-switch-session.test.cjs": "0201c23b86af9c9173c3e88b935a1af43c57fc63dd961f4ad0c086cb30026414",
+    "apps/form/src/integration/tests/settings-mode-http.test.cjs": "f3401efee56837449fc2287d2e0b9a2b373f1b49e4a93c722e0915c46a0a8613",
+    "apps/form/src/integration/tests/manual-progress-session.test.cjs": "09f505dc3f28ea7d4b0c076142481b1e071ccd00ac95ae332dea4f0d05f9c901",
+    "apps/form/src/integration/tests/runtime-lifecycle-composition.test.cjs": "7d37482b2c5376851ffc8026cb5ecad7b7bd61996ac6dc72cc18f1809cff205f",
+    "apps/form/tests/renderer/onboarding-save.test.tsx": "435d7861e8d457f9745d9eea3416f5c3a41fa34e966c456a2e0c743cfd0286ba",
+    "apps/form/jest.config.cjs": "fbfa917c1d30e7b23a350eeb9e3b8f412aa0ba77061af3ad1335761d862bbed0",
+    "apps/form/tests/renderer/setup.ts": "81c269703bb36bf12d8a1b9e5eb13e92a53c49d45924e587cc4361d90f1a6593",
+    "apps/form/tests/renderer/resolver.cjs": "921eb4cdcef0ca4c69d07aa05fd7607c883a699aa52f6bd579db3504963945a4"
+  },
+  "results": [
+    {
+      "group": "install",
+      "cwd": "services/api",
+      "argv": [
+        "npm",
+        "ci"
+      ],
+      "test_sources": [],
+      "log": "00-install.log",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 4.679
+    },
+    {
+      "group": "install",
+      "cwd": "apps/form",
+      "argv": [
+        "npm",
+        "ci"
+      ],
+      "test_sources": [],
+      "log": "01-install.log",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 7.457
+    },
+    {
+      "group": "api-compile",
+      "cwd": "services/api",
+      "argv": [
+        "node",
+        "node_modules/typescript/bin/tsc",
+        "-p",
+        "tsconfig.json"
+      ],
+      "test_sources": [
+        "services/api/tsconfig.json"
+      ],
+      "log": "02-api-compile.log",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 2.728
+    },
+    {
+      "group": "native-e2e-app",
+      "cwd": "apps/form",
+      "argv": [
+        "node",
+        "--test",
+        "--test-concurrency=1",
+        "src/integration/tests/account-switch-session.test.cjs",
+        "src/integration/tests/settings-mode-http.test.cjs",
+        "src/integration/tests/manual-progress-session.test.cjs",
+        "src/integration/tests/runtime-lifecycle-composition.test.cjs"
+      ],
+      "test_sources": [
+        "apps/form/src/integration/tests/account-switch-session.test.cjs",
+        "apps/form/src/integration/tests/settings-mode-http.test.cjs",
+        "apps/form/src/integration/tests/manual-progress-session.test.cjs",
+        "apps/form/src/integration/tests/runtime-lifecycle-composition.test.cjs"
+      ],
+      "log": "03-native-e2e-app.log",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 8.646
+    },
+    {
+      "group": "native-e2e-app",
+      "cwd": "apps/form",
+      "argv": [
+        "npm",
+        "run",
+        "test:renderer",
+        "--",
+        "--runTestsByPath",
+        "tests/renderer/onboarding-save.test.tsx"
+      ],
+      "test_sources": [
+        "apps/form/tests/renderer/onboarding-save.test.tsx",
+        "apps/form/jest.config.cjs",
+        "apps/form/tests/renderer/setup.ts",
+        "apps/form/tests/renderer/resolver.cjs"
+      ],
+      "log": "04-native-e2e-app.log",
+      "status": "passed",
+      "returncode": 0,
+      "seconds": 12.588
+    }
+  ],
+  "status": "passed",
+  "scratch_root": "/Users/mjones/.lift-public-pndnwn0h",
+  "scratch_removed": true,
+  "not_run": []
+}
