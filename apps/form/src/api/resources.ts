@@ -3,7 +3,8 @@ import type { AccountSettings } from './settings';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt, type StoredFirstPlanReceipt } from './firstPlan';
 import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
-  Onboarding, PerformedSet, Plan, Preferences, Profile, Stats, WorkoutSession,
+  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
+  ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
 } from './domain';
 
 type Fields<T> = Omit<T, 'revision'>;
@@ -102,6 +103,37 @@ export class FormResources {
   cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
   saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
     `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });
+  /** The schedule codec loads on first use, like source training, so existing resource consumers are unchanged. */
+  private scheduleCodec = () => import('./schedule');
+  /** Inclusive civil-date window (at most 62 days). `zone` only seeds a schedule that does not exist yet. */
+  schedule = async (from: string, to: string, zone?: string) => {
+    const codec = await this.scheduleCodec();
+    return codec.decodeSchedule(await this.request<unknown>(`/v1/schedule?${codec.scheduleQuery(from, to, zone)}`));
+  };
+  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) => {
+    const codec = await this.scheduleCodec();
+    return codec.decodeScheduleTemplateReceipt(await this.request<unknown>('/v1/schedule/template', 'PUT',
+      { expectedRevision: current.revision, zone, template }));
+  };
+  /** Move, skip or shift. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
+  changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) => {
+    const codec = await this.scheduleCodec();
+    return codec.decodeScheduleChangeReceipt(await this.request<unknown>('/v1/schedule/changes', 'POST',
+      { ...change, expectedRevision: current.revision, zone: current.zone }, key));
+  };
+  /** Undo: removing the latest change restores the previous week exactly. */
+  undoScheduleChange = async (current: Pick<Schedule, 'revision'>, changeId: string, key: string) => {
+    const codec = await this.scheduleCodec();
+    return codec.decodeScheduleUndoReceipt(await this.request<unknown>(
+      `/v1/schedule/changes/${resource(changeId)}?expectedRevision=${current.revision}`, 'DELETE', undefined, key));
+  };
+  /** Every-week exercise reorder, move or swap; pass each touched plan's current revision. The key is the move id. */
+  movePlanItem = (move: PlanItemMoveInput, plans: Pick<Plan, 'id' | 'revision'>[], key: string) =>
+    this.request<PlanItemMoveReceipt>('/v1/plans/item-moves', 'POST',
+      { ...move, expectedRevisions: Object.fromEntries(plans.map(plan => [plan.id, plan.revision])) }, key);
+  undoPlanItemMove = (receipt: Pick<PlanItemMoveReceipt, 'moveId' | 'plans'>) =>
+    this.request<PlanItemMoveReceipt>(`/v1/plans/item-moves/${resource(receipt.moveId)}/undo`, 'POST',
+      { expectedRevisions: Object.fromEntries(receipt.plans.map(plan => [plan.id, plan.revision])) });
   entitlements = () => this.request<Entitlements>('/v1/entitlements');
   redeem = (code: string, key: string) => this.request<{ grant: Omit<Entitlements['grants'][number], 'active'>; charged: false }>(
     '/v1/promo-redemptions', 'POST', { code }, key);

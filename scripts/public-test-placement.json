@@ -214,6 +214,7 @@
         "apps/form/src/api/tests/nutrition-conversation.test.cjs",
         "apps/form/src/api/tests/phone-signin.test.cjs",
         "apps/form/src/api/tests/revoked-session.test.cjs",
+        "apps/form/src/api/tests/schedule.test.cjs",
         "apps/form/src/api/tests/session-lifetime.test.cjs",
         "apps/form/src/api/tests/session-resources.test.cjs",
         "apps/form/src/api/tests/source-reported-load.test.cjs",
