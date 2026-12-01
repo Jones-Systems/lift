@@ -8,6 +8,7 @@ import { FormResources } from '../../src/api/resources';
 import type { Account } from '../../src/api/domain';
 import type { AccountSecuritySlotContext, SaveResult, SettingsSlotContext } from '../../src/features/contract';
 import { SettingsScreen } from '../../src/settings/SettingsScreen';
+import { createMemoryReminders, type MemoryReminders } from '../../src/reminders/memory';
 
 const origin = 'https://form.renderer.invalid';
 const pendingCleanup: (() => Promise<void>)[] = [];
@@ -28,7 +29,8 @@ function account(id: string): Account {
       equipment: ['dumbbell'], remindersEnabled: false } };
 }
 
-async function mountRuntime(options: { sameAccount?: boolean; passwordDenied?: boolean; signOutUnknown?: boolean } = {}) {
+async function mountRuntime(options: { sameAccount?: boolean; passwordDenied?: boolean; signOutUnknown?: boolean;
+  reminders?: MemoryReminders; remindersEnabled?: boolean } = {}) {
   const calls: { path: string; authorization: string | null }[] = [];
   const storageEvents: { kind: string; value: string | null }[] = [];
   const appSubscriptions = new Set<() => void>();
@@ -45,6 +47,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenied?: b
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   let stored: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-original' });
   let current = account('original');
+  if (options.remindersEnabled) current.preferences.remindersEnabled = true;
   let blocked: ReturnType<typeof deferred<Response>> | null = null;
   let blockedSignOut: ReturnType<typeof deferred<Response>> | null = null;
   let settings!: SettingsSlotContext;
@@ -97,7 +100,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenied?: b
     authSubscriptions.add(remove); return { remove };
   });
   const resources = new FormResources(api);
-  const result = await render(<FormRuntime resources={resources}
+  const result = await render(<FormRuntime resources={resources} reminders={options.reminders ?? null}
     renderAccountSecurity={ctx => { security = ctx; return <View testID="screen-security-slot" />; }}
     renderSettings={ctx => { settings = ctx; return <SettingsScreen {...ctx} />; }} />);
   await screen.findByTestId('screen-today');
@@ -344,5 +347,19 @@ test('foreign auth during pending owned sign-out expires presentation immediatel
   expect(f.stored()).toBe(stored); expect(f.storageEvents).toEqual(events);
   expect(screen.getByText('replacement · replacement@example.invalid')).toBeTruthy();
   await assertRetainedBlocked(f, retained);
+  await f.unmount(); expectSubscriptionsRemoved(f);
+});
+
+test('local reminders follow the saved preference and are cancelled when the account signs out', async () => {
+  const device = createMemoryReminders({ permission: 'granted' });
+  const f = await mountRuntime({ reminders: device, remindersEnabled: true });
+  expect(device.scheduled).toHaveLength(1);
+  expect([...device.scheduled[0].weekdays]).toEqual([1, 3, 5]);
+  expect(device.calls.includes('requestPermission')).toBe(false);
+  expect(screen.getByLabelText('Workout reminders').props.value).toBe(true);
+  await act(async () => { expect(await f.settings().signOut()).toEqual({ status: 'saved', value: null }); });
+  expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+  expect(device.scheduled).toEqual([]);
+  expect(device.calls.at(-1)).toBe('cancelAll');
   await f.unmount(); expectSubscriptionsRemoved(f);
 });

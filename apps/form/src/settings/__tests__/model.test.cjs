@@ -15,7 +15,11 @@ function load(file, resolve) {
   return mod.exports;
 }
 const mode = load('appMode.ts', name => { throw new Error(`unexpected import ${name}`); });
-const model = load('model.ts', name => { assert.equal(name, './appMode'); return mode; });
+const schedule = load('../reminders/schedule.ts', name => { throw new Error(`unexpected import ${name}`); });
+const model = load('model.ts', name => {
+  if (name === '../reminders/schedule') return schedule;
+  assert.equal(name, './appMode'); return mode;
+});
 const prefs = () => ({ revision: 4, appMode: 'basic', mascot: 'scholarly', animationStyle: 'short',
   loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3,
   sessionMinutes: 30, equipment: ['barbell'], remindersEnabled: true });
@@ -267,4 +271,73 @@ test('missing session action members remain absent-safe and optional routes use 
   m.events().onRow('profile.name'); m.events().onRow('training.plans'); m.events().onRow('training.cues');
   m.events().onOpenSystemSettings(); m.events().onRow('community.featureRequests');
   assert.deepEqual(calls, [['account'], ['plans']]);
+});
+
+function reminderPort(permission, answer = 'granted') {
+  const calls = [];
+  return { calls, port: {
+    permission: async () => { calls.push('permission'); return permission; },
+    requestPermission: async () => { calls.push('request'); if (permission === 'undetermined') permission = answer; return permission; },
+    openSettings: async () => { calls.push('openSettings'); },
+  } };
+}
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('reminders prime before the system prompt, then save the preference only after permission is granted', async () => {
+  const r = reminderPort('undetermined');
+  const { c, calls } = ctx({ reminders: r.port, account: { accountId: 'synthetic-a', profile: profile(),
+    preferences: { ...prefs(), remindersEnabled: false } } });
+  const m = model.createSettingsController(c);
+  assert.equal(m.snapshot().reminderAccess.permission, 'checking');
+  assert.equal(m.snapshot().facts.reminders.interactive, false);
+  await settle();
+  assert.deepEqual(r.calls, ['permission']); // no prompt at load
+  assert.equal(m.snapshot().facts.notificationPermission, 'undetermined');
+  assert.equal(m.snapshot().facts.reminders.interactive, true);
+  assert.match(m.snapshot().facts.reminders.description, /Mon, Wed and Fri at 6:00 PM/);
+  m.events().onSetReminders(true); await settle();
+  assert.equal(m.snapshot().reminderAccess.primer, true); assert.deepEqual(r.calls, ['permission']); assert.deepEqual(calls, []);
+  m.events().onDismissReminderPrimer();
+  assert.equal(m.snapshot().reminderAccess.primer, false); assert.deepEqual(calls, []);
+  m.events().onSetReminders(true); m.events().onConfirmReminderPrimer(); await settle(); await settle();
+  assert.deepEqual(r.calls, ['permission', 'request']);
+  assert.deepEqual(calls, [['preferences', { remindersEnabled: true }]]);
+  assert.equal(m.snapshot().account.preferences.remindersEnabled, true);
+  assert.equal(m.snapshot().facts.reminders.blocked, false);
+  m.events().onSetReminders(false); await settle();
+  assert.deepEqual(calls.at(-1), ['preferences', { remindersEnabled: false }]);
+});
+
+test('denied reminders permission shows an Open Settings recovery path and never saves an undeliverable on', async () => {
+  const r = reminderPort('undetermined', 'denied');
+  const { c, calls } = ctx({ reminders: r.port, account: { accountId: 'synthetic-a', profile: profile(),
+    preferences: { ...prefs(), remindersEnabled: false } } });
+  const m = model.createSettingsController(c); await settle();
+  m.events().onSetReminders(true); m.events().onConfirmReminderPrimer(); await settle(); await settle();
+  assert.deepEqual(calls, []);
+  assert.equal(m.snapshot().reminderAccess.permission, 'denied'); assert.equal(m.snapshot().reminderAccess.deniedAttempt, true);
+  m.events().onSetReminders(true); await settle();
+  assert.deepEqual(r.calls, ['permission', 'request']); assert.equal(m.snapshot().reminderAccess.primer, false);
+  m.events().onOpenNotificationSettings(); await settle();
+  assert.deepEqual(r.calls, ['permission', 'request', 'openSettings']);
+
+  // Saved on elsewhere, but the system refuses: the row says so and stays recoverable.
+  const saved = reminderPort('denied');
+  const other = model.createSettingsController(ctx({ reminders: saved.port }).c); await settle();
+  assert.equal(other.snapshot().facts.reminders.value, true); assert.equal(other.snapshot().facts.reminders.blocked, true);
+  assert.match(other.snapshot().facts.reminders.description, /off in iPhone Settings/);
+  // Returning from Settings with permission allowed clears the recovery path.
+  saved.port.permission = async () => 'granted';
+  await other.refreshReminderPermission();
+  assert.equal(other.snapshot().facts.reminders.blocked, false);
+});
+
+test('unsupported devices keep reminders read-only and never prompt', async () => {
+  const r = reminderPort('unsupported');
+  const { c, calls } = ctx({ reminders: r.port });
+  const m = model.createSettingsController(c); await settle();
+  m.events().onSetReminders(true); m.events().onConfirmReminderPrimer(); await settle();
+  assert.equal(m.snapshot().facts.reminders.interactive, false);
+  assert.match(m.snapshot().facts.reminders.description, /aren't available on this device/);
+  assert.deepEqual(r.calls, ['permission']); assert.deepEqual(calls, []);
 });
