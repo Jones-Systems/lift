@@ -164,3 +164,34 @@ test('read corruption is unavailable readback and completion verifies original i
   const good = await fixture(() => done);
   assert.deepEqual(await good.source.completeWorkout(session(), 'key'), done);
 });
+
+const legacyItem = (id, exerciseId) => ({ id, exerciseId, setTarget: 2, repMin: 8, repMax: 10, targetKg: 10 });
+const legacyPlan = () => ({ id: 'plan_2', revision: 3, archived: false, createdAt: date, updatedAt: date, name: 'Legacy plan', minutes: 35,
+  items: [legacyItem('item_a', 'goblet-squat'), legacyItem('item_b', 'floor-press'), legacyItem('item_c', 'supported-row')] });
+const legacySession = items => ({ id: 'session_2', revision: 1, planId: 'plan_2', planRevision: 3, status: 'active',
+  planSnapshot: { ...legacyPlan(), items }, startedAt: date, completedAt: null, sets: [],
+  occurrences: items.map((target, position) => ({ id: 'occ_' + target.id, itemId: target.id, exerciseId: target.exerciseId, position, target })) });
+
+test('a short start sends exactly the chosen itemIds and accepts only a receipt with that ordered subset', async () => {
+  const chosen = [legacyPlan().items[2], legacyPlan().items[0]];
+  const f = await fixture(() => legacySession(chosen));
+  const started = await f.source.startWorkout(legacyPlan(), 'short-key', ['item_c', 'item_a']);
+  assert.deepEqual(started.planSnapshot.items.map(item => item.id), ['item_c', 'item_a']);
+  assert.deepEqual(JSON.parse(f.calls[0].body), { planId: 'plan_2', expectedPlanRevision: 3, itemIds: ['item_c', 'item_a'] });
+  assert.equal(f.calls[0].headers['Idempotency-Key'], 'short-key');
+  const whole = await fixture(() => legacySession(legacyPlan().items));
+  await assert.rejects(whole.source.startWorkout(legacyPlan(), 'short-key', ['item_c', 'item_a']), invalidWrite);
+  const swapped = await fixture(() => legacySession([legacyPlan().items[0], legacyPlan().items[2]]));
+  await assert.rejects(swapped.source.startWorkout(legacyPlan(), 'short-key', ['item_c', 'item_a']), invalidWrite);
+  const omitted = await fixture(() => legacySession(legacyPlan().items));
+  await omitted.source.startWorkout(legacyPlan(), 'whole-key');
+  assert.deepEqual(JSON.parse(omitted.calls[0].body), { planId: 'plan_2', expectedPlanRevision: 3 });
+});
+
+test('empty, duplicate, unknown or source-plan itemIds reject before dispatch', async () => {
+  const f = await fixture();
+  for (const [value, ids] of [[legacyPlan(), []], [legacyPlan(), ['item_a', 'item_a']], [legacyPlan(), ['item_z']], [legacyPlan(), ['bad id']],
+    [legacyPlan(), 'item_a'], [plan(), [item.id]]])
+    await assert.rejects(f.source.startWorkout(value, 'key', ids), error => error.code === 'invalid_source_training_command' && !error.effectUnknown);
+  assert.equal(f.calls.length, 0);
+});

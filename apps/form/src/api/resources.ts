@@ -7,11 +7,11 @@ import type {
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
   StatsBucket, StatsSeries, StatsRecords, ExerciseSeries, MovementGroupWeek,
 } from './domain';
-import { decodeExerciseSeries, decodeMovementGroupWeek, decodeStatsRecords, decodeStatsSeries } from './trainingCodec';
+import { decodeCuePreferences, decodeExerciseSeries, decodeMovementGroupWeek, decodeStatsRecords, decodeStatsSeries } from './trainingCodec';
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
-type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
+type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'> & { primary?: string[] };
 const resource = (id: string) => encodeURIComponent(id);
 const query = (values: Record<string, string | number | undefined>) =>
   new URLSearchParams(Object.entries(values).flatMap(([key, value]) => value === undefined ? [] : [[key, String(value)]])).toString();
@@ -88,8 +88,9 @@ export class FormResources {
     this.request<Plan>(`/v1/plans/${resource(current.id)}`, 'PATCH', { ...changes, expectedRevision: current.revision });
   archivePlan = (current: Plan, key: string) =>
     this.request<Plan>(`/v1/plans/${resource(current.id)}/archive`, 'POST', { expectedRevision: current.revision }, key);
-  startWorkout = (plan: Plan, key: string) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
-    { planId: plan.id, expectedPlanRevision: plan.revision }, key);
+  /** `itemIds` starts an ordered subset of the plan; omit it for the whole plan. Keep the same key and ids on retry. */
+  startWorkout = (plan: Plan, key: string, itemIds?: readonly string[]) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
+    { planId: plan.id, expectedPlanRevision: plan.revision, ...(itemIds ? { itemIds: [...itemIds] } : {}) }, key);
   workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
   addSet = (session: WorkoutSession, set: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(session.id)}/sets`, 'POST',
@@ -114,9 +115,15 @@ export class FormResources {
   /** `week` is the Monday that starts the week; omitted, the current week. */
   movementGroupWeek = async (zone: string, week?: string): Promise<MovementGroupWeek> =>
     decodeMovementGroupWeek(await this.request<unknown>(`/v1/stats/groups?${query({ zone, week })}`));
-  cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
-  saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
-    `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });
+  cues = async (exerciseId: string): Promise<CuePreferences> => {
+    const value = await this.request<unknown>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
+    // A read changes nothing, so an unverifiable response is unavailable data rather than an unknown effect.
+    try { return decodeCuePreferences(value); }
+    catch { throw new ApiError(502, 'cue_response_invalid', 'Your cue settings could not be verified. Try again.'); }
+  };
+  /** Omitting `primary` keeps the stored stars that stay kept; send it only against an API that reported it. */
+  saveCues = async (current: CuePreferences, changes: CueFields): Promise<CuePreferences> => decodeCuePreferences(await this.request<unknown>(
+    `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision }));
   /** The schedule codec loads on first use, like source training, so existing resource consumers are unchanged. */
   private scheduleCodec = () => import('./schedule');
   /** Inclusive civil-date window (at most 62 days). `zone` only seeds a schedule that does not exist yet. */

@@ -21,7 +21,9 @@ new Function('require', 'module', 'exports', compiledTransport)(name => { throw 
 const { ApiError } = transport.exports;
 const toServerError = sourceFunction('model.ts', 'toServerError', { ApiError });
 const drain = () => new Promise(resolve => setImmediate(resolve));
-const preferences = (id, revision = 1) => ({ exerciseId: id, revision, order: [], hidden: [], availableCues: [] });
+// Decoded cue preferences: `primary` is null when the API predates starred cues.
+const preferences = (id, revision = 1, primary = []) => ({ exerciseId: id, revision, kept: [], rejected: [], order: [], replacementRequested: [],
+  primary, requiredConstraints: [], availableCues: [] });
 
 function fixture() {
   const slots = []; const requests = []; let cursor = 0; let effects = []; let writes = 0;
@@ -95,4 +97,15 @@ test('unmount suppresses late cue success and failure callbacks', async () => {
     else f.requests[0].reject(new ApiError(0, 'network_unavailable', 'Late failure'));
     await drain(); assert.equal(f.writes(), writes);
   }
+});
+
+test('starred and unsupported primary cues reach the workout unchanged per movement', async () => {
+  const f = fixture();
+  try {
+    f.read('a'); const starred = preferences('a', 2, ['steady-setup']); f.requests[0].resolve(starred); await drain();
+    f.read('b'); const older = preferences('b', 1, null); f.requests[1].resolve(older); await drain();
+    assert.deepEqual(f.read('a').value.primary, ['steady-setup']);
+    assert.equal(f.read('b').value.primary, null);
+    assert.equal(f.requests.length, 2);
+  } finally { f.unmount(); }
 });

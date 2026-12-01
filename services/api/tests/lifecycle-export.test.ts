@@ -90,7 +90,7 @@ function seed(db: Sqlite): void {
       profile: { name: `profile-current-${suffix}`, injuryHistory: `injury-current-${suffix}`, password: 'embedded-password-secret' },
       preferences: { communication: `preferences-current-${suffix}` },
       onboarding: { step: `onboarding-current-${suffix}`, answers: { injuryHistory: `onboarding-answer-${suffix}` } },
-      'cues:exercise': { kept: [`cue-current-${suffix}`] },
+      'cues:exercise': { kept: [`cue-current-${suffix}`], primary: [`cue-primary-${suffix}`] },
     };
     for (const [kind, data] of Object.entries(docs)) {
       db.prepare('INSERT INTO documents VALUES (?,?,1,?)').run(account, kind, JSON.stringify(data));
@@ -149,7 +149,7 @@ test('export covers current/history markers and unique receipts, with exact acco
   assert.equal(result.bytes, Buffer.byteLength(result.json));
   assert.equal(result.complete, false);
   for (const marker of ['identity', 'profile-current', 'profile-history', 'injury-current', 'preferences-current', 'preferences-history',
-    'onboarding-current', 'onboarding-answer', 'onboarding-history', 'cue-current', 'cue-history', 'plan-current', 'plan-history-1',
+    'onboarding-current', 'onboarding-answer', 'onboarding-history', 'cue-current', 'cue-primary', 'cue-history', 'plan-current', 'plan-history-1',
     'plan-history-2', 'item', 'snapshot', 'workout', 'occurrence', 'set', 'set-history-1', 'set-history-2', 'transcript', 'stored-text',
     'promo-grant', 'receipt-unique', 'original', 'transaction', 'product', 'purchase-grant', 'observation-product', 'delivery']) {
     assert.ok(result.json.includes(`${marker}-a`), `missing own ${marker}`);

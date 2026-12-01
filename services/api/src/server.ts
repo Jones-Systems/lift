@@ -494,7 +494,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.post('/v1/workout-sessions', async c => {
       const input = await body(c, s.sessionCreate);
       return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); },
-        () => ({ status: 201, body: changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), session => [{ kind: 'session', id: session.id }]) }));
+        () => ({ status: 201, body: changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision, input.itemIds), session => [{ kind: 'session', id: session.id }]) }));
     });
     app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {

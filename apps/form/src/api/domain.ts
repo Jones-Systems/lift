@@ -45,6 +45,8 @@ export type WorkoutSession = Revision & {
 };
 export type CuePreferences = Revision & {
   kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[];
+  /** Up to two starred kept cues, in order. `null` means the API predates starred cues, so starring is unavailable. */
+  primary: string[] | null;
   exerciseId: string; requiredConstraints: Cue[]; availableCues: Cue[];
 };
 export type List<T> = { items: T[] };

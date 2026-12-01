@@ -4,6 +4,7 @@ import type {
   StoredPlan, SavedSet, StoredSetReceipt, StoredWorkoutSession, StoredHistory, StoredStats,
   SourceStatsMetrics, StoredExerciseStats, SourceStatsCoverage, StatsBucketMetrics, StatsSeries, StatsRecords, StatsRecord,
   ExerciseSeries, ExerciseSeriesPoint, E1rmBasis, MovementGroup, MovementGroupWeek,
+  Cue, CuePreferences,
 } from './domain';
 
 const invalid = (): never => { throw new Error('invalid_training_value'); };
@@ -387,3 +388,23 @@ export const decodeExerciseSeries = (value: unknown): ExerciseSeries => decode(v
   return { exerciseId: id(row.exerciseId), zone: text(row.zone, 1, 100), items: unique(array(row.items, exerciseSeriesPoint, 0, 60), item => item.sessionId), e1rm: e1rmBasis(row.e1rm) };
 });
 export const decodeMovementGroupWeek = (value: unknown): MovementGroupWeek => decode(value, movementGroupWeek);
+
+/** Maximum starred cues per movement; the API enforces the same limit. */
+const maxPrimaryCues = 2;
+function cue(value: unknown): Cue {
+  const row = object(value, ['id', 'text', 'required']);
+  return { id: id(row.id), text: nonblank(row.text, 2000), required: bool(row.required) };
+}
+function cuePreferences(value: unknown): CuePreferences {
+  const row = object(value, ['revision', 'exerciseId', 'kept', 'rejected', 'order', 'replacementRequested', 'requiredConstraints', 'availableCues'], ['primary']);
+  const ids = (entry: unknown) => unique(array(entry, id, 0, 50), item => item);
+  const kept = ids(row.kept);
+  // An older API omits `primary`; keep that distinct from "no stars" so the client can disable starring.
+  const primary = has(row, 'primary') ? ids(row.primary) : null;
+  if (primary && (primary.length > maxPrimaryCues || primary.some(item => !kept.includes(item)))) return invalid();
+  return { revision: num(row.revision), exerciseId: id(row.exerciseId), kept, rejected: ids(row.rejected), order: ids(row.order),
+    replacementRequested: ids(row.replacementRequested), primary,
+    requiredConstraints: unique(array(row.requiredConstraints, cue, 0, 50), item => item.id),
+    availableCues: unique(array(row.availableCues, cue, 0, 50), item => item.id) };
+}
+export const decodeCuePreferences = (value: unknown): CuePreferences => decode(value, cuePreferences);
