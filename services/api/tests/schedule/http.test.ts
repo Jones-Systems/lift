@@ -96,6 +96,22 @@ test('schedule HTTP surface: derived read, template, idempotent changes, conflic
   assert.equal((await request(`/v1/schedule/changes/${changeId}?expectedRevision=3`, { token: one, method: 'DELETE' })).status, 404);
   assert.equal((await request(`/v1/schedule?${range}`, { token: two })).body.revision, 0, 'another account sees only its own schedule');
 
+  const oneOff = { expectedRevision: 3, kind: 'add', toDate: day(4), planId: lower.id };
+  const occupied = await request('/v1/schedule/changes', { token: one, body: oneOff, key: 'one-off' });
+  assert.equal(occupied.status, 409); assert.deepEqual(occupied.body.error.details.choices, ['shift']);
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...oneOff, onConflict: 'swap' }, key: 'one-off-swap' })).body.error.code, 'invalid_request');
+  const added = await request('/v1/schedule/changes', { token: one, body: { ...oneOff, onConflict: 'shift' }, key: 'one-off' });
+  assert.equal(added.status, 201); assert.equal(added.body.change.kind, 'add');
+  const withOneOff = (await request(`/v1/schedule?${range}`, { token: one })).body;
+  assert.deepEqual(withOneOff.template, before.template, 'a one-off leaves the weekly template alone');
+  assert.equal(withOneOff.days.filter((entry: { added?: boolean }) => entry.added).length, 1);
+  assert.equal((await request(`/v1/schedule/changes/${added.body.change.id}?expectedRevision=4`, { token: one, method: 'DELETE' })).status, 200);
+  assert.deepEqual((await request(`/v1/schedule?${range}`, { token: one })).body.days, before.days, 'Put back removes the one-off exactly');
+  const bounded = { expectedRevision: 5, kind: 'shift', fromDate: day(1), days: 1, until: day(1) };
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...bounded, until: 'soon' }, key: 'bounded-bad' })).body.error.code, 'invalid_request');
+  const collides = await request('/v1/schedule/changes', { token: one, body: bounded, key: 'bounded' });
+  assert.equal(collides.status, 409); assert.deepEqual(collides.body.error.details, { date: day(2), planId: before.days[2].planId });
+
   const moved = await request('/v1/plans/item-moves', { token: one, key: 'exercise-move',
     body: { fromPlanId: upper.id, itemId: 'u2', toPlanId: lower.id, position: 0, expectedRevisions: { [upper.id]: 1, [lower.id]: 1 } } });
   assert.equal(moved.status, 200); assert.equal(moved.body.moveId, 'exercise-move');

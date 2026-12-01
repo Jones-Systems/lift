@@ -4,8 +4,8 @@ import type { Domain } from '../domain.js';
 import { DomainError, revision } from '../errors.js';
 import { assertAccountActive } from '../lifecycle/guards.js';
 import type { Preferences } from '../schemas.js';
-import { dayNumber, derivedWeekdays, plannedOn, resolveSchedule, type ResolvePlan } from './resolve.js';
-import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleMoveMaxDays, scheduleRangeMaxDays,
+import { changeDates, civilFromDay, crowdedDates, dayNumber, derivedWeekdays, plannedOn, resolveSchedule, type ResolvePlan } from './resolve.js';
+import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleHorizonDays, scheduleMoveMaxDays, scheduleRangeMaxDays,
   type ChangeCreate, type ScheduleChange, type ScheduleDocument, type ScheduleView, type TemplateEntry, type TemplatePut } from './schemas.js';
 
 type Row = { revision: number; data: string };
@@ -81,6 +81,12 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     return new Set(rows.map(row => `${localDate(row.completed_at, zone)}|${row.plan_id}`));
   };
 
+  const requireActive = (accountId: string, plans: ReadonlyMap<string, unknown>, planId: string) => {
+    if (plans.has(planId)) return;
+    const known = db.prepare('SELECT archived FROM plans WHERE account_id=? AND id=?').get(accountId, planId) as { archived: number } | undefined;
+    throw known ? new DomainError(409, 'plan_archived') : new DomainError(422, 'unknown_schedule_plan');
+  };
+
   function read(accountId: string, query: ScheduleQuery): ScheduleView {
     const from = assertCivilDate(query.from), to = assertCivilDate(query.to);
     if (to < from) throw new DomainError(422, 'invalid_schedule_range');
@@ -97,12 +103,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     const state = current(accountId, zone);
     revision(state.revision, input.expectedRevision);
     const plans = activePlans(accountId);
-    for (const entry of input.template) {
-      if (!plans.has(entry.planId)) {
-        const known = db.prepare('SELECT archived FROM plans WHERE account_id=? AND id=?').get(accountId, entry.planId) as { archived: number } | undefined;
-        throw known ? new DomainError(409, 'plan_archived') : new DomainError(422, 'unknown_schedule_plan');
-      }
-    }
+    for (const entry of input.template) requireActive(accountId, plans, entry.planId);
     const template = [...input.template].sort((a, b) => a.weekday - b.weekday);
     const next = write(accountId, state, { ...state.document, zone, template });
     return { revision: next, zone, template };
@@ -114,27 +115,44 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     const { zone, template, changes } = state.document;
     if (changes.length >= scheduleChangesMax) throw new DomainError(422, 'schedule_change_limit');
     const plans = activePlans(accountId);
-    const dates = input.kind === 'move' ? [input.fromDate, input.toDate] : [input.fromDate];
-    notPast(zone, ...dates);
+    notPast(zone, ...changeDates(input));
     const now = today(zone);
-    if (input.kind === 'move') {
-      const distance = Math.abs(dayNumber(input.toDate) - dayNumber(input.fromDate));
-      if (distance === 0) throw new DomainError(422, 'schedule_move_same_date');
-      if (distance > scheduleMoveMaxDays) throw new DomainError(422, 'schedule_move_too_far');
-    }
-    const source = plannedOn(template, changes, plans, input.fromDate);
-    if (input.kind !== 'shift' && !source.length) throw new DomainError(409, 'schedule_no_session_on_date');
-    // A session already finished today stays where it was done.
-    if (input.fromDate === now && source.length && finishedOn(accountId, zone, now, now).has(`${now}|${source[0]!.planId}`))
-      throw new DomainError(409, 'schedule_session_finished');
-    if (input.kind === 'move' && input.onConflict === undefined) {
-      const occupant = plannedOn(template, changes, plans, input.toDate)[0];
-      if (occupant) throw new DomainError(409, 'schedule_date_occupied', 'That day already has a session.',
-        { date: input.toDate, planId: occupant.planId, choices: ['swap', 'shift'] });
+    const occupied = (date: string, choices: readonly string[]) => {
+      const occupant = plannedOn(template, changes, plans, date)[0];
+      if (occupant) throw new DomainError(409, 'schedule_date_occupied', 'That day already has a session.', { date, planId: occupant.planId, choices });
+    };
+    if (input.kind === 'add') {
+      requireActive(accountId, plans, input.planId);
+      if (dayNumber(input.toDate) - dayNumber(now) > scheduleHorizonDays) throw new DomainError(422, 'schedule_add_too_far');
+      if (input.onConflict === undefined) occupied(input.toDate, ['shift']);
+    } else {
+      if (input.kind === 'move') {
+        const distance = Math.abs(dayNumber(input.toDate) - dayNumber(input.fromDate));
+        if (distance === 0) throw new DomainError(422, 'schedule_move_same_date');
+        if (distance > scheduleMoveMaxDays) throw new DomainError(422, 'schedule_move_too_far');
+      }
+      if (input.kind === 'shift' && input.until !== undefined) {
+        if (assertCivilDate(input.until) < input.fromDate) throw new DomainError(422, 'schedule_shift_until_before_start');
+        if (dayNumber(input.until) - dayNumber(input.fromDate) > scheduleHorizonDays) throw new DomainError(422, 'schedule_shift_until_too_far');
+      }
+      const source = plannedOn(template, changes, plans, input.fromDate);
+      if (input.kind !== 'shift' && !source.length) throw new DomainError(409, 'schedule_no_session_on_date');
+      // A session already finished today stays where it was done.
+      if (input.fromDate === now && source.length && finishedOn(accountId, zone, now, now).has(`${now}|${source[0]!.planId}`))
+        throw new DomainError(409, 'schedule_session_finished');
+      if (input.kind === 'move' && input.onConflict === undefined) occupied(input.toDate, ['swap', 'shift']);
     }
     const { expectedRevision: _expected, zone: _zone, ...fields } = input;
     const change = { id: randomUUID(), createdAt: new Date(clock()).toISOString(), ...fields } as ScheduleChange;
-    const next = write(accountId, state, { zone, template, changes: [...changes, change] });
+    const nextChanges = [...changes, change];
+    if (change.kind === 'shift' && change.until !== undefined) {
+      // A bounded shift can land its last sessions on days after `until` that keep their own session.
+      const window = [change.fromDate, civilFromDay(dayNumber(change.until) + change.days)] as const;
+      const before = new Set(crowdedDates(template, changes, plans, ...window).map(entry => entry.date));
+      const collision = crowdedDates(template, nextChanges, plans, ...window).find(entry => !before.has(entry.date));
+      if (collision) throw new DomainError(409, 'schedule_shift_collides', 'That day already has a session.', collision);
+    }
+    const next = write(accountId, state, { zone, template, changes: nextChanges });
     return { revision: next, change };
   }
 
@@ -143,7 +161,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     revision(state.revision, expectedRevision);
     const change = state.document.changes.find(entry => entry.id === changeId);
     if (!change) throw new DomainError(404, 'schedule_change_not_found');
-    notPast(state.document.zone, ...(change.kind === 'move' ? [change.fromDate, change.toDate] : [change.fromDate]));
+    notPast(state.document.zone, ...changeDates(change));
     const next = write(accountId, state, { ...state.document, changes: state.document.changes.filter(entry => entry !== change) });
     return { revision: next, removed: change };
   }

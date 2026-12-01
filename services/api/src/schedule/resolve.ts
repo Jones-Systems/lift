@@ -20,7 +20,7 @@ export type ResolveInput = Readonly<{
   from: string;
   to: string;
 }>;
-type Slot = { origin: number; date: number; planId: string; skipped: boolean; time?: ScheduleTime; changeId?: string };
+type Slot = { origin: number; date: number; planId: string; skipped: boolean; time?: ScheduleTime; changeId?: string; added?: true };
 
 const msPerDay = 86_400_000;
 export function dayNumber(date: string): number {
@@ -39,6 +39,7 @@ function reach(changes: readonly ScheduleChange[]): number {
   for (const change of changes) {
     if (change.kind === 'shift') total += change.days;
     else if (change.kind === 'move') total += Math.abs(dayNumber(change.toDate) - dayNumber(change.fromDate)) + 1;
+    else if (change.kind === 'add') total += 1;
   }
   return total;
 }
@@ -53,10 +54,22 @@ export function applyChanges(template: readonly TemplateEntry[], changes: readon
     if (entry) slots.push({ origin: day, date: day, planId: entry.planId, skipped: false, ...(entry.time ? { time: entry.time } : {}) });
   }
   const plannedAt = (day: number, except?: Slot) => slots.find(slot => slot !== except && !slot.skipped && slot.date === day);
+  const shiftOnward = (day: number, except: Slot | undefined, changeId: string) => {
+    for (const slot of slots) if (slot !== except && !slot.skipped && slot.date >= day) { slot.date += 1; slot.changeId = changeId; }
+  };
   for (const change of changes) {
+    if (change.kind === 'add') {
+      // A one-off session joins resolution as its own slot, so later changes can move or skip it too.
+      if (!plans.has(change.planId)) continue;
+      const to = dayNumber(change.toDate);
+      if (change.onConflict === 'shift' && plannedAt(to)) shiftOnward(to, undefined, change.id);
+      slots.push({ origin: to, date: to, planId: change.planId, skipped: false, changeId: change.id, added: true });
+      continue;
+    }
     const from = dayNumber(change.fromDate);
     if (change.kind === 'shift') {
-      for (const slot of slots) if (!slot.skipped && slot.date >= from) { slot.date += change.days; slot.changeId = change.id; }
+      const until = change.until === undefined ? Infinity : dayNumber(change.until);
+      for (const slot of slots) if (!slot.skipped && slot.date >= from && slot.date <= until) { slot.date += change.days; slot.changeId = change.id; }
       continue;
     }
     const source = plannedAt(from);
@@ -66,9 +79,7 @@ export function applyChanges(template: readonly TemplateEntry[], changes: readon
     if (plannedAt(to, source)) {
       if (change.onConflict === 'swap') {
         for (const slot of slots) if (slot !== source && !slot.skipped && slot.date === to) { slot.date = from; slot.changeId = change.id; }
-      } else if (change.onConflict === 'shift') {
-        for (const slot of slots) if (slot !== source && !slot.skipped && slot.date >= to) { slot.date += 1; slot.changeId = change.id; }
-      }
+      } else if (change.onConflict === 'shift') shiftOnward(to, source, change.id);
     }
     source.date = to; source.changeId = change.id;
   }
@@ -85,7 +96,8 @@ export function resolveSchedule(input: ResolveInput): ScheduleDay[] {
       const status = input.finished.has(`${date}|${slot.planId}`) ? 'done' : slot.skipped ? 'skipped' : 'planned';
       return { date, planId: slot.planId, planName: input.plans.get(slot.planId)!.name, status,
         ...(slot.date !== slot.origin ? { movedFrom: civilFromDay(slot.origin) } : {}),
-        ...(slot.time ? { time: slot.time } : {}), ...(slot.changeId ? { changeId: slot.changeId } : {}) };
+        ...(slot.time ? { time: slot.time } : {}), ...(slot.changeId ? { changeId: slot.changeId } : {}),
+        ...(slot.added ? { added: true as const } : {}) };
     });
 }
 
@@ -95,6 +107,25 @@ export function plannedOn(template: readonly TemplateEntry[], changes: readonly 
   const day = dayNumber(date);
   return applyChanges(template, changes, plans, day, day).filter(slot => !slot.skipped && slot.date === day)
     .sort((a, b) => a.origin - b.origin).map(slot => ({ planId: slot.planId }));
+}
+
+/** Dates in an inclusive window holding more than one planned session, with the later session's plan. */
+export function crowdedDates(template: readonly TemplateEntry[], changes: readonly ScheduleChange[],
+  plans: ReadonlyMap<string, ResolvePlan>, from: string, to: string): { date: string; planId: string }[] {
+  const first = dayNumber(from), last = dayNumber(to), seen = new Set<number>(), crowded: { date: string; planId: string }[] = [];
+  const planned = applyChanges(template, changes, plans, first, last)
+    .filter(slot => !slot.skipped && slot.date >= first && slot.date <= last)
+    .sort((a, b) => a.date - b.date || a.origin - b.origin);
+  for (const slot of planned) {
+    if (seen.has(slot.date)) crowded.push({ date: civilFromDay(slot.date), planId: slot.planId });
+    seen.add(slot.date);
+  }
+  return crowded;
+}
+
+/** Every date a change touches, for the past-date rule on create and on undo. */
+export function changeDates(change: Readonly<{ kind: string; fromDate?: string; toDate?: string }>): string[] {
+  return [change.fromDate, change.toDate].filter((date): date is string => date !== undefined);
 }
 
 /** Spread training days through the week; the first read derives this and writes nothing. */

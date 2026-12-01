@@ -7,6 +7,8 @@ export const scheduleRangeMaxDays = 62;
 export const scheduleMoveMaxDays = 62;
 export const scheduleShiftMaxDays = 7;
 export const scheduleChangesMax = 200;
+/** How far ahead a one-off session may be added, and how long a bounded shift may run. */
+export const scheduleHorizonDays = 366;
 
 export const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const zoneName = z.string().min(1).max(100);
@@ -22,12 +24,16 @@ export const scheduleTemplate = z.array(templateEntry).max(7)
 
 const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civilDate, onConflict: z.enum(['swap', 'shift']).optional() };
 const skipFields = { kind: z.literal('skip'), fromDate: civilDate };
-const shiftFields = { kind: z.literal('shift'), fromDate: civilDate, days: z.number().int().min(1).max(scheduleShiftMaxDays) };
+// `until` (inclusive) bounds a shift; without it every later session moves.
+const shiftFields = { kind: z.literal('shift'), fromDate: civilDate, days: z.number().int().min(1).max(scheduleShiftMaxDays), until: civilDate.optional() };
+// A one-off session on one date; the weekly template is unchanged. Only `shift` resolves a conflict.
+const addFields = { kind: z.literal('add'), toDate: civilDate, planId: resourceId, onConflict: z.literal('shift').optional() };
 const stored = { id: z.uuid(), createdAt: z.iso.datetime() };
 export const scheduleChange = z.union([
   z.object({ ...stored, ...moveFields }).strict(),
   z.object({ ...stored, ...skipFields }).strict(),
   z.object({ ...stored, ...shiftFields }).strict(),
+  z.object({ ...stored, ...addFields }).strict(),
 ]);
 export const scheduleDocument = z.object({
   zone: zoneName, template: scheduleTemplate, changes: z.array(scheduleChange).max(scheduleChangesMax),
@@ -40,6 +46,7 @@ export const changeCreate = z.union([
   z.object({ ...createFields, ...moveFields }).strict(),
   z.object({ ...createFields, ...skipFields }).strict(),
   z.object({ ...createFields, ...shiftFields }).strict(),
+  z.object({ ...createFields, ...addFields }).strict(),
 ]);
 export const scheduleQuery = z.object({ from: civilDate, to: civilDate, zone: zoneName.optional() }).strict();
 export const changeDeleteQuery = z.object({ expectedRevision: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict();
@@ -54,6 +61,8 @@ export type ScheduleDayStatus = 'planned' | 'done' | 'skipped';
 export type ScheduleDay = {
   date: string; planId: string; planName: string; status: ScheduleDayStatus;
   movedFrom?: string; time?: ScheduleTime; changeId?: string;
+  /** Present on a one-off session added by an `add` change; it is not part of the weekly template. */
+  added?: true;
 };
 export type ScheduleView = {
   revision: number; derived: boolean; zone: string; today: string;

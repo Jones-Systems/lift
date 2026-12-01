@@ -144,3 +144,88 @@ test('schedules are per account', t => {
   assert.equal(f.service.read(f.two.accountId, week).days.every(day => day.status === 'planned'), true);
   assert.deepEqual(f.scheduleRows(f.two.accountId), { documents: 0, revisions: 0 });
 });
+
+test('a one-off add puts a session on one date without changing the template, and undo removes it exactly', t => {
+  const f = scheduleFixture(t);
+  const upper = f.createPlan('Upper'), extra = f.createPlan('Extra');
+  f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 0, zone: 'UTC', template: [1, 3, 5].map(weekday => ({ weekday, planId: upper.id })) }));
+  const before = f.service.read(f.one.accountId, week);
+  const add = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'add', toDate: '2027-03-06', planId: extra.id }));
+  assert.deepEqual(Object.keys(add.change).sort(), ['createdAt', 'id', 'kind', 'planId', 'toDate']);
+  const added = f.service.read(f.one.accountId, week);
+  assert.deepEqual(added.template, before.template, 'the weekly template is unchanged');
+  assert.deepEqual(added.days.find(day => day.date === '2027-03-06'),
+    { date: '2027-03-06', planId: extra.id, planName: 'Extra', status: 'planned', changeId: add.change.id, added: true });
+  assert.equal(added.days.filter(day => day.added).length, 1, 'only that date, not every Saturday');
+  // Later changes treat the one-off like any other session.
+  const skip = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 2, kind: 'skip', fromDate: '2027-03-06' }));
+  assert.equal(f.service.read(f.one.accountId, week).days.find(day => day.date === '2027-03-06')!.status, 'skipped');
+  f.within(() => f.service.removeChange(f.one.accountId, skip.change.id, 3));
+  f.within(() => f.service.removeChange(f.one.accountId, add.change.id, 4));
+  const strip = (view: typeof before) => ({ days: view.days, template: view.template });
+  assert.deepEqual(strip(f.service.read(f.one.accountId, week)), strip(before), 'Put back restores the previous week exactly');
+  f.finish(extra.id, '2027-03-04T10:00:00.000Z');
+  const done = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 5, kind: 'add', toDate: '2027-03-04', planId: extra.id }));
+  assert.equal(f.service.read(f.one.accountId, week).days.find(day => day.changeId === done.change.id)!.status, 'done');
+});
+
+test('a one-off add onto an occupied date offers shift only; unknown, archived, past and distant adds are rejected', t => {
+  const f = scheduleFixture(t);
+  const upper = f.createPlan('Upper'), archived = f.createPlan('Archived');
+  f.within(() => f.domain.archivePlan(f.one.accountId, archived.id, archived.revision));
+  const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
+  rejects(() => add({ expectedRevision: 0, kind: 'add', toDate: '2027-03-05', planId: upper.id }), 409, 'schedule_date_occupied', details =>
+    assert.deepEqual(details, { date: '2027-03-05', planId: upper.id, choices: ['shift'] }));
+  rejects(() => add({ expectedRevision: 0, kind: 'add', toDate: '2027-03-02', planId: upper.id }), 422, 'schedule_date_in_past');
+  rejects(() => add({ expectedRevision: 0, kind: 'add', toDate: '2027-03-06', planId: archived.id }), 409, 'plan_archived');
+  rejects(() => add({ expectedRevision: 0, kind: 'add', toDate: '2027-03-06', planId: 'no-such-plan' }), 422, 'unknown_schedule_plan');
+  rejects(() => add({ expectedRevision: 0, kind: 'add', toDate: '2028-03-04', planId: upper.id }), 422, 'schedule_add_too_far');
+  assert.deepEqual(f.scheduleRows(), { documents: 0, revisions: 0 });
+  add({ expectedRevision: 0, kind: 'add', toDate: '2028-03-03', planId: upper.id, onConflict: 'shift' }); // exactly 366 days ahead
+  add({ expectedRevision: 1, kind: 'add', toDate: '2027-03-05', planId: upper.id, onConflict: 'shift' });
+  assert.deepEqual(brief(f.service.read(f.one.accountId, week).days).slice(2, 5),
+    ['2027-03-05 planned', '2027-03-06 planned from 2027-03-05', '2027-03-09 planned from 2027-03-08']);
+  // Archiving the one-off's plan later drops it from resolution without rejecting the read.
+  const extra = f.createPlan('Extra');
+  add({ expectedRevision: 2, kind: 'add', toDate: '2027-03-07', planId: extra.id });
+  f.within(() => f.domain.archivePlan(f.one.accountId, extra.id, extra.revision));
+  assert.equal(f.service.read(f.one.accountId, week).days.some(day => day.planId === extra.id), false);
+});
+
+test('a shift with until moves only sessions up to that date; without it every later session moves', t => {
+  const f = scheduleFixture(t);
+  const plan = f.createPlan('Upper');
+  f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 0, zone: 'UTC', template: [1, 3, 5].map(weekday => ({ weekday, planId: plan.id })) }));
+  const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
+  const base = f.service.read(f.one.accountId, week);
+  const bounded = add({ expectedRevision: 1, kind: 'shift', fromDate: '2027-03-03', days: 1, until: '2027-03-08' });
+  assert.equal(bounded.change.kind === 'shift' && bounded.change.until, '2027-03-08');
+  assert.deepEqual(brief(f.service.read(f.one.accountId, week).days), ['2027-03-01 planned',
+    '2027-03-04 planned from 2027-03-03', '2027-03-06 planned from 2027-03-05', '2027-03-09 planned from 2027-03-08',
+    '2027-03-10 planned', '2027-03-12 planned']);
+  f.within(() => f.service.removeChange(f.one.accountId, bounded.change.id, 2));
+  assert.deepEqual(f.service.read(f.one.accountId, week).days, base.days, 'undo restores the week exactly');
+  add({ expectedRevision: 3, kind: 'shift', fromDate: '2027-03-03', days: 1 });
+  assert.deepEqual(brief(f.service.read(f.one.accountId, week).days).slice(4), ['2027-03-11 planned from 2027-03-10', '2027-03-13 planned from 2027-03-12']);
+});
+
+test('shift until is validated and may not land a session on a day that keeps its own', t => {
+  const f = scheduleFixture(t);
+  const plan = f.createPlan('Upper');
+  f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 0, zone: 'UTC', template: [1, 3, 5].map(weekday => ({ weekday, planId: plan.id })) }));
+  const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
+  rejects(() => add({ expectedRevision: 1, kind: 'shift', fromDate: '2027-03-05', days: 1, until: '2027-03-04' }), 422, 'schedule_shift_until_before_start');
+  rejects(() => add({ expectedRevision: 1, kind: 'shift', fromDate: '2027-03-05', days: 1, until: '2028-03-06' }), 422, 'schedule_shift_until_too_far');
+  rejects(() => add({ expectedRevision: 1, kind: 'shift', fromDate: '2027-03-05', days: 1, until: '2027-03-0x' } as never), 422, 'invalid_activity_date');
+  // Wednesday to Friday by three days would land Friday's session on Monday, which keeps its own session.
+  rejects(() => add({ expectedRevision: 1, kind: 'shift', fromDate: '2027-03-03', days: 3, until: '2027-03-05' }), 409, 'schedule_shift_collides', details =>
+    assert.deepEqual(details, { date: '2027-03-08', planId: plan.id }));
+  assert.deepEqual(f.scheduleRows(), { documents: 1, revisions: 1 }, 'nothing was written');
+  // By two days Wednesday's session takes Friday, which Friday's own session has left for Sunday.
+  add({ expectedRevision: 1, kind: 'shift', fromDate: '2027-03-03', days: 2, until: '2027-03-05' });
+  assert.deepEqual(brief(f.service.read(f.one.accountId, week).days).slice(0, 4),
+    ['2027-03-01 planned', '2027-03-05 planned from 2027-03-03', '2027-03-07 planned from 2027-03-05', '2027-03-08 planned']);
+  // A same-day bound is the "just this one" shift.
+  add({ expectedRevision: 2, kind: 'shift', fromDate: '2027-03-10', days: 1, until: '2027-03-10' });
+  assert.deepEqual(brief(f.service.read(f.one.accountId, week).days).slice(4), ['2027-03-11 planned from 2027-03-10', '2027-03-12 planned']);
+});
