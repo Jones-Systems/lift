@@ -14,18 +14,21 @@ runner selection fail before installs. Reconcile new tests with this manifest
 and their owning execution group in the same change; a passing old group cannot
 prove that a new test was selected.
 
-| Placement/group | Files | Execution and reason |
-| --- | ---: | --- |
-| Existing hosted | 77 | Current public runner selection, native identity and CI placement contracts; retain their existing triggers. |
-| `api-breadth` | 89 | Compile API TypeScript with `tsc`; run emitted TS tests and original MJS/CJS tests using the existing source hook. Never run the private projection build. |
-| `app-breadth` | 80 | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. |
-| `app-renderer` | 1 | Existing Jest renderer command selects `runtime-auth.test.tsx`; onboarding remains in the existing hosted group. |
-| `website` | 29 | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
-| `adapter-unit` | 4 | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
-| `breadth-contract` | 1 | This runner's selection, result and lifecycle contract runs inside the breadth job. |
-| Blocked | 32 | Exact files, reasons, missing inputs and intended private/manual qualification routes remain in the manifest. |
+| Placement/group | Execution and reason |
+| --- | --- |
+| Existing hosted | Current public runner selection, native identity and CI placement contracts; retain their existing triggers. |
+| `api-breadth` | Compile API TypeScript with `tsc`; run emitted TS tests and original MJS/CJS tests using the existing source hook. Never run the private projection build. |
+| `app-breadth` | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. |
+| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`; onboarding remains in the existing hosted group. |
+| `website` | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
+| `adapter-unit` | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
+| `breadth-contract` | This runner's selection, result and lifecycle contract runs inside the breadth job. |
+| Blocked | Exact files, reasons, missing inputs and intended private/manual qualification routes remain in the manifest. |
 
-Current discovery has 314 files. The public runner's `lifecycle-runtime` group
+File counts per group are not repeated here: the manifest is the single source,
+and `python3 -B scripts/run-public-breadth.py --list` prints the current selection.
+The contract test derives every count from the manifest, so adding a test file
+needs only its manifest entry. The public runner's `lifecycle-runtime` group
 selects exactly 37 API modules, including purchases, reconciliation, status
 reader, codec and both Source27 suites exactly once. The three existing purchase
 suites move from `api-breadth` to existing hosted placement; the two new suites
@@ -60,8 +63,8 @@ execution, and moves the existing v1 app lifecycle suite from `app-breadth` to
 hosted execution exactly once. Its API compilation precedes actual
 backend-encoder/client-parser interop. These unmounted syntax and compatibility
 tests do not qualify future producers, evidence authority, transport or consumer
-exposure. There are 203 additional public product test files, plus the breadth
-contract.
+exposure. The breadth groups cover the additional public product test files, plus the
+breadth contract.
 The default `plan-revision` group moves the existing backend suite from
 `api-breadth` to hosted placement exactly once and adds the planning revision
 suite to hosted placement and ordinary API discovery exactly once. Both run
@@ -70,8 +73,8 @@ limited to the unmounted legacy PLAN16 transactional revision/receipt/undo core
 and test-only disposal role/identity assertions; it does not establish arbitrary
 async-hook safety, runtime activation or authenticated product acceptance.
 These are source selection counts, not executed case counts or proof of passing
-tests. The 32 blocked files remain intact: 29 need private research/projection
-inputs, one needs the internal website route inventory, one needs
+tests. The blocked files remain intact: the `private-grounding` group needs private
+research/projection inputs, one needs the internal website route inventory, one needs
 `docs/live-coaching/usage/offline-cost.mjs`, and one needs the
 adapter's admitted exact-source donor and Linux x64 dependency qualification.
 Do not recreate private inputs in Lift, provide an unqualified donor, or
