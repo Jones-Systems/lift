@@ -60,10 +60,13 @@ test('rejects absent and inconsistent registration without aliasing native names
 });
 
 test('uses equipment membership and the estimate upper bound, never the requested time as a prescription', () => {
-  for (const equipment of ['bodyweight', 'wall', 'machine']) {
+  for (const equipment of ['bodyweight', 'machine']) {
     const f = sourceFixture(); f.context.preferences.equipment = f.context.preferences.equipment.filter(value => value !== equipment);
     assert.equal(produceFallbackCandidate(f.request).gaps[0].code, 'fallback_equipment_unavailable');
   }
+  // `wall` is derived from `bodyweight` at the planning boundary, so dropping the explicit key alone still qualifies.
+  const noWall = sourceFixture(); noWall.context.preferences.equipment = noWall.context.preferences.equipment.filter(value => value !== 'wall');
+  assert.equal(produceFallbackCandidate(noWall.request).status, 'produced');
   for (const minutes of [5, 15, 24, 25, 26, 90]) {
     const f = sourceFixture(); f.context.preferences.sessionMinutes = minutes;
     const result = produceFallbackCandidate(f.request);
