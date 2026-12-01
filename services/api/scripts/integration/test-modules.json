@@ -155,6 +155,13 @@
     ],
     "planning": [
       "tests/planning/plan-revision-port.test.ts"
+    ],
+    "schedule": [
+      "tests/schedule/changes.test.ts",
+      "tests/schedule/http.test.ts",
+      "tests/schedule/item-moves.test.ts",
+      "tests/schedule/resolve.test.ts",
+      "tests/schedule/template.test.ts"
     ]
   }
 }

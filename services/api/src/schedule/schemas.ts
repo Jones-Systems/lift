@@ -1,0 +1,73 @@
+import { z } from 'zod';
+import { expectedRevision, resourceId } from '../schemas.js';
+
+/** Stored as one revisioned `documents` row per account; no table or migration of its own. */
+export const scheduleDocumentKind = 'schedule';
+export const scheduleRangeMaxDays = 62;
+export const scheduleMoveMaxDays = 62;
+export const scheduleShiftMaxDays = 7;
+export const scheduleChangesMax = 200;
+
+export const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const zoneName = z.string().min(1).max(100);
+export const scheduleTime = z.union([
+  z.object({ kind: z.enum(['any', 'morning', 'afternoon', 'evening']) }).strict(),
+  z.object({ kind: z.literal('exact'), at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/) }).strict(),
+]);
+export const templateEntry = z.object({
+  weekday: z.number().int().min(1).max(7), planId: resourceId, time: scheduleTime.optional(),
+}).strict();
+export const scheduleTemplate = z.array(templateEntry).max(7)
+  .refine(entries => new Set(entries.map(entry => entry.weekday)).size === entries.length, { message: 'One session per weekday' });
+
+const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civilDate, onConflict: z.enum(['swap', 'shift']).optional() };
+const skipFields = { kind: z.literal('skip'), fromDate: civilDate };
+const shiftFields = { kind: z.literal('shift'), fromDate: civilDate, days: z.number().int().min(1).max(scheduleShiftMaxDays) };
+const stored = { id: z.uuid(), createdAt: z.iso.datetime() };
+export const scheduleChange = z.union([
+  z.object({ ...stored, ...moveFields }).strict(),
+  z.object({ ...stored, ...skipFields }).strict(),
+  z.object({ ...stored, ...shiftFields }).strict(),
+]);
+export const scheduleDocument = z.object({
+  zone: zoneName, template: scheduleTemplate, changes: z.array(scheduleChange).max(scheduleChangesMax),
+}).strict();
+
+export const templatePut = z.object({ expectedRevision, zone: zoneName, template: scheduleTemplate }).strict();
+// `zone` is used only when the account has no schedule yet; afterwards the document zone governs.
+const createFields = { expectedRevision, zone: zoneName.optional() };
+export const changeCreate = z.union([
+  z.object({ ...createFields, ...moveFields }).strict(),
+  z.object({ ...createFields, ...skipFields }).strict(),
+  z.object({ ...createFields, ...shiftFields }).strict(),
+]);
+export const scheduleQuery = z.object({ from: civilDate, to: civilDate, zone: zoneName.optional() }).strict();
+export const changeDeleteQuery = z.object({ expectedRevision: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict();
+
+export type ScheduleTime = z.infer<typeof scheduleTime>;
+export type TemplateEntry = z.infer<typeof templateEntry>;
+export type ScheduleChange = z.infer<typeof scheduleChange>;
+export type ScheduleDocument = z.infer<typeof scheduleDocument>;
+export type TemplatePut = z.infer<typeof templatePut>;
+export type ChangeCreate = z.infer<typeof changeCreate>;
+export type ScheduleDayStatus = 'planned' | 'done' | 'skipped';
+export type ScheduleDay = {
+  date: string; planId: string; planName: string; status: ScheduleDayStatus;
+  movedFrom?: string; time?: ScheduleTime; changeId?: string;
+};
+export type ScheduleView = {
+  revision: number; derived: boolean; zone: string; today: string;
+  template: TemplateEntry[]; changes: ScheduleChange[]; days: ScheduleDay[];
+};
+
+// Exercise moves that apply every week change saved plans; "just today" stays on session create.
+const placement = z.object({ planId: resourceId, itemId: resourceId }).strict();
+export const expectedPlanRevisions = z.record(resourceId, expectedRevision);
+export const itemMove = z.union([
+  z.object({ kind: z.literal('move').optional(), fromPlanId: resourceId, itemId: resourceId, toPlanId: resourceId,
+    position: z.number().int().min(0).max(49), expectedRevisions: expectedPlanRevisions }).strict(),
+  z.object({ kind: z.literal('swap'), first: placement, second: placement, expectedRevisions: expectedPlanRevisions }).strict(),
+]);
+export const itemMoveUndo = z.object({ expectedRevisions: expectedPlanRevisions }).strict();
+export type ItemMove = z.infer<typeof itemMove>;
+export type ItemMoveUndo = z.infer<typeof itemMoveUndo>;
