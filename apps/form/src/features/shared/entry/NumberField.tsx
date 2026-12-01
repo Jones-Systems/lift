@@ -195,7 +195,9 @@ export function NumberField(props: NumberFieldProps) {
     const result = checkTyped(text, range);
     if (result.ok) {
       invalidText.current = null;
-      if (apply(result.value)) haptic('selection');
+      apply(result.value);
+      // Typing reported the value as it went and stayed quiet; the one haptic is for the entry that closes on a new value.
+      if (current.current !== editStart.current) haptic('selection');
       setDraft(null);
       return;
     }

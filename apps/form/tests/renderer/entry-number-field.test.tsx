@@ -423,6 +423,21 @@ describe('typing commits as it goes', () => {
     expect(onChange).toHaveBeenLastCalledWith(12);
   });
 
+  test('one selection haptic when an entry that changed the value closes, none when it did not', async () => {
+    const haptics = quietHaptics();
+    await render(<Field initial={12} />);
+    let input = await open();
+    await fireEvent.changeText(input, '20');
+    expect(haptics).not.toHaveBeenCalled();
+    await fireEvent(input, 'blur');
+    expect(haptics).toHaveBeenCalledTimes(1);
+    input = await open();
+    await fireEvent.changeText(input, '25');
+    await fireEvent.changeText(input, '20');
+    await fireEvent(input, 'blur');
+    expect(haptics).toHaveBeenCalledTimes(1);
+  });
+
   test('on iOS the pad has a Done bar that finishes the entry', async () => {
     quietHaptics();
     const onChange = jest.fn();
