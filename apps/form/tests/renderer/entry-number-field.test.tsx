@@ -516,7 +516,7 @@ describe('typing commits as it goes', () => {
     const barSizes = () => {
       const done = screen.getByTestId('kg-done', hidden);
       const inner = done.children[0] as { props: { style?: unknown } };
-      return [StyleSheet.flatten(done.props.style).minHeight, StyleSheet.flatten(inner.props.style as never).minHeight] as number[];
+      return [StyleSheet.flatten(done.props.style).minHeight, (StyleSheet.flatten(inner.props.style as never) as { minHeight: number }).minHeight] as number[];
     };
     const view = await render(<Field size="standard" />);
     await open();

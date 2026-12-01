@@ -662,7 +662,7 @@ describe('WheelPicker glide', () => {
     return { reported, flight, onChange };
   }
 
-  const cases = [[6000, 60], [6000, 120], [2500, 60], [2500, 120], [600, 120]] as const;
+  const cases: [velocity: number, hz: number][] = [[6000, 60], [6000, 120], [2500, 60], [2500, 120], [600, 120]];
 
   test.each(cases)('a %i pt/s flick at %i Hz ends on the row onChange reported', async (velocity, hz) => {
     const { reported, flight } = await flick(velocity, hz);
@@ -780,7 +780,7 @@ describe('WheelPicker typing and touches', () => {
     const barSizes = () => {
       const done = screen.getByTestId('age-done', hidden);
       const inner = done.children[0] as { props: { style?: unknown } };
-      return [StyleSheet.flatten(done.props.style).minHeight, StyleSheet.flatten(inner.props.style as never).minHeight] as number[];
+      return [StyleSheet.flatten(done.props.style).minHeight, (StyleSheet.flatten(inner.props.style as never) as { minHeight: number }).minHeight] as number[];
     };
     const view = await render(<AgeHarness size="standard" />);
     await open();

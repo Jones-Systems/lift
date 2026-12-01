@@ -151,9 +151,9 @@ be checked on a device, and **no product screen should adopt the wheel until tha
 ## Reading a value while an entry is open
 
 A wheel commits typed text on return, Done or blur, not as it is typed (a half-typed "3" must not move the band to
-13). A number field reports in-range text as it is typed, but a half-typed number can still be a different number
-(the "1" of "120"). So **a screen must not read or act on a value while an entry is open**: not on a Continue press,
-not in an effect. On iOS the Done bar closes the entry; hosts that keep taps from blurring the field
+13). A number field that held a value reports in-range text as it is typed (one that was empty reports once, when the
+entry closes), but a half-typed number can still be a different number (the "1" of "120"). So **a screen must not
+read or act on a value while an entry is open**: not on a Continue press, not in an effect. On iOS the Done bar closes the entry; hosts that keep taps from blurring the field
 (`keyboardShouldPersistTaps="handled"`) should dismiss the keyboard (`Keyboard.dismiss()`) before reading, or keep
 their primary action out of reach until the entry is closed.
 
