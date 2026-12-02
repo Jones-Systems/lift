@@ -95,7 +95,12 @@ function SignInScreen({ available, capabilitiesLoaded, notice, onEmail, onPhone,
     <Screen testID="screen-sign-in" nav={<Nav leading={<Wordmark />} />}>
       <Gutter>
         <Title text="Step onto the mat." display testID="a-signin-title" />
-        <Subtitle text="Sign in to keep your plans, sets and coach notes with you." />
+        {/* Positive readiness for the installed-app journeys: present only once capabilities resolved, so the
+            connection error (which shares a-signin-error with real sign-in errors) is never read as readiness.
+            A plain, non-accessible wrapper keeps the subtitle's own accessibility element and layout unchanged. */}
+        <View testID={capabilitiesLoaded ? 'a-signin-ready' : undefined}>
+          <Subtitle text="Sign in to keep your plans, sets and coach notes with you." />
+        </View>
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}><Art /></Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}>

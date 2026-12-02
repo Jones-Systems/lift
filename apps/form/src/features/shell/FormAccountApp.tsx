@@ -74,6 +74,17 @@ type AuthTransition = {
 const sessionChanged = (originalEffectUnknown = false) => new ApiError(409, 'session_changed',
   'The account session changed. Check the original account before repeating a change.', false, originalEffectUnknown);
 
+type CapabilityLoadOutcome = 'ready' | 'failed' | 'superseded';
+
+/** One bounded line per capability load: outcome, attempt number and duration only. Never the response, error, URL or session. */
+function reportCapabilityLoad(outcome: CapabilityLoadOutcome, attempt: number, started: number) {
+  try {
+    console.info('[form] capabilities', {
+      outcome, attempt: Math.min(attempt, 99), durationMs: Math.min(Math.max(Math.round(Date.now() - started), 0), 600_000),
+    });
+  } catch { /* A diagnostic can never change the load result. */ }
+}
+
 export function FormAccountApp(props: FormAccountAppProps) {
   const { resources, appMode, onSnapshot } = props;
   const [phase, setPhase] = useState<SessionPhase>('restoring');
@@ -348,12 +359,17 @@ export function FormAccountApp(props: FormAccountAppProps) {
     };
   }, [isCurrent, signedOut]);
 
+  const capabilityAttempts = useRef(0);
   const loadCapabilities = useCallback(async () => {
     const who = actor();
+    const attempt = ++capabilityAttempts.current;
+    const started = Date.now();
+    let outcome: CapabilityLoadOutcome = 'superseded';
     try {
       const next = await resources.capabilities();
-      if (isCurrent(who)) setCapabilities(next);
-    } catch { if (isCurrent(who)) setCapabilities(null); }
+      if (isCurrent(who)) { setCapabilities(next); outcome = 'ready'; }
+    } catch { if (isCurrent(who)) { setCapabilities(null); outcome = 'failed'; } }
+    reportCapabilityLoad(outcome, attempt, started);
   }, [resources, actor, isCurrent]);
 
   const loadPlans = useCallback(async (who: Actor) => {
