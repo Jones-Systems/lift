@@ -4,7 +4,7 @@
 //   - `SignedInOnboarding`: the signed-in modes, with the account's first-plan command and schedule.
 //   - `resolveOnboardingLaunch`: the one question the shell asks after loading an account.
 //   - `clearAllOnboardingDeviceState`: sign-out and account deletion.
-import { useState, type ComponentProps } from 'react';
+import { useMemo, useState, type ComponentProps } from 'react';
 import type { Account, Exercise } from '../../../api/domain';
 import type { FormResources } from '../../../api/resources';
 import { AuthFlow } from '../../auth/AuthFlow';
@@ -13,8 +13,9 @@ import {
 } from '../draft';
 import type { CommitInput, ScheduleTemplatePort } from '../commit';
 import type { OnboardingFeatures } from './flags';
+import { createFirstWorkoutPort, type FirstWorkoutCaps } from './firstWorkout';
 import { createHandoffStore, type HandoffMarker, type HandoffStore } from './handoff';
-import { resolveLaunchPhase, type OnboardingLaunch } from './launch';
+import { firstPlanRecoveryLaunch, resolveLaunchPhase, type OnboardingLaunch } from './launch';
 import { OnboardingV3, type OnboardingDone } from './OnboardingV3';
 
 export type OnboardingStores = { drafts: DraftStore; commitments: CommitmentStore; handoffs: HandoffStore };
@@ -49,6 +50,14 @@ export async function resolveOnboardingLaunch(account: Account, store: HandoffSt
   }
 }
 
+/**
+ * Today's Build my plan: the stored marker's launch when there is one (same key, no second plan), otherwise the plan
+ * stage run fresh. Never rejects.
+ */
+export async function resolveFirstPlanRecoveryLaunch(account: Account, store?: HandoffStore): Promise<OnboardingLaunch> {
+  return firstPlanRecoveryLaunch(await resolveOnboardingLaunch(account, store));
+}
+
 type AuthProps = Omit<ComponentProps<typeof AuthFlow>, 'variant' | 'onBack' | 'prefillName'>;
 
 /** Signed out: Welcome through Save, then the shell's own sign-in carries the person to Building. */
@@ -76,16 +85,23 @@ export type SignedInOnboardingProps = {
   exercises?: readonly Exercise[];
   features?: Partial<OnboardingFeatures>;
   metrics?: FlowRecorder;
+  /** What Home can present. Absent: Ready offers Go to Today only (no Start my first workout). */
+  firstWorkout?: FirstWorkoutCaps;
+  /** Opened from Today: Building offers Back to Today whenever no row is running. */
+  backToToday?: boolean;
   onUnauthenticated: () => void;
   onAccount?: (account: Account) => void;
   onDone: (result: OnboardingDone) => void;
 };
 
 /** Signed in: the first plan comes from the keyed server command unless a local generator is supplied. */
-export function SignedInOnboarding(props: SignedInOnboardingProps) {
+export function SignedInOnboarding({ firstWorkout: caps, ...props }: SignedInOnboardingProps) {
   const { drafts, commitments, handoffs } = onboardingStores();
+  const port = useMemo(() => (caps ? createFirstWorkoutPort(props.resources, caps) : undefined),
+    // The caps are two booleans: a fresh object each render must not rebuild the port.
+    [props.resources, caps?.renderHome, caps?.renderSourceTraining]);
   return (
-    <OnboardingV3 {...props} drafts={drafts} commitments={commitments} handoffs={handoffs}
+    <OnboardingV3 {...props} firstWorkout={port} drafts={drafts} commitments={commitments} handoffs={handoffs}
       storedFirstPlanCommand={props.firstPlan ? undefined : props.resources.createStoredFirstPlan} />
   );
 }

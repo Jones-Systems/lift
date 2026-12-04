@@ -7,7 +7,9 @@ import type { HandoffMarker } from './handoff';
 export type OnboardingLaunch =
   | { phase: 'ready' }
   | { phase: 'onboarding'; mode: 'signed-in-resume' }
-  | { phase: 'onboarding'; mode: 'resume-handoff'; marker: HandoffMarker };
+  | { phase: 'onboarding'; mode: 'resume-handoff'; marker: HandoffMarker }
+  /** Today's Build my plan on a completed account with no plans (and no marker to replay). */
+  | { phase: 'onboarding'; mode: 'first-plan-recovery' };
 
 /**
  * - an unfinished account with no marker resumes its answers;
@@ -42,4 +44,9 @@ export function resolveHandoffResume(marker: HandoffMarker, plans: readonly Stor
 /** The marked plan when it is still live (not archived) in this plans list. */
 export function markedPlan(marker: HandoffMarker, plans: readonly StoredPlan[]): StoredPlan | null {
   return marker.planId ? plans.find(plan => plan.id === marker.planId && !plan.archived) ?? null : null;
+}
+
+/** Today's Build my plan: replay an existing marker (same key), else run the plan stage fresh. */
+export function firstPlanRecoveryLaunch(launch: OnboardingLaunch): OnboardingLaunch {
+  return launch.phase === 'onboarding' && launch.mode === 'resume-handoff' ? launch : { phase: 'onboarding', mode: 'first-plan-recovery' };
 }

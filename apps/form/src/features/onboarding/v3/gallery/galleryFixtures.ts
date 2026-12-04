@@ -5,12 +5,13 @@
 //
 // This mirrors `tests/renderer/onboarding-v3-harness.tsx` (`fakeServer`, `stores`, `draftAt`) without jest. That
 // harness is deliberately left alone; converging it onto `createGalleryServer` is a follow-up (D5 §6.5).
-import type { Account, Capabilities, Exercise, PlanItem, StoredPlan } from '../../../../api/domain';
+import type { Account, Capabilities, Exercise, PlanItem, StoredPlan, StoredWorkoutSession } from '../../../../api/domain';
 import { FormResources } from '../../../../api/resources';
 import { ApiError, FormTransport } from '../../../../api/transport';
 import type { ScheduleTemplatePort, StoredFirstPlanCommand } from '../../commit';
 import { createCommitmentStore, createDraftStore, type CommitmentStore, type DraftStore, type OnboardingDraft, type SecureItemPort } from '../../draft';
 import type { OnboardingScreenV2, Weekday } from '../../flow';
+import type { FirstWorkoutPort } from '../firstWorkout';
 import { createHandoffStore, type HandoffStore } from '../handoff';
 import { blankDraft } from '../route';
 
@@ -50,6 +51,12 @@ export type GalleryScreen = (typeof GALLERY_SCREENS)[number]['id'];
 /** The synthetic server's plan result. `unknown` loses the first schedule write so one Building row can't be confirmed. */
 export type GalleryOutcome = 'plan' | 'source' | 'unavailable' | 'unknown' | 'existing';
 export type GalleryPace = 'staged' | 'instant';
+/**
+ * What Ready's Start does against the synthetic server. `unknown` loses the first call (the same key then works),
+ * `failed` refuses the first key (a new key then works), `conflict` says the plan was archived, and `off` offers no
+ * Start at all (Ready then shows Go to Today only).
+ */
+export type GalleryStart = 'ok' | 'unknown' | 'failed' | 'conflict' | 'off';
 
 /** How a Screen chip mounts the flow (D5 §6.4). Pure, so the table can be read and tested on its own. */
 export type GalleryMount = {
@@ -163,7 +170,7 @@ export const GALLERY_SOURCE_PLAN = {
  * completion or first-plan command with a key it has seen returns the same receipt, and a stale revision is a 409.
  * Every call first waits `GALLERY_STAGE_MS` when the pace is `staged`. `dispose()` drops the calls still waiting.
  */
-export function createGalleryServer({ outcome, pace }: { outcome: GalleryOutcome; pace: GalleryPace }) {
+export function createGalleryServer({ outcome, pace, start = 'ok' }: { outcome: GalleryOutcome; pace: GalleryPace; start?: GalleryStart }) {
   const delay = pace === 'staged' ? GALLERY_STAGE_MS : 0;
   const waiting = new Set<ReturnType<typeof setTimeout>>();
   const settle = (): Promise<void> => delay > 0
@@ -246,14 +253,47 @@ export function createGalleryServer({ outcome, pace }: { outcome: GalleryOutcome
     },
   };
 
+  // Ready's Start (D5 §6.5): the same pace as every other call, and the scenario the Start chip chose.
+  let started = 0;
+  let lostFirstStart = start === 'unknown';
+  let refusedKey: string | null = null;
+  const firstWorkout: FirstWorkoutPort | undefined = start === 'off' ? undefined : {
+    canStart: plan => !plan.archived,
+    start: async (plan, key) => {
+      await settle(); log(`POST /v1/workout-sessions · ${key}`);
+      if (start === 'conflict') throw new ApiError(409, 'plan_archived', 'Gallery: archived.');
+      if (lostFirstStart) { lostFirstStart = false; throw new ApiError(0, 'network_unavailable', 'Gallery: connection lost.', true); }
+      if (start === 'failed') {
+        // The first key is refused outright; a new key is a new attempt and goes through.
+        refusedKey ??= key;
+        if (key === refusedKey) throw new ApiError(503, 'server_unavailable', 'Gallery: the server is unavailable.');
+      }
+      started += 1;
+      return galleryWorkoutSession(plan, `gallery-session-${started}`);
+    },
+  };
+
   return {
-    calls, schedule, state, account,
+    calls, schedule, state, account, firstWorkout,
     resources: resources as unknown as FormResources,
     storedFirstPlanCommand: storedFirstPlanCommand as unknown as StoredFirstPlanCommand,
     dispose: () => { for (const id of waiting) clearTimeout(id); waiting.clear(); },
   };
 }
 export type GalleryServer = ReturnType<typeof createGalleryServer>;
+
+/**
+ * An active session for a plan the synthetic server just started: no sets yet, one occurrence per item. A source plan
+ * has a different item shape, so its occurrences are left out; the gallery stand-in reads only the plan name.
+ */
+export function galleryWorkoutSession(plan: StoredPlan, id: string): StoredWorkoutSession {
+  const legacy = !('schema' in plan);
+  return clone({
+    id, planId: plan.id, planRevision: plan.revision, revision: 1, status: 'active', planSnapshot: plan,
+    occurrences: legacy ? plan.items.map((item, position) => ({ id: `${id}-occurrence-${position + 1}`, itemId: item.id, exerciseId: item.exerciseId, position, target: item })) : [],
+    sets: [], startedAt: AT, completedAt: null,
+  }) as unknown as StoredWorkoutSession;
+}
 
 /* ---------------- sign-in (Save) ---------------- */
 

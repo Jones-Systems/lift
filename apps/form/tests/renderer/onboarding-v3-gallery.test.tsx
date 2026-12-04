@@ -66,7 +66,7 @@ describe('the page', () => {
     expect(await within(column).findByText('Step onto the mat.')).toBeTruthy();
     expect(caption()).toBe('Welcome · Standard · System motion · iPhone 17');
     expect(maybe('onboarding-v3-gallery-caption-scale')).toBeNull();
-    for (const control of ['screen', 'text', 'motion', 'device', 'plan', 'pace']) {
+    for (const control of ['screen', 'text', 'motion', 'device', 'plan', 'pace', 'start']) {
       const group = id('onboarding-v3-gallery-controls');
       expect(within(group).getAllByTestId(new RegExp(`^onboarding-v3-gallery-${control}-`)).length).toBeGreaterThan(0);
     }
@@ -263,6 +263,63 @@ describe('Plan result, Build pace and the events', () => {
   });
 });
 
+describe('Start (D5 PR-A)', () => {
+  test('Start "Works": Ready offers Start my first workout, the event says what was handed over, and the stand-in holds the plan name inside a continuity target', async () => {
+    await mountGallery();
+    await show('ready', 'a-start-workout');
+    expect(id('a-start-workout').props.accessibilityLabel).toBe('Start my first workout');
+    expect(maybe('a-go-today')).toBeTruthy();
+    await press('a-start-workout');
+    await screen.findByTestId('onboarding-v3-gallery-stand-in');
+    await waitFor(() => expect(within(id('onboarding-v3-gallery-events')).getByText(
+      'onDone · next start-workout · plan gallery-plan · session gallery-session-1')).toBeTruthy());
+    const target = id('onboarding-v3-gallery-stand-in-target');
+    expect(within(target).getByText('Full body A')).toBeTruthy();
+    expect(text('onboarding-v3-gallery-stand-in-note')).toBe('Gallery stand-in. In the app, the workout screen opens here.');
+    expect(text('onboarding-v3-gallery-caption-stand-in')).toMatch(/stand-in for the workout screen.*not the real screen/);
+    expect(maybe('a-ready')).toBeNull();
+    // Back to Ready starts over at Ready with a fresh Start.
+    await press('onboarding-v3-gallery-stand-in-back');
+    expect(await screen.findByTestId('a-start-workout')).toBeTruthy();
+    expect(maybe('onboarding-v3-gallery-stand-in')).toBeNull();
+    noNetwork();
+  });
+
+  test('Start "Not offered": Ready shows Go to Today alone', async () => {
+    await mountGallery();
+    await show('ready', 'a-go-today', [chip('start', 'off')]);
+    expect(maybe('a-start-workout')).toBeNull();
+    expect(checked(chip('start', 'off'))).toBe(true);
+  });
+
+  test('Start "Can’t confirm": the first try can’t be confirmed, and Try again with the same key goes through', async () => {
+    await mountGallery();
+    await show('ready', 'a-start-workout', [chip('start', 'unknown')]);
+    await press('a-start-workout');
+    expect(await screen.findByTestId('a-start-status')).toBeTruthy();
+    expect(screen.getByText('The result couldn’t be confirmed. Try again; it won’t be applied twice.')).toBeTruthy();
+    await press('a-start-workout');
+    await screen.findByTestId('onboarding-v3-gallery-stand-in');
+  });
+
+  test('Start "Fails" then "Plan archived": the first can be retried, the second ends at Go to Today', async () => {
+    await mountGallery();
+    await show('ready', 'a-start-workout', [chip('start', 'failed')]);
+    await press('a-start-workout');
+    expect(await screen.findByTestId('a-start-status')).toBeTruthy();
+    expect(screen.getByText('Can’t reach Form. Check your connection and try again.')).toBeTruthy();
+    await press('a-start-workout');
+    await screen.findByTestId('onboarding-v3-gallery-stand-in');
+    await press('onboarding-v3-gallery-stand-in-back');
+    await press(chip('start', 'conflict'));
+    await press(chip('screen', 'ready'));
+    await press(await screen.findByTestId('a-start-workout').then(() => 'a-start-workout'));
+    expect(await screen.findByText('This plan was archived. Choose another plan.')).toBeTruthy();
+    expect(maybe('a-start-workout')).toBeNull();
+    expect(maybe('a-go-today')).toBeTruthy();
+  });
+});
+
 describe('Save', () => {
   test('renders the real AuthFlow, and Continue as Rowan signs in over the same stores and reaches Building', async () => {
     await mountGallery();
@@ -323,12 +380,22 @@ describe('the address (web)', () => {
     for (const call of replaceState.mock.calls) expect(String(call[2]).startsWith('/?gallery=1&page=onboarding-v3')).toBe(true);
   });
 
+  test('the Start choice is read from the address and written back', async () => {
+    const replaceState = web('?gallery=1&page=onboarding-v3&start=conflict');
+    await mountGallery();
+    await screen.findByTestId('a-start');
+    expect(checked(chip('start', 'conflict'))).toBe(true);
+    await press(chip('start', 'off'));
+    expect(String(replaceState.mock.calls.at(-1)![2])).toBe('/?gallery=1&page=onboarding-v3&start=off');
+  });
+
   test('garbage values fall back to the defaults', async () => {
-    web('?gallery=1&page=onboarding-v3&screen=nowhere&text=huge&motion=&device=iphone-99&plan=maybe&pace=slow&chrome=2');
+    web('?gallery=1&page=onboarding-v3&screen=nowhere&text=huge&motion=&device=iphone-99&plan=maybe&pace=slow&start=sometimes&chrome=2');
     await mountGallery();
     await screen.findByTestId('a-start');
     expect(caption()).toBe('Welcome · Standard · System motion · iPhone 17');
     expect(maybe('onboarding-v3-gallery-controls')).toBeTruthy();
+    expect(checked(chip('start', 'ok'))).toBe(true);
   });
 
   test('chrome=0 hides every control and caption and the column fills the window', async () => {
@@ -417,6 +484,32 @@ describe('the fixtures', () => {
     expect((await server.schedule.saveTemplate(current, [])) as { revision: number }).toMatchObject({ revision: 1 });
     expect(GALLERY_PLAN.id).toBe('gallery-plan');
     expect((GALLERY_SOURCE_PLAN as { schema?: string }).schema).toBe('form.source-prescription-plan/v1');
+  });
+
+  test('the fake Start follows its scenario: lost once then same key, refused once then a new key, archived, or not offered', async () => {
+    const plan = GALLERY_PLAN;
+    const ok = createGalleryServer({ outcome: 'plan', pace: 'instant' });
+    expect(ok.firstWorkout?.canStart(plan)).toBe(true);
+    expect(ok.firstWorkout?.canStart({ ...plan, archived: true })).toBe(false);
+    const first = await ok.firstWorkout!.start(plan, 'k1');
+    const second = await ok.firstWorkout!.start(plan, 'k2');
+    expect([first.id, second.id]).toEqual(['gallery-session-1', 'gallery-session-2']);
+    expect(first).toMatchObject({ status: 'active', planId: 'gallery-plan', planSnapshot: { id: 'gallery-plan' } });
+
+    const unknown = createGalleryServer({ outcome: 'plan', pace: 'instant', start: 'unknown' }).firstWorkout!;
+    await expect(unknown.start(plan, 'k1')).rejects.toMatchObject({ code: 'network_unavailable', effectUnknown: true });
+    expect((await unknown.start(plan, 'k1')).id).toBe('gallery-session-1');
+
+    const failed = createGalleryServer({ outcome: 'plan', pace: 'instant', start: 'failed' }).firstWorkout!;
+    await expect(failed.start(plan, 'k1')).rejects.toMatchObject({ status: 503, code: 'server_unavailable', effectUnknown: false });
+    await expect(failed.start(plan, 'k1')).rejects.toMatchObject({ status: 503 });
+    expect((await failed.start(plan, 'k2')).id).toBe('gallery-session-1');
+
+    const conflict = createGalleryServer({ outcome: 'plan', pace: 'instant', start: 'conflict' }).firstWorkout!;
+    await expect(conflict.start(plan, 'k1')).rejects.toMatchObject({ status: 409, code: 'plan_archived' });
+    await expect(conflict.start(plan, 'k2')).rejects.toMatchObject({ status: 409, code: 'plan_archived' });
+
+    expect(createGalleryServer({ outcome: 'plan', pace: 'instant', start: 'off' }).firstWorkout).toBeUndefined();
   });
 
   test('staged calls wait and dispose drops them', async () => {

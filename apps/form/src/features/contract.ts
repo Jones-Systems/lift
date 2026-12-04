@@ -5,7 +5,7 @@ import type { ApiError } from '../api/client';
 import type { AuthAttemptGuard } from '../api/transport';
 import type { CredentialsPort } from '../api/credentials';
 import type {
-  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan,
+  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan, StoredWorkoutSession,
 } from '../api/domain';
 import type { FormResources } from '../api/resources';
 import type { AccountSettings } from '../api/settings';
@@ -199,6 +199,10 @@ export type HomeSlotContext = {
   openBody?: () => void;
   openCommunity?: () => void;
   openActivity?: () => void;
+  /** A workout Ready already started (the person tapped Start). Present it once, then acknowledge. Never start anything. */
+  firstWorkout?: Readonly<{ session: StoredWorkoutSession; acknowledge(): void }>;
+  /** Completed account with no plans at all (V3 only). Today offers Build my plan. */
+  firstPlanRecovery?: Readonly<{ start(): void }>;
   reload(): Promise<void>;
 };
 

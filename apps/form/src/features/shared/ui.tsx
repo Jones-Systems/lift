@@ -80,14 +80,33 @@ function ScrollToTopOnChange({ scroller, changeKey }: { scroller: { current: Scr
   return null;
 }
 
-/** OB-05 BackNav: chevron + previous title; with a trailing action, large text collapses Back to a 44 pt chevron. */
+/**
+ * The accessible name of a Back control. The visible `back` is either the destination's title ("Today",
+ * "Settings", "Sign in") or the generic word "Back" when the destination has no useful name (onboarding
+ * steps, AuthFlow's v3 variants). VoiceOver adds ", button" itself.
+ */
+export function backAccessibilityLabel(back: string): string {
+  const label = back.trim();
+  if (/^back$/i.test(label)) return 'Back';
+  if (/^back to\s/i.test(label)) return label;
+  return `Back to ${label}`;
+}
+
+/**
+ * OB-05 BackNav: chevron + previous title; with a trailing action, large text collapses Back to a 44 pt chevron.
+ * The contract for callers (the accessible name comes from `backAccessibilityLabel`):
+ *  1. Pass the destination's title when there is one. Its accessible name becomes "Back to {title}" and contains
+ *     the visible text (WCAG 2.5.3, Label in Name).
+ *  2. Pass "Back" when there is no meaningful destination. It reads "Back".
+ *  3. Never pass a sentence. "Back to …" is tolerated, but it is not the house style.
+ */
 export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack?: () => void; trailing?: ReactNode; leading?: ReactNode }) {
   const { large } = useTextScale();
   const collapse = large && !!trailing;
   return (
     <View style={[s.nav, collapse && s.navCollapsed]}>
       {back ? (
-        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={`Back to ${back}`} onPress={onBack}
+        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={backAccessibilityLabel(back)} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
           <Icon name="chevron-left" size={L.icon.standard} color={t.color.action} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}

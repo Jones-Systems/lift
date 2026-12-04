@@ -8,6 +8,7 @@ import { formatDay, formatTime } from '../schedule/dates';
 import type { TodayCard as TodayCardState } from '../schedule/today';
 import { movementWord } from '../shared/copy';
 import { t } from '../shared/tokens';
+import { Entrance } from '../shared/motionPrimitives';
 import { ContinuitySource, InlineStatus, Notice, Panel, PlainAction, PrimaryAction, Txt } from '../shared/ui';
 import { SC } from '../schedule/copy';
 import { TC, trainingErrorCopy } from './copy';
@@ -33,6 +34,8 @@ export type TodayCardProps = {
   onOpenWeekly?: () => void;
   onChoosePlan(): void;
   onCreatePlan(): void;
+  /** Today's first-plan card: Build my plan. */
+  onBuildFirstPlan?(): void;
   onRetrySchedule(): void;
 };
 
@@ -120,6 +123,18 @@ export function TodayCard(props: TodayCardProps) {
         <Panel testID="a-today-card" style={s.card}>
           <PrimaryAction label={HC.createPlan} icon="plus" captureId="a-today-primary" onPress={props.onCreatePlan} />
         </Panel>
+      );
+    case 'firstPlan':
+      // The Open Mat art above is the one illustration. The card rises in like any other block (a fade under Reduce Motion).
+      return (
+        <Entrance from="up" testID="a-today-first-plan">
+          <Panel testID="a-today-card" style={s.card}>
+            <Txt role="sectionTitle" accessibilityRole="header" testID="a-first-plan-title">{TC.firstPlan.title}</Txt>
+            <Txt role="body" tone="secondary" testID="a-first-plan-body">{TC.firstPlan.body}</Txt>
+            <PrimaryAction label={TC.firstPlan.build} captureId="a-build-first-plan" onPress={() => props.onBuildFirstPlan?.()} />
+            <PlainAction label={TC.firstPlan.make} captureId="a-first-plan-make" chevron={null} placement="centered" onPress={props.onCreatePlan} />
+          </Panel>
+        </Entrance>
       );
     case 'fallback':
       return (

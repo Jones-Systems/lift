@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
-import type { Account, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
+import type {
+  Account, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan, StoredWorkoutSession,
+} from '../../api/domain';
 import { decodePlan } from '../../api/trainingCodec';
 import type { AccountSettings } from '../../api/settings';
 import type { AuthAttemptGuard } from '../../api/transport';
@@ -76,8 +78,10 @@ type Data = {
   plans: StoredPlan[];
   exercises: Exercise[];
   plansError: string | null;
+  /** True once a plans read has succeeded for this account (an empty list is then a fact, not "not loaded yet"). */
+  plansLoaded: boolean;
 };
-const EMPTY: Data = { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null };
+const EMPTY: Data = { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansLoaded: false };
 
 /** The session an async operation started in. accountId is null before the account is known. */
 type Actor = { epoch: number; accountId: string | null };
@@ -108,6 +112,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
   latest.current = data;
   /** v3 onboarding only: where `loadAccount` sent this account (resume answers, or resume a first-plan handoff). */
   const onboardingLaunch = useRef<OnboardingLaunch | null>(null);
+  /** v3 only: the workout Ready already started, handed to Home once (`generation` is the session that started it). */
+  const firstWorkout = useRef<{ session: StoredWorkoutSession; generation: string } | null>(null);
+  /** v3 only: the flow was opened from Today, so Building offers Back to Today. */
+  const backToToday = useRef(false);
+  /** One Build my plan launch at a time. */
+  const recoveryFlight = useRef(false);
 
   /* ---------------- session epoch and actor guard ---------------- */
 
@@ -268,6 +278,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     epochRef.current += 1;
     latest.current = EMPTY;
     onboardingLaunch.current = null;
+    firstWorkout.current = null; backToToday.current = false;
     setData(EMPTY);
     transitionRoutes([{ name: 'home' }]);
     setNotice(message);
@@ -411,7 +422,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       if (!current()) return;
       const exercises = await scoped.exercises();
       if (!current()) return;
-      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null } : d);
+      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null, plansLoaded: true } : d);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
@@ -427,6 +438,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     const epoch = epochRef.current;
     latest.current = EMPTY;
     onboardingLaunch.current = null;
+    firstWorkout.current = null; backToToday.current = false;
     setData(EMPTY);
     transitionRoutes([{ name: 'home' }]);
     setPhase('loading'); setFatal(null);
@@ -650,8 +662,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
       };
       const finish = (result: OnboardingDone) => {
         if (!currentView()) return;
-        onboardingLaunch.current = null;
+        onboardingLaunch.current = null; backToToday.current = false;
         if (result.plan) adopt(result.plan);
+        // Ready already started the workout; Home presents it once on its first render and never starts anything.
+        if (result.next === 'start-workout') firstWorkout.current = { session: result.session, generation: accountSession.sessionGeneration };
         setPhase('ready');
         transitionRoutes(result.next === 'create-plan' ? [{ name: 'home' }, { name: 'plans', back: 'Today' }] : [{ name: 'home' }], currentView);
         void reload();
@@ -660,6 +674,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       return { covered: false, node: (
         <SignedInOnboarding mode={resume?.mode ?? 'signed-in-resume'} marker={resume?.mode === 'resume-handoff' ? resume.marker : null}
           account={account} resources={scopedResources} isCurrentSession={currentView} firstPlan={props.firstPlan}
+          firstWorkout={props.renderHome ? { renderHome: true, renderSourceTraining: !!props.renderSourceTraining } : undefined}
+          backToToday={backToToday.current}
           onAccount={commitAccount} onUnauthenticated={unauthenticated} onDone={finish} />
       ) };
     }
@@ -750,6 +766,21 @@ export function FormAccountApp(props: FormAccountAppProps) {
       sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
     };
     const renderSourcePlanDetail = props.renderSourcePlanDetail;
+    /** Today offers Build my plan only for a completed account that is known to have no plans at all (v3 only). */
+    const firstPlanRecoveryShown = isOnboardingV3Enabled() && account.onboarding.status === 'completed' &&
+      data.plansLoaded && !data.plansError && data.plans.length === 0 && firstWorkout.current === null;
+    const startFirstPlanRecovery = () => {
+      if (!currentView() || contextNavigationBlocked() || recoveryFlight.current) return;
+      recoveryFlight.current = true;
+      // Never rejects. A stored marker is replayed with its own key; otherwise the plan stage runs fresh.
+      void v3Onboarding().resolveFirstPlanRecoveryLaunch(account).then(launch => {
+        recoveryFlight.current = false;
+        if (!currentView()) return;
+        onboardingLaunch.current = launch;
+        backToToday.current = true;
+        setPhase('onboarding');
+      });
+    };
     const homeCtx: HomeSlotContext = {
       account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
       sessionGeneration: sessionKey, isCurrentSession: currentView,
@@ -810,6 +841,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
       ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
       ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
       ...(props.renderActivity ? { openActivity: () => push({ name: 'activity' }) } : {}),
+      ...(firstWorkout.current?.generation === sessionKey ? { firstWorkout: Object.freeze({
+        session: firstWorkout.current.session,
+        acknowledge() { if (firstWorkout.current?.generation === sessionKey) firstWorkout.current = null; },
+      }) } : {}),
+      ...(firstPlanRecoveryShown ? { firstPlanRecovery: Object.freeze({ start: startFirstPlanRecovery }) } : {}),
       reload: scopedReload,
     };
     const openSystemSettings = props.onOpenSystemSettings;

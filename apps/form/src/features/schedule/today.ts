@@ -22,6 +22,8 @@ export type TodayCard =
   | { kind: 'skipped'; day: ScheduleDay; restorable: boolean; next: ScheduleDay | null }
   | { kind: 'rest'; next: ScheduleDay | null; templateEmpty: boolean }
   | { kind: 'noPlan' }
+  /** A completed account with no plans at all (v3 only; see `withFirstPlan`): Build my plan, or make your own. */
+  | { kind: 'firstPlan' }
   | { kind: 'fallback'; plan: Plan; error: ServerError | null }
   /** A day other than today, selected in the strip. Past days are read only. */
   | { kind: 'preview'; date: CivilDate; day: ScheduleDay | null; plan: Plan | null; isPast: boolean; reschedulable: boolean };
@@ -68,6 +70,15 @@ export function resolveToday(input: {
   }
   if (legacyPlans.length === 0 && schedule.template.length === 0) return { kind: 'noPlan' };
   return { kind: 'rest', next, templateEmpty: schedule.template.length === 0 };
+}
+
+/**
+ * The overlay for an account that has no plans at all. An active workout always wins; every other state (including
+ * loading, no plan and the labelled fallback) reads "Your first plan isn't built yet." while the overlay is on.
+ * `resolveToday`'s own order is not changed.
+ */
+export function withFirstPlan(card: TodayCard, firstPlan: boolean): TodayCard {
+  return firstPlan && card.kind !== 'active' ? { kind: 'firstPlan' } : card;
 }
 
 /** The card for a date other than today. Planned future days can be rescheduled; past days are read only. */

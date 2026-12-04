@@ -122,9 +122,15 @@ function TrainingHome(ctx: HomeSlotContext) {
   const canPresent = () => isCurrent() && !!ctx.renderSourceTraining && presentation.current.epoch === presentationEpoch;
 
   const exercises = useMemo(() => Object.fromEntries(ctx.exercises.map((e) => [e.id, e])) as Record<string, Exercise>, [ctx.exercises]);
-  const [tab, setTab] = useState<Tab>('today');
+  // A workout Ready already started (D5): peek only, never consume during render. Home presents it on its first frame
+  // exactly as `displaySession` would, so no Today frame shows before the workout. Nothing here starts anything.
+  const [seeded] = useState<StoredWorkoutSession | null>(() => {
+    const session = ctx.firstWorkout?.session;
+    return session && session.status === 'active' && ctx.isCurrentSession() ? session : null;
+  });
+  const [tab, setTab] = useState<Tab>(seeded ? 'workout' : 'today');
   const [progress, setProgress] = useState<ProgressRoute[]>([{ name: 'stats' }]);
-  const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(null);
+  const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(seeded);
   const [resumeState, setResume] = useState<ResumeState>(IDLE);
   // null is today; any other date is a day previewed from the Today strip.
   const [selectedDate, setSelectedDate] = useState<CivilDate | null>(null);
@@ -134,7 +140,7 @@ function TrainingHome(ctx: HomeSlotContext) {
   const tabRef = useRef(tab); tabRef.current = tab;
   const progressRef = useRef(progress); progressRef.current = progress;
   const opener = useRef<RefObject<View | null> | null>(null);
-  const activeOwner = useRef<StoredWorkoutSession | null>(null);
+  const activeOwner = useRef<StoredWorkoutSession | null>(seeded);
   const resumeFlight = useRef(false);
   const [history, setHistory] = useState<Remote<StoredHistory>>({ status: 'loading' });
   const [more, setMore] = useState<{ state: 'idle' | 'loading'; error: ServerError | null }>({ state: 'idle', error: null });
@@ -222,6 +228,8 @@ function TrainingHome(ctx: HomeSlotContext) {
   }, [getSource, isCurrent, failed]);
   const refreshAll = useCallback(() => { void loadHistory(); void loadStats(); }, [loadHistory, loadStats]);
   useEffect(() => { refreshAll(); }, [refreshAll]);
+  // The handoff is acknowledged once the seeded workout is on screen. The mount's own refresh already reads history.
+  useEffect(() => { if (seeded) ctx.firstWorkout?.acknowledge(); }, []);
 
   // Advanced charts use only loaded pages; the opaque cursor remains owned by the server.
   useEffect(() => {
@@ -440,6 +448,7 @@ function TrainingHome(ctx: HomeSlotContext) {
       onReschedule={openReschedule} onDoToday={next => void moveToToday(next)} onRestore={day => void restoreSkip(day)}
       onOpenWeek={openWeek} onOpenWeekly={ctx.openEdit ? () => ctx.openEdit?.('schedule') : undefined}
       onChoosePlan={() => selectTab('workout')} onCreatePlan={() => ctx.openPlans('Today')}
+      firstPlan={ctx.firstPlanRecovery ? { onBuild: () => { if (isCurrent()) latest.current.firstPlanRecovery?.start(); } } : undefined}
       onRetrySchedule={() => void ctx.schedule?.refresh()} onRetryHistory={() => void loadHistory()} />;
   } else if (tab === 'workout') {
     screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} exercises={exercises} active={activeRemote}

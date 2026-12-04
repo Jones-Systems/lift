@@ -8,6 +8,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, wi
 import { Txt } from '../../../variants/a/primitives';
 import { useEssentialOutline } from '../../../variants/a/theme';
 import { fadeTiming, staggerDelay } from '../../shared/motion';
+import { ContinuitySource } from '../../shared/motionContinuity';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Entrance } from '../../shared/motionPrimitives';
 import { t } from '../../shared/tokens';
@@ -41,10 +42,14 @@ export function ReadyCard({ summary, unfold }: { summary: ReadySummary; unfold: 
   const rowDelay = (index: number) => (reduce ? 0 : ROW_DELAY_MS + staggerDelay(index, reduce));
   const body = (
     <View testID="a-ready-plan" style={[s.card, outline]}>
-      <View style={s.head}>
+      {/* The head row is the source of the continuity id `today-workout:{planId}` (Z0 contract, critic-d2-d3-handoff
+          §5.2): the first workout's plan-name line grows from it. Only the head, so the height ratio keeps the morph. */}
+      <ContinuitySource id={`today-workout:${summary.planId}`} testID="a-ready-continuity" style={s.head}
+        ghost={<View style={s.head}><Txt role="sectionTitle" style={s.flex}>{summary.planName}</Txt>
+          <Txt role="meta" tone="secondary">{summary.duration}</Txt></View>}>
         <Txt role="sectionTitle" style={s.flex}>{summary.planName}</Txt>
         <Txt role="meta" tone="secondary" testID="a-ready-duration">{summary.duration}</Txt>
-      </View>
+      </ContinuitySource>
       <View style={s.list}>
         {summary.movements.map((name, index) => (
           <Entrance key={`${name}-${index}`} from="up" delay={rowDelay(index)}><Txt role="body">{name}</Txt></Entrance>

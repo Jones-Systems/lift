@@ -9,14 +9,14 @@ import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, AppState, findNodeHandle, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View, type Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { commandKey } from '../../../api/client';
-import type { Account, Exercise, StoredPlan } from '../../../api/domain';
+import type { Account, Exercise, StoredPlan, StoredWorkoutSession } from '../../../api/domain';
 import { ApiError } from '../../../api/transport';
 import type { FormResources } from '../../../api/resources';
 import { captureFirstPlanConfirmation } from '../../../api/firstPlan';
 import { useTextScale } from '../../../variants/a/theme';
 import { errorCopy } from '../../shared/copy';
 import { haptic, motionDuration } from '../../shared/motion';
-import { Gutter, Nav } from '../../shared/ui';
+import { Gutter, Nav, useContinuity } from '../../shared/ui';
 import { L, t } from '../../shared/tokens';
 import {
   CommitStopped, commitOnboarding, runFirstPlanOnly, runScheduleOnly,
@@ -31,6 +31,7 @@ import { BuildingRows, type BuildRow } from './BuildingRows';
 import { RefusalProvider, useRefusal } from './controls';
 import { COPY } from './copy';
 import { DEFAULT_FEATURES, type OnboardingFeatures } from './flags';
+import { readyStartActions, startFailure, startStatus, type FirstWorkoutPort, type ReadyAction, type StartState } from './firstWorkout';
 import type { HandoffInput, HandoffMarker, HandoffStore } from './handoff';
 import { markedPlan, resolveHandoffResume } from './launch';
 import { WELCOME_REP_DELAY_MS } from './motionLocal';
@@ -59,7 +60,13 @@ import { CheckScreen, PauseScreen, WorkAroundScreen } from './screens/WorkAround
 /** The device draft is written this long after the last change. */
 export const DRAFT_DEBOUNCE_MS = 300;
 
-export type OnboardingDone = { plan: StoredPlan | null; next: 'today' | 'create-plan' };
+/**
+ * How the flow ended. `start-workout`: the person tapped Start on Ready and the workout already exists on the
+ * server; Home only presents `session`.
+ */
+export type OnboardingDone =
+  | { plan: StoredPlan | null; next: 'today' | 'create-plan' }
+  | { plan: StoredPlan; next: 'start-workout'; session: StoredWorkoutSession };
 
 export type OnboardingV3Props = {
   mode: EntryMode;
@@ -94,6 +101,13 @@ export type OnboardingV3Props = {
   newKey?: () => string;
   /** Only to decide the default units; tests pass one. */
   locale?: string;
+  /** Starts the first workout from Ready. Absent: Ready offers Go to Today only. */
+  firstWorkout?: FirstWorkoutPort;
+  /**
+   * The flow was opened from Today (Build my plan), so Building offers Back to Today whenever no row is running.
+   * That Back keeps the handoff marker: Build my plan replays its key.
+   */
+  backToToday?: boolean;
 };
 
 type Exit =
@@ -123,6 +137,8 @@ type RunState = {
   verified: StoredPlan | null;
   celebrated: Set<string>;
   ribbonSeen: boolean;
+  /** Ready's Start: one state for the whole round trip, idle again whenever a new build begins. */
+  start: StartState;
 };
 
 const STAGES = ['answers', 'complete', 'plan', 'schedule'] as const;
@@ -184,6 +200,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   const insets = useSafeAreaInsets();
   const { large } = useTextScale();
   const gate = useRefusal();
+  const continuity = useContinuity();
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [today] = useState(() => (props.now ?? (() => new Date()))());
   const [features] = useState<OnboardingFeatures>(() => ({ ...DEFAULT_FEATURES, ...props.features }));
@@ -192,7 +209,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     draft: boot.draft, notes: boot.notes, screen: boot.screen, history: boot.history, direction: 'forward',
     reps: 0, picked: null, weekHint: false, commitState: 'idle', rows: pendingRows(), exit: null, footerHeight: 0,
     frozen: resumeModes.includes(props.mode), started: false, runId: 0, lastRetry: null, verified: null,
-    celebrated: new Set(), ribbonSeen: false,
+    celebrated: new Set(), ribbonSeen: false, start: { status: 'idle' },
   }));
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -403,7 +420,9 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
 
     S.verified = null;
     S.exit = null;
-    S.rows = kind === 'retry'
+    S.start = { status: 'idle' };
+    // A retry and the recovery from Today both start from a completed account: the first two rows are already true.
+    S.rows = kind === 'retry' || kind === 'first-plan-recovery'
       ? [{ stage: 'answers', status: 'skipped' }, { stage: 'complete', status: 'skipped' }, { stage: 'plan', status: 'pending' }, { stage: 'schedule', status: 'pending' }]
       : pendingRows();
     if (S.screen !== 'building') arrive('building', 'forward'); else bump();
@@ -526,6 +545,49 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     void props.handoffs.clear().catch(() => undefined).then(() => props.onDone({ plan: next === 'create-plan' ? null : plan, next }));
   }
 
+  /**
+   * Ready's "Start my first workout" (D5 §3.3). The marker is cleared before the command, so a relaunch after the
+   * tap lands on Today. The same key repeats after an unknown result and a new key follows a definite failure.
+   */
+  async function startFirstWorkout() {
+    const exit = S.exit, port = props.firstWorkout;
+    if (exit?.kind !== 'ready' || !port || !port.canStart(exit.plan)) return;
+    if (S.start.status === 'pending' || S.start.status === 'conflict') return;
+    const key = S.start.status === 'unknown' ? S.start.key : (props.newKey ?? commandKey)();
+    const run = S.runId;
+    S.start = { status: 'pending', key };
+    bump();
+    await props.handoffs.clear().catch(() => undefined);
+    if (!alive.current || S.runId !== run) return;
+    let session: StoredWorkoutSession;
+    try {
+      session = await port.start(exit.plan, key);
+    } catch (error) {
+      if (!alive.current || S.runId !== run) return;
+      const next = startFailure(error, key);
+      if (next === 'unauthenticated') { props.onUnauthenticated?.(); return; }
+      S.start = next;
+      bump();
+      haptic(next.status === 'unknown' ? 'warning' : 'error');
+      const status = startStatus(next);
+      if (status) AccessibilityInfo.announceForAccessibility(status.message);
+      return;
+    }
+    if (!alive.current || S.runId !== run || !props.isCurrentSession()) return;
+    // The workout's plan-name line grows from Ready's head row. The capture never throws and gives up after 250 ms.
+    await continuity.capture(`today-workout:${exit.plan.id}`);
+    if (!alive.current) return;
+    recorder.flowFinished();
+    props.onDone({ plan: exit.plan, next: 'start-workout', session });
+  }
+
+  /** Building's Back to Today (recovery from Today). The marker stays: Build my plan replays its key. */
+  function abandonToToday() {
+    S.runId += 1; // drop any late result
+    recorder.stepLeft('building', 'back');
+    props.onDone({ plan: null, next: 'today' });
+  }
+
   /* ---- what each screen shows ---- */
 
   const screen = S.screen;
@@ -600,6 +662,15 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
             secondary: { label: COPY.unavailable.today, testID: 'a-go-today', onPress: () => leave('today') },
           };
         }
+        if (exit?.kind === 'ready') {
+          const act = (action: ReadyAction): FooterAction => ({
+            label: action.label, testID: action.testID,
+            onPress: action.id === 'start' ? () => { void startFirstWorkout(); } : () => leave('today'),
+            ...(action.disabled ? { disabled: true } : {}), ...(action.busy ? { busy: true } : {}),
+          });
+          const actions = readyStartActions(!!props.firstWorkout?.canStart(exit.plan), S.start);
+          return { primary: act(actions.primary), ...(actions.secondary ? { secondary: act(actions.secondary) } : {}) };
+        }
         return { primary: { label: COPY.ready.today, testID: 'a-go-today', onPress: () => leave('today') } };
       }
       default: return {};
@@ -630,7 +701,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
         if (!exit) return null;
         const displayName = exit.kind === 'existing' ? exit.name : ownName();
         const view: ExitView = exit.kind === 'ready'
-          ? { kind: 'ready', summary: exit.summary, unfold: features.readyHingeUnfold }
+          ? { kind: 'ready', summary: exit.summary, unfold: features.readyHingeUnfold, start: S.start }
           : exit.kind === 'unavailable' ? { kind: 'unavailable', canRetry: exit.canRetry } : { kind: 'existing' };
         return (
           <ReadyScreen view={view} name={displayName} titleRef={own.titleRef}
@@ -653,11 +724,13 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     );
   }
   const showBack = canGoBack(S.history, screen);
+  // Opened from Today: Building can be left while nothing is running (a failed or unconfirmed row would be a dead end).
+  const recoveryBack = !!props.backToToday && screen === 'building' && !S.rows.some(row => row.status === 'running');
   return (
     <KeyboardAvoidingView testID="a-onboarding" style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      onAccessibilityEscape={() => { if (canGoBack(S.history, S.screen)) goBack(); }}>
+      onAccessibilityEscape={() => { if (recoveryBack) abandonToToday(); else if (canGoBack(S.history, S.screen)) goBack(); }}>
       <View style={{ paddingTop: insets.top + L.frame.navGap }}>
-        <Nav back={showBack ? COPY.nav.back : undefined} onBack={goBack} />
+        <Nav back={recoveryBack ? COPY.nav.today : showBack ? COPY.nav.back : undefined} onBack={recoveryBack ? abandonToToday : goBack} />
         {stepPosition(screen) ? <Gutter><StepCounter screen={screen} /></Gutter> : null}
       </View>
       <Gutter>

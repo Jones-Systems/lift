@@ -103,3 +103,8 @@ test('the week total reads "3 workouts a week" before a length, then the product
   assert.equal(r.formatWeekTotal(2, 20), '2 × 20 min = 40 min a week');
   assert.equal(r.formatWeekTotal(3, 35, 70), '3 × 35 min = 1 hr 10 min a week', 'the shown total can still be rolling');
 });
+
+test('the summary carries the verified plan id: the continuity id of the workout Start opens is `today-workout:{planId}`', () => {
+  assert.equal(summary(legacy(['row'])).planId, 'plan1');
+  assert.equal(summary(source(['row'])).planId, 'plan2');
+});

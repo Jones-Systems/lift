@@ -81,3 +81,12 @@ test('markedPlan returns the live marked plan or null', () => {
   assert.equal(launch.markedPlan(m, [plan('p1', true)]), null);
   assert.equal(launch.markedPlan(marker('complete'), [live]), null);
 });
+
+test("Today's Build my plan replays a marker's launch as it is, and runs the plan stage fresh for everything else", () => {
+  const m = marker('plan', { planCommand: { key: 'k1', profileRevision: 2, preferencesRevision: 3 } });
+  const replay = launch.resolveLaunchPhase(account('completed'), m);
+  assert.equal(launch.firstPlanRecoveryLaunch(replay), replay, 'the same launch (same key), so a lost response never creates a second plan');
+  assert.deepEqual(launch.firstPlanRecoveryLaunch({ phase: 'ready' }), { phase: 'onboarding', mode: 'first-plan-recovery' });
+  assert.deepEqual(launch.firstPlanRecoveryLaunch({ phase: 'onboarding', mode: 'signed-in-resume' }), { phase: 'onboarding', mode: 'first-plan-recovery' });
+  assert.deepEqual(launch.firstPlanRecoveryLaunch(launch.resolveLaunchPhase(account('completed'), null)), { phase: 'onboarding', mode: 'first-plan-recovery' });
+});

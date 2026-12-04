@@ -2,15 +2,19 @@
 // the answers are saved and offers a retry when one is possible; Existing says the account was left alone.
 import type { Ref } from 'react';
 import { View, type Text } from 'react-native';
-import { Txt } from '../../../../variants/a/primitives';
-import { PlainAction } from '../../../shared/ui';
+import Reanimated, { FadeOut } from 'react-native-reanimated';
+import { motionDuration } from '../../../shared/motion';
+import { useReduceMotion } from '../../../shared/motionProvider';
+import { Entrance } from '../../../shared/motionPrimitives';
+import { InlineStatus, PlainAction } from '../../../shared/ui';
 import { COPY } from '../copy';
 import { ScreenBody, ScreenHead } from '../controls';
+import { startStatus, type StartState } from '../firstWorkout';
 import { ReadyCard } from '../ReadyCard';
 import type { ReadySummary } from '../readyModel';
 
 export type ExitView =
-  | { kind: 'ready'; summary: ReadySummary; unfold: boolean }
+  | { kind: 'ready'; summary: ReadySummary; unfold: boolean; start?: StartState }
   | { kind: 'unavailable'; canRetry: boolean }
   | { kind: 'existing' };
 
@@ -23,7 +27,10 @@ export function ReadyScreen({ view, name, titleRef, onToday }: {
     return (
       <View testID="a-ready">
         <ScreenHead display title={COPY.ready.title(name)} titleRef={titleRef} titleTestID="a-ready-title" />
-        <ScreenBody><ReadyCard summary={view.summary} unfold={view.unfold} /></ScreenBody>
+        <ScreenBody>
+          <ReadyCard summary={view.summary} unfold={view.unfold} />
+          {view.start ? <StartStatus start={view.start} /> : null}
+        </ScreenBody>
       </View>
     );
   }
@@ -39,5 +46,24 @@ export function ReadyScreen({ view, name, titleRef, onToday }: {
       <ScreenHead display title={COPY.unavailable.title(name)} sub={COPY.unavailable.body} titleRef={titleRef} titleTestID="a-ready-title" />
       {onToday ? <ScreenBody><PlainAction label={COPY.unavailable.today} captureId="a-go-today" chevron={null} placement="centered" onPress={onToday} /></ScreenBody> : null}
     </View>
+  );
+}
+
+/**
+ * The start's own status under the card (D5 §3.1). It enters with the 8 pt `smooth` rise (a 120 ms fade under
+ * Reduce Motion) and leaves with a `quick` fade when a retry starts. The pill is the one retry control, so the status
+ * carries no retry of its own. It never sets `numberOfLines`: large text wraps.
+ */
+function StartStatus({ start }: { start: StartState }) {
+  const reduce = useReduceMotion();
+  const status = startStatus(start);
+  // A retry goes through pending, which unmounts this block (it fades out) and mounts a fresh one (it rises in).
+  if (!status) return null;
+  return (
+    <Reanimated.View exiting={FadeOut.duration(reduce ? motionDuration.reduced : motionDuration.quick)}>
+      <Entrance from="up">
+        <InlineStatus tone={status.tone} message={status.message} testID="a-start-status" />
+      </Entrance>
+    </Reanimated.View>
   );
 }

@@ -154,6 +154,8 @@ export const COPY = {
     title: (name: string) => `${name}, your first plan is ready.`,
     more: (n: number) => `and ${n} more`,
     today: 'Go to Today',
+    start: 'Start my first workout',
+    starting: 'Starting your workout…',
   },
   unavailable: {
     title: (name: string) => `Your answers are saved, ${name}.`,
@@ -167,5 +169,5 @@ export const COPY = {
     body: 'Your account is unchanged. The answers from this iPhone weren’t used.',
     today: 'Go to Today',
   },
-  nav: { back: 'Back', skip: 'Skip', continue: 'Continue' },
+  nav: { back: 'Back', skip: 'Skip', continue: 'Continue', today: 'Today' },
 } as const;

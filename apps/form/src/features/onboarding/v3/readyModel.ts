@@ -11,6 +11,8 @@ export const MAX_MOVEMENTS = 5;
 
 export type ReadySummary = {
   title: string;
+  /** The verified plan's id: the continuity id of the workout it starts is `today-workout:{planId}`. */
+  planId: string;
   planName: string;
   duration: string;
   movements: string[];
@@ -50,6 +52,7 @@ export function readySummary(input: {
   const phrase = areasPhrase(areas);
   return {
     title: `${input.name}, your first plan is ready.`,
+    planId: input.plan.id,
     planName: input.plan.name,
     duration: planDuration(input.plan),
     movements,
@@ -60,8 +63,8 @@ export function readySummary(input: {
 }
 
 /**
- * Whether Ready may offer "Start my first workout": a live plan, a Home that can start it and, for a source plan,
- * a source-aware training renderer. Until the first-workout intent lands, Ready offers "Go to Today" only.
+ * Whether Ready may offer "Start my first workout": a live plan, a Home that can present the started workout and,
+ * for a source plan, a source-aware training renderer. Otherwise Ready offers "Go to Today" only.
  */
 export function canStartFirstWorkout(plan: StoredPlan | null, caps: { renderHome: boolean; renderSourceTraining: boolean }): boolean {
   return !!plan && !plan.archived && caps.renderHome && (isLegacyPlan(plan) || caps.renderSourceTraining);

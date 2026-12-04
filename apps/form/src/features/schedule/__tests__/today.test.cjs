@@ -266,3 +266,28 @@ test('a host without a schedule controller resolves Today to the plain fallback 
   assert.equal(today.resolveToday(input({ view: { status: 'error', error: failure() } })).error.code, 'network_error');
   assert.deepEqual(today.resolveToday(input({ view, activePlan: null })), { kind: 'noPlan' });
 });
+
+test('withFirstPlan: an active workout is kept; every other card becomes the first-plan card while the overlay is on', () => {
+  const session = { id: 's1', planId: 'pb' };
+  const active = today.resolveToday(input({ active: session }));
+  assert.equal(today.withFirstPlan(active, true), active, 'an active workout always wins');
+  for (const card of [
+    { kind: 'noPlan' }, { kind: 'loading' }, today.resolveToday(input({ view: ready(week({ days: [], template: [] })), legacyPlans: [], activePlan: null })),
+    today.resolveToday(input({ view: ready(week({ days: [] })) })), today.resolveToday(input({ view: { status: 'error', error: failure() } })),
+  ]) {
+    assert.deepEqual(today.withFirstPlan(card, true), { kind: 'firstPlan' }, card.kind);
+  }
+  assert.deepEqual(today.withFirstPlan({ kind: 'rest', next: null, templateEmpty: true }, true), { kind: 'firstPlan' });
+});
+
+test('withFirstPlan with the overlay off returns the very same card, and resolveToday never produces the first-plan kind', () => {
+  const cards = [
+    today.resolveToday(input()), today.resolveToday(input({ view: { status: 'loading' } })),
+    today.resolveToday(input({ view: { status: 'error', error: today.SCHEDULE_UNSUPPORTED }, activePlan: null })),
+    today.resolveToday(input({ active: { id: 's1', planId: 'pb' } })),
+  ];
+  for (const card of cards) {
+    assert.equal(today.withFirstPlan(card, false), card, card.kind);
+    assert.notEqual(card.kind, 'firstPlan');
+  }
+});

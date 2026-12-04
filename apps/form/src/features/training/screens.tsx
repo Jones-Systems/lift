@@ -6,7 +6,7 @@ import type { AppMode, Exercise, History, Plan, Preferences, Schedule, ScheduleD
 import { useTextScale } from '../../variants/a/theme';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
 import { deviceCivilToday, formatDay, type CivilDate } from '../schedule/dates';
-import { compactWeek, dayPreview, resolveToday, weekProgress, weekStrip } from '../schedule/today';
+import { compactWeek, dayPreview, resolveToday, weekProgress, weekStrip, withFirstPlan } from '../schedule/today';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Art, ChoiceRow, Choices, Gutter, InlineStatus, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner,
@@ -35,7 +35,7 @@ function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: ()
 
 export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, active, history, stats, start, resume, entries, selectedDate,
   canReschedule, onSelectDate, onSettings, onStart, onRetryStart, onResume, onGoToWorkout, onReschedule, onDoToday, onRestore, onOpenWeek,
-  onOpenWeekly, onChoosePlan, onCreatePlan, onRetrySchedule, onRetryHistory }: {
+  onOpenWeekly, onChoosePlan, onCreatePlan, firstPlan, onRetrySchedule, onRetryHistory }: {
   name: string; appMode: AppMode; schedule: Remote<Schedule>; legacyPlans: Plan[]; activePlan: Plan | null; active: WorkoutSession | null;
   history: Remote<History>; stats: Remote<Stats>; start: TrainingStartCommand | null; resume: ResumeState;
   entries: { label: string; onPress: () => void; testID: string }[];
@@ -46,15 +46,20 @@ export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, 
   onReschedule: (day: ScheduleDay, opener?: RefObject<View | null>) => void;
   onDoToday: (next: ScheduleDay) => void; onRestore: (day: ScheduleDay) => void; onOpenWeek: () => void; onOpenWeekly?: () => void;
   onChoosePlan: () => void; onCreatePlan: () => void; onRetrySchedule: () => void; onRetryHistory: () => void;
+  /** v3 only: the account has no plans at all, so Today offers Build my plan (an active workout still wins). */
+  firstPlan?: { onBuild(): void };
 }) {
   const { large } = useTextScale();
   const view = schedule.status === 'ready' ? schedule.value : null;
   const todayDate = view?.today ?? deviceCivilToday();
   const away = view !== null && selectedDate !== null && selectedDate !== view.today;
-  const card = away ? dayPreview(view, selectedDate, legacyPlans) : resolveToday({ view: schedule, legacyPlans, activePlan, active });
-  const strip = view && !large ? weekStrip(view) : null;
-  const compact = view && large ? compactWeek(weekStrip(view)) : null;
-  const progress = view ? weekProgress(view) : null;
+  const resolved = away ? dayPreview(view, selectedDate, legacyPlans) : resolveToday({ view: schedule, legacyPlans, activePlan, active });
+  const card = withFirstPlan(resolved, !!firstPlan);
+  // Nothing to schedule yet: the first-plan card is the one focal object, so the strip and the week line stay out.
+  const firstPlanCard = card.kind === 'firstPlan';
+  const strip = view && !large && !firstPlanCard ? weekStrip(view) : null;
+  const compact = view && large && !firstPlanCard ? compactWeek(weekStrip(view)) : null;
+  const progress = view && !firstPlanCard ? weekProgress(view) : null;
   const restful = card.kind === 'rest' || card.kind === 'noPlan' || card.kind === 'loading';
   return (
     <Screen testID="screen-today" sticky={strip ? (
@@ -75,7 +80,7 @@ export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, 
         <Title display text={HC.hello(name)} testID="a-today-title" />
         {restful ? <Subtitle text="Let’s make room to move." /> : null}
       </Gutter>
-      {card.kind === 'rest' || card.kind === 'noPlan' ? <Gutter style={s.gap32}><Art /></Gutter> : null}
+      {card.kind === 'rest' || card.kind === 'noPlan' || firstPlanCard ? <Gutter style={s.gap32}><Art /></Gutter> : null}
       <Section>
         {history.status === 'error' ? <InlineStatus tone="warning" message={HC.historyUnknown} onRetry={onRetryHistory} retryLabel={HC.retry}
           testID="a-today-history-unknown" /> : null}
@@ -83,7 +88,7 @@ export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, 
           <TodayCard card={card} start={start} resume={resume} canReschedule={canReschedule} onStart={onStart} onRetryStart={onRetryStart}
             onResume={onResume} onGoToWorkout={onGoToWorkout} onReschedule={onReschedule} onDoToday={onDoToday} onRestore={onRestore}
             onOpenWeek={onOpenWeek} onOpenWeekly={onOpenWeekly} onChoosePlan={onChoosePlan} onCreatePlan={onCreatePlan}
-            onRetrySchedule={onRetrySchedule} />
+            onBuildFirstPlan={firstPlan?.onBuild} onRetrySchedule={onRetrySchedule} />
         </TabTransition>
       </Section>
       {progress && progress.total > 0 ? (

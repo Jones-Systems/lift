@@ -1,6 +1,6 @@
 // Exact strings from settings-training v2 copy.md (#training, #errors). Keys follow that file.
-// The workout-delight strings (D3 §4.10) sit at the end of TC. `resumeOther` and `goToWorkout` belong to lane I2
-// (hubCopy.ts) and are deliberately absent here.
+// The workout-delight strings (D3 §4.10) and the first-plan recovery strings (D5 §4.2) sit at the end of TC.
+// `resumeOther` and `goToWorkout` belong to lane I2 (hubCopy.ts) and are deliberately absent here.
 import type { ServerError } from './model';
 
 /** "1 minute 12 seconds", "45 seconds", "2 minutes". Local to the rest copy; not exported. */
@@ -92,6 +92,14 @@ export const TC = {
   recapAnnounce: (n: number) => `Workout saved. ${n} ${n === 1 ? 'set' : 'sets'} confirmed.`,
   viewWorkout: 'View workout',
   thisWeek: 'This week',
+
+  /* ---------------- first-plan recovery (D5 §4.2) ---------------- */
+  firstPlan: {
+    title: 'Your first plan isn’t built yet.',
+    body: 'Your answers are saved. Build it now, or make your own.',
+    build: 'Build my plan',
+    make: 'Make my own plan',
+  },
 } as const;
 
 /** Error copy keyed by server code (copy.md#errors); falls back to the server's own message. */
