@@ -326,6 +326,7 @@
         "apps/form/tests/renderer/runtime-auth.test.tsx",
         "apps/form/tests/renderer/settings-edit-sheets.test.tsx",
         "apps/form/tests/renderer/shell-navigation.test.tsx",
+        "apps/form/tests/renderer/shell-onboarding-v3.test.tsx",
         "apps/form/tests/renderer/text-scale-override.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
         "apps/form/tests/renderer/today-schedule.test.tsx",

@@ -27,6 +27,9 @@ import type {
 } from '../contract';
 import { CuesScreen } from '../cues/CuesScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
+import { isOnboardingV3Enabled } from '../onboarding/v3/flags';
+import type { OnboardingLaunch } from '../onboarding/v3/launch';
+import type { OnboardingDone } from '../onboarding/v3/OnboardingV3';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
 import { createScheduleController, type AcknowledgedChange, type ScheduleController } from '../schedule/controller';
 import { deviceCivilToday, deviceZone } from '../schedule/dates';
@@ -40,6 +43,12 @@ import {
   useToast,
 } from '../shared/ui';
 import { HomeLayer, RouteLayer, defaultBack, routeIdentity } from './ShellLayers';
+
+/**
+ * The v3 onboarding entry points. They are required the first time a build with v3 on needs them, so a build with v3
+ * off never evaluates the v3 modules and the shell's module graph is the one it always had.
+ */
+const v3Onboarding = (): typeof import('../onboarding/v3/OnboardingEntry') => require('../onboarding/v3/OnboardingEntry');
 
 type Route = { back?: string } & (
   | { name: 'home' }
@@ -97,6 +106,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const focusReturn = useMemo(createFocusReturn, []);
   const latest = useRef(data);
   latest.current = data;
+  /** v3 onboarding only: where `loadAccount` sent this account (resume answers, or resume a first-plan handoff). */
+  const onboardingLaunch = useRef<OnboardingLaunch | null>(null);
 
   /* ---------------- session epoch and actor guard ---------------- */
 
@@ -256,6 +267,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     expireVoiceScope('account_changed');
     epochRef.current += 1;
     latest.current = EMPTY;
+    onboardingLaunch.current = null;
     setData(EMPTY);
     transitionRoutes([{ name: 'home' }]);
     setNotice(message);
@@ -414,6 +426,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     epochRef.current += 1;
     const epoch = epochRef.current;
     latest.current = EMPTY;
+    onboardingLaunch.current = null;
     setData(EMPTY);
     transitionRoutes([{ name: 'home' }]);
     setPhase('loading'); setFatal(null);
@@ -433,8 +446,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
       setData({ ...EMPTY, account, entitlements, settings });
       latest.current = { ...EMPTY, account, entitlements, settings };
       setNotice(null);
+      // v3 onboarding also looks for a first-plan handoff marker on this device (never rejects: a storage error is the
+      // legacy answer). With v3 off nothing is awaited here, so the legacy timing is unchanged.
+      const launch = isOnboardingV3Enabled() ? await v3Onboarding().resolveOnboardingLaunch(account) : null;
+      if (!auth.isCurrent() || !isCurrent(who)) return;
+      onboardingLaunch.current = launch;
       // Existing accounts with completed onboarding go straight home; no onboarding or purchase step repeats.
-      setPhase(account.onboarding.status === 'completed' ? 'ready' : 'onboarding');
+      setPhase(launch ? launch.phase : account.onboarding.status === 'completed' ? 'ready' : 'onboarding');
       void loadPlans(who);
     } catch (error) {
       if (!isCurrent({ epoch, accountId: null })) return;
@@ -546,8 +564,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
         }
       });
     };
-    return settle(who, await attempt(), (r) => { if (r.status === 'saved') signedOut(null); },
-      () => authTransitionCurrent(who, transition));
+    return settle(who, await attempt(), (r) => {
+      if (r.status === 'saved') {
+        // v3 onboarding keeps a draft, a commitment and a first-plan marker on this device; a confirmed sign-out clears
+        // them (attempted, never blocking). A 401 sign-out keeps them: the person returns to sign-in with the draft intact.
+        if (isOnboardingV3Enabled()) void v3Onboarding().clearAllOnboardingDeviceState();
+        signedOut(null);
+      }
+    }, () => authTransitionCurrent(who, transition));
   }, [resources, actor, settle, signedOut, isCurrent, notifyVoiceExit, runAuthTransition, authTransitionCurrent]);
 
   const sessionAction = useMemo(() => {
@@ -565,7 +589,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
         return result.status === 'unknown' ? { status: 'unknown', retry: () => attempt(result.retry) } : result;
       };
       return settle(who, await attempt(() => handler(action)), (r) => {
-        if (r.status === 'saved' && action === 'revokeAllSessions') signedOut(null);
+        if (r.status === 'saved' && action === 'revokeAllSessions') {
+          if (isOnboardingV3Enabled()) void v3Onboarding().clearAllOnboardingDeviceState();
+          signedOut(null);
+        }
       }, () => authTransitionCurrent(who, transition));
     };
   }, [props.onSessionAction, actor, settle, signedOut, isCurrent, notifyVoiceExit, runAuthTransition, authTransitionCurrent]);
@@ -585,8 +612,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }
     if (phase === 'signed-out' || !data.account || !accountSession) {
       const who = actor();
-      return { covered: false, node: <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
-        onAuthenticated={bind(who, () => void loadAccount())} onRetryCapabilities={() => void loadCapabilities()} /> };
+      const authProps = { resources, capabilities, identity: props.identity, notice,
+        onAuthenticated: bind(who, () => void loadAccount()), onRetryCapabilities: () => void loadCapabilities() };
+      if (isOnboardingV3Enabled()) {
+        const { SignedOutEntry } = v3Onboarding();
+        return { covered: false, node: <SignedOutEntry auth={authProps} /> };
+      }
+      return { covered: false, node: <AuthFlow {...authProps} /> };
     }
 
     const account = data.account;
@@ -607,6 +639,30 @@ export function FormAccountApp(props: FormAccountAppProps) {
     /** Late child results for another account (or an earlier session) are dropped. */
     const commitAccount = (next: Account) => { if (currentView() && next.accountId === who.accountId) commitFor(who, (d) => ({ ...d, account: next })); };
 
+    if (phase === 'onboarding' && isOnboardingV3Enabled()) {
+      const launch = onboardingLaunch.current;
+      const resume = launch?.phase === 'onboarding' ? launch : null;
+      /** The plan the first-plan handoff verified, in the cache before Today renders, so Today never flashes "no plan". */
+      const adopt = (plan: StoredPlan) => {
+        const next = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
+        latest.current = next(latest.current);
+        commitFor(who, d => currentView() ? next(d) : d);
+      };
+      const finish = (result: OnboardingDone) => {
+        if (!currentView()) return;
+        onboardingLaunch.current = null;
+        if (result.plan) adopt(result.plan);
+        setPhase('ready');
+        transitionRoutes(result.next === 'create-plan' ? [{ name: 'home' }, { name: 'plans', back: 'Today' }] : [{ name: 'home' }], currentView);
+        void reload();
+      };
+      const { SignedInOnboarding } = v3Onboarding();
+      return { covered: false, node: (
+        <SignedInOnboarding mode={resume?.mode ?? 'signed-in-resume'} marker={resume?.mode === 'resume-handoff' ? resume.marker : null}
+          account={account} resources={scopedResources} isCurrentSession={currentView} firstPlan={props.firstPlan}
+          onAccount={commitAccount} onUnauthenticated={unauthenticated} onDone={finish} />
+      ) };
+    }
     if (phase === 'onboarding') {
       return { covered: false, node: (
         <OnboardingFlow resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}

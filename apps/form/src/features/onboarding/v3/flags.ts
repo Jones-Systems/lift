@@ -26,7 +26,8 @@ let override: boolean | null = null;
 export function isOnboardingV3Enabled(): boolean {
   if (override !== null) return override;
   if (process.env.EXPO_PUBLIC_FORM_ONBOARDING_V3 === '1') return true;
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  // A browser window is checked first: a host with no window never asks the platform module.
+  if (typeof window !== 'undefined' && Platform.OS === 'web') {
     try { return new URLSearchParams(window.location.search).get('onboarding') === 'v3'; } catch { return false; }
   }
   return false;
