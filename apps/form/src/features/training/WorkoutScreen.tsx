@@ -41,7 +41,7 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Tile = 'reps' | 'load';
 
-/** A second Confirm for the same movement inside this window is ignored (a forgiving touch window, B44). */
+/** A second Confirm for the same movement inside this window is ignored (a forgiving touch window). */
 const CONFIRM_GUARD_MS = 400;
 /** The figure's demo ends once its bottom edge is this close to the top of the viewport. */
 const FIGURE_SCROLL_SLACK = 24;

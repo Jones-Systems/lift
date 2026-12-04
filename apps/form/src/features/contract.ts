@@ -55,7 +55,7 @@ export type FormAccountAppProps = {
   /** Activity lane (logging/catalog/streaks). Navigation seam only; absent means no entry point. */
   renderActivity?: (ctx: FeatureSlotContext) => ReactNode;
   /**
-   * Feature requests board (B5, Community-owned module and screens). Navigation seam only: when present, Settings shows
+   * Feature requests board (Community-owned module and screens). Navigation seam only: when present, Settings shows
    * one "Feature requests" row in its grouped list. Absent means no entry point. No new tab.
    */
   renderFeatureRequests?: (ctx: FeatureSlotContext) => ReactNode;
@@ -137,7 +137,7 @@ export type SettingsSlotContext = {
   openBody?: () => void;
   /** Present only when root supplies renderCommunity; group privacy lives in that lane. */
   openCommunitySettings?: () => void;
-  /** Present only when root supplies renderFeatureRequests (B5, Community-owned board). */
+  /** Present only when root supplies renderFeatureRequests (Community-owned board). */
   openFeatureRequests?: () => void;
   /** Label of the screen Settings returns to ("Today", "Coach", "Plan"…); absent reads "Today". */
   backLabel?: string;
