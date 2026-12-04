@@ -1,5 +1,5 @@
 // Feature flags for v3 onboarding. Static configuration, never remote. `isOnboardingV3Enabled` decides whether the
-// shell mounts v3 at all; the four motion flags decide which bold moments play inside it. Reduce Motion overrides
+// shell mounts v3 at all; the motion flags decide which bold moments play inside it. Reduce Motion overrides
 // every motion flag: it is read live by each component, not here.
 import { Platform } from 'react-native';
 
@@ -12,9 +12,13 @@ export type OnboardingFeatures = {
   readyHingeUnfold: boolean;
   /** A flat paper sun behind the figure on Try completion and a verified Ready only. */
   paperSun: boolean;
+  /** A small nod of the stage figure when an answer lands (Goals' first goal, Experience, Days, Length). Off: no nod. */
+  figureNod: boolean;
 };
 
-export const DEFAULT_FEATURES: OnboardingFeatures = { stageFigureDemos: true, tryRepFigure: true, readyHingeUnfold: true, paperSun: true };
+export const DEFAULT_FEATURES: OnboardingFeatures = {
+  stageFigureDemos: true, tryRepFigure: true, readyHingeUnfold: true, paperSun: true, figureNod: true,
+};
 
 let override: boolean | null = null;
 

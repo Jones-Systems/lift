@@ -1,6 +1,6 @@
 // The persistent stage above every question: the paper figure on its mat, the paper sun, and the week ribbon.
-// It never takes part in the step transition. The figure is driven four ways: held still, played once, looped
-// (Building) or driven by practice reps (Try). Reduce Motion forces a still figure (PaperFigure does it) and
+// It never takes part in the step transition. The figure is driven five ways: held still, played once, looped
+// (Building), driven by practice reps (Try) or nodding on an answer. Reduce Motion forces a still figure (PaperFigure does it) and
 // every flag falls back to a still figure too. Only one animated figure is ever on screen.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -93,9 +93,11 @@ function useRepDriver(reps: number, enabled: boolean, onComplete: () => void) {
   return progress;
 }
 
-export function Stage({ size, movement, drive, sun = false, ribbon, paused = false, features = DEFAULT_FEATURES }: {
+export function Stage({ size, movement, drive, sun = false, ribbon, paused = false, features = DEFAULT_FEATURES, nod = 0 }: {
   size: StageSize; movement: StageMovement; drive: StageDrive; sun?: boolean; ribbon?: StageRibbon | null; paused?: boolean;
   features?: OnboardingFeatures;
+  /** Bumped by the flow when an answer lands; the figure nods once per change. */
+  nod?: number;
 }) {
   const reduce = useReduceMotion();
   const { large } = useTextScale();
@@ -152,7 +154,8 @@ export function Stage({ size, movement, drive, sun = false, ribbon, paused = fal
       <Animated.View style={[s.band, bandStyle]}>
         <Animated.View style={[s.figure, fadeStyle]}>
           {sunOn ? <PaperSun size={figure} /> : null}
-          <PaperFigure movement={movement} state={state} size={figure} progress={progress} paused={stopped} decorative testID="a-figure" />
+          <PaperFigure movement={movement} state={state} size={figure} progress={progress} paused={stopped} decorative testID="a-figure"
+            reaction={features.figureNod && !reduce ? { kind: 'nod', key: nod } : undefined} />
         </Animated.View>
       </Animated.View>
       {ribbon ? (

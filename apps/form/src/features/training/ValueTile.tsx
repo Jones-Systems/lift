@@ -1,6 +1,7 @@
 // Reps / load tile for the next set (D3 §4.3): the Open Mat stepper field, plus tap-the-value to type a number.
-// The steppers stay, so the tap path is never removed (B29, B21). Typing writes only valid values to the draft;
-// an invalid or empty entry is held locally, reported through onValidityChange, and reverted on blur.
+// The steppers stay, so the tap path is never removed. Typing writes only valid values to the draft; an invalid or
+// empty entry is held locally, reported through onValidityChange, and reverted on blur. A stepper pressed while
+// typing replaces the typed text with the stepped value, so the field always shows the number that will be logged.
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import type { Preferences } from '../../api/domain';
@@ -42,6 +43,10 @@ export function steppedValue(kind: ValueTileProps['kind'], value: number, delta:
   return Math.min(MAX_KG, Math.max(0, kgFromDisplay(Math.max(0, shown), unit)));
 }
 
+/** The text the field holds when it opens or is stepped: the plain number in the shown unit. */
+const entryText = (kind: ValueTileProps['kind'], value: number, unit: Preferences['loadUnit']): string =>
+  (kind === 'reps' ? String(value) : String(displayLoad(value, unit)));
+
 const parseFor = (kind: ValueTileProps['kind'], text: string, unit: Preferences['loadUnit']): EntryResult =>
   (kind === 'reps' ? parseRepsEntry(text) : parseLoadEntry(text, unit));
 
@@ -64,13 +69,20 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
     const next = delta < 0 ? downNext : upNext;
     if (next === value) return; // a stepper at its bound does nothing and says nothing
     haptic('selection');
+    if (editingRef.current) {
+      // Typing: the field must show what is logged. The step replaces whatever was typed (even an entry that was
+      // rejected or left empty), so the invalid state and its message are over.
+      setText(entryText(kind, next, unit));
+      setMessage(null);
+      onValidityChange(true);
+    }
     onChange(next);
   };
 
   const startEditing = () => {
     if (disabled) return;
     editingRef.current = true;
-    setText(kind === 'reps' ? String(value) : String(displayLoad(value, unit)));
+    setText(entryText(kind, value, unit));
     setMessage(null);
     setEditing(true);
     onEditingChange(true);

@@ -2,9 +2,13 @@
 // here to add an exercise. Every clip is validated against the rig when this module loads.
 import { compileClip, poseFrom, type CompiledClip, type FigureMovement } from '../clip';
 import { JOINTS, type Joint } from '../rig';
+import bicepCurl from './bicep-curl.json';
 import calfRaise from './calf-raise.json';
 import deadBug from './dead-bug.json';
 import floorPress from './floor-press.json';
+import forearmPlank from './forearm-plank.json';
+import gluteBridge from './glute-bridge.json';
+import overheadPress from './overhead-press.json';
 import pushUp from './push-up.json';
 import romanianDeadlift from './romanian-deadlift.json';
 import splitSquat from './split-squat.json';
@@ -15,6 +19,7 @@ import wallPushUp from './wall-push-up.json';
 /** Raw clip files, exported for validation tests and tooling. The squat stays first (tests clone it). */
 export const exerciseClipFiles: readonly unknown[] = [
   squat, romanianDeadlift, pushUp, floorPress, supportedRow, calfRaise, splitSquat, deadBug, wallPushUp,
+  overheadPress, gluteBridge, forearmPlank, bicepCurl,
 ];
 
 /** Compiled clips by id. An invalid file throws here, so a broken clip fails tests and development builds. */
@@ -45,6 +50,7 @@ export const standingClip: CompiledClip = {
   lag: poseFrom({}),
   cycleMs: 1000,
   stillIndex: 0,
+  keyPoseIndex: 0,
   demoCycles: null,
 };
 
@@ -59,6 +65,14 @@ const CELEBRATE_JOINTS: readonly Joint[] = ['spine', 'neck', 'shoulderNear', 'el
 /** The finish pose reached from a still pose: celebratePose's upper body over the still pose's pelvis and legs. */
 export function celebrateTargetFor(still: readonly number[]): number[] {
   return JOINTS.map((joint, index) => (CELEBRATE_JOINTS.includes(joint) ? celebratePose[index] : still[index]));
+}
+
+/** The nod's chin drop and, on a standing figure, its bow from the waist (degrees). */
+export const NOD_NECK = 14;
+export const NOD_SPINE = 3;
+/** The lowest point of a nod from a still pose. Only a standing figure bows, so no planted hand or elbow can slide. */
+export function nodTargetFor(still: readonly number[], standing: boolean): number[] {
+  return JOINTS.map((joint, index) => still[index] + (joint === 'neck' ? NOD_NECK : joint === 'spine' && standing ? NOD_SPINE : 0));
 }
 
 const STAND_TOLERANCE = 5;
@@ -132,6 +146,31 @@ export const exerciseMovements: Readonly<Record<string, FigureMovement>> = {
   'wall-push-up': 'wallpush',
   'wall-pushup': 'wallpush',
   'wall-press-up': 'wallpush',
+  // Standing, both dumbbells pressed from the shoulders to straight arms overhead. Not seated, machine, landmine or push press.
+  'overhead-press': 'overhead',
+  'dumbbell-overhead-press': 'overhead',
+  'db-overhead-press': 'overhead',
+  'standing-overhead-press': 'overhead',
+  'standing-dumbbell-press': 'overhead',
+  'standing-dumbbell-shoulder-press': 'overhead',
+  // Lying on the back, both feet planted, hips lifted to a straight shoulder-hip-knee line. Not single-leg, hip thrust or loaded variants.
+  'glute-bridge': 'bridge',
+  'bodyweight-glute-bridge': 'bridge',
+  'hip-bridge': 'bridge',
+  // On forearms and toes. Not a side plank or a straight-arm (high) plank.
+  plank: 'plank',
+  'forearm-plank': 'plank',
+  'front-plank': 'plank',
+  'elbow-plank': 'plank',
+  'low-plank': 'plank',
+  // Standing, both arms curling dumbbells with the palms up. Never the bare id 'curl' (leg curl). Not hammer, preacher, cable or barbell curls.
+  'bicep-curl': 'curl',
+  'biceps-curl': 'curl',
+  'dumbbell-curl': 'curl',
+  'dumbbell-bicep-curl': 'curl',
+  'dumbbell-biceps-curl': 'curl',
+  'standing-dumbbell-curl': 'curl',
+  'db-curl': 'curl',
 };
 
 /** Movement pattern for an exercise by catalog id or display name, or null when none is authored. */

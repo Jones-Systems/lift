@@ -1,0 +1,121 @@
+{
+  "id": "overhead-press",
+  "version": 1,
+  "movement": "overhead",
+  "label": "Dumbbell overhead press",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearAnkle",
+    "at": [
+      104,
+      220
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel"
+  ],
+  "stillKey": "rack",
+  "keyPoseKey": "lockout",
+  "lag": {
+    "neck": 0.08,
+    "shoulderFar": 0.05,
+    "elbowFar": 0.05
+  },
+  "keys": [
+    {
+      "id": "rack",
+      "holdMs": 400,
+      "toNextMs": 450,
+      "ease": "in",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": -2,
+        "shoulderNear": 30,
+        "elbowNear": 150,
+        "wristNear": 8,
+        "shoulderFar": 26,
+        "elbowFar": 150,
+        "wristFar": 8,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "pressing",
+      "holdMs": 0,
+      "toNextMs": 450,
+      "ease": "out",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": -6,
+        "shoulderNear": 96,
+        "elbowNear": 84,
+        "wristNear": 8,
+        "shoulderFar": 92,
+        "elbowFar": 88,
+        "wristFar": 8,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "lockout",
+      "holdMs": 300,
+      "toNextMs": 600,
+      "ease": "in",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": 2,
+        "shoulderNear": 164,
+        "elbowNear": 8,
+        "wristNear": 8,
+        "shoulderFar": 160,
+        "elbowFar": 12,
+        "wristFar": 8,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "lowering",
+      "holdMs": 0,
+      "toNextMs": 650,
+      "ease": "out",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": -6,
+        "shoulderNear": 96,
+        "elbowNear": 84,
+        "wristNear": 8,
+        "shoulderFar": 92,
+        "elbowFar": 88,
+        "wristFar": 8,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    }
+  ]
+}

@@ -532,3 +532,102 @@ describe('the Standard and Large layouts', () => {
     expect(figure.mock.calls.at(-1)![0]).toMatchObject({ size: 160 });
   });
 });
+
+describe('the stage figure nods when an answer lands', () => {
+  let figure: jest.SpiedFunction<typeof illustration.PaperFigure>;
+  beforeEach(() => { figure = jest.spyOn(illustration, 'PaperFigure'); });
+  const last = () => figure.mock.calls.at(-1)![0];
+  const reaction = () => last().reaction;
+  const noGoals = () => { const base = draftAt('goals'); return draftAt('goals', { answers: { ...base.answers, goals: [] } }); };
+
+  test('Goals: the first goal nods; a second goal, a deselection and a refused fourth tap do not', async () => {
+    await mountFlow({ seed: noGoals() });
+    await onScreen('a-goal-1');
+    expect(reaction()).toEqual({ kind: 'nod', key: 0 });
+    await press('a-goal-1');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await press('a-goal-2');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await press('a-goal-2');
+    await press('a-goal-1');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await press('a-goal-1');
+    expect(reaction()).toEqual({ kind: 'nod', key: 2 });
+  });
+
+  test('Goals: a refused fourth goal leaves the key alone', async () => {
+    await mountFlow({ seed: noGoals() });
+    await onScreen('a-goal-1');
+    for (const id of ['a-goal-1', 'a-goal-2', 'a-goal-3']) await press(id);
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await press('a-goal-4');
+    expect(maybeId('a-goal-cap')).not.toBeNull();
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+  });
+
+  test('Experience, Days and Length each nod once for a different answer, and not for the same one again', async () => {
+    await mountFlow({ seed: draftAt('experience') });
+    await onScreen('a-exp-new');
+    expect(reaction()).toEqual({ kind: 'nod', key: 0 });
+    await press('a-exp-new');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await press('a-exp-new');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await cleanup();
+    figure.mockClear();
+    await mountFlow({ seed: draftAt('days') });
+    await onScreen('a-days-4');
+    await press('a-days-4');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await press('a-days-4');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await cleanup();
+    figure.mockClear();
+    await mountFlow({ seed: draftAt('length') });
+    await onScreen('a-minutes-45');
+    await press('a-minutes-45');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+    await press('a-minutes-45');
+    expect(reaction()).toEqual({ kind: 'nod', key: 1 });
+  });
+
+  test('Equipment and Body never nod', async () => {
+    await mountFlow({ seed: draftAt('equipment') });
+    await onScreen('a-equipment-dumbbells');
+    const before = reaction();
+    await press('a-equipment-dumbbells');
+    expect(reaction()).toEqual(before);
+    await cleanup();
+    figure.mockClear();
+    await mountFlow({ seed: draftAt('body') });
+    await onScreen('a-body-age');
+    const body = reaction();
+    await press('a-body-age');
+    await fireEvent.changeText(await screen.findByTestId('a-body-field-input'), '34');
+    await press('a-body-set');
+    expect(byId('a-body-age-value')).toBeTruthy();
+    expect(reaction()).toEqual(body);
+  });
+
+  test('Continue answers at once after an answer: the nod never delays or disables it', async () => {
+    await mountFlow({ seed: draftAt('experience') });
+    await onScreen('a-exp-new');
+    await press('a-exp-new');
+    expect(byId('a-continue').props.accessibilityState ?? {}).not.toMatchObject({ disabled: true });
+    await press('a-continue');
+    expect(await onScreen('a-equipment-dumbbells')).toBeTruthy();
+  });
+
+  test('Reduce Motion, or the figureNod flag off, asks for no nod at all', async () => {
+    await mountFlow({ reduceMotion: true, seed: noGoals() });
+    await onScreen('a-goal-1');
+    await press('a-goal-1');
+    expect(reaction()).toBeUndefined();
+    await cleanup();
+    figure.mockClear();
+    await mountFlow({ features: { figureNod: false }, seed: noGoals() });
+    await onScreen('a-goal-1');
+    await press('a-goal-1');
+    expect(reaction()).toBeUndefined();
+  });
+});

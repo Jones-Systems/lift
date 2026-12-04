@@ -2,7 +2,8 @@
 // never import card paths, clip files or a renderer. The default renderer is the Open Mat paper rig
 // (react-native-svg + Reanimated, figure/PaperRigSvg.tsx); another renderer (Skia, Rive) is registered
 // through IllustrationProvider and draws whatever it supports. Anything it does not support falls back to
-// the default, so a missing figure never leaves a hole. Reduce Motion always shows the still pose.
+// the default, so a missing figure never leaves a hole. Reduce Motion shows the clip's key pose (the rest pose for the
+// finish moment) and drops reactions.
 import { createContext, useContext, useMemo, type ComponentType, type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
@@ -32,6 +33,11 @@ export function figureCanCelebrate(movement: FigureMovement): boolean {
 
 export type FigureState = 'still' | 'demo' | 'celebrate';
 
+/** Which still a renderer shows: `rest` (the loop's first key) or `key` (the clip's Reduce Motion key pose). */
+export type FigureStillPose = 'rest' | 'key';
+/** A one-shot acknowledgment. A change of `key` plays it once; the first key a figure sees never plays. */
+export type FigureReaction = { kind: 'nod'; key: number };
+
 export type PoseFigureProps = {
   movement: FigureMovement;
   /** `still` (default) holds the clip's still pose; `demo` loops the exercise; `celebrate` plays the one finish moment. */
@@ -42,6 +48,8 @@ export type PoseFigureProps = {
   progress?: SharedValue<number>;
   /** Stops the loop on its first pose, for a figure that is off screen or covered. */
   paused?: boolean;
+  /** A small acknowledgment on a still figure. Ignored under Reduce Motion, while paused and while a demo or the finish moment plays. */
+  reaction?: FigureReaction;
   /** Hidden from assistive tech unless labelled; the screen's text carries the instruction. */
   decorative?: boolean;
   label?: string;
@@ -52,6 +60,8 @@ export type PoseFigureProps = {
 /** What a renderer receives: the request, with Reduce Motion applied, plus the movement's resolved clip. */
 export type FigureRendererProps = Omit<PoseFigureProps, 'state' | 'decorative' | 'label' | 'style'> & {
   state: FigureState;
+  /** The still a `still` figure holds. PaperFigure picks `key` under Reduce Motion and `rest` otherwise. */
+  stillPose: FigureStillPose;
   clip: CompiledClip;
 };
 
@@ -65,8 +75,8 @@ export interface IllustrationRenderer {
 export const paperRigRenderer: IllustrationRenderer = {
   id: 'paper-rig-svg',
   supports: () => true,
-  Figure: ({ clip, state, size, progress, paused, testID }) => (
-    <PaperRigSvg clip={clip} state={state} size={size} progress={progress} paused={paused} testID={testID} />
+  Figure: ({ clip, state, stillPose, reaction, size, progress, paused, testID }) => (
+    <PaperRigSvg clip={clip} state={state} stillPose={stillPose} reaction={reaction} size={size} progress={progress} paused={paused} testID={testID} />
   ),
 };
 
@@ -88,10 +98,13 @@ export function useIllustrationRenderer(movement: FigureMovement, state: FigureS
   return registered.find((renderer) => renderer.supports(movement, state)) ?? paperRigRenderer;
 }
 
-/** The one figure component. Decorative unless given a `label`; Reduce Motion shows the still pose. */
-export function PaperFigure({ movement, state = 'still', size, progress, paused, decorative, label, testID, style }: PoseFigureProps) {
+/** The one figure component. Decorative unless given a `label`; Reduce Motion holds the clip's key pose. */
+export function PaperFigure({ movement, state = 'still', size, progress, paused, reaction, decorative, label, testID, style }: PoseFigureProps) {
   const reduceMotion = useReduceMotion();
   const effective: FigureState = reduceMotion ? 'still' : state;
+  // Reduce Motion: a figure that would show or play its exercise holds the clip's key pose, the one frame that says what
+  // the exercise is. The finish moment keeps the rest pose, so a celebration never freezes mid-exercise.
+  const stillPose: FigureStillPose = reduceMotion && state !== 'celebrate' ? 'key' : 'rest';
   const renderer = useIllustrationRenderer(movement, effective);
   const clip = clipForMovement(movement);
   const labelled = !!label && !decorative;
@@ -101,8 +114,8 @@ export function PaperFigure({ movement, state = 'still', size, progress, paused,
   const Figure = renderer.Figure;
   return (
     <View testID={testID} style={style} pointerEvents="none" {...a11y}>
-      <Figure movement={movement} state={effective} size={size} progress={progress} paused={paused} clip={clip}
-        testID={testID ? `${testID}-${renderer.id}` : undefined} />
+      <Figure movement={movement} state={effective} stillPose={stillPose} reaction={reduceMotion ? undefined : reaction} size={size}
+        progress={progress} paused={paused} clip={clip} testID={testID ? `${testID}-${renderer.id}` : undefined} />
     </View>
   );
 }

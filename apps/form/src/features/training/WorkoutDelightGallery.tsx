@@ -10,11 +10,11 @@
 // What this does not prove: haptics (web is a no-op), VoiceOver, spring feel and frame time, native Dynamic Type.
 // The workout dock reads the browser window's height, not the device column's. The device pass owns those.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, PerformedSet, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import {
-  PREVIEW_DEVICES, PREVIEW_MOTION_LABEL, PREVIEW_TEXT_LABEL, PreviewChips, PreviewDeviceColumn, usePreviewParams,
+  PreviewChips, PreviewCommonChips, PreviewPage, previewReduceMotion, usePreviewParams,
   type PreviewDevice, type PreviewMotion, type PreviewText,
 } from '../../gallery/GalleryPreview';
 import { FoundationProvider } from '../shared/foundation';
@@ -221,113 +221,42 @@ const ALLOWED: { [K in keyof Params]: readonly string[] } = {
 };
 
 const STATE_OPTIONS = STATES.map((choice) => ({ value: choice.id, label: choice.label }));
-const TEXT_OPTIONS = (Object.keys(PREVIEW_TEXT_LABEL) as PreviewText[]).map((value) => ({ value, label: PREVIEW_TEXT_LABEL[value] }));
-const MOTION_OPTIONS = (Object.keys(PREVIEW_MOTION_LABEL) as PreviewMotion[]).map((value) => ({ value, label: PREVIEW_MOTION_LABEL[value] }));
-
-/** Windows at least this wide put the controls beside the device; narrower ones stack them above it. */
-const WIDE_WINDOW = 900;
-const CONTROLS_WIDTH = 360;
-
-const NARROW_NOTE = 'This window is narrower than the device; the preview fills the width.';
-const SCALE_NOTE = 'Text size is emulated on web. Text fields and sheets don’t scale; check them on a device.';
 const LIMITS_NOTE = 'This page doesn’t prove haptics, VoiceOver, spring feel, native Dynamic Type or the dock layout at the device’s height.';
 
 export function WorkoutDelightGallery() {
   const [params, setParams] = usePreviewParams(DEFAULTS, ALLOWED);
   return (
-    <FoundationProvider reduceMotion={params.motion === 'system' ? undefined : params.motion === 'reduced'}>
+    <FoundationProvider reduceMotion={previewReduceMotion(params.motion)}>
       <Page params={params} setParams={setParams} />
     </FoundationProvider>
   );
 }
 
 function Page({ params, setParams }: { params: Params; setParams: (patch: Partial<Params>) => void }) {
-  const window = useWindowDimensions();
-  const narrow = window.width < WIDE_WINDOW;
-  const chrome = params.chrome === '1';
   /** Restart remounts the fixture, so a played one (First set saved, a rest) can run again. */
   const [run, setRun] = useState(0);
   const note = NOTES[params.fixture];
   const stateLabel = STATES.find((choice) => choice.id === params.fixture)?.label ?? params.fixture;
-  const caption = `${stateLabel} · ${PREVIEW_TEXT_LABEL[params.text]} · ${PREVIEW_MOTION_LABEL[params.motion]} · ${PREVIEW_DEVICES[params.device].label}`;
-
-  const device = (
-    <PreviewDeviceColumn testID="workout-delight-gallery-device-column" device={params.device} text={params.text} fill={!chrome}
-      width={chrome && narrow ? window.width - 2 * t.space.s16 : undefined}>
+  return (
+    <PreviewPage id="workout-delight" title="Workout delight" subtitle="Synthetic workout · nothing is saved or sent" params={params}
+      action={<PlainAction label="Restart" captureId="workout-delight-gallery-restart" chevron={null} onPress={() => setRun((value) => value + 1)} />}
+      captionLead={stateLabel} limits={LIMITS_NOTE}
+      controls={(
+        <>
+          <PreviewChips label="State" value={params.fixture} options={STATE_OPTIONS} testIDPrefix="workout-delight-state"
+            onChange={(fixture) => setParams({ fixture })} />
+          {note ? <Txt role="meta" tone="secondary" testID="workout-delight-note">{note}</Txt> : null}
+          <PreviewCommonChips params={params} onChange={setParams} testIDPrefix="workout-delight" />
+        </>
+      )}>
       <View style={s.stage} testID={`workout-delight-fixture-${params.fixture}`}>
         <Fixture key={`${params.fixture}:${params.motion}:${run}`} state={params.fixture} />
       </View>
-    </PreviewDeviceColumn>
-  );
-  if (!chrome) return <View testID="workout-delight-gallery" style={s.fill}>{device}</View>;
-
-  const header = (
-    <View style={s.header}>
-      <View style={s.headerText}>
-        <Txt role="sectionTitle" accessibilityRole="header">Workout delight</Txt>
-        <Txt role="meta" tone="secondary">Synthetic workout · nothing is saved or sent</Txt>
-      </View>
-      <PlainAction label="Restart" captureId="workout-delight-gallery-restart" chevron={null} onPress={() => setRun((value) => value + 1)} />
-    </View>
-  );
-  const controls = (
-    <View testID="workout-delight-gallery-controls" style={s.controls}>
-      <PreviewChips label="State" value={params.fixture} options={STATE_OPTIONS} testIDPrefix="workout-delight-state"
-        onChange={(fixture) => setParams({ fixture })} />
-      {note ? <Txt role="meta" tone="secondary" testID="workout-delight-note">{note}</Txt> : null}
-      <PreviewChips label="Text size" value={params.text} options={TEXT_OPTIONS} testIDPrefix="workout-delight-text"
-        onChange={(text) => setParams({ text })} />
-      <PreviewChips label="Motion" value={params.motion} options={MOTION_OPTIONS} testIDPrefix="workout-delight-motion"
-        onChange={(motion) => setParams({ motion })} />
-      <PreviewChips label="Device" value={params.device} testIDPrefix="workout-delight-device" onChange={(next) => setParams({ device: next })}
-        options={(Object.keys(PREVIEW_DEVICES) as PreviewDevice[]).map((value) => ({ value, label: PREVIEW_DEVICES[value].label, disabled: narrow }))}
-        description={narrow ? NARROW_NOTE : undefined} />
-    </View>
-  );
-  const preview = (
-    <View style={s.preview}>
-      {device}
-      <View style={s.captions}>
-        <Txt role="meta" tone="secondary" testID="workout-delight-gallery-caption">{caption}</Txt>
-        {params.text === 'standard' ? null : <Txt role="meta" tone="secondary" testID="workout-delight-gallery-caption-scale">{SCALE_NOTE}</Txt>}
-        <Txt role="meta" tone="secondary" testID="workout-delight-gallery-limits">{LIMITS_NOTE}</Txt>
-      </View>
-    </View>
-  );
-
-  if (narrow) {
-    return (
-      <ScrollView testID="workout-delight-gallery" contentContainerStyle={s.narrowContent}>
-        {header}
-        {controls}
-        {preview}
-      </ScrollView>
-    );
-  }
-  return (
-    <View testID="workout-delight-gallery" style={s.page}>
-      {header}
-      <View style={s.split}>
-        <ScrollView style={s.controlsColumn} contentContainerStyle={s.columnContent}>{controls}</ScrollView>
-        <ScrollView style={s.fill} contentContainerStyle={s.previewContent}>{preview}</ScrollView>
-      </View>
-    </View>
+    </PreviewPage>
   );
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 },
-  page: { flex: 1, paddingTop: t.space.s24, gap: t.space.s16 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s16, paddingHorizontal: t.space.s24 },
-  headerText: { flex: 1, gap: t.space.s4 },
-  split: { flex: 1, flexDirection: 'row', borderTopWidth: t.stroke.divider, borderTopColor: t.color.line },
-  controlsColumn: { width: CONTROLS_WIDTH, flexGrow: 0, borderRightWidth: t.stroke.divider, borderRightColor: t.color.line },
-  columnContent: { padding: t.space.s24 },
-  controls: { gap: t.space.s16 },
-  previewContent: { alignItems: 'center', padding: t.space.s24 },
-  preview: { alignItems: 'center', gap: t.space.s12 },
-  captions: { alignItems: 'center', gap: t.space.s4 },
-  narrowContent: { padding: t.space.s16, paddingTop: t.space.s24, gap: t.space.s24 },
   stage: { flex: 1 },
   restFrame: { padding: t.space.s24 },
 });

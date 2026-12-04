@@ -23,7 +23,7 @@ export type JointAngles = Readonly<Record<Joint, number>>;
  * for exercise demonstration, not clinical norms.
  */
 export const JOINT_LIMITS: Readonly<Record<Joint, readonly [number, number]>> = {
-  pelvis: [-95, 100],
+  pelvis: [-120, 100],
   spine: [-25, 45],
   neck: [-45, 50],
   shoulderNear: [-60, 180],
@@ -116,9 +116,14 @@ export const RIG_CONTACTS = {
   /** Palm side of each hand card (meets the floor when the hand is turned flat, fingers forward). */
   nearPalm: { part: 5, offset: [-4, 10] },
   farPalm: { part: 8, offset: [-4, 10] },
+  /** Underside of each forearm card at the elbow (meets the floor when the forearm lies flat, palm down: a forearm plank). */
+  nearElbow: { part: 4, offset: [-4.6, 2] },
+  farElbow: { part: 7, offset: [-4.6, 2] },
   /** Back of the pelvis card and the torso card's back at shoulder-blade level: the floor contacts lying supine. */
   sacrum: { part: 0, offset: [-13.5, 0] },
   upperBack: { part: 1, offset: [-12.7, -34] },
+  /** The torso card's back just below the shoulders: what stays on the floor when the hips lift off it (a bridge). */
+  shoulders: { part: 1, offset: [-11.5, -45] },
   headTop: { part: 2, offset: [0, -26] },
 } as const satisfies Record<string, { part: number; offset: readonly [number, number] }>;
 export type RigContact = keyof typeof RIG_CONTACTS;

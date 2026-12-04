@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Platform, StyleSheet } from 'react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
 import { GalleryShell, parseRoute, routeQuery } from '../../src/GalleryShell';
 import { findGalleryPage, galleryPages, GalleryPageView, galleryReachable } from '../../src/gallery/registry';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
@@ -126,9 +126,10 @@ describe('the parity contract every lane page meets', () => {
   });
 });
 
-describe('the shared preview controls on the workout and Body pages', () => {
+describe('the shared preview controls on the lane pages', () => {
   // Each page keeps its own chip prefix; the choices behind them are the shared ones (gallery/GalleryPreview).
   const pages = [
+    { id: 'shell-schedule', prefix: 'shell-schedule-gallery', first: 'All sections · Standard · System motion · iPhone 17' },
     { id: 'workout-delight', prefix: 'workout-delight', first: 'Fresh · Standard · System motion · iPhone 17' },
     { id: 'body-assessment', prefix: 'body-assessment-gallery', first: 'Measure with errors · Basic · Standard · System motion · iPhone 17' },
   ] as const;
@@ -170,5 +171,93 @@ describe('the shared preview controls on the workout and Body pages', () => {
     await fireEvent.press(screen.getByTestId('body-assessment-gallery-text-standard'));
     expect(pillStyle().alignSelf).not.toBe('stretch');
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('one chrome: every lane page composes PreviewPage', () => {
+  const root = join(__dirname, '..', '..');
+  const lanes = [
+    'src/features/onboarding/v3/gallery/OnboardingV3Gallery.tsx',
+    'src/features/training/WorkoutDelightGallery.tsx',
+    'src/body/BodyGalleryPage.tsx',
+    'src/features/shell/ShellScheduleGallery.tsx',
+  ];
+
+  test('each lane page uses the shared page and chips and keeps no breakpoint of its own', () => {
+    for (const file of lanes) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).toMatch(/PreviewPage/);
+      expect(source).toMatch(/PreviewCommonChips/);
+      expect(source).not.toMatch(/WIDE_WINDOW\s*=/);
+    }
+  });
+});
+
+describe('the Shell and schedule page on the shared chrome', () => {
+  const os = Platform.OS;
+  const originalBrowser = (globalThis as { window?: unknown }).window;
+  const originalWindow = Dimensions.get('window');
+  const originalScreen = Dimensions.get('screen');
+  const wideWindow = () => {
+    const window = { width: 1280, height: 1000, scale: 2, fontScale: 1 };
+    Dimensions.set({ window, screen: window });
+  };
+  afterEach(async () => {
+    // Unmount first: a mounted page would see the restored window outside act().
+    await cleanup();
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: originalBrowser, configurable: true, writable: true });
+    Dimensions.set({ window: originalWindow, screen: originalScreen });
+  });
+  const web = (search: string) => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    const replaceState = jest.fn();
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: { search, pathname: '/' }, history: { replaceState } }, configurable: true, writable: true,
+    });
+    return replaceState;
+  };
+  const settle = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
+  const caption = () => {
+    const children = screen.getByTestId('shell-schedule-gallery-caption').props.children;
+    return Array.isArray(children) ? children.join('') : String(children);
+  };
+
+  test('a Section chip filters the page, and every id stays unique', async () => {
+    await render(<GalleryPageView id="shell-schedule" onOpen={() => undefined} />);
+    await settle();
+    expect(screen.getByTestId('a-week-strip')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('shell-schedule-gallery-section-today'));
+    await settle();
+    expect(screen.getByTestId('gallery-today-scheduled')).toBeTruthy();
+    expect(screen.queryByTestId('a-week-strip')).toBeNull();
+    expect(caption().startsWith('Today card · ')).toBe(true);
+    expect(screen.getByTestId('shell-schedule-gallery')).toBeTruthy();
+    expect(screen.getByTestId('shell-schedule-gallery-content')).toBeTruthy();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('every choice is a URL parameter: it opens on its section and text size, and a change rewrites the address', async () => {
+    wideWindow();
+    const replaceState = web('?gallery=1&page=shell-schedule&section=week&text=ax2');
+    await render(<GalleryPageView id="shell-schedule" onOpen={() => undefined} />);
+    await settle();
+    expect(caption()).toBe('Week strip · AX2 ×1.94 · System motion · iPhone 17');
+    expect(screen.getByTestId('a-week-strip')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-today-scheduled')).toBeNull();
+    await fireEvent.press(screen.getByTestId('shell-schedule-gallery-section-today'));
+    expect(replaceState).toHaveBeenLastCalledWith(null, '', '/?gallery=1&page=shell-schedule&section=today&text=ax2');
+  });
+
+  test('chrome=0 leaves only the full-window device column', async () => {
+    wideWindow();
+    web('?gallery=1&page=shell-schedule&chrome=0');
+    await render(<GalleryPageView id="shell-schedule" onOpen={() => undefined} />);
+    await settle();
+    expect(screen.getByTestId('shell-schedule-gallery')).toBeTruthy();
+    expect(screen.queryByTestId('shell-schedule-gallery-controls')).toBeNull();
+    expect(screen.queryByTestId('shell-schedule-gallery-caption')).toBeNull();
+    const column = StyleSheet.flatten(screen.getByTestId('shell-schedule-gallery-device-column').props.style) as Record<string, unknown>;
+    expect(column).toMatchObject({ width: 1280, height: 1000 });
   });
 });

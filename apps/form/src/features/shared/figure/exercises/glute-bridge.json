@@ -1,0 +1,120 @@
+{
+  "id": "glute-bridge",
+  "version": 1,
+  "movement": "bridge",
+  "label": "Glute bridge",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearAnkle",
+    "at": [
+      176,
+      220
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel",
+    "shoulders"
+  ],
+  "stillKey": "down",
+  "keyPoseKey": "top",
+  "lag": {
+    "neck": 0.06
+  },
+  "keys": [
+    {
+      "id": "down",
+      "holdMs": 400,
+      "toNextMs": 450,
+      "ease": "in",
+      "angles": {
+        "pelvis": -92.7,
+        "spine": 0,
+        "neck": 3,
+        "shoulderNear": -9.1,
+        "elbowNear": 0,
+        "wristNear": 6.4,
+        "shoulderFar": -9.1,
+        "elbowFar": 0,
+        "wristFar": 6.4,
+        "hipNear": 39.8,
+        "kneeNear": 105,
+        "ankleNear": -27.5,
+        "hipFar": 39.8,
+        "kneeFar": 105,
+        "ankleFar": -27.5
+      }
+    },
+    {
+      "id": "rising",
+      "holdMs": 0,
+      "toNextMs": 450,
+      "ease": "out",
+      "angles": {
+        "pelvis": -103.3,
+        "spine": 0,
+        "neck": 19,
+        "shoulderNear": -19.3,
+        "elbowNear": 0,
+        "wristNear": 6,
+        "shoulderFar": -19.3,
+        "elbowFar": 0,
+        "wristFar": 6,
+        "hipNear": 16.4,
+        "kneeNear": 95.9,
+        "ankleNear": -23.8,
+        "hipFar": 16.4,
+        "kneeFar": 95.9,
+        "ankleFar": -23.8
+      }
+    },
+    {
+      "id": "top",
+      "holdMs": 500,
+      "toNextMs": 550,
+      "ease": "in",
+      "angles": {
+        "pelvis": -114,
+        "spine": 0,
+        "neck": 37,
+        "shoulderNear": -29.2,
+        "elbowNear": 0,
+        "wristNear": 5.2,
+        "shoulderFar": -29.2,
+        "elbowFar": 0,
+        "wristFar": 5.2,
+        "hipNear": -6.8,
+        "kneeNear": 81.7,
+        "ankleNear": -25.5,
+        "hipFar": -6.8,
+        "kneeFar": 81.7,
+        "ankleFar": -25.5
+      }
+    },
+    {
+      "id": "lowering",
+      "holdMs": 0,
+      "toNextMs": 650,
+      "ease": "out",
+      "angles": {
+        "pelvis": -103.3,
+        "spine": 0,
+        "neck": 19,
+        "shoulderNear": -19.3,
+        "elbowNear": 0,
+        "wristNear": 6,
+        "shoulderFar": -19.3,
+        "elbowFar": 0,
+        "wristFar": 6,
+        "hipNear": 16.4,
+        "kneeNear": 95.9,
+        "ankleNear": -23.8,
+        "hipFar": 16.4,
+        "kneeFar": 95.9,
+        "ankleFar": -23.8
+      }
+    }
+  ]
+}

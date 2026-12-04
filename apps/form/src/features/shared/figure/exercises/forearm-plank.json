@@ -1,0 +1,119 @@
+{
+  "id": "forearm-plank",
+  "version": 1,
+  "movement": "plank",
+  "label": "Forearm plank",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearToe",
+    "at": [
+      22,
+      226
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "farToe",
+    "nearElbow",
+    "farElbow"
+  ],
+  "stillKey": "hold",
+  "demoCycles": 2,
+  "lag": {
+    "neck": 0.08
+  },
+  "keys": [
+    {
+      "id": "hold",
+      "holdMs": 1600,
+      "toNextMs": 380,
+      "ease": "in",
+      "angles": {
+        "pelvis": 84.4,
+        "spine": 0,
+        "neck": -8,
+        "shoulderNear": 84.4,
+        "elbowNear": 90,
+        "wristNear": -2.3,
+        "shoulderFar": 84.4,
+        "elbowFar": 90,
+        "wristFar": -2.3,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "lowering",
+      "holdMs": 0,
+      "toNextMs": 380,
+      "ease": "out",
+      "angles": {
+        "pelvis": 77.9,
+        "spine": 0,
+        "neck": -8,
+        "shoulderNear": 85.3,
+        "elbowNear": 82.6,
+        "wristNear": -2.3,
+        "shoulderFar": 85.3,
+        "elbowFar": 82.6,
+        "wristFar": -2.3,
+        "hipNear": 0,
+        "kneeNear": 21.7,
+        "ankleNear": 20.4,
+        "hipFar": 0,
+        "kneeFar": 21.7,
+        "ankleFar": 20.4
+      }
+    },
+    {
+      "id": "knees-down",
+      "holdMs": 500,
+      "toNextMs": 450,
+      "ease": "in",
+      "angles": {
+        "pelvis": 72.3,
+        "spine": 0,
+        "neck": -8,
+        "shoulderNear": 94.4,
+        "elbowNear": 67.9,
+        "wristNear": -2.3,
+        "shoulderFar": 94.4,
+        "elbowFar": 67.9,
+        "wristFar": -2.3,
+        "hipNear": 0,
+        "kneeNear": 43.2,
+        "ankleNear": 41.5,
+        "hipFar": 0,
+        "kneeFar": 43.2,
+        "ankleFar": 41.5
+      }
+    },
+    {
+      "id": "lifting",
+      "holdMs": 0,
+      "toNextMs": 450,
+      "ease": "out",
+      "angles": {
+        "pelvis": 77.9,
+        "spine": 0,
+        "neck": -8,
+        "shoulderNear": 85.3,
+        "elbowNear": 82.6,
+        "wristNear": -2.3,
+        "shoulderFar": 85.3,
+        "elbowFar": 82.6,
+        "wristFar": -2.3,
+        "hipNear": 0,
+        "kneeNear": 21.7,
+        "ankleNear": 20.4,
+        "hipFar": 0,
+        "kneeFar": 21.7,
+        "ankleFar": 20.4
+      }
+    }
+  ]
+}
