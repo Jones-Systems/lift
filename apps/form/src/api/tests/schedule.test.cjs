@@ -27,6 +27,7 @@ const schedule = () => ({
   days: [day('2027-03-01', { time: { kind: 'exact', at: '07:15' }, status: 'done' }),
     day('2027-03-04', { movedFrom: '2027-03-03', changeId: 'change-1' }), day('2027-03-09', { status: 'skipped', movedFrom: '2027-03-08', changeId: 'change-2' })],
 });
+const timeChange = (extra = {}) => ({ id: 'change-t', createdAt: '2027-03-03T08:02:00.000Z', kind: 'time', fromDate: '2027-03-05', time: { kind: 'evening' }, ...extra });
 const invalidResponse = error => error instanceof ApiError && error.status === 502 && error.code === 'invalid_response';
 
 test('the schedule decoder accepts the server shape exactly and rejects drift', () => {
@@ -44,10 +45,45 @@ test('the schedule decoder accepts the server shape exactly and rejects drift', 
     mutate(value => { value.changes[1].toDate = '2027-03-09'; }),
     mutate(value => { value.changes[0].kind = 'teleport'; }),
     mutate(value => { value.derived = 'no'; }),
+    mutate(value => { value.changes[0].time = { kind: 'exact', at: '7:15' }; }),
+    mutate(value => { value.changes[1].time = { kind: 'evening' }; }),
   ]) assert.throws(() => codec.decodeSchedule(value), invalidResponse);
   assert.equal(codec.isScheduleConflict(new ApiError(409, 'schedule_date_occupied', 'occupied')), true);
   assert.equal(codec.isScheduleConflict(new ApiError(409, 'stale_revision', 'stale')), false);
   assert.deepEqual([...codec.SCHEDULE_CONFLICT_CHOICES], ['swap', 'shift']);
+});
+
+test('the schedule decoder accepts a time change and a move that carries a time, and rejects malformed ones', () => {
+  const withTime = schedule();
+  withTime.changes.push(timeChange(), timeChange({ id: 'change-u', time: { kind: 'exact', at: '18:30' } }));
+  withTime.changes[0].time = { kind: 'morning' };
+  assert.deepEqual(codec.decodeSchedule(withTime), withTime);
+  assert.deepEqual(codec.decodeScheduleChange(timeChange()), timeChange());
+  assert.deepEqual(codec.decodeScheduleChange({ id: 'm', createdAt: 'x', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', time: { kind: 'exact', at: '06:05' } }),
+    { id: 'm', createdAt: 'x', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', time: { kind: 'exact', at: '06:05' } });
+  for (const bad of [
+    { ...timeChange(), extra: true },
+    { ...timeChange(), toDate: '2027-03-06' },
+    { ...timeChange(), days: 1 },
+    { ...timeChange(), onConflict: 'swap' },
+    (({ time, ...rest }) => rest)(timeChange()),
+    timeChange({ time: { kind: 'exact', at: '24:00' } }),
+    timeChange({ time: { kind: 'exact' } }),
+    timeChange({ time: { kind: 'noon' } }),
+    timeChange({ time: { kind: 'evening', at: '18:00' } }),
+    timeChange({ time: null }),
+    timeChange({ fromDate: 'tomorrow' }),
+    { id: 'm', createdAt: 'x', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', time: { kind: 'exact', at: '6:05' } },
+    { id: 's', createdAt: 'x', kind: 'skip', fromDate: '2027-03-03', time: { kind: 'evening' } },
+    { id: 'h', createdAt: 'x', kind: 'shift', fromDate: '2027-03-03', days: 1, time: { kind: 'evening' } },
+  ]) assert.throws(() => codec.decodeScheduleChange(bad), invalidResponse);
+});
+
+test('documents stored before the time kind existed decode unchanged and gain no time key', () => {
+  const legacy = schedule();
+  const decoded = codec.decodeSchedule(legacy);
+  assert.deepEqual(decoded, legacy);
+  for (const change of decoded.changes) assert.equal(Object.hasOwn(change, 'time'), false);
 });
 
 function fixture(replies) {
@@ -96,4 +132,18 @@ test('a schedule read cannot complete for a replacement account', async () => {
   while (!release) await new Promise(resolve => setImmediate(resolve));
   f.switchAccount(); release(schedule());
   await assert.rejects(pending, error => error instanceof ApiError && error.code === 'session_changed');
+});
+
+test('a one-day time change and a move with a time are sent with the revision and key and decode their receipts', async () => {
+  const time = { id: 'change-t', createdAt: '2027-03-03T09:00:00.000Z', kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '18:30' } };
+  const move = { id: 'change-m', createdAt: '2027-03-03T09:01:00.000Z', kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' } };
+  const f = fixture([{ revision: 3, change: time }, { revision: 4, change: move }, { revision: 5, removed: time }]);
+  assert.deepEqual((await f.resources.changeSchedule({ revision: 2, zone: 'UTC' }, { kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '18:30' } }, 'time-key')).change, time);
+  assert.deepEqual((await f.resources.changeSchedule({ revision: 3, zone: 'UTC' }, { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' } }, 'move-key')).change, move);
+  assert.deepEqual((await f.resources.undoScheduleChange({ revision: 4 }, 'change-t', 'undo-time')).removed, time);
+  assert.deepEqual(f.calls, [
+    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '18:30' }, expectedRevision: 2, zone: 'UTC' }, key: 'time-key' },
+    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' }, expectedRevision: 3, zone: 'UTC' }, key: 'move-key' },
+    { path: '/v1/schedule/changes/change-t?expectedRevision=4', method: 'DELETE', body: undefined, key: 'undo-time' },
+  ]);
 });

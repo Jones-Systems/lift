@@ -60,7 +60,7 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
 /** DGR-004 defaults for a newly added movement; confirmed in the movement sheet before it joins the plan. */
 const NEW_ITEM = { setTarget: 3, repMin: 8, repMax: 10, targetKg: 0 } as const;
 
-export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
+export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, backLabel = 'Plans', onBack, onSaved, onUnauthenticated }: {
   resources: FormResources;
   /** null creates a new plan (DGR-004). */
   plan: Plan | null;
@@ -68,6 +68,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   appMode: AppMode;
   loadUnit: 'kg' | 'lb';
   defaultMinutes: number;
+  /** The screen this one returns to; defaults to Plans. */
+  backLabel?: string;
   onBack: () => void;
   onSaved: (plan: Plan) => void;
   onUnauthenticated: () => void;
@@ -191,7 +193,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   return (
     <>
       <Screen testID="screen-plan-edit"
-        nav={<Nav back="Plans" onBack={leave} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
+        nav={<Nav back={backLabel} onBack={leave} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
           disabled={blocked || items.length === 0} onPress={done} />} />}>
         <Gutter>
           <Title text={title} testID="a-plan-title" />

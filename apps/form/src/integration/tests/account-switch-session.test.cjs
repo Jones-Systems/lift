@@ -2,8 +2,16 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const root = path.resolve(__dirname, '../..');
-const jsx = (type, props, key) => ({ type, props, key });
+// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
+// The shell's schedule and layer modules are mocked at their module boundary, like the other UI leaves.
+const shellMocks = names => ({
+  '../account/EditSheets': names, '../schedule/toasts': names,
+  '../schedule/controller': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+  '../shared/shellChrome': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+  './ShellLayers': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
+});
 const tokens = new Proxy({}, { get: () => tokens });
 const noop = () => {};
 const json = value => new Response(JSON.stringify(value));
@@ -88,8 +96,9 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {}, cancel: async () => {} }; } },
     '../account/AccountScreens': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
-    '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names,
-    '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names,
+    '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, ...shellMocks(names),
+    '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names, '../features/shared/shellChrome': { ReturnAnchor: 'ReturnAnchor' },
+    '../features/schedule/useSchedule': { useSchedule: () => ({ view: { status: 'loading' }, command: null, busy: false }) },
     '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) } };
   const load = loader(mocks), transport = load('api/transport.ts');
   // These exact exports are shared by every module; instanceof ApiError remains meaningful.

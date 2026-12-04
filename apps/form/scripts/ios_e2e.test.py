@@ -641,7 +641,9 @@ class JourneyContractTests(unittest.TestCase):
         self.assertIn("text: 'Standing height, 170\\.0 cm'", flows)
         self.assertIn("text: 'Standing height, .*, 170\\.0 cm'", flows)
         settings = (REPO / 'apps/form/src/settings/SettingsScreen.tsx').read_text()
-        self.assertIn('<AccountRow label="Name" value={profile.name} testID="a-row-name" onPress=', settings)
+        # The row is a ValueRow (it washes when its value changes) that renders the same merged AccountRow.
+        self.assertIn('<ValueRow label="Name" value={profile.name} testID="a-row-name" onPress=', settings)
+        self.assertIn('<AccountRow {...row} value={value} onPress=', settings)
         self.assertIn("label: 'Standing height'", (REPO / 'apps/form/src/body/session.ts').read_text())
         row = (REPO / 'apps/form/src/features/shared/ui.tsx').read_text()
         self.assertRegex(row, r'\{label\}</Txt>\s*\{detail \?[^\n]*\n[^\n]*\n\s*\{value \?')
@@ -668,12 +670,15 @@ class JourneyContractTests(unittest.TestCase):
     def test_today_rows_below_the_plan_are_reached_only_after_the_plan_loads(self):
         # Run 39677396386 attempt 2 tapped a-entry-body before the plan loaded and hit Start.
         settled = (REPO / 'apps/form/e2e/maestro/helpers/today-settled.yaml').read_text()
-        self.assertIn('      id: a-today-primary\n      text: "Start"\n', settled)
+        # Today's primary action is weekday dependent (Start workout, Resume, Do it today, Set your week), so the wait is for
+        # the loaded card itself, never for the text of its action.
+        self.assertIn('    visible:\n      id: a-today-card\n', settled)
+        self.assertNotIn('text:', settled)
         reached = 0
         for path in sorted((REPO / 'apps/form/e2e/maestro').glob('0*.yaml')):
             lines = path.read_text().splitlines()
             for index, line in enumerate(lines):
-                if line in ('      id: a-entry-body', '      id: a-today-primary') and lines[index - 2] == '- scrollUntilVisible:':
+                if line in ('      id: a-entry-body', '      id: a-today-card') and lines[index - 2] == '- scrollUntilVisible:':
                     reached += 1
                     with self.subTest(flow=path.name, line=index + 1):
                         self.assertEqual(lines[index - 3], '- runFlow: helpers/today-settled.yaml')
@@ -684,12 +689,19 @@ class JourneyContractTests(unittest.TestCase):
                         self.assertEqual(lines[index - 1], '- runFlow: helpers/today-settled.yaml')
         self.assertEqual(reached, 5)
         opener = (REPO / 'apps/form/e2e/maestro/helpers/open-workout-start.yaml').read_text()
-        self.assertRegex(opener, r'- scrollUntilVisible:\n    element:\n      id: a-today-primary\n')
-        self.assertRegex(opener, r'- tapOn:\n    id: a-today-primary\n')
+        # A scheduled Start goes straight into the workout, so the plain start screen is reached through the Workout tab,
+        # which exists on every weekday. The tab bar is not registered for capture, so it is addressed by its label.
+        self.assertRegex(opener, r'- tapOn:\n    text: "Workout"\n')
+        self.assertNotIn('a-today-primary', opener)
         self.assertRegex(opener, r'- extendedWaitUntil:\n    visible:\n      id: screen-workout-start\n')
-        today = (REPO / 'apps/form/src/features/training/screens.tsx').read_text()
-        self.assertIn('<PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />', today)
-        self.assertIn('<PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary"', today)
+        card = (REPO / 'apps/form/src/features/training/TodayCard.tsx').read_text()
+        copy = (REPO / 'apps/form/src/features/training/hubCopy.ts').read_text()
+        self.assertIn("startWorkout: 'Start workout'", copy)
+        self.assertIn('captureId="a-today-primary"', card)
+        self.assertIn('<Panel testID="a-today-card"', card)
+        self.assertIn('<Panel testID="a-today-loading"', card, 'The skeleton must not carry the settled-card ID')
+        tabs = (REPO / 'apps/form/src/variants/a/frame.tsx').read_text()
+        self.assertIn("{ id: 'workout', label: 'Workout'", tabs)
 
     def test_session_only_clearing_checks_match_values_inside_merged_rows(self):
         # A bare full-text "170.0 cm" never matches a merged row, so its absence proves nothing.
@@ -732,6 +744,12 @@ class JourneyContractTests(unittest.TestCase):
                     self.assertTrue('`body-check-${id}`' in source, 'body checklist renderer drift')
                     model = (source_root / 'body').rglob('*.ts')
                     self.assertTrue(selector.removeprefix('body-check-') in '\n'.join(p.read_text() for p in model), 'body checklist key drift: ' + selector)
+                elif selector.startswith('a-edit-') and selector.endswith(('-sheet', '-close', '-save')):
+                    # The edit sheets derive these from one helper keyed by target.
+                    suffix = selector.rsplit('-', 1)[1]
+                    target = selector.removeprefix('a-edit-').rsplit('-', 1)[0]
+                    self.assertIn('`a-edit-${target}-' + suffix + '`', source, 'edit sheet ID renderer drift')
+                    self.assertIn("sheetIds('" + target + "')", source, 'unknown edit sheet ' + selector)
                 elif selector == 'screen-(today|sign-in)':
                     self.assertTrue('screen-today' in source, 'today screen missing')
                     self.assertTrue('screen-sign-in' in source, 'sign-in screen missing')
