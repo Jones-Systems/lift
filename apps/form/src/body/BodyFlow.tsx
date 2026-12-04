@@ -2,23 +2,26 @@
 // descriptive ratios. Controlled by root through accountId/appMode/onClose only. No camera, file, storage, network,
 // telemetry or persistence callbacks exist here; capability statuses come from ./capabilities, never from props.
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
-import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
 import { L, t } from '../features/shared/tokens';
 import {
-  AccountRow, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Gutter, Nav, Notice, PlainAction, RowGroup, Screen, Section,
-  Segmented, StepFooter, Subtitle, TextAnswer, Title, Txt,
+  AccountRow, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, FieldError, Gutter, Nav, Notice, PlainAction, RowGroup, Screen, Section,
+  Segmented, Sheet, StepFooter, Subtitle, Title, Txt,
 } from '../features/shared/ui';
+import { useTextScale } from '../variants/a/theme';
+import { BodyLengthField, DraftPointer, RatioCard, RatioGapCard, SessionOnlyPill } from './BodyParts';
 import {
   BODY_CAPABILITIES, bodyPrivacySummary, isUsable, type BodyCapability, type BodyCapabilityId, type BodyChoiceRow, type CapabilityStatus,
 } from './capabilities';
 import {
   BODY_COPY as C, CAPABILITY_TITLES, CHECKLIST_COPY, DRAFT_ERROR_COPY, INSTRUMENT_COPY, MEASURED_BY_COPY, UNAVAILABLE_COPY, sideLabel,
 } from './copy';
+import { bodyStepIndex, computedCount, errorsByField, isRatioGap, ratioCards } from './entry';
 import {
-  CHECKLIST, CONSTRUCT_IDS, CONSTRUCTS, RATIOS, bodyReducer, computeRatios, createBodySession, formatLength, formatRatio, previousRoute,
-  type BodyCommand, type BodyEntry, type BodyRoute, type BodySessionState, type ClearReason, type DraftError, type Instrument,
-  type LengthUnit, type MeasuredBy, type ReportedMeasurement, type Side,
+  CHECKLIST, CONSTRUCT_IDS, CONSTRUCTS, bodyReducer, computeRatios, createBodySession, formatLength, previousRoute,
+  type BodyCommand, type BodyEntry, type BodyRoute, type BodySessionState, type ClearReason, type ConstructId, type Instrument,
+  type MeasuredBy, type ReportedMeasurement, type Side,
 } from './session';
 
 export type BodyFlowProps = {
@@ -41,6 +44,9 @@ const STATUS_LABEL: Record<CapabilityStatus, string> = {
 };
 
 const UNAVAILABLE_ROWS = ['cameraCapture', 'automaticEstimates', 'anatomicalAssessment', 'retainedMeasurements'] as const;
+
+/** The session-only reminder shows from the protocol step on, once the explicit choice has been made. */
+const PILL_ROUTES: readonly BodyRoute[] = ['protocol', 'measure', 'results'];
 
 export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: BodyFlowProps) {
   const [state, dispatch] = useReducer(bodyReducer, undefined, () => createBodySession(accountId, entry));
@@ -86,6 +92,10 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
     return () => subscription.remove();
   }, []);
 
+  const [pillOpen, setPillOpen] = useState(false);
+  const showPill = state.processing === 'session_only' && PILL_ROUTES.includes(state.route);
+  useEffect(() => { if (!showPill) setPillOpen(false); }, [showPill]);
+
   // Between an account change and its reset, render nothing from the previous account's session.
   if (state.accountId !== accountId) return <View style={s.cover} />;
   if (covered) {
@@ -94,15 +104,26 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
 
   const advanced = appMode === 'advanced';
   const previous = previousRoute(state);
-  const nav = previous === 'close'
-    ? <Nav trailing={<PlainAction label={C.close} captureId="body-close" chevron={null} onPress={() => close('cancel')} />} />
-    : <Nav back={NAV_NAME[previous]} onBack={back} />;
+  const pill = showPill ? () => setPillOpen(true) : null;
+  const nav = <BodyNav previous={previous} onBack={back} onClose={() => close('cancel')} pill={pill} />;
   const notice = clearedNotice
     ? <Section tight><Notice kind="info" captureId="body-cleared" text={C.cleared} /></Section>
     : null;
-  const props = { state, send, advanced, nav, notice, close };
+  const props = { state, send, advanced, nav, notice, close, pill };
 
-  switch (state.route) {
+  return (
+    <>
+      <Page route={state.route} {...props} />
+      <Sheet visible={pillOpen && showPill} title={C.pillSheetTitle} onClose={() => setPillOpen(false)}
+        testID="body-session-sheet" closeTestID="body-session-close">
+        <Txt role="body">{C.purpose.sessionOnlyDetail}</Txt>
+      </Sheet>
+    </>
+  );
+}
+
+function Page({ route, ...props }: PageProps & { route: BodyRoute }) {
+  switch (route) {
     case 'overview': return <Overview {...props} />;
     case 'purpose': return <Purpose {...props} />;
     case 'protocol': return <Protocol {...props} />;
@@ -113,21 +134,41 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
   }
 }
 
-type PageProps = {
+export type BodyPageProps = {
   state: BodySessionState;
   send: (command: BodyCommand) => void;
   advanced: boolean;
   nav: ReactNode;
   notice: ReactNode;
   close: (reason: ClearReason) => void;
+  /** Opens the session-only sheet. Null when the reminder doesn't apply to this page. */
+  pill: (() => void) | null;
 };
+type PageProps = BodyPageProps;
 
-function Header({ title, subtitle, eyebrow }: { title: string; subtitle?: string; eyebrow?: string }) {
+/** The real Measure and Results pages, for the fixture-only gallery frames (BodyGallery). */
+export { Measure as BodyMeasurePage, Results as BodyResultsPage };
+
+/** Back, or Close on the first page. The session-only pill takes the trailing slot, except at large text, where it moves under the header. */
+export function BodyNav({ previous, onBack, onClose, pill }: {
+  previous: BodyRoute | 'close'; onBack: () => void; onClose: () => void; pill: (() => void) | null;
+}) {
+  const { large } = useTextScale();
+  if (previous === 'close') return <Nav trailing={<PlainAction label={C.close} captureId="body-close" chevron={null} onPress={onClose} />} />;
+  return <Nav back={NAV_NAME[previous]} onBack={onBack} trailing={pill && !large ? <SessionOnlyPill onPress={pill} /> : undefined} />;
+}
+
+function Header({ title, subtitle, eyebrow, step, pill }: {
+  title: string; subtitle?: string; eyebrow?: string; step?: number | null; pill?: (() => void) | null;
+}) {
+  const { large } = useTextScale();
   return (
     <Gutter>
+      {step ? <Eyebrow text={C.step(step)} /> : null}
       {eyebrow ? <Eyebrow text={eyebrow} /> : null}
       <Title text={title} testID="body-title" />
       {subtitle ? <Subtitle text={subtitle} /> : null}
+      {pill && large ? <SessionOnlyPill placement="header" onPress={pill} /> : null}
     </Gutter>
   );
 }
@@ -189,7 +230,7 @@ function Purpose({ state, send, advanced, nav }: PageProps) {
       <StepFooter label={C.purpose.continue} testID="body-purpose-continue" disabled={!chosen}
         onPress={() => send({ type: 'navigate', route: 'protocol' })} />
     }>
-      <Header title={C.purpose.title} subtitle={C.purpose.subtitle} />
+      <Header step={bodyStepIndex(state.route)} title={C.purpose.title} subtitle={C.purpose.subtitle} />
       <Section>
         <Choices>
           <ChoiceRow testID="body-session-only" title={C.purpose.sessionOnly} detail={C.purpose.sessionOnlyDetail} selected={chosen}
@@ -212,13 +253,13 @@ function Purpose({ state, send, advanced, nav }: PageProps) {
 
 /* ---------------- protocol: guided front/side checklist, no capture ---------------- */
 
-function Protocol({ state, send, nav, close }: PageProps) {
+function Protocol({ state, send, nav, close, pill }: PageProps) {
   return (
     <Screen testID="body-protocol" nav={nav} footer={
       <StepFooter label={C.protocol.enter} testID="body-protocol-enter" onPress={() => send({ type: 'navigate', route: 'measure' })}
         secondary={C.protocol.skip} onSecondary={() => close('cancel')} />
     }>
-      <Header title={C.protocol.title} subtitle={C.protocol.subtitle} />
+      <Header step={bodyStepIndex(state.route)} title={C.protocol.title} subtitle={C.protocol.subtitle} pill={pill} />
       <Section>
         <Segmented testID="body-view" items={[{ value: 'front', label: C.protocol.front }, { value: 'side', label: C.protocol.side }] as const}
           selected={state.view} onSelect={(view) => send({ type: 'set_view', view })} />
@@ -236,29 +277,42 @@ function Protocol({ state, send, nav, close }: PageProps) {
 
 /* ---------------- measure: one manual entry at a time ---------------- */
 
-const VALUE_ERRORS: readonly DraftError[] = ['value_missing', 'value_not_number', 'value_not_positive', 'value_too_precise', 'value_too_large'];
-
 function measurementTitle(m: Pick<ReportedMeasurement, 'construct' | 'side'>): string {
   const side = sideLabel(m.side);
   return side ? `${CONSTRUCTS[m.construct].label} · ${side}` : CONSTRUCTS[m.construct].label;
 }
 
-function Measure({ state, send, advanced, nav, close }: PageProps) {
+function Measure({ state, send, advanced, nav, close, pill }: PageProps) {
   const { draft, draftErrors, measurements, editing } = state;
   const sided = draft.construct ? CONSTRUCTS[draft.construct].sided : false;
   const count = measurements.length;
+  const fieldErrors = errorsByField(draftErrors);
+  const errorCount = Object.keys(fieldErrors).length;
+  const messageFor = (field: keyof typeof fieldErrors) => (fieldErrors[field] ? DRAFT_ERROR_COPY[fieldErrors[field]!] : null);
+  const ready = computedCount(computeRatios(measurements));
+
+  // Say what a commit did. The list is compared by identity, so editing the draft, removing an entry or remounting the
+  // page announces nothing; a replaced entry is "updated", a new one "added". Values are announced, never logged.
+  const announced = useRef(measurements);
+  useEffect(() => {
+    const before = announced.current;
+    announced.current = measurements;
+    const latest = measurements[measurements.length - 1];
+    if (measurements === before || !latest || before.includes(latest)) return;
+    const announce = measurements.length > before.length ? C.measure.announceAdded : C.measure.announceUpdated;
+    AccessibilityInfo.announceForAccessibility(announce(measurementTitle(latest), formatLength(latest)));
+  }, [measurements]);
+
   return (
     <Screen testID="body-measure" nav={nav} footer={
-      <StepFooter label={editing ? C.measure.save : C.measure.add} testID="body-measure-commit" onPress={() => send({ type: 'commit_draft' })}
-        secondary={count ? C.measure.review(count) : C.measure.skip}
-        onSecondary={() => (count ? send({ type: 'navigate', route: 'results' }) : close('cancel'))} />
+      <>
+        <DraftPointer count={errorCount} />
+        <StepFooter label={editing ? C.measure.save : C.measure.add} testID="body-measure-commit" onPress={() => send({ type: 'commit_draft' })}
+          secondary={count ? C.measure.review(count) : C.measure.skip}
+          onSecondary={() => (count ? send({ type: 'navigate', route: 'results' }) : close('cancel'))} />
+      </>
     }>
-      <Header title={editing ? C.measure.editTitle : C.measure.title} subtitle={C.measure.subtitle} />
-      {draftErrors.length ? (
-        <Section tight>
-          <Notice kind="error" captureId="body-draft-error" announce text={draftErrors.map((e) => DRAFT_ERROR_COPY[e]).join(' ')} />
-        </Section>
-      ) : null}
+      <Header step={bodyStepIndex(state.route)} title={editing ? C.measure.editTitle : C.measure.title} subtitle={C.measure.subtitle} pill={pill} />
       <Section>
         <Txt role="bodyStrong" accessibilityRole="header">{C.measure.what}</Txt>
         <Choices>
@@ -275,6 +329,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
             );
           })}
         </Choices>
+        <FieldError message={messageFor('construct')} testID="body-construct-error" />
       </Section>
       {sided ? (
         <Section tight>
@@ -285,14 +340,13 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
                 onPress={() => send({ type: 'edit_draft', patch: { side } })} />
             ))}
           </ChipSet>
+          <FieldError message={messageFor('side')} testID="body-side-error" />
         </Section>
       ) : null}
       <Section tight>
-        <TextAnswer label={C.measure.value} testID="body-value" value={draft.valueText} keyboardType="decimal-pad" autoComplete="off"
-          maxLength={8} error={draftErrors.some((e) => VALUE_ERRORS.includes(e))}
-          onChangeText={(valueText) => send({ type: 'edit_draft', patch: { valueText } })} />
-        <Segmented<LengthUnit> testID="body-unit" items={[{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }]}
-          selected={draft.unit} onSelect={(unit) => send({ type: 'edit_draft', patch: { unit } })} />
+        <BodyLengthField text={draft.valueText} unit={draft.unit} error={messageFor('value')}
+          onText={(valueText) => send({ type: 'edit_draft', patch: { valueText } })}
+          onUnit={(unit) => send({ type: 'edit_draft', patch: { unit } })} />
       </Section>
       <Section tight>
         <Txt role="meta" tone="secondary">{C.measure.measuredBy}</Txt>
@@ -302,6 +356,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
               onPress={() => send({ type: 'edit_draft', patch: { measuredBy: by } })} />
           ))}
         </ChipSet>
+        <FieldError message={messageFor('measuredBy')} testID="body-by-error" />
       </Section>
       <Section tight>
         <Txt role="meta" tone="secondary">{C.measure.instrument}</Txt>
@@ -316,6 +371,11 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
         <Section tight>
           <PlainAction label={C.measure.remove} captureId="body-remove" chevron={null} tone="ink"
             onPress={() => send({ type: 'remove_measurement', id: editing })} />
+        </Section>
+      ) : null}
+      {ready ? (
+        <Section tight>
+          <Txt role="meta" tone="secondary" testID="body-ratio-progress">{C.measure.ratioProgress(ready)}</Txt>
         </Section>
       ) : null}
       {count ? (
@@ -339,14 +399,20 @@ function measurementDetail(m: ReportedMeasurement, advanced: boolean): string {
   return `${m.mm} mm · ${m.provenance.protocol} · ${by} · ${tool} · Reported, not verified`;
 }
 
-function Results({ state, send, advanced, nav, close }: PageProps) {
-  const ratios = computeRatios(state.measurements);
+function Results({ state, send, advanced, nav, close, pill }: PageProps) {
+  const cards = ratioCards(computeRatios(state.measurements));
+  // A gap card's action starts a fresh entry with that movement (and side) already chosen, then opens the form.
+  const add = (construct: ConstructId, side: Side | null) => {
+    send({ type: 'new_measurement' });
+    send({ type: 'edit_draft', patch: { construct, side } });
+    send({ type: 'navigate', route: 'measure' });
+  };
   return (
     <Screen testID="body-results" nav={nav} footer={
       <StepFooter label={C.results.done} testID="body-done" onPress={() => close('done')}
         secondary={C.results.addAnother} onSecondary={() => { send({ type: 'new_measurement' }); send({ type: 'navigate', route: 'measure' }); }} />
     }>
-      <Header eyebrow={C.results.eyebrow} title={C.results.title} />
+      <Header step={bodyStepIndex(state.route)} eyebrow={C.results.eyebrow} title={C.results.title} pill={pill} />
       <RowGroup heading={C.results.measurementsHeading}>
         {state.measurements.map((m, i) => (
           <AccountRow key={m.id} testID={`body-result-${m.id}`} label={measurementTitle(m)} value={formatLength(m)}
@@ -355,19 +421,11 @@ function Results({ state, send, advanced, nav, close }: PageProps) {
         ))}
       </RowGroup>
       <RowGroup heading={C.results.ratiosHeading}>
-        {ratios.map((r, i) => {
-          const side = sideLabel(r.side);
-          const label = side ? `${RATIOS[r.id].label} · ${side}` : RATIOS[r.id].label;
-          const last = i === ratios.length - 1;
-          if (r.status === 'missing') {
-            return <AccountRow key={`${r.id}:${r.side}`} label={label} value="—" last={last}
-              detail={C.results.needs(r.needs.map((c) => CONSTRUCTS[c].label))} />;
-          }
-          const detail = advanced
-            ? `${r.numerator.mm} mm ÷ ${r.denominator.mm} mm. ${C.results.ratioDetail}`
-            : C.results.ratioDetail;
-          return <AccountRow key={`${r.id}:${r.side}`} testID={`body-ratio-${r.id}`} label={label} value={formatRatio(r.value)} detail={detail} last={last} />;
-        })}
+        <View style={s.cards}>
+          {cards.map((card) => (isRatioGap(card)
+            ? <RatioGapCard key={card.key} gap={card} onAdd={add} />
+            : <RatioCard key={card.key} card={card} advanced={advanced} />))}
+        </View>
       </RowGroup>
       <Section tight>
         <Txt role="meta" tone="secondary">{C.results.meaning}</Txt>
@@ -420,6 +478,7 @@ function Limits({ nav }: PageProps) {
 }
 
 const s = StyleSheet.create({
+  cards: { gap: t.space.s12 },
   cover: {
     flex: 1, backgroundColor: t.color.canvas, alignItems: 'center', justifyContent: 'center', paddingHorizontal: L.frame.gutter,
   },
