@@ -27,6 +27,7 @@ import {
 } from '../draft';
 import { draftFromAccount, notesFromAccount, spreadWeekdays, stepPosition, weekdayOf, type OnboardingScreenV2, type Weekday } from '../flow';
 import { AnchoredFooter, type FooterAction } from './AnchoredFooter';
+import { answerLanded } from './answerNod';
 import { BuildingRows, type BuildRow } from './BuildingRows';
 import { RefusalProvider, useRefusal } from './controls';
 import { COPY } from './copy';
@@ -133,6 +134,8 @@ type RunState = {
   started: boolean;
   /** Bumped to abandon a running build (Edit answers, a new run). */
   runId: number;
+  /** Bumped when an answer lands on a nod screen: the stage figure nods once per change. */
+  nod: number;
   lastRetry: (() => void) | null;
   verified: StoredPlan | null;
   celebrated: Set<string>;
@@ -208,7 +211,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   const [S] = useState<RunState>(() => ({
     draft: boot.draft, notes: boot.notes, screen: boot.screen, history: boot.history, direction: 'forward',
     reps: 0, picked: null, weekHint: false, commitState: 'idle', rows: pendingRows(), exit: null, footerHeight: 0,
-    frozen: resumeModes.includes(props.mode), started: false, runId: 0, lastRetry: null, verified: null,
+    frozen: resumeModes.includes(props.mode), started: false, runId: 0, nod: 0, lastRetry: null, verified: null,
     celebrated: new Set(), ribbonSeen: false, start: { status: 'idle' },
   }));
   const alive = useRef(true);
@@ -230,6 +233,13 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     timer.current = setTimeout(() => { timer.current = null; void persistNow(); }, DRAFT_DEBOUNCE_MS);
   }
   const mutate = (change: (draft: OnboardingDraft) => OnboardingDraft) => { S.draft = change(S.draft); bump(); persistSoon(); };
+  /** An answer from a screen control: applies it, and bumps the nod when it really landed (answerNod.ts). */
+  const answer = (change: (draft: OnboardingDraft) => OnboardingDraft) => {
+    const before = S.draft;
+    const after = change(before);
+    if (answerLanded(S.screen, before, after)) S.nod += 1;
+    mutate(() => after);
+  };
 
   useEffect(() => {
     alive.current = true;
@@ -595,8 +605,8 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   const name = (S.draft.answers.name ?? '').trim();
   const ctx: ScreenCtx = {
     draft: S.draft, notes: S.notes, name, today, locale: props.locale,
-    setAnswers: patch => mutate(draft => ({ ...draft, answers: { ...draft.answers, ...patch } })),
-    setPrefs: patch => mutate(draft => ({ ...draft, preferences: { ...draft.preferences, ...patch } })),
+    setAnswers: patch => answer(draft => ({ ...draft, answers: { ...draft.answers, ...patch } })),
+    setPrefs: patch => answer(draft => ({ ...draft, preferences: { ...draft.preferences, ...patch } })),
     setNotes: patch => { S.notes = { ...S.notes, ...patch }; bump(); },
     setWeekdays: days => mutate(draft => ({ ...draft, weekdays: days })),
     advance,
@@ -734,7 +744,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
         {stepPosition(screen) ? <Gutter><StepCounter screen={screen} /></Gutter> : null}
       </View>
       <Gutter>
-        <Stage size={stage.size} movement={stage.movement} drive={stage.drive} sun={stage.sun} ribbon={stage.ribbon} features={features} />
+        <Stage size={stage.size} movement={stage.movement} drive={stage.drive} sun={stage.sun} ribbon={stage.ribbon} features={features} nod={S.nod} />
       </Gutter>
       <View style={s.fill}>
         <StepTransition stepKey={screen} direction={S.direction} render={renderScreen} bottomInset={S.footerHeight} />
