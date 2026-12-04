@@ -641,3 +641,18 @@ test('the plan-only retry honours a changed session before any request after it'
   await assert.rejects(promise, error => error.reason === 'session_changed');
   assert.equal(srv.calls.some(c => c[0] === 'GET /v1/schedule'), false);
 });
+
+test('the schedule-only resume writes the template for a known plan and nothing else', async () => {
+  const srv = server({ completed: true });
+  const events = [];
+  const plan = { id: 'plan-marked', name: 'Marked', minutes: 35, revision: 0, archived: false, items: [] };
+  const { runScheduleOnly } = load('commit.ts');
+  const result = await runScheduleOnly({ resources: srv.resources, isCurrent: () => true, newKey: () => 'k', schedule: srv.schedule, plan, weekdays: [2, 4] },
+    event => events.push(`${event.stage}:${event.status}`));
+  assert.equal(result, 'done');
+  assert.deepEqual(events, ['schedule:running', 'schedule:done']);
+  assert.deepEqual(srv.calls.map(c => c[0]), ['GET /v1/schedule', 'PUT /v1/schedule/template']);
+  assert.deepEqual(srv.calls[1][2], [{ weekday: 2, planId: 'plan-marked' }, { weekday: 4, planId: 'plan-marked' }]);
+  const none = await runScheduleOnly({ resources: srv.resources, isCurrent: () => true, newKey: () => 'k', schedule: undefined, plan, weekdays: [2] }, () => undefined);
+  assert.equal(none, 'skipped');
+});

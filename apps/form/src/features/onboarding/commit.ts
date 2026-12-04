@@ -374,3 +374,19 @@ export function runFirstPlanOnly(
     return { account: state.account!, plan, planOutcome: outcome, schedule };
   })();
 }
+
+/**
+ * Resumes at the schedule stage: the plan is already known (read back by its marker), so only the weekly template
+ * is written. Used when a relaunch finds the marker at `schedule`.
+ */
+export function runScheduleOnly(
+  input: Pick<CommitInput, 'resources' | 'isCurrent' | 'newKey' | 'schedule'> & { plan: StoredPlan; weekdays: readonly Weekday[] },
+  onEvent: (event: CommitEvent) => void,
+): Promise<'done' | 'skipped'> {
+  const { guard, scheduleStage } = stageMachine(input, onEvent);
+  return (async () => {
+    const result = await scheduleStage(input.plan, input.weekdays);
+    guard();
+    return result;
+  })();
+}
