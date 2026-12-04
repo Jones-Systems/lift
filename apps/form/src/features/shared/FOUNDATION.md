@@ -194,9 +194,12 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
   morphs. Joint angles are clamped to anatomical limits (`JOINT_LIMITS`).
 - **Exercises are data.** Each exercise is one JSON file in `figure/exercises/` with 3–6 key poses (joint
   angles in anatomical degrees), hold and travel times, easing, the planted floor contacts and the still pose.
-  The still pose is the first key, so a demo starts and rests on it. The rig is placed by an anchor: the near
-  ankle or toe for standing work, or the `sacrum` for floor work (pelvis −90 lies the figure on its back, head
-  to the left). `sacrum` and `upperBack` can be planted like feet. A clip may stand one `wall` prop beside the
+  The still pose is the first key, so a demo starts and rests on it. An optional `keyPoseKey` names the Reduce
+  Motion key pose, the one frame that identifies the exercise (squat and RDL: `bottom`). It defaults to the
+  still pose and never changes the loop. The rig is placed by an anchor: the near ankle or toe for standing
+  work, or the `sacrum` for floor work (pelvis −90 lies the figure on its back, head to the left; pelvis below
+  −90 lifts the hips above the shoulders lying on the back). `sacrum`, `upperBack`, `shoulders` (a bridge) and
+  `nearElbow` / `farElbow` (a forearm plank) can be planted like feet. A clip may stand one `wall` prop beside the
   figure and brace the palms on it (`braced`), and may set `demoCycles` (1–3) when one cycle already holds both
   sides. `validateClip` checks shape, limits, timing, lag and that planted contacts touch the floor and braced
   palms touch the wall at every key, with nothing passing through the wall.
@@ -207,8 +210,9 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
   screen (arms rise with a ~10 % settling overshoot, on `PAPER_HINGE_SPRING`). A clip whose still pose stands on
   both feet celebrates from that pose and moves only the upper body, so the feet never slide; any other clip
   celebrates as the standing figure, so `MovementFigure` keeps lying, split-stance, plank and braced clips on
-  their still pose instead (`figureCanCelebrate`). Reduce Motion always shows `still`. `paused` holds a
-  looping figure, for one that is off screen or covered.
+  their still pose instead (`figureCanCelebrate`). Reduce Motion shows `still` on the key pose (the rest pose
+  when a celebration was asked for) and drops reactions. `paused` holds a looping figure, for one that is off
+  screen or covered.
 - **Swappable renderer.** `IllustrationRenderer { id, supports(movement, state), Figure }`. Registered
   renderers are tried first; anything they do not support is drawn by `paperRigRenderer`, which draws every
   movement (the standing pose where no clip exists yet), so a missing figure never leaves a hole. A Skia or

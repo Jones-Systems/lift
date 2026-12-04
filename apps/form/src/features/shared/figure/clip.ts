@@ -4,9 +4,10 @@
 import { contactAt, JOINT_LIMITS, JOINTS, RIG_BOX, solveRig, type Joint, type RigAnchor, type RigContact } from './rig';
 
 export type FigureMovement =
-  | 'squat' | 'hinge' | 'push' | 'press' | 'row' | 'calf' | 'split' | 'deadbug' | 'wallpush' | 'stand' | 'tpose' | 'side';
+  | 'squat' | 'hinge' | 'push' | 'press' | 'row' | 'calf' | 'split' | 'deadbug' | 'wallpush'
+  | 'overhead' | 'bridge' | 'plank' | 'curl' | 'stand' | 'tpose' | 'side';
 export const FIGURE_MOVEMENTS: readonly FigureMovement[] = [
-  'squat', 'hinge', 'push', 'press', 'row', 'calf', 'split', 'deadbug', 'wallpush', 'stand', 'tpose', 'side',
+  'squat', 'hinge', 'push', 'press', 'row', 'calf', 'split', 'deadbug', 'wallpush', 'overhead', 'bridge', 'plank', 'curl', 'stand', 'tpose', 'side',
 ];
 
 export type ClipEase = 'linear' | 'in' | 'out' | 'inOut';
@@ -15,8 +16,10 @@ const EASE_INDEX: Record<ClipEase, number> = { linear: 0, in: 1, out: 2, inOut: 
 
 /** Contacts that may be planted on the floor; validation checks each one at every key pose. */
 export type PlantedContact = Extract<RigContact,
-  'nearToe' | 'nearHeel' | 'farToe' | 'farHeel' | 'nearPalm' | 'farPalm' | 'sacrum' | 'upperBack'>;
-const PLANTABLE: readonly PlantedContact[] = ['nearToe', 'nearHeel', 'farToe', 'farHeel', 'nearPalm', 'farPalm', 'sacrum', 'upperBack'];
+  'nearToe' | 'nearHeel' | 'farToe' | 'farHeel' | 'nearPalm' | 'farPalm' | 'nearElbow' | 'farElbow' | 'sacrum' | 'upperBack' | 'shoulders'>;
+const PLANTABLE: readonly PlantedContact[] = [
+  'nearToe', 'nearHeel', 'farToe', 'farHeel', 'nearPalm', 'farPalm', 'nearElbow', 'farElbow', 'sacrum', 'upperBack', 'shoulders',
+];
 /** Contacts that may be braced on a prop (the wall's face); validation checks each one at every key pose. */
 export type BracedContact = Extract<RigContact, 'nearPalm' | 'farPalm'>;
 const BRACEABLE: readonly BracedContact[] = ['nearPalm', 'farPalm'];
@@ -34,8 +37,11 @@ const SUPPORT_JOINTS: Record<PlantedContact, readonly Joint[]> = {
   farHeel: ['pelvis', 'hipFar', 'kneeFar', 'ankleFar'],
   nearPalm: ['pelvis', 'spine', 'shoulderNear', 'elbowNear', 'wristNear'],
   farPalm: ['pelvis', 'spine', 'shoulderFar', 'elbowFar', 'wristFar'],
+  nearElbow: ['pelvis', 'spine', 'shoulderNear', 'elbowNear'],
+  farElbow: ['pelvis', 'spine', 'shoulderFar', 'elbowFar'],
   sacrum: ['pelvis'],
   upperBack: ['pelvis', 'spine'],
+  shoulders: ['pelvis', 'spine'],
 };
 
 /** Floor-contact tolerance in rig units: exact at key poses, and the bound between them for hands. */
@@ -66,6 +72,11 @@ export type ExerciseClipData = {
   braced?: BracedContact[];
   /** Pose shown when motion is reduced or the figure is still: the first key, so the loop starts and ends on it. */
   stillKey: string;
+  /**
+   * Optional pose shown under Reduce Motion, when the figure will not move at all: the one frame that says what the
+   * exercise is (a squat's bottom, a press's lockout). Defaults to `stillKey`. It changes nothing about the loop.
+   */
+  keyPoseKey?: string;
   /** Optional per-joint delay, as a fraction of each transition, so parts never move in unison. */
   lag?: Partial<Record<Joint, number>>;
   /** Optional narrower limits for this exercise. */
@@ -91,6 +102,8 @@ export type CompiledClip = Readonly<{
   lag: readonly number[];
   cycleMs: number;
   stillIndex: number;
+  /** Index of the Reduce Motion key pose (`keyPoseKey`, else the still pose). */
+  keyPoseIndex: number;
   demoCycles: number | null;
 }>;
 
@@ -180,6 +193,7 @@ export function validateClip(raw: unknown): string[] {
   if (typeof raw.stillKey !== 'string' || !ids.has(raw.stillKey)) fail('stillKey must name a key');
   // The loop starts on the still pose, so a demo that ends on a cycle boundary (or a paused loop) shows exactly it.
   else if (isRecord(keys[0]) && keys[0].id !== raw.stillKey) fail('stillKey must be the first key');
+  if (raw.keyPoseKey !== undefined && (typeof raw.keyPoseKey !== 'string' || !ids.has(raw.keyPoseKey))) fail('keyPoseKey must name a key');
   if (raw.demoCycles !== undefined && (!Number.isInteger(raw.demoCycles) || (raw.demoCycles as number) < 1 || (raw.demoCycles as number) > 3)) {
     fail('demoCycles must be 1, 2 or 3');
   }
@@ -229,6 +243,7 @@ function compileUnchecked(data: ExerciseClipData): CompiledClip {
     lag: JOINTS.map((joint) => data.lag?.[joint] ?? 0),
     cycleMs: holds.reduce((sum, value) => sum + value, 0) + travels.reduce((sum, value) => sum + value, 0),
     stillIndex: Math.max(0, data.keys.findIndex((key) => key.id === data.stillKey)),
+    keyPoseIndex: Math.max(0, data.keys.findIndex((key) => key.id === (data.keyPoseKey ?? data.stillKey))),
     demoCycles: data.demoCycles ?? null,
   };
 }

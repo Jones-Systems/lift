@@ -11,6 +11,7 @@ import Reanimated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { t } from '../tokens';
+import type { FigureStillPose } from '../illustration';
 import { mixPoses, sampleClip, type CompiledClip } from './clip';
 import { celebrateTargetFor, clipStandsStill, standingClip } from './exercises';
 import { clampAngles, RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, solveRig, type PaperTone } from './rig';
@@ -38,10 +39,12 @@ export type PaperRigProps = {
   size: number;
   progress?: SharedValue<number>;
   paused?: boolean;
+  /** Which still a `still` figure holds: the loop's rest pose (default) or the clip's Reduce Motion key pose. */
+  stillPose?: FigureStillPose;
   testID?: string;
 };
 
-export function PaperRigSvg({ clip, state, size, progress, paused, testID }: PaperRigProps) {
+export function PaperRigSvg({ clip, state, size, progress, paused, stillPose = 'rest', testID }: PaperRigProps) {
   const scale = size / RIG_BOX.width;
   const phase = useSharedValue(0);
   const blend = useSharedValue(0);
@@ -76,7 +79,9 @@ export function PaperRigSvg({ clip, state, size, progress, paused, testID }: Pap
   const base = state === 'celebrate' && !clipStandsStill(clip) ? standingClip : clip;
   // Rising from standing, a clip anchored on the same contact keeps its own position instead of jumping sideways.
   const at = base !== clip && clip.anchor === standingClip.anchor ? clip.at : base.at;
-  const still = base.keys[base.stillIndex];
+  // Reduce Motion (PaperFigure decides) holds the key pose; every moving or celebrating figure rests on key 0.
+  const restIndex = state === 'still' && stillPose === 'key' ? base.keyPoseIndex : base.stillIndex;
+  const still = base.keys[restIndex];
   const finish = useMemo(() => celebrateTargetFor(still), [still]);
   const solved = useDerivedValue(() => {
     let angles: readonly number[] = still;

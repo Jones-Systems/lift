@@ -124,9 +124,21 @@ describe('movement illustrations', () => {
     expect(figureMovementFor({ exerciseId: 'split-squat', name: 'Split squat' })).toBe('split');
     // A bare pattern id is never trusted: the name decides.
     expect(figureMovementFor({ exerciseId: 'press', name: 'Dumbbell floor press' })).toBe('press');
-    expect(figureMovementFor({ exerciseId: 'press', name: 'Overhead press' })).toBeNull();
+    expect(figureMovementFor({ exerciseId: 'press', name: 'Overhead press' })).toBe('overhead');
+    // The four newer clips: found by catalog id or by display name.
+    expect(figureMovementFor('Glute bridge')).toBe('bridge');
+    expect(figureMovementFor('Plank')).toBe('plank');
+    expect(figureMovementFor({ exerciseId: 'forearm-plank' })).toBe('plank');
+    expect(figureMovementFor('Dumbbell biceps curl')).toBe('curl');
+    expect(figureMovementFor({ exerciseId: 'bicep-curl' })).toBe('curl');
+    expect(figureMovementFor({ exerciseId: 'dumbbell-overhead-press' })).toBe('overhead');
+    // The bare id 'curl' is a leg curl in some catalogs, so it never maps.
+    expect(figureMovementFor({ exerciseId: 'curl' })).toBeNull();
     // Look-alikes the clips do not genuinely show.
-    for (const name of ['Bulgarian split squat', 'Walking lunge', 'Seated calf raise', 'Incline push-up', 'Bird dog', 'Plank', 'Barbell row']) {
+    for (const name of [
+      'Bulgarian split squat', 'Walking lunge', 'Seated calf raise', 'Incline push-up', 'Bird dog', 'Barbell row', 'Side plank', 'High plank',
+      'Single-leg glute bridge', 'Hip thrust', 'Hammer curl', 'Leg curl', 'Seated dumbbell shoulder press', 'Push press',
+    ]) {
       expect(figureMovementFor(name)).toBeNull();
     }
   });

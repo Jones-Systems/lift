@@ -10,6 +10,8 @@ import { CONTACT_TOLERANCE, compileClip, mixPoses, sampleClip, validateClip, typ
 import {
   celebratePose, celebrateTargetFor, clipForMovement, clipStandsStill, exerciseClipFiles, exerciseClips, standingClip,
 } from '../../src/features/shared/figure/exercises';
+import { CLIP_HOLD_MS, CLIP_MS } from '../../src/features/onboarding/v3/motionLocal';
+import { GalleryPageView } from '../../src/gallery/registry';
 import {
   clampAngles, contactAt, contactPoint, JOINT_LIMITS, JOINTS, PART_COUNT, RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, solveRig,
 } from '../../src/features/shared/figure/rig';
@@ -67,7 +69,8 @@ describe('paper rig', () => {
 describe('exercise clips', () => {
   test('every authored file is valid, small and has 3–6 key poses', () => {
     expect(Object.keys(exerciseClips).sort()).toEqual([
-      'calf-raise', 'dead-bug', 'floor-press', 'push-up', 'romanian-deadlift', 'split-squat', 'squat', 'supported-row', 'wall-push-up',
+      'bicep-curl', 'calf-raise', 'dead-bug', 'floor-press', 'forearm-plank', 'glute-bridge', 'overhead-press', 'push-up',
+      'romanian-deadlift', 'split-squat', 'squat', 'supported-row', 'wall-push-up',
     ]);
     for (const file of exerciseClipFiles) {
       expect(validateClip(file)).toEqual([]);
@@ -213,6 +216,10 @@ describe('motion', () => {
     expect(clipForMovement('push').id).toBe('push-up');
     expect(clipForMovement('row').id).toBe('supported-row');
     expect(clipForMovement('press').id).toBe('floor-press');
+    expect(clipForMovement('overhead').id).toBe('overhead-press');
+    expect(clipForMovement('bridge').id).toBe('glute-bridge');
+    expect(clipForMovement('plank').id).toBe('forearm-plank');
+    expect(clipForMovement('curl').id).toBe('bicep-curl');
   });
 
   test('no card sinks through the floor or leaves the canvas at any point of any loop', () => {
@@ -246,7 +253,7 @@ describe('motion', () => {
 
   test('only a still pose standing on both feet celebrates in place, and only the upper body moves', () => {
     const standing = Object.values(exerciseClips).filter(clipStandsStill).map((clip) => clip.id).sort();
-    expect(standing).toEqual(['calf-raise', 'romanian-deadlift', 'squat']);
+    expect(standing).toEqual(['bicep-curl', 'calf-raise', 'overhead-press', 'romanian-deadlift', 'squat']);
     expect(clipStandsStill(standingClip)).toBe(true);
     expect(celebrateTargetFor(standingClip.keys[0])).toEqual([...celebratePose]);
     const calf = exerciseClips['calf-raise'];
@@ -267,6 +274,10 @@ function stubRenderer(log: FigureRendererProps[]): IllustrationRenderer {
       return <Text testID="stub-figure">{`${props.movement}:${props.state}`}</Text>;
     },
   };
+}
+
+function catchAllRenderer(log: FigureRendererProps[]): IllustrationRenderer {
+  return { id: 'catch-all', supports: () => true, Figure: (props) => { log.push(props); return <Text testID="catch-all-figure">{props.state}</Text>; } };
 }
 
 describe('renderer seam', () => {
@@ -298,6 +309,34 @@ describe('renderer seam', () => {
     expect(PoseFigure).toBe(PaperFigure);
   });
 
+  test('Reduce Motion holds the key pose for a figure that would play its exercise, and the rest pose for the finish moment', async () => {
+    const log: FigureRendererProps[] = [];
+    await render(
+      <MotionProvider reduceMotion>
+        <IllustrationProvider renderers={[catchAllRenderer(log)]}>
+          <PaperFigure movement="squat" state="demo" size={120} />
+        </IllustrationProvider>
+      </MotionProvider>,
+    );
+    expect(log.at(-1)).toMatchObject({ state: 'still', stillPose: 'key' });
+    await render(
+      <MotionProvider reduceMotion>
+        <IllustrationProvider renderers={[catchAllRenderer(log)]}>
+          <PaperFigure movement="squat" state="celebrate" size={120} />
+        </IllustrationProvider>
+      </MotionProvider>,
+    );
+    expect(log.at(-1)).toMatchObject({ state: 'still', stillPose: 'rest' });
+    await render(
+      <MotionProvider reduceMotion={false}>
+        <IllustrationProvider renderers={[catchAllRenderer(log)]}>
+          <PaperFigure movement="squat" state="still" size={120} />
+        </IllustrationProvider>
+      </MotionProvider>,
+    );
+    expect(log.at(-1)).toMatchObject({ state: 'still', stillPose: 'rest' });
+  });
+
   test('the wall push-up draws its wall as scenery; a clip without a prop draws none', async () => {
     await render(
       <MotionProvider reduceMotion={false}>
@@ -320,5 +359,86 @@ describe('renderer seam', () => {
     expect(figure.props.accessibilityRole).toBe('image');
     for (const part of RIG_PARTS) expect(screen.getByTestId(`fallback-paper-rig-svg-${part.id}`)).toBeTruthy();
     expect(paperRigRenderer.supports('tpose', 'demo')).toBe(true);
+  });
+});
+
+describe('Reduce Motion key poses', () => {
+  test('squat and the RDL show their bottom; press, bridge and curl their top; every other clip its rest pose', () => {
+    expect(exerciseClips.squat.keyPoseIndex).toBe(2);
+    expect(exerciseClips.squat.stillIndex).toBe(0);
+    expect(exerciseClips['romanian-deadlift'].keyPoseIndex).toBe(2);
+    expect(exerciseClips['romanian-deadlift'].stillIndex).toBe(0);
+    expect(exerciseClips['overhead-press'].keyPoseIndex).toBe(2);
+    expect(exerciseClips['glute-bridge'].keyPoseIndex).toBe(2);
+    expect(exerciseClips['bicep-curl'].keyPoseIndex).toBe(2);
+    expect(exerciseClips['forearm-plank'].keyPoseIndex).toBe(exerciseClips['forearm-plank'].stillIndex);
+    for (const id of ['push-up', 'floor-press', 'supported-row', 'calf-raise', 'split-squat', 'dead-bug', 'wall-push-up']) {
+      expect(exerciseClips[id].keyPoseIndex).toBe(exerciseClips[id].stillIndex);
+    }
+    expect(standingClip.keyPoseIndex).toBe(0);
+    const unknown = squatFile();
+    unknown.keyPoseKey = 'nowhere';
+    expect(validateClip(unknown).join('\n')).toMatch(/keyPoseKey must name a key/);
+    expect(() => compileClip(unknown)).toThrow(/keyPoseKey must name a key/);
+  });
+
+  test('the key pose changes nothing about the onboarding loop timing', () => {
+    expect(exerciseClips.squat.cycleMs).toBe(CLIP_MS);
+    expect(exerciseClips.squat.holds[0]).toBe(CLIP_HOLD_MS);
+    expect(exerciseClips['romanian-deadlift'].cycleMs).toBe(3650);
+  });
+
+  test('each key pose is the frame that names its exercise', () => {
+    const keyOf = (id: string) => exerciseClips[id].keys[exerciseClips[id].keyPoseIndex];
+    expect(angleOf(keyOf('squat'), 'kneeNear')).toBeGreaterThanOrEqual(100);
+    expect(angleOf(keyOf('romanian-deadlift'), 'pelvis')).toBeGreaterThanOrEqual(70);
+    expect(angleOf(keyOf('romanian-deadlift'), 'kneeNear')).toBeLessThanOrEqual(25);
+    expect(angleOf(keyOf('overhead-press'), 'shoulderNear')).toBeGreaterThanOrEqual(150);
+    expect(angleOf(keyOf('bicep-curl'), 'elbowNear')).toBeGreaterThanOrEqual(120);
+    const bridge = exerciseClips['glute-bridge'];
+    const rest = solveRig(clampAngles(bridge.keys[bridge.stillIndex]), bridge.anchor, bridge.at);
+    const top = solveRig(clampAngles(keyOf('glute-bridge')), bridge.anchor, bridge.at);
+    expect(RIG_BOX.ground - contactAt(top, 'sacrum')[1]).toBeGreaterThanOrEqual(15);
+    expect(RIG_BOX.ground - contactAt(rest, 'sacrum')[1]).toBeLessThan(5);
+  });
+
+  test('the pelvis may rise above the shoulders, and the new contacts reject a lifted shoulder, a sliding elbow and a floating elbow', () => {
+    expect(JOINT_LIMITS.pelvis[0]).toBe(-120);
+
+    const sliding = clone(fileFor('forearm-plank'));
+    sliding.lag = { elbowFar: 0.1 };
+    expect(validateClip(sliding).join('\n')).toMatch(/lag\.elbowFar would let planted farElbow slide/);
+
+    const lifted = clone(fileFor('glute-bridge'));
+    lifted.keys[2].angles.pelvis = -100;
+    expect(validateClip(lifted).join('\n')).toMatch(/shoulders is .* off the floor/);
+
+    const floating = clone(fileFor('forearm-plank'));
+    floating.keys[0].angles.shoulderNear = 60; // the elbow rises off the floor while the toes stay planted
+    expect(validateClip(floating).join('\n')).toMatch(/nearElbow is .* off the floor/);
+  });
+
+  test('the glute bridge lifts the hips while the shoulders and feet stay on the floor', () => {
+    const clip = exerciseClips['glute-bridge'];
+    for (const phase of phases(48)) {
+      const frame = solve(clip, phase);
+      for (const contact of ['shoulders', 'nearToe', 'nearHeel'] as const) {
+        expect(Math.abs(contactAt(frame, contact)[1] - RIG_BOX.ground)).toBeLessThanOrEqual(CONTACT_TOLERANCE);
+      }
+    }
+  });
+});
+
+describe('figure gallery key poses', () => {
+  test('lists every clip under Reduce Motion and keeps the demo cards', async () => {
+    await render(<GalleryPageView id="figure" onOpen={() => undefined} />);
+    expect(screen.getByTestId('figure-card-key-poses')).toBeTruthy();
+    expect(screen.getByText('Reduce Motion key poses')).toBeTruthy();
+    expect(screen.getByTestId('figure-key-squat', { includeHiddenElements: true })).toBeTruthy();
+    expect(Object.keys(exerciseClips)).toHaveLength(13);
+    for (const clip of Object.values(exerciseClips)) {
+      expect(screen.getByTestId(`figure-key-${clip.id}`, { includeHiddenElements: true })).toBeTruthy();
+    }
+    expect(screen.getByTestId('figure-card-overhead-press')).toBeTruthy();
   });
 });
