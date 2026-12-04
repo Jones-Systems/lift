@@ -4,11 +4,12 @@
 // their target, so animation assertions here are render-time facts (a prop, a style at mount, a call), never frames.
 import React, { type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo, AppState, Dimensions, Keyboard, StyleSheet, View } from 'react-native';
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { AccessibilityInfo, AppState, Dimensions, Keyboard, Platform, StyleSheet, View } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { AppMode, Exercise, PerformedSet, WorkoutSession } from '../../src/api/domain';
 import { ApiError } from '../../src/api/transport';
 import type { FormResources } from '../../src/api/resources';
+import * as illustration from '../../src/features/shared/illustration';
 import { figureCycleMs, IllustrationProvider, PaperFigure, type FigureRendererProps, type IllustrationRenderer } from '../../src/features/shared/illustration';
 import * as motion from '../../src/features/shared/motion';
 import * as motionFeedback from '../../src/features/shared/motionFeedback';
@@ -1093,3 +1094,164 @@ describe('WorkoutDelightGallery', () => {
   });
 });
 
+/* The shared preview controls (gallery/GalleryPreview): text size, motion and device, live, around the same fixtures. */
+describe('WorkoutDelightGallery preview controls', () => {
+  const os = Platform.OS;
+  const setOs = (value: string) => Object.defineProperty(Platform, 'OS', { value, configurable: true });
+  const originalBrowser = (globalThis as { window?: unknown }).window;
+  /** A window wide enough for the controls to sit beside the device; the default test window is a 390 pt phone. */
+  const wideWindow = () => {
+    const window = { width: 1280, height: 1000, scale: 2, fontScale: 1 };
+    Dimensions.set({ window, screen: window });
+  };
+  afterEach(() => {
+    setOs(os);
+    Object.defineProperty(globalThis, 'window', { value: originalBrowser, configurable: true, writable: true });
+  });
+
+  const chip = (control: string, value: string) => `workout-delight-${control}-${value}`;
+  const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
+  const checked = (id: string) => (screen.getByTestId(id).props.accessibilityState as { checked?: boolean }).checked;
+  const caption = () => {
+    const children = screen.getByTestId('workout-delight-gallery-caption').props.children;
+    return Array.isArray(children) ? children.join('') : String(children);
+  };
+  const column = () => flat(screen.getByTestId('workout-delight-gallery-device-column').props.style);
+  const dock = () => within(screen.getByTestId('a-workout-dock'));
+
+  test('opens on the Fresh workout inside the iPhone 17 column, with its caption, every control and the limits', async () => {
+    wideWindow();
+    await render(<WorkoutDelightGallery />);
+    expect(within(screen.getByTestId('workout-delight-gallery-device-column')).getByTestId('a-workout-dock')).toBeTruthy();
+    expect(column()).toMatchObject({ width: 402, height: 874 });
+    expect(caption()).toBe('Fresh · Standard · System motion · iPhone 17');
+    expect(screen.queryByTestId('workout-delight-gallery-caption-scale')).toBeNull();
+    expect(screen.getByTestId('workout-delight-gallery-limits')).toBeTruthy();
+    const controls = within(screen.getByTestId('workout-delight-gallery-controls'));
+    expect(controls.getAllByTestId(/^workout-delight-state-/)).toHaveLength(15);
+    for (const control of ['text', 'motion', 'device']) expect(controls.getAllByTestId(new RegExp(`^workout-delight-${control}-`)).length).toBeGreaterThan(0);
+    expect(checked(chip('state', 'fresh'))).toBe(true);
+    expect(checked(chip('text', 'standard'))).toBe(true);
+    expect(checked(chip('motion', 'system'))).toBe(true);
+    expect(checked(chip('device', '17'))).toBe(true);
+  });
+
+  test('the Device chips resize the column live and keep the state', async () => {
+    wideWindow();
+    await render(<WorkoutDelightGallery />);
+    await press(chip('state', 'advanced'));
+    await press(chip('device', '17-pro-max'));
+    expect(column()).toMatchObject({ width: 440, height: 956 });
+    expect(caption()).toBe('Advanced · Standard · System motion · iPhone 17 Pro Max');
+    expect(screen.getByTestId('workout-delight-fixture-advanced')).toBeTruthy();
+    expect(checked(chip('device', '17-pro-max'))).toBe(true);
+  });
+
+  test('Large text moves the value tiles from the dock into the page, and Standard moves them back, without leaving the state', async () => {
+    wideWindow();
+    await render(<WorkoutDelightGallery />);
+    await press(chip('state', 'large-text'));
+    expect(screen.getByTestId('workout-delight-note').props.children).toMatch(/AX2 or Large under Text size/);
+    expect(dock().getByTestId('a-workout-reps')).toBeTruthy();
+    await press(chip('text', 'large'));
+    expect(caption()).toBe('Large text · Large ×2.35 · System motion · iPhone 17');
+    expect(screen.getByTestId('workout-delight-gallery-caption-scale')).toBeTruthy();
+    expect(dock().queryByTestId('a-workout-reps')).toBeNull();
+    expect(dock().getByTestId('a-workout-primary')).toBeTruthy();
+    expect(screen.getByTestId('a-workout-reps')).toBeTruthy();
+    await press(chip('text', 'standard'));
+    expect(dock().getByTestId('a-workout-reps')).toBeTruthy();
+    expect(screen.queryByTestId('workout-delight-gallery-caption-scale')).toBeNull();
+    // AX2 is the Standard layout with big text, so the tiles are in the page too.
+    await press(chip('text', 'ax2'));
+    expect(caption()).toBe('Large text · AX2 ×1.94 · System motion · iPhone 17');
+    expect(dock().queryByTestId('a-workout-reps')).toBeNull();
+  });
+
+  test('Full motion plays the arrival demo and Reduced stills the figure', async () => {
+    const figure = jest.spyOn(illustration, 'PaperFigure');
+    await render(<WorkoutDelightGallery />);
+    await press(chip('motion', 'full'));
+    expect(caption()).toBe('Fresh · Standard · Full · iPhone 17');
+    expect(figure.mock.calls.at(-1)![0]).toMatchObject({ movement: 'squat', state: 'demo' });
+    await press(chip('motion', 'reduced'));
+    expect(caption()).toBe('Fresh · Standard · Reduced · iPhone 17');
+    expect(figure.mock.calls.at(-1)![0]).toMatchObject({ movement: 'squat', state: 'still' });
+    expect(screen.queryByTestId('a-workout-demo-replay')).toBeNull();
+    expect(checked(chip('motion', 'reduced'))).toBe(true);
+    expect(checked(chip('motion', 'full'))).toBe(false);
+  });
+
+  test('Restart replays a fixture that has already run', async () => {
+    jest.useFakeTimers();
+    await render(<WorkoutDelightGallery />);
+    await press(chip('state', 'first-ack'));
+    await act(async () => { await jest.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByTestId('a-setlog-1')).toBeTruthy();
+    await press('workout-delight-gallery-restart');
+    expect(screen.queryByTestId('a-setlog-1')).toBeNull();
+    await act(async () => { await jest.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByTestId('a-setlog-1')).toBeTruthy();
+  });
+
+  test('a narrow window fills the width minus the gutters and keeps the Device chips visible but disabled, with the reason', async () => {
+    await render(<WorkoutDelightGallery />);
+    expect(column().width).toBe(390 - 32);
+    const reason = 'This window is narrower than the device; the preview fills the width.';
+    for (const device of ['17', '17-pro-max']) {
+      expect((screen.getByTestId(chip('device', device)).props.accessibilityState as { disabled?: boolean }).disabled).toBe(true);
+      expect(screen.getByTestId(chip('device', device)).props.accessibilityHint).toBe(reason);
+    }
+    await press(chip('device', '17-pro-max'));
+    expect(caption()).toBe('Fresh · Standard · System motion · iPhone 17');
+  });
+
+  describe('the address (web)', () => {
+    function web(search: string) {
+      setOs('web');
+      const replaceState = jest.fn();
+      Object.defineProperty(globalThis, 'window', {
+        value: { location: { search, pathname: '/' }, history: { replaceState } }, configurable: true, writable: true,
+      });
+      return replaceState;
+    }
+
+    test('reads every choice on mount', async () => {
+      wideWindow();
+      web('?gallery=1&page=workout-delight&fixture=rest-paused&text=large&motion=reduced&device=17-pro-max');
+      await render(<WorkoutDelightGallery />);
+      expect(caption()).toBe('Rest paused · Large ×2.35 · Reduced · iPhone 17 Pro Max');
+      for (const [control, value] of [['state', 'rest-paused'], ['text', 'large'], ['motion', 'reduced'], ['device', '17-pro-max']]) {
+        expect(checked(chip(control, value))).toBe(true);
+      }
+      expect(screen.getByTestId('workout-delight-fixture-rest-paused')).toBeTruthy();
+    });
+
+    test('each change rewrites the address with gallery=1&page first, keeps unrelated parameters and drops defaults', async () => {
+      const replaceState = web('?gallery=1&page=workout-delight&capture=3');
+      await render(<WorkoutDelightGallery />);
+      await press(chip('state', 'recap-basic'));
+      expect(replaceState).toHaveBeenLastCalledWith(null, '', '/?gallery=1&page=workout-delight&capture=3&fixture=recap-basic');
+      await press(chip('text', 'ax2'));
+      expect(String(replaceState.mock.calls.at(-1)![2])).toBe('/?gallery=1&page=workout-delight&capture=3&fixture=recap-basic&text=ax2');
+      await press(chip('state', 'fresh'));
+      await press(chip('text', 'standard'));
+      expect(String(replaceState.mock.calls.at(-1)![2])).toBe('/?gallery=1&page=workout-delight&capture=3');
+    });
+
+    test('garbage values fall back to the defaults, and chrome=0 leaves only the full-window column', async () => {
+      wideWindow();
+      web('?gallery=1&page=workout-delight&fixture=nowhere&text=huge&motion=&device=iphone-99');
+      await render(<WorkoutDelightGallery />);
+      expect(caption()).toBe('Fresh · Standard · System motion · iPhone 17');
+      await cleanup();
+      web('?gallery=1&page=workout-delight&chrome=0&fixture=advanced');
+      await render(<WorkoutDelightGallery />);
+      expect(screen.getByTestId('workout-delight-gallery')).toBeTruthy();
+      expect(screen.queryByTestId('workout-delight-gallery-controls')).toBeNull();
+      expect(screen.queryByTestId('workout-delight-gallery-caption')).toBeNull();
+      expect(screen.getByTestId('workout-delight-fixture-advanced')).toBeTruthy();
+      expect(column()).toMatchObject({ width: 1280, height: 1000 });
+    });
+  });
+});

@@ -1,11 +1,12 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo, AppState, StyleSheet, type AppStateStatus } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, Platform, StyleSheet, type AppStateStatus } from 'react-native';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { act } from 'react';
 import type { AppMode } from '../../src/api/domain';
 import { BodyFlow } from '../../src/body/BodyFlow';
 import { BODY_GALLERY_FRAMES, BodyGalleryFrame } from '../../src/body/BodyGallery';
+import { BodyGalleryPage } from '../../src/body/BodyGalleryPage';
 import { BODY_COPY as C, DRAFT_ERROR_COPY } from '../../src/body/copy';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 
@@ -624,5 +625,156 @@ describe('gallery frames', () => {
       expect(screen.getByTestId('body-session-pill')).toBeTruthy();
       await cleanup();
     }
+  });
+});
+
+/* ---------------- gallery page (the shared preview controls around the frames) ---------------- */
+
+describe('the body-assessment gallery page', () => {
+  const os = Platform.OS;
+  const setOs = (value: string) => Object.defineProperty(Platform, 'OS', { value, configurable: true });
+  const originalWindow = Dimensions.get('window');
+  const originalScreen = Dimensions.get('screen');
+  const originalBrowser = (globalThis as { window?: unknown }).window;
+  /** A window wide enough for the controls to sit beside the device. */
+  const wideWindow = () => {
+    const window = { width: 1280, height: 1000, scale: 2, fontScale: 1 };
+    Dimensions.set({ window, screen: window });
+  };
+  afterEach(async () => {
+    // Unmount first: resizing the window under a mounted page is a state update outside act.
+    await cleanup();
+    setOs(os);
+    Dimensions.set({ window: originalWindow, screen: originalScreen });
+    Object.defineProperty(globalThis, 'window', { value: originalBrowser, configurable: true, writable: true });
+  });
+
+  const chip = (control: string, value: string) => `body-assessment-gallery-${control}-${value}`;
+  const checked = (id: string) => (screen.getByTestId(id).props.accessibilityState as { checked?: boolean }).checked;
+  const caption = () => textIn('body-assessment-gallery-caption');
+  const column = () => StyleSheet.flatten(screen.getByTestId('body-assessment-gallery-device-column').props.style) as Record<string, unknown>;
+  const page = async () => { await render(<BodyGalleryPage />); };
+
+  test('opens on the rejected-answers Measure frame inside the iPhone 17 column, with its caption, every control and the limits', async () => {
+    wideWindow();
+    await page();
+    expect(within(screen.getByTestId('body-assessment-gallery-device-column')).getByTestId('body-measure')).toBeTruthy();
+    expect(column()).toMatchObject({ width: 402, height: 874 });
+    expect(caption()).toBe('Measure with errors · Basic · Standard · System motion · iPhone 17');
+    expect(screen.queryByTestId('body-assessment-gallery-caption-scale')).toBeNull();
+    expect(screen.getByTestId('body-assessment-gallery-limits')).toBeTruthy();
+    const controls = within(screen.getByTestId('body-assessment-gallery-controls'));
+    for (const control of ['frame', 'detail', 'text', 'motion', 'device']) {
+      expect(controls.getAllByTestId(new RegExp(`^body-assessment-gallery-${control}-`)).length).toBeGreaterThan(0);
+    }
+    expect(controls.getAllByTestId(/^body-assessment-gallery-frame-/)).toHaveLength(BODY_GALLERY_FRAMES.length);
+    expect(textIn('body-side-error')).toBe(DRAFT_ERROR_COPY.side_missing);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('the Frame chips switch between the two real pages, and the Device chips resize the column', async () => {
+    wideWindow();
+    await page();
+    await press(chip('frame', 'body-results'));
+    expect(screen.queryByTestId('body-measure')).toBeNull();
+    expect(within(screen.getByTestId('body-assessment-gallery-device-column')).getByTestId('body-results')).toBeTruthy();
+    expect(caption()).toBe('Results · Basic · Standard · System motion · iPhone 17');
+    await press(chip('device', '17-pro-max'));
+    expect(column()).toMatchObject({ width: 440, height: 956 });
+    expect(caption()).toBe('Results · Basic · Standard · System motion · iPhone 17 Pro Max');
+    expect(checked(chip('device', '17-pro-max'))).toBe(true);
+    await press(chip('frame', 'body-measure-errors'));
+    expect(screen.getByTestId('body-measure')).toBeTruthy();
+  });
+
+  test('the Detail chips show the Advanced lines on Results and take them away again', async () => {
+    wideWindow();
+    await page();
+    await press(chip('frame', 'body-results'));
+    expect(screen.queryAllByText(/Reported, not verified/)).toHaveLength(0);
+    expect(screen.getAllByText(/^Measured by: /).length).toBeGreaterThan(0);
+    await press(chip('detail', 'advanced'));
+    expect(caption()).toBe('Results · Advanced · Standard · System motion · iPhone 17');
+    expect(screen.getAllByText(/Reported, not verified/).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/^Measured by: /)).toHaveLength(0);
+    await press(chip('detail', 'basic'));
+    expect(screen.queryAllByText(/Reported, not verified/)).toHaveLength(0);
+  });
+
+  test('the Text size and Motion chips update the caption and the note about emulation', async () => {
+    wideWindow();
+    await page();
+    await press(chip('text', 'large'));
+    await press(chip('motion', 'reduced'));
+    expect(caption()).toBe('Measure with errors · Basic · Large ×2.35 · Reduced · iPhone 17');
+    expect(textIn('body-assessment-gallery-caption-scale')).toBe('Text size is emulated on web. Text fields and sheets don’t scale; check them on a device.');
+    expect(checked(chip('text', 'large'))).toBe(true);
+    expect(checked(chip('motion', 'reduced'))).toBe(true);
+    await press(chip('text', 'standard'));
+    expect(screen.queryByTestId('body-assessment-gallery-caption-scale')).toBeNull();
+  });
+
+  test('a narrow window fills the width minus the gutters and keeps the Device chips visible but disabled, with the reason', async () => {
+    const window = { width: 375, height: 800, scale: 2, fontScale: 1 };
+    Dimensions.set({ window, screen: window });
+    await page();
+    expect(column().width).toBe(375 - 32);
+    const reason = 'This window is narrower than the device; the preview fills the width.';
+    for (const device of ['17', '17-pro-max']) {
+      expect((screen.getByTestId(chip('device', device)).props.accessibilityState as { disabled?: boolean }).disabled).toBe(true);
+      expect(screen.getByTestId(chip('device', device)).props.accessibilityHint).toBe(reason);
+    }
+    expect(textIn('body-assessment-gallery-device-description')).toBe(reason);
+    await press(chip('device', '17-pro-max'));
+    expect(caption()).toBe('Measure with errors · Basic · Standard · System motion · iPhone 17');
+  });
+
+  describe('the address (web)', () => {
+    function web(search: string) {
+      setOs('web');
+      const replaceState = jest.fn();
+      Object.defineProperty(globalThis, 'window', {
+        value: { location: { search, pathname: '/' }, history: { replaceState } }, configurable: true, writable: true,
+      });
+      return replaceState;
+    }
+
+    test('reads every choice on mount', async () => {
+      wideWindow();
+      web('?gallery=1&page=body-assessment&frame=body-results&detail=advanced&text=ax2&motion=full&device=17-pro-max');
+      await page();
+      expect(caption()).toBe('Results · Advanced · AX2 ×1.94 · Full · iPhone 17 Pro Max');
+      for (const [control, value] of [['frame', 'body-results'], ['detail', 'advanced'], ['text', 'ax2'], ['motion', 'full'], ['device', '17-pro-max']]) {
+        expect(checked(chip(control, value))).toBe(true);
+      }
+      expect(screen.getByTestId('body-results')).toBeTruthy();
+    });
+
+    test('each change rewrites the address with gallery=1&page first, keeps unrelated parameters and drops defaults', async () => {
+      const replaceState = web('?gallery=1&page=body-assessment&capture=3');
+      await page();
+      await press(chip('frame', 'body-results'));
+      expect(replaceState).toHaveBeenLastCalledWith(null, '', '/?gallery=1&page=body-assessment&capture=3&frame=body-results');
+      await press(chip('detail', 'advanced'));
+      expect(String(replaceState.mock.calls.at(-1)![2])).toBe('/?gallery=1&page=body-assessment&capture=3&frame=body-results&detail=advanced');
+      await press(chip('frame', 'body-measure-errors'));
+      await press(chip('detail', 'basic'));
+      expect(String(replaceState.mock.calls.at(-1)![2])).toBe('/?gallery=1&page=body-assessment&capture=3');
+    });
+
+    test('garbage values fall back to the defaults, and chrome=0 leaves only the full-window column', async () => {
+      wideWindow();
+      web('?gallery=1&page=body-assessment&frame=nowhere&detail=expert&text=huge&motion=&device=iphone-99');
+      await page();
+      expect(caption()).toBe('Measure with errors · Basic · Standard · System motion · iPhone 17');
+      await cleanup();
+      web('?gallery=1&page=body-assessment&chrome=0&frame=body-results');
+      await page();
+      expect(screen.getByTestId('body-assessment-gallery')).toBeTruthy();
+      expect(screen.queryByTestId('body-assessment-gallery-controls')).toBeNull();
+      expect(screen.queryByTestId('body-assessment-gallery-caption')).toBeNull();
+      expect(screen.getByTestId('body-results')).toBeTruthy();
+      expect(column()).toMatchObject({ width: 1280, height: 1000 });
+    });
   });
 });

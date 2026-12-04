@@ -1,4 +1,5 @@
-// Fixture-only Body frames for owner viewing and renderer tests. Not registered in the gallery yet.
+// Fixture-only Body frames for owner viewing and renderer tests. `BodyGalleryPage.tsx` shows them as the
+// `body-assessment` gallery page; the preview controls live there so this file keeps to the Body import allowlist.
 // These render the real Measure and Results pages from a synthetic session built by the real reducer, with inert
 // handlers. Nothing here reads a real account, calls a port or keeps a value; the entries are invented numbers.
 import { BodyMeasurePage, BodyNav, BodyResultsPage, type BodyPageProps } from './BodyFlow';

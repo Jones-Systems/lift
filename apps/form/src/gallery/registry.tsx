@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -46,6 +47,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding v3',
     description: 'Walk v3 onboarding from Welcome to Ready with a synthetic account, at any text size, with or without Reduce Motion.',
     Component: OnboardingV3Gallery,
+  },
+  {
+    id: 'body-assessment',
+    title: 'Body assessment',
+    description: 'The Body Measure page with rejected answers and the Results page with a ratio card and a gap card, from invented measurements, at any text size and motion setting.',
+    Component: BodyGalleryPage,
   },
 ];
 

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { GalleryShell, parseRoute, routeQuery } from '../../src/GalleryShell';
 import { findGalleryPage, galleryPages, GalleryPageView, galleryReachable } from '../../src/gallery/registry';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
@@ -34,6 +34,15 @@ describe('gallery page registry', () => {
     expect(findGalleryPage('Onboarding-V3')).toMatchObject({ id: 'onboarding-v3', title: 'Onboarding v3' });
     expect(findGalleryPage('onboarding-v3')?.description).toMatch(/Welcome to Ready/);
     expect(parseRoute('http://localhost/?gallery=1&page=onboarding-v3').page).toBe('onboarding-v3');
+  });
+
+  test('registers the Body assessment page after v3 onboarding', () => {
+    const ids = galleryPages.map((page) => page.id);
+    expect(ids[0]).toBe('foundation');
+    expect(ids.indexOf('body-assessment')).toBe(ids.indexOf('onboarding-v3') + 1);
+    expect(findGalleryPage(' Body-Assessment ')).toMatchObject({ id: 'body-assessment', title: 'Body assessment' });
+    expect(findGalleryPage('body-assessment')?.description).toMatch(/Measure page.*Results page/);
+    expect(parseRoute('http://localhost/?gallery=1&page=body-assessment').page).toBe('body-assessment');
   });
 
   test('`page` routes to a page id; `foundation=1` stays an alias; links round-trip', () => {
@@ -109,10 +118,57 @@ describe('the parity contract every lane page meets', () => {
   });
 
   test('the lane pages expose <id>-gallery as their root', async () => {
-    for (const id of ['shell-schedule', 'workout-delight', 'onboarding-v3']) {
+    for (const id of ['shell-schedule', 'workout-delight', 'onboarding-v3', 'body-assessment']) {
       await render(<GalleryPageView id={id} onOpen={() => undefined} />);
       expect(screen.getByTestId(`${id}-gallery`)).toBeTruthy();
       await cleanup();
     }
+  });
+});
+
+describe('the shared preview controls on the workout and Body pages', () => {
+  // Each page keeps its own chip prefix; the choices behind them are the shared ones (gallery/GalleryPreview).
+  const pages = [
+    { id: 'workout-delight', prefix: 'workout-delight', first: 'Fresh · Standard · System motion · iPhone 17' },
+    { id: 'body-assessment', prefix: 'body-assessment-gallery', first: 'Measure with errors · Basic · Standard · System motion · iPhone 17' },
+  ] as const;
+  const chip = (prefix: string, control: string, value: string) => `${prefix}-${control}-${value}`;
+  const checked = (id: string) => (screen.getByTestId(id).props.accessibilityState as { checked?: boolean }).checked;
+  const caption = (id: string) => {
+    const children = screen.getByTestId(`${id}-gallery-caption`).props.children;
+    return Array.isArray(children) ? children.join('') : String(children);
+  };
+
+  test('each page offers Standard, AX2 and Large text, System, Reduced and Full motion and both devices, with the shared caption', async () => {
+    for (const { id, prefix, first } of pages) {
+      await render(<GalleryPageView id={id} onOpen={() => undefined} />);
+      for (const value of ['standard', 'ax2', 'large']) expect(screen.getByTestId(chip(prefix, 'text', value))).toBeTruthy();
+      for (const value of ['system', 'reduced', 'full']) expect(screen.getByTestId(chip(prefix, 'motion', value))).toBeTruthy();
+      for (const value of ['17', '17-pro-max']) expect(screen.getByTestId(chip(prefix, 'device', value))).toBeTruthy();
+      expect(caption(id)).toBe(first);
+      expect(screen.getByTestId(`${id}-gallery-limits`)).toBeTruthy();
+      expect(screen.queryByTestId(`${id}-gallery-caption-scale`)).toBeNull();
+      expect(screen.getByTestId(`${id}-gallery-device-column`)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId(chip(prefix, 'text', 'ax2')));
+      await fireEvent.press(screen.getByTestId(chip(prefix, 'motion', 'reduced')));
+      expect(checked(chip(prefix, 'text', 'ax2'))).toBe(true);
+      expect(checked(chip(prefix, 'motion', 'reduced'))).toBe(true);
+      expect(caption(id)).toContain('AX2 ×1.94 · Reduced');
+      expect(screen.getByTestId(`${id}-gallery-caption-scale`)).toBeTruthy();
+      await cleanup();
+    }
+  });
+
+  test('the Body page puts the session pill in the header at Large text and back in the navigation at Standard, with no fetch', async () => {
+    await render(<GalleryPageView id="body-assessment" onOpen={() => undefined} />);
+    const column = () => screen.getByTestId('body-assessment-gallery-device-column');
+    const pillStyle = () => StyleSheet.flatten(within(column()).getByTestId('body-session-pill').props.style) as Record<string, unknown>;
+    // In the navigation the pill sits at its natural width; in the header (Large) it stretches under the title.
+    expect(pillStyle().alignSelf).not.toBe('stretch');
+    await fireEvent.press(screen.getByTestId('body-assessment-gallery-text-large'));
+    expect(pillStyle()).toMatchObject({ alignSelf: 'stretch' });
+    await fireEvent.press(screen.getByTestId('body-assessment-gallery-text-standard'));
+    expect(pillStyle().alignSelf).not.toBe('stretch');
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 });
