@@ -1,13 +1,16 @@
 // Presentational Body pieces: the session-only pill, the length field with its other-unit echo, the draft
-// pointer and the ratio cards. Everything here is driven by props; there is no state, storage, network or motion.
-// Static in this slice: bar fills render at their final width, and nothing animates.
+// pointer and the ratio cards. Everything here is driven by props; there is no storage, network or persistence.
+// Motion comes only from ./bodyMotion (the leaf the integration harness replaces): a ratio card whose `animate` is set
+// grows its bars and rolls its number once; every other render is at rest.
+import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { L, t } from '../features/shared/tokens';
 import { Panel, PlainAction, Segmented, TextAnswer, Txt } from '../features/shared/ui';
 import { useTextScale } from '../variants/a/theme';
+import { RatioFill, RatioValue } from './bodyMotion';
 import { BODY_COPY as C, sideLabel } from './copy';
 import { lengthEcho, lengthEchoA11y, type RatioBar, type RatioGap } from './entry';
-import type { ConstructId, LengthUnit, Side } from './session';
+import { formatRatio, type ConstructId, type LengthUnit, type Side } from './session';
 
 /* ---------------- session-only pill ---------------- */
 
@@ -72,7 +75,9 @@ export function DraftPointer({ count }: { count: number }) {
 
 /* ---------------- ratio cards ---------------- */
 
-function BarRow({ label, text, fraction, fill, stacked }: { label: string; text: string; fraction: number; fill: string; stacked: boolean }) {
+function BarRow({ label, text, fraction, fill, stacked, animate, index }: {
+  label: string; text: string; fraction: number; fill: string; stacked: boolean; animate: boolean; index: number;
+}) {
   return (
     <View style={s.bar}>
       <View style={stacked ? s.barLabelStack : s.barLabelRow}>
@@ -80,7 +85,7 @@ function BarRow({ label, text, fraction, fill, stacked }: { label: string; text:
         <Txt role="meta">{text}</Txt>
       </View>
       <View style={s.track}>
-        <View style={[s.fill, { width: `${fraction * 100}%`, backgroundColor: fill }]} />
+        <RatioFill fraction={fraction} color={fill} animate={animate} index={index} />
       </View>
     </View>
   );
@@ -89,9 +94,12 @@ function BarRow({ label, text, fraction, fill, stacked }: { label: string; text:
 /**
  * One computed ratio: the value, and the two entries as bars that share a scale so the longer one fills the track.
  * Bars show only what was entered; no reference marks, ranges or comparison wording.
+ * `animate` is read once, when the card mounts: the page that shows it marks it seen straight after, which must not
+ * stop a roll that has only just begun. Absent or false, the card is at rest from its first frame.
  */
-export function RatioCard({ card, advanced }: { card: RatioBar; advanced: boolean }) {
+export function RatioCard({ card, advanced, animate = false }: { card: RatioBar; advanced: boolean; animate?: boolean }) {
   const { large } = useTextScale();
+  const plays = useRef(animate).current;
   const detail = advanced ? `${card.numerator.mm} mm ÷ ${card.denominator.mm} mm. ${C.results.ratioDetail}` : C.results.ratioDetail;
   const summary = `${card.label}, ${card.valueText}. ${card.numerator.label} ${card.numerator.text}, ${card.denominator.label} ${card.denominator.text}. ${detail}`;
   return (
@@ -99,10 +107,12 @@ export function RatioCard({ card, advanced }: { card: RatioBar; advanced: boolea
       <View accessible accessibilityLabel={summary} style={s.card}>
         <View style={large ? s.barLabelStack : s.cardHead}>
           <Txt role="bodyStrong" style={s.flex}>{card.label}</Txt>
-          <Txt role="value">{card.valueText}</Txt>
+          <RatioValue value={card.value} text={card.valueText} animate={plays} format={formatRatio} />
         </View>
-        <BarRow label={card.numerator.label} text={card.numerator.text} fraction={card.numerator.fraction} fill={t.color.chart} stacked={large} />
-        <BarRow label={card.denominator.label} text={card.denominator.text} fraction={card.denominator.fraction} fill={t.color.chartSelected} stacked={large} />
+        <BarRow label={card.numerator.label} text={card.numerator.text} fraction={card.numerator.fraction} fill={t.color.chart}
+          stacked={large} animate={plays} index={0} />
+        <BarRow label={card.denominator.label} text={card.denominator.text} fraction={card.denominator.fraction} fill={t.color.chartSelected}
+          stacked={large} animate={plays} index={1} />
         <Txt role="meta" tone="secondary">{detail}</Txt>
       </View>
     </Panel>
@@ -149,7 +159,6 @@ const s = StyleSheet.create({
   barLabelRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.s12 },
   barLabelStack: { flexDirection: 'column', gap: t.space.s2 },
   track: { height: t.space.s8, borderRadius: t.radius.capsule, backgroundColor: t.color.line, overflow: 'hidden' },
-  fill: { height: t.space.s8, borderRadius: t.radius.capsule },
   gap: { borderWidth: t.stroke.control, borderStyle: 'dashed', borderColor: t.color.line, backgroundColor: t.color.transparent },
   actionLarge: { minHeight: L.choice.minHeight },
 });

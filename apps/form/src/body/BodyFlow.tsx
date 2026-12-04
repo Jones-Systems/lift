@@ -7,17 +7,20 @@ import type { AppMode } from '../api/domain';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, FieldError, Gutter, Nav, Notice, PlainAction, RowGroup, Screen, Section,
-  Segmented, Sheet, StepFooter, Subtitle, Title, Txt,
+  Segmented, Sheet, StepFooter, Subtitle, Txt,
 } from '../features/shared/ui';
 import { useTextScale } from '../variants/a/theme';
 import { BodyLengthField, DraftPointer, RatioCard, RatioGapCard, SessionOnlyPill } from './BodyParts';
+import { FlowStep, Highlight, StepTitle, haptic, useFocusTitleOnChange } from './bodyMotion';
 import {
   BODY_CAPABILITIES, bodyPrivacySummary, isUsable, type BodyCapability, type BodyCapabilityId, type BodyChoiceRow, type CapabilityStatus,
 } from './capabilities';
 import {
   BODY_COPY as C, CAPABILITY_TITLES, CHECKLIST_COPY, DRAFT_ERROR_COPY, INSTRUMENT_COPY, MEASURED_BY_COPY, UNAVAILABLE_COPY, sideLabel,
 } from './copy';
-import { bodyStepIndex, computedCount, errorsByField, isRatioGap, ratioCards } from './entry';
+import {
+  bodyStepDirection, bodyStepIndex, computedCount, errorsByField, isRatioGap, ratioCards, type BodyNavIntent, type RatioBar,
+} from './entry';
 import {
   CHECKLIST, CONSTRUCT_IDS, CONSTRUCTS, bodyReducer, computeRatios, createBodySession, formatLength, previousRoute,
   type BodyCommand, type BodyEntry, type BodyRoute, type BodySessionState, type ClearReason, type ConstructId, type Instrument,
@@ -54,9 +57,18 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
   const [clearedNotice, setClearedNotice] = useState(false);
   const latest = useRef(state);
   latest.current = state;
+  // Why the route last changed, for the page transition: a Back press goes back, anything else goes forward. Set just
+  // before the command that changes the route, so it is already right in the render that shows the new page.
+  const intent = useRef<BodyNavIntent>('forward');
+  // The ratios already shown in this session (key → value), so a card grows only when it is new or its value changed.
+  // They are derived measurements: they live in this ref only, are emptied with every new session, and are never logged.
+  const seen = useRef<Map<string, number>>(new Map());
+  useEffect(() => { seen.current.clear(); }, [state.generation]);
+  useFocusTitleOnChange(state.route, 'body-title');
 
   // Commands from this render carry this render's generation; a late one from an earlier session is ignored.
   const send = (command: BodyCommand) => {
+    intent.current = 'forward';
     setClearedNotice(false);
     dispatch({ ...command, generation: state.generation });
   };
@@ -81,6 +93,7 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
   }, []);
 
   const back = () => {
+    intent.current = 'back';
     const target = previousRoute(latest.current);
     if (target === 'close') close('cancel');
     else dispatch({ type: 'navigate', route: target, generation: latest.current.generation });
@@ -109,11 +122,13 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
   const notice = clearedNotice
     ? <Section tight><Notice kind="info" captureId="body-cleared" text={C.cleared} /></Section>
     : null;
-  const props = { state, send, advanced, nav, notice, close, pill };
+  const props = { state, send, advanced, nav, notice, close, pill, seen: seen.current };
 
   return (
     <>
-      <Page route={state.route} {...props} />
+      <FlowStep stepKey={state.route} direction={bodyStepDirection(intent.current)} resetKey={state.generation}>
+        <Page route={state.route} {...props} />
+      </FlowStep>
       <Sheet visible={pillOpen && showPill} title={C.pillSheetTitle} onClose={() => setPillOpen(false)}
         testID="body-session-sheet" closeTestID="body-session-close">
         <Txt role="body">{C.purpose.sessionOnlyDetail}</Txt>
@@ -143,6 +158,8 @@ export type BodyPageProps = {
   close: (reason: ClearReason) => void;
   /** Opens the session-only sheet. Null when the reminder doesn't apply to this page. */
   pill: (() => void) | null;
+  /** Ratios already shown this session. Absent (the gallery frames), every ratio card is at rest. */
+  seen?: Map<string, number>;
 };
 type PageProps = BodyPageProps;
 
@@ -166,7 +183,7 @@ function Header({ title, subtitle, eyebrow, step, pill }: {
     <Gutter>
       {step ? <Eyebrow text={C.step(step)} /> : null}
       {eyebrow ? <Eyebrow text={eyebrow} /> : null}
-      <Title text={title} testID="body-title" />
+      <StepTitle text={title} testID="body-title" />
       {subtitle ? <Subtitle text={subtitle} /> : null}
       {pill && large ? <SessionOnlyPill placement="header" onPress={pill} /> : null}
     </Gutter>
@@ -293,7 +310,10 @@ function Measure({ state, send, advanced, nav, close, pill }: PageProps) {
 
   // Say what a commit did. The list is compared by identity, so editing the draft, removing an entry or remounting the
   // page announces nothing; a replaced entry is "updated", a new one "added". Values are announced, never logged.
+  // The same moment taps a light haptic and washes the entry's row. The row has mounted by now, so the wash is a change
+  // of its trigger after mount, which is what the highlight plays on.
   const announced = useRef(measurements);
+  const [flash, setFlash] = useState<{ id: string; count: number } | null>(null);
   useEffect(() => {
     const before = announced.current;
     announced.current = measurements;
@@ -301,6 +321,8 @@ function Measure({ state, send, advanced, nav, close, pill }: PageProps) {
     if (measurements === before || !latest || before.includes(latest)) return;
     const announce = measurements.length > before.length ? C.measure.announceAdded : C.measure.announceUpdated;
     AccessibilityInfo.announceForAccessibility(announce(measurementTitle(latest), formatLength(latest)));
+    haptic('light');
+    setFlash((previous) => ({ id: latest.id, count: (previous?.count ?? 0) + 1 }));
   }, [measurements]);
 
   return (
@@ -381,8 +403,10 @@ function Measure({ state, send, advanced, nav, close, pill }: PageProps) {
       {count ? (
         <RowGroup heading={C.measure.added}>
           {measurements.map((m, i) => (
-            <AccountRow key={m.id} testID={`body-added-${m.id}`} label={measurementTitle(m)} value={formatLength(m)}
-              onPress={() => send({ type: 'edit_measurement', id: m.id })} last={i === count - 1} />
+            <Highlight key={m.id} trigger={flash?.id === m.id ? flash.count : 0}>
+              <AccountRow testID={`body-added-${m.id}`} label={measurementTitle(m)} value={formatLength(m)}
+                onPress={() => send({ type: 'edit_measurement', id: m.id })} last={i === count - 1} />
+            </Highlight>
           ))}
         </RowGroup>
       ) : null}
@@ -399,8 +423,14 @@ function measurementDetail(m: ReportedMeasurement, advanced: boolean): string {
   return `${m.mm} mm · ${m.provenance.protocol} · ${by} · ${tool} · Reported, not verified`;
 }
 
-function Results({ state, send, advanced, nav, close, pill }: PageProps) {
+function Results({ state, send, advanced, nav, close, pill, seen }: PageProps) {
   const cards = ratioCards(computeRatios(state.measurements));
+  // A card grows the first time its ratio is shown in this session, and again if its value changes. Marking it seen
+  // waits until it has been drawn, and the card keeps playing if this page renders again meanwhile.
+  const grows = (card: RatioBar) => !!seen && seen.get(card.key) !== card.value;
+  useEffect(() => {
+    if (seen) for (const card of cards) if (!isRatioGap(card)) seen.set(card.key, card.value);
+  });
   // A gap card's action starts a fresh entry with that movement (and side) already chosen, then opens the form.
   const add = (construct: ConstructId, side: Side | null) => {
     send({ type: 'new_measurement' });
@@ -424,7 +454,7 @@ function Results({ state, send, advanced, nav, close, pill }: PageProps) {
         <View style={s.cards}>
           {cards.map((card) => (isRatioGap(card)
             ? <RatioGapCard key={card.key} gap={card} onAdd={add} />
-            : <RatioCard key={card.key} card={card} advanced={advanced} />))}
+            : <RatioCard key={card.key} card={card} advanced={advanced} animate={grows(card)} />))}
         </View>
       </RowGroup>
       <Section tight>

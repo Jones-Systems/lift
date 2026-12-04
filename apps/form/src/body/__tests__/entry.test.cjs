@@ -27,7 +27,8 @@ const session = load('session.ts');
 const copy = load('copy.ts');
 const entry = load('entry.ts', { './session': session, './copy': copy });
 const {
-  FIELD_ORDER, bodyStepIndex, computedCount, errorsByField, firstErrorField, isRatioGap, lengthEcho, lengthEchoA11y, ratioCards,
+  FIELD_ORDER, bodyStepDirection, bodyStepIndex, computedCount, errorsByField, firstErrorField, isRatioGap, lengthEcho, lengthEchoA11y,
+  ratioCards,
 } = entry;
 const { BODY_COPY: C } = copy;
 const { bodyReducer, computeRatios, createBodySession, emptyDraft, validateDraft } = session;
@@ -261,12 +262,13 @@ test('the new count copy is singular and plural', () => {
 
 /* ---------------- import allowlist (the integration harness loads BodyFlow for real) ---------------- */
 
-// settings-mode-http.test.cjs evaluates BodyFlow and everything it imports with only two UI leaves mocked, so Body must
-// not import motion, icons, Reanimated, gesture or expo modules until its own mock-only leaf exists.
+// settings-mode-http.test.cjs evaluates BodyFlow and everything it imports with only a few leaves mocked, so Body must
+// not import motion, icons, Reanimated, gesture or expo modules except through ./bodyMotion, which that harness
+// replaces with an explicit mock-only object (the guard below never reads bodyMotion.tsx itself).
 const FORBIDDEN_IMPORT = /(?:features\/shared\/(?:motion|inline|icons|illustration|flowStep)|variants\/a\/capture|features\/training|react-native-(?:reanimated|gesture-handler)|expo-)/;
 const ALLOWED_IMPORT = new Set([
   'react', 'react-native', '../api/domain', '../features/shared/ui', '../features/shared/tokens', '../variants/a/theme',
-  './capabilities', './copy', './session', './entry', './BodyParts', './BodyFlow',
+  './capabilities', './copy', './session', './entry', './BodyParts', './BodyFlow', './bodyMotion',
 ]);
 
 test('Body source files import only what the integration harness can load', () => {
@@ -286,4 +288,32 @@ test('Body entry and copy modules stay free of React and native imports', () => 
       assert.ok(match[1].startsWith('./'), `${file} imports ${match[1]}`);
     }
   }
+});
+
+test('./bodyMotion is the only Body module that reaches motion, and the harness mock covers every name Body takes from it', () => {
+  const taken = new Set();
+  for (const file of ['BodyFlow.tsx', 'BodyParts.tsx', 'BodyGallery.tsx']) {
+    const text = source(file);
+    for (const match of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*'\.\/bodyMotion'/g)) {
+      for (const name of match[1].split(',').map((part) => part.trim().replace(/^type\s+/, '')).filter(Boolean)) taken.add(name);
+    }
+  }
+  assert.ok(taken.size > 0);
+  const harness = readFileSync(join(__dirname, '..', '..', 'integration', 'tests', 'settings-mode-http.test.cjs'), 'utf8');
+  const start = harness.indexOf("['body/bodyMotion', {");
+  assert.ok(start > -1, 'settings-mode-http.test.cjs must map body/bodyMotion to a mock-only object');
+  const mock = harness.slice(start, harness.indexOf('}]', start));
+  for (const name of taken) assert.match(mock, new RegExp(`\\b${name}\\b`), `the harness mock for body/bodyMotion lacks ${name}`);
+  // No other Body file may import a motion module directly.
+  for (const file of ['BodyFlow.tsx', 'BodyParts.tsx', 'BodyGallery.tsx', 'entry.ts', 'copy.ts']) {
+    assert.doesNotMatch(source(file), /features\/shared\/(?:motion|flowStep|useScreenReader)|react-native-reanimated/, file);
+  }
+});
+
+/* ---------------- step direction ---------------- */
+
+test('page direction comes from intent: a Back press goes back, everything else forward, a new session has none', () => {
+  assert.equal(bodyStepDirection('forward'), 'forward');
+  assert.equal(bodyStepDirection('back'), 'back');
+  assert.equal(bodyStepDirection('reset'), 'none');
 });

@@ -99,7 +99,9 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
     '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, ...shellMocks(names),
     '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names, '../features/shared/shellChrome': { ReturnAnchor: 'ReturnAnchor' },
     '../features/schedule/useSchedule': { useSchedule: () => ({ view: { status: 'loading' }, command: null, busy: false }) },
-    '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) } };
+    '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) },
+    // AuthFlow runs for real here; its motion leaf is an explicit no-op object (a names-proxy function would be a string).
+    './authMotion': { FlowStep: 'FlowStep', StepTitle: 'StepTitle', CodeCells: 'CodeCells', haptic: () => {}, useFocusTitleOnChange: () => {} } };
   const load = loader(mocks), transport = load('api/transport.ts');
   // These exact exports are shared by every module; instanceof ApiError remains meaningful.
   const { FormTransport, ApiError } = transport, { FormResources } = load('api/resources.ts');

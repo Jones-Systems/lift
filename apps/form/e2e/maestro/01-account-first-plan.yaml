@@ -40,7 +40,7 @@ name: 01-account-first-plan
     id: a-email-submit
 - scrollUntilVisible:
     element:
-      id: a-email-error
+      id: a-password-field-error
     direction: UP
     timeout: 30000
     centerElement: false

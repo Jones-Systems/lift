@@ -744,6 +744,10 @@ class JourneyContractTests(unittest.TestCase):
                 elif selector.endswith('-input'):
                     self.assertTrue('`${testID}-input`' in source, 'TextAnswer input ID drift')
                     self.assertTrue('"' + selector.removesuffix('-input') + '"' in source, 'missing input wrapper ' + selector)
+                elif selector.endswith('-field-error'):
+                    # TextAnswer derives its message ID from the field's testID; a rejected password names the password field.
+                    self.assertTrue('`${testID}-error`' in source, 'TextAnswer error ID drift')
+                    self.assertTrue('"' + selector.removesuffix('-error') + '"' in source, 'missing field wrapper ' + selector)
                 elif selector.startswith('body-check-'):
                     self.assertTrue('`body-check-${id}`' in source, 'body checklist renderer drift')
                     model = (source_root / 'body').rglob('*.ts')
