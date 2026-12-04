@@ -283,6 +283,68 @@ describe('ValueTile', () => {
     expect(t.onValidityChange).toHaveBeenLastCalledWith(false);
   });
 
+  /** A tile whose draft follows `onChange`, like the workout screen: the value it logs is the value it was last given. */
+  const controlled = (props: Partial<React.ComponentProps<typeof ValueTile>> & { start: number }) => {
+    const { start, ...rest } = props;
+    const handlers = { onChange: jest.fn(), onValidityChange: jest.fn(), onEditingChange: jest.fn() };
+    function Harness() {
+      const [value, setValue] = React.useState(start);
+      return (
+        <ValueTile kind="reps" label="Reps" unit="kg" testID="a-workout-reps" {...rest} value={value}
+          onChange={(next) => { handlers.onChange(next); setValue(next); }}
+          onValidityChange={handlers.onValidityChange} onEditingChange={handlers.onEditingChange} />
+      );
+    }
+    return { ...handlers, ui: () => withProviders(<Harness />) };
+  };
+
+  test('stepping while typing puts the stepped number in the field, so the screen never shows one number and logs another', async () => {
+    const t = controlled({ start: 10 }); await render(t.ui());
+    await fireEvent.press(screen.getByTestId('a-workout-reps-value'));
+    const input = () => screen.getByTestId('a-workout-reps-input');
+    await fireEvent.changeText(input(), '12');
+    expect(t.onChange).toHaveBeenLastCalledWith(12);
+    await fireEvent.press(screen.getByTestId('a-workout-reps-increase'));
+    expect(t.onChange).toHaveBeenLastCalledWith(13);
+    expect(input().props.value).toBe('13');
+    await fireEvent.press(screen.getByTestId('a-workout-reps-decrease'));
+    await fireEvent.press(screen.getByTestId('a-workout-reps-decrease'));
+    expect(t.onChange).toHaveBeenLastCalledWith(11);
+    expect(input().props.value).toBe('11');
+    // Finishing keeps what was shown and logged.
+    await fireEvent(input(), 'blur');
+    expect(screen.getByText('11')).toBeTruthy();
+  });
+
+  test('a stepper replaces a rejected or empty entry with the stepped value and clears the error', async () => {
+    const t = controlled({ start: 10 }); await render(t.ui());
+    await fireEvent.press(screen.getByTestId('a-workout-reps-value'));
+    await fireEvent.changeText(screen.getByTestId('a-workout-reps-input'), '101');
+    expect(screen.getByText(TC.entryRepsRange)).toBeTruthy();
+    expect(t.onValidityChange).toHaveBeenLastCalledWith(false);
+    await fireEvent.press(screen.getByTestId('a-workout-reps-increase'));
+    expect(t.onChange).toHaveBeenLastCalledWith(11);
+    expect(screen.getByTestId('a-workout-reps-input').props.value).toBe('11');
+    expect(screen.queryByText(TC.entryRepsRange)).toBeNull();
+    expect(t.onValidityChange).toHaveBeenLastCalledWith(true);
+    await fireEvent.changeText(screen.getByTestId('a-workout-reps-input'), '');
+    expect(t.onValidityChange).toHaveBeenLastCalledWith(false);
+    await fireEvent.press(screen.getByTestId('a-workout-reps-decrease'));
+    expect(t.onChange).toHaveBeenLastCalledWith(10);
+    expect(screen.getByTestId('a-workout-reps-input').props.value).toBe('10');
+    expect(t.onValidityChange).toHaveBeenLastCalledWith(true);
+  });
+
+  test('stepping a typed weight in pounds shows the stepped pounds', async () => {
+    const t = controlled({ start: 20, kind: 'load', label: 'Weight, lb', unit: 'lb', testID: 'a-workout-weight' }); await render(t.ui());
+    await fireEvent.press(screen.getByTestId('a-workout-weight-value'));
+    await fireEvent.changeText(screen.getByTestId('a-workout-weight-input'), '100');
+    await fireEvent.press(screen.getByTestId('a-workout-weight-increase'));
+    expect(screen.getByTestId('a-workout-weight-input').props.value).toBe('101');
+    await fireEvent.press(screen.getByTestId('a-workout-weight-decrease'));
+    expect(screen.getByTestId('a-workout-weight-input').props.value).toBe('100');
+  });
+
   test('a disabled tile cannot be stepped or typed into', async () => {
     const t = tile({ disabled: true }); await render(t.ui());
     await fireEvent.press(screen.getByTestId('a-workout-reps-value'));
