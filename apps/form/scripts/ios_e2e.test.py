@@ -665,7 +665,11 @@ class JourneyContractTests(unittest.TestCase):
             'inputText: "170"', "tapOn: 'Who measured\\?'", 'notVisible: "Delete"', 'id: body-measure-commit')]
         self.assertEqual(steps, sorted(steps))
         self.assertIn("measuredBy: 'Who measured?'", (REPO / 'apps/form/src/body/copy.ts').read_text())
-        self.assertIn('keyboardType="decimal-pad"', (REPO / 'apps/form/src/body/BodyFlow.tsx').read_text())
+        body_src = (
+            (REPO / 'apps/form/src/body/BodyFlow.tsx').read_text()
+            + (REPO / 'apps/form/src/body/BodyParts.tsx').read_text()
+        )
+        self.assertIn('keyboardType="decimal-pad"', body_src)
 
     def test_today_rows_below_the_plan_are_reached_only_after_the_plan_loads(self):
         # Run 39677396386 attempt 2 tapped a-entry-body before the plan loaded and hit Start.
