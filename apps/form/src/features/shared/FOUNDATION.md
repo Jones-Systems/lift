@@ -212,7 +212,9 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
   celebrates as the standing figure, so `MovementFigure` keeps lying, split-stance, plank and braced clips on
   their still pose instead (`figureCanCelebrate`). Reduce Motion shows `still` on the key pose (the rest pose
   when a celebration was asked for) and drops reactions. `paused` holds a looping figure, for one that is off
-  screen or covered.
+  screen or covered. `reaction={{ kind: 'nod', key }}`
+  plays one nod per key change on a still figure (chin 14°, plus a 3° bow on a standing figure; in on `snappy`,
+  back on `gentle`). A nod asked for within 1.2 s of the last is dropped.
 - **Swappable renderer.** `IllustrationRenderer { id, supports(movement, state), Figure }`. Registered
   renderers are tried first; anything they do not support is drawn by `paperRigRenderer`, which draws every
   movement (the standing pose where no clip exists yet), so a missing figure never leaves a hole. A Skia or

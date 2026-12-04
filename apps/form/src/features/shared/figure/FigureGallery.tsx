@@ -29,6 +29,7 @@ function Page({ motion, onMotion }: { motion: MotionChoice; onMotion: (next: Mot
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
   const [celebrate, setCelebrate] = useState(0);
+  const [nods, setNods] = useState(0);
   const [demo, setDemo] = useState(true);
   const state: FigureState = demo ? 'demo' : 'still';
   return (
@@ -64,6 +65,12 @@ function Page({ motion, onMotion }: { motion: MotionChoice; onMotion: (next: Mot
             ))}
           </View>
         </MotionProvider>
+      </Card>
+      <Card testID="figure-card-nod">
+        <Txt role="sectionTitle" accessibilityRole="header">Nod</Txt>
+        <Txt tone="secondary">A small acknowledgment when an answer lands. Never under Reduce Motion.</Txt>
+        <PaperFigure movement="stand" size={FIGURE_SIZE} reaction={{ kind: 'nod', key: nods }} testID="figure-nod" />
+        <PlainAction label="Nod" captureId="figure-nod-play" onPress={() => setNods((count) => count + 1)} />
       </Card>
       <Card testID="figure-card-fallback">
         <Txt role="sectionTitle" accessibilityRole="header">No clip yet</Txt>

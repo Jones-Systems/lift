@@ -67,6 +67,14 @@ export function celebrateTargetFor(still: readonly number[]): number[] {
   return JOINTS.map((joint, index) => (CELEBRATE_JOINTS.includes(joint) ? celebratePose[index] : still[index]));
 }
 
+/** The nod's chin drop and, on a standing figure, its bow from the waist (degrees). */
+export const NOD_NECK = 14;
+export const NOD_SPINE = 3;
+/** The lowest point of a nod from a still pose. Only a standing figure bows, so no planted hand or elbow can slide. */
+export function nodTargetFor(still: readonly number[], standing: boolean): number[] {
+  return JOINTS.map((joint, index) => still[index] + (joint === 'neck' ? NOD_NECK : joint === 'spine' && standing ? NOD_SPINE : 0));
+}
+
 const STAND_TOLERANCE = 5;
 /**
  * True when a clip's still pose stands upright on both feet together (pelvis, hips and knees within 5 degrees of
