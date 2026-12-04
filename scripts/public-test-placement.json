@@ -318,6 +318,7 @@
         "apps/form/tests/renderer/motion.test.tsx",
         "apps/form/tests/renderer/onboarding-v3-body.test.tsx",
         "apps/form/tests/renderer/onboarding-v3-flow.test.tsx",
+        "apps/form/tests/renderer/onboarding-v3-gallery.test.tsx",
         "apps/form/tests/renderer/onboarding-v3-handoff.test.tsx",
         "apps/form/tests/renderer/paper-figure.test.tsx",
         "apps/form/tests/renderer/phone-recovery.test.tsx",
@@ -325,6 +326,7 @@
         "apps/form/tests/renderer/runtime-auth.test.tsx",
         "apps/form/tests/renderer/settings-edit-sheets.test.tsx",
         "apps/form/tests/renderer/shell-navigation.test.tsx",
+        "apps/form/tests/renderer/text-scale-override.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
         "apps/form/tests/renderer/today-schedule.test.tsx",
         "apps/form/tests/renderer/workout-delight.test.tsx"

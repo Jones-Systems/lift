@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Pressable, Text, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Txt } from '../../../variants/a/primitives';
-import { maxMultiplier, typeStyles, useEssentialOutline, useTextScale } from '../../../variants/a/theme';
+import { maxMultiplier, useEssentialOutline, useTextScale, useTypeStyle } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
 import { haptic, motionScale, springConfig } from '../../shared/motion';
 import { Highlight, Shake } from '../../shared/motionFeedback';
@@ -162,9 +162,10 @@ export function AreaChip({ label, selected, onPress, testID }: {
  */
 export function StepTitle({ text, testID = 'a-question', display, titleRef }: { text: string; testID?: string; display?: boolean; titleRef?: Ref<Text> }) {
   const role = display ? 'display' : 'pageTitle';
+  const { style: typeStyle, noNativeScaling } = useTypeStyle(role);
   return (
     <Text ref={titleRef} testID={testID} accessibilityRole="header" maxFontSizeMultiplier={maxMultiplier(role)}
-      style={[typeStyles[role], s.titleInk]}>
+      {...(noNativeScaling ? { allowFontScaling: false } : {})} style={[typeStyle, s.titleInk]}>
       {text}
     </Text>
   );

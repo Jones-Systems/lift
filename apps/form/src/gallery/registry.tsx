@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
+import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 
 export type GalleryPage = Readonly<{
@@ -39,6 +40,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
     Component: WorkoutDelightGallery,
+  },
+  {
+    id: 'onboarding-v3',
+    title: 'Onboarding v3',
+    description: 'Walk v3 onboarding from Welcome to Ready with a synthetic account, at any text size, with or without Reduce Motion.',
+    Component: OnboardingV3Gallery,
   },
 ];
 

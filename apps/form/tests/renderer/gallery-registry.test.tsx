@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Platform } from 'react-native';
 import { GalleryShell, parseRoute, routeQuery } from '../../src/GalleryShell';
 import { findGalleryPage, galleryPages, GalleryPageView, galleryReachable } from '../../src/gallery/registry';
+import { MotionProvider } from '../../src/features/shared/motionProvider';
+import { TextScaleOverride } from '../../src/variants/a/theme';
 
 const os = Platform.OS;
 const setOs = (value: string) => Object.defineProperty(Platform, 'OS', { value, configurable: true });
@@ -23,6 +25,15 @@ describe('gallery page registry', () => {
     expect(findGalleryPage(' Foundation ')?.id).toBe('foundation');
     expect(findGalleryPage('missing')).toBeNull();
     expect(new Set(galleryPages.map((page) => page.id)).size).toBe(galleryPages.length);
+  });
+
+  test('registers the v3 onboarding page after workout delight, with foundation still first', () => {
+    const ids = galleryPages.map((page) => page.id);
+    expect(ids[0]).toBe('foundation');
+    expect(ids.indexOf('onboarding-v3')).toBe(ids.indexOf('workout-delight') + 1);
+    expect(findGalleryPage('Onboarding-V3')).toMatchObject({ id: 'onboarding-v3', title: 'Onboarding v3' });
+    expect(findGalleryPage('onboarding-v3')?.description).toMatch(/Welcome to Ready/);
+    expect(parseRoute('http://localhost/?gallery=1&page=onboarding-v3').page).toBe('onboarding-v3');
   });
 
   test('`page` routes to a page id; `foundation=1` stays an alias; links round-trip', () => {
@@ -72,5 +83,36 @@ describe('release native builds', () => {
     expect(app).toMatch(/const gallery = query\?\.get\('gallery'\) === '1';/);
     expect(app.match(/<GalleryShell \/>/g)).toHaveLength(1);
     expect(app).toMatch(/gallery \? <GalleryShell \/> :/);
+  });
+});
+
+describe('the parity contract every lane page meets', () => {
+  const renders = [
+    { text: 1, reduce: true }, { text: 1, reduce: false }, { text: 2.35, reduce: true }, { text: 2.35, reduce: false },
+  ] as const;
+
+  test('every registered page renders at Standard and Large text, with and without Reduce Motion, and never reaches the network', async () => {
+    for (const page of galleryPages) {
+      for (const { text, reduce } of renders) {
+        await render(
+          <MotionProvider reduceMotion={reduce}>
+            <TextScaleOverride fontScale={text}>
+              <GalleryPageView id={page.id} onOpen={() => undefined} />
+            </TextScaleOverride>
+          </MotionProvider>,
+        );
+        expect(screen.toJSON()).not.toBeNull();
+        await cleanup();
+      }
+    }
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('the lane pages expose <id>-gallery as their root', async () => {
+    for (const id of ['shell-schedule', 'workout-delight', 'onboarding-v3']) {
+      await render(<GalleryPageView id={id} onOpen={() => undefined} />);
+      expect(screen.getByTestId(`${id}-gallery`)).toBeTruthy();
+      await cleanup();
+    }
   });
 });

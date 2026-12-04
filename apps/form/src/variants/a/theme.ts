@@ -1,6 +1,6 @@
 // Open Mat (A) theme: typed access to the generated tokens plus the few derived values
 // the package defines as formulas (text-scale caps, ordinal column, motion easing).
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { Easing } from 'react-native-reanimated';
 import { tokens } from './tokens';
@@ -42,13 +42,28 @@ export function maxMultiplier(role: TypeRole): number | undefined {
 
 export const easeOut = Easing.bezier(...tokens.motion.easeOut);
 
+const TextScaleOverrideContext = createContext<number | null>(null);
+
+/**
+ * Gallery and tests only: renders the subtree as if the system text scale were `fontScale`. Product code never
+ * mounts it. The innermost override wins, and `null` hands the subtree back to the system text scale. On web
+ * RN-web never scales text, so this is the only way a gallery can show a large text size; `Txt` and `StepTitle`
+ * read it through `useTypeStyle`, and anything that sets a raw `typeStyles` value itself does not follow it.
+ */
+export function TextScaleOverride({ fontScale, children }: { fontScale: number | null; children: ReactNode }) {
+  return createElement(TextScaleOverrideContext.Provider, { value: fontScale }, children);
+}
+
 /**
  * Large-text layout (DESIGN "At text scale 2.0"): fields stack, chips move under the label,
  * metadata stacks, Plan uses a day list, Today uses the week link, Workout art is hidden.
  * Switches when the system text scale reaches accessibility.largeTextScale (see DGR A-RN-03).
+ * A `TextScaleOverride` above this component replaces the system value.
  */
 export function useTextScale() {
-  const { fontScale } = useWindowDimensions();
+  const window = useWindowDimensions();
+  const override = useContext(TextScaleOverrideContext);
+  const fontScale = override ?? window.fontScale;
   const large = fontScale >= tokens.accessibility.largeTextScale;
   /** Effective multiplier for a role, mirroring RN's maxFontSizeMultiplier cap. */
   const scaleFor = (role: TypeRole) => {
@@ -56,6 +71,33 @@ export function useTextScale() {
     return cap ? Math.min(fontScale, cap) : fontScale;
   };
   return { fontScale, large, scaleFor };
+}
+
+export type TypeStyleResult = { style: TextStyle; noNativeScaling: boolean };
+
+/** Without an override every role answers with the same object for the life of the app: no allocation, no churn. */
+const plainTypeStyles = Object.fromEntries(
+  (Object.keys(typeStyles) as TypeRole[]).map((role) => [role, Object.freeze({ style: typeStyles[role], noNativeScaling: false })]),
+) as Record<TypeRole, TypeStyleResult>;
+
+/**
+ * The text style for a role. With no `TextScaleOverride` it is exactly `typeStyles[role]` (the same object), and
+ * native Dynamic Type applies as always. Under an override, `fontSize` and `lineHeight` are multiplied by the same
+ * capped scale `useTextScale().scaleFor(role)` reports, and native scaling is switched off so a device's own text
+ * size cannot scale it a second time.
+ */
+export function useTypeStyle(role: TypeRole): TypeStyleResult {
+  const override = useContext(TextScaleOverrideContext);
+  return useMemo(() => {
+    if (override === null) return plainTypeStyles[role];
+    const cap = maxMultiplier(role);
+    const scale = cap ? Math.min(override, cap) : override;
+    const base = typeStyles[role];
+    return {
+      style: { ...base, fontSize: (base.fontSize ?? 0) * scale, lineHeight: (base.lineHeight ?? 0) * scale },
+      noNativeScaling: true,
+    };
+  }, [override, role]);
 }
 
 export type Prefs = { reduceMotion: boolean; reduceTransparency: boolean; increaseContrast: boolean };
