@@ -27,7 +27,10 @@ afterEach(async () => { await cleanup(); });
 
 /* ---------------- harness ---------------- */
 
-async function mount(options: { appMode?: AppMode; entry?: 'overview' | 'choices' } = {}) {
+// These tests assert settled content. A ratio card rolls its number up from zero the first time it is shown, which would
+// make "1.01" appear a moment after the page; Reduce Motion shows it at once. The motion itself is covered in
+// body-motion.test.tsx, which mounts with Reduce Motion off.
+async function mount(options: { appMode?: AppMode; entry?: 'overview' | 'choices'; reduceMotion?: boolean } = {}) {
   const listeners = new Set<(state: AppStateStatus) => void>();
   jest.spyOn(AppState, 'addEventListener').mockImplementation((event, listener) => {
     const change = listener as (state: AppStateStatus) => void;
@@ -38,7 +41,7 @@ async function mount(options: { appMode?: AppMode; entry?: 'overview' | 'choices
   const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
   const onClose = jest.fn();
   await render(
-    <MotionProvider reduceMotion={false}>
+    <MotionProvider reduceMotion={options.reduceMotion ?? true}>
       <BodyFlow accountId="acct-synthetic" appMode={options.appMode ?? 'advanced'} entry={options.entry} onClose={onClose} />
     </MotionProvider>,
   );

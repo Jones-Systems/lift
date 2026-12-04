@@ -1,4 +1,4 @@
-// Body entry polish helpers: field-level error placement, the other-unit echo, step numbering and ratio cards.
+// Body entry polish helpers: field-level error placement, the other-unit echo, step numbering and direction, and ratio cards.
 // Pure and memory-only. Runtime imports are limited to ./session (values) and ./copy (strings); nothing here
 // touches React, native modules, storage, network or telemetry, and no value is logged or kept.
 import { BODY_COPY as C, sideLabel } from './copy';
@@ -73,6 +73,22 @@ export function bodyStepIndex(route: BodyRoute): 1 | 2 | 3 | 4 | null {
     case 'results': return 4;
     default: return null;
   }
+}
+
+/* ---------------- step direction ---------------- */
+
+/** Which way a page enters from. Mirrors the shared flow-step directions without importing them. */
+export type BodyStepDirection = 'forward' | 'back' | 'none';
+
+/** Why the page changed: a Back press, any other navigation, or a new session (a changed account, or cleared values). */
+export type BodyNavIntent = 'forward' | 'back' | 'reset';
+
+/**
+ * Direction comes from intent, never from the order of the pages: "Add another" and "Add upper arm" both move from
+ * Results to Measure, which is earlier in the list but is forward. A new session shows its first page with no travel.
+ */
+export function bodyStepDirection(intent: BodyNavIntent): BodyStepDirection {
+  return intent === 'reset' ? 'none' : intent;
 }
 
 /* ---------------- ratio cards ---------------- */
