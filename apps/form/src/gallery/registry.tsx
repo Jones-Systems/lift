@@ -3,8 +3,10 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
+import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -25,6 +27,18 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
     Component: FigureGallery,
+  },
+  {
+    id: 'shell-schedule',
+    title: 'Shell and schedule',
+    description: 'Shell layers, schedule-driven Today and week, the Reschedule sheet, edit sheets, Coach and Progress.',
+    Component: ShellScheduleGallery,
+  },
+  {
+    id: 'workout-delight',
+    title: 'Workout delight',
+    description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
+    Component: WorkoutDelightGallery,
   },
 ];
 

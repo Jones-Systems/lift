@@ -1,0 +1,15 @@
+appId: com.jonessystems.form.private
+# Opens the workout start screen from Today. Lane I2 owns this helper; flow 03 calls it.
+---
+- scrollUntilVisible:
+    element:
+      id: a-today-primary
+    direction: DOWN
+    timeout: 20000
+    centerElement: false
+- tapOn:
+    id: a-today-primary
+- extendedWaitUntil:
+    visible:
+      id: screen-workout-start
+    timeout: 30000

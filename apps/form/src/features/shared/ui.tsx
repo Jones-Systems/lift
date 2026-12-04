@@ -1,8 +1,8 @@
 // form-onboarding v1 components OB-01…OB-12 on Open Mat primitives. Values come from tokens only.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View,
-  type KeyboardTypeOptions, type StyleProp, type TextInputProps, type ViewStyle,
+  type KeyboardTypeOptions, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variant
 import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
+import { useReduceMotion } from './motionProvider';
 import { L, t } from './tokens';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
@@ -27,19 +28,52 @@ export function selectionHaptic() {
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-export function Screen({ nav, children, footer, testID }: { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string }) {
+export function Screen({ nav, children, footer, testID, sticky, footerInset = 'safe-area', onScroll, scrollToTopKey }: {
+  nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string;
+  /** Rendered as the child right after `nav` and pinned while the page scrolls. Omitted → no extra child. */
+  sticky?: ReactNode;
+  /** 'safe-area' (default) pads the footer by the bottom inset; 'none' when a TabBar below already owns it. */
+  footerInset?: 'safe-area' | 'none';
+  /** Reports the vertical scroll offset. Wired (with a 64 ms event throttle) only when provided. */
+  onScroll?: (offsetY: number) => void;
+  /** When this value changes (not on first render) the page scrolls back to the top; animated unless Reduce Motion is on. */
+  scrollToTopKey?: string | number;
+}) {
   const insets = useSafeAreaInsets();
+  const scroller = useRef<ScrollView>(null);
+  const hasSticky = !!sticky;
+  // React.Children.toArray drops a null (or boolean) nav, which moves the sticky child up to index 0.
+  const stickyIndex = nav === null || typeof nav === 'boolean' ? 0 : 1;
   return (
     <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
-        keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
+      <ScrollView ref={scroller} style={s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+        keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never"
+        {...(hasSticky ? { stickyHeaderIndices: [stickyIndex] } : null)}
+        {...(onScroll ? {
+          onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => onScroll(event.nativeEvent.contentOffset.y),
+          scrollEventThrottle: 64,
+        } : null)}>
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
+        {hasSticky ? sticky : null}
         {children}
         <View style={s.scrollPad} />
       </ScrollView>
-      {footer ? <View style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View> : null}
+      {scrollToTopKey === undefined ? null : <ScrollToTopOnChange scroller={scroller} changeKey={scrollToTopKey} />}
+      {footer ? <View style={[s.footer, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
+}
+
+/** Mounted only when `scrollToTopKey` is given, so screens that omit it add no hook or Reduce Motion subscription. */
+function ScrollToTopOnChange({ scroller, changeKey }: { scroller: { current: ScrollView | null }; changeKey: string | number }) {
+  const reduceMotion = useReduceMotion();
+  const seen = useRef(changeKey);
+  useEffect(() => {
+    if (seen.current === changeKey) return;
+    seen.current = changeKey;
+    scroller.current?.scrollTo({ y: 0, animated: !reduceMotion });
+  }, [changeKey, reduceMotion, scroller]);
+  return null;
 }
 
 /** OB-05 BackNav: chevron + previous title; with a trailing action, large text collapses Back to a 44 pt chevron. */
@@ -372,13 +406,16 @@ export function Panel({ children, testID, style }: { children: ReactNode; testID
 
 /* ---------------- system sheet ---------------- */
 
-export function Sheet({ visible, title, onClose, children, actions, closeTestID, testID, large }: {
+export function Sheet({ visible, title, onClose, children, actions, closeTestID, testID, large, onDismissed }: {
   visible: boolean; title: string; onClose: () => void; children: ReactNode; actions?: ReactNode;
   closeTestID?: string; testID?: string; large?: boolean;
+  /** Called after the sheet has finished dismissing (the Modal's `onDismiss`; iOS only). */
+  onDismissed?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle={large ? 'pageSheet' : 'formSheet'} onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle={large ? 'pageSheet' : 'formSheet'} onRequestClose={onClose}
+      onDismiss={onDismissed}>
       <ScrollView testID={testID} style={s.sheet} contentContainerStyle={[s.sheetContent, { paddingBottom: insets.bottom + L.sheet.paddingBottom }]}
         accessibilityViewIsModal keyboardShouldPersistTaps="handled">
         <View style={s.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />

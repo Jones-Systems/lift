@@ -677,7 +677,16 @@ class JourneyContractTests(unittest.TestCase):
                     reached += 1
                     with self.subTest(flow=path.name, line=index + 1):
                         self.assertEqual(lines[index - 3], '- runFlow: helpers/today-settled.yaml')
+                # The workout flow reaches Today's primary action through this helper, so the same wait must precede the call.
+                if line == '- runFlow: helpers/open-workout-start.yaml':
+                    reached += 1
+                    with self.subTest(flow=path.name, line=index + 1, helper='open-workout-start'):
+                        self.assertEqual(lines[index - 1], '- runFlow: helpers/today-settled.yaml')
         self.assertEqual(reached, 5)
+        opener = (REPO / 'apps/form/e2e/maestro/helpers/open-workout-start.yaml').read_text()
+        self.assertRegex(opener, r'- scrollUntilVisible:\n    element:\n      id: a-today-primary\n')
+        self.assertRegex(opener, r'- tapOn:\n    id: a-today-primary\n')
+        self.assertRegex(opener, r'- extendedWaitUntil:\n    visible:\n      id: screen-workout-start\n')
         today = (REPO / 'apps/form/src/features/training/screens.tsx').read_text()
         self.assertIn('<PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />', today)
         self.assertIn('<PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary"', today)

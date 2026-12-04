@@ -1,6 +1,6 @@
 // One account/session owner retains starts, workout queues and feedback across tabs and shell routes.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Exercise, History, Stats, WorkoutSession, SourcePlan, SourceWorkoutSession,
   StoredPlan, StoredWorkoutSession, StoredHistory, StoredStats } from '../../api/domain';
@@ -16,20 +16,10 @@ import {
   activeFrom, commandStateFrom, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
-import { useWorkout, useSourceWorkout } from './useWorkout';
-import { monotonicRestTiming, type RestTiming } from './source-rest';
-import { WorkoutScreen } from './WorkoutScreen';
+import { useSourceWorkout } from './useWorkout';
+import { ActiveWorkout } from './ActiveWorkout';
+import { foregroundRestTiming } from './foregroundRest';
 import { guardTrainingFeedback, useTrainingFeedback, type TrainingFeedbackControls } from './useTrainingFeedback';
-
-// Foreground reconciliation shares the controller's generation fence and cleanup.
-const foregroundRestTiming: RestTiming = {
-  ...monotonicRestTiming,
-  subscribe: tick => {
-    const stop = monotonicRestTiming.subscribe(tick);
-    const subscription = AppState.addEventListener('change', state => { if (state === 'active') tick(); });
-    return () => { stop(); subscription.remove(); };
-  },
-};
 
 type Tab = 'today' | 'workout' | 'coach' | 'progress';
 type ProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'session'; id: string; back: 'History' | 'Progress' };
@@ -407,17 +397,6 @@ function ActiveSourceWorkout({ ctx, resources, initial, feedback, isCurrent, onU
       if (canPresent() && !unresolved.current) onLeave();
     },
   }) : <Notice kind="info" text="Source training display is unavailable." />;
-}
-
-function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthenticated, onChanged, onLeave, onCompleted }: {
-  ctx: HomeSlotContext; initial: WorkoutSession; exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb'; stats: Stats | null;
-  onUnauthenticated: () => void; onChanged: () => void; onLeave: () => void; onCompleted: (session: WorkoutSession) => void;
-}) {
-  const workout = useWorkout({ resources: ctx.resources, initial, onUnauthenticated, onCompleted, onChanged });
-  // Leaving cannot discard a queued command or an unresolved completion key.
-  const unresolved = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
-  return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
-    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} />;
 }
 
 const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' } });

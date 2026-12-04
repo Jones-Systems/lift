@@ -241,6 +241,11 @@
         "apps/form/src/features/onboarding/__tests__/flow.test.cjs",
         "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs",
         "apps/form/src/features/plans/__tests__/plan-write.test.cjs",
+        "apps/form/src/features/schedule/__tests__/controller.test.cjs",
+        "apps/form/src/features/schedule/__tests__/dates.test.cjs",
+        "apps/form/src/features/schedule/__tests__/preview-parity.test.cjs",
+        "apps/form/src/features/schedule/__tests__/reschedule.test.cjs",
+        "apps/form/src/features/schedule/__tests__/today.test.cjs",
         "apps/form/src/features/training/__tests__/source-model.test.cjs",
         "apps/form/src/features/training/__tests__/source-rest.test.cjs",
         "apps/form/src/features/training/__tests__/source-training-mount.test.cjs",
@@ -248,6 +253,7 @@
         "apps/form/src/features/training/__tests__/training-feedback-controller.test.cjs",
         "apps/form/src/features/training/__tests__/useCues.test.cjs",
         "apps/form/src/features/training/__tests__/useWorkout.test.cjs",
+        "apps/form/src/features/training/__tests__/workout-view.test.cjs",
         "apps/form/src/integration/tests/account-email-session.test.cjs",
         "apps/form/src/integration/tests/account-security-session.test.cjs",
         "apps/form/src/integration/tests/account-session.test.cjs",
@@ -292,6 +298,7 @@
       "placement": "breadth",
       "reason": "The remaining React Native renderer suites, including the shared foundation, paper figure and gallery registry suites, run with the existing Jest command.",
       "files": [
+        "apps/form/tests/renderer/coach-progress.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/inline.test.tsx",
@@ -300,8 +307,13 @@
         "apps/form/tests/renderer/motion.test.tsx",
         "apps/form/tests/renderer/paper-figure.test.tsx",
         "apps/form/tests/renderer/phone-recovery.test.tsx",
+        "apps/form/tests/renderer/reschedule-sheet.test.tsx",
         "apps/form/tests/renderer/runtime-auth.test.tsx",
-        "apps/form/tests/renderer/toast.test.tsx"
+        "apps/form/tests/renderer/settings-edit-sheets.test.tsx",
+        "apps/form/tests/renderer/shell-navigation.test.tsx",
+        "apps/form/tests/renderer/toast.test.tsx",
+        "apps/form/tests/renderer/today-schedule.test.tsx",
+        "apps/form/tests/renderer/workout-delight.test.tsx"
       ]
     },
     {
