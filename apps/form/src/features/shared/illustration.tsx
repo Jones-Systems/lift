@@ -14,6 +14,11 @@ import { useReduceMotion } from './motionProvider';
 export type { FigureMovement } from './figure/clip';
 export { figureMovementFor } from './figure/exercises';
 
+/** Length of one demo loop in milliseconds, so a screen can time "N cycles then still" without reading clip data. */
+export function figureCycleMs(movement: FigureMovement): number {
+  return clipForMovement(movement).cycleMs;
+}
+
 export type FigureState = 'still' | 'demo' | 'celebrate';
 
 export type PoseFigureProps = {

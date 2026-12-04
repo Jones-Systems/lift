@@ -94,6 +94,13 @@ name: 03-workout-log
     id: a-finish-confirm
 - extendedWaitUntil:
     visible:
+      id: screen-recap
+    timeout: 30000
+- assertVisible: "Workout saved."
+- tapOn:
+    id: a-recap-view
+- extendedWaitUntil:
+    visible:
       id: screen-session
     timeout: 30000
 - assertVisible: "Completed"

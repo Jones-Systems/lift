@@ -1,10 +1,12 @@
 // settings-training v2 components ST-01 SetLogRow, ST-02 TargetTable, ST-03 ExerciseStatRow, plus real-data forms of the
 // Open Mat HistoryRow and WeeklyChart (the Open Mat originals are bound to showcase fixtures). Values come from tokens only.
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import type { PerformedSet, PlanItem, Preferences, WorkoutSession } from '../../api/domain';
 import { tabular, useTextScale } from '../../variants/a/theme';
 import { Icon } from '../shared/icons';
+import { useHighlight } from '../shared/motionFeedback';
 import { L, t } from '../shared/tokens';
 import { MetaLine, PlainAction, Txt } from '../shared/ui';
 import { TC } from './copy';
@@ -20,6 +22,22 @@ export function rowStatus(set: PerformedSet | null, command: CommandState | null
   if (set?.status === 'voided') return 'voided';
   if (set?.status === 'draft') return 'draft';
   return 'saved';
+}
+
+/**
+ * Success wash on a row whose set was just acknowledged. `seq` is the beat's sequence for this row, or null when
+ * the row is not the highlighted one. It plays once per new `seq`, also for a row that mounts with it (the saved
+ * row replaces the queued one at the moment of acknowledgment), and never when `seq` goes back to null.
+ */
+export function RowHighlight({ seq, children }: { seq: number | null; children: ReactNode }) {
+  const { style, highlight } = useHighlight();
+  const played = useRef<number | null>(null);
+  useEffect(() => {
+    if (seq === null || played.current === seq) return;
+    played.current = seq;
+    highlight('success');
+  }, [seq, highlight]);
+  return <Animated.View style={[s.washRow, style]}>{children}</Animated.View>;
 }
 
 /* ---------------- ST-01 SetLogRow ---------------- */
@@ -77,9 +95,11 @@ function State({ icon, tone, text }: { icon: 'loader-circle' | 'triangle-alert' 
 
 export type TargetRow = { n: number; set: PerformedSet | null; status: RowStatus; current: boolean; reps?: number; weightKg?: number };
 
-export function TargetTable({ target, rows, unit, onPress, onRetry }: {
+export function TargetTable({ target, rows, unit, onPress, onRetry, highlight }: {
   target: PlanItem; rows: readonly TargetRow[]; unit: LoadUnit;
   onPress?: (row: TargetRow) => void; onRetry?: (row: TargetRow) => void;
+  /** The row for set `n` gets a success wash when `seq` is new (the set was just acknowledged). */
+  highlight?: { n: number; seq: number } | null;
 }) {
   const { large } = useTextScale();
   const targetText = `${repsRange(target.repMin, target.repMax).replace(' reps', '')} × ${loadLabel(target.targetKg, unit)}`;
@@ -118,20 +138,27 @@ export function TargetTable({ target, rows, unit, onPress, onRetry }: {
           </>
         );
         const style = [s.tRow, row.current && s.tCurrent, large && s.tRowLarge];
+        const seq = highlight && highlight.n === row.n ? highlight.seq : null;
         if (row.status === 'unknown' && onRetry) {
           return (
-            <View key={row.n} style={style} accessible accessibilityLabel={label}>
-              {content}
-              <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
-            </View>
+            <RowHighlight key={row.n} seq={seq}>
+              <View style={style} accessible accessibilityLabel={label}>
+                {content}
+                <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
+              </View>
+            </RowHighlight>
           );
         }
-        if (!onPress || !row.set || row.status === 'voided') return <View key={row.n} style={style} accessible accessibilityLabel={label}>{content}</View>;
+        if (!onPress || !row.set || row.status === 'voided') {
+          return <RowHighlight key={row.n} seq={seq}><View style={style} accessible accessibilityLabel={label}>{content}</View></RowHighlight>;
+        }
         return (
-          <Pressable key={row.n} accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
-            style={({ pressed }) => [...style, pressed && s.pressed]}>
-            {content}
-          </Pressable>
+          <RowHighlight key={row.n} seq={seq}>
+            <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
+              style={({ pressed }) => [...style, pressed && s.pressed]}>
+              {content}
+            </Pressable>
+          </RowHighlight>
         );
       })}
     </View>
@@ -197,6 +224,7 @@ export function WeekBars({ weeks }: { weeks: readonly { start: Date; count: numb
 
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  washRow: { borderRadius: t.radius.small },
   pressed: { backgroundColor: t.color.selection },
   struck: { textDecorationLine: 'line-through' },
   last: { borderBottomWidth: 0 },
