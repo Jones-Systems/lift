@@ -130,7 +130,7 @@ async function fixture(options = {}) {
     'account-lifecycle/native.ts': {},
     'integration/systemMotion.ts': { observeSystemMotion: () => noop },
     'features/account/AccountScreens.ts': names, 'features/auth/AuthFlow.ts': names,
-    'features/cues/CuesScreen.ts': names, 'features/onboarding/OnboardingFlow.ts': names,
+    'features/cues/CuesScreen.ts': names, 'features/movements/MovementLibraryScreen.ts': names, 'features/onboarding/OnboardingFlow.ts': names,
     'features/plans/PlansScreens.ts': names,
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
     'features/shared/tokens.ts': { t: tokens, L: tokens }, 'features/shared/ui.ts': names,

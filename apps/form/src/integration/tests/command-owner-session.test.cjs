@@ -187,7 +187,7 @@ function shellHarness(ownerFactory) {
     '../../api/client': { ...load('api/transport.ts'), commandKey: () => 'synthetic-shell' },
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return speech; } },
-    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names,
+    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../movements/MovementLibraryScreen': names,
     '../onboarding/OnboardingFlow': names, '../plans/PlansScreens': names, '../shared/commands': {},
     '../shared/copy': { COPY: {}, errorCopy: error => error.message }, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, ...shellMocks(names) };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');

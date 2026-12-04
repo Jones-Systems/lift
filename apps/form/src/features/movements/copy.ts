@@ -15,6 +15,7 @@ export const MC = {
   noMatch: (query: string) => `No movements match “${query}”.`,
   clearSearch: 'Clear search',
   filterEmptyPlan: 'No movements in this plan yet.',
+  filterEmptyPlans: 'No movements in your plans yet.',
   filterEmptyDemo: 'None of these has a demo yet.',
   catalogEmpty: 'No movements are available yet.',
   about: (name: string) => `About ${name}`,
@@ -30,4 +31,7 @@ export const MC = {
   back: 'Back',
   rowHintAdd: 'Adds it to this plan.',
   rowHintSwap: 'Swaps it in.',
+  libraryTitle: 'Movements',
+  librarySubtitle: 'See a demo where there is one, and choose the cues that help.',
+  rowHintLibrary: 'Shows its demo and cues.',
 } as const;

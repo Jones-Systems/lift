@@ -5,25 +5,15 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise } from '../../api/domain';
 import { FlowStep, type FlowDirection } from '../shared/flowStep';
-import { InlineStatus } from '../shared/inline';
 import { Icon } from '../shared/icons';
-import { figureMovementFor } from '../shared/illustration';
 import { PressFeedback } from '../shared/motionPrimitives';
 import { L, t } from '../shared/tokens';
-import { ChipChoice, ChipSet, MetaLine, PlainAction, PrimaryAction, Segmented, Sheet, TextAnswer, Txt } from '../shared/ui';
+import { MetaLine, PlainAction, PrimaryAction, Sheet, TextAnswer, Txt } from '../shared/ui';
 import { useTextScale } from '../../variants/a/theme';
 import { MC } from './copy';
 import { libraryEmpty, libraryRows, type LibraryFilter, type LibraryRow } from './library';
 import { MovementDetailBody, type CueLoader } from './MovementDetail';
-
-const demoFor = ({ id, name }: Pick<Exercise, 'id' | 'name'>) => figureMovementFor({ exerciseId: id, name });
-
-const rowMeta = (row: LibraryRow): string[] => [
-  row.exercise.loadLabel,
-  ...(row.inPlan ? [MC.inPlan] : []),
-  ...(row.demo ? [MC.demo] : []),
-  ...(row.current ? [MC.current] : []),
-];
+import { demoFor, MovementEmpty, MovementFilters, rowMeta } from './MovementList';
 
 export function MovementPicker({
   visible, mode, exercises, planExerciseIds, currentExerciseId, swapName, loadCues, appMode, catalogError, onRetryCatalog,
@@ -92,7 +82,7 @@ export function MovementPicker({
           <View style={s.page}>
             <TextAnswer value={query} onChangeText={setQuery} placeholder={MC.search} testID="a-pick-search"
               autoCapitalize="none" autoComplete="off" />
-            <Filters value={filter} onChange={setFilter} large={large} />
+            <MovementFilters idPrefix="a-pick" value={filter} onChange={setFilter} large={large} planLabel={MC.filterPlan} />
             {empty === 'none' ? (
               <View accessibilityRole="list">
                 {rows.map((row) => (
@@ -100,8 +90,8 @@ export function MovementPicker({
                 ))}
               </View>
             ) : (
-              <Empty kind={empty} query={query} filter={filter} catalogError={catalogError} onRetryCatalog={onRetryCatalog}
-                onClearSearch={() => setQuery('')} onShowAll={() => setFilter('all')} />
+              <MovementEmpty idPrefix="a-pick" kind={empty} query={query} filter={filter} planEmpty={MC.filterEmptyPlan}
+                catalogError={catalogError} onRetryCatalog={onRetryCatalog} onClearSearch={() => setQuery('')} onShowAll={() => setFilter('all')} />
             )}
           </View>
         )}
@@ -110,25 +100,9 @@ export function MovementPicker({
   );
 }
 
-const FILTERS: readonly { value: LibraryFilter; label: string }[] = [
-  { value: 'all', label: MC.filterAll }, { value: 'plan', label: MC.filterPlan }, { value: 'demo', label: MC.filterDemo },
-];
-
-function Filters({ value, onChange, large }: { value: LibraryFilter; onChange: (next: LibraryFilter) => void; large: boolean }) {
-  if (!large) return <Segmented testID="a-pick-filter" items={FILTERS} selected={value} onSelect={onChange} />;
-  return (
-    <ChipSet>
-      {FILTERS.map((item) => (
-        <ChipChoice key={item.value} testID={`a-pick-filter-${item.value}`} label={item.label} selected={value === item.value}
-          onPress={() => onChange(item.value)} />
-      ))}
-    </ChipSet>
-  );
-}
-
 function PickRow({ row, mode, onPick, onAbout }: { row: LibraryRow; mode: 'add' | 'swap'; onPick: () => void; onAbout: () => void }) {
   const { exercise } = row;
-  const meta = rowMeta(row);
+  const meta = rowMeta(row, MC.inPlan);
   const disabled = row.current;
   const name = exercise.name;
   return (
@@ -150,35 +124,6 @@ function PickRow({ row, mode, onPick, onAbout }: { row: LibraryRow; mode: 'add' 
   );
 }
 
-function Empty({ kind, query, filter, catalogError, onRetryCatalog, onClearSearch, onShowAll }: {
-  kind: Exclude<ReturnType<typeof libraryEmpty>, 'none'>; query: string; filter: LibraryFilter;
-  catalogError?: string | null; onRetryCatalog?: () => void; onClearSearch: () => void; onShowAll: () => void;
-}) {
-  if (kind === 'no-match') {
-    return (
-      <View style={s.empty} testID="a-pick-empty">
-        <Txt role="body" tone="secondary">{MC.noMatch(query.trim())}</Txt>
-        <PlainAction label={MC.clearSearch} captureId="a-pick-clear" chevron={null} onPress={onClearSearch} />
-      </View>
-    );
-  }
-  if (kind === 'filter-empty') {
-    return (
-      <View style={s.empty} testID="a-pick-empty">
-        <Txt role="body" tone="secondary">{filter === 'plan' ? MC.filterEmptyPlan : MC.filterEmptyDemo}</Txt>
-        <PlainAction label={MC.filterAll} captureId="a-pick-show-all" chevron={null} onPress={onShowAll} />
-      </View>
-    );
-  }
-  return (
-    <View style={s.empty} testID="a-pick-empty">
-      {catalogError
-        ? <InlineStatus tone="error" message={catalogError} testID="a-pick-catalog-error" onRetry={onRetryCatalog} />
-        : <Txt role="body" tone="secondary">{MC.catalogEmpty}</Txt>}
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   // A step inside a scrolling sheet takes its height from its content; flex 1 would collapse it.
   step: { flex: 0 },
@@ -188,5 +133,4 @@ const s = StyleSheet.create({
   rowDisabled: { opacity: 0.6 },
   info: { width: L.frame.minimumTarget, height: L.frame.minimumTarget, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.small },
   pressed: { backgroundColor: t.color.selection },
-  empty: { gap: t.space.s8, alignItems: 'flex-start' },
 });

@@ -210,10 +210,14 @@ describe('Progress: totals and recent workouts load and fail independently', () 
   });
   const HISTORY = (items: WorkoutSession[], refreshError: ServerError | null = null): Remote<History> =>
     ({ status: 'ready', value: { items, nextBefore: null }, refreshing: false, refreshError });
-  const spies = () => ({ onRetryStats: jest.fn(), onRetryHistory: jest.fn(), onOpenHistory: jest.fn(), onOpenSession: jest.fn(), onStartWorkout: jest.fn() });
+  const spies = () => ({
+    onRetryStats: jest.fn(), onRetryHistory: jest.fn(), onOpenHistory: jest.fn(), onOpenSession: jest.fn(), onStartWorkout: jest.fn(),
+    onRange: jest.fn(), onLoadMore: jest.fn(), onOpenMovement: jest.fn(),
+  });
   const stats = (props: { stats: Remote<Stats>; history: Remote<History> } & Partial<React.ComponentProps<typeof StatsScreen>>, h = spies()) => ({
     h,
-    node: shell(<StatsScreen appMode="basic" active={null} exercises={EXERCISES} loadUnit="kg" {...h} {...props} />),
+    node: shell(<StatsScreen appMode="basic" active={null} exercises={EXERCISES} loadUnit="kg" range="all" rangePages={0}
+      more={{ state: 'idle', error: null }} {...h} {...props} />),
   });
   const mountStats = async (props: Parameters<typeof stats>[0]) => {
     const built = stats(props);

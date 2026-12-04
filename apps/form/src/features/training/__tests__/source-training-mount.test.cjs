@@ -67,6 +67,8 @@ function loader(react, key, appState) {
       if (specifier === './FinishRecap') return { FinishRecap: 'FinishRecap' };
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
       if (specifier === './screens') return Object.fromEntries(['HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
+      if (specifier === './MovementProgress') return { MovementProgressScreen: 'MovementProgressScreen' };
+      if (specifier === '../movements/MovementDetail') return { MovementDetailSheet: 'MovementDetailSheet' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
       if (specifier === './ActiveWorkout') return { ActiveWorkout: 'ActiveWorkout' };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };

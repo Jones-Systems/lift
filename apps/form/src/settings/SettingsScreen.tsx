@@ -140,7 +140,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
               testID="a-row-equipment" onPress={() => model.onRow('training.equipment')} />
             <ValueRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
               onPress={() => model.onRow('training.coach')} last={!ctx.openCuesIndex} />
-            {ctx.openCuesIndex ? <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
+            {ctx.openCuesIndex ? <AccountRow label="Movements" value="Demos and cues" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
           </View>
         </SettingsGroup>
         <SettingsGroup heading="Units">

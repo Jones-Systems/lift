@@ -111,7 +111,7 @@ name: 03-workout-log
     visible:
       id: screen-stats
     timeout: 30000
-- assertVisible: "1 workouts finished"
+- assertVisible: "1 workout finished"
 - scrollUntilVisible:
     element:
       id: a-history-all

@@ -95,7 +95,7 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {}, cancel: async () => {} }; } },
-    '../account/AccountScreens': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
+    '../account/AccountScreens': names, '../cues/CuesScreen': names, '../movements/MovementLibraryScreen': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, ...shellMocks(names),
     '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names, '../features/shared/shellChrome': { ReturnAnchor: 'ReturnAnchor' },
     '../features/schedule/useSchedule': { useSchedule: () => ({ view: { status: 'loading' }, command: null, busy: false }) },

@@ -12,7 +12,7 @@ export type LayerRoute = { name: string; back?: string; exerciseId?: string; pla
 
 /** Titles a pushed screen shows in the Back control of the screen above it. */
 export const ROUTE_TITLE: Readonly<Record<string, string>> = {
-  settings: 'Settings', account: 'Account', plans: 'Plans', 'plan-edit': 'Plan', 'cues-index': 'Cues', access: 'Form access',
+  settings: 'Settings', account: 'Account', plans: 'Plans', 'plan-edit': 'Plan', 'cues-index': 'Movements', access: 'Form access',
   body: 'Body assessment', community: 'Community', activity: 'Activity', 'feature-requests': 'Feature requests',
   membership: 'Membership', health: 'Health', 'account-security': 'Sign-in & security', 'source-plan-detail': 'Plan',
   'context-confirmation': 'Review',

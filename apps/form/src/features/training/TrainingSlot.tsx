@@ -11,6 +11,7 @@ import type { ScreenId } from '../../types';
 import type { HomeSlotContext } from '../contract';
 import type { CivilDate } from '../schedule/dates';
 import { resolveToday, restoreReceipt } from '../schedule/today';
+import { MovementDetailSheet } from '../movements/MovementDetail';
 import { RescheduleSheet } from '../schedule/RescheduleSheet';
 import type { AcknowledgedChange } from '../schedule/controller';
 import { showScheduleOutcome, showScheduleReceipt, showScheduleUnknown } from '../schedule/toasts';
@@ -28,6 +29,8 @@ import { CoachHub } from './CoachHub';
 import { coachSummaries } from './hubSummaries';
 import { FinishRecap } from './FinishRecap';
 import { IDLE, type ResumeState } from './ResumeFeedback';
+import { MovementProgressScreen } from './MovementProgress';
+import { rangeCoverage, wantsMorePages, type RangeId } from './progressModel';
 import { HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
 import { WeekScreen } from './WeekScreen';
 import { useSourceWorkout } from './useWorkout';
@@ -38,10 +41,14 @@ import { guardTrainingFeedback, useTrainingFeedback, type TrainingFeedbackContro
 type Tab = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 /** The tabs the source renderer has always known: Plan is schedule-only and never reaches it. */
 type SourceTab = Exclude<Tab, 'plan'>;
-type ProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'session'; id: string; back: 'History' | 'Progress' }
-  | { name: 'recap'; id: string };
-/** The exported source route union stays as it was: `recap` is shown to the source renderer as its session detail. */
-type SourceProgressRoute = Exclude<ProgressRoute, { name: 'recap' }>;
+/** A session's `back` is the label of the page it was opened from; a movement page's is the page that opened it. */
+type ProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'session'; id: string; back: string }
+  | { name: 'recap'; id: string } | { name: 'movement'; exerciseId: string; back: string };
+/**
+ * The exported source route union stays as it was: `recap` is shown to the source renderer as its session detail, and a
+ * movement page (a legacy-only route) as the Progress root.
+ */
+type SourceProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'session'; id: string; back: 'History' | 'Progress' };
 export type TrainingStartCommand = PendingCommand<{ planId: string; expectedPlanRevision: number }> & { plan: StoredPlan };
 export type SourceTrainingSlotContext = {
   kind: 'navigation'; tab: SourceTab; route: SourceProgressRoute;
@@ -145,6 +152,10 @@ function TrainingHome(ctx: HomeSlotContext) {
   const [history, setHistory] = useState<Remote<StoredHistory>>({ status: 'loading' });
   const [more, setMore] = useState<{ state: 'idle' | 'loading'; error: ServerError | null }>({ state: 'idle', error: null });
   const moreFlight = useRef(false), historyVersion = useRef(0);
+  // The Progress range, and the distinct older pages requested since it was chosen or the history last refreshed.
+  const [range, setRangeState] = useState<RangeId>('all');
+  const [rangeCursors, setRangeCursors] = useState<ReadonlySet<string>>(() => new Set());
+  const [movementSheet, setMovementSheet] = useState<{ exercise: Exercise | null; visible: boolean }>({ exercise: null, visible: false });
   const [stats, setStats] = useState<Remote<StoredStats>>({ status: 'loading' });
   const [detail, setDetail] = useState<Remote<StoredWorkoutSession>>({ status: 'loading' });
   const detailVersion = useRef(0);
@@ -186,6 +197,7 @@ function TrainingHome(ctx: HomeSlotContext) {
   const loadHistory = useCallback(async () => {
     if (!isCurrent()) return;
     const version = ++historyVersion.current;
+    setRangeCursors((cursors) => (cursors.size ? new Set() : cursors));
     setHistory((h) => refreshing(h)); setMore({ state: 'idle', error: null });
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
@@ -237,6 +249,11 @@ function TrainingHome(ctx: HomeSlotContext) {
     const last = history.value.items.at(-1);
     if (history.value.nextBefore !== null && last && Date.parse(last.startedAt) >= Date.now() - 35 * 24 * 60 * 60 * 1000) void loadMore();
   }, [appMode, tab, history, more, loadMore]);
+
+  const setRange = (next: RangeId) => {
+    if (!isCurrent()) return;
+    setRangeState(next); setRangeCursors((cursors) => (cursors.size ? new Set() : cursors));
+  };
 
   const displaySession = (session: StoredWorkoutSession) => {
     if (!isCurrent()) return;
@@ -344,7 +361,7 @@ function TrainingHome(ctx: HomeSlotContext) {
     if (id === 'today' || id === 'plan') void host.schedule?.refresh();
   };
   const openWeek = () => selectTab('plan');
-  const openDetail = (id: string, back: 'History' | 'Progress') => {
+  const openDetail = (id: string, back: string) => {
     if (!isCurrent()) return;
     const version = ++detailVersion.current;
     setTab('progress'); setProgress((r) => [...r, { name: 'session', id, back }]); setDetail({ status: 'loading' });
@@ -357,6 +374,10 @@ function TrainingHome(ctx: HomeSlotContext) {
         if (isCurrent() && version === detailVersion.current) setDetail({ status: 'error', error: failed(error) });
       }
     })();
+  };
+  const openMovement = (exerciseId: string, back: string) => {
+    if (!isCurrent()) return;
+    setTab('progress'); setProgress((r) => [...r, { name: 'movement', exerciseId, back }]);
   };
   const popProgress = () => { if (isCurrent()) { detailVersion.current++; setProgress((r) => r.length > 1 ? r.slice(0, -1) : r); } };
 
@@ -394,8 +415,19 @@ function TrainingHome(ctx: HomeSlotContext) {
     ...(ctx.openCommunity ? [{ label: 'Community', onPress: ctx.openCommunity, testID: 'a-entry-community' }] : []),
     ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, testID: 'a-entry-body' }] : []),
   ];
+  // A ranged Progress view needs history back to the start of its range: ask for older pages (one in flight, a bounded
+  // number of distinct cursors) until the loaded workouts reach it. A failed page stops the loop; retrying is the person's.
+  useEffect(() => {
+    if (tab !== 'progress' || range === 'all' || legacyPages.status !== 'ready' || legacyPages.refreshing || more.state === 'loading' || more.error) return;
+    const cursor = legacyPages.value.nextBefore;
+    if (cursor === null || rangeCursors.has(cursor)) return;
+    if (!wantsMorePages(rangeCoverage(legacyPages.value, range, new Date()), range, rangeCursors.size, more)) return;
+    setRangeCursors((cursors) => new Set(cursors).add(cursor));
+    void loadMore();
+  }, [tab, range, legacyPages, more, rangeCursors, loadMore]);
   const route = progress[progress.length - 1];
-  const progressKey = route.name === 'recap' ? `recap:${route.id}` : route.name === 'session' ? `session:${route.id}` : route.name;
+  const progressKey = route.name === 'recap' ? `recap:${route.id}` : route.name === 'session' ? `session:${route.id}`
+    : route.name === 'movement' ? `movement:${route.exerciseId}` : route.name;
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
     || (stats.status === 'ready' && 'coverage' in stats.value)
@@ -425,7 +457,9 @@ function TrainingHome(ctx: HomeSlotContext) {
   } else if (tab === 'workout' && openSession) screen = null;
   else if (needsSource) {
     // The source renderer keeps its published route union: a recap reads as its session detail.
-    const sourceRoute: SourceProgressRoute = route.name === 'recap' ? { name: 'session', id: route.id, back: 'Progress' } : route;
+    const sourceRoute: SourceProgressRoute = route.name === 'recap' ? { name: 'session', id: route.id, back: 'Progress' }
+      : route.name === 'movement' ? { name: 'stats' }
+        : route.name === 'session' ? { name: 'session', id: route.id, back: route.back === 'History' ? 'History' : 'Progress' } : route;
     screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab, route: sourceRoute,
       plans: ctx.storedPlans, selectedPlan: selectedSource, start, availability, history, stats, detail, more,
       feedback: guardTrainingFeedback(feedback, canPresent),
@@ -458,7 +492,8 @@ function TrainingHome(ctx: HomeSlotContext) {
   } else {
     let progressScreen;
     if (route.name === 'history') {
-      progressScreen = <HistoryScreen appMode={appMode} pages={legacyPages} more={more} loadUnit={loadUnit} onBack={popProgress}
+      progressScreen = <HistoryScreen appMode={appMode} pages={legacyPages} more={more} loadUnit={loadUnit} range={range} rangePages={rangeCursors.size}
+        onRange={setRange} onShowAllTime={() => setRange('all')} onBack={popProgress}
         onOpen={(id) => openDetail(id, 'History')} onLoadMore={() => void loadMore()} onRefresh={() => void loadHistory()} onStartWorkout={() => setTab('workout')} />;
     } else if (route.name === 'recap' && legacySession.status === 'ready') {
       progressScreen = <FinishRecap session={legacySession.value} appMode={appMode} exercises={exercises} loadUnit={loadUnit}
@@ -472,12 +507,22 @@ function TrainingHome(ctx: HomeSlotContext) {
       const id = route.id, back = route.name === 'session' ? route.back : 'Progress';
       progressScreen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={back}
         resume={resumeState} onBack={popProgress} onResume={(x) => void resume(x)} onGoToWorkout={goToWorkout}
-        onRetry={() => { popProgress(); openDetail(id, back === 'History' ? 'History' : 'Progress'); }} />;
+        onRetry={() => { popProgress(); openDetail(id, back); }}
+        onOpenMovement={legacySession.status === 'ready' ? (exerciseId) => openMovement(exerciseId, legacySession.value.planSnapshot.name) : undefined} />;
+    } else if (route.name === 'movement') {
+      const exercise = exercises[route.exerciseId] ?? null, name = exercise?.name ?? 'Movement';
+      progressScreen = <MovementProgressScreen appMode={appMode} exerciseId={route.exerciseId} exerciseName={name} backLabel={route.back}
+        range={range} rangePages={rangeCursors.size} onRange={setRange} stats={numericStats} history={legacyPages} more={more} loadUnit={loadUnit}
+        onBack={popProgress} onOpenSession={(id) => openDetail(id, name)} onLoadMore={() => void loadMore()}
+        onRetryStats={() => void loadStats()} onRetryHistory={() => void loadHistory()} onShowAllTime={() => setRange('all')}
+        onOpenDetail={exercise ? () => { if (isCurrent()) setMovementSheet({ exercise, visible: true }); } : undefined} />;
     } else {
       progressScreen = <StatsScreen appMode={appMode} stats={numericStats} history={legacyPages} active={activeSession} exercises={exercises} loadUnit={loadUnit}
+        range={range} rangePages={rangeCursors.size} more={more} onRange={setRange} onLoadMore={() => void loadMore()}
         onRetryStats={() => void loadStats()} onRetryHistory={() => void loadHistory()}
         onOpenHistory={() => setProgress((r) => [...r, { name: 'history' }])}
-        onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} />;
+        onOpenSession={(id) => openDetail(id, 'Progress')} onOpenMovement={(exerciseId) => openMovement(exerciseId, 'Progress')}
+        onStartWorkout={() => setTab('workout')} />;
     }
     screen = <ShellStack routeKey={progressKey} depth={progress.length} resetKey={ctx.sessionGeneration}>{progressScreen}</ShellStack>;
   }
@@ -535,6 +580,14 @@ function TrainingHome(ctx: HomeSlotContext) {
       {workoutShown ? null : screen}
     </TabTransition>
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
+    {movementSheet.exercise ? (
+      <MovementDetailSheet exercise={movementSheet.exercise} visible={movementSheet.visible} appMode={appMode} loadCues={resources.cues}
+        onClose={() => setMovementSheet((sheet) => ({ ...sheet, visible: false }))} onUnauthenticated={unauthenticated}
+        onChooseCues={() => {
+          const exercise = movementSheet.exercise;
+          if (isCurrent() && exercise) ctx.openCues(exercise.id, exercise.name);
+        }} />
+    ) : null}
     {ctx.schedule ? <RescheduleSheet controller={ctx.schedule} source={rescheduleSource}
       onClose={() => setRescheduleSource(null)}
       onAcknowledged={receipt => receipts.hold(receipt)}

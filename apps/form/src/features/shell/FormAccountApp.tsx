@@ -28,6 +28,7 @@ import type {
   AccountSecuritySlotContext, FeatureSlotContext, FormAccountAppProps, HomeSlotContext, SaveResult, SessionAction, SessionPhase, SettingsEditTarget, SettingsSlotContext, SourcePlanDetailSlotContext, SpeechPort,
 } from '../contract';
 import { CuesScreen } from '../cues/CuesScreen';
+import { MovementLibraryScreen } from '../movements/MovementLibraryScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { isOnboardingV3Enabled } from '../onboarding/v3/flags';
 import type { OnboardingLaunch } from '../onboarding/v3/launch';
@@ -41,7 +42,7 @@ import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
 import { DockReporterProvider, FocusReturnProvider, HomeCoveredProvider, createFocusReturn, toastBottomOffset, useFocusReturn } from '../shared/shellChrome';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, FoundationProvider, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
+  Art, FoundationProvider, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
   useToast,
 } from '../shared/ui';
 import { HomeLayer, RouteLayer, defaultBack, routeIdentity } from './ShellLayers';
@@ -1010,8 +1011,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
           ? route.render(route.context) : null;
         break;
       case 'cues-index':
-        screen = <CuesIndex plans={legacyPlans} exercises={data.exercises} backLabel={route.back} onBack={pop}
-          onOpen={(exerciseId) => push({ name: 'cues', exerciseId, back: 'Cues' })} />;
+        screen = (
+          <MovementLibraryScreen plans={legacyPlans} exercises={data.exercises} backLabel={route.back} appMode={appMode}
+            loadCues={scopedResources.cues} catalogError={data.plansError} onUnauthenticated={unauthenticated}
+            onRetryCatalog={() => { if (currentView()) void loadPlans(who); }} onBack={pop}
+            onChooseCues={(exerciseId) => push({ name: 'cues', exerciseId, back: 'Movements' })} />
+        );
         break;
       case 'cues':
         screen = (
@@ -1153,22 +1158,6 @@ function TodayEntry({ ctx }: { ctx: HomeSlotContext }) {
           <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={() => ctx.openPlans()} />
         )}
       </Gutter>
-    </Screen>
-  );
-}
-
-/** DGR-016: the Cues movement list; v1 does not draw one. Movements from the account's plans come first. */
-function CuesIndex({ plans, exercises, backLabel, onBack, onOpen }: {
-  plans: Plan[]; exercises: Exercise[]; backLabel: string; onBack: () => void; onOpen: (exerciseId: string) => void;
-}) {
-  const inPlans = new Set(plans.flatMap((p) => p.items.map((i) => i.exerciseId)));
-  const list = exercises.filter((e) => !e.retired).sort((a, b) => Number(inPlans.has(b.id)) - Number(inPlans.has(a.id)));
-  return (
-    <Screen testID="screen-cues-index" nav={<Nav back={backLabel} onBack={onBack} />}>
-      <Gutter><Title text="Cues" /><Subtitle text="Pick a movement to choose the cues that help." /></Gutter>
-      <Section>
-        {list.map((e, i) => <AccountRow key={e.id} label={e.name} onPress={() => onOpen(e.id)} last={i === list.length - 1} />)}
-      </Section>
     </Screen>
   );
 }

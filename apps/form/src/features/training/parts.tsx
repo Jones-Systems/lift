@@ -202,20 +202,30 @@ export function SessionRow({ session, meta, onPress, last }: {
 
 /* ---------------- WeeklyChart (real data, Advanced) ---------------- */
 
-export function WeekBars({ weeks }: { weeks: readonly { start: Date; count: number }[] }) {
+/**
+ * Workouts finished per week. `compact` is for twelve columns: a value only above a bar that has one, a date under the
+ * first, fifth, ninth and last column only, and columns that share the width instead of each holding a touch target.
+ */
+export function WeekBars({ weeks, density = 'regular' }: { weeks: readonly { start: Date; count: number }[]; density?: 'regular' | 'compact' }) {
   const { large } = useTextScale();
+  const compact = density === 'compact';
   const summary = `Workouts finished per week. ${weeks.map((w) => `Week of ${weekLabel(w.start)}: ${w.count}`).join(', ')}.`;
+  const labelled = (i: number) => !compact || i === 0 || i === 4 || i === 8 || i === weeks.length - 1;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={[s.chart, large && s.chartAuto]}>
-      {weeks.map((w) => (
-        <View key={w.start.toISOString()} style={s.col}>
-          <Txt role="bodyStrong" style={[tabular, s.chartValue]}>{String(w.count)}</Txt>
+    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={[s.chart, compact && s.chartCompact, large && s.chartAuto]}>
+      {weeks.map((w, i) => (
+        <View key={w.start.toISOString()} style={[s.col, compact && s.colCompact]}>
+          {compact && w.count === 0
+            ? <Txt role="caption" style={[tabular, s.chartValue, s.hiddenValue]}>0</Txt>
+            : <Txt role={compact ? 'caption' : 'bodyStrong'} style={[tabular, s.chartValue]}>{String(w.count)}</Txt>}
           <View style={s.barWrap}>
-            <View style={s.barStack}>
+            <View style={[s.barStack, compact && s.barStackCompact]}>
               {Array.from({ length: w.count }, (_, k) => <View key={k} style={s.unit} />)}
             </View>
           </View>
-          <Txt role="caption" tone="secondary" style={s.chartLabel}>{weekLabel(w.start)}</Txt>
+          {labelled(i)
+            ? <Txt role="caption" tone="secondary" style={s.chartLabel}>{weekLabel(w.start)}</Txt>
+            : <Txt role="caption" style={[s.chartLabel, s.hiddenValue]}>{weekLabel(w.start)}</Txt>}
         </View>
       ))}
     </View>
@@ -254,6 +264,10 @@ const s = StyleSheet.create({
   chev: { width: L.historyRow.chevronTarget, height: L.historyRow.chevronTarget, alignItems: 'center', justifyContent: 'center' },
   chart: { height: L.chart.height, flexDirection: 'row', alignItems: 'flex-end', gap: L.chart.columnGap },
   chartAuto: { height: 'auto' },
+  chartCompact: { gap: t.space.s4 },
+  colCompact: { minWidth: t.space.s0 },
+  hiddenValue: { opacity: 0 },
+  barStackCompact: { width: '100%', maxWidth: L.chart.barWidth },
   col: { flex: 1, alignItems: 'center', minWidth: L.chart.minTargetWidth },
   chartValue: { marginBottom: L.chart.valueGap },
   barWrap: {

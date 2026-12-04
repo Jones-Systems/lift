@@ -72,7 +72,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
         <RowGroup heading="Your training">
           <AccountRow label="Plans" value={`${planCount} ${planCount === 1 ? 'plan' : 'plans'}`} testID="a-row-plans" onPress={() => onRow('plans')} />
           <AccountRow label="Coach style" value={style?.title ?? 'Not set'} testID="a-row-coach" onPress={() => setSheet('coach')} />
-          <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => onRow('cues')} />
+          <AccountRow label="Movements" value="Demos and cues" testID="a-row-cues" onPress={() => onRow('cues')} />
           <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => setSheet('body')} />
           <AccountRow label="Work around" value={injury.areas.length ? areasList(injury.areas) : injury.note ? 'Noted' : 'Nothing noted'}
             testID="a-row-injury" onPress={() => setSheet('injuries')} last={!hasBodySeam} />

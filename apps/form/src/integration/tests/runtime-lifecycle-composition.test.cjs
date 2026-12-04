@@ -132,7 +132,7 @@ async function fixture() {
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
     'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
     'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
-    'features/cues/CuesScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
+    'features/cues/CuesScreen.tsx': names, 'features/movements/MovementLibraryScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
     'features/account/EditSheets.tsx': names, 'features/schedule/toasts.ts': names,
     'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },

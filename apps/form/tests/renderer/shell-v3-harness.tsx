@@ -75,7 +75,7 @@ export type ShellOptions = {
   plans?: (unknown[] | (() => Promise<unknown[]>))[];
   renderHome?: (ctx: HomeSlotContext) => React.ReactNode;
   /** Extra routes: return a Response to answer, or undefined to fall through. */
-  route?: (path: string, init: RequestInit | undefined) => Response | undefined | Promise<Response | undefined>;
+  route?: (path: string, init: RequestInit | undefined, url: URL) => Response | undefined | Promise<Response | undefined>;
 };
 
 /** Mounts the shell with the v3 flag on and fresh in-memory device stores (draft, commitment and handoff marker). */
@@ -102,10 +102,10 @@ export async function mountShellV3(options: ShellOptions = {}) {
     return typeof entry === 'function' ? entry() : entry;
   };
   const api = new FormTransport(origin, storage, async (url, init) => {
-    const path = new URL(String(url)).pathname;
+    const parsed = new URL(String(url)), path = parsed.pathname;
     calls.push(`${String(init?.method ?? 'GET').toUpperCase()} ${path}`);
     const authorization = new Headers(init?.headers).get('Authorization');
-    const custom = await options.route?.(path, init);
+    const custom = await options.route?.(path, init, parsed);
     if (custom) return custom;
     switch (path) {
       case '/api/auth/get-session': return json({ session: { id: 's', token: authorization?.slice(7), userId: 'acct-1', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }, user: { id: 'acct-1' } });
