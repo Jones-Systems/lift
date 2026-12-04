@@ -13,7 +13,8 @@ const apiRoot = path.join(repository, 'services/api');
 const origin = 'https://settings-mode.synthetic.invalid';
 const password = 'Synthetic-settings-mode-password-12345';
 const preferencesPath = '/v1/me/preferences';
-const jsx = (type, props, key) => ({ type, props, key });
+// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
 const tick = () => new Promise(setImmediate);
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
@@ -70,6 +71,10 @@ function appLoader(h, subscriptions) {
     'expo-apple-authentication': { isAvailableAsync: unavailable, signInAsync: unavailable } };
   const leaves = new Map([
     ['features/shared/ui', names], ['variants/a/components', names],
+    ['features/account/EditSheets', names], ['features/schedule/toasts', names],
+    ['features/schedule/controller', { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) }],
+    ['features/shared/shellChrome', { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 }],
+    ['features/shell/ShellLayers', { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) }],
   ]);
   function load(name) {
     let file = path.resolve(appRoot, name);

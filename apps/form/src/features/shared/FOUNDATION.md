@@ -24,15 +24,34 @@ Motion and works without a network.
 
 ## Mounting
 
-Not mounted yet: this slice only adds the modules and gallery pages. The shell slice is to make
-`FormAccountApp` render `FoundationProvider` as the root of every phase (loading, error, signed out,
-onboarding, signed in), so one toast host survives sign-in and route changes. Its `scopeKey` is the account
-session: when it changes, all toasts are cleared so one session's messages and Undo/Retry actions never reach
-the next. The signed-in route stack is to be wrapped in `ShellStack`, and Training tab content in
-`TabTransition`. Figure renderers other than the paper rig are registered through `FoundationProvider`'s
-`renderers` prop.
+`FormAccountApp` renders one `FoundationProvider` as the root of every phase (loading, error, signed out,
+onboarding, signed in), so a single toast host survives sign-in and route changes. Its `scopeKey` is the
+account session (`sessionGeneration`): when it changes, all toasts are cleared so one session's messages and
+Undo/Retry actions never reach the next. Its `reduceMotion` prop is fed by `FormAccountAppProps.reduceMotionOverride`
+(tests and gallery only; product leaves it to the system setting).
+
+What is mounted where:
+
+| Surface | Mount |
+| --- | --- |
+| Signed-in routes | Home and the pushed route live in sibling layers (`shell/ShellLayers.tsx`). `HomeLayer` stays mounted while a route covers it (so a workout's queue and timers survive) and animates back on pop; `RouteLayer` wraps the route in `ShellStack` keyed by route identity. |
+| Training tab content | `TabTransition activeKey={tab}` in `TrainingHome`; the workout layer is a second, always mounted `TabTransition`, so returning to it animates and `ActiveWorkout` is never remounted. Progress sub-routes use `ShellStack`. |
+| Toasts | One host, bottom placement. `toastBottomOffset = tabHeight + dock` while Home is visible, `0` while a route covers it. |
+| Edit sheets | `ShellEditSheets`, mounted once beside the layers (not inside a route), so a sheet opened from Settings, Coach, Today or Plan survives a route pop and can show its toast. |
+
+Chrome the shell shares with the screens it hosts (`shellChrome.tsx`):
+
+- `useHomeCovered()`: true while a pushed route covers Home. `TrainingHome` passes `presented = workoutShown && !homeCovered`
+  to the workout so a covered workout stays silent (no haptics, no announcements).
+- `useDockReporter()`: the visible screen's bottom dock height (workout dock, recap dock), `null` when none is visible.
+  The shell raises the toast offset by it so a toast never covers Confirm.
+- `useFocusReturn()` / `ReturnAnchor`: a row that opens a shell sheet marks itself on press; the shell returns VoiceOver
+  focus to it after the sheet has dismissed.
+- `focusAccessibility(ref)`: moves VoiceOver focus after a commit (sheet step swaps, focus return).
+
 Screens never mount providers of their own; `useToast()` outside a provider is a silent no-op, and
-`useReduceMotion()` outside one reads the system setting itself.
+`useReduceMotion()` outside one reads the system setting itself. Figure renderers other than the paper rig are
+registered through `FoundationProvider`'s `renderers` prop.
 
 ## Toast, inline or full page
 
@@ -197,4 +216,8 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
   become host elements there. Hooks are not proxied: a component that the harness executes directly and that
   starts calling a foundation hook needs its harness updated in the same change.
 - Training harnesses inject dependencies by name (`start-write.test.cjs`, `source-training-mount.test.cjs`);
-  register new identifiers used inside `TrainingHome` there.
+  register new identifiers used inside `TrainingHome` there. `start-write` extracts the `TrainingHome` source and
+  runs it with a minimal fake React (effects run once), so a new hook or helper used there must be added to its
+  dependency list; `source-training-mount` loads the real module graph and stubs foundation and I3-owned specifiers.
+- Integration suites that load `FormAccountApp.tsx` or `SettingsScreen.tsx` carry explicit module maps: a new import
+  there needs a mock entry in each (`shellChrome`, `ShellLayers`, `EditSheets`, `schedule/*`).

@@ -268,3 +268,24 @@ test('missing session action members remain absent-safe and optional routes use 
   m.events().onOpenSystemSettings(); m.events().onRow('community.featureRequests');
   assert.deepEqual(calls, [['account'], ['plans']]);
 });
+
+test('with the shell edit port every edit row opens its sheet and never the account screen; Cues opens the movement list', () => {
+  const targets = { 'profile.name': 'name', 'profile.age': 'age', 'profile.body': 'body', 'profile.background': 'experience',
+    'profile.goals': 'goals', 'profile.injuries': 'workAround', 'training.schedule': 'schedule', 'training.equipment': 'equipment',
+    'training.coach': 'coach' };
+  const edits = [], cues = [];
+  const { c, calls } = ctx({ openEdit: target => edits.push(target), openCuesIndex: () => cues.push('cues') });
+  const m = model.createSettingsController(c);
+  for (const row of Object.keys(targets)) m.events().onRow(row);
+  m.events().onRow('training.cues');
+  assert.deepEqual(edits, Object.values(targets), 'Nine rows, nine sheets, in order');
+  assert.equal(Object.keys(targets).length, 9);
+  assert.deepEqual(cues, ['cues']); assert.deepEqual(calls, [], 'Neither the account screen nor any other route opens');
+});
+
+test('without the shell edit port the edit rows fall back to the account screen and Cues is absent-safe', () => {
+  const { c, calls } = ctx();
+  const m = model.createSettingsController(c);
+  m.events().onRow('training.schedule'); m.events().onRow('training.equipment'); m.events().onRow('training.cues');
+  assert.deepEqual(calls, [['account'], ['account']]);
+});

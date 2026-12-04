@@ -1,19 +1,28 @@
 // Today, workout-start, stats (Progress tab root), history and read-only session detail
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
+import type { RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { AppMode, Exercise, History, Plan, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import type { AppMode, Exercise, History, Plan, Preferences, Schedule, ScheduleDay, Stats, WorkoutSession } from '../../api/domain';
+import { useTextScale } from '../../variants/a/theme';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
+import { deviceCivilToday, formatDay, type CivilDate } from '../schedule/dates';
+import { compactWeek, dayPreview, resolveToday, weekProgress, weekStrip } from '../schedule/today';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
-  Subtitle, Title, Txt, Wordmark,
+  AccountRow, Art, ChoiceRow, Choices, Gutter, InlineStatus, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner,
+  Subtitle, TabTransition, Title, Txt, Wordmark,
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
+import { HC } from './hubCopy';
 import {
   completedPerWeek, historyCovers, loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
   setsOf, startedTime, weekStart, WEEK_MS, type PendingCommand, type Remote, type ServerError,
 } from './model';
 import { ExerciseStatRow, rowStatus, SessionRow, TargetTable, WeekBars } from './parts';
+import { ResumeFeedback, isResuming, type ResumeState } from './ResumeFeedback';
+import { TodayCard } from './TodayCard';
+import type { TrainingStartCommand } from './TrainingSlot';
+import { WeekStrip } from './WeekStrip';
 
 type LoadUnit = Preferences['loadUnit'];
 
@@ -24,22 +33,37 @@ function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: ()
 
 /* ---------------- Today ---------------- */
 
-export function TodayScreen({ name, appMode, activePlan, active, history, stats, onSettings, onStart, onResume, onCreatePlan,
-  entries }: {
-  name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null;
-  history: Remote<History>; stats: Remote<Stats>;
-  onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
+export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, active, history, stats, start, resume, entries, selectedDate,
+  canReschedule, onSelectDate, onSettings, onStart, onRetryStart, onResume, onGoToWorkout, onReschedule, onDoToday, onRestore, onOpenWeek,
+  onOpenWeekly, onChoosePlan, onCreatePlan, onRetrySchedule, onRetryHistory }: {
+  name: string; appMode: AppMode; schedule: Remote<Schedule>; legacyPlans: Plan[]; activePlan: Plan | null; active: WorkoutSession | null;
+  history: Remote<History>; stats: Remote<Stats>; start: TrainingStartCommand | null; resume: ResumeState;
   entries: { label: string; onPress: () => void; testID: string }[];
+  /** null is today. */
+  selectedDate: CivilDate | null; canReschedule: boolean;
+  onSelectDate: (date: CivilDate | null) => void; onSettings: () => void; onStart: (plan: Plan) => void; onRetryStart: () => void;
+  onResume: (session: WorkoutSession) => void; onGoToWorkout: () => void;
+  onReschedule: (day: ScheduleDay, opener?: RefObject<View | null>) => void;
+  onDoToday: (next: ScheduleDay) => void; onRestore: (day: ScheduleDay) => void; onOpenWeek: () => void; onOpenWeekly?: () => void;
+  onChoosePlan: () => void; onCreatePlan: () => void; onRetrySchedule: () => void; onRetryHistory: () => void;
 }) {
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const week = weekStart(new Date()).getTime();
-  const thisWeek = history.status === 'ready' && historyCovers(history.value, new Date(week))
-    ? history.value.items.filter((s) => s.status === 'completed' && s.completedAt && Date.parse(s.completedAt) >= week) : null;
+  const { large } = useTextScale();
+  const view = schedule.status === 'ready' ? schedule.value : null;
+  const todayDate = view?.today ?? deviceCivilToday();
+  const away = view !== null && selectedDate !== null && selectedDate !== view.today;
+  const card = away ? dayPreview(view, selectedDate, legacyPlans) : resolveToday({ view: schedule, legacyPlans, activePlan, active });
+  const strip = view && !large ? weekStrip(view) : null;
+  const compact = view && large ? compactWeek(weekStrip(view)) : null;
+  const progress = view ? weekProgress(view) : null;
+  const restful = card.kind === 'rest' || card.kind === 'noPlan' || card.kind === 'loading';
   return (
-    <Screen testID="screen-today" nav={(
+    <Screen testID="screen-today" sticky={strip ? (
+      <WeekStrip cells={strip} selected={selectedDate ?? view?.today ?? todayDate} onSelect={date => onSelectDate(date === view?.today ? null : date)}
+        onToday={() => onSelectDate(null)} />
+    ) : undefined} nav={(
       <Nav leading={<Wordmark />} trailing={(
         <View style={s.navTrail}>
-          <Txt role="meta" tone="secondary">{today}</Txt>
+          <Txt role="meta" tone="secondary" testID="a-today-date">{formatDay(todayDate, 'short')}</Txt>
           {/* DGR-001 (v2): the avatar opens Settings directly. */}
           <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={onSettings} style={s.avatar}>
             <Txt role="bodyStrong">{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
@@ -48,31 +72,24 @@ export function TodayScreen({ name, appMode, activePlan, active, history, stats,
       )} />
     )}>
       <Gutter>
-        <Title display text={`Hello, ${name}.`} testID="a-today-title" />
-        <Subtitle text="Let’s make room to move." />
+        <Title display text={HC.hello(name)} testID="a-today-title" />
+        {restful ? <Subtitle text="Let’s make room to move." /> : null}
       </Gutter>
-      <Gutter style={s.gap32}><Art /></Gutter>
+      {card.kind === 'rest' || card.kind === 'noPlan' ? <Gutter style={s.gap32}><Art /></Gutter> : null}
       <Section>
-        {active ? (
-          <>
-            <SessionSummary eyebrow={`In progress · started ${startedTime(active.startedAt)}`} title={active.planSnapshot.name}
-              meta={[plural(active.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
-            <PrimaryAction label="Resume workout" captureId="a-today-primary" onPress={() => onResume(active)} />
-          </>
-        ) : activePlan ? (
-          <>
-            <SessionSummary title={activePlan.name} meta={[`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
-            <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
-          </>
-        ) : (
-          <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
-        )}
+        {history.status === 'error' ? <InlineStatus tone="warning" message={HC.historyUnknown} onRetry={onRetryHistory} retryLabel={HC.retry}
+          testID="a-today-history-unknown" /> : null}
+        <TabTransition activeKey={selectedDate ?? 'today'}>
+          <TodayCard card={card} start={start} resume={resume} canReschedule={canReschedule} onStart={onStart} onRetryStart={onRetryStart}
+            onResume={onResume} onGoToWorkout={onGoToWorkout} onReschedule={onReschedule} onDoToday={onDoToday} onRestore={onRestore}
+            onOpenWeek={onOpenWeek} onOpenWeekly={onOpenWeekly} onChoosePlan={onChoosePlan} onCreatePlan={onCreatePlan}
+            onRetrySchedule={onRetrySchedule} />
+        </TabTransition>
       </Section>
-      {appMode === 'advanced' && thisWeek && stats.status === 'ready' ? (
+      {progress && progress.total > 0 ? (
         <Section tight>
-          <Txt role="meta" tone="secondary">This week</Txt>
-          <MetaLine items={[plural(thisWeek.length, 'workout finished', 'workouts finished'),
-            plural(thisWeek.reduce((n, x) => n + sessionTotals(x).confirmedSets, 0), 'confirmed set', 'confirmed sets')]} />
+          <Txt role="meta" tone="secondary" testID="a-today-week-progress">{HC.weekProgress(progress.done, progress.total)}</Txt>
+          {compact && compact.text ? <Txt role="meta" tone="secondary" testID="a-today-week-compact" accessibilityLabel={compact.label}>{compact.text}</Txt> : null}
         </Section>
       ) : null}
       {entries.length ? (
@@ -86,16 +103,16 @@ export function TodayScreen({ name, appMode, activePlan, active, history, stats,
 
 /* ---------------- Workout start (tab root) ---------------- */
 
-export function WorkoutStartScreen({ appMode, plans, exercises, active, selectedId, start, onSelect, onStart, onRetryStart, onResume,
-  onOpenPlans, onRetryLoad }: {
+export function WorkoutStartScreen({ appMode, plans, exercises, active, selectedId, start, resume, onSelect, onStart, onRetryStart, onResume,
+  onGoToWorkout, onOpenPlans, onRetryLoad }: {
   appMode: AppMode; plans: Plan[]; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
-  start: PendingCommand<{ planId: string; expectedPlanRevision: number }> | null;
+  start: PendingCommand<{ planId: string; expectedPlanRevision: number }> | null; resume: ResumeState;
   onSelect: (planId: string) => void; onStart: (plan: Plan) => void; onRetryStart: () => void;
-  onResume: (session: WorkoutSession) => void; onOpenPlans: () => void; onRetryLoad: () => void;
+  onResume: (session: WorkoutSession) => void; onGoToWorkout: () => void; onOpenPlans: () => void; onRetryLoad: () => void;
 }) {
   const advanced = appMode === 'advanced';
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0] ?? null;
-  const resume = active.status === 'ready' ? active.value : null;
+  const open = active.status === 'ready' ? active.value : null;
   const startState = start?.state;
   const meta = (p: Plan) => [`${p.minutes} min`,
     ...(advanced ? [plural(p.items.length, 'movement', 'movements'), plural(p.items.reduce((n, i) => n + i.setTarget, 0), 'set', 'sets')] : [])];
@@ -105,11 +122,13 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
       <Section>
         <ErrorNotice remote={active} onRetry={onRetryLoad} />
         {active.status === 'loading' ? <LoadingSkeleton /> : null}
-        {resume ? (
+        {open ? (
           <>
-            <SessionSummary eyebrow={`In progress · started ${startedTime(resume.startedAt)}`} title={resume.planSnapshot.name}
-              meta={[plural(resume.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
-            <PrimaryAction label={`Resume ${resume.planSnapshot.name}`} captureId="a-resume" onPress={() => onResume(resume)} />
+            <SessionSummary eyebrow={HC.inProgress(startedTime(open.startedAt))} title={open.planSnapshot.name}
+              meta={[plural(open.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
+            <PrimaryAction label={`Resume ${open.planSnapshot.name}`} captureId="a-resume" loading={isResuming(resume, open.id)}
+              onPress={() => onResume(open)} />
+            <ResumeFeedback resume={resume} sessionId={open.id} onRetry={() => onResume(open)} onGoToWorkout={onGoToWorkout} />
           </>
         ) : null}
       </Section>
@@ -141,11 +160,11 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
           {startState?.status === 'failed' || startState?.status === 'conflict' ? (
             <Notice kind="error" text={trainingErrorCopy(startState.error, true)} announce />
           ) : null}
-          {selected ? (resume
+          {selected ? (open
             ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={startState?.status === 'pending' || startState?.status === 'unknown'} onPress={() => onStart(selected)} />
             : <PrimaryAction label="Start" captureId="a-start" loading={startState?.status === 'pending'}
               disabled={startState?.status === 'unknown'} onPress={() => onStart(selected)} />) : null}
-          {resume ? <Txt role="meta" tone="secondary">{TC.resumeFootnote}</Txt> : null}
+          {open ? <Txt role="meta" tone="secondary">{TC.resumeFootnote}</Txt> : null}
         </Section>
       )}
     </Screen>
@@ -154,33 +173,40 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
 
 /* ---------------- Stats (Progress tab root) ---------------- */
 
-export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, onRefresh, onOpenHistory, onOpenSession,
+export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, onRetryStats, onRetryHistory, onOpenHistory, onOpenSession,
   onStartWorkout }: {
   appMode: AppMode; stats: Remote<Stats>; history: Remote<History>; active: WorkoutSession | null;
   exercises: Record<string, Exercise>; loadUnit: LoadUnit;
-  onRefresh: () => void; onOpenHistory: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
+  /** Each retries only its own region: one failure never hides or reloads the other. */
+  onRetryStats: () => void; onRetryHistory: () => void;
+  onOpenHistory: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
 }) {
   const advanced = appMode === 'advanced';
   const nav = <Nav leading={<Txt role="bodyStrong">Progress</Txt>} />;
-  if (stats.status === 'loading') return <Screen testID="screen-stats" nav={nav}><Section><LoadingSkeleton /></Section></Screen>;
-  if (stats.status === 'error') return <Screen testID="screen-stats" nav={nav}><Section><ErrorNotice remote={stats} onRetry={onRefresh} /></Section></Screen>;
-  const value = stats.value;
-  const empty = value.completedSessions === 0 && value.confirmedSets === 0;
+  const statsEmpty = stats.status === 'ready' && stats.value.completedSessions === 0 && stats.value.confirmedSets === 0;
+  const historyEmpty = history.status === 'ready' && history.value.items.length === 0;
   const since = new Date(weekStart(new Date()).getTime() - 3 * WEEK_MS);
   const weeks = advanced && history.status === 'ready' && historyCovers(history.value, since)
     ? completedPerWeek(history.value.items, new Date(), 4) : null;
+  const value = stats.status === 'ready' ? stats.value : null;
   return (
     <Screen testID="screen-stats" nav={nav}>
       <Gutter><Title text="Look what adds up." testID="a-progress-heading" /></Gutter>
-      {stats.refreshError ? (
-        <Section tight><Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: onRefresh }} /></Section>
+      {/* Totals */}
+      {stats.status === 'loading' ? <Section><LoadingSkeleton /></Section> : null}
+      {stats.status === 'error' ? (
+        <Section tight><InlineStatus tone="error" message={HC.totalsFailed} onRetry={onRetryStats} retryLabel={HC.retry} testID="a-progress-stats-error" /></Section>
       ) : null}
-      {empty ? (
+      {stats.status === 'ready' && stats.refreshError ? (
+        <Section tight><InlineStatus tone="info" message={TC.statsStale} onRetry={onRetryStats} retryLabel={HC.retry} testID="a-progress-stats-stale" /></Section>
+      ) : null}
+      {statsEmpty && historyEmpty ? (
         <Section>
           <EmptyBlock title={TC.statsEmptyTitle} body={TC.statsEmptyBody} action={TC.statsEmptyAction} onAction={onStartWorkout}
             captureId="a-progress-empty" actionId="a-progress-primary" />
         </Section>
-      ) : (
+      ) : null}
+      {value && !statsEmpty ? (
         <>
           <Section>
             <View accessible accessibilityLabel={`${value.completedSessions} workouts finished`} style={s.stat} testID="a-progress-stat">
@@ -208,18 +234,26 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
             </Section>
           ) : null}
         </>
-      )}
-      <Section>
-        <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
-        <ErrorNotice remote={history} onRetry={onRefresh} />
-        {history.status === 'loading' ? <Spinner /> : null}
-        {history.status === 'ready' ? history.value.items.slice(0, 3).map((x, i, list) => (
-          <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpenSession(x.id)} last={i === list.length - 1} />
-        )) : null}
-        {history.status === 'ready' && history.value.items.length ? (
-          <PlainAction label="See all workouts" captureId="a-history-all" onPress={onOpenHistory} />
-        ) : null}
-      </Section>
+      ) : null}
+      {/* Recent workouts */}
+      {!(statsEmpty && historyEmpty) ? (
+        <Section>
+          <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
+          {history.status === 'error' ? (
+            <InlineStatus tone="error" message={HC.historyFailed} onRetry={onRetryHistory} retryLabel={HC.retry} testID="a-progress-history-error" />
+          ) : null}
+          {history.status === 'ready' && history.refreshError ? (
+            <InlineStatus tone="info" message={TC.getUnavailable} onRetry={onRetryHistory} retryLabel={HC.retry} testID="a-progress-history-stale" />
+          ) : null}
+          {history.status === 'loading' ? <LoadingSkeleton /> : null}
+          {history.status === 'ready' ? history.value.items.slice(0, 3).map((x, i, list) => (
+            <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpenSession(x.id)} last={i === list.length - 1} />
+          )) : null}
+          {history.status === 'ready' && history.value.items.length ? (
+            <PlainAction label="See all workouts" captureId="a-history-all" onPress={onOpenHistory} />
+          ) : null}
+        </Section>
+      ) : null}
     </Screen>
   );
 }
@@ -267,9 +301,9 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
 
 /* ---------------- Session detail (read-only) ---------------- */
 
-export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, onBack, onResume, onRetry }: {
+export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, resume, onBack, onResume, onGoToWorkout, onRetry }: {
   appMode: AppMode; session: Remote<WorkoutSession>; exercises: Record<string, Exercise>; loadUnit: LoadUnit; backLabel: string;
-  onBack: () => void; onResume: (session: WorkoutSession) => void; onRetry: () => void;
+  resume: ResumeState; onBack: () => void; onResume: (session: WorkoutSession) => void; onGoToWorkout: () => void; onRetry: () => void;
 }) {
   const nav = <Nav back={backLabel} onBack={onBack} />;
   if (session.status !== 'ready') {
@@ -289,7 +323,10 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
         <MetaLine items={[sessionDate(x.startedAt), ...(minutes ? [`${minutes} min`] : []), x.status === 'completed' ? 'Completed' : TC.notFinished]} />
       </Gutter>
       {x.status === 'active' ? (
-        <Section tight><PrimaryAction label="Resume workout" captureId="a-session-resume" onPress={() => onResume(x)} /></Section>
+        <Section tight>
+          <PrimaryAction label="Resume workout" captureId="a-session-resume" loading={isResuming(resume, x.id)} onPress={() => onResume(x)} />
+          <ResumeFeedback resume={resume} sessionId={x.id} onRetry={() => onResume(x)} onGoToWorkout={onGoToWorkout} />
+        </Section>
       ) : null}
       <Section>
         {orderedOccurrences(x).map((o, i, list) => {
@@ -314,18 +351,6 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
             ...(totals.volumeKg > 0 ? [`${loadLabel(totals.volumeKg, loadUnit)} volume`] : [])]} />
         </Section>
       ) : null}
-    </Screen>
-  );
-}
-
-/* ---------------- Coach tab ---------------- */
-
-/** The fifth Open Mat tab has no backing feature yet; it says so instead of drawing a fake chat. */
-export function CoachUnavailable() {
-  return (
-    <Screen testID="screen-coach" nav={<Nav leading={<Txt role="bodyStrong">Coach</Txt>} />}>
-      <Gutter><Title text="Coach" /></Gutter>
-      <Section><StatusLine text="Coach chat isn’t available yet." testID="a-coach-status" /></Section>
     </Screen>
   );
 }

@@ -20,21 +20,28 @@ import { createSavedFirstPlanDestination } from '../../integration/savedFirstPla
 import { captureSharedVoiceScope, type SharedVoiceScope } from '../../integration/sharedVoice';
 import { FormSpeechAdapter } from '../../native/speech';
 import { AccountScreen, AccessScreen, type AccountRowId } from '../account/AccountScreens';
+import { ShellEditSheets, type ShellEditTarget } from '../account/EditSheets';
 import { AuthFlow } from '../auth/AuthFlow';
 import type {
-  AccountSecuritySlotContext, FeatureSlotContext, FormAccountAppProps, HomeSlotContext, SaveResult, SessionAction, SessionPhase, SettingsSlotContext, SourcePlanDetailSlotContext, SpeechPort,
+  AccountSecuritySlotContext, FeatureSlotContext, FormAccountAppProps, HomeSlotContext, SaveResult, SessionAction, SessionPhase, SettingsEditTarget, SettingsSlotContext, SourcePlanDetailSlotContext, SpeechPort,
 } from '../contract';
 import { CuesScreen } from '../cues/CuesScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
+import { createScheduleController, type AcknowledgedChange, type ScheduleController } from '../schedule/controller';
+import { deviceCivilToday, deviceZone } from '../schedule/dates';
+import { showScheduleReceipt } from '../schedule/toasts';
 import { asApiError, guardedSave } from '../shared/commands';
 import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
+import { DockReporterProvider, FocusReturnProvider, HomeCoveredProvider, createFocusReturn, toastBottomOffset, useFocusReturn } from '../shared/shellChrome';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
+  AccountRow, Art, FoundationProvider, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
+  useToast,
 } from '../shared/ui';
+import { HomeLayer, RouteLayer, defaultBack, routeIdentity } from './ShellLayers';
 
-type Route =
+type Route = { back?: string } & (
   | { name: 'home' }
   | { name: 'account' }
   | { name: 'plans'; back: string }
@@ -51,7 +58,7 @@ type Route =
   | { name: 'community' }
   | { name: 'activity' }
   | { name: 'context-confirmation' }
-  | { name: 'feature-requests' };
+  | { name: 'feature-requests' });
 
 type Data = {
   account: Account | null;
@@ -82,6 +89,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [routes, setRoutes] = useState<Route[]>([{ name: 'home' }]);
   const [notice, setNotice] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
+  /** The Settings-row editor currently open over the shell; `session` fences it to the session that opened it. */
+  const [editSheet, setEditSheet] = useState<{ target: ShellEditTarget; session: string } | null>(null);
+  /** Height of the visible screen's bottom dock (workout controls); a bottom toast clears it. */
+  const [dock, setDock] = useState<number | null>(null);
+  const reportDock = useCallback((height: number | null) => setDock(previous => (previous === height ? previous : height)), []);
+  const focusReturn = useMemo(createFocusReturn, []);
   const latest = useRef(data);
   latest.current = data;
 
@@ -248,6 +261,23 @@ export function FormAccountApp(props: FormAccountAppProps) {
     setNotice(message);
     setPhase('signed-out');
   }, [transitionRoutes, expireVoiceScope]);
+
+  /* ---------------- schedule (one controller per account session) ---------------- */
+
+  const scheduleController = useMemo<ScheduleController | null>(() => accountSession ? createScheduleController({
+    resources: accountSession.resources, isCurrent: accountSession.isCurrentSession,
+    onUnauthenticated: () => { if (accountSession.isCurrentSession()) signedOut(COPY.signedOut); },
+    newKey: commandKey, zone: deviceZone, today: () => deviceCivilToday(),
+  }) : null, [accountSession, signedOut]);
+  useEffect(() => () => scheduleController?.dispose(), [scheduleController]);
+  useEffect(() => { if (phase === 'ready') void scheduleController?.refresh(); }, [phase, scheduleController]);
+  // Plan names and archival change what the week resolves to.
+  useEffect(() => { if (phase === 'ready') void scheduleController?.refresh(); }, [data.plans]);
+  useEffect(() => {
+    if (phase !== 'ready' || !scheduleController) return;
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void scheduleController.refresh(); });
+    return () => subscription.remove();
+  }, [phase, scheduleController]);
 
   useEffect(() => {
     const subscription = resources.api.subscribeAuthChanges(source => {
@@ -542,388 +572,422 @@ export function FormAccountApp(props: FormAccountAppProps) {
 
   /* ---------------- render by phase ---------------- */
 
-  if (phase === 'restoring' || phase === 'loading') {
-    return <Screen testID="screen-loading"><Section><Spinner /></Section></Screen>;
-  }
-  if (phase === 'error') {
-    return (
-      <Screen testID="screen-error" nav={<Nav leading={<Wordmark />} />}>
-        <Section><Notice kind="error" text={fatal ?? COPY.network} announce action={{ label: 'Try again', onPress: () => void restore() }} /></Section>
-      </Screen>
-    );
-  }
-  if (phase === 'signed-out' || !data.account || !accountSession) {
-    const who = actor();
-    return <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
-      onAuthenticated={bind(who, () => void loadAccount())} onRetryCapabilities={() => void loadCapabilities()} />;
-  }
-
-  const account = data.account;
-  const who: Actor = { epoch: epochRef.current, accountId: account.accountId };
-  const currentView = accountSession.isCurrentSession;
-  const scopedResources = accountSession.resources;
-  const scopedReload = async () => { if (currentView()) await reload(); };
-  const scopedSavePreferences: SettingsSlotContext['savePreferences'] = (changes) =>
-    currentView() ? savePreferences(changes) : Promise.resolve({ status: 'failed', error: sessionChanged() });
-  const scopedSaveProfile: SettingsSlotContext['saveProfile'] = (changes) =>
-    currentView() ? saveProfile(changes) : Promise.resolve({ status: 'failed', error: sessionChanged() });
-  const scopedSignOut: SettingsSlotContext['signOut'] = () =>
-    currentView() ? signOut() : Promise.resolve({ status: 'failed', error: sessionChanged() });
-  const scopedSessionAction: SettingsSlotContext['sessionAction'] = sessionAction
-    ? (action) => currentView() ? sessionAction(action) : Promise.resolve({ status: 'failed', error: sessionChanged() })
-    : undefined;
-  const unauthenticated = () => { if (currentView()) unauthenticatedFor(who); };
-  /** Late child results for another account (or an earlier session) are dropped. */
-  const commitAccount = (next: Account) => { if (currentView() && next.accountId === who.accountId) commitFor(who, (d) => ({ ...d, account: next })); };
-
-  if (phase === 'onboarding') {
-    return (
-      <OnboardingFlow resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}
-        firstPlanCommand={props.firstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
-        notifications={props.notifications} onOpenSystemSettings={props.onOpenSystemSettings}
-        onAccount={commitAccount} onUnauthenticated={unauthenticated}
-        onDone={() => { if (currentView()) { setPhase('ready'); transitionRoutes([{ name: 'home' }], currentView); void reload(); } }} />
-    );
-  }
-
-  // Read the retained command synchronously: an old Home or Back closure cannot dismiss an unresolved save.
-  const contextNavigationBlocked = () => {
-    const retained = contextConfirmation.current;
-    if (retained?.session !== accountSession) return false;
-    const state = retained.confirmation.snapshot();
-    return state.status === 'pending' || state.effect === 'pending' || state.effect === 'unknown';
-  };
-  const push = (route: Route) => {
-    if (!currentView() || contextNavigationBlocked()) return;
-    transitionRoutes([...activeRoutes.current, route], () => currentView() && !contextNavigationBlocked());
-  };
-  const pop = () => {
-    if (!currentView() || contextNavigationBlocked() || activeRoutes.current.length <= 1) return;
-    transitionRoutes(activeRoutes.current.slice(0, -1), () => currentView() && !contextNavigationBlocked());
-  };
-  const originalOpenEdit = props.openEdit, editGeneration = editPort.current.generation;
-  const editCurrent = () => currentView() && currentResources.current === resources &&
-    editPort.current.callback === originalOpenEdit && editPort.current.generation === editGeneration;
-  const openEdit: SettingsSlotContext['openEdit'] = originalOpenEdit ? target => {
-    if (editCurrent() && !contextNavigationBlocked()) originalOpenEdit(target);
-  } : undefined;
-  const openContextConfirmation = props.renderContextConfirmation && typeof scopedResources.account === 'function' &&
-    typeof scopedResources.createFirstPlan === 'function' ? () => {
-      if (!currentView() || contextNavigationBlocked()) return;
-      const retained = contextConfirmation.current, state = retained?.confirmation.snapshot();
-      // A new edit port may serve a fresh review, but never replace issued-command custody.
-      const replaceEditPort = retained?.editGeneration !== editGeneration &&
-        state?.status !== 'pending' && state?.effect === 'none';
-      if (retained?.session !== accountSession || replaceEditPort) {
-        contextConfirmation.current?.confirmation.dispose();
-        contextConfirmation.current = { session: accountSession, editGeneration, confirmation: createContextConfirmation({
-          resources: scopedResources,
-          scope: { accountId: account.accountId, sessionGeneration: accountSession.sessionGeneration,
-            originalAuth: accountSession.commandSession.originalAuth,
-            isCurrentSession: binding => binding.resources === scopedResources && binding.accountId === account.accountId &&
-              binding.sessionGeneration === accountSession.sessionGeneration && currentView() },
-          newIdempotencyKey: commandKey,
-          ...(originalOpenEdit ? { openEdit: target => {
-            if (!editCurrent()) throw new Error('context-edit-port-unavailable');
-            originalOpenEdit(target);
-          } } : {}),
-        }) };
-      }
-      // The mounted consumer owns its initial capture promise and the actual issued review; entry performs no read.
-      if (activeRoutes.current[activeRoutes.current.length - 1].name !== 'context-confirmation') push({ name: 'context-confirmation' });
-    } : undefined;
-  const route = routes[routes.length - 1];
-  // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
-  const availablePlans = data.plans.filter(plan => !plan.archived);
-  const legacyPlans = availablePlans.filter(isLegacyPlan);
-  const activePlan = legacyPlans[0] ?? null; // DGR-006: most recently updated non-archived legacy plan
-  const openLegacyPlan = (planId: string) => {
-    if (!currentView()) return;
-    const plan = latest.current.plans.find(item => item.id === planId);
-    if (plan && !plan.archived && isLegacyPlan(plan)) push({ name: 'plan-edit', planId });
-  };
-
-  const sessionKey = accountSession.sessionGeneration;
-  const featureCtx: FeatureSlotContext = {
-    commandOwner: commandOwner ?? undefined,
-    account, appMode, resources: scopedResources, close: pop,
-    sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
-  };
-  const renderSourcePlanDetail = props.renderSourcePlanDetail;
-  const homeCtx: HomeSlotContext = {
-    account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
-    sessionGeneration: sessionKey, isCurrentSession: currentView,
-    storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
-    // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
-    openAccount: () => push({ name: 'settings' }),
-    openPlans: () => push({ name: 'plans', back: 'Today' }),
-    openPlan: openLegacyPlan,
-    savedFirstPlanDestination: saved => createSavedFirstPlanDestination({ saved, resources: scopedResources,
-      scope: { accountId: account.accountId, sessionGeneration: sessionKey, originalAuth: accountSession.commandSession.originalAuth,
-        isCurrentSession: binding => binding.resources === scopedResources && binding.accountId === account.accountId &&
-          binding.sessionGeneration === sessionKey && currentView() },
-      adoptAndOpen(plan) {
-        if (!currentView() || contextNavigationBlocked()) return false;
-        const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
-        latest.current = adopt(latest.current);
-        commitFor(who, d => currentView() ? adopt(d) : d);
-        // Carry the verified plan on this route so React scheduling cannot expose create mode before the cache commit.
-        push({ name: 'plan-edit', planId: plan.id, verifiedPlan: plan });
-        return currentView();
-      },
-      ...(renderSourcePlanDetail ? { adoptSourceAndOpen: (plan: SourcePlan) => {
-        const render = renderSourcePlanDetail;
-        if (sourceRenderer.current !== render || sourcePresentation.current.generation !== presentationGeneration ||
-          !currentView() || contextNavigationBlocked()) return false;
-        const originalCurrent = () => sourceRenderer.current === render &&
-          sourcePresentation.current.generation === presentationGeneration && currentView();
-        const owner = sourceTrainingOwner.current;
-        const canSelect = () => originalCurrent() && !contextNavigationBlocked() &&
-          owner !== null && sourceTrainingOwner.current === owner && owner.session === accountSession &&
-          owner.presentationGeneration === presentationGeneration;
-        let handedOff = false;
-        const context: SourcePlanDetailSlotContext = Object.freeze({
-          account, appMode, resources: scopedResources, sessionGeneration: sessionKey, plan,
-          isCurrentSession: originalCurrent,
-          ...(props.renderSourceTraining && props.renderHome && canSelect() ? { start() {
-            if (handedOff || !canSelect() || !owner || !owner.selectPlan(plan) || !canSelect()) return false;
-            handedOff = true;
-            transitionRoutes([{ name: 'home' }], () => originalCurrent() && !contextNavigationBlocked());
-            return originalCurrent();
-          } } : {}),
-          close() { if (originalCurrent()) pop(); },
-        });
-        const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
-        latest.current = adopt(latest.current);
-        commitFor(who, d => originalCurrent() ? adopt(d) : d);
-        // Carry the verified frozen snapshot before React commits the same plan to the full cache.
-        push({ name: 'source-plan-detail', context, render });
-        return originalCurrent();
-      } } : {}),
-    }),
-    ...(openContextConfirmation ? { openContextConfirmation } : {}),
-    openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
-    openSettings: () => push({ name: 'settings' }),
-    ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
-    ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
-    ...(props.renderActivity ? { openActivity: () => push({ name: 'activity' }) } : {}),
-    reload: scopedReload,
-  };
-  const openSystemSettings = props.onOpenSystemSettings;
-  const settingsCtx: SettingsSlotContext = {
-    lifecycle: lifecycleBinding?.key === sessionKey ? lifecycleBinding.host : undefined,
-    account, appMode, resources: scopedResources, settings: data.settings, capabilities, entitlements: data.entitlements,
-    savePreferences: scopedSavePreferences, saveProfile: scopedSaveProfile, signOut: scopedSignOut,
-    ...(scopedSessionAction ? { sessionAction: scopedSessionAction } : {}),
-    openAccess: () => push({ name: 'access' }),
-    openPlans: () => push({ name: 'plans', back: 'Settings' }),
-    openAccount: () => push({ name: 'account' }),
-    ...(openEdit ? { openEdit } : {}),
-    close: pop,
-    reload: scopedReload,
-    openCuesIndex: () => push({ name: 'cues-index', back: 'Settings' }),
-    ...(openSystemSettings ? { openSystemSettings: () => { if (currentView()) openSystemSettings(); } } : {}),
-    ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
-    ...(props.renderCommunity ? { openCommunitySettings: () => push({ name: 'community' }) } : {}),
-    ...(props.renderFeatureRequests ? { openFeatureRequests: () => push({ name: 'feature-requests' }) } : {}),
-  };
-
-  const rendererGenerations = accountRenderers.current.generations;
-  const openAccountFeature = (name: 'membership' | 'health', render: FormAccountAppProps['renderMembership']) => {
-    if (!render || !currentView() || contextNavigationBlocked() || accountRenderers.current[name] !== render ||
-      accountRenderers.current.generations[name] !== rendererGenerations[name]) return;
-    let live = true;
-    let destination: Extract<Route, { name: 'membership' | 'health' }>;
-    const current = () => {
-      if (!currentView() || accountRenderers.current[name] !== render || accountRenderers.current.generations[name] !== rendererGenerations[name] ||
-        activeRoutes.current[activeRoutes.current.length - 1] !== destination) live = false;
-      return live;
-    };
-    const context = Object.freeze({ ...featureCtx, resources: resources.boundTo(current), isCurrentSession: current,
-      close() { if (current()) { live = false; pop(); } } });
-    destination = { name, context, render };
-    push(destination);
-  };
-  if (props.renderMembership) settingsCtx.openMembership = () => openAccountFeature('membership', props.renderMembership);
-  if (props.renderHealth) settingsCtx.openHealth = () => openAccountFeature('health', props.renderHealth);
-  const securityRenderer = props.renderAccountSecurity;
-  if (securityRenderer) settingsCtx.openAccountSecurity = () => {
-    if (!currentView() || contextNavigationBlocked() || accountRenderers.current.security !== securityRenderer ||
-      accountRenderers.current.generations.security !== rendererGenerations.security || securityAdmission.current) return;
-    let destination: Extract<Route, { name: 'account-security' }>;
-    const physicalCurrent = (): boolean => mounted.current && currentResources.current === resources && epochRef.current === who.epoch &&
-      latest.current.account?.accountId === who.accountId && accountRenderers.current.security === securityRenderer &&
-      accountRenderers.current.generations.security === rendererGenerations.security && securityAdmission.current === admission &&
-      activeRoutes.current[activeRoutes.current.length - 1] === destination;
-    const admission: ReturnType<typeof captureAccountSecuritySession> = captureAccountSecuritySession(resources, {
-      accountId: account.accountId, sessionGeneration: sessionKey, isOwnerCurrent: physicalCurrent,
-      onForeignAuth() { if (mounted.current && currentResources.current === resources && epochRef.current === who.epoch) signedOut(COPY.signedOut); },
-    }, accountSession.commandSession.originalAuth);
-    securityAdmission.current = admission;
-    const current = admission.isCurrentSession;
-    let handedOff = false;
-    const returnToSettings = async () => {
-      if (handedOff || !current()) return;
-      const acquired = await admission.reacquire();
-      if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return;
-      handedOff = true;
-      expireVoiceScope('account_changed');
-      admission.dispose(); securityAdmission.current = null;
-      epochRef.current += 1;
-      const epoch = epochRef.current;
-      accountAuth.current = { resources, guard: acquired.auth };
-      latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings };
-      setData(latest.current); transitionRoutes([{ name: 'home' }, { name: 'settings' }]); setPhase('ready');
-      void loadPlans({ epoch, accountId: account.accountId });
-    };
-    const guardedNavigation = (action: () => void) => () => {
-      if (!current() || !currentView()) return;
-      action();
-    };
-    const context: AccountSecuritySlotContext = Object.freeze({ ...settingsCtx,
-      credentials: admission.credentials, sessionGeneration: sessionKey, isCurrentSession: current,
-      savePreferences: (changes: Parameters<SettingsSlotContext['savePreferences']>[0]) => current() ? scopedSavePreferences(changes)
-        : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }),
-      saveProfile: (changes: Parameters<SettingsSlotContext['saveProfile']>[0]) => current() ? scopedSaveProfile(changes)
-        : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }),
-      signOut: () => current() ? scopedSignOut() : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }),
-      ...(scopedSessionAction ? { sessionAction: (action: SessionAction) => current() ? scopedSessionAction(action)
-        : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }) } : {}),
-      openAccess: guardedNavigation(settingsCtx.openAccess), openPlans: guardedNavigation(settingsCtx.openPlans),
-      openAccount: guardedNavigation(settingsCtx.openAccount),
-      ...(settingsCtx.openCuesIndex ? { openCuesIndex: guardedNavigation(settingsCtx.openCuesIndex) } : {}),
-      ...(settingsCtx.openSystemSettings ? { openSystemSettings: () => { if (current() && currentView()) settingsCtx.openSystemSettings?.(); } } : {}),
-      ...(settingsCtx.openBody ? { openBody: guardedNavigation(settingsCtx.openBody) } : {}),
-      ...(settingsCtx.openCommunitySettings ? { openCommunitySettings: guardedNavigation(settingsCtx.openCommunitySettings) } : {}),
-      ...(settingsCtx.openFeatureRequests ? { openFeatureRequests: guardedNavigation(settingsCtx.openFeatureRequests) } : {}),
-      ...(settingsCtx.openMembership ? { openMembership: guardedNavigation(settingsCtx.openMembership) } : {}),
-      ...(settingsCtx.openHealth ? { openHealth: guardedNavigation(settingsCtx.openHealth) } : {}),
-      openAccountSecurity: undefined,
-      close() { void returnToSettings(); }, reload: returnToSettings,
-      onSignedOut() { if (current()) signedOut(COPY.signedOut); },
-    });
-    destination = { name: 'account-security', admission, context, render: securityRenderer };
-    push(destination);
-  };
-
-  // The home slot stays mounted under pushed screens so a workout's queued or unresolved commands survive navigation.
-  // Its key is the session, so a new sign-in (even of the same account) starts with empty account-scoped state.
-  const home = props.renderHome ? props.renderHome(homeCtx) : <TodayEntry ctx={homeCtx} />;
-
-  let screen: ReactNode = null;
-  switch (route.name) {
-    case 'account-security':
-      screen = props.renderAccountSecurity === route.render && route.admission.isCurrentSession()
-        ? route.render(route.context) : null;
-      break;
-    case 'membership':
-    case 'health':
-      screen = accountRenderers.current[route.name] === route.render && route.context.isCurrentSession()
-        ? route.render(route.context) : null;
-      break;
-    case 'account':
-      screen = (
-        <AccountScreen account={account} settings={data.settings} capabilities={capabilities} entitlements={data.entitlements}
-          planCount={availablePlans.length} hasBodySeam={!!props.renderBody} onBack={pop}
-          onRow={(row: AccountRowId) => push(row === 'plans' ? { name: 'plans', back: 'Account' }
-            : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access' }
-              : row === 'settings' ? { name: 'settings' } : { name: 'body' })}
-          savePreferences={scopedSavePreferences} saveProfile={scopedSaveProfile} signOut={scopedSignOut} />
-      );
-      break;
-    case 'plans':
-      screen = (
-        <PlansScreen plans={legacyPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
-          onOpen={openLegacyPlan} onCreate={() => push({ name: 'plan-edit', planId: null })}
-          error={data.plansError} onRetry={() => { if (currentView()) void loadPlans(who); }} />
-      );
-      break;
-    case 'plan-edit': {
-      const cached = data.plans.find(p => p.id === route.planId);
-      if (cached && (cached.archived || !isLegacyPlan(cached))) break;
-      const selected = route.verifiedPlan ?? cached;
-      if (route.planId !== null && (!selected || selected.archived || !isLegacyPlan(selected))) break;
-      const editable = selected && isLegacyPlan(selected) ? selected : null;
-      screen = (
-        <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable}
-          exercises={data.exercises} appMode={appMode} loadUnit={account.preferences.loadUnit}
-          defaultMinutes={account.preferences.sessionMinutes} onBack={pop} onUnauthenticated={unauthenticated}
-          onSaved={bind(who, (plan: Plan) => {
-            if (!currentView()) return;
-            let decoded: StoredPlan;
-            try { decoded = decodePlan(plan); } catch { return; }
-            if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return;
-            const existing = latest.current.plans.find(item => item.id === decoded.id);
-            if (existing && !isLegacyPlan(existing)) return;
-            commitFor(who, (d) => currentView()
-              ? { ...d, plans: sortPlans([decoded, ...d.plans.filter(p => p.id !== decoded.id)]) } : d);
-            pop();
-          })} />
-      );
-      break;
+  const renderPhase = (): { node: ReactNode; covered: boolean } => {
+    if (phase === 'restoring' || phase === 'loading') {
+      return { node: <Screen testID="screen-loading"><Section><Spinner /></Section></Screen>, covered: false };
     }
-    case 'source-plan-detail':
-      screen = currentView() && route.context.isCurrentSession() && props.renderSourcePlanDetail === route.render
-        ? route.render(route.context) : null;
-      break;
-    case 'cues-index':
-      screen = <CuesIndex plans={legacyPlans} exercises={data.exercises} backLabel={route.back} onBack={pop}
-        onOpen={(exerciseId) => push({ name: 'cues', exerciseId, back: 'Cues' })} />;
-      break;
-    case 'cues':
-      screen = (
-        <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
-          exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated} />
-      );
-      break;
-    case 'access':
-      screen = (
-        <AccessScreen resources={scopedResources} entitlements={data.entitlements} onBack={pop} onUnauthenticated={unauthenticated}
-          onMemberships={props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); } : undefined}
-          onChanged={(entitlements) => { if (currentView() && entitlements.accountId === who.accountId) commitFor(who, (d) => ({ ...d, entitlements })); }} />
-      );
-      break;
-    case 'settings':
-      screen = <View key={`settings:${sessionKey}`} style={s.fill}>{props.renderSettings(settingsCtx)}</View>;
-      break;
-    case 'context-confirmation': {
+    if (phase === 'error') {
+      return { covered: false, node: (
+        <Screen testID="screen-error" nav={<Nav leading={<Wordmark />} />}>
+          <Section><Notice kind="error" text={fatal ?? COPY.network} announce action={{ label: 'Try again', onPress: () => void restore() }} /></Section>
+        </Screen>
+      ) };
+    }
+    if (phase === 'signed-out' || !data.account || !accountSession) {
+      const who = actor();
+      return { covered: false, node: <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
+        onAuthenticated={bind(who, () => void loadAccount())} onRetryCapabilities={() => void loadCapabilities()} /> };
+    }
+
+    const account = data.account;
+    const who: Actor = { epoch: epochRef.current, accountId: account.accountId };
+    const currentView = accountSession.isCurrentSession;
+    const scopedResources = accountSession.resources;
+    const scopedReload = async () => { if (currentView()) await reload(); };
+    const scopedSavePreferences: SettingsSlotContext['savePreferences'] = (changes) =>
+      currentView() ? savePreferences(changes) : Promise.resolve({ status: 'failed', error: sessionChanged() });
+    const scopedSaveProfile: SettingsSlotContext['saveProfile'] = (changes) =>
+      currentView() ? saveProfile(changes) : Promise.resolve({ status: 'failed', error: sessionChanged() });
+    const scopedSignOut: SettingsSlotContext['signOut'] = () =>
+      currentView() ? signOut() : Promise.resolve({ status: 'failed', error: sessionChanged() });
+    const scopedSessionAction: SettingsSlotContext['sessionAction'] = sessionAction
+      ? (action) => currentView() ? sessionAction(action) : Promise.resolve({ status: 'failed', error: sessionChanged() })
+      : undefined;
+    const unauthenticated = () => { if (currentView()) unauthenticatedFor(who); };
+    /** Late child results for another account (or an earlier session) are dropped. */
+    const commitAccount = (next: Account) => { if (currentView() && next.accountId === who.accountId) commitFor(who, (d) => ({ ...d, account: next })); };
+
+    if (phase === 'onboarding') {
+      return { covered: false, node: (
+        <OnboardingFlow resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}
+          firstPlanCommand={props.firstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
+          notifications={props.notifications} onOpenSystemSettings={props.onOpenSystemSettings}
+          onAccount={commitAccount} onUnauthenticated={unauthenticated}
+          onDone={() => { if (currentView()) { setPhase('ready'); transitionRoutes([{ name: 'home' }], currentView); void reload(); } }} />
+      ) };
+    }
+
+    // Read the retained command synchronously: an old Home or Back closure cannot dismiss an unresolved save.
+    const contextNavigationBlocked = () => {
       const retained = contextConfirmation.current;
-      screen = currentView() && retained?.session === accountSession && props.renderContextConfirmation
-        ? props.renderContextConfirmation(Object.freeze({
-          sessionGeneration: sessionKey, isCurrentSession: currentView, confirmation: retained.confirmation,
-          savedFirstPlanDestination: homeCtx.savedFirstPlanDestination,
-          close() {
-            if (!currentView() || contextNavigationBlocked()) return;
-            retained.confirmation.cancel();
-            pop();
-          },
-        })) : null;
-      break;
+      if (retained?.session !== accountSession) return false;
+      const state = retained.confirmation.snapshot();
+      return state.status === 'pending' || state.effect === 'pending' || state.effect === 'unknown';
+    };
+    const exerciseName = (exerciseId: string) => latest.current.exercises.find(item => item.id === exerciseId)?.name;
+    /** `from` (or the screen below) becomes the pushed screen's Back label. The route object keeps its identity. */
+    const push = (route: Route, from?: string) => {
+      if (!currentView() || contextNavigationBlocked()) return;
+      if (route.back === undefined) {
+        route.back = from ?? defaultBack(activeRoutes.current[activeRoutes.current.length - 1], exerciseName);
+      }
+      transitionRoutes([...activeRoutes.current, route], () => currentView() && !contextNavigationBlocked());
+    };
+    const pop = () => {
+      if (!currentView() || contextNavigationBlocked() || activeRoutes.current.length <= 1) return;
+      transitionRoutes(activeRoutes.current.slice(0, -1), () => currentView() && !contextNavigationBlocked());
+    };
+    const originalOpenEdit = props.openEdit, editGeneration = editPort.current.generation;
+    const editCurrent = () => currentView() && currentResources.current === resources &&
+      editPort.current.callback === originalOpenEdit && editPort.current.generation === editGeneration;
+    const openEdit: SettingsSlotContext['openEdit'] = originalOpenEdit ? target => {
+      if (editCurrent() && !contextNavigationBlocked()) originalOpenEdit(target);
+    } : undefined;
+    const openContextConfirmation = props.renderContextConfirmation && typeof scopedResources.account === 'function' &&
+      typeof scopedResources.createFirstPlan === 'function' ? () => {
+        if (!currentView() || contextNavigationBlocked()) return;
+        const retained = contextConfirmation.current, state = retained?.confirmation.snapshot();
+        // A new edit port may serve a fresh review, but never replace issued-command custody.
+        const replaceEditPort = retained?.editGeneration !== editGeneration &&
+          state?.status !== 'pending' && state?.effect === 'none';
+        if (retained?.session !== accountSession || replaceEditPort) {
+          contextConfirmation.current?.confirmation.dispose();
+          contextConfirmation.current = { session: accountSession, editGeneration, confirmation: createContextConfirmation({
+            resources: scopedResources,
+            scope: { accountId: account.accountId, sessionGeneration: accountSession.sessionGeneration,
+              originalAuth: accountSession.commandSession.originalAuth,
+              isCurrentSession: binding => binding.resources === scopedResources && binding.accountId === account.accountId &&
+                binding.sessionGeneration === accountSession.sessionGeneration && currentView() },
+            newIdempotencyKey: commandKey,
+            ...(originalOpenEdit ? { openEdit: target => {
+              if (!editCurrent()) throw new Error('context-edit-port-unavailable');
+              originalOpenEdit(target);
+            } } : {}),
+          }) };
+        }
+        // The mounted consumer owns its initial capture promise and the actual issued review; entry performs no read.
+        if (activeRoutes.current[activeRoutes.current.length - 1].name !== 'context-confirmation') push({ name: 'context-confirmation' });
+      } : undefined;
+    const route = routes[routes.length - 1];
+    /** Settings returns to whoever opened the top-most Settings route. */
+    const settingsBack = [...routes].reverse().find(item => item.name === 'settings')?.back ?? 'Today';
+    // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
+    const availablePlans = data.plans.filter(plan => !plan.archived);
+    const legacyPlans = availablePlans.filter(isLegacyPlan);
+    const activePlan = legacyPlans[0] ?? null; // DGR-006: most recently updated non-archived legacy plan
+    const sessionKey = accountSession.sessionGeneration;
+    const openLegacyPlan = (planId: string, from?: string) => {
+      if (!currentView()) return;
+      const plan = latest.current.plans.find(item => item.id === planId);
+      if (plan && !plan.archived && isLegacyPlan(plan)) push({ name: 'plan-edit', planId }, from ?? 'Plans');
+    };
+    /** Settings rows open their real editors over the current screen; Cues is the one row that is a screen. */
+    const shellOpenEdit = (target: SettingsEditTarget) => {
+      if (!currentView() || contextNavigationBlocked()) return;
+      if (target === 'cues') { push({ name: 'cues-index', back: defaultBack(activeRoutes.current[activeRoutes.current.length - 1], exerciseName) }); return; }
+      setEditSheet({ target, session: sessionKey });
+    };
+
+    const featureCtx: FeatureSlotContext = {
+      commandOwner: commandOwner ?? undefined,
+      account, appMode, resources: scopedResources, close: pop,
+      sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
+    };
+    const renderSourcePlanDetail = props.renderSourcePlanDetail;
+    const homeCtx: HomeSlotContext = {
+      account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
+      sessionGeneration: sessionKey, isCurrentSession: currentView,
+      storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
+      // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
+      openAccount: (from = 'Today') => push({ name: 'settings' }, from),
+      openPlans: (from = 'Today') => push({ name: 'plans', back: from }),
+      openPlan: openLegacyPlan,
+      openCuesIndex: (from = 'Today') => push({ name: 'cues-index', back: from }),
+      openEdit: shellOpenEdit,
+      schedule: scheduleController ?? undefined,
+      savedFirstPlanDestination: saved => createSavedFirstPlanDestination({ saved, resources: scopedResources,
+        scope: { accountId: account.accountId, sessionGeneration: sessionKey, originalAuth: accountSession.commandSession.originalAuth,
+          isCurrentSession: binding => binding.resources === scopedResources && binding.accountId === account.accountId &&
+            binding.sessionGeneration === sessionKey && currentView() },
+        adoptAndOpen(plan) {
+          if (!currentView() || contextNavigationBlocked()) return false;
+          const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
+          latest.current = adopt(latest.current);
+          commitFor(who, d => currentView() ? adopt(d) : d);
+          // Carry the verified plan on this route so React scheduling cannot expose create mode before the cache commit.
+          push({ name: 'plan-edit', planId: plan.id, verifiedPlan: plan });
+          return currentView();
+        },
+        ...(renderSourcePlanDetail ? { adoptSourceAndOpen: (plan: SourcePlan) => {
+          const render = renderSourcePlanDetail;
+          if (sourceRenderer.current !== render || sourcePresentation.current.generation !== presentationGeneration ||
+            !currentView() || contextNavigationBlocked()) return false;
+          const originalCurrent = () => sourceRenderer.current === render &&
+            sourcePresentation.current.generation === presentationGeneration && currentView();
+          const owner = sourceTrainingOwner.current;
+          const canSelect = () => originalCurrent() && !contextNavigationBlocked() &&
+            owner !== null && sourceTrainingOwner.current === owner && owner.session === accountSession &&
+            owner.presentationGeneration === presentationGeneration;
+          let handedOff = false;
+          const context: SourcePlanDetailSlotContext = Object.freeze({
+            account, appMode, resources: scopedResources, sessionGeneration: sessionKey, plan,
+            isCurrentSession: originalCurrent,
+            ...(props.renderSourceTraining && props.renderHome && canSelect() ? { start() {
+              if (handedOff || !canSelect() || !owner || !owner.selectPlan(plan) || !canSelect()) return false;
+              handedOff = true;
+              transitionRoutes([{ name: 'home' }], () => originalCurrent() && !contextNavigationBlocked());
+              return originalCurrent();
+            } } : {}),
+            close() { if (originalCurrent()) pop(); },
+          });
+          const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
+          latest.current = adopt(latest.current);
+          commitFor(who, d => originalCurrent() ? adopt(d) : d);
+          // Carry the verified frozen snapshot before React commits the same plan to the full cache.
+          push({ name: 'source-plan-detail', context, render });
+          return originalCurrent();
+        } } : {}),
+      }),
+      ...(openContextConfirmation ? { openContextConfirmation } : {}),
+      openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
+      openSettings: (from = 'Today') => push({ name: 'settings' }, from),
+      ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
+      ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
+      ...(props.renderActivity ? { openActivity: () => push({ name: 'activity' }) } : {}),
+      reload: scopedReload,
+    };
+    const openSystemSettings = props.onOpenSystemSettings;
+    const settingsCtx: SettingsSlotContext = {
+      lifecycle: lifecycleBinding?.key === sessionKey ? lifecycleBinding.host : undefined,
+      account, appMode, resources: scopedResources, settings: data.settings, capabilities, entitlements: data.entitlements,
+      savePreferences: scopedSavePreferences, saveProfile: scopedSaveProfile, signOut: scopedSignOut,
+      ...(scopedSessionAction ? { sessionAction: scopedSessionAction } : {}),
+      openAccess: () => push({ name: 'access' }),
+      openPlans: () => push({ name: 'plans', back: 'Settings' }),
+      openAccount: () => push({ name: 'account' }),
+      openEdit: openEdit ?? shellOpenEdit,
+      backLabel: settingsBack,
+      schedule: scheduleController ?? undefined,
+      close: pop,
+      reload: scopedReload,
+      openCuesIndex: () => push({ name: 'cues-index', back: 'Settings' }),
+      ...(openSystemSettings ? { openSystemSettings: () => { if (currentView()) openSystemSettings(); } } : {}),
+      ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
+      ...(props.renderCommunity ? { openCommunitySettings: () => push({ name: 'community' }) } : {}),
+      ...(props.renderFeatureRequests ? { openFeatureRequests: () => push({ name: 'feature-requests' }) } : {}),
+    };
+
+    const rendererGenerations = accountRenderers.current.generations;
+    const openAccountFeature = (name: 'membership' | 'health', render: FormAccountAppProps['renderMembership']) => {
+      if (!render || !currentView() || contextNavigationBlocked() || accountRenderers.current[name] !== render ||
+        accountRenderers.current.generations[name] !== rendererGenerations[name]) return;
+      let live = true;
+      let destination: Extract<Route, { name: 'membership' | 'health' }>;
+      const current = () => {
+        if (!currentView() || accountRenderers.current[name] !== render || accountRenderers.current.generations[name] !== rendererGenerations[name] ||
+          activeRoutes.current[activeRoutes.current.length - 1] !== destination) live = false;
+        return live;
+      };
+      const context = Object.freeze({ ...featureCtx, resources: resources.boundTo(current), isCurrentSession: current,
+        close() { if (current()) { live = false; pop(); } } });
+      destination = { name, context, render };
+      push(destination);
+    };
+    if (props.renderMembership) settingsCtx.openMembership = () => openAccountFeature('membership', props.renderMembership);
+    if (props.renderHealth) settingsCtx.openHealth = () => openAccountFeature('health', props.renderHealth);
+    const securityRenderer = props.renderAccountSecurity;
+    if (securityRenderer) settingsCtx.openAccountSecurity = () => {
+      if (!currentView() || contextNavigationBlocked() || accountRenderers.current.security !== securityRenderer ||
+        accountRenderers.current.generations.security !== rendererGenerations.security || securityAdmission.current) return;
+      let destination: Extract<Route, { name: 'account-security' }>;
+      const physicalCurrent = (): boolean => mounted.current && currentResources.current === resources && epochRef.current === who.epoch &&
+        latest.current.account?.accountId === who.accountId && accountRenderers.current.security === securityRenderer &&
+        accountRenderers.current.generations.security === rendererGenerations.security && securityAdmission.current === admission &&
+        activeRoutes.current[activeRoutes.current.length - 1] === destination;
+      const admission: ReturnType<typeof captureAccountSecuritySession> = captureAccountSecuritySession(resources, {
+        accountId: account.accountId, sessionGeneration: sessionKey, isOwnerCurrent: physicalCurrent,
+        onForeignAuth() { if (mounted.current && currentResources.current === resources && epochRef.current === who.epoch) signedOut(COPY.signedOut); },
+      }, accountSession.commandSession.originalAuth);
+      securityAdmission.current = admission;
+      const current = admission.isCurrentSession;
+      let handedOff = false;
+      const returnToSettings = async () => {
+        if (handedOff || !current()) return;
+        const acquired = await admission.reacquire();
+        if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return;
+        handedOff = true;
+        expireVoiceScope('account_changed');
+        admission.dispose(); securityAdmission.current = null;
+        epochRef.current += 1;
+        const epoch = epochRef.current;
+        accountAuth.current = { resources, guard: acquired.auth };
+        latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings };
+        setData(latest.current); transitionRoutes([{ name: 'home' }, { name: 'settings' }]); setPhase('ready');
+        void loadPlans({ epoch, accountId: account.accountId });
+      };
+      const guardedNavigation = (action: () => void) => () => {
+        if (!current() || !currentView()) return;
+        action();
+      };
+      const context: AccountSecuritySlotContext = Object.freeze({ ...settingsCtx,
+        credentials: admission.credentials, sessionGeneration: sessionKey, isCurrentSession: current,
+        savePreferences: (changes: Parameters<SettingsSlotContext['savePreferences']>[0]) => current() ? scopedSavePreferences(changes)
+          : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }),
+        saveProfile: (changes: Parameters<SettingsSlotContext['saveProfile']>[0]) => current() ? scopedSaveProfile(changes)
+          : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }),
+        signOut: () => current() ? scopedSignOut() : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }),
+        ...(scopedSessionAction ? { sessionAction: (action: SessionAction) => current() ? scopedSessionAction(action)
+          : Promise.resolve({ status: 'failed' as const, error: sessionChanged() }) } : {}),
+        openAccess: guardedNavigation(settingsCtx.openAccess), openPlans: guardedNavigation(settingsCtx.openPlans),
+        openAccount: guardedNavigation(settingsCtx.openAccount),
+        ...(settingsCtx.openCuesIndex ? { openCuesIndex: guardedNavigation(settingsCtx.openCuesIndex) } : {}),
+        ...(settingsCtx.openSystemSettings ? { openSystemSettings: () => { if (current() && currentView()) settingsCtx.openSystemSettings?.(); } } : {}),
+        ...(settingsCtx.openBody ? { openBody: guardedNavigation(settingsCtx.openBody) } : {}),
+        ...(settingsCtx.openCommunitySettings ? { openCommunitySettings: guardedNavigation(settingsCtx.openCommunitySettings) } : {}),
+        ...(settingsCtx.openFeatureRequests ? { openFeatureRequests: guardedNavigation(settingsCtx.openFeatureRequests) } : {}),
+        ...(settingsCtx.openMembership ? { openMembership: guardedNavigation(settingsCtx.openMembership) } : {}),
+        ...(settingsCtx.openHealth ? { openHealth: guardedNavigation(settingsCtx.openHealth) } : {}),
+        openAccountSecurity: undefined,
+        close() { void returnToSettings(); }, reload: returnToSettings,
+        onSignedOut() { if (current()) signedOut(COPY.signedOut); },
+      });
+      destination = { name: 'account-security', admission, context, render: securityRenderer };
+      push(destination);
+    };
+
+    // The home slot stays mounted under pushed screens so a workout's queued or unresolved commands survive navigation.
+    // Its key is the session, so a new sign-in (even of the same account) starts with empty account-scoped state.
+    const home = props.renderHome ? props.renderHome(homeCtx) : <TodayEntry ctx={homeCtx} />;
+
+    let screen: ReactNode = null;
+    switch (route.name) {
+      case 'account-security':
+        screen = props.renderAccountSecurity === route.render && route.admission.isCurrentSession()
+          ? route.render(route.context) : null;
+        break;
+      case 'membership':
+      case 'health':
+        screen = accountRenderers.current[route.name] === route.render && route.context.isCurrentSession()
+          ? route.render(route.context) : null;
+        break;
+      case 'account':
+        screen = (
+          <AccountScreen account={account} settings={data.settings} capabilities={capabilities} entitlements={data.entitlements}
+            planCount={availablePlans.length} hasBodySeam={!!props.renderBody} backLabel={route.back ?? 'Settings'} onBack={pop}
+            onRow={(row: AccountRowId) => push(row === 'plans' ? { name: 'plans', back: 'Account' }
+              : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access' }
+                : row === 'settings' ? { name: 'settings' } : { name: 'body' })}
+            savePreferences={scopedSavePreferences} saveProfile={scopedSaveProfile} signOut={scopedSignOut} />
+        );
+        break;
+      case 'plans':
+        screen = (
+          <PlansScreen plans={legacyPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
+            onOpen={openLegacyPlan} onCreate={() => push({ name: 'plan-edit', planId: null })}
+            error={data.plansError} onRetry={() => { if (currentView()) void loadPlans(who); }} />
+        );
+        break;
+      case 'plan-edit': {
+        const cached = data.plans.find(p => p.id === route.planId);
+        if (cached && (cached.archived || !isLegacyPlan(cached))) break;
+        const selected = route.verifiedPlan ?? cached;
+        if (route.planId !== null && (!selected || selected.archived || !isLegacyPlan(selected))) break;
+        const editable = selected && isLegacyPlan(selected) ? selected : null;
+        screen = (
+          <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable}
+            exercises={data.exercises} appMode={appMode} loadUnit={account.preferences.loadUnit}
+            defaultMinutes={account.preferences.sessionMinutes} backLabel={route.back ?? 'Plans'} onBack={pop} onUnauthenticated={unauthenticated}
+            onSaved={bind(who, (plan: Plan) => {
+              if (!currentView()) return;
+              let decoded: StoredPlan;
+              try { decoded = decodePlan(plan); } catch { return; }
+              if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return;
+              const existing = latest.current.plans.find(item => item.id === decoded.id);
+              if (existing && !isLegacyPlan(existing)) return;
+              commitFor(who, (d) => currentView()
+                ? { ...d, plans: sortPlans([decoded, ...d.plans.filter(p => p.id !== decoded.id)]) } : d);
+              pop();
+            })} />
+        );
+        break;
+      }
+      case 'source-plan-detail':
+        screen = currentView() && route.context.isCurrentSession() && props.renderSourcePlanDetail === route.render
+          ? route.render(route.context) : null;
+        break;
+      case 'cues-index':
+        screen = <CuesIndex plans={legacyPlans} exercises={data.exercises} backLabel={route.back} onBack={pop}
+          onOpen={(exerciseId) => push({ name: 'cues', exerciseId, back: 'Cues' })} />;
+        break;
+      case 'cues':
+        screen = (
+          <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
+            exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated} />
+        );
+        break;
+      case 'access':
+        screen = (
+          <AccessScreen resources={scopedResources} entitlements={data.entitlements} backLabel={route.back ?? 'Settings'} onBack={pop} onUnauthenticated={unauthenticated}
+            onMemberships={props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); } : undefined}
+            onChanged={(entitlements) => { if (currentView() && entitlements.accountId === who.accountId) commitFor(who, (d) => ({ ...d, entitlements })); }} />
+        );
+        break;
+      case 'settings':
+        screen = <View key={`settings:${sessionKey}`} style={s.fill}>{props.renderSettings(settingsCtx)}</View>;
+        break;
+      case 'context-confirmation': {
+        const retained = contextConfirmation.current;
+        screen = currentView() && retained?.session === accountSession && props.renderContextConfirmation
+          ? props.renderContextConfirmation(Object.freeze({
+            sessionGeneration: sessionKey, isCurrentSession: currentView, confirmation: retained.confirmation,
+            savedFirstPlanDestination: homeCtx.savedFirstPlanDestination,
+            close() {
+              if (!currentView() || contextNavigationBlocked()) return;
+              retained.confirmation.cancel();
+              pop();
+            },
+          })) : null;
+        break;
+      }
+      case 'body':
+        screen = props.renderBody ? props.renderBody(featureCtx) : null;
+        break;
+      case 'community':
+        screen = props.renderCommunity ? props.renderCommunity(featureCtx) : null;
+        break;
+      case 'activity':
+        screen = props.renderActivity ? props.renderActivity(featureCtx) : null;
+        break;
+      case 'feature-requests':
+        screen = props.renderFeatureRequests ? props.renderFeatureRequests(featureCtx) : null;
+        break;
+      default:
+        screen = null;
     }
-    case 'body':
-      screen = props.renderBody ? props.renderBody(featureCtx) : null;
-      break;
-    case 'community':
-      screen = props.renderCommunity ? props.renderCommunity(featureCtx) : null;
-      break;
-    case 'activity':
-      screen = props.renderActivity ? props.renderActivity(featureCtx) : null;
-      break;
-    case 'feature-requests':
-      screen = props.renderFeatureRequests ? props.renderFeatureRequests(featureCtx) : null;
-      break;
-    default:
-      screen = null;
-  }
-  const covered = screen !== null;
+    const covered = screen !== null;
+    const routeKey = `${route.name}:${routes.length}:${routeIdentity(route)}`;
+    return { covered, node: (
+      <FocusReturnProvider value={focusReturn}><View style={s.fill}>
+        <HomeLayer key={`home:${sessionKey}`} covered={covered} testID="shell-home-layer">
+          <HomeCoveredProvider value={covered}><DockReporterProvider value={reportDock}>{home}</DockReporterProvider></HomeCoveredProvider>
+        </HomeLayer>
+        <RouteLayer key={`routes:${sessionKey}`} covered={covered} routeKey={routeKey} depth={routes.length} sessionKey={sessionKey}>
+          {covered ? <View key={`feature:${sessionKey}:${routeKey}`} style={s.fill}>{screen}</View> : null}
+        </RouteLayer>
+        <ShellSheetsHost target={editSheet?.session === sessionKey ? editSheet.target : null} account={account} plans={legacyPlans}
+          schedule={scheduleController ?? undefined} savePreferences={scopedSavePreferences} saveProfile={scopedSaveProfile}
+          onClose={() => setEditSheet(null)} onOpenWeek={() => transitionRoutes([{ name: 'home' }], currentView)} />
+      </View></FocusReturnProvider>
+    ) };
+  };
+
+  const { node, covered: routeCovered } = renderPhase();
+  const homeVisible = phase === 'ready' && !routeCovered && !!props.renderHome;
   return (
-    <View style={s.fill}>
-      <View key={`home:${sessionKey}`} style={[s.fill, covered && s.hidden]}
-        accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
-        {home}
-      </View>
-      {covered ? <View key={`feature:${sessionKey}:${route.name}`} style={s.layer}>{screen}</View> : null}
-    </View>
+    <FoundationProvider scopeKey={accountSession?.sessionGeneration ?? null} reduceMotion={props.reduceMotionOverride}
+      toastPlacement="bottom" toastBottomOffset={toastBottomOffset({ tabHeight: L.frame.tabHeight, homeVisible, dock })}>
+      {node}
+    </FoundationProvider>
   );
 }
 
@@ -933,6 +997,33 @@ function isLegacyPlan(plan: StoredPlan): plan is Plan {
 
 function sortPlans(plans: StoredPlan[]): StoredPlan[] {
   return [...plans].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/**
+ * The shell's edit sheets, inside the foundation so a saved weekly schedule can show its Undo toast. `Open week` leaves
+ * any pushed route and shows whichever tab Home had selected.
+ */
+const FOCUS_RETURN_MS = 600;
+
+function ShellSheetsHost({ onOpenWeek, ...sheets }: Omit<Parameters<typeof ShellEditSheets>[0], 'onScheduleAcknowledged'> & { onOpenWeek: () => void }) {
+  const toast = useToast();
+  const focusReturn = useFocusReturn();
+  const { schedule } = sheets;
+  // After a sheet closes, VoiceOver focus returns to the row that opened it (the native dismissal takes a moment, and a
+  // sheet opened again in the meantime keeps its own focus).
+  const open = sheets.target !== null;
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (open) { wasOpen.current = true; return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const timer = setTimeout(() => { focusReturn.restore(); }, FOCUS_RETURN_MS);
+    return () => clearTimeout(timer);
+  }, [open, focusReturn]);
+  const acknowledged = useCallback((receipt: AcknowledgedChange) => {
+    if (schedule) showScheduleReceipt(toast, schedule, receipt, onOpenWeek);
+  }, [toast, schedule, onOpenWeek]);
+  return <ShellEditSheets {...sheets} onScheduleAcknowledged={acknowledged} />;
 }
 
 /* ---------------- fallback home: today.account-entry without a workout start (training leaf owns it) ---------------- */
@@ -947,7 +1038,7 @@ function TodayEntry({ ctx }: { ctx: HomeSlotContext }) {
       <Nav leading={<Wordmark />} trailing={(
         <View style={s.navTrail}>
           <Txt role="meta" tone="secondary">{today}</Txt>
-          <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={ctx.openSettings} style={s.avatar}>
+          <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={() => ctx.openSettings()} style={s.avatar}>
             <Txt role="bodyStrong">{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
           </Pressable>
         </View>
@@ -965,7 +1056,7 @@ function TodayEntry({ ctx }: { ctx: HomeSlotContext }) {
             <MetaLine items={[`${activePlan.minutes} minutes`, movementWord(activePlan.items.length), setWord(sets)]} />
           </View>
         ) : (
-          <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={ctx.openPlans} />
+          <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={() => ctx.openPlans()} />
         )}
       </Gutter>
     </Screen>

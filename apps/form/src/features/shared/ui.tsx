@@ -11,6 +11,7 @@ import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variant
 import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
+import { PressFeedback } from './motionPrimitives';
 import { useReduceMotion } from './motionProvider';
 import { L, t } from './tokens';
 
@@ -19,6 +20,9 @@ export { FoundationProvider, ShellStack } from './foundation';
 export { PaperFigure, PoseFigure, figureMovementFor, type FigureMovement, type FigureState } from './illustration';
 export { FieldError, InlineStatus, StatusBadge, BusyIndicator, useInlineTask } from './inline';
 export { TabTransition } from './motionTransitions';
+export { PressFeedback, AnimatedNumber } from './motionPrimitives';
+export { Highlight, Shake } from './motionFeedback';
+export { ContinuitySource, ContinuityTarget, useContinuity } from './motionContinuity';
 export { useToast, type ToastApi, type ToastOptions } from './toast';
 
 export function selectionHaptic() {
@@ -228,9 +232,11 @@ export function TextAnswer(props: TextAnswerProps) {
 
 /* ---------------- OB-03 ChoiceRow ---------------- */
 
-export function ChoiceRow({ title, detail, selected, onPress, multi, testID, disabled, state }: {
+export function ChoiceRow({ title, detail, selected, onPress, multi, testID, disabled, state, silent }: {
   title: string; detail?: string | null; selected: boolean; onPress: () => void; multi?: boolean; testID?: string;
   disabled?: boolean; state?: 'pending' | 'unknown';
+  /** A tap that will be refused (for example a fourth goal): no selection haptic. */
+  silent?: boolean;
 }) {
   const outline = useEssentialOutline();
   const pending = state === 'pending';
@@ -238,7 +244,7 @@ export function ChoiceRow({ title, detail, selected, onPress, multi, testID, dis
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected, disabled: inactive, busy: pending }} disabled={inactive}
-      onPress={() => { if (inactive) return; selectionHaptic(); onPress(); }}
+      onPress={() => { if (inactive) return; if (!silent) selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected, pressed && !selected && s.pressed]}>
       <View style={s.choiceText}>
         <Txt role="bodyStrong">{title}</Txt>
@@ -278,7 +284,8 @@ export function ChipSet({ children }: { children: ReactNode }) {
 /* ---------------- unit toggle ---------------- */
 
 export function Segmented<T extends string>({ items, selected, onSelect, testID }: {
-  items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string;
+  /** `selected` null leaves every segment unselected (a value that is none of the segments, such as an exact time). */
+  items: readonly { value: T; label: string }[]; selected: T | null; onSelect: (value: T) => void; testID?: string;
 }) {
   return (
     <View testID={testID} accessibilityRole="radiogroup" style={s.segmented}>
@@ -362,6 +369,7 @@ export function ToggleRow({ label, detail, value, onValueChange, testID }: {
 export function AccountRow({ label, value, detail, onPress, danger, testID, last }: {
   label: string; value?: string | null; detail?: string | null; onPress?: () => void; danger?: boolean; testID?: string; last?: boolean;
 }) {
+  const [down, setDown] = useState(false);
   const body = (
     <>
       <View style={s.rowText}>
@@ -374,9 +382,10 @@ export function AccountRow({ label, value, detail, onPress, danger, testID, last
   );
   if (!onPress) return <View testID={testID} style={[s.arow, last && s.arowLast]}>{body}</View>;
   return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.arow, last && s.arowLast, pressed && s.pressed]}>
+    <PressFeedback kind="row" testID={testID} onPress={onPress} onPressIn={() => setDown(true)} onPressOut={() => setDown(false)}
+      style={[s.arow, last && s.arowLast, down && s.pressed]}>
       {body}
-    </Pressable>
+    </PressFeedback>
   );
 }
 
