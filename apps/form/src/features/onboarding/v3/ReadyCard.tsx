@@ -7,13 +7,13 @@ import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { Txt } from '../../../variants/a/primitives';
 import { useEssentialOutline } from '../../../variants/a/theme';
+import { PAPER_HINGE_SPRING } from '../../shared/illustration';
 import { fadeTiming, staggerDelay } from '../../shared/motion';
 import { ContinuitySource } from '../../shared/motionContinuity';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Entrance } from '../../shared/motionPrimitives';
 import { t } from '../../shared/tokens';
 import { COPY } from './copy';
-import { READY_HINGE_SPRING } from './motionLocal';
 import type { ReadySummary } from './readyModel';
 
 /** The card begins to unfold this long after the screen appears (the figure and sun start at once). */
@@ -31,7 +31,7 @@ export function ReadyCard({ summary, unfold }: { summary: ReadySummary; unfold: 
   useEffect(() => {
     if (!unfold) return;
     if (reduce) { open.value = 1; opacity.value = withTiming(1, fadeTiming(reduce)); return; }
-    open.value = withDelay(UNFOLD_DELAY_MS, withSpring(1, { ...READY_HINGE_SPRING }));
+    open.value = withDelay(UNFOLD_DELAY_MS, withSpring(1, { ...PAPER_HINGE_SPRING }));
     opacity.value = withDelay(UNFOLD_DELAY_MS, withTiming(1, fadeTiming(reduce)));
   }, [unfold, reduce]);
   const style = useAnimatedStyle(() => ({

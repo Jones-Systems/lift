@@ -7,9 +7,11 @@ import {
   type FigureRendererProps, type IllustrationRenderer,
 } from '../../src/features/shared/illustration';
 import { CONTACT_TOLERANCE, compileClip, mixPoses, sampleClip, validateClip, type CompiledClip } from '../../src/features/shared/figure/clip';
-import { celebratePose, clipForMovement, exerciseClipFiles, exerciseClips, standingClip } from '../../src/features/shared/figure/exercises';
 import {
-  clampAngles, contactAt, JOINT_LIMITS, JOINTS, PART_COUNT, RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, solveRig,
+  celebratePose, celebrateTargetFor, clipForMovement, clipStandsStill, exerciseClipFiles, exerciseClips, standingClip,
+} from '../../src/features/shared/figure/exercises';
+import {
+  clampAngles, contactAt, contactPoint, JOINT_LIMITS, JOINTS, PART_COUNT, RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, solveRig,
 } from '../../src/features/shared/figure/rig';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 
@@ -17,6 +19,35 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const squatFile = () => clone(exerciseClipFiles[0]) as Record<string, any>;
 const phases = (steps: number) => Array.from({ length: steps }, (_, index) => index / steps);
 const solve = (clip: CompiledClip, phase: number) => solveRig(clampAngles(sampleClip(clip, phase)), clip.anchor, clip.at);
+const fileFor = (id: string) => exerciseClipFiles.find((item) => (item as { id: string }).id === id) as Record<string, any>;
+const angleOf = (pose: readonly number[], joint: (typeof JOINTS)[number]) => pose[JOINTS.indexOf(joint)];
+
+/** Points along a card's outline (its M/L/C/Z path) in rest-pose rig space, so tests can bound the drawn card. */
+function outline(path: string): [number, number][] {
+  const tokens = path.match(/[MLCZ]|-?\d*\.?\d+/g) ?? [];
+  const points: [number, number][] = [];
+  let index = 0;
+  let command = '';
+  let at: [number, number] = [0, 0];
+  const read = () => Number(tokens[index++]);
+  while (index < tokens.length) {
+    if (/[MLCZ]/.test(tokens[index])) command = tokens[index++];
+    if (command === 'Z') continue;
+    if (command === 'M' || command === 'L') { at = [read(), read()]; points.push(at); continue; }
+    const [c1, c2, end]: [number, number][] = [[read(), read()], [read(), read()], [read(), read()]];
+    for (let step = 1; step <= 12; step += 1) {
+      const u = step / 12; const v = 1 - u;
+      points.push([0, 1].map((axis) => v * v * v * at[axis] + 3 * v * v * u * c1[axis] + 3 * v * u * u * c2[axis] + u * u * u * end[axis]) as [number, number]);
+    }
+    at = end;
+  }
+  return points;
+}
+const OUTLINES = RIG_PARTS.map((part) => outline(part.path));
+/** Every drawn card point in canvas space for one solved frame. */
+function cardPoints(solved: number[]): [number, number][] {
+  return RIG_PARTS.flatMap((part, index) => OUTLINES[index].map(([x, y]) => contactPoint(solved, index, [x - part.pivot[0], y - part.pivot[1]])));
+}
 
 describe('paper rig', () => {
   test('has 12–16 rigid cards, each drawn once, with parents before children', () => {
@@ -35,7 +66,9 @@ describe('paper rig', () => {
 
 describe('exercise clips', () => {
   test('every authored file is valid, small and has 3–6 key poses', () => {
-    expect(Object.keys(exerciseClips).sort()).toEqual(['push-up', 'romanian-deadlift', 'squat']);
+    expect(Object.keys(exerciseClips).sort()).toEqual([
+      'calf-raise', 'dead-bug', 'floor-press', 'push-up', 'romanian-deadlift', 'split-squat', 'squat', 'supported-row', 'wall-push-up',
+    ]);
     for (const file of exerciseClipFiles) {
       expect(validateClip(file)).toEqual([]);
       expect(JSON.stringify(file).length).toBeLessThan(10_000);
@@ -71,6 +104,43 @@ describe('exercise clips', () => {
     still.stillKey = 'nowhere';
     expect(validateClip(still).join('\n')).toMatch(/stillKey/);
     expect(() => compileClip(still)).toThrow(/Invalid exercise clip/);
+  });
+
+  test('every still pose is the first key and held at least 300 ms, so a finished or paused demo rests on it', () => {
+    for (const clip of Object.values(exerciseClips)) {
+      expect(clip.stillIndex).toBe(0);
+      expect(clip.holds[0]).toBeGreaterThanOrEqual(300);
+    }
+  });
+
+  test('rejects a late still pose, a brace without a wall, a misplaced wall, a palm off the wall and a bad demo count', () => {
+    const late = squatFile();
+    late.stillKey = 'bottom';
+    expect(validateClip(late).join('\n')).toMatch(/stillKey must be the first key/);
+
+    const loose = squatFile();
+    loose.braced = ['nearPalm'];
+    expect(validateClip(loose).join('\n')).toMatch(/braced contacts need a prop/);
+
+    const wall = squatFile();
+    wall.prop = { kind: 'wall', x: 60 };
+    expect(validateClip(wall).join('\n')).toMatch(/prop must be/);
+
+    const cycles = squatFile();
+    cycles.demoCycles = 4;
+    expect(validateClip(cycles).join('\n')).toMatch(/demoCycles must be 1, 2 or 3/);
+
+    const away = clone(fileFor('wall-push-up'));
+    away.prop.x += 6;
+    expect(validateClip(away).join('\n')).toMatch(/nearPalm is -6\.0 off the wall/);
+
+    const sliding = clone(fileFor('wall-push-up'));
+    sliding.lag = { elbowNear: 0.1 };
+    expect(validateClip(sliding).join('\n')).toMatch(/lag\.elbowNear would let planted nearPalm slide/);
+
+    const arched = clone(fileFor('floor-press'));
+    arched.keys[0].angles.spine = -10;
+    expect(validateClip(arched).join('\n')).toMatch(/upperBack is .* off the floor/);
   });
 
   test('rejects a lag that would let a planted foot slide, and a pose that lifts a planted foot', () => {
@@ -139,8 +209,52 @@ describe('motion', () => {
       expect(value).toBeGreaterThanOrEqual(low);
       expect(value).toBeLessThanOrEqual(high);
     });
-    expect(clipForMovement('row')).toBe(standingClip);
+    expect(clipForMovement('side')).toBe(standingClip);
     expect(clipForMovement('push').id).toBe('push-up');
+    expect(clipForMovement('row').id).toBe('supported-row');
+    expect(clipForMovement('press').id).toBe('floor-press');
+  });
+
+  test('no card sinks through the floor or leaves the canvas at any point of any loop', () => {
+    for (const clip of Object.values(exerciseClips)) {
+      for (const phase of phases(48)) {
+        for (const [x, y] of cardPoints(solve(clip, phase))) {
+          expect(y).toBeLessThanOrEqual(RIG_BOX.ground + CONTACT_TOLERANCE);
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThanOrEqual(RIG_BOX.width);
+        }
+      }
+    }
+  });
+
+  test('braced palms stay on the wall face through the loop, and no card passes through the wall', () => {
+    const clip = exerciseClips['wall-push-up'];
+    const wall = clip.prop!;
+    expect(wall.kind).toBe('wall');
+    const start = solve(clip, 0);
+    for (const phase of phases(96)) {
+      const frame = solve(clip, phase);
+      for (const contact of fileFor('wall-push-up').braced as ('nearPalm' | 'farPalm')[]) {
+        const [x, y] = contactAt(frame, contact);
+        expect(Math.abs(x - wall.x)).toBeLessThanOrEqual(CONTACT_TOLERANCE);
+        expect(Math.abs(y - contactAt(start, contact)[1])).toBeLessThanOrEqual(CONTACT_TOLERANCE);
+      }
+      for (const [x] of cardPoints(frame)) expect(x).toBeLessThanOrEqual(wall.x + CONTACT_TOLERANCE);
+    }
+  });
+
+  test('only a still pose standing on both feet celebrates in place, and only the upper body moves', () => {
+    const standing = Object.values(exerciseClips).filter(clipStandsStill).map((clip) => clip.id).sort();
+    expect(standing).toEqual(['calf-raise', 'romanian-deadlift', 'squat']);
+    expect(clipStandsStill(standingClip)).toBe(true);
+    expect(celebrateTargetFor(standingClip.keys[0])).toEqual([...celebratePose]);
+    const calf = exerciseClips['calf-raise'];
+    const finish = celebrateTargetFor(calf.keys[0]);
+    expect(angleOf(finish, 'ankleNear')).toBe(angleOf(calf.keys[0], 'ankleNear'));
+    expect(angleOf(finish, 'shoulderNear')).toBe(angleOf(celebratePose, 'shoulderNear'));
+    const overshoot = solveRig(clampAngles(mixPoses(calf.keys[0], finish, 1.1)), calf.anchor, calf.at);
+    for (const toe of ['nearToe', 'farToe'] as const) expect(contactAt(overshoot, toe)[1]).toBeCloseTo(RIG_BOX.ground, 6);
   });
 });
 
@@ -182,6 +296,17 @@ describe('renderer seam', () => {
     );
     expect(log.at(-1)?.state).toBe('still');
     expect(PoseFigure).toBe(PaperFigure);
+  });
+
+  test('the wall push-up draws its wall as scenery; a clip without a prop draws none', async () => {
+    await render(
+      <MotionProvider reduceMotion={false}>
+        <PaperFigure movement="wallpush" state="still" size={120} testID="wall" />
+        <PaperFigure movement="squat" state="still" size={120} testID="plain" />
+      </MotionProvider>,
+    );
+    expect(screen.getByTestId('wall-paper-rig-svg-wall', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('plain-paper-rig-svg-wall', { includeHiddenElements: true })).toBeNull();
   });
 
   test('the paper rig draws all 15 cards and a movement with no clip still gets a figure', async () => {

@@ -7,16 +7,27 @@ import { createContext, useContext, useMemo, type ComponentType, type ReactNode 
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import type { CompiledClip, FigureMovement } from './figure/clip';
-import { clipForMovement } from './figure/exercises';
+import { clipForMovement, clipStandsStill } from './figure/exercises';
 import { PaperRigSvg } from './figure/PaperRigSvg';
 import { useReduceMotion } from './motionProvider';
 
 export type { FigureMovement } from './figure/clip';
 export { figureMovementFor } from './figure/exercises';
+export { PAPER_HINGE_SPRING } from './figure/PaperRigSvg';
 
 /** Length of one demo loop in milliseconds, so a screen can time "N cycles then still" without reading clip data. */
 export function figureCycleMs(movement: FigureMovement): number {
   return clipForMovement(movement).cycleMs;
+}
+
+/** Loops a demo of this movement should play when its clip sets a number (the dead bug's loop holds both sides), else null. */
+export function figureDemoCycles(movement: FigureMovement): number | null {
+  return clipForMovement(movement).demoCycles;
+}
+
+/** Whether the finish moment can play from this movement's still pose: true only when it stands on both feet. */
+export function figureCanCelebrate(movement: FigureMovement): boolean {
+  return clipStandsStill(clipForMovement(movement));
 }
 
 export type FigureState = 'still' | 'demo' | 'celebrate';

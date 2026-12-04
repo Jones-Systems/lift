@@ -373,6 +373,33 @@ describe('MovementFigure', () => {
     expect(rec.last().state).toBe('still');
   });
 
+  test('only a standing still pose celebrates: a calf raise does; a row, floor press, split squat, dead bug or wall push-up never does', async () => {
+    const cases = [
+      ['calf-raise', 'Standing calf raise', true], ['supported-row', 'One-arm dumbbell row', false],
+      ['floor-press', 'Dumbbell floor press', false], ['split-squat', 'Split squat', false],
+      ['dead-bug', 'Dead bug', false], ['wall-push-up', 'Wall push-up', false],
+    ] as const;
+    for (const [exerciseId, exerciseName, celebrates] of cases) {
+      const rec = recorder();
+      const ui = (reactionSeq: number | null) => withProviders(figure({ exerciseId, exerciseName, reactionSeq }), false, rec.renderers);
+      const view = await render(ui(null));
+      await view.rerender(ui(1));
+      expect([exerciseId, rec.seen.some((f) => f.state === 'celebrate')]).toEqual([exerciseId, celebrates]);
+      await view.unmount();
+    }
+  });
+
+  test('a clip can set its own demo length: the dead bug plays two cycles (each holds both sides)', async () => {
+    jest.useFakeTimers();
+    const rec = recorder();
+    await render(withProviders(figure({ exerciseId: 'dead-bug', exerciseName: 'Dead bug' }), false, rec.renderers));
+    expect(rec.last()).toMatchObject({ movement: 'deadbug', state: 'demo' });
+    await act(async () => { jest.advanceTimersByTime(2 * figureCycleMs('deadbug') - 1); });
+    expect(rec.last().state).toBe('demo');
+    await act(async () => { jest.advanceTimersByTime(2); });
+    expect(rec.last().state).toBe('still');
+  });
+
   test('a push-up never celebrates (its still pose is a plank) and neither does Reduce Motion', async () => {
     jest.useFakeTimers();
     const rec = recorder();
@@ -442,7 +469,7 @@ describe('ProgressRing restart', () => {
 /* ---------------- PaperRigSvg: the celebrate pose keeps its anchor ---------------- */
 
 describe('PaperRigSvg celebrate anchor', () => {
-  const footAt = async (movement: 'squat' | 'hinge' | 'stand', state: 'still' | 'celebrate') => {
+  const footAt = async (movement: 'squat' | 'hinge' | 'calf' | 'stand', state: 'still' | 'celebrate') => {
     await render(withProviders(<PaperFigure movement={movement} state={state} size={120} testID="rig" />));
     const foot = screen.getByTestId('rig-paper-rig-svg-footNear', { includeHiddenElements: true });
     const [x, y] = (flat(foot.props.style).transform as { translateX?: number; translateY?: number }[]).filter((step) => 'translateX' in step || 'translateY' in step);
@@ -450,8 +477,8 @@ describe('PaperRigSvg celebrate anchor', () => {
     return [x.translateX, y.translateY];
   };
 
-  test('squat and hinge raise their arms in place: the planted near foot does not move', async () => {
-    for (const movement of ['squat', 'hinge'] as const) {
+  test('squat, hinge and calf raise lift their arms in place: the planted near foot does not move', async () => {
+    for (const movement of ['squat', 'hinge', 'calf'] as const) {
       expect(await footAt(movement, 'celebrate')).toEqual(await footAt(movement, 'still'));
     }
   });

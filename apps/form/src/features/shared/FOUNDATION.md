@@ -194,12 +194,20 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
   morphs. Joint angles are clamped to anatomical limits (`JOINT_LIMITS`).
 - **Exercises are data.** Each exercise is one JSON file in `figure/exercises/` with 3–6 key poses (joint
   angles in anatomical degrees), hold and travel times, easing, the planted floor contacts and the still pose.
-  `validateClip` checks shape, limits, timing, lag and that planted contacts touch the floor at every key.
+  The still pose is the first key, so a demo starts and rests on it. The rig is placed by an anchor: the near
+  ankle or toe for standing work, or the `sacrum` for floor work (pelvis −90 lies the figure on its back, head
+  to the left). `sacrum` and `upperBack` can be planted like feet. A clip may stand one `wall` prop beside the
+  figure and brace the palms on it (`braced`), and may set `demoCycles` (1–3) when one cycle already holds both
+  sides. `validateClip` checks shape, limits, timing, lag and that planted contacts touch the floor and braced
+  palms touch the wall at every key, with nothing passing through the wall.
   Add a file and list it in `figure/exercises/index.ts`; no component changes. Angles are authored by hand:
   never commit motion-capture files, video or third-party animation data, and record the author in `source`.
 - **States.** `still` holds the still pose; `demo` loops the clip from a clock (a pure function of elapsed
   time, so 60 and 120 Hz agree) or follows a `progress` shared value; `celebrate` is the one bold moment per
-  screen (arms rise with a ~10 % settling overshoot). Reduce Motion always shows `still`. `paused` holds a
+  screen (arms rise with a ~10 % settling overshoot, on `PAPER_HINGE_SPRING`). A clip whose still pose stands on
+  both feet celebrates from that pose and moves only the upper body, so the feet never slide; any other clip
+  celebrates as the standing figure, so `MovementFigure` keeps lying, split-stance, plank and braced clips on
+  their still pose instead (`figureCanCelebrate`). Reduce Motion always shows `still`. `paused` holds a
   looping figure, for one that is off screen or covered.
 - **Swappable renderer.** `IllustrationRenderer { id, supports(movement, state), Figure }`. Registered
   renderers are tried first; anything they do not support is drawn by `paperRigRenderer`, which draws every

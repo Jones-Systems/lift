@@ -58,7 +58,7 @@ function Page({ motion, onMotion }: { motion: MotionChoice; onMotion: (next: Mot
         <Txt role="sectionTitle" accessibilityRole="header">No clip yet</Txt>
         <Txt tone="secondary">A movement without an authored clip stands still instead of leaving a hole.</Txt>
         <View style={s.row}>
-          <PaperFigure movement="row" state={state} size={SMALL_SIZE} testID="figure-fallback-row" />
+          <PaperFigure movement="side" state={state} size={SMALL_SIZE} testID="figure-fallback-side" />
           <PaperFigure movement="squat" size={SMALL_SIZE} testID="figure-still-squat" />
         </View>
       </Card>

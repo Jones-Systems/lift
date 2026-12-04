@@ -5,12 +5,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { t } from '../shared/tokens';
-import { figureCycleMs, figureMovementFor, PaperFigure } from '../shared/illustration';
+import { figureCanCelebrate, figureCycleMs, figureDemoCycles, figureMovementFor, PaperFigure } from '../shared/illustration';
 import { useReduceMotion } from '../shared/motionProvider';
 import { PlainAction, Txt } from '../shared/ui';
 import { TC } from './copy';
 
-/** A demo plays this many authored cycles, then the figure holds its still pose (D-6). */
+/** A demo plays this many authored cycles, then the figure holds its still pose (D-6), unless the clip sets its own count. */
 export const DEMO_CYCLES = 3;
 /** How long the first-set celebration is held before returning to the still pose. */
 export const CELEBRATE_HOLD_MS = 1600;
@@ -56,7 +56,7 @@ export function MovementFigure({ exerciseId, exerciseName, size, presented, offs
   const playDemo = () => {
     const { movement: m, live: isLive, reduceMotion: reduced } = latest.current;
     if (!m || !isLive || reduced) return;
-    hold('demo', DEMO_CYCLES * figureCycleMs(m));
+    hold('demo', (figureDemoCycles(m) ?? DEMO_CYCLES) * figureCycleMs(m));
   };
 
   // Arrival: mount or a new movement. The demo never resumes by itself after it is interrupted.
@@ -87,13 +87,15 @@ export function MovementFigure({ exerciseId, exerciseName, size, presented, offs
     });
   }, [yieldSeq]);
 
-  // First acknowledged set: one celebration. A push-up still pose is a plank, which standing → arms-up cannot continue from.
+  // First acknowledged set: one celebration, only from a still pose that stands on both feet (or the unmatched standing
+  // figure). A push-up plank, a hinged row, a split stance, a lying press or a wall lean cannot rise into the arms-up
+  // finish without a jump.
   const seenReaction = useRef(reactionSeq);
   useEffect(() => {
     if (reactionSeq === null || Object.is(seenReaction.current, reactionSeq)) return;
     seenReaction.current = reactionSeq;
     const { movement: m, reduceMotion: reduced } = latest.current;
-    if (reduced || m === 'push') return;
+    if (reduced || (m !== null && !figureCanCelebrate(m))) return;
     hold('celebrate', CELEBRATE_HOLD_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reactionSeq]);

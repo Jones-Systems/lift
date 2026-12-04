@@ -1,8 +1,9 @@
 // Default figure renderer: the Open Mat paper rig drawn with react-native-svg and moved with Reanimated.
 // Each card is its own small SVG inside a view centred on the card's pivot, so a frame only updates view
 // transforms (translate + rotate about the pivot); no SVG is re-rendered while the figure moves. One
-// physical material: flat token colours and a thin pale cut edge. No gradients, glows or shadows.
-import { useEffect } from 'react';
+// physical material: flat token colours and a thin pale cut edge. No gradients, glows or shadows. A clip's
+// prop (the wall) is static scenery drawn like the mat.
+import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, {
@@ -11,7 +12,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { t } from '../tokens';
 import { mixPoses, sampleClip, type CompiledClip } from './clip';
-import { celebratePose, standingClip } from './exercises';
+import { celebrateTargetFor, clipStandsStill, standingClip } from './exercises';
 import { clampAngles, RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, solveRig, type PaperTone } from './rig';
 
 const TONE: Record<PaperTone, string> = {
@@ -23,8 +24,12 @@ const TONE: Record<PaperTone, string> = {
 /** Thin cut edge, in rig units, in the paper's own pale colour. */
 const CUT_EDGE = 1.6;
 const MAT_PATH = 'M14 229 C10 222 42 218.5 120 218 C190 217.5 227 217.5 229.5 223.5 C232 231 199 235.5 130 236 C61 236.5 18 235.5 14 229 Z';
+/** A hand-cut paper wall whose left edge is the face at `x` that braced palms touch; its foot stands under the mat. */
+const wallPath = (x: number) => `M${x} 228 L${x - 0.6} 30 C${x + 2} 27.5 ${x + 8} 27 ${x + 10.5} 28.5 L${x + 11} 228 Z`;
+/** The paper hinge spring: stiffness 300, damping 20.4 (zeta about 0.59), roughly 10 % overshoot, settled by about 0.4 s. */
+export const PAPER_HINGE_SPRING = { stiffness: 300, damping: 20.4, mass: 1 } as const;
 /** The single bold moment: rise with an overshoot near 10 %, settled well inside a second. */
-const CELEBRATE_SPRING = { stiffness: 300, damping: 20.4, mass: 1, reduceMotion: ReduceMotion.Never } as const;
+const CELEBRATE_SPRING = { ...PAPER_HINGE_SPRING, reduceMotion: ReduceMotion.Never } as const;
 
 export type PaperRigProps = {
   clip: CompiledClip;
@@ -65,21 +70,30 @@ export function PaperRigSvg({ clip, state, size, progress, paused, testID }: Pap
     return () => cancelAnimation(blend);
   }, [state, blend]);
 
-  const base = state === 'celebrate' ? standingClip : clip;
-  // A clip anchored on the same contact as standing keeps its own position, so the squat or hinge still pose
-  // raises its arms in place instead of jumping about 7 rig units sideways to the standing clip's anchor.
-  const at = state === 'celebrate' && clip.anchor === standingClip.anchor ? clip.at : base.at;
+  // The finish moment rises from the clip's own still pose when that pose stands on both feet (squat, hinge, calf
+  // raise, standing) and only the upper body moves, so the feet stay planted and a calf raise celebrates on its
+  // toes. Any other clip (a plank, a hinged row, a split stance, a lying press) rises from the standing pose.
+  const base = state === 'celebrate' && !clipStandsStill(clip) ? standingClip : clip;
+  // Rising from standing, a clip anchored on the same contact keeps its own position instead of jumping sideways.
+  const at = base !== clip && clip.anchor === standingClip.anchor ? clip.at : base.at;
   const still = base.keys[base.stillIndex];
+  const finish = useMemo(() => celebrateTargetFor(still), [still]);
   const solved = useDerivedValue(() => {
     let angles: readonly number[] = still;
     if (state === 'demo') angles = sampleClip(clip, progress ? progress.value : phase.value);
-    else if (state === 'celebrate') angles = mixPoses(still, celebratePose, blend.value);
+    else if (state === 'celebrate') angles = mixPoses(still, finish, blend.value);
     return solveRig(clampAngles(angles), base.anchor, at);
   });
+  const canvas = { width: size, height: RIG_BOX.height * scale, viewBox: `0 0 ${RIG_BOX.width} ${RIG_BOX.height}`, style: { position: 'absolute' as const } };
 
   return (
     <View testID={testID} style={{ width: size, height: RIG_BOX.height * scale }}>
-      <Svg width={size} height={RIG_BOX.height * scale} viewBox={`0 0 ${RIG_BOX.width} ${RIG_BOX.height}`} style={{ position: 'absolute' }}>
+      {clip.prop?.kind === 'wall' ? (
+        <Svg testID={testID ? `${testID}-wall` : undefined} {...canvas}>
+          <Path d={wallPath(clip.prop.x)} fill={t.color.art.mat} stroke={t.color.surface} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
+        </Svg>
+      ) : null}
+      <Svg {...canvas}>
         <Path d={MAT_PATH} fill={t.color.art.mat} />
       </Svg>
       {RIG_PAINT_ORDER.map((index) => (

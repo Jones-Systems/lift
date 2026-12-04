@@ -11,13 +11,13 @@ import Animated, {
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useTextScale } from '../../../variants/a/theme';
-import { PaperFigure, type FigureMovement } from '../../shared/illustration';
+import { figureCycleMs, PaperFigure, type FigureMovement } from '../../shared/illustration';
 import { fadeTiming, motionDistance, motionDuration, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { light } from '../../shared/tokens';
 import type { Weekday } from '../flow';
 import { DEFAULT_FEATURES, type OnboardingFeatures } from './flags';
-import { CATCH_UP_SPEED, CLIP_HOLD, CLIP_MS, REP_MS } from './motionLocal';
+import { CATCH_UP_SPEED, CLIP_HOLD, REP_MS } from './motionLocal';
 import { useAppActive } from './useAppActive';
 import { WeekRibbon } from './WeekRibbon';
 
@@ -114,7 +114,7 @@ export function Stage({ size, movement, drive, sun = false, ribbon, paused = fal
   const bandStyle = useAnimatedStyle(() => ({ height: height.value }));
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
 
-  // Played-once driver: progress 0 to 1 over the clip, then back to the standing pose.
+  // Played-once driver: progress 0 to 1 over this movement's own clip length, then back to its first (still) pose.
   const once = drive.kind === 'once' && features.stageFigureDemos && !reduce && !stopped;
   const onceProgress = useSharedValue(0);
   const onceToken = drive.kind === 'once' ? drive.token : 0;
@@ -123,11 +123,11 @@ export function Stage({ size, movement, drive, sun = false, ribbon, paused = fal
     cancelAnimation(onceProgress);
     onceProgress.value = 0;
     if (!once) return undefined;
-    onceProgress.value = withDelay(onceDelay, withTiming(1, { duration: CLIP_MS, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, finished => {
+    onceProgress.value = withDelay(onceDelay, withTiming(1, { duration: figureCycleMs(movement), easing: Easing.linear, reduceMotion: ReduceMotion.Never }, finished => {
       if (finished) onceProgress.value = 0;
     }));
     return () => cancelAnimation(onceProgress);
-  }, [once, onceToken, onceDelay]);
+  }, [once, onceToken, onceDelay, movement]);
 
   // Rep-driven (Try).
   const reps = drive.kind === 'reps' ? drive.reps : 0;
