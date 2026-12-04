@@ -66,12 +66,15 @@ export function PaperRigSvg({ clip, state, size, progress, paused, testID }: Pap
   }, [state, blend]);
 
   const base = state === 'celebrate' ? standingClip : clip;
+  // A clip anchored on the same contact as standing keeps its own position, so the squat or hinge still pose
+  // raises its arms in place instead of jumping about 7 rig units sideways to the standing clip's anchor.
+  const at = state === 'celebrate' && clip.anchor === standingClip.anchor ? clip.at : base.at;
   const still = base.keys[base.stillIndex];
   const solved = useDerivedValue(() => {
     let angles: readonly number[] = still;
     if (state === 'demo') angles = sampleClip(clip, progress ? progress.value : phase.value);
     else if (state === 'celebrate') angles = mixPoses(still, celebratePose, blend.value);
-    return solveRig(clampAngles(angles), base.anchor, base.at);
+    return solveRig(clampAngles(angles), base.anchor, at);
   });
 
   return (

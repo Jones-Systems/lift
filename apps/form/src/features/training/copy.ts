@@ -1,5 +1,18 @@
 // Exact strings from settings-training v2 copy.md (#training, #errors). Keys follow that file.
+// The workout-delight strings (D3 §4.10) sit at the end of TC. `resumeOther` and `goToWorkout` belong to lane I2
+// (hubCopy.ts) and are deliberately absent here.
 import type { ServerError } from './model';
+
+/** "1 minute 12 seconds", "45 seconds", "2 minutes". Local to the rest copy; not exported. */
+function spokenDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  const minutes = `${m} ${m === 1 ? 'minute' : 'minutes'}`;
+  const rest = `${s} ${s === 1 ? 'second' : 'seconds'}`;
+  if (m === 0) return rest;
+  return s === 0 ? minutes : `${minutes} ${rest}`;
+}
 
 export const TC = {
   confirm: 'Confirm set',
@@ -31,6 +44,54 @@ export const TC = {
   removeConflict: 'This set changed on another device. Check it and try again.',
   getUnavailable: 'Can’t reach Form. Check your connection and try again.',
   writeUnknown: 'The result couldn’t be confirmed. Try again; it won’t be applied twice.',
+
+  /* ---------------- workout delight (D3 §4.10) ---------------- */
+  continueWorkout: 'Continue workout',
+  finishing: 'Saving your workout…',
+  checkSaved: 'Check what saved',
+  entryInvalid: 'Enter a number.',
+  entryRepsRange: 'Enter 0 to 100 reps.',
+  entryLoadRange: (max: string, unit: string) => `Enter 0 to ${max} ${unit}.`,
+  entryFixFirst: 'Fix the highlighted value first.',
+  setSaved: (n: number) => `Set ${n} saved.`,
+  chipsOf: (k: number, m: number) => `Set ${k} of ${m}`,
+  chipsAll: (m: number, extra: number) => (extra > 0 ? `All ${m} sets confirmed, ${extra} extra` : `All ${m} sets confirmed`),
+  demoLabel: (name: string) => `${name} demonstration`,
+  demoReplay: 'Replay demo',
+  demoNone: 'No demo for this movement yet.',
+  rest: 'Rest',
+  restSaving: (n: number) => `Rest · Saving set ${n}…`,
+  restSaved: (n: number) => `Rest · Set ${n} saved`,
+  restNotConfirmed: (n: number) => `Rest · Set ${n} not confirmed`,
+  restDone: 'Rest done',
+  restReady: (n: number) => `Ready for set ${n}`,
+  restReadyNext: (name: string) => `Ready for ${name}`,
+  restReadyFinish: 'Ready to finish',
+  restStarted: (s: number) => `Rest started, ${spokenDuration(s)}.`,
+  restA11y: (s: number, status: string) => `Rest, ${spokenDuration(s)} left. ${status}`,
+  restSubtract: '−15s',
+  restAdd: '+15s',
+  restPause: 'Pause',
+  restResume: 'Resume',
+  restSkip: 'Skip',
+  restDismiss: 'Dismiss',
+  restSubtractA11y: 'Subtract 15 seconds',
+  restAddA11y: 'Add 15 seconds',
+  restPauseA11y: 'Pause rest',
+  restResumeA11y: 'Resume rest',
+  restSkipA11y: 'Skip rest',
+  restDismissA11y: 'Dismiss rest',
+  restPaused: 'Paused.',
+  valueTileHint: 'Double-tap to type a number.',
+  recapTitle: 'Workout saved.',
+  recapTitleEmpty: 'Workout finished.',
+  recapSets: (n: number) => (n === 1 ? 'set confirmed' : 'sets confirmed'),
+  recapOfPlanned: (planned: number) => `of ${planned} planned`,
+  recapMovements: (done: number, total: number) => `${done} of ${total} movements`,
+  recapTopSet: (name: string, load: string, reps: number) => `Top set · ${name} ${load} × ${reps}`,
+  recapAnnounce: (n: number) => `Workout saved. ${n} ${n === 1 ? 'set' : 'sets'} confirmed.`,
+  viewWorkout: 'View workout',
+  thisWeek: 'This week',
 } as const;
 
 /** Error copy keyed by server code (copy.md#errors); falls back to the server's own message. */

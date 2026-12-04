@@ -1,7 +1,10 @@
 // Open Mat reusable components CMP-A06…A11, A14, A16…A20 (A01–A05, A12, A13, A15 live in
 // primitives.tsx / frame.tsx / art.tsx). Product screens and the showcase use these same components.
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { semanticIcon } from '../../features/shared/icons';
+import { fadeTiming, motionDuration, springConfig } from '../../features/shared/motion';
 import { CheckMark, Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
 import { fixtures } from './generatedfixtures';
@@ -173,11 +176,23 @@ export function FieldError({ text, captureId, style }: { text: string; captureId
 
 /* ---------------- CMP-A10 SetChips ---------------- */
 
-export type ChipState = 'done' | 'current' | 'not-started';
+/** `pending` is a queued set still saving; `unknown` is one whose save could not be confirmed. Only `done` is acknowledged. */
+export type ChipState = 'done' | 'pending' | 'unknown' | 'current' | 'not-started';
 
-/** "Set N of M" + equal chips: done shows check AND number; current has the ink outline. */
-export function SetChips({ label, chips, drawSet, reduceMotion, register = true }: {
-  label: string; chips: readonly ChipState[]; drawSet?: number | null; reduceMotion: boolean; register?: boolean;
+/** The chip scales up from this to 1 once, for the first acknowledged set (a badge-sized pop would be too strong). */
+const CHIP_POP_FROM = 0.92;
+
+const CHIP_WORD: Record<ChipState, string> = {
+  done: 'recorded', pending: 'saving', unknown: 'not confirmed', current: 'current', 'not-started': 'not started',
+};
+
+/**
+ * "Set N of M" + equal chips: done shows check AND number; current has the ink outline; pending is dashed;
+ * unknown carries a warning glyph. `drawSet` (1-based) draws that chip's check and fades its fill in once;
+ * `popSet` also pops it once. Reduce Motion keeps the fades and drops the pop.
+ */
+export function SetChips({ label, chips, drawSet, popSet, reduceMotion, register = true }: {
+  label: string; chips: readonly ChipState[]; drawSet?: number | null; popSet?: number | null; reduceMotion: boolean; register?: boolean;
 }) {
   const { large } = useTextScale();
   return (
@@ -185,25 +200,49 @@ export function SetChips({ label, chips, drawSet, reduceMotion, register = true 
       <Txt role="bodyStrong">{label}</Txt>
       <View style={[s.chips, !large && s.chipsRow]}>
         {chips.map((state, i) => (
-          <Chip key={i} n={i + 1} state={state} draw={drawSet === i + 1} reduceMotion={reduceMotion} register={register} />
+          <Chip key={i} n={i + 1} state={state} draw={drawSet === i + 1} pop={popSet === i + 1} reduceMotion={reduceMotion} register={register} />
         ))}
       </View>
     </View>
   );
 }
 
-function Chip({ n, state, draw, reduceMotion, register }: { n: number; state: ChipState; draw: boolean; reduceMotion: boolean; register: boolean }) {
+function Chip({ n, state, draw, pop, reduceMotion, register }: {
+  n: number; state: ChipState; draw: boolean; pop: boolean; reduceMotion: boolean; register: boolean;
+}) {
   const id = register ? `a-set-${n}` : undefined;
   const ref = useCapture(id);
-  const color = state === 'done' ? t.color.success : state === 'current' ? t.color.ink : t.color.secondary;
-  const word = state === 'done' ? 'recorded' : state === 'current' ? 'current' : 'not started';
+  const scale = useSharedValue(1);
+  useEffect(() => {
+    if (!pop || reduceMotion) return;
+    scale.value = CHIP_POP_FROM;
+    scale.value = withSpring(1, springConfig('lively', false));
+  }, [pop, reduceMotion, scale]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const color = state === 'done' ? t.color.success : state === 'unknown' ? t.color.warning
+    : state === 'current' ? t.color.ink : t.color.secondary;
   return (
-    <View ref={ref} testID={id} accessible accessibilityLabel={`Set ${n}, ${word}`}
-      style={[s.chip, state === 'current' && s.chipCurrent, state === 'done' && s.chipDone]}>
-      {state === 'done' ? <CheckMark size={L.icon.inline} color={color} draw={draw} reduceMotion={reduceMotion} /> : null}
-      <View style={s.chipOrd}><Txt role="bodyStrong" style={[tabular, { color }]}>{String(n)}</Txt></View>
-    </View>
+    <Reanimated.View style={[s.chipSlot, popStyle]}>
+      <View ref={ref} testID={id} accessible accessibilityLabel={`Set ${n}, ${CHIP_WORD[state]}`}
+        style={[s.chip, state === 'current' && s.chipCurrent, state === 'done' && s.chipDone,
+          state === 'pending' && s.chipPending, state === 'unknown' && s.chipUnknown]}>
+        {state === 'done' ? <ChipFill draw={draw} reduceMotion={reduceMotion} /> : null}
+        {state === 'done' ? <CheckMark size={L.icon.inline} color={color} draw={draw} reduceMotion={reduceMotion} /> : null}
+        {state === 'unknown' ? <Icon name={semanticIcon.warning} size={L.icon.inline} color={color} /> : null}
+        <View style={s.chipOrd}><Txt role="bodyStrong" style={[tabular, { color }]}>{String(n)}</Txt></View>
+      </View>
+    </Reanimated.View>
   );
+}
+
+/** Success background of a done chip. Fades in over `motionDuration.confirm` when the chip becomes done with `draw`; otherwise static. */
+function ChipFill({ draw, reduceMotion }: { draw: boolean; reduceMotion: boolean }) {
+  const opacity = useSharedValue(draw ? 0 : 1);
+  useEffect(() => {
+    if (draw) opacity.value = withTiming(1, fadeTiming(reduceMotion, motionDuration.confirm));
+  }, [draw, reduceMotion, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.chipFill, style]} />;
 }
 
 /* ---------------- CMP-A11 Cue ---------------- */
@@ -506,8 +545,12 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.s4,
     borderWidth: t.stroke.control, borderColor: t.color.line,
   },
+  chipSlot: { flex: 1 },
   chipCurrent: { borderWidth: t.stroke.selection, borderColor: t.color.ink },
-  chipDone: { backgroundColor: t.color.successSurface, borderColor: t.color.successSurface },
+  chipDone: { borderColor: t.color.successSurface, overflow: 'hidden' },
+  chipFill: { backgroundColor: t.color.successSurface },
+  chipPending: { borderWidth: t.stroke.selection, borderColor: t.color.controlBorder, borderStyle: 'dashed' },
+  chipUnknown: { borderWidth: t.stroke.selection, borderColor: t.color.warning },
   chipOrd: {
     width: L.setChips.circle, height: L.setChips.circle, borderRadius: t.radius.capsule,
     alignItems: 'center', justifyContent: 'center',
