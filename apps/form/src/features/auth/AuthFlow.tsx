@@ -18,7 +18,15 @@ import {
 type Provider = 'apple' | 'google' | 'phone';
 type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' } | { name: 'phone' };
 
-export function AuthFlow({ resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities }: {
+/**
+ * Optional entry framing for the account-last onboarding (v3). Absent, the entry is the plain sign-in screen,
+ * byte for byte. `save-plan` frames the entry as saving the plan the person just shaped; `returning` retitles it
+ * for someone who already has an account. `onBack` adds a Back on the entry route only; `prefillName` seeds the
+ * create-account name field once.
+ */
+export type AuthVariant = 'save-plan' | 'returning';
+
+export function AuthFlow({ resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities, variant, onBack, prefillName }: {
   resources: FormResources;
   capabilities: Capabilities | null;
   identity?: IdentityPorts;
@@ -26,6 +34,9 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   notice: string | null;
   onAuthenticated: () => void;
   onRetryCapabilities: () => void;
+  variant?: AuthVariant;
+  onBack?: () => void;
+  prefillName?: string;
 }) {
   const [route, setRoute] = useState<Route>({ name: 'sign-in' });
   const auth = useMemo(() => createAuthSession(resources.api, identity), [resources.api, identity]);
@@ -55,11 +66,11 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
 
   const showPhone = route.name === 'phone' && available.phone;
   const entry = route.name === 'email' ? (
-    <EmailScreen auth={auth} capabilities={capabilities} mode={route.mode}
+    <EmailScreen auth={auth} capabilities={capabilities} mode={route.mode} prefillName={prefillName}
       onMode={(mode) => navigate({ name: 'email', mode })} onBack={() => navigate({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
   ) : !showPhone ? (
-    <SignInScreen available={available} capabilitiesLoaded={!!capabilities} notice={notice}
-      onEmail={() => navigate({ name: 'email', mode: 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
+    <SignInScreen available={available} capabilitiesLoaded={!!capabilities} notice={notice} variant={variant} onBack={onBack}
+      onEmail={() => navigate({ name: 'email', mode: variant === 'save-plan' ? 'create' : 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
       onIdentity={async (p) => { await auth.identity(p); onAuthenticated(); }} onRetryCapabilities={onRetryCapabilities} />
   ) : null;
   if (!ports.phone) return entry;
@@ -76,8 +87,15 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
 
 /* ---------------- sign-in (entry root) ---------------- */
 
-function SignInScreen({ available, capabilitiesLoaded, notice, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
+const SIGN_IN_SUBTITLE = 'Sign in to keep your plans, sets and coach notes with you.';
+const ENTRY_COPY = {
+  'save-plan': { title: 'Save your plan', subtitle: 'Create an account to build your plan and keep your workouts.' },
+  returning: { title: 'Sign in to Form', subtitle: SIGN_IN_SUBTITLE },
+} as const;
+
+function SignInScreen({ available, capabilitiesLoaded, notice, variant, onBack, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
   available: Record<Provider, boolean>; capabilitiesLoaded: boolean; notice: string | null;
+  variant?: AuthVariant; onBack?: () => void;
   onEmail: () => void; onPhone: () => void; onIdentity: (p: 'apple' | 'google') => Promise<void>; onRetryCapabilities: () => void;
 }) {
   const [active, setActive] = useState<'apple' | 'google' | null>(null);
@@ -92,10 +110,16 @@ function SignInScreen({ available, capabilitiesLoaded, notice, onEmail, onPhone,
   };
 
   return (
-    <Screen testID="screen-sign-in" nav={<Nav leading={<Wordmark />} />}>
+    <Screen testID="screen-sign-in" nav={onBack ? <Nav back="Back" onBack={onBack} /> : <Nav leading={<Wordmark />} />}>
       <Gutter>
-        <Title text="Step onto the mat." display testID="a-signin-title" />
-        <Subtitle text="Sign in to keep your plans, sets and coach notes with you." />
+        <Title text={variant ? ENTRY_COPY[variant].title : 'Step onto the mat.'} display testID="a-signin-title" />
+        <Subtitle text={variant ? ENTRY_COPY[variant].subtitle : SIGN_IN_SUBTITLE} />
+        {variant === 'save-plan' ? (
+          <View style={{ gap: t.space.s8, marginTop: t.space.s12 }}>
+            <Txt role="meta" tone="secondary" testID="a-save-existing">Already have an account? These buttons sign you in too.</Txt>
+            <Txt role="meta" tone="secondary" testID="a-save-invite">Form is invite-only for now. Use the email you were invited with.</Txt>
+          </View>
+        ) : null}
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}><Art /></Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}>
@@ -134,11 +158,11 @@ function SignInScreen({ available, capabilitiesLoaded, notice, onEmail, onPhone,
 
 /* ---------------- email ---------------- */
 
-function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated }: {
-  auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create';
+function EmailScreen({ auth, capabilities, mode, prefillName, onMode, onBack, onAuthenticated }: {
+  auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create'; prefillName?: string;
   onMode: (mode: 'sign-in' | 'create') => void; onBack: () => void; onAuthenticated: () => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(prefillName ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
