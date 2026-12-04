@@ -140,8 +140,8 @@ export function Stage({ size, movement, drive, sun = false, ribbon, paused = fal
   let state: 'still' | 'demo' | 'celebrate' = 'still';
   let progress = undefined as typeof onceProgress | undefined;
   if (drive.kind === 'once' && once) { state = 'demo'; progress = onceProgress; }
-  else if (drive.kind === 'loop' && features.stageFigureDemos) state = 'demo';
-  else if (drive.kind === 'reps' && features.tryRepFigure) { state = celebratedTry ? 'celebrate' : 'demo'; progress = repProgress; }
+  else if (drive.kind === 'loop' && features.stageFigureDemos && !reduce) state = 'demo';
+  else if (drive.kind === 'reps' && features.tryRepFigure) { state = celebratedTry ? 'celebrate' : reduce ? 'still' : 'demo'; progress = repProgress; }
   else if (drive.kind === 'celebrate') state = 'celebrate';
 
   const sunOn = features.paperSun && (sun || celebratedTry);

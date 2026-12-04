@@ -84,6 +84,11 @@ test('isQuestionComplete follows each row of the table', () => {
   assert.equal(route.isQuestionComplete('goals', state({ answers: { goals: ['stronger'] } })), true);
   assert.equal(route.isQuestionComplete('experience', state({ answers: { trainingBackground: null } })), false);
   assert.equal(route.isQuestionComplete('experience', state({ answers: { trainingBackground: 'regular' } })), true);
+  assert.equal(route.isQuestionComplete('work-around-check', state({ answers: { injury: { areas: ['knee'], worsening: null, skipped: false } } })), false);
+  assert.equal(route.isQuestionComplete('work-around-check', state()), false);
+  for (const worsening of ['no', 'yes', 'unsure']) {
+    assert.equal(route.isQuestionComplete('work-around-check', state({ answers: { injury: { areas: ['knee'], worsening, skipped: false } } })), true, worsening);
+  }
   assert.equal(route.isQuestionComplete('equipment', state({ preferences: { equipment: [] } })), false);
   assert.equal(route.isQuestionComplete('equipment', state({ preferences: { equipment: ['bands'] } })), true);
   assert.equal(route.isQuestionComplete('days', state()), false);

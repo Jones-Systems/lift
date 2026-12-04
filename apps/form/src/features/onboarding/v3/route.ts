@@ -26,6 +26,7 @@ export function isQuestionComplete(screen: OnboardingScreenV2, state: RouteState
     case 'equipment': return (preferences.equipment?.length ?? 0) >= 1;
     case 'days': return preferences.trainingDaysPerWeek !== undefined;
     case 'length': return preferences.sessionMinutes !== undefined;
+    case 'work-around-check': return answers.injury?.worsening === 'no' || answers.injury?.worsening === 'yes' || answers.injury?.worsening === 'unsure';
     case 'week': return preferences.trainingDaysPerWeek !== undefined && state.draft.weekdays?.length === preferences.trainingDaysPerWeek;
     default: return true;
   }
