@@ -339,6 +339,7 @@
         "apps/form/tests/renderer/shell-first-workout.test.tsx",
         "apps/form/tests/renderer/shell-navigation.test.tsx",
         "apps/form/tests/renderer/shell-onboarding-v3.test.tsx",
+        "apps/form/tests/renderer/shell-plan-edit.test.tsx",
         "apps/form/tests/renderer/text-scale-override.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
         "apps/form/tests/renderer/today-first-plan.test.tsx",
