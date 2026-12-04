@@ -9,14 +9,14 @@
 // What this does not prove: haptics (web is a no-op), VoiceOver, spring feel and frame time, native Dynamic Type,
 // real sign-in and real server behavior. The device pass owns those.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthFlow } from '../../../auth/AuthFlow';
 import { FoundationProvider } from '../../../shared/foundation';
 import { t } from '../../../shared/tokens';
 import { ContinuityTarget, PlainAction, Txt } from '../../../shared/ui';
 import {
-  PREVIEW_DEVICES, PREVIEW_MOTION_LABEL, PREVIEW_TEXT_LABEL, PreviewChips, PreviewDeviceColumn, usePreviewParams,
+  PreviewChips, PreviewCommonChips, PreviewPage, previewReduceMotion, usePreviewParams,
   type PreviewDevice, type PreviewMotion, type PreviewText,
 } from '../../../../gallery/GalleryPreview';
 import { createFlowRecorder, DRAFT_KEY, type FlowRecorder } from '../../draft';
@@ -46,8 +46,6 @@ const ALLOWED: { [K in keyof Params]: readonly string[] } = {
   chrome: ['1', '0'],
 };
 
-const TEXT_OPTIONS = (Object.keys(PREVIEW_TEXT_LABEL) as PreviewText[]).map(value => ({ value, label: PREVIEW_TEXT_LABEL[value] }));
-const MOTION_OPTIONS = (Object.keys(PREVIEW_MOTION_LABEL) as PreviewMotion[]).map(value => ({ value, label: PREVIEW_MOTION_LABEL[value] }));
 const PLAN_OPTIONS: readonly { value: GalleryOutcome; label: string }[] = [
   { value: 'plan', label: 'Plan built' },
   { value: 'source', label: 'Source plan' },
@@ -64,13 +62,8 @@ const START_OPTIONS: readonly { value: GalleryStart; label: string }[] = [
   { value: 'off', label: 'Not offered' },
 ];
 
-/** Windows at least this wide put the controls beside the device; narrower ones stack them above it. */
-const WIDE_WINDOW = 900;
-const CONTROLS_WIDTH = 360;
 const MAX_EVENTS = 6;
 
-const NARROW_NOTE = 'This window is narrower than the device; the preview fills the width.';
-const SCALE_NOTE = 'Text size is emulated on web. Text fields and sheets don’t scale; check them on a device.';
 const LIMITS_NOTE = 'This page doesn’t prove haptics, VoiceOver, spring feel, native Dynamic Type or real server behavior.';
 const STAND_IN_NOTE = 'Gallery stand-in. In the app, the workout screen opens here.';
 const STAND_IN_CAPTION = 'The screen above is a stand-in for the workout screen, so the Ready card’s flight has somewhere to land. It is not the real screen.';
@@ -99,16 +92,13 @@ type StandIn = { planId: string; planName: string };
 export function OnboardingV3Gallery() {
   const [params, setParams] = usePreviewParams(DEFAULTS, ALLOWED);
   return (
-    <FoundationProvider scopeKey="onboarding-v3-gallery" reduceMotion={params.motion === 'system' ? undefined : params.motion === 'reduced'}>
+    <FoundationProvider scopeKey="onboarding-v3-gallery" reduceMotion={previewReduceMotion(params.motion)}>
       <Page params={params} setParams={setParams} />
     </FoundationProvider>
   );
 }
 
 function Page({ params, setParams }: { params: Params; setParams: (patch: Partial<Params>) => void }) {
-  const window = useWindowDimensions();
-  const narrow = window.width < WIDE_WINDOW;
-  const chrome = params.chrome === '1';
   const [mount, setMount] = useState<Mount>(() => mountAt(0, params.screen, params));
   /** The screen the flow reports it is on, so Continue as Rowan shows whenever Save is up. */
   const [live, setLive] = useState<OnboardingScreenV2 | null>(null);
@@ -134,88 +124,42 @@ function Page({ params, setParams }: { params: Params; setParams: (patch: Partia
   };
 
   const screenLabel = GALLERY_SCREENS.find(screen => screen.id === params.screen)?.label ?? params.screen;
-  const caption = `${screenLabel} · ${PREVIEW_TEXT_LABEL[params.text]} · ${PREVIEW_MOTION_LABEL[params.motion]} · ${PREVIEW_DEVICES[params.device].label}`;
 
-  const device = (
-    <PreviewDeviceColumn testID="onboarding-v3-gallery-device-column" device={params.device} text={params.text} fill={!chrome}
-      width={chrome && narrow ? window.width - 2 * t.space.s16 : undefined}>
+  return (
+    <PreviewPage id="onboarding-v3" title="Onboarding v3" subtitle="Synthetic account · nothing is saved or sent" params={params}
+      action={<PlainAction label="Restart" captureId="onboarding-v3-gallery-restart" chevron={null} onPress={() => remount(params.screen)} />}
+      captionLead={screenLabel} limits={LIMITS_NOTE}
+      notes={standIn ? <Txt role="meta" tone="secondary" testID="onboarding-v3-gallery-caption-stand-in">{STAND_IN_CAPTION}</Txt> : null}
+      controls={(
+        <>
+          <PreviewChips label="Screen" value={params.screen} testIDPrefix="onboarding-v3-gallery-screen" onChange={chooseScreen}
+            options={GALLERY_SCREENS.map(screen => ({ value: screen.id, label: screen.label }))} />
+          {mount.plan.identity === 'guest' && live === 'save'
+            ? <PlainAction label="Continue as Rowan" captureId="onboarding-v3-gallery-continue" chevron={null} onPress={continueSignedIn} />
+            : null}
+          <PreviewCommonChips params={params} onChange={setParams} testIDPrefix="onboarding-v3-gallery" />
+          <PreviewChips label="Plan result" value={params.plan} options={PLAN_OPTIONS} testIDPrefix="onboarding-v3-gallery-plan"
+            onChange={plan => setParams({ plan })} />
+          <PreviewChips label="Build pace" value={params.pace} options={PACE_OPTIONS} testIDPrefix="onboarding-v3-gallery-pace"
+            onChange={pace => setParams({ pace })} />
+          <PreviewChips label="Start" value={params.start} options={START_OPTIONS} testIDPrefix="onboarding-v3-gallery-start"
+            onChange={start => setParams({ start })} />
+          <View style={s.divider} />
+          <View style={s.events}>
+            <Txt role="meta" tone="secondary">Events</Txt>
+            <View testID="onboarding-v3-gallery-events" style={s.events}>
+              {events.length
+                ? events.map(event => <Txt key={event.id} role="meta" tone="secondary">{event.text}</Txt>)
+                : <Txt role="meta" tone="secondary">Nothing has been reported yet.</Txt>}
+            </View>
+          </View>
+        </>
+      )}>
       {standIn
         ? <GalleryWorkoutStandIn stand={standIn} onBack={() => remount('ready')} />
         : <FlowHost key={mount.id} mount={mount} authResources={authResources} onLive={setLive} log={log} onStartedWorkout={setStandIn}
             onSignInInstead={() => { log('onSignInInstead'); chooseScreen('welcome'); }} />}
-    </PreviewDeviceColumn>
-  );
-  if (!chrome) return <View testID="onboarding-v3-gallery" style={s.fill}>{device}</View>;
-
-  const header = (
-    <View style={s.header}>
-      <View style={s.headerText}>
-        <Txt role="sectionTitle" accessibilityRole="header">Onboarding v3</Txt>
-        <Txt role="meta" tone="secondary">Synthetic account · nothing is saved or sent</Txt>
-      </View>
-      <PlainAction label="Restart" captureId="onboarding-v3-gallery-restart" chevron={null} onPress={() => remount(params.screen)} />
-    </View>
-  );
-  const controls = (
-    <View testID="onboarding-v3-gallery-controls" style={s.controls}>
-      <PreviewChips label="Screen" value={params.screen} testIDPrefix="onboarding-v3-gallery-screen" onChange={chooseScreen}
-        options={GALLERY_SCREENS.map(screen => ({ value: screen.id, label: screen.label }))} />
-      {mount.plan.identity === 'guest' && live === 'save'
-        ? <PlainAction label="Continue as Rowan" captureId="onboarding-v3-gallery-continue" chevron={null} onPress={continueSignedIn} />
-        : null}
-      <PreviewChips label="Text size" value={params.text} options={TEXT_OPTIONS} testIDPrefix="onboarding-v3-gallery-text"
-        onChange={text => setParams({ text })} />
-      <PreviewChips label="Motion" value={params.motion} options={MOTION_OPTIONS} testIDPrefix="onboarding-v3-gallery-motion"
-        onChange={motion => setParams({ motion })} />
-      <PreviewChips label="Device" value={params.device} testIDPrefix="onboarding-v3-gallery-device" onChange={next => setParams({ device: next })}
-        options={(Object.keys(PREVIEW_DEVICES) as PreviewDevice[]).map(value => ({ value, label: PREVIEW_DEVICES[value].label, disabled: narrow }))}
-        description={narrow ? NARROW_NOTE : undefined} />
-      <PreviewChips label="Plan result" value={params.plan} options={PLAN_OPTIONS} testIDPrefix="onboarding-v3-gallery-plan"
-        onChange={plan => setParams({ plan })} />
-      <PreviewChips label="Build pace" value={params.pace} options={PACE_OPTIONS} testIDPrefix="onboarding-v3-gallery-pace"
-        onChange={pace => setParams({ pace })} />
-      <PreviewChips label="Start" value={params.start} options={START_OPTIONS} testIDPrefix="onboarding-v3-gallery-start"
-        onChange={start => setParams({ start })} />
-      <View style={s.divider} />
-      <View style={s.events}>
-        <Txt role="meta" tone="secondary">Events</Txt>
-        <View testID="onboarding-v3-gallery-events" style={s.events}>
-          {events.length
-            ? events.map(event => <Txt key={event.id} role="meta" tone="secondary">{event.text}</Txt>)
-            : <Txt role="meta" tone="secondary">Nothing has been reported yet.</Txt>}
-        </View>
-      </View>
-    </View>
-  );
-  const stage = (
-    <View style={s.stage}>
-      {device}
-      <View style={s.captions}>
-        <Txt role="meta" tone="secondary" testID="onboarding-v3-gallery-caption">{caption}</Txt>
-        {params.text === 'standard' ? null : <Txt role="meta" tone="secondary" testID="onboarding-v3-gallery-caption-scale">{SCALE_NOTE}</Txt>}
-        {standIn ? <Txt role="meta" tone="secondary" testID="onboarding-v3-gallery-caption-stand-in">{STAND_IN_CAPTION}</Txt> : null}
-        <Txt role="meta" tone="secondary" testID="onboarding-v3-gallery-limits">{LIMITS_NOTE}</Txt>
-      </View>
-    </View>
-  );
-
-  if (narrow) {
-    return (
-      <ScrollView testID="onboarding-v3-gallery" contentContainerStyle={s.narrowContent}>
-        {header}
-        {controls}
-        {stage}
-      </ScrollView>
-    );
-  }
-  return (
-    <View testID="onboarding-v3-gallery" style={s.page}>
-      {header}
-      <View style={s.split}>
-        <ScrollView style={s.controlsColumn} contentContainerStyle={s.columnContent}>{controls}</ScrollView>
-        <ScrollView style={s.fill} contentContainerStyle={s.stageContent}>{stage}</ScrollView>
-      </View>
-    </View>
+    </PreviewPage>
   );
 }
 
@@ -279,19 +223,7 @@ function GalleryWorkoutStandIn({ stand, onBack }: { stand: StandIn; onBack: () =
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 },
-  page: { flex: 1, paddingTop: t.space.s24, gap: t.space.s16 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s16, paddingHorizontal: t.space.s24 },
-  headerText: { flex: 1, gap: t.space.s4 },
-  split: { flex: 1, flexDirection: 'row', borderTopWidth: t.stroke.divider, borderTopColor: t.color.line },
-  controlsColumn: { width: CONTROLS_WIDTH, flexGrow: 0, borderRightWidth: t.stroke.divider, borderRightColor: t.color.line },
-  columnContent: { padding: t.space.s24 },
-  controls: { gap: t.space.s16 },
   divider: { height: t.stroke.divider, backgroundColor: t.color.line },
   events: { gap: t.space.s4 },
-  stageContent: { alignItems: 'center', padding: t.space.s24 },
-  stage: { alignItems: 'center', gap: t.space.s12 },
-  captions: { alignItems: 'center', gap: t.space.s4 },
   standIn: { flex: 1, padding: t.space.s24, gap: t.space.s12 },
-  narrowContent: { padding: t.space.s16, paddingTop: t.space.s24, gap: t.space.s24 },
 });

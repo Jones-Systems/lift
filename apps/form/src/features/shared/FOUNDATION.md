@@ -21,6 +21,7 @@ Motion and works without a network.
 | `figure/` | The paper rig (`rig.ts`), clip format and sampler (`clip.ts`), authored exercise files (`exercises/*.json`), default SVG renderer and the figure gallery page |
 | `FoundationGallery.tsx` | Gallery page; on web open `?gallery=1&page=foundation` (`&foundation=1` still works) |
 | `../../gallery/registry.tsx` | Gallery page registry: `?gallery=1&page=<id>`; an unknown id lists the pages |
+| `../../gallery/GalleryPreview.tsx` | Lane gallery pages compose its `PreviewPage` and `PreviewCommonChips`; improve the shared block, never fork a page's chrome |
 
 ## Mounting
 
