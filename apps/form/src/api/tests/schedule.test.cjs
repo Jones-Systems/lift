@@ -18,11 +18,11 @@ const { ApiError } = transport;
 const codec = compile('schedule.ts', { './transport': transport });
 const { FormResources } = compile('resources.ts', { './client': { ApiError, formApi: null }, './firstPlan': {}, './schedule': codec });
 
-const day = (date, extra = {}) => ({ date, planId: 'plan-a', planName: 'Upper', status: 'planned', ...extra });
+const day = (date, extra = {}) => ({ date, sessionId: 't:' + date + ':plan-a', planId: 'plan-a', planName: 'Upper', status: 'planned', ...extra });
 const schedule = () => ({
   revision: 2, derived: false, zone: 'Europe/London', today: '2027-03-03',
   template: [{ weekday: 1, planId: 'plan-a', time: { kind: 'exact', at: '07:15' } }, { weekday: 3, planId: 'plan-a' }],
-  changes: [{ id: 'change-1', createdAt: '2027-03-03T08:00:00.000Z', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', onConflict: 'swap' },
+  changes: [{ id: 'change-1', createdAt: '2027-03-03T08:00:00.000Z', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', onConflict: 'swap', sessionId: 't:2027-03-03:plan-a', planId: 'plan-a' },
     { id: 'change-2', createdAt: '2027-03-03T08:01:00.000Z', kind: 'shift', fromDate: '2027-03-08', days: 1 }],
   days: [day('2027-03-01', { time: { kind: 'exact', at: '07:15' }, status: 'done' }),
     day('2027-03-04', { movedFrom: '2027-03-03', changeId: 'change-1' }), day('2027-03-09', { status: 'skipped', movedFrom: '2027-03-08', changeId: 'change-2' })],
@@ -96,4 +96,70 @@ test('a schedule read cannot complete for a replacement account', async () => {
   while (!release) await new Promise(resolve => setImmediate(resolve));
   f.switchAccount(); release(schedule());
   await assert.rejects(pending, error => error instanceof ApiError && error.code === 'session_changed');
+});
+
+test('one-off adds, Put back, bounded shifts, effective dates and added days decode exactly and reject drift', () => {
+  const extended = () => {
+    const value = schedule();
+    value.effectiveFrom = '2027-03-08';
+    value.changes.push({ id: 'change-3', createdAt: '2027-03-03T08:02:00.000Z', kind: 'add', toDate: '2027-03-04', planId: 'plan-b' },
+      { id: 'change-4', createdAt: '2027-03-03T08:03:00.000Z', kind: 'shift', fromDate: '2027-03-10', days: 2, until: '2027-03-17' },
+      { id: 'change-5', createdAt: '2027-03-03T08:04:00.000Z', kind: 'putBack', changeId: 'change-3', fromDate: '2027-03-04' });
+    value.days.splice(2, 0, { date: '2027-03-04', sessionId: 'a:00000000-0000-4000-8000-000000000003', planId: 'plan-b', planName: 'Extra', status: 'planned', changeId: 'change-3', added: true });
+    value.changes.push({ id: 'change-6', createdAt: '2027-03-03T08:05:00.000Z', kind: 'skip', fromDate: '2027-03-12', sessionId: 't:2027-03-12:plan-a' });
+    return value;
+  };
+  assert.deepEqual(codec.decodeSchedule(extended()), extended());
+  const mutate = edit => { const value = extended(); edit(value); return value; };
+  for (const value of [
+    mutate(value => { value.changes[2].onConflict = 'shift'; }),
+    mutate(value => { delete value.changes[2].planId; }),
+    mutate(value => { value.changes[2].fromDate = '2027-03-05'; }),
+    mutate(value => { value.changes[3].until = 'next week'; }),
+    mutate(value => { value.changes[3].planId = 'plan-b'; }),
+    mutate(value => { value.changes[0].until = '2027-03-10'; }),
+    mutate(value => { delete value.changes[4].fromDate; }),
+    mutate(value => { value.changes[4].toDate = '2027-03-04'; }),
+    mutate(value => { value.days[2].added = false; }),
+    mutate(value => { delete value.days[0].sessionId; }),
+    mutate(value => { value.days[0].sessionId = 'session-1'; }),
+    mutate(value => { value.changes[5].sessionId = 'x:2027-03-12'; }),
+    mutate(value => { value.changes[5].planId = 'plan-a'; }),
+    mutate(value => { value.changes[4].sessionId = 't:2027-03-04:plan-b'; }),
+    mutate(value => { value.effectiveFrom = 'monday'; }),
+  ]) assert.throws(() => codec.decodeSchedule(value), invalidResponse);
+  assert.deepEqual(codec.decodeScheduleTemplateReceipt({ revision: 3, zone: 'UTC', template: [], effectiveFrom: '2027-03-08' }),
+    { revision: 3, zone: 'UTC', template: [], effectiveFrom: '2027-03-08' });
+  assert.throws(() => codec.decodeScheduleTemplateReceipt({ revision: 3, zone: 'UTC', template: [], effectiveFrom: 7 }), invalidResponse);
+});
+
+test('a one-off add, Put back, a bounded shift and a later template travel with revisions and keys', async () => {
+  const add = { id: 'change-5', createdAt: '2027-03-03T09:00:00.000Z', kind: 'add', toDate: '2027-03-06', planId: 'plan-b' };
+  const putBack = { id: 'change-6', createdAt: '2027-03-03T09:01:00.000Z', kind: 'putBack', changeId: 'change-5', fromDate: '2027-03-06' };
+  const shift = { id: 'change-7', createdAt: '2027-03-03T09:02:00.000Z', kind: 'shift', fromDate: '2027-03-08', days: 1, until: '2027-03-14' };
+  const f = fixture([{ revision: 3, change: add }, { revision: 4, change: putBack }, { revision: 5, change: shift },
+    { revision: 6, zone: 'UTC', template: [], effectiveFrom: '2027-03-08' }]);
+  const current = { revision: 2, zone: 'UTC' };
+  assert.deepEqual((await f.resources.changeSchedule(current, { kind: 'add', toDate: '2027-03-06', planId: 'plan-b' }, 'add-key')).change, add);
+  assert.deepEqual((await f.resources.changeSchedule({ ...current, revision: 3 }, { kind: 'putBack', changeId: 'change-5' }, 'put-back-key')).change, putBack);
+  assert.deepEqual((await f.resources.changeSchedule({ ...current, revision: 4 }, { kind: 'shift', fromDate: '2027-03-08', days: 1, until: '2027-03-14' }, 'shift-key')).change, shift);
+  assert.equal((await f.resources.saveScheduleTemplate({ ...current, revision: 5 }, [], 'UTC', '2027-03-08')).effectiveFrom, '2027-03-08');
+  assert.deepEqual(f.calls.map(call => [call.body, call.key]), [
+    [{ kind: 'add', toDate: '2027-03-06', planId: 'plan-b', expectedRevision: 2, zone: 'UTC' }, 'add-key'],
+    [{ kind: 'putBack', changeId: 'change-5', expectedRevision: 3, zone: 'UTC' }, 'put-back-key'],
+    [{ kind: 'shift', fromDate: '2027-03-08', days: 1, until: '2027-03-14', expectedRevision: 4, zone: 'UTC' }, 'shift-key'],
+    [{ expectedRevision: 5, zone: 'UTC', template: [], effectiveFrom: '2027-03-08' }, undefined],
+  ]);
+});
+
+test('moves, skips and Put back can address one session by its stable id', async () => {
+  const skip = { id: 'change-8', createdAt: '2027-03-03T09:03:00.000Z', kind: 'skip', fromDate: '2027-03-05', sessionId: 'a:00000000-0000-4000-8000-000000000005' };
+  const back = { id: 'change-9', createdAt: '2027-03-03T09:04:00.000Z', kind: 'putBack', changeId: 'change-8', fromDate: '2027-03-05' };
+  const f = fixture([{ revision: 3, change: skip }, { revision: 4, change: back }]);
+  assert.deepEqual((await f.resources.changeSchedule({ revision: 2, zone: 'UTC' }, { kind: 'skip', fromDate: '2027-03-05', sessionId: skip.sessionId }, 'skip-key')).change, skip);
+  assert.deepEqual((await f.resources.changeSchedule({ revision: 3, zone: 'UTC' }, { kind: 'putBack', sessionId: skip.sessionId }, 'back-key')).change, back);
+  assert.deepEqual(f.calls.map(call => call.body), [
+    { kind: 'skip', fromDate: '2027-03-05', sessionId: skip.sessionId, expectedRevision: 2, zone: 'UTC' },
+    { kind: 'putBack', sessionId: skip.sessionId, expectedRevision: 3, zone: 'UTC' },
+  ]);
 });
