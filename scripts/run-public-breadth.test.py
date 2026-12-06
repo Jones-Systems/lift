@@ -30,7 +30,7 @@ class BreadthTests(unittest.TestCase):
         for directory in ("apps/form", "services/api", "packages", "scripts", ".github/workflows"):
             (root / directory).mkdir(parents=True)
         for name in (breadth.HELPER, breadth.CONTRACT_TEST, breadth.MANIFEST, "scripts/run-public-checks.py",
-                     "scripts/run-public-checks.test.py", "scripts/native-impact.test.py", "scripts/ci-placement.test.py",
+                     "scripts/run-public-checks.test.py", *breadth.WORKFLOW_TESTS,
                      ".github/workflows/public-breadth.yml"):
             (root / name).write_bytes((ROOT / name).read_bytes())
         return root
@@ -84,6 +84,13 @@ class BreadthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "hosted selection changed"):
             breadth.partition(ROOT, grown_hosted, discovered + [added], hosted)
         breadth.partition(ROOT, grown_hosted, discovered + [added], hosted + [added])
+
+    def test_boundary_contract_is_hosted_by_the_public_workflow(self):
+        contract = breadth.selection(ROOT)
+        boundary = "scripts/public-boundary.test.py"
+        self.assertIn(boundary, contract["existing_hosted_test_files"])
+        for command in contract["commands"]:
+            self.assertNotIn(boundary, command["test_sources"])
 
     @staticmethod
     def group_files(manifest, group_id):
