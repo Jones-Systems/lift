@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlainAction, Txt } from '../../../variants/a/primitives';
 import { FoundationProvider } from '../foundation';
 import { PaperFigure, type FigureState } from '../illustration';
-import { useReduceMotion } from '../motionProvider';
+import { MotionProvider, useReduceMotion } from '../motionProvider';
 import { t } from '../tokens';
 import { exerciseClips } from './exercises';
 
@@ -29,13 +29,14 @@ function Page({ motion, onMotion }: { motion: MotionChoice; onMotion: (next: Mot
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
   const [celebrate, setCelebrate] = useState(0);
+  const [nods, setNods] = useState(0);
   const [demo, setDemo] = useState(true);
   const state: FigureState = demo ? 'demo' : 'still';
   return (
     <ScrollView style={s.fill} contentContainerStyle={[s.content, { paddingTop: insets.top + t.space.s24, paddingBottom: insets.bottom + t.space.s48 }]}>
       <Txt role="pageTitle" accessibilityRole="header">Paper figure</Txt>
       <Txt tone="secondary">
-        One paper rig, hinge-only, driven by authored key poses. Reduce Motion is {reduce ? 'on: every figure holds its still pose' : 'off'}.
+        One paper rig, hinge-only, driven by authored key poses. Reduce Motion is {reduce ? 'on: every figure holds its key pose' : 'off'}.
       </Txt>
       <View style={s.row}>
         {MOTION_CHOICES.map((choice) => (
@@ -54,11 +55,28 @@ function Page({ motion, onMotion }: { motion: MotionChoice; onMotion: (next: Mot
           </Txt>
         </Card>
       ))}
+      <Card testID="figure-card-key-poses">
+        <Txt role="sectionTitle" accessibilityRole="header">Reduce Motion key poses</Txt>
+        <Txt tone="secondary">Under Reduce Motion each figure holds the one frame that says what the exercise is.</Txt>
+        <MotionProvider reduceMotion>
+          <View style={s.row}>
+            {Object.values(exerciseClips).map((clip) => (
+              <PaperFigure key={clip.id} movement={clip.movement} size={SMALL_SIZE} testID={`figure-key-${clip.id}`} label={`${clip.label}, key pose`} />
+            ))}
+          </View>
+        </MotionProvider>
+      </Card>
+      <Card testID="figure-card-nod">
+        <Txt role="sectionTitle" accessibilityRole="header">Nod</Txt>
+        <Txt tone="secondary">A small acknowledgment when an answer lands. Never under Reduce Motion.</Txt>
+        <PaperFigure movement="stand" size={FIGURE_SIZE} reaction={{ kind: 'nod', key: nods }} testID="figure-nod" />
+        <PlainAction label="Nod" captureId="figure-nod-play" onPress={() => setNods((count) => count + 1)} />
+      </Card>
       <Card testID="figure-card-fallback">
         <Txt role="sectionTitle" accessibilityRole="header">No clip yet</Txt>
         <Txt tone="secondary">A movement without an authored clip stands still instead of leaving a hole.</Txt>
         <View style={s.row}>
-          <PaperFigure movement="row" state={state} size={SMALL_SIZE} testID="figure-fallback-row" />
+          <PaperFigure movement="side" state={state} size={SMALL_SIZE} testID="figure-fallback-side" />
           <PaperFigure movement="squat" size={SMALL_SIZE} testID="figure-still-squat" />
         </View>
       </Card>

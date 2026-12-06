@@ -721,7 +721,7 @@ function Ready({ name, plan, areas, notice }: { name: string; plan: Plan | null;
     <>
       <Nav />
       <Gutter>
-        <Title display testID="a-ready-title" text={plan ? `Your first plan is ready, ${name}.` : `You’re set up, ${name}.`} />
+        <Title display testID="a-ready-title" text={plan ? `Your first plan is ready, ${name}.` : `Your answers are saved, ${name}.`} />
         <View style={s.gap32}><Art /></View>
         {notice ? <View style={s.gap16}>{notice}</View> : null}
         {plan ? (

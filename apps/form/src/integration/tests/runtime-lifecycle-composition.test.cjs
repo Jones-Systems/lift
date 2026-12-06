@@ -59,7 +59,8 @@ function hookDispatcher() {
   }
   return { react, component };
 }
-const jsx = (type, props, key) => ({ type, props, key });
+// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
 const tokens = new Proxy({}, { get: () => tokens });
 const noop = () => {};
@@ -131,8 +132,12 @@ async function fixture() {
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
     'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
     'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
-    'features/cues/CuesScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
+    'features/cues/CuesScreen.tsx': names, 'features/movements/MovementLibraryScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
+    'features/account/EditSheets.tsx': names, 'features/schedule/toasts.ts': names,
+    'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+    'features/shared/shellChrome.tsx': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+    'features/shell/ShellLayers.tsx': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
     'features/shared/tokens.ts': { t: tokens, L: tokens },
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
     'account-lifecycle/native.ts': { async nativeReceiptCustody(id, baseURL) {

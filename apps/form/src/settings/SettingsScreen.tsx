@@ -1,14 +1,17 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { SettingsSlotContext } from '../features/contract';
 import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
+import { scheduleRowValue } from '../features/schedule/today';
+import { useSchedule } from '../features/schedule/useSchedule';
 import { shortDate } from '../features/shared/copy';
 import { BuildInfo } from '../features/shared/BuildInfo';
+import { ReturnAnchor } from '../features/shared/shellChrome';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction,
-  Screen, Segmented, Sheet, StatusLine, Subtitle, Title, Txt,
+  Highlight, Screen, Segmented, Sheet, StatusLine, Subtitle, Title, Txt,
 } from '../features/shared/ui';
 import { LoadingSkeleton } from '../variants/a/components';
 import { useTextScale } from '../variants/a/theme';
@@ -53,6 +56,7 @@ export function SettingsScreen(ctx: SettingsScreenProps) {
 
 function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const model = useSettingsScreenModel(ctx);
+  const scheduleSnapshot = useSchedule(ctx.schedule);
   const [page, setPage] = useState<'settings' | 'privacy'>('settings');
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
   const [otherSessionsSaved, setOtherSessionsSaved] = useState(false);
@@ -88,13 +92,13 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
 
   return <>
     {page === 'privacy' ? <PrivacyScreen model={model} onBack={() => setPage('settings')} /> : (
-      <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
+      <Screen testID="screen-settings" nav={<Nav back={ctx.backLabel ?? 'Today'} onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
           <View testID="a-settings-identity"><Subtitle text={[facts.displayName, facts.email].filter(Boolean).join(' · ')} /></View>
         </Gutter>
         <SettingsGroup heading="App experience" first testID="a-mode-group">
-          <View style={s.choiceGroup}>
+          <Highlight trigger={appModeControl.value} style={s.choiceGroup}>
             <Choices>
               {(['basic', 'advanced'] as const).map(mode => {
                 const state = appModeControl.requested === mode &&
@@ -110,37 +114,38 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
                   onPress={() => { if (!blocked && (!facts.appModeKnown || appModeControl.value !== mode)) model.onSelectAppMode(mode); }} />;
               })}
             </Choices>
-          </View>
+          </Highlight>
           <CommandNotice state={appModeControl.state} onRetry={snapshot.canRetry ? model.onRetryAppMode : undefined}
             testID="a-mode-unknown" retryID="a-mode-retry" />
           <Footnote testID="a-mode-footnote" text="Applies everywhere you use Form with this account. Switching never deletes plans, workouts or history." />
         </SettingsGroup>
         <SettingsGroup heading="Profile">
           <View>
-            <AccountRow label="Name" value={profile.name} testID="a-row-name" onPress={() => model.onRow('profile.name')} />
-            <AccountRow label="Age" value={profile.age === null ? 'Not shared' : String(profile.age)} testID="a-row-age" onPress={() => model.onRow('profile.age')} />
-            <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => model.onRow('profile.body')} />
-            <AccountRow label="Experience" value={EXPERIENCE.find(item => item.value === profile.trainingBackground)?.title ?? 'Not set'}
+            <ValueRow label="Name" value={profile.name} testID="a-row-name" onPress={() => model.onRow('profile.name')} />
+            <ValueRow label="Age" value={profile.age === null ? 'Not shared' : String(profile.age)} testID="a-row-age" onPress={() => model.onRow('profile.age')} />
+            <ValueRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => model.onRow('profile.body')} />
+            <ValueRow label="Experience" value={EXPERIENCE.find(item => item.value === profile.trainingBackground)?.title ?? 'Not set'}
               testID="a-row-experience" onPress={() => model.onRow('profile.background')} />
-            <AccountRow label="Goals" value={profile.goals.slice(0, MAX_GOALS).map(goal => GOALS.find(item => item.key === goal)?.title ?? goal).join(', ') || 'Not set'}
+            <ValueRow label="Goals" value={profile.goals.slice(0, MAX_GOALS).map(goal => GOALS.find(item => item.key === goal)?.title ?? goal).join(', ') || 'Not set'}
               testID="a-row-goals" onPress={() => model.onRow('profile.goals')} />
-            <AccountRow label="Work around" value={injury.areas.length ? areasList(injury.areas) : injury.note ? 'Noted' : 'Nothing noted'}
+            <ValueRow label="Work around" value={injury.areas.length ? areasList(injury.areas) : injury.note ? 'Noted' : 'Nothing noted'}
               testID="a-row-injury" onPress={() => model.onRow('profile.injuries')} last />
           </View>
         </SettingsGroup>
         <SettingsGroup heading="Training">
           <View>
             <AccountRow label="Plans" testID="a-row-plans" onPress={() => model.onRow('training.plans')} />
-            <AccountRow label="Schedule" value={`${preferences.trainingDaysPerWeek} days · ${preferences.sessionMinutes} min`}
+            <ValueRow label="Schedule" value={scheduleRowValue(scheduleSnapshot.view, preferences)}
               testID="a-row-schedule" onPress={() => model.onRow('training.schedule')} />
-            <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ')}
+            <ValueRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ')}
               testID="a-row-equipment" onPress={() => model.onRow('training.equipment')} />
-            <AccountRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
+            <ValueRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
               onPress={() => model.onRow('training.coach')} last={!ctx.openCuesIndex} />
-            {ctx.openCuesIndex ? <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
+            {ctx.openCuesIndex ? <AccountRow label="Movements" value="Demos and cues" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
           </View>
         </SettingsGroup>
         <SettingsGroup heading="Units">
+          <Highlight trigger={`${preferences.loadUnit}|${preferences.heightUnit}`} tone="success">
           <View pointerEvents={blocked ? 'none' : 'auto'} accessibilityState={{ disabled: blocked }}>
             <UnitRow label="Weight"><Segmented testID="a-unit-load" selected={preferences.loadUnit}
               items={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]}
@@ -149,6 +154,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
               items={[{ value: 'cm', label: 'cm' }, { value: 'ft-in', label: 'ft in' }]}
               onSelect={value => { if (!blocked) model.onSetPreference('heightUnit', value); }} /></UnitRow>
           </View>
+          </Highlight>
           {snapshot.preferenceWrite && snapshot.preferenceWrite.field !== 'appMode'
             ? <CommandNotice state={snapshot.preferenceWrite.state} onRetry={snapshot.canRetry ? () => void model.retryCommand() : undefined} /> : null}
           <Footnote text="Form stores kilograms and centimetres and converts them for display." />
@@ -279,6 +285,17 @@ function SettingsGroup({ heading, first, children, testID }: {
     {heading ? <Txt role="meta" tone="secondary" accessibilityRole="header">{heading}</Txt> : null}
     {children}
   </View></Gutter>;
+}
+
+/** A settings row whose displayed value washes briefly when it changes (a saved edit), never on first render. */
+function ValueRow({ value, onPress, ...row }: ComponentProps<typeof AccountRow> & { value: string }) {
+  return (
+    <ReturnAnchor>{mark => (
+      <Highlight trigger={value} tone="success">
+        <AccountRow {...row} value={value} onPress={onPress ? () => { mark(); onPress(); } : undefined} />
+      </Highlight>
+    )}</ReturnAnchor>
+  );
 }
 
 function UnitRow({ label, children, last }: { label: string; children: ReactNode; last?: boolean }) {

@@ -61,6 +61,14 @@ export const BODY_COPY = {
     review: (n: number) => `Review ${n === 1 ? '1 measurement' : `${n} measurements`}`,
     skip: 'Skip for now',
     helper: 'Easier with someone helping.',
+    echo: (text: string) => `= ${text}`,
+    echoA11y: (text: string) => `Same as ${text}`,
+    spoken: { cm: 'centimetres', mm: 'millimetres' },
+    // `added` is the existing "Added this session" heading, so the announcements take their own keys.
+    announceAdded: (label: string, value: string) => `Added ${label}, ${value}.`,
+    announceUpdated: (label: string, value: string) => `Updated ${label}, ${value}.`,
+    ratioProgress: (n: number) => (n === 1 ? '1 ratio ready to review.' : `${n} ratios ready to review.`),
+    fixAbove: (n: number) => (n === 1 ? '1 answer above needs attention.' : `${n} answers above need attention.`),
   },
   results: {
     title: 'Your measurements',
@@ -73,6 +81,8 @@ export const BODY_COPY = {
     ephemeral: 'These screens don’t save or upload your entries, and clear them when you leave. Form hasn’t yet checked what your phone itself may keep.',
     done: 'Done — clear and close',
     addAnother: 'Add another',
+    // String() because session.test.cjs's claims scan calls every copy function with a synthetic array.
+    add: (label: string) => `Add ${String(label).toLowerCase()}`,
   },
   choices: {
     title: 'Body data choices',
@@ -96,6 +106,9 @@ export const BODY_COPY = {
   covered: 'Hidden while Form isn’t in front.',
   cleared: 'Form cleared your entries from these screens when it went to the background.',
   close: 'Close',
+  step: (n: number) => `Step ${n} of 4`,
+  pill: 'This session only',
+  pillSheetTitle: 'This session only',
 } as const;
 
 export const UNAVAILABLE_COPY: Record<UnavailableReason, string> = {

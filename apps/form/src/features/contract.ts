@@ -5,7 +5,7 @@ import type { ApiError } from '../api/client';
 import type { AuthAttemptGuard } from '../api/transport';
 import type { CredentialsPort } from '../api/credentials';
 import type {
-  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan,
+  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan, StoredWorkoutSession,
 } from '../api/domain';
 import type { FormResources } from '../api/resources';
 import type { AccountSettings } from '../api/settings';
@@ -20,6 +20,7 @@ import type { PresentationPolicy } from '../integration/presentationPolicy';
 import type { SourceTrainingRenderer } from './training';
 import type { createContextConfirmation, ContextConfirmationResult } from '../integration/contextConfirmation';
 import type { SavedFirstPlanDestination } from '../integration/savedFirstPlanDestination';
+import type { ScheduleController } from './schedule/controller';
 import type { ReviewedSpeechText, SpeechAvailability, SpeechDraft, SpeechPermissions } from '../native/speech.types';
 
 export type { AppMode, StandardCoachingSession, ManualProgressController };
@@ -54,7 +55,7 @@ export type FormAccountAppProps = {
   /** Activity lane (logging/catalog/streaks). Navigation seam only; absent means no entry point. */
   renderActivity?: (ctx: FeatureSlotContext) => ReactNode;
   /**
-   * Feature requests board (B5, Community-owned module and screens). Navigation seam only: when present, Settings shows
+   * Feature requests board (Community-owned module and screens). Navigation seam only: when present, Settings shows
    * one "Feature requests" row in its grouped list. Absent means no entry point. No new tab.
    */
   renderFeatureRequests?: (ctx: FeatureSlotContext) => ReactNode;
@@ -77,6 +78,8 @@ export type FormAccountAppProps = {
    */
   onSessionAction?: (action: SessionAction) => Promise<SaveResult<null>>;
   onSnapshot?: (snapshot: FormAccountSnapshot) => void;
+  /** Tests and gallery only; product leaves it undefined so Reduce Motion follows the live system value. */
+  reduceMotionOverride?: boolean;
 };
 
 export type SessionAction = 'revokeOtherSessions' | 'revokeAllSessions';
@@ -134,8 +137,12 @@ export type SettingsSlotContext = {
   openBody?: () => void;
   /** Present only when root supplies renderCommunity; group privacy lives in that lane. */
   openCommunitySettings?: () => void;
-  /** Present only when root supplies renderFeatureRequests (B5, Community-owned board). */
+  /** Present only when root supplies renderFeatureRequests (Community-owned board). */
   openFeatureRequests?: () => void;
+  /** Label of the screen Settings returns to ("Today", "Coach", "Plan"…); absent reads "Today". */
+  backLabel?: string;
+  /** The account's schedule controller (weekly summary in the Schedule row); absent in hosts without one. */
+  schedule?: ScheduleController;
   /** Body lane privacy summary; absent → unavailable. Settings displays it and never interprets body data. */
   bodyPrivacy?: BodyPrivacySummary;
   openBodyChoice?: (row: 'photos' | 'derived' | 'improvement') => void;
@@ -174,17 +181,28 @@ export type HomeSlotContext = {
   registerSourceTraining?: (selectExactPlan: (plan: SourcePlan) => boolean) => () => void;
   exercises: Exercise[];
   entitlements: Entitlements | null;
-  openAccount(): void;
-  openPlans(): void;
-  openPlan(planId: string): void;
+  /** `from` names the screen the pushed route returns to (its Back label); absent reads "Today". */
+  openAccount(from?: string): void;
+  openPlans(from?: string): void;
+  openPlan(planId: string, from?: string): void;
   /** Only a confirmed saved receipt can create a guarded, read-only destination. */
   savedFirstPlanDestination(saved: ContextConfirmationResult): SavedFirstPlanDestination | null;
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
-  openSettings(): void;
+  openSettings(from?: string): void;
+  /** Movement list; `from` names the caller for its Back label. */
+  openCuesIndex?: (from?: string) => void;
+  /** Opens one Profile/Training editor sheet over the current screen. Absent in hosts that supply no editors. */
+  openEdit?: (target: SettingsEditTarget) => void;
+  /** The account's schedule controller; absent in hosts without one (Today then shows the legacy plan). */
+  schedule?: ScheduleController;
   openBody?: () => void;
   openCommunity?: () => void;
   openActivity?: () => void;
+  /** A workout Ready already started (the person tapped Start). Present it once, then acknowledge. Never start anything. */
+  firstWorkout?: Readonly<{ session: StoredWorkoutSession; acknowledge(): void }>;
+  /** Completed account with no plans at all (V3 only). Today offers Build my plan. */
+  firstPlanRecovery?: Readonly<{ start(): void }>;
   reload(): Promise<void>;
 };
 

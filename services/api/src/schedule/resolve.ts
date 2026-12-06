@@ -62,6 +62,7 @@ export function applyChanges(template: readonly TemplateEntry[], changes: readon
     const source = plannedAt(from);
     if (!source) continue;
     if (change.kind === 'skip') { source.skipped = true; source.changeId = change.id; continue; }
+    if (change.kind === 'time') { source.time = change.time; source.changeId = change.id; continue; }
     const to = dayNumber(change.toDate);
     if (plannedAt(to, source)) {
       if (change.onConflict === 'swap') {
@@ -71,6 +72,7 @@ export function applyChanges(template: readonly TemplateEntry[], changes: readon
       }
     }
     source.date = to; source.changeId = change.id;
+    if (change.time) source.time = change.time;
   }
   return slots;
 }

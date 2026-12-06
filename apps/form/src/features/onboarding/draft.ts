@@ -223,9 +223,15 @@ export function localDate(date: Date): string {
 
 /* ---------------- sign-out and deletion ---------------- */
 
-/** Sign-out and the account-deletion sweep leave no draft or commitment behind. Both are attempted. */
-export async function clearOnboardingDeviceState(stores: { drafts: DraftStore; commitments: CommitmentStore }): Promise<void> {
-  const results = await Promise.allSettled([stores.drafts.clear(), stores.commitments.clear()]);
+/** Anything on the device that can be wiped. The v3 handoff marker store is one. */
+export interface ClearableStore { clear(): Promise<void>; }
+
+/**
+ * Sign-out and the account-deletion sweep leave no draft, commitment or first-plan handoff marker behind.
+ * Every store is attempted; the first failure is reported once all of them have been tried.
+ */
+export async function clearOnboardingDeviceState(stores: { drafts: DraftStore; commitments: CommitmentStore; handoffs?: ClearableStore }): Promise<void> {
+  const results = await Promise.allSettled([stores.drafts.clear(), stores.commitments.clear(), ...(stores.handoffs ? [stores.handoffs.clear()] : [])]);
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) throw failed.reason;
 }

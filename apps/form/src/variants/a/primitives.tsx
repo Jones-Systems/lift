@@ -7,18 +7,23 @@ import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTim
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
-import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
+import { L, maxMultiplier, t, useEssentialOutline, useTextScale, useTypeStyle, type ColorRole, type TypeRole } from './theme';
 
 /* ---------------- text ---------------- */
 
 export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string };
 
-/** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
+/**
+ * One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type.
+ * Under a gallery's `TextScaleOverride` the size is scaled here instead and native scaling is off; with no
+ * override the props are exactly what they always were.
+ */
 export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
   const ref = useCapture(captureId);
+  const { style: typeStyle, noNativeScaling } = useTypeStyle(role);
   return (
-    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
-      style={[typeStyles[role], tones[tone], style]} />
+    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...(noNativeScaling ? { allowFontScaling: false } : {})} {...rest}
+      style={[typeStyle, tones[tone], style]} />
   );
 }
 

@@ -1,6 +1,6 @@
 // sign-in, email and phone (form-onboarding v1). Providers appear only when the server reports them configured
 // AND a client port exists; nothing is simulated. Every success comes from a stored server session.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AppState, View } from 'react-native';
 import { createAuthSession, type AuthSession } from '../../integration/authSession';
 import { ApiError } from '../../api/client';
@@ -13,20 +13,41 @@ import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
 import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
 import {
-  Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
+  Art, Gutter, InlineStatus, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
+import {
+  displayNumber, emailErrorText, emailFieldErrors, emailFormValid, passwordHint, phoneEcho, phoneStepDirection, signInStatus, toE164,
+  type CapabilitiesState, type EmailField, type PhoneStep,
+} from './authForm';
+import { CodeCells, FlowStep, StepTitle, haptic, useFocusTitleOnChange } from './authMotion';
 
 type Provider = 'apple' | 'google' | 'phone';
 type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' } | { name: 'phone' };
 
-export function AuthFlow({ resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities }: {
+/**
+ * Optional entry framing for the account-last onboarding (v3). Absent, the entry is the plain sign-in screen,
+ * byte for byte. `save-plan` frames the entry as saving the plan the person just shaped; `returning` retitles it
+ * for someone who already has an account. `onBack` adds a Back on the entry route only; `prefillName` seeds the
+ * create-account name field once.
+ */
+export type AuthVariant = 'save-plan' | 'returning';
+
+export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity, notice, onAuthenticated, onRetryCapabilities, variant, onBack, prefillName }: {
   resources: FormResources;
   capabilities: Capabilities | null;
+  /**
+   * Why `capabilities` is null. True: the load failed (say so, offer Try again). False: it is still loading (say
+   * nothing about providers and keep email available). Absent: null means failed, as it always did.
+   */
+  capabilitiesFailed?: boolean;
   identity?: IdentityPorts;
   /** Shown once on entry, e.g. the signed-out copy after a 401. */
   notice: string | null;
   onAuthenticated: () => void;
   onRetryCapabilities: () => void;
+  variant?: AuthVariant;
+  onBack?: () => void;
+  prefillName?: string;
 }) {
   const [route, setRoute] = useState<Route>({ name: 'sign-in' });
   const auth = useMemo(() => createAuthSession(resources.api, identity), [resources.api, identity]);
@@ -42,7 +63,6 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
     });
     return () => { listener.remove(); auth.deactivate(); };
   }, [auth]);
-  const navigate = (next: Route) => { auth.invalidate(); setRoute(next); };
   const ports = { apple: identity?.apple, google: identity?.google, phone: auth.phone };
   const available = useMemo(() => {
     const auth = capabilities?.authentication;
@@ -53,15 +73,21 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
       phone: on(auth?.phone.status) && !!ports.phone,
     } satisfies Record<Provider, boolean>;
   }, [capabilities, identity?.apple, identity?.google, auth]);
+  // The signed-out notice belongs to the entry screen, which remounts on every route change, so whether it was seen
+  // lives here. Any provider press or navigation counts as seen.
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const navigate = (next: Route) => { auth.invalidate(); setRoute(next); setNoticeDismissed(true); };
+  const capabilitiesState: CapabilitiesState = capabilities ? 'loaded' : (capabilitiesFailed ?? true) ? 'failed' : 'loading';
 
   const showPhone = route.name === 'phone' && available.phone;
   const entry = route.name === 'email' ? (
-    <EmailScreen auth={auth} capabilities={capabilities} mode={route.mode}
+    <EmailScreen auth={auth} capabilities={capabilities} mode={route.mode} prefillName={prefillName}
       onMode={(mode) => navigate({ name: 'email', mode })} onBack={() => navigate({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
   ) : !showPhone ? (
-    <SignInScreen available={available} capabilitiesLoaded={!!capabilities} notice={notice} apiBaseUrl={resources.api.baseURL}
-      onEmail={() => navigate({ name: 'email', mode: 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
-      onIdentity={async (p) => { await auth.identity(p); onAuthenticated(); }} onRetryCapabilities={onRetryCapabilities} />
+    <SignInScreen available={available} capabilities={capabilitiesState} notice={notice} noticeDismissed={noticeDismissed}
+      apiBaseUrl={resources.api.baseURL} variant={variant} onBack={onBack}
+      onEmail={() => navigate({ name: 'email', mode: variant === 'save-plan' ? 'create' : 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
+      onIdentity={async (p) => { setNoticeDismissed(true); await auth.identity(p); onAuthenticated(); }} onRetryCapabilities={onRetryCapabilities} />
   ) : null;
   if (!ports.phone) return entry;
 
@@ -77,13 +103,31 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
 
 /* ---------------- sign-in (entry root) ---------------- */
 
-function SignInScreen({ available, capabilitiesLoaded, notice, apiBaseUrl, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
-  available: Record<Provider, boolean>; capabilitiesLoaded: boolean; notice: string | null; apiBaseUrl: string;
+const SIGN_IN_SUBTITLE = 'Sign in to keep your plans, sets and coach notes with you.';
+const ENTRY_COPY = {
+  'save-plan': { title: 'Save your plan', subtitle: 'Create an account to build your plan and keep your workouts.' },
+  returning: { title: 'Sign in to Form', subtitle: SIGN_IN_SUBTITLE },
+} as const;
+
+/** Each single status keeps the testID its predecessors had. */
+const STATUS_ID = { capabilities: 'a-signin-error', identity: 'a-signin-error', notice: 'a-signin-notice', pending: 'a-signin-pending' } as const;
+
+function SignInScreen({ available, capabilities, notice, noticeDismissed, apiBaseUrl, variant, onBack, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
+  available: Record<Provider, boolean>; capabilities: CapabilitiesState; notice: string | null; noticeDismissed: boolean;
+  apiBaseUrl: string; variant?: AuthVariant; onBack?: () => void;
   onEmail: () => void; onPhone: () => void; onIdentity: (p: 'apple' | 'google') => Promise<void>; onRetryCapabilities: () => void;
 }) {
   const [active, setActive] = useState<'apple' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pending = !available.apple && !available.google && !available.phone;
+  const capabilitiesLoaded = capabilities === 'loaded';
+  const pending = capabilitiesLoaded && !available.apple && !available.google && !available.phone;
+  // Until providers are known, email is the way in, so it stays usable while they load or if they failed to.
+  const emailFirst = !capabilitiesLoaded || pending;
+  const statusCapabilities = capabilities === 'failed' && isDisabledApiBase(apiBaseUrl) ? 'loading' : capabilities;
+  const status = signInStatus({
+    capabilities: statusCapabilities, providersPending: pending, identityError: error, shellNotice: notice, noticeDismissed,
+    networkCopy: COPY.network, pendingCopy: COPY.providersPending,
+  });
 
   const run = async (p: 'apple' | 'google') => {
     setActive(p); setError(null);
@@ -93,22 +137,26 @@ function SignInScreen({ available, capabilitiesLoaded, notice, apiBaseUrl, onEma
   };
 
   return (
-    <Screen testID="screen-sign-in" nav={<Nav leading={<Wordmark />} />}>
+    <Screen testID="screen-sign-in" nav={onBack ? <Nav back="Back" onBack={onBack} /> : <Nav leading={<Wordmark />} />}>
       <Gutter>
-        <Title text="Step onto the mat." display testID="a-signin-title" />
-        <Subtitle text="Sign in to keep your plans, sets and coach notes with you." />
+        <Title text={variant ? ENTRY_COPY[variant].title : 'Step onto the mat.'} display testID="a-signin-title" />
+        <Subtitle text={variant ? ENTRY_COPY[variant].subtitle : SIGN_IN_SUBTITLE} />
+        {variant === 'save-plan' ? (
+          <View style={{ gap: t.space.s8, marginTop: t.space.s12 }}>
+            <Txt role="meta" tone="secondary" testID="a-save-existing">Already have an account? These buttons sign you in too.</Txt>
+            <Txt role="meta" tone="secondary" testID="a-save-invite">Form is invite-only for now. Use the email you were invited with.</Txt>
+          </View>
+        ) : null}
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}><Art /></Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}>
         <Stack gap="s16">
-          {notice ? <Notice kind="info" text={notice} captureId="a-signin-notice" announce /> : null}
-          {error ? <Notice kind="error" text={error} captureId="a-signin-error" announce /> : null}
-          {!capabilitiesLoaded && !isDisabledApiBase(apiBaseUrl) ? (
-            <Notice kind="error" text={COPY.network} captureId="a-signin-error"
-              action={{ label: 'Try again', onPress: onRetryCapabilities }} />
+          {status ? (
+            <Notice kind={status.tone} text={status.text} captureId={STATUS_ID[status.kind]}
+              announce={status.kind === 'identity' || status.kind === 'notice'}
+              action={status.retry ? { label: 'Try again', onPress: onRetryCapabilities } : undefined} />
           ) : null}
-          {pending ? <Notice kind="info" text={COPY.providersPending} captureId="a-signin-pending" /> : null}
-          {pending ? (
+          {emailFirst ? (
             <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
           ) : (
             <Stack gap="s12">
@@ -126,7 +174,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, apiBaseUrl, onEma
             </Stack>
           )}
         </Stack>
-        {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
+        {emailFirst ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
         {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
@@ -136,23 +184,32 @@ function SignInScreen({ available, capabilitiesLoaded, notice, apiBaseUrl, onEma
 
 /* ---------------- email ---------------- */
 
-function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated }: {
-  auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create';
+function EmailScreen({ auth, capabilities, mode, prefillName, onMode, onBack, onAuthenticated }: {
+  auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create'; prefillName?: string;
   onMode: (mode: 'sign-in' | 'create') => void; onBack: () => void; onAuthenticated: () => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(prefillName ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; field: boolean } | null>(null);
+  // Fields the person has moved past. Typing in a later field counts as leaving the earlier ones, so a message never
+  // appears under the field being typed in.
+  const [touched, setTouched] = useState<ReadonlySet<EmailField>>(() => new Set());
   const create = mode === 'create';
   const registrationOpen = capabilities?.authentication.emailPassword.registration === 'allowlist';
-  const minLength = 12; // server signup schema min(12)
-  const valid = email.includes('@') && password.length >= (create ? minLength : 1) && (!create || name.trim().length > 0);
+  const valid = emailFormValid({ mode, name, email, password });
+  const fieldErrors = emailFieldErrors({ mode, name, email, password, touched });
+  const hint = passwordHint(mode, password);
+  useFocusTitleOnChange(mode, 'a-email-title');
+
+  const touch = (...fields: EmailField[]) => setTouched((seen) => (fields.every((field) => seen.has(field)) ? seen : new Set([...seen, ...fields])));
+  const clearRejection = () => { if (error?.field) setError(null); };
 
   const submit = async () => {
-    if (!valid || busy) return;
+    if (busy) return;
+    if (!valid) { touch('name', 'email', 'password'); return; }
     setBusy(true); setError(null);
     try {
       if (create) await auth.signUp(name.trim(), email.trim(), password);
@@ -161,65 +218,60 @@ function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated
     } catch (e) {
       const invalid = e instanceof ApiError && e.status === 401;
       setError({ text: invalid ? COPY.invalidCredentials : errorCopy(e), field: invalid });
+      if (invalid) haptic('error');
     } finally { setBusy(false); }
   };
 
   return (
     <Screen testID="screen-email" nav={<Nav back="Sign in" onBack={onBack} />}>
-      <Gutter>
-        <Title text={create ? 'Create your account' : 'Sign in with email'} testID="a-email-title" />
-        <Subtitle text={create ? 'Form is invite-only for now. Use the email address you were invited with.' : 'Use the email and password for your Form account.'} />
-      </Gutter>
-      <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
-        {error ? <Notice kind="error" text={error.text} captureId="a-email-error" announce /> : null}
-        {create ? (
-          <TextAnswer label="First name" value={name} onChangeText={setName} testID="a-name-field"
-            autoComplete="given-name" textContentType="givenName" maxLength={100} />
-        ) : null}
-        <TextAnswer label="Email" value={email} onChangeText={setEmail} testID="a-email-field" keyboardType="email-address"
-          autoComplete="email" textContentType="username" autoCapitalize="none" maxLength={254} />
-        <TextAnswer label="Password" value={password} onChangeText={setPassword} testID="a-password-field" secure={!show}
-          autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
-          autoCapitalize="none" maxLength={128} error={!!error?.field} onSubmitEditing={() => void submit()}
-          trailing={<PlainAction label={show ? 'Hide' : 'Show'} chevron={null} onPress={() => setShow(!show)}
-            accessibilityLabel={show ? 'Hide password' : 'Show password'} />} />
-        {create ? <Txt role="meta" tone="secondary" testID="a-password-hint">At least 12 characters. A passphrase works well.</Txt> : null}
-      </Gutter>
-      <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
-        <PrimaryAction label={create ? 'Create account' : 'Sign in'} captureId="a-email-submit" onPress={() => void submit()}
-          disabled={!valid} loading={busy} />
-        {registrationOpen || create ? (
-          <PlainAction label={create ? 'I already have an account' : 'Create an account'} captureId="a-email-mode" chevron={null}
-            placement="centered" onPress={() => { setError(null); onMode(create ? 'sign-in' : 'create'); }} />
-        ) : null}
-      </Gutter>
+      <FlowStep stepKey={mode} direction={create ? 'forward' : 'back'}>
+        <Gutter>
+          <StepTitle text={create ? 'Create your account' : 'Sign in with email'} testID="a-email-title" />
+          <Subtitle text={create ? 'Form is invite-only for now. Use the email address you were invited with.' : 'Use the email and password for your Form account.'} />
+        </Gutter>
+        <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
+          {create ? (
+            <TextAnswer label="First name" value={name} onChangeText={setName} testID="a-name-field"
+              autoComplete="given-name" textContentType="givenName" maxLength={100}
+              errorMessage={fieldErrors.name ? emailErrorText(fieldErrors.name) : null} />
+          ) : null}
+          <TextAnswer label="Email" value={email} onChangeText={(next) => { setEmail(next); touch('name'); clearRejection(); }} testID="a-email-field"
+            keyboardType="email-address" autoComplete="email" textContentType="username" autoCapitalize="none" maxLength={254}
+            error={!!error?.field} errorMessage={fieldErrors.email ? emailErrorText(fieldErrors.email) : null} />
+          <TextAnswer label="Password" value={password} onChangeText={(next) => { setPassword(next); touch('name', 'email'); clearRejection(); }}
+            testID="a-password-field" secure={!show}
+            autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
+            autoCapitalize="none" maxLength={128} error={!!error?.field} onSubmitEditing={() => void submit()}
+            errorMessage={error?.field ? error.text : fieldErrors.password ? emailErrorText(fieldErrors.password) : null}
+            trailing={<PlainAction label={show ? 'Hide' : 'Show'} chevron={null} onPress={() => setShow(!show)}
+              accessibilityLabel={show ? 'Hide password' : 'Show password'} />} />
+          {hint && !fieldErrors.password ? <Txt role="meta" tone="secondary" testID="a-password-hint">{hint}</Txt> : null}
+        </Gutter>
+        <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
+          {error && !error.field ? <InlineStatus tone="error" message={error.text} testID="a-email-error" /> : null}
+          <PrimaryAction label={create ? 'Create account' : 'Sign in'} captureId="a-email-submit" onPress={() => void submit()}
+            disabled={!valid} loading={busy} />
+          {registrationOpen || create ? (
+            <PlainAction label={create ? 'I already have an account' : 'Create an account'} captureId="a-email-mode" chevron={null}
+              placement="centered" onPress={() => { setError(null); onMode(create ? 'sign-in' : 'create'); }} />
+          ) : null}
+        </Gutter>
+      </FlowStep>
     </Screen>
   );
 }
 
 /* ---------------- phone ---------------- */
 
-/** DGR-005: ten U.S. digits become +1…; input starting with + is sent as typed (server requires E.164). */
-function toE164(input: string): string | null {
-  const trimmed = input.trim();
-  if (trimmed.startsWith('+')) { const digits = trimmed.slice(1).replace(/\D/g, ''); return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null; }
-  const digits = trimmed.replace(/\D/g, '');
-  if (digits.length === 10) return `+1${digits}`;
-  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
-  return null;
-}
-
-function displayNumber(e164: string): string {
-  const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
-  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
-}
-
-type PhoneOperation = { phase: 'pending' } | { phase: 'retry'; intent: string };
+type PhoneOperation = { phase: 'pending'; intent: string } | { phase: 'retry'; intent: string };
 type SavedChallenge = { value: PhoneChallenge; port: PhoneAuthPort; lifecycle: number };
 
 function canRunPhoneOperation(operation: PhoneOperation | null, intent: string) {
   return !operation || (operation.phase === 'retry' && operation.intent === intent);
 }
+
+const PHONE_BUSY = 'A phone request is in progress.';
+const PHONE_RETRY = 'Form couldn’t confirm the result. Retry the same action without changing it.';
 
 function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthenticated }: {
   port: PhoneAuthPort; visible: boolean; lifecycle: RefObject<number>;
@@ -299,6 +351,14 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
     if (visible && ended) discard(showChallengeEnd ? ended : null);
   }, [visible, ended, showChallengeEnd, discard]);
 
+  // Presentation only: which step is showing, which way it entered from, and a shake for a rejected code.
+  const step: PhoneStep = (!codeStep || !challenge) && !reportedEnd ? 'number' : ended ? 'ended' : 'code';
+  const previousStep = useRef<PhoneStep>(step);
+  const direction = phoneStepDirection(previousStep.current, step);
+  useEffect(() => { previousStep.current = step; });
+  useFocusTitleOnChange(step, 'a-phone-title');
+  const [shakeKey, setShakeKey] = useState(0);
+
   const backToNumber = () => {
     if (!isVisible()) return;
     if (currentOperation.current || ended || Date.now() >= expiresAt) discard();
@@ -318,7 +378,7 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
     catch (e) { setError(errorCopy(e)); return; }
     const owner = generation.current;
     const isCurrent = () => owner === generation.current && isVisible();
-    updateOperation({ phase: 'pending' });
+    updateOperation({ phase: 'pending', intent });
     setError(null);
     let next: PhoneChallenge | void;
     try { next = await run(key); }
@@ -332,7 +392,10 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
         } else if (e instanceof ApiError && e.effectUnknown) {
           updateOperation({ phase: 'retry', intent });
           return;
-        } else setError(errorCopy(e));
+        } else {
+          setError(errorCopy(e));
+          if (intent.startsWith('verify:')) { setShakeKey((count) => count + 1); haptic('error'); }
+        }
       }
       settle();
       updateOperation(null);
@@ -347,17 +410,25 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
       setSaved({ value: next, port, lifecycle: ownerLifecycle });
       setCodeStep(true);
       setNow(Date.now());
-    } else onAuthenticated();
+    } else { haptic('success'); onAuthenticated(); }
   };
 
   if (!visible) return null;
 
-  const notice = busy ? 'A phone request is in progress.'
-    : operation?.phase === 'retry' && !ended ? 'Form couldn’t confirm the result. Retry the same action without changing it.'
-      : error;
-  const status = notice ? <Notice kind={busy ? 'info' : 'error'} text={notice} captureId="a-phone-error" announce /> : null;
-  if ((!codeStep || !challenge) && !reportedEnd) {
+  // Only a request this step did not start is reported as "in progress": the step's own request is already shown on its
+  // button, and a pending resend (which has no loading state of its own) counts as elsewhere for Verify. The ended
+  // screen starts nothing, so every pending request is reported there.
+  const own = step === 'number' ? 'challenge:' : step === 'code' ? 'verify:' : null;
+  const owns = busy && own !== null && operation.intent.startsWith(own);
+  const busyElsewhere = busy && !owns;
+  const retrying = operation?.phase === 'retry' && !ended;
+  // On the code step a rejected code is shown at the cells, so the status slot never repeats it.
+  const message = busyElsewhere ? PHONE_BUSY : retrying ? PHONE_RETRY : step === 'code' ? null : error;
+  const status = message ? <Notice kind={busyElsewhere ? 'info' : 'error'} text={message} captureId="a-phone-error" announce /> : null;
+  const flow = (screen: ReactNode) => <FlowStep stepKey={step} direction={direction} resetKey={ownerLifecycle}>{screen}</FlowStep>;
+  if (step === 'number') {
     const e164 = toE164(number);
+    const echo = phoneEcho(number);
     const intent = `challenge:${e164}`;
     const resume = !!challenge && challenge.phoneNumber === e164 && !ended && !operation;
     const start = () => {
@@ -378,37 +449,46 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
         setNumber('');
         onBack();
       }} />}>
-        <Gutter>
-          <Title text="What’s your number?" testID="a-phone-title" />
-          <Subtitle text={resume ? 'Go back to the code we texted you.' : 'We’ll text you a 6-digit code. Message rates may apply.'} />
-        </Gutter>
-        <Gutter style={{ marginTop: t.space.s32, gap: t.space.s12 }}>
-          {status}
-          <TextAnswer label="Mobile number" value={number} onChangeText={setNumber} testID="a-phone-field" keyboardType="phone-pad"
-            autoComplete="tel" textContentType="telephoneNumber" maxLength={20} />
-          <Txt role="meta" tone="secondary">United States (+1)</Txt>
-        </Gutter>
-        <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
-          <PrimaryAction label={resume ? 'Enter code' : 'Text me a code'} captureId="a-phone-submit"
-            disabled={!e164 || !canRunPhoneOperation(operation, intent)} loading={busy} onPress={start} />
-        </Gutter>
+        {flow(
+          <>
+            <Gutter>
+              <StepTitle text="What’s your number?" testID="a-phone-title" />
+              <Subtitle text={resume ? 'Go back to the code we texted you.' : 'We’ll text you a 6-digit code. Message rates may apply.'} />
+            </Gutter>
+            <Gutter style={{ marginTop: t.space.s32, gap: t.space.s12 }}>
+              {status}
+              <TextAnswer label="Mobile number" value={number} onChangeText={setNumber} testID="a-phone-field" keyboardType="phone-pad"
+                autoComplete="tel" textContentType="telephoneNumber" maxLength={20} />
+              {echo ? <Txt role="meta" tone="secondary" testID="a-phone-echo">{echo}</Txt> : null}
+              <Txt role="meta" tone="secondary">United States (+1)</Txt>
+            </Gutter>
+            <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
+              <PrimaryAction label={resume ? 'Enter code' : 'Text me a code'} captureId="a-phone-submit"
+                disabled={!e164 || !canRunPhoneOperation(operation, intent)} loading={busy && owns} onPress={start} />
+            </Gutter>
+          </>,
+        )}
       </Screen>
     );
   }
 
   const nav = <Nav back="Phone" onBack={backToNumber} />;
-  if (ended) {
+  if (step === 'ended') {
     return (
       <Screen testID="screen-phone-code" nav={nav}>
-        <Gutter>
-          <Title text={ended === 'expired' ? 'That code has expired' : 'That code is no longer available'} testID="a-phone-title" />
-          <Subtitle text="Go back to your number to request a new code." />
-        </Gutter>
-        <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
-          {status}
-          <PrimaryAction label="Start over" captureId="a-phone-restart" disabled={busy}
-            onPress={() => { if (currentOperation.current?.phase !== 'pending') backToNumber(); }} />
-        </Gutter>
+        {flow(
+          <>
+            <Gutter>
+              <StepTitle text={ended === 'expired' ? 'That code has expired' : 'That code is no longer available'} testID="a-phone-title" />
+              <Subtitle text="Go back to your number to request a new code." />
+            </Gutter>
+            <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
+              {status}
+              <PrimaryAction label="Start over" captureId="a-phone-restart" disabled={busy}
+                onPress={() => { if (currentOperation.current?.phase !== 'pending') backToNumber(); }} />
+            </Gutter>
+          </>,
+        )}
       </Screen>
     );
   }
@@ -421,29 +501,33 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
   const resendIntent = `resend:${challenge.challengeId}:${challenge.resendAfter}`;
   return (
     <Screen testID="screen-phone-code" nav={nav}>
-      <Gutter>
-        <Title text="Enter the code we texted" testID="a-phone-title" />
-        <Subtitle text={`We sent a 6-digit code to ${displayNumber(challenge.phoneNumber)}.`} />
-      </Gutter>
-      <Gutter style={{ marginTop: t.space.s32, gap: t.space.s12 }}>
-        {status}
-        <TextAnswer label="6-digit code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 10))}
-          testID="a-otp-field" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" />
-        <Txt role="meta" tone="secondary">Codes from Messages fill in on their own. You can paste one too.</Txt>
-      </Gutter>
-      <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
-        <PrimaryAction label="Verify" captureId="a-phone-submit" loading={busy}
-          disabled={!codeValid || !canRunPhoneOperation(operation, verifyIntent)}
-          onPress={() => { if (codeValid) void attempt(verifyIntent, async (key) => { await port.verify(challenge, code, key); }); }} />
-        <PlainAction label="Send a new code" captureId="a-resend" chevron={null} placement="centered"
-          disabled={resendIn > 0 || !canRunPhoneOperation(operation, resendIntent)}
-          onPress={() => {
-            if (Date.now() >= Date.parse(challenge.resendAfter)) void attempt(resendIntent, key => port.resend(challenge, key));
-          }} />
-        {resendIn > 0 ? (
-          <Txt role="meta" tone="secondary" testID="a-resend-countdown" style={{ textAlign: 'center' }}>{`Send a new code in ${clock}`}</Txt>
-        ) : null}
-      </Gutter>
+      {flow(
+        <>
+          <Gutter>
+            <StepTitle text="Enter the code we texted" testID="a-phone-title" />
+            <Subtitle text={`We sent a 6-digit code to ${displayNumber(challenge.phoneNumber)}.`} />
+          </Gutter>
+          <Gutter style={{ marginTop: t.space.s32, gap: t.space.s12 }}>
+            {status}
+            <CodeCells testID="a-otp-field" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 10))}
+              error={error} shakeKey={shakeKey} />
+            <Txt role="meta" tone="secondary">Codes from Messages fill in on their own. You can paste one too.</Txt>
+          </Gutter>
+          <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
+            <PrimaryAction label="Verify" captureId="a-phone-submit" loading={busy && owns}
+              disabled={!codeValid || !canRunPhoneOperation(operation, verifyIntent)}
+              onPress={() => { if (codeValid) void attempt(verifyIntent, async (key) => { await port.verify(challenge, code, key); }); }} />
+            <PlainAction label="Send a new code" captureId="a-resend" chevron={null} placement="centered"
+              disabled={resendIn > 0 || !canRunPhoneOperation(operation, resendIntent)}
+              onPress={() => {
+                if (Date.now() >= Date.parse(challenge.resendAfter)) void attempt(resendIntent, key => port.resend(challenge, key));
+              }} />
+            {resendIn > 0 ? (
+              <Txt role="meta" tone="secondary" testID="a-resend-countdown" style={{ textAlign: 'center' }}>{`Send a new code in ${clock}`}</Txt>
+            ) : null}
+          </Gutter>
+        </>,
+      )}
     </Screen>
   );
 }

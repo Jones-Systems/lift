@@ -40,7 +40,7 @@ name: 01-account-first-plan
     id: a-email-submit
 - scrollUntilVisible:
     element:
-      id: a-email-error
+      id: a-password-field-error
     direction: UP
     timeout: 30000
     centerElement: false
@@ -194,9 +194,11 @@ name: 01-account-first-plan
 - runFlow: helpers/today-settled.yaml
 - scrollUntilVisible:
     element:
-      id: a-today-primary
+      id: a-today-card
     direction: DOWN
     timeout: 20000
     centerElement: false
-- assertVisible: "Native E2E plan"
+# On a scheduled day the card is titled with the plan; on a rest day the plan is inside "Next: … · Native E2E plan".
+- assertVisible:
+    text: ".*Native E2E plan.*"
 - takeScreenshot: 01-account-first-plan

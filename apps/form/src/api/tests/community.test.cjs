@@ -274,7 +274,7 @@ test('denied server capabilities preserve unavailable errors and never activate 
   await assert.rejects(f.bridge.createPost(G, { kind: 'check_in', template: 'at_my_pace', policyVersion: 'community-v1', audiencePreviewAccepted: true }, 'post'), error => error.code === 'community_posting_unavailable');
   assert.equal(f.calls.length, 1);
 });
-test('B4 safety and UGC input guards exclude unaccepted fields, media, links and excessive text', async () => {
+test('safety and UGC input guards exclude unaccepted fields, media, links and excessive text', async () => {
   const f = await fixture();
   for (const input of [{ category: 'privacy', text: 'x'.repeat(1001) }, { category: 'privacy', text: 'https://private.invalid' }, { category: 'privacy', text: 'Review please', accountId: G }])
     assert.throws(() => f.bridge.report(input, 'report'), invalidInput);
@@ -294,7 +294,7 @@ test('bounded memory refuses new intents at capacity and disposal prevents their
   assert.throws(() => f.bridge.withdraw(G, 'overflow'), { code: 'community_intent_capacity' });
   f.bridge.dispose(); assert.throws(() => f.bridge.retry('key-0'), { code: 'session_changed' }); assert.equal(f.calls.length, 64);
 });
-test('all B2 and accepted B4 HTTP methods and paths map to actual service projection shapes', async () => {
+test('every group and accepted safety HTTP method and path maps to actual service projection shapes', async () => {
   const f = await fixture(); let n = 0;
   const key = () => `mapping-${n++}`, profileValue = profile(); const { revision, ...pf } = profileValue;
   const inventory = [

@@ -187,7 +187,8 @@ function shellHarness() {
     useCallback(fn, deps) { return react.useMemo(() => fn, deps); },
     useEffect(fn, deps) { const i = cursor++, old = slots[i]; if (changed(old, deps)) effects.push(() => { old?.cleanup?.(); slots[i] = { deps, cleanup: fn() }; }); },
   };
-  const jsx = (type, props, key) => ({ type, props, key }), names = new Proxy({}, { get: (_, name) => name });
+  // The shell's FoundationProvider root is transparent here: this suite inspects the phase content it wraps.
+  const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key }), names = new Proxy({}, { get: (_, name) => name });
   const tokens = new Proxy({}, { get: () => tokens });
   const f = { read: () => ({ items: [] }), reads: 0, creates: 0 };
   const api = { restore: async () => true, captureAuthContext: () => ({ isCurrent: () => authCurrent }),
@@ -206,9 +207,13 @@ function shellHarness() {
     '../../api/client': { ApiError, commandKey: () => 'synthetic-shell' },
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {} }; } },
-    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
+    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../movements/MovementLibraryScreen': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/commands': {}, '../shared/copy': { COPY: {}, errorCopy: error => error.message },
-    '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names };
+    '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names,
+    '../account/EditSheets': names, '../schedule/toasts': names,
+    '../schedule/controller': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+    '../shared/shellChrome': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+    './ShellLayers': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) } };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');
   const props = { resources, appMode: 'basic', renderHome: ctx => { home = ctx; return 'home'; }, renderSettings: () => 'settings' };
   return Object.assign(f, { render() { cursor = 0; effects = []; const tree = FormAccountApp(props); for (const effect of effects) effect(); return tree; },

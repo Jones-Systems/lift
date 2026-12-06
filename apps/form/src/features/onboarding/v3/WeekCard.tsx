@@ -1,0 +1,83 @@
+// The Week screen's card: seven columns, Monday to Sunday, on the same grid as the ribbon. A workout column
+// shows its letter, date and a filled dot; the minutes appear once below ("Each workout · 35 min"). At Large the
+// columns become seven rows. Cells are Class A: colour only, no scale. Tapping is handled by the screen.
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Txt } from '../../../variants/a/primitives';
+import { useEssentialOutline, useTextScale } from '../../../variants/a/theme';
+import { L, t } from '../../shared/tokens';
+import type { Weekday } from '../flow';
+import { COPY } from './copy';
+import { DayDot, useGridWidth } from './WeekRibbon';
+import { WEEKDAYS, WEEKDAY_LETTER, WEEKDAY_SHORT, longDate, shortDay, weekDates, weekGrid } from './weekPlacement';
+
+export function WeekCard({ weekdays, minutes, today, picked, onCell }: {
+  weekdays: readonly Weekday[]; minutes: number; today: Date; picked: Weekday | null; onCell: (day: Weekday) => void;
+}) {
+  const { large } = useTextScale();
+  const outline = useEssentialOutline();
+  const grid = useGridWidth();
+  const centres = weekGrid(grid.width);
+  const dates = weekDates(today);
+  const on = new Set(weekdays);
+  const label = (day: Weekday) => {
+    const date = longDate(dates[day - 1]);
+    if (picked === day) return `${COPY.week.moving(date)}. ${COPY.week.pickedHint}`;
+    return on.has(day) ? `${date}, workout, ${minutes} minutes` : `${date}, rest day`;
+  };
+  const hint = (day: Weekday) => (picked === null && on.has(day) ? COPY.week.cellHint : undefined);
+
+  if (large) {
+    return (
+      <View testID="a-week-card" style={[s.card, outline]}>
+        {WEEKDAYS.map(day => (
+          <Pressable key={day} testID={`a-week-day-${day}`} accessibilityRole="button" accessibilityLabel={label(day)} accessibilityHint={hint(day)}
+            accessibilityState={{ selected: picked === day }} onPress={() => onCell(day)}
+            style={({ pressed }) => [s.row, picked === day && s.picked, pressed && s.pressed]}>
+            <DayDot filled={on.has(day)} size={16} />
+            <View style={s.rowText}>
+              <Txt role="bodyStrong">{shortDay(dates[day - 1])}</Txt>
+              <Txt role="meta" tone="secondary">{on.has(day) ? COPY.week.workout(minutes) : COPY.week.rest}</Txt>
+            </View>
+          </Pressable>
+        ))}
+      </View>
+    );
+  }
+  return (
+    <View testID="a-week-card" style={[s.card, outline]}>
+      <View onLayout={grid.onLayout} style={s.columns}>
+        {WEEKDAYS.map((day, index) => (
+          <Pressable key={day} testID={`a-week-day-${day}`} accessibilityRole="button" accessibilityLabel={label(day)} accessibilityHint={hint(day)}
+            accessibilityState={{ selected: picked === day }} onPress={() => onCell(day)}
+            style={({ pressed }) => [s.cell, { left: centres[index] - grid.width / 14, width: grid.width / 7 }, picked === day && s.picked, pressed && s.pressed]}>
+            <Txt role="caption" tone="secondary">{WEEKDAY_LETTER[index]}</Txt>
+            <Txt role="bodyStrong">{dates[index].getDate()}</Txt>
+            <DayDot filled={on.has(day)} size={16} />
+          </Pressable>
+        ))}
+      </View>
+      <Txt role="meta" tone="secondary" testID="a-week-minutes" style={s.minutes}>{COPY.week.eachWorkout(minutes)}</Txt>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Txt role="caption" tone="secondary" style={s.range}>{`${WEEKDAY_SHORT[0]} ${dates[0].getDate()} – ${WEEKDAY_SHORT[6]} ${dates[6].getDate()}`}</Txt>
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s12, gap: t.space.s8 },
+  columns: { height: 96, position: 'relative' },
+  cell: {
+    position: 'absolute', top: 0, minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: t.space.s4,
+    borderRadius: t.radius.small, borderWidth: t.stroke.selection, borderColor: t.color.transparent,
+  },
+  row: {
+    minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: t.space.s12, paddingHorizontal: t.space.s8,
+    borderRadius: t.radius.small, borderWidth: t.stroke.selection, borderColor: t.color.transparent,
+  },
+  rowText: { flex: 1 },
+  picked: { borderColor: t.color.action, backgroundColor: t.color.selection },
+  pressed: { backgroundColor: t.color.selection },
+  minutes: { textAlign: 'center' },
+  range: { textAlign: 'center' },
+});

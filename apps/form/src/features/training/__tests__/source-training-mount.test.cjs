@@ -52,10 +52,25 @@ function loader(react, key, appState) {
       if (specifier === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 0 }) };
       if (specifier.endsWith('/api/client') || (specifier === './client' && name.startsWith('api/'))) return { ...load('api/transport.ts'), commandKey: key, formApi: null };
       if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' } } };
-      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice' };
+      // Foundation and shell seams are stubbed by name: the harness runs the real slot logic, not native motion or sheets.
+      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', ShellStack: 'ShellStack', TabTransition: 'TabTransition',
+        useContinuity: () => ({ capture: async () => true, clear: () => undefined }), useToast: () => ({ show: () => 'toast' }) };
+      if (specifier.endsWith('/shared/motion')) return { haptic: () => undefined };
+      if (specifier.endsWith('/shared/shellChrome')) return { focusAccessibility: () => true, useDockReporter: () => () => undefined, useHomeCovered: () => false };
+      if (specifier === '../schedule/useSchedule') return { useReceiptAfterDismiss: () => ({ hold: () => undefined, release: () => undefined }),
+        useSchedule: () => ({ view: { status: 'error', error: load('features/schedule/today.ts').SCHEDULE_UNSUPPORTED }, command: null, busy: false }) };
+      if (specifier === '../schedule/toasts') return { showScheduleReceipt: () => undefined, showScheduleOutcome: () => undefined, showScheduleUnknown: () => undefined };
+      if (specifier === '../schedule/RescheduleSheet') return { RescheduleSheet: 'RescheduleSheet' };
+      if (specifier === './CoachHub') return { CoachHub: 'CoachHub' };
+      if (specifier === './WeekScreen') return { WeekScreen: 'WeekScreen' };
+      // Lane I3 owns the recap and the workout host; this lane only mounts them.
+      if (specifier === './FinishRecap') return { FinishRecap: 'FinishRecap' };
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
-      if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
+      if (specifier === './screens') return Object.fromEntries(['HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
+      if (specifier === './MovementProgress') return { MovementProgressScreen: 'MovementProgressScreen' };
+      if (specifier === '../movements/MovementDetail') return { MovementDetailSheet: 'MovementDetailSheet' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
+      if (specifier === './ActiveWorkout') return { ActiveWorkout: 'ActiveWorkout' };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
       if (!specifier.startsWith('.')) return unexpected(specifier);
       const target = path.resolve(path.dirname(filename), specifier);
@@ -492,4 +507,21 @@ test('foreground event reconciles the mounted rest deadline and stale events can
     f.retainedForeground.forEach(listener => listener('active'));
     assert.equal(f.writes(), writes); assert.equal(f.calls.length, calls);
   } finally { f.unmount(); }
+});
+
+test('a legacy recap reaches the source presenter as its session detail and Plan opens the plans list when there is no controller', async () => {
+  const legacy = sessionFor(legacyPlan(), 'legacy_workout');
+  const f = fixture({ respond(call) { if (call.url === '/v1/workout-sessions/legacy_workout') return legacy; } });
+  let opened = 0; f.ctx.openPlans = () => { opened++; };
+  await f.ready(); assert.equal(f.navigation().tab, 'today');
+  f.navigation().resume(legacy); await drain();
+  const host = find(f.read(), 'ActiveWorkout'); assert.ok(host, 'The legacy workout mounts through the legacy host');
+  host.props.onCompleted({ ...legacy, status: 'completed', completedAt: date }); await drain();
+  const navigation = f.navigation();
+  assert.equal(navigation.tab, 'progress');
+  assert.deepEqual(navigation.route, { name: 'session', id: 'legacy_workout', back: 'Progress' },
+    'The exported route union is unchanged: a recap is its session detail');
+  find(f.read(), 'TabBar').props.onSelect('plan'); await drain();
+  assert.equal(opened, 1); assert.equal(f.navigation().tab, 'progress', 'Plan without a schedule controller does not become a tab');
+  f.unmount();
 });

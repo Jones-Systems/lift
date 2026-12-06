@@ -1,0 +1,172 @@
+{
+  "id": "wall-push-up",
+  "version": 1,
+  "movement": "wallpush",
+  "label": "Wall push-up",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearAnkle",
+    "at": [
+      78,
+      220
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel"
+  ],
+  "prop": {
+    "kind": "wall",
+    "x": 171.4
+  },
+  "braced": [
+    "nearPalm",
+    "farPalm"
+  ],
+  "stillKey": "top",
+  "lag": {
+    "neck": 0.06
+  },
+  "keys": [
+    {
+      "id": "top",
+      "holdMs": 350,
+      "toNextMs": 357,
+      "ease": "in",
+      "angles": {
+        "pelvis": 10,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 93.8,
+        "elbowNear": 10,
+        "wristNear": 82.2,
+        "shoulderFar": 93.8,
+        "elbowFar": 10,
+        "wristFar": 82.2,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 10,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 10
+      }
+    },
+    {
+      "id": "lowering",
+      "holdMs": 0,
+      "toNextMs": 268,
+      "ease": "linear",
+      "angles": {
+        "pelvis": 12.6,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 77.5,
+        "elbowNear": 52.9,
+        "wristNear": 58.2,
+        "shoulderFar": 77.5,
+        "elbowFar": 52.9,
+        "wristFar": 58.2,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 12.6,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 12.6
+      }
+    },
+    {
+      "id": "low",
+      "holdMs": 0,
+      "toNextMs": 625,
+      "ease": "out",
+      "angles": {
+        "pelvis": 18.5,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 69.5,
+        "elbowNear": 95.3,
+        "wristNear": 29.7,
+        "shoulderFar": 69.5,
+        "elbowFar": 95.3,
+        "wristFar": 29.7,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 18.5,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 18.5
+      }
+    },
+    {
+      "id": "bottom",
+      "holdMs": 150,
+      "toNextMs": 500,
+      "ease": "in",
+      "angles": {
+        "pelvis": 23.1,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 73.4,
+        "elbowNear": 118,
+        "wristNear": 7.7,
+        "shoulderFar": 73.4,
+        "elbowFar": 118,
+        "wristFar": 7.7,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 23.1,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 23.1
+      }
+    },
+    {
+      "id": "pressing",
+      "holdMs": 0,
+      "toNextMs": 214,
+      "ease": "linear",
+      "angles": {
+        "pelvis": 18.5,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 69.5,
+        "elbowNear": 95.3,
+        "wristNear": 29.7,
+        "shoulderFar": 69.5,
+        "elbowFar": 95.3,
+        "wristFar": 29.7,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 18.5,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 18.5
+      }
+    },
+    {
+      "id": "near-top",
+      "holdMs": 0,
+      "toNextMs": 286,
+      "ease": "out",
+      "angles": {
+        "pelvis": 12.6,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 77.5,
+        "elbowNear": 52.9,
+        "wristNear": 58.2,
+        "shoulderFar": 77.5,
+        "elbowFar": 52.9,
+        "wristFar": 58.2,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 12.6,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 12.6
+      }
+    }
+  ]
+}

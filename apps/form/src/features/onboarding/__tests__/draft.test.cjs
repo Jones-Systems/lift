@@ -194,3 +194,23 @@ test('the recorder keeps the furthest step, skipped steps and whole seconds only
   resumed.stepViewed('try'); now += 1000; resumed.stepLeft('try', 'next');
   assert.deepEqual(resumed.snapshot(), { furthest: 'goals', skipped: [], seconds: { welcome: 2, try: 5, name: 4, goals: 1 } });
 });
+
+test('clearing device state also clears the first-plan handoff marker, and a failing marker is reported after the others cleared', async () => {
+  const port = fakePort();
+  const drafts = createDraftStore(port, () => T0);
+  const commitments = createCommitmentStore(port);
+  const cleared = [];
+  const handoffs = { clear: async () => { cleared.push('handoffs'); } };
+  await drafts.save(draft());
+  await commitments.save(makeCommitment(3, new Date(2026, 11, 1)));
+  await clearOnboardingDeviceState({ drafts, commitments, handoffs });
+  assert.deepEqual(cleared, ['handoffs']);
+  assert.equal(port.items.size, 0);
+  // The handoff store is optional: the two-store call used by the legacy flow is unchanged.
+  await clearOnboardingDeviceState({ drafts, commitments });
+  assert.deepEqual(cleared, ['handoffs']);
+  await drafts.save(draft());
+  const failing = { clear: async () => { throw new Error('marker locked'); } };
+  await assert.rejects(clearOnboardingDeviceState({ drafts, commitments, handoffs: failing }), /marker locked/);
+  assert.equal(port.items.has(DRAFT_KEY), false, 'the draft was still cleared');
+});
