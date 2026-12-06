@@ -1,0 +1,131 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { mkdtempSync, rmSync, writeFileSync, symlinkSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { expo: base } = require('../app.json');
+const { formShipConfig } = require('./ship-config.cjs');
+const { nativeFingerprint } = require('./native-fingerprint.mjs');
+const { leakKind, scanPublicFiles } = require('./public-leak-guard.mjs');
+
+function scratch(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'form-ship-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function overlayFile(t, overlay) {
+  const file = path.join(scratch(t), 'overlay.json');
+  writeFileSync(file, JSON.stringify(overlay));
+  return { FORM_PRIVATE_OVERLAY_FILE: file };
+}
+
+test('default Expo configuration preserves the public static base', () => {
+  const config = formShipConfig(base, {});
+  assert.deepEqual(config, base);
+  assert.notEqual(config.ios, base.ios);
+});
+
+test('Expo embeds the external API origin and build stamp in its public manifest', t => {
+  const { FORM_PRIVATE_OVERLAY_FILE } = overlayFile(t, { extra: { apiBaseUrl: 'https://training.example' } });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FORM_')));
+  const manifest = JSON.parse(execFileSync(process.execPath, [
+    '-e', "console.log(JSON.stringify(require('expo/config').getConfig(process.cwd(), { isPublicConfig: true }).exp))",
+  ], { cwd: path.resolve(__dirname, '..'), env: { ...env, FORM_PRIVATE_OVERLAY_FILE,
+    FORM_IOS_BUILD_NUMBER: '123', FORM_SLOT_ID: 'exp-03', FORM_BUILD_SHA: 'abc123456789' }, encoding: 'utf8' }));
+  assert.deepEqual(manifest.extra, { apiBaseUrl: 'https://training.example', slotId: 'exp-03', buildSha: 'abc123456789' });
+  assert.equal(manifest.ios.buildNumber, '123');
+});
+
+test('external overlay works for internal Release builds and environment overrides win', t => {
+  const overlay = {
+    name: 'Form Trial',
+    scheme: 'formtrial',
+    ios: { bundleIdentifier: 'org.example.form.trial', buildNumber: '100', infoPlist: {
+      ITSAppUsesNonExemptEncryption: true,
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: false, NSExceptionDomains: {
+        'service.example': { NSExceptionMinimumTLSVersion: 'TLSv1.2' },
+      } },
+    } },
+    extra: { apiBaseUrl: 'https://training.example', slotId: 'exp-01', experimentKey: 'trial', buildSha: 'abcdef012345' },
+  };
+  const env = overlayFile(t, overlay);
+  const config = formShipConfig(base, { ...env, FORM_BUILD_PROFILE: 'release' });
+  assert.deepEqual(config.ios.infoPlist, { ...base.ios.infoPlist, ...overlay.ios.infoPlist });
+  assert.deepEqual(config.extra, overlay.extra);
+  assert.equal(config.ios.bundleIdentifier, overlay.ios.bundleIdentifier);
+  assert.equal(config.ios.buildNumber, '100');
+
+  const stamped = formShipConfig(base, {
+    ...env, FORM_IOS_APP_NAME: 'Form Lab', FORM_IOS_URL_SCHEME: 'formlab', FORM_URL_SCHEME: 'legacy',
+    FORM_IOS_BUNDLE_ID: 'org.example.form.lab', FORM_IOS_BUILD_NUMBER: '20261205012345',
+    FORM_SLOT_ID: 'exp-10', FORM_EXPERIMENT_KEY: 'new', FORM_BUILD_SHA: '012345abcdef',
+  });
+  assert.equal(stamped.name, 'Form Lab');
+  assert.equal(stamped.scheme, 'formlab');
+  assert.equal(stamped.ios.bundleIdentifier, 'org.example.form.lab');
+  assert.equal(stamped.ios.buildNumber, '20261205012345');
+  assert.deepEqual(stamped.extra, { ...overlay.extra, slotId: 'exp-10', experimentKey: 'new', buildSha: '012345abcdef' });
+  assert.equal(base.ios.infoPlist.ITSAppUsesNonExemptEncryption, false);
+});
+
+test('overlay schema and path fail closed without displaying values', t => {
+  for (const invalid of [null, { plugins: [] }, { ios: { entitlements: {} } },
+    { ios: { infoPlist: { ITSAppUsesNonExemptEncryption: 'false' } } },
+    { ios: { infoPlist: { NSAppTransportSecurity: { unsupported: true } } } },
+    { extra: { apiBaseUrl: 'https://training.example/api' } }, { extra: { slotId: 'exp-11' } },
+    JSON.parse('{"__proto__":{"name":"unexpected"}}')]) {
+    assert.throws(() => formShipConfig(base, overlayFile(t, invalid)), /^Error: Form app config:/);
+  }
+  const appJson = path.resolve(__dirname, '../app.json');
+  const link = path.join(scratch(t), 'overlay.json');
+  symlinkSync(appJson, link);
+  for (const file of [appJson, 'overlay.json', link]) {
+    assert.throws(() => formShipConfig(base, { FORM_PRIVATE_OVERLAY_FILE: file }), /outside this checkout/);
+  }
+  assert.throws(() => formShipConfig(base, { FORM_IOS_BUILD_NUMBER: 'invalid' }), /FORM_IOS_BUILD_NUMBER/);
+  assert.throws(() => formShipConfig(base, { FORM_SLOT_ID: 'exp-00' }), /FORM_SLOT_ID/);
+});
+
+test('native fingerprint stays stable across runtime stamps and changes for native fields', t => {
+  const plain = nativeFingerprint({});
+  assert.match(plain.fingerprint, /^[a-f0-9]{64}$/);
+  assert.ok(plain.nativeInputs.includes('app.config.ts'));
+  assert.ok(plain.nativeInputs.includes('package-lock.json (runtime dependency graph)'));
+  assert.ok(plain.nativeInputs.some(file => file.endsWith('/FormHealth.podspec')));
+  assert.ok(plain.nativeInputs.some(file => file.endsWith('/FormVoiceModule.swift')));
+  const env = overlayFile(t, { extra: { apiBaseUrl: 'https://training.example' } });
+  assert.deepEqual(nativeFingerprint({ ...env, FORM_IOS_BUILD_NUMBER: '90210', FORM_EXPERIMENT_KEY: 'iteration',
+    FORM_SLOT_ID: 'main', FORM_BUILD_SHA: 'abc123def45' }), plain);
+  assert.notEqual(nativeFingerprint({ FORM_IOS_BUNDLE_ID: 'org.example.form.trial' }).fingerprint, plain.fingerprint);
+  const ats = { ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsLocalNetworking: false } } } };
+  const changed = nativeFingerprint(overlayFile(t, ats));
+  assert.notEqual(changed.fingerprint, plain.fingerprint);
+  assert.deepEqual(nativeFingerprint(overlayFile(t, { ...ats, ios: { ...ats.ios, buildNumber: '3' } })), changed);
+});
+
+test('public guard detects network and signing indicators and checks staged bytes independently', t => {
+  const address = second => [100, second, 1, 2].join('.');
+  assert.equal(leakKind(address(63)), null);
+  assert.equal(leakKind(address(128)), null);
+  for (const second of [64, 99, 100, 119, 127]) assert.ok(leakKind(address(second)));
+  const host = ['example', 'ts', 'net'].join('.');
+  const signingId = ['A1B2C', '3D4E5'].join('');
+  for (const value of [host, ['Auth', 'Key', '_trial'].join(''), ['signing', 'p8'].join('.'),
+    `DEVELOPMENT_TEAM = ${signingId}`, signingId, `<key>TeamIdentifier</key><string>${signingId}</string>`]) {
+    assert.ok(leakKind(value));
+  }
+  const dir = scratch(t);
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+  const file = path.join(dir, 'source.txt');
+  git('init', '-q');
+  writeFileSync(file, host);
+  git('add', '--', 'source.txt');
+  writeFileSync(file, 'safe');
+  const findings = scanPublicFiles(dir);
+  assert.deepEqual(findings, ['Git index: source.txt contains private DNS suffix']);
+  assert.ok(findings.every(report => !report.includes(host)));
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture');
+  assert.deepEqual(scanPublicFiles(dir), findings, 'an unstaged edit cannot hide a tracked leak');
+});

@@ -1,8 +1,13 @@
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
-export const API_BASE = process.env.EXPO_PUBLIC_FORM_API_URL ?? 'http://127.0.0.1:9';
+export const DISABLED_API_BASE = 'http://127.0.0.1:9';
+const overlayApiBase = Constants.expoConfig?.extra?.apiBaseUrl;
+export const API_BASE = (typeof overlayApiBase === 'string' ? overlayApiBase : undefined) ??
+  process.env.EXPO_PUBLIC_FORM_API_URL ?? DISABLED_API_BASE;
+export const isDisabledApiBase = (base: string) => base.replace(/\/$/, '') === DISABLED_API_BASE;
 const SESSION_KEY = 'form.private.session.v1';
 const KEYCHAIN = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
