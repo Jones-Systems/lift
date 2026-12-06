@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } = require('node:fs');
+const { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -9,9 +9,26 @@ const { formShipConfig } = require('./ship-config.cjs');
 const { nativeFingerprint } = require('./native-fingerprint.mjs');
 const { leakKind, scanPublicFiles } = require('./public-leak-guard.mjs');
 const app = path.resolve(__dirname, '..');
+const repo = path.resolve(app, '../..');
+
+function insideDir(parent, child) {
+  const rel = path.relative(parent, child);
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+function outsideScratchBase() {
+  const repoReal = realpathSync(repo);
+  for (const baseDir of [tmpdir(), '/tmp', path.dirname(repoReal)]) {
+    try {
+      const candidate = realpathSync(baseDir);
+      if (!insideDir(repoReal, candidate)) return candidate;
+    } catch { /* try next candidate */ }
+  }
+  return path.dirname(repoReal);
+}
 
 function scratch(t) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'form-ship-test-'));
+  const dir = mkdtempSync(path.join(outsideScratchBase(), 'form-ship-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
