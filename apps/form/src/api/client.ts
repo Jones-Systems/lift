@@ -4,7 +4,8 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
 export const DISABLED_API_BASE = 'http://127.0.0.1:9';
-const overlayApiBase = Constants.expoConfig?.extra?.apiBaseUrl;
+export const buildConfig = Constants.expoConfig;
+const overlayApiBase = buildConfig?.extra?.apiBaseUrl;
 export const API_BASE = (typeof overlayApiBase === 'string' ? overlayApiBase : undefined) ??
   process.env.EXPO_PUBLIC_FORM_API_URL ?? DISABLED_API_BASE;
 export const isDisabledApiBase = (base: string) => base.replace(/\/$/, '') === DISABLED_API_BASE;

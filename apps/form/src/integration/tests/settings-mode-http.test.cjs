@@ -67,8 +67,7 @@ function appLoader(h, subscriptions) {
     expo: { isRunningInExpoGo: () => true, requireOptionalNativeModule: unavailable },
     'expo-crypto': { randomUUID, getRandomBytesAsync: unavailable, digestStringAsync: unavailable },
     'expo-secure-store': { isAvailableAsync: unavailable, getItemAsync: unavailable, setItemAsync: unavailable, deleteItemAsync: unavailable },
-    'expo-apple-authentication': { isAvailableAsync: unavailable, signInAsync: unavailable },
-    'expo-constants': { default: { expoConfig: { version: '1.0.0', ios: { buildNumber: '1' }, extra: {} } }, expoConfig: { version: '1.0.0', ios: { buildNumber: '1' }, extra: {} } } };
+    'expo-apple-authentication': { isAvailableAsync: unavailable, signInAsync: unavailable } };
   const leaves = new Map([
     ['features/shared/ui', names], ['variants/a/components', names],
   ]);
@@ -78,7 +77,7 @@ function appLoader(h, subscriptions) {
     else if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.ts');
     assert.ok(file.startsWith(appRoot + path.sep));
     const relative = path.relative(appRoot, file), stem = relative.replace(/\.(ts|tsx)$/, '').split(path.sep).join('/');
-    if (stem === 'api/client') return { ...load('api/transport.ts'), formApi: null, commandKey: randomUUID, isDisabledApiBase: () => false };
+    if (stem === 'api/client') return { ...load('api/transport.ts'), formApi: null, commandKey: randomUUID };
     if (stem === 'variants/a/theme') return { ...load('features/shared/tokens.ts'), useTextScale: () => ({ large: false }) };
     if (leaves.has(stem)) return leaves.get(stem);
     if (cache.has(file)) return cache.get(file).exports;

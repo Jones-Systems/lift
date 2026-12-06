@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AppState, View } from 'react-native';
 import { createAuthSession, type AuthSession } from '../../integration/authSession';
-import { ApiError, isDisabledApiBase } from '../../api/client';
+import { ApiError } from '../../api/client';
 import { phoneChallengeEnd } from '../../api/phoneSignIn';
 import type { Capabilities } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
@@ -11,7 +11,7 @@ import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
 import { useCommandKey } from '../shared/commands';
 import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
-import { BuildInfo } from '../shared/BuildInfo';
+import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
 import {
   Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';

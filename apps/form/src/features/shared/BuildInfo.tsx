@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import Constants from 'expo-constants';
-import { isDisabledApiBase } from '../../api/client';
+import { buildConfig } from '../../api/client';
 import { Footnote, PlainAction } from './ui';
+
+export const isDisabledApiBase = (base: string) => base.replace(/\/$/, '') === 'http://127.0.0.1:9';
 
 type Reachability = 'disabled' | 'unchecked' | 'checking' | 'reachable' | 'unreachable';
 
@@ -13,7 +14,7 @@ const messages: Record<Reachability, string | null> = {
   unreachable: 'Training service unreachable. Check Tailscale or your network.',
 };
 
-export function buildStamp(config = Constants.expoConfig) {
+export function buildStamp(config = buildConfig) {
   const extra = config?.extra;
   const version = config?.version;
   const build = config?.ios?.buildNumber;
