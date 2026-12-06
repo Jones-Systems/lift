@@ -58,13 +58,110 @@ function assertAppIcon(icon) {
   assert.equal(png[25], 2, `${icon} must be 24-bit RGB without an alpha channel`);
 }
 
+const profile = '11111111-2222-3333-4444-555555555555';
+const team = ['ABCDE', '12345'].join('');
+const identity = '0123456789abcdef0123456789abcdef01234567';
+
 test('default Expo configuration preserves the public static base', () => {
   const config = formShipConfig(base, {});
   assert.deepEqual(config, base);
+  assert.deepEqual(config.plugins, base.plugins);
+  assert.deepEqual(formShipConfig(base, { FORM_IOS_PROVISIONING_PROFILE: '' }), config);
+  assert.deepEqual(formShipConfig(base, {
+    FORM_IOS_DEVELOPMENT_TEAM: team, FORM_IOS_CODE_SIGN_IDENTITY: identity,
+  }), config);
   assert.deepEqual(formShipConfig(base, { EXPO_PUBLIC_FORM_VARIANT: '' }), base);
   assert.notEqual(config.ios, base.ios);
   assert.equal(config.icon, './assets/icons/form-main.png');
   assertAppIcon(config.icon);
+});
+
+function signingProject(productType) {
+  const project = require('xcode').project('project.pbxproj');
+  const targetAttributes = {
+    app: { ProvisioningStyle: 'Automatic', CreatedOnToolsVersion: '27.0' },
+    tests: { ProvisioningStyle: 'Automatic', TestTargetID: 'app' },
+  };
+  const buildConfigurations = {
+    debug: { buildSettings: { CODE_SIGN_STYLE: 'Automatic', OTHER_SWIFT_FLAGS: 'existing' } },
+    release: { buildSettings: { CODE_SIGN_STYLE: 'Automatic' } },
+    tests: { buildSettings: { CODE_SIGN_STYLE: 'Automatic' } },
+    project: { buildSettings: { CODE_SIGN_STYLE: 'Automatic' } },
+  };
+  project.hash = { project: { objects: {
+    PBXProject: {
+      project: { targets: [{ value: 'tests' }, { value: 'app' }], attributes: { TargetAttributes: targetAttributes } },
+      project_comment: 'Project object',
+    },
+    PBXNativeTarget: {
+      tests: { productType: '"com.apple.product-type.bundle.unit-test"', buildConfigurationList: 'testList' },
+      app: { productType, buildConfigurationList: 'appList' },
+      app_comment: 'Form',
+    },
+    XCConfigurationList: {
+      appList: { buildConfigurations: [{ value: 'debug' }, { value: 'release' }] },
+      testList: { buildConfigurations: [{ value: 'tests' }] },
+    },
+    XCBuildConfiguration: buildConfigurations,
+  } } };
+  return { project, buildConfigurations, targetAttributes };
+}
+
+test('manual signing applies to all application configurations and only the application target', async () => {
+  const { project, buildConfigurations, targetAttributes } = signingProject('"com.apple.product-type.application"');
+  const config = formShipConfig(base, {
+    FORM_IOS_PROVISIONING_PROFILE: profile,
+    FORM_IOS_DEVELOPMENT_TEAM: team,
+    FORM_IOS_CODE_SIGN_IDENTITY: identity,
+  });
+  assert.deepEqual(config.plugins, base.plugins);
+  await config.mods.ios.xcodeproj({ ...config, modResults: project, modRequest: {} });
+
+  const expected = {
+    CODE_SIGN_STYLE: 'Manual',
+    PROVISIONING_PROFILE_SPECIFIER: `"${profile}"`,
+    CODE_SIGN_IDENTITY: `"${identity}"`,
+    '"CODE_SIGN_IDENTITY[sdk=iphoneos*]"': `"${identity}"`,
+    DEVELOPMENT_TEAM: team,
+  };
+  assert.deepEqual(buildConfigurations.debug.buildSettings, { ...expected, OTHER_SWIFT_FLAGS: 'existing' });
+  assert.deepEqual(buildConfigurations.release.buildSettings, expected);
+  assert.deepEqual(buildConfigurations.tests.buildSettings, { CODE_SIGN_STYLE: 'Automatic' });
+  assert.deepEqual(buildConfigurations.project.buildSettings, { CODE_SIGN_STYLE: 'Automatic' });
+  assert.deepEqual(targetAttributes, {
+    app: { ProvisioningStyle: 'Manual', CreatedOnToolsVersion: '27.0', DevelopmentTeam: team },
+    tests: { ProvisioningStyle: 'Automatic', TestTargetID: 'app' },
+  });
+});
+
+test('manual signing defaults to Apple Development and preserves the existing team', async () => {
+  const { project, buildConfigurations, targetAttributes } = signingProject('com.apple.product-type.application');
+  buildConfigurations.release.buildSettings.DEVELOPMENT_TEAM = team;
+  targetAttributes.app.DevelopmentTeam = team;
+  const config = formShipConfig(base, { FORM_IOS_PROVISIONING_PROFILE: profile });
+  await config.mods.ios.xcodeproj({ ...config, modResults: project, modRequest: {} });
+
+  const settings = buildConfigurations.release.buildSettings;
+  assert.equal(settings.CODE_SIGN_IDENTITY, '"Apple Development"');
+  assert.equal(settings['"CODE_SIGN_IDENTITY[sdk=iphoneos*]"'], '"Apple Development"');
+  assert.equal(settings.DEVELOPMENT_TEAM, team);
+  assert.equal(targetAttributes.app.DevelopmentTeam, team);
+  assert.equal(buildConfigurations.debug.buildSettings.DEVELOPMENT_TEAM, undefined);
+});
+
+test('invalid manual signing values fail even without a provisioning profile', () => {
+  const invalid = {
+    FORM_IOS_PROVISIONING_PROFILE: ['invalid', ` ${profile}`],
+    FORM_IOS_DEVELOPMENT_TEAM: ['invalid', '', team.toLowerCase()],
+    FORM_IOS_CODE_SIGN_IDENTITY: ['Apple Distribution', '', `${identity}0`],
+  };
+  for (const [key, values] of Object.entries(invalid)) {
+    for (const value of values) {
+      assert.throws(() => formShipConfig(base, { [key]: value }), {
+        message: `Form app config: ${key} has an invalid value`,
+      });
+    }
+  }
 });
 
 test('each numbered variant stamps its identity and selects its native appearance and icon', () => {
