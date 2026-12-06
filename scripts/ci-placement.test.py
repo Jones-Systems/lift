@@ -56,6 +56,9 @@ class PlacementTests(unittest.TestCase):
             types = re.search(r"^  pull_request:\s*\n    types: \[(.+)\]$", pr, re.MULTILINE)
             self.assertIsNotNone(types)
             self.assertEqual(types[1].split(", "), ["opened", "synchronize", "reopened"])
+        public_events = PUBLIC.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("  push:\n    branches: [build/lift]\n", public_events)
+        self.assertIn("github.event_name == 'push'", PUBLIC)
 
     def test_public_boundary_runs_immediately_after_source_verification(self):
         steps = PUBLIC.split("\n      - ")

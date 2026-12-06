@@ -5,6 +5,8 @@ run-name: >-
 
 on:
   workflow_dispatch:
+  push:
+    branches: [build/lift]
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -18,7 +20,7 @@ concurrency:
 jobs:
   public-checks:
     name: Public app, API and portable checks
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
