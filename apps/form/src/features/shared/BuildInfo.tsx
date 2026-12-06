@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildConfig } from '../../api/client';
-import { Footnote, PlainAction } from './ui';
+import { Footnote, PlainAction } from '../shared/ui';
 
 export const isDisabledApiBase = (base: string) => base.replace(/\/$/, '') === 'http://127.0.0.1:9';
 
