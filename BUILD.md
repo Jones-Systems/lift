@@ -37,20 +37,37 @@ PYTHONDONTWRITEBYTECODE=1 python3 apps/form/scripts/ci-ios-simulator.test.py
 ```
 
 The hosted job has a 60-minute limit and its build step a 55-minute limit.
-Requests for the same source/ref serialize. A PR synchronize event cancels older
-work in that PR's existing concurrency group; edits, reopens and manual dispatch
-do not request in-progress cancellation. Do not rerun cancelled superseded heads;
-the latest exact head and current base must still finish green.
-Every PR from a branch in this repository receives an exact-head simulator
-build, including draft PRs. The Lift public checks workflow runs separately;
-its exact job name
-`Public app, API and portable checks` is required for routine Lift merges.
-The launch workflow remains the existing paired Form qualification hold;
-advisory E2E does not replace it or relax PAIRED-DEVELOPMENT.md. Both launch and
-public checks retain PR edits to support the existing Form refresh route.
+Requests for the same source/ref serialize. A PR synchronize event cancels
+older work in that PR's existing concurrency group. Reopens and manual dispatch
+preserve active runs. Use the latest exact head for native qualification.
+The workflow builds the exact head of same-repository PRs matching its path
+filters, including drafts. PR opens, synchronizations and reopens trigger the
+public checks and eligible simulator builds. PR body edits and base retargeting
+do not queue either workflow.
+
+## 3-Lane + Asynchronous Trunk-Sync
+
+Lane 1 variations on Lift `var/*` and `work/*` branches use Lift builds and
+drafts with zero Form PRs, markers or CI. In Lane 2, promote winners to
+`build/lift` once Lift's required **Public app, API and portable checks** job
+passes and Lift's review and acceptance requirements are met. The job runs
+`python3 -B scripts/public-boundary.py` immediately after verifying the
+checked-out SHA and before dependency setup. Form pulls batched trunk
+checkpoints with `tools/lift/sync.py` and records `Lift-Sync: <full-sha>`.
+Lane 3 keeps private research, designs and overlays in Form's `docs/`,
+`sources/` and `configs/`.
+
+Tier 0 privacy violations block Lift. Form overlays, sync lag and Form-side
+conflicts are handled independently of Lift builds and merges.
+`Form-PR:` and `Lift-PR:` markers are optional compatibility for in-flight
+legacy pairs. See [PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md).
+
 Required-check PR-to-green targets are median 10 minutes and p90 20 minutes
 including queue time; required-job duration targets 390 seconds. These are
 measurement budgets, not weaker assertions or a change to timeout limits.
+
+## Simulator evidence
+
 Manual dispatch remains available for any pushed source revision. The read-only workflow token is
 not persisted by checkout. No private secrets or signing accounts are required.
 
