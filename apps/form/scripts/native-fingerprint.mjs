@@ -36,17 +36,19 @@ function sourceFiles(dir) {
 
 export function nativeFingerprint(env = process.env, appDir = app) {
   const { expo } = readJson(path.join(appDir, 'app.json'));
+  const resolved = shipConfig.formShipConfig(expo, env);
   const { packages } = readJson(path.join(appDir, 'package-lock.json'));
   const productionDependencies = Object.fromEntries(Object.entries(packages)
     .filter(([key, entry]) => key !== '' && !entry.dev));
   const inputs = {
     'app.json (native config)': nativeConfig(expo),
-    'Expo config (resolved native fields)': nativeConfig(shipConfig.formShipConfig(expo, env)),
+    'Expo config (resolved native fields)': nativeConfig(resolved),
     'package-lock.json (runtime dependency graph)': { direct: packages[''].dependencies, packages: productionDependencies },
   };
   const configs = readdirSync(appDir).filter(name => /^app\.config\.(?:js|ts|cjs|mjs)$/.test(name));
   const files = [...configs.map(name => path.join(appDir, name)), path.join(appDir, 'scripts/ship-config.cjs'),
     ...sourceFiles(path.join(appDir, 'modules')), ...sourceFiles(path.join(appDir, 'plugins'))];
+  if (resolved.icon) files.push(path.resolve(appDir, resolved.icon));
   for (const file of files) inputs[path.relative(appDir, file)] = sha256(readFileSync(file));
   return {
     fingerprint: sha256(JSON.stringify(canonical(inputs))),

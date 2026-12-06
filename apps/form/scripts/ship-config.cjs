@@ -148,6 +148,7 @@ function formShipConfig(base, env = process.env) {
     buildSha: setting(env, 'FORM_BUILD_SHA', schema.extra.buildSha),
   });
   if (variant) {
+    config.icon = `./assets/icons/form-f${Number(variant.id)}.png`;
     config.userInterfaceStyle = variant.appearance;
     stamp.formVariant = variant.id;
     stamp.formVariantName = variant.name;
