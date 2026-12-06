@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { mkdtempSync, rmSync, writeFileSync, symlinkSync } = require('node:fs');
+const { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -8,6 +8,7 @@ const { expo: base } = require('../app.json');
 const { formShipConfig } = require('./ship-config.cjs');
 const { nativeFingerprint } = require('./native-fingerprint.mjs');
 const { leakKind, scanPublicFiles } = require('./public-leak-guard.mjs');
+const app = path.resolve(__dirname, '..');
 
 function scratch(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'form-ship-test-'));
@@ -21,6 +22,13 @@ function overlayFile(t, overlay) {
   return { FORM_PRIVATE_OVERLAY_FILE: file };
 }
 
+function expoManifest(cwd, settings) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FORM_')));
+  return JSON.parse(execFileSync(process.execPath, [
+    '-e', "console.log(JSON.stringify(require('expo/config').getConfig(process.cwd(), { isPublicConfig: true }).exp))",
+  ], { cwd, env: { ...env, ...settings }, encoding: 'utf8' }));
+}
+
 test('default Expo configuration preserves the public static base', () => {
   const config = formShipConfig(base, {});
   assert.deepEqual(config, base);
@@ -28,14 +36,25 @@ test('default Expo configuration preserves the public static base', () => {
 });
 
 test('Expo embeds the external API origin and build stamp in its public manifest', t => {
-  const { FORM_PRIVATE_OVERLAY_FILE } = overlayFile(t, { extra: { apiBaseUrl: 'https://training.example' } });
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FORM_')));
-  const manifest = JSON.parse(execFileSync(process.execPath, [
-    '-e', "console.log(JSON.stringify(require('expo/config').getConfig(process.cwd(), { isPublicConfig: true }).exp))",
-  ], { cwd: path.resolve(__dirname, '..'), env: { ...env, FORM_PRIVATE_OVERLAY_FILE,
-    FORM_IOS_BUILD_NUMBER: '123', FORM_SLOT_ID: 'exp-03', FORM_BUILD_SHA: 'abc123456789' }, encoding: 'utf8' }));
+  const overlay = overlayFile(t, { extra: { apiBaseUrl: 'https://training.example' } });
+  const manifest = expoManifest(app, { ...overlay, FORM_IOS_BUILD_NUMBER: '123', FORM_SLOT_ID: 'exp-03',
+    FORM_BUILD_SHA: 'abc123456789' });
   assert.deepEqual(manifest.extra, { apiBaseUrl: 'https://training.example', slotId: 'exp-03', buildSha: 'abc123456789' });
   assert.equal(manifest.ios.buildNumber, '123');
+});
+
+test('Expo can load the sibling store policy and still resolve an internal Release slot', t => {
+  const fixture = path.join(scratch(t), 'apps/form');
+  mkdirSync(path.join(fixture, 'scripts'), { recursive: true });
+  for (const file of ['app.json', 'app.config.ts', 'package.json', 'scripts/ship-config.cjs']) {
+    copyFileSync(path.join(app, file), path.join(fixture, file));
+  }
+  symlinkSync(path.join(app, 'node_modules'), path.join(fixture, 'node_modules'), 'dir');
+  writeFileSync(path.join(fixture, 'app.config.js'),
+    "exports.formAppConfig = (base, env) => ({ ...base, name: env.FORM_BUILD_PROFILE === 'release' ? 'Store' : base.name });");
+  const release = { FORM_BUILD_PROFILE: 'release' };
+  assert.equal(expoManifest(fixture, release).name, 'Store');
+  assert.equal(expoManifest(fixture, { ...release, ...overlayFile(t, { name: 'Internal' }) }).name, 'Internal');
 });
 
 test('external overlay works for internal Release builds and environment overrides win', t => {

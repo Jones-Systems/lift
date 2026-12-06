@@ -4,6 +4,8 @@ const path = require('node:path');
 const app = path.resolve(__dirname, '..');
 const root = path.resolve(app, '../..');
 const storeConfigPath = path.join(app, 'app.config.js');
+// Expo caches the TypeScript config under its transpiled filename after evaluating its imports.
+const storePolicy = existsSync(storeConfigPath) ? require(storeConfigPath).formAppConfig : undefined;
 
 const pattern = regex => value => typeof value === 'string' && regex.test(value);
 const text = pattern(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,126}[^\s\x00-\x1f\x7f])?$/u);
@@ -120,10 +122,7 @@ function assign(target, values) {
 function formShipConfig(base, env = process.env) {
   const file = env.FORM_PRIVATE_OVERLAY_FILE;
   const overlay = file ? readOverlay(file) : {};
-  // Expo prefers this TypeScript entry point. Compose the store policy when present for public builds.
-  const config = !file && existsSync(storeConfigPath)
-    ? require(storeConfigPath).formAppConfig(base, env)
-    : structuredClone(base);
+  const config = !file && storePolicy ? storePolicy(base, env) : structuredClone(base);
   const { ios = {}, extra = {} } = overlay;
   assign(config, {
     name: setting(env, 'FORM_IOS_APP_NAME', schema.name) ?? overlay.name,
