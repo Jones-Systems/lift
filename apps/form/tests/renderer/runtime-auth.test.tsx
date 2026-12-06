@@ -8,6 +8,7 @@ import { FormResources } from '../../src/api/resources';
 import type { Account } from '../../src/api/domain';
 import type { AccountSecuritySlotContext, SaveResult, SettingsSlotContext } from '../../src/features/contract';
 import { SettingsScreen } from '../../src/settings/SettingsScreen';
+import { BuildInfo, buildStamp } from '../../src/features/shared/BuildInfo';
 
 const origin = 'https://form.renderer.invalid';
 const pendingCleanup: (() => Promise<void>)[] = [];
@@ -18,6 +19,28 @@ function deferred<T>() {
 }
 const json = (value: unknown, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers });
 const denied = () => json({ error: { code: 'unauthenticated', message: 'Synthetic authoritative 401' } }, 401);
+
+test('build info distinguishes disabled configuration from an unreachable service and supports retry', async () => {
+  const disabled = await render(<BuildInfo apiBaseUrl="http://127.0.0.1:9" />);
+  expect(screen.getByText('Training service disabled in this build.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Check training service' })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  await disabled.unmount();
+
+  jest.mocked(fetch).mockRejectedValueOnce(new Error(origin));
+  await render(<BuildInfo apiBaseUrl={origin} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Check training service' }));
+  expect(await screen.findByText('Training service unreachable. Check Tailscale or your network.')).toBeTruthy();
+  expect(screen.queryByText(origin)).toBeNull();
+  expect(fetch).toHaveBeenLastCalledWith(`${origin}/health`, expect.objectContaining({ credentials: 'omit' }));
+
+  jest.mocked(fetch).mockResolvedValueOnce(json({ service: 'form-api', status: 'ok' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Check training service' }));
+  expect(await screen.findByText('Training service reachable.')).toBeTruthy();
+  expect(buildStamp({ name: 'Form', slug: 'form', version: '1.2.3', ios: { buildNumber: '123' },
+    extra: { buildSha: 'abcdef012345', slotId: 'exp-02', experimentKey: 'strength' } })).toBe('1.2.3 (123) · abcdef0 · exp-02 · strength');
+});
+
 function account(id: string): Account {
   return { accountId: id, appAccountToken: `synthetic-${id}`,
     onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null },

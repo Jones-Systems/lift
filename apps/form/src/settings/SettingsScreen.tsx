@@ -6,6 +6,7 @@ import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heigh
 import { scheduleRowValue } from '../features/schedule/today';
 import { useSchedule } from '../features/schedule/useSchedule';
 import { shortDate } from '../features/shared/copy';
+import { BuildInfo } from '../features/shared/BuildInfo';
 import { ReturnAnchor } from '../features/shared/shellChrome';
 import { L, t } from '../features/shared/tokens';
 import {
@@ -208,6 +209,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           <PlainAction label="Sign out" tone="ink" chevron={null} captureId="a-sign-out"
             disabled={blocked && snapshot.session?.command !== 'signOut'} onPress={() => openConfirmation('signOut')} />
           <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" />
+          <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} />
         </SettingsGroup>
       </Screen>
     )}

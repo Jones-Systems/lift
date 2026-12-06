@@ -11,6 +11,7 @@ import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
 import { useCommandKey } from '../shared/commands';
 import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
+import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
 import {
   Art, Gutter, InlineStatus, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
@@ -84,7 +85,7 @@ export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity
       onMode={(mode) => navigate({ name: 'email', mode })} onBack={() => navigate({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
   ) : !showPhone ? (
     <SignInScreen available={available} capabilities={capabilitiesState} notice={notice} noticeDismissed={noticeDismissed}
-      variant={variant} onBack={onBack}
+      apiBaseUrl={resources.api.baseURL} variant={variant} onBack={onBack}
       onEmail={() => navigate({ name: 'email', mode: variant === 'save-plan' ? 'create' : 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
       onIdentity={async (p) => { setNoticeDismissed(true); await auth.identity(p); onAuthenticated(); }} onRetryCapabilities={onRetryCapabilities} />
   ) : null;
@@ -111,19 +112,20 @@ const ENTRY_COPY = {
 /** Each single status keeps the testID its predecessors had. */
 const STATUS_ID = { capabilities: 'a-signin-error', identity: 'a-signin-error', notice: 'a-signin-notice', pending: 'a-signin-pending' } as const;
 
-function SignInScreen({ available, capabilities, notice, noticeDismissed, variant, onBack, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
+function SignInScreen({ available, capabilities, notice, noticeDismissed, apiBaseUrl, variant, onBack, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
   available: Record<Provider, boolean>; capabilities: CapabilitiesState; notice: string | null; noticeDismissed: boolean;
-  variant?: AuthVariant; onBack?: () => void;
+  apiBaseUrl: string; variant?: AuthVariant; onBack?: () => void;
   onEmail: () => void; onPhone: () => void; onIdentity: (p: 'apple' | 'google') => Promise<void>; onRetryCapabilities: () => void;
 }) {
   const [active, setActive] = useState<'apple' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const loaded = capabilities === 'loaded';
-  const pending = loaded && !available.apple && !available.google && !available.phone;
+  const capabilitiesLoaded = capabilities === 'loaded';
+  const pending = capabilitiesLoaded && !available.apple && !available.google && !available.phone;
   // Until providers are known, email is the way in, so it stays usable while they load or if they failed to.
-  const emailFirst = !loaded || pending;
+  const emailFirst = !capabilitiesLoaded || pending;
+  const statusCapabilities = capabilities === 'failed' && isDisabledApiBase(apiBaseUrl) ? 'loading' : capabilities;
   const status = signInStatus({
-    capabilities, providersPending: pending, identityError: error, shellNotice: notice, noticeDismissed,
+    capabilities: statusCapabilities, providersPending: pending, identityError: error, shellNotice: notice, noticeDismissed,
     networkCopy: COPY.network, pendingCopy: COPY.providersPending,
   });
 
@@ -174,6 +176,7 @@ function SignInScreen({ available, capabilities, notice, noticeDismissed, varian
         </Stack>
         {emailFirst ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
+        {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
     </Screen>
   );
