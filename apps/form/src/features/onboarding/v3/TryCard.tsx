@@ -10,7 +10,8 @@ import { useEssentialOutline, useTextScale } from '../../../variants/a/theme';
 import { motionScale, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { PressFeedback, ProgressBar } from '../../shared/motionPrimitives';
-import { L, t } from '../../shared/tokens';
+import { actionText, L, t } from '../../shared/tokens';
+import { surfaceStyle } from '../../shared/light';
 import { COPY } from './copy';
 
 export type Reps = 0 | 1 | 2 | 3;
@@ -44,7 +45,7 @@ export function TryCard({ reps, onRep }: { reps: Reps; onRep: () => void }) {
         <ProgressBar progress={reps / 3} testID="a-try-progress" />
       </View>
       <View testID="a-practice-set" style={[s.chip, done && s.chipDone]} accessible accessibilityLabel={done ? `${COPY.try.chip}, done` : COPY.try.chip}>
-        {done ? <CheckMark size={L.icon.inline} color={t.color.action} draw reduceMotion={reduce} /> : <View style={s.chipRing} />}
+        {done ? <CheckMark size={L.icon.inline} color={actionText} draw reduceMotion={reduce} /> : <View style={s.chipRing} />}
         <Txt role="bodyStrong">{COPY.try.chip}</Txt>
       </View>
       <PressFeedback kind="button" testID="a-rep" disabled={done} onPress={onRep}
@@ -57,17 +58,17 @@ export function TryCard({ reps, onRep }: { reps: Reps; onRep: () => void }) {
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s16, gap: t.space.s12 },
+  card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s16, gap: t.space.s12, ...surfaceStyle('card') },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dots: { flexDirection: 'row', gap: t.space.s8 },
   dot: { width: 20, height: 20, borderRadius: t.radius.capsule, borderWidth: t.stroke.selection },
-  dotOn: { backgroundColor: t.color.action, borderColor: t.color.action },
+  dotOn: { backgroundColor: actionText, borderColor: actionText },
   dotOff: { backgroundColor: t.color.surface, borderColor: t.color.controlBorder },
   chip: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: t.space.s8, minHeight: t.layout.frame.minimumTarget,
     paddingHorizontal: t.space.s12, borderRadius: t.radius.chip, borderWidth: t.stroke.selection, borderColor: t.color.line,
   },
-  chipDone: { backgroundColor: t.color.selection, borderColor: t.color.action },
+  chipDone: { backgroundColor: t.color.selection, borderColor: actionText },
   chipRing: { width: L.icon.inline, height: L.icon.inline, borderRadius: t.radius.capsule, borderWidth: t.stroke.selection, borderColor: t.color.controlBorder },
   rep: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, backgroundColor: t.color.action, paddingHorizontal: t.space.s24 },
   repLarge: { minHeight: 64 },

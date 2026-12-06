@@ -4,7 +4,8 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Txt } from '../../../variants/a/primitives';
 import { useEssentialOutline, useTextScale } from '../../../variants/a/theme';
-import { L, t } from '../../shared/tokens';
+import { actionText, L, t } from '../../shared/tokens';
+import { surfaceStyle } from '../../shared/light';
 import type { Weekday } from '../flow';
 import { COPY } from './copy';
 import { DayDot, useGridWidth } from './WeekRibbon';
@@ -65,7 +66,7 @@ export function WeekCard({ weekdays, minutes, today, picked, onCell }: {
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s12, gap: t.space.s8 },
+  card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s12, gap: t.space.s8, ...surfaceStyle('card') },
   columns: { height: 96, position: 'relative' },
   cell: {
     position: 'absolute', top: 0, minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: t.space.s4,
@@ -76,7 +77,7 @@ const s = StyleSheet.create({
     borderRadius: t.radius.small, borderWidth: t.stroke.selection, borderColor: t.color.transparent,
   },
   rowText: { flex: 1 },
-  picked: { borderColor: t.color.action, backgroundColor: t.color.selection },
+  picked: { borderColor: actionText, backgroundColor: t.color.selection },
   pressed: { backgroundColor: t.color.selection },
   minutes: { textAlign: 'center' },
   range: { textAlign: 'center' },

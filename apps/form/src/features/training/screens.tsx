@@ -7,7 +7,7 @@ import { useTextScale } from '../../variants/a/theme';
 import { EmptyBlock, LoadingSkeleton, SessionSummary } from '../../variants/a/components';
 import { deviceCivilToday, formatDay, type CivilDate } from '../schedule/dates';
 import { compactWeek, dayPreview, resolveToday, weekProgress, weekStrip, withFirstPlan } from '../schedule/today';
-import { L, t } from '../shared/tokens';
+import { L, t, variantTheme } from '../shared/tokens';
 import {
   AccountRow, Art, ChoiceRow, Choices, Gutter, InlineStatus, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner,
   Subtitle, TabTransition, Title, Txt, Wordmark,
@@ -136,7 +136,7 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
           <>
             <SessionSummary eyebrow={HC.inProgress(startedTime(open.startedAt))} title={open.planSnapshot.name}
               meta={[plural(open.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
-            <PrimaryAction label={`Resume ${open.planSnapshot.name}`} captureId="a-resume" loading={isResuming(resume, open.id)}
+            <PrimaryAction label={`Resume ${open.planSnapshot.name}`} captureId="a-resume" loading={isResuming(resume, open.id)} colors={variantTheme?.native.forestAction ?? undefined}
               onPress={() => onResume(open)} />
             <ResumeFeedback resume={resume} sessionId={open.id} onRetry={() => onResume(open)} onGoToWorkout={onGoToWorkout} />
           </>
@@ -402,7 +402,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
       </Gutter>
       {x.status === 'active' ? (
         <Section tight>
-          <PrimaryAction label="Resume workout" captureId="a-session-resume" loading={isResuming(resume, x.id)} onPress={() => onResume(x)} />
+          <PrimaryAction label="Resume workout" captureId="a-session-resume" loading={isResuming(resume, x.id)} colors={variantTheme?.native.forestAction ?? undefined} onPress={() => onResume(x)} />
           <ResumeFeedback resume={resume} sessionId={x.id} onRetry={() => onResume(x)} onGoToWorkout={onGoToWorkout} />
         </Section>
       ) : null}

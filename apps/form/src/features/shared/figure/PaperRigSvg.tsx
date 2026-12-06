@@ -10,12 +10,14 @@ import Reanimated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { t } from '../tokens';
+import { t, variantTheme } from '../tokens';
 import type { FigureReaction, FigureStillPose } from '../illustration';
 import { motionSpring } from '../motion';
 import { mixPoses, sampleClip, type CompiledClip } from './clip';
 import { celebrateTargetFor, clipStandsStill, nodTargetFor, standingClip } from './exercises';
 import { clampAngles, RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, solveRig, type PaperTone } from './rig';
+
+const PAPER_CUT = variantTheme?.color.art.paperCut ?? t.color.surface;
 
 const TONE: Record<PaperTone, string> = {
   skin: t.color.art.skin,
@@ -138,7 +140,7 @@ export function PaperRigSvg({ clip, state, size, progress, paused, stillPose = '
     <View testID={testID} style={{ width: size, height: RIG_BOX.height * scale }}>
       {clip.prop?.kind === 'wall' ? (
         <Svg testID={testID ? `${testID}-wall` : undefined} {...canvas}>
-          <Path d={wallPath(clip.prop.x)} fill={t.color.art.mat} stroke={t.color.surface} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
+          <Path d={wallPath(clip.prop.x)} fill={t.color.art.mat} stroke={PAPER_CUT} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
         </Svg>
       ) : null}
       <Svg {...canvas}>
@@ -170,7 +172,7 @@ function PaperCard({ index, solved, scale, testID }: { index: number; solved: Sh
     <Reanimated.View testID={testID} pointerEvents="none"
       style={[{ position: 'absolute', left: (px - reach) * scale, top: (py - reach) * scale, width: box, height: box }, motion]}>
       <Svg width={box} height={box} viewBox={`${px - reach} ${py - reach} ${reach * 2} ${reach * 2}`}>
-        <Path d={part.path} fill={TONE[part.tone]} stroke={t.color.surface} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
+        <Path d={part.path} fill={TONE[part.tone]} stroke={PAPER_CUT} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
       </Svg>
     </Reanimated.View>
   );

@@ -21,7 +21,10 @@ export function buildStamp(config = buildConfig) {
   const sha = typeof extra?.buildSha === 'string' ? extra.buildSha.slice(0, 7) : null;
   const slot = typeof extra?.slotId === 'string' ? extra.slotId : null;
   const experiment = typeof extra?.experimentKey === 'string' ? extra.experimentKey : null;
-  return [version && (build ? `${version} (${build})` : version), sha, slot, experiment].filter(Boolean).join(' · ');
+  const variant = typeof extra?.formVariant === 'string' ? extra.formVariant : null;
+  const variantName = typeof extra?.formVariantName === 'string' ? extra.formVariantName : null;
+  const variantStamp = variant ? `variant ${variant}${variantName ? ` (${variantName})` : ''}` : null;
+  return [version && (build ? `${version} (${build})` : version), sha, slot, experiment, variantStamp].filter(Boolean).join(' · ');
 }
 
 export function BuildInfo({ apiBaseUrl }: { apiBaseUrl: string }) {

@@ -18,6 +18,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { PressFeedback, ProgressBar } from '../../shared/motionPrimitives';
 import { PlainAction } from '../../shared/ui';
 import { L, t } from '../../shared/tokens';
+import { surfaceStyle } from '../../shared/light';
 import type { CommitStage, CommitStatus } from '../commit';
 import { COPY } from './copy';
 import { BUILD_SWEEP_MS } from './motionLocal';
@@ -133,7 +134,7 @@ function Sweep() {
 const s = StyleSheet.create({
   stack: { gap: t.space.s12 },
   wash: { borderRadius: t.radius.field },
-  row: { minHeight: 64, justifyContent: 'center', gap: t.space.s8, padding: t.space.s16, borderRadius: t.radius.field, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, overflow: 'hidden' },
+  row: { minHeight: 64, justifyContent: 'center', gap: t.space.s8, padding: t.space.s16, borderRadius: t.radius.field, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card'), overflow: 'hidden' },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
   icon: { width: L.icon.standard, height: L.icon.standard, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: t.space.s2 },

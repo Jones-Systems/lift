@@ -67,13 +67,13 @@ function DayButton({ day, selected, large, onPress, register }: { day: Day; sele
 
 /* ---------------- CMP-A07 SessionSummary ---------------- */
 
-export function SessionSummary({ title, meta, eyebrow, captureId }: { title: string; meta: readonly string[]; eyebrow?: string; captureId?: string }) {
+export function SessionSummary({ title, meta, eyebrow, captureId, color }: { title: string; meta: readonly string[]; eyebrow?: string; captureId?: string; color?: string }) {
   const ref = useCapture(captureId);
   return (
     <View ref={ref} testID={captureId} style={s.session}>
-      {eyebrow ? <Txt role="meta" tone="secondary">{eyebrow}</Txt> : null}
-      <Txt role="sectionTitle" accessibilityRole="header">{title}</Txt>
-      <MetaLine items={meta} />
+      {eyebrow ? <Txt role="meta" tone="secondary" style={color ? { color } : undefined}>{eyebrow}</Txt> : null}
+      <Txt role="sectionTitle" accessibilityRole="header" style={color ? { color } : undefined}>{title}</Txt>
+      <MetaLine items={meta} color={color} />
     </View>
   );
 }

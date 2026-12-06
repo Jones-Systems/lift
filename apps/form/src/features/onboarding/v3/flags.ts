@@ -23,13 +23,13 @@ export const DEFAULT_FEATURES: OnboardingFeatures = {
 let override: boolean | null = null;
 
 /**
- * The v3 mount gate, evaluated at call time (not at module load) so a test can change it. Unset means legacy:
- * Release, TestFlight, CI and Jest builds stay on the legacy flow until the renders are approved.
+ * The v3 mount gate, evaluated at call time so a test can change it. Numbered
+ * builds opt in directly; unnumbered builds keep their existing flag and preview behavior.
  * `EXPO_PUBLIC_*` is inlined at build time, the same pattern as `EXPO_PUBLIC_FORM_API_URL`.
  */
-export function isOnboardingV3Enabled(): boolean {
+export function isOnboardingV3Enabled(numberedBuild = false): boolean {
   if (override !== null) return override;
-  if (process.env.EXPO_PUBLIC_FORM_ONBOARDING_V3 === '1') return true;
+  if (numberedBuild || process.env.EXPO_PUBLIC_FORM_ONBOARDING_V3 === '1') return true;
   // A browser window is checked first: a host with no window never asks the platform module.
   if (typeof window !== 'undefined' && Platform.OS === 'web') {
     try { return new URLSearchParams(window.location.search).get('onboarding') === 'v3'; } catch { return false; }

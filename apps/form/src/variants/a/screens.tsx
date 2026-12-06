@@ -1,5 +1,6 @@
 // Open Mat five tab roots (Today, Plan, Workout, Coach, Progress) and their four sheets,
 // composed only from the shared components. Layout follows app/app.js + app/open-mat.css.
+import { variantTheme } from '../../features/shared/tokens';
 import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon, OpenMatArt } from './art';
@@ -504,7 +505,7 @@ function adjustSheet(state: State, api: Api): SheetSpec {
         </SheetSection>
         <SheetActions>
           <Txt role="body">Nothing changes until you apply this option.</Txt>
-          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
+          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" colors={variantTheme?.native.forestAction ?? undefined} onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
           <PlainAction label="Keep 35-minute workout" captureId="a-adjust-keep" chevron={null} placement="centered" onPress={() => api.closeSheet()} />
         </SheetActions>
       </>

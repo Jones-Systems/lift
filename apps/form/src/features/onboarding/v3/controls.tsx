@@ -13,7 +13,7 @@ import { Highlight, Shake } from '../../shared/motionFeedback';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { PressFeedback } from '../../shared/motionPrimitives';
 import { Gutter } from '../../shared/ui';
-import { L, t } from '../../shared/tokens';
+import { actionText, L, t, variantTheme } from '../../shared/tokens';
 import { REFUSAL_WINDOW_MS } from './motionLocal';
 
 /** What a control's `onPress` reports. Nothing fires until it has answered. */
@@ -87,6 +87,9 @@ function CheckGlyph({ on, size = 16, color = t.color.onAction }: { on: boolean; 
 
 /* ---------------- choice card (Class B) ---------------- */
 
+const selectedColor = variantTheme ? { color: variantTheme.color.selectedInk } : undefined;
+const unselectedBorder = variantTheme?.color.controlBorder ?? t.color.line;
+
 /** A whole-row choice: Goals, Experience, Equipment, Check. Min height 56 (64 at Large). */
 export function ChoiceCard({ title, detail, selected, multi, onPress, testID, accessibilityHint }: {
   title: string; detail?: string | null; selected: boolean; multi?: boolean;
@@ -102,11 +105,11 @@ export function ChoiceCard({ title, detail, selected, multi, onPress, testID, ac
       onPress={() => settle(onPress())}
       style={[s.card, large && s.cardLarge, selected ? s.cardOn : s.cardOff, outline]}>
       <View style={s.cardText}>
-        <Txt role="bodyStrong">{title}</Txt>
-        {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
+        <Txt role="bodyStrong" style={selected ? selectedColor : undefined}>{title}</Txt>
+        {detail ? <Txt role="meta" tone="secondary" style={selected ? selectedColor : undefined}>{detail}</Txt> : null}
       </View>
       <View style={[s.indicator, multi ? s.indicatorBox : s.indicatorDot, selected && s.indicatorOn]}>
-        <CheckGlyph on={selected} />
+        <CheckGlyph on={selected} color={variantTheme?.color.selectedFill ?? t.color.onAction} />
       </View>
     </PressFeedback>
   );
@@ -148,7 +151,7 @@ export function AreaChip({ label, selected, onPress, testID }: {
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={label}
       onPress={() => settle(onPress())}
       style={({ pressed }) => [s.chip, large && s.chipLarge, selected ? s.chipOn : s.chipOff, pressed && s.chipPressed, outline]}>
-      {selected ? <CheckGlyph on size={14} color={t.color.action} /> : null}
+      {selected ? <CheckGlyph on size={14} color={actionText} /> : null}
       <Txt role="bodyStrong">{label}</Txt>
     </Pressable>
   );
@@ -200,28 +203,28 @@ const s = StyleSheet.create({
     paddingHorizontal: L.choice.paddingX, paddingVertical: L.choice.paddingY, borderRadius: t.radius.field, borderWidth: t.stroke.selection,
   },
   cardLarge: { minHeight: 64 },
-  cardOn: { backgroundColor: t.color.selection, borderColor: t.color.action },
-  cardOff: { backgroundColor: t.color.surface, borderColor: t.color.line },
+  cardOn: { backgroundColor: variantTheme?.color.selectedFill ?? t.color.selection, borderColor: actionText },
+  cardOff: { backgroundColor: t.color.surface, borderColor: unselectedBorder },
   cardText: { flex: 1, gap: t.space.s2 },
   indicator: { width: L.choice.indicator, height: L.choice.indicator, alignItems: 'center', justifyContent: 'center', borderWidth: t.stroke.control, borderColor: t.color.controlBorder },
   indicatorBox: { borderRadius: t.radius.small / 2 },
   indicatorDot: { borderRadius: t.radius.capsule },
-  indicatorOn: { backgroundColor: t.color.action, borderColor: t.color.action },
+  indicatorOn: { backgroundColor: variantTheme?.color.selectedInk ?? t.color.action, borderColor: variantTheme?.color.selectedInk ?? t.color.action },
   tile: {
     flexGrow: 1, flexBasis: 0, minHeight: 56, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: t.space.s12, paddingVertical: t.space.s12, borderRadius: t.radius.field, borderWidth: t.stroke.selection,
   },
   tileLarge: { minHeight: 64 },
-  tileOn: { backgroundColor: t.color.action, borderColor: t.color.action },
-  tileOff: { backgroundColor: t.color.surface, borderColor: t.color.line },
+  tileOn: { backgroundColor: t.color.action, borderColor: variantTheme?.color.actionBorder ?? t.color.action },
+  tileOff: { backgroundColor: t.color.surface, borderColor: unselectedBorder },
   center: { textAlign: 'center' },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: t.layout.frame.minimumTarget,
     paddingHorizontal: t.space.s16, borderRadius: t.radius.chip, borderWidth: t.stroke.selection,
   },
   chipLarge: { minHeight: 56 },
-  chipOn: { backgroundColor: t.color.selection, borderColor: t.color.action },
-  chipOff: { backgroundColor: t.color.surface, borderColor: t.color.line },
+  chipOn: { backgroundColor: t.color.selection, borderColor: actionText },
+  chipOff: { backgroundColor: t.color.surface, borderColor: unselectedBorder },
   chipPressed: { backgroundColor: t.color.selection },
   titleInk: { color: t.color.ink },
 });

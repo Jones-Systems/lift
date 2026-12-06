@@ -13,6 +13,7 @@ import { ContinuitySource } from '../../shared/motionContinuity';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Entrance } from '../../shared/motionPrimitives';
 import { t } from '../../shared/tokens';
+import { surfaceStyle } from '../../shared/light';
 import { COPY } from './copy';
 import type { ReadySummary } from './readyModel';
 
@@ -65,7 +66,7 @@ export function ReadyCard({ summary, unfold }: { summary: ReadySummary; unfold: 
 }
 
 const s = StyleSheet.create({
-  card: { gap: t.space.s12, padding: t.space.s20, borderRadius: t.radius.selectedPlan, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line },
+  card: { gap: t.space.s12, padding: t.space.s20, borderRadius: t.radius.selectedPlan, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card') },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.s12, flexWrap: 'wrap' },
   flex: { flex: 1 },
   list: { gap: t.space.s8 },

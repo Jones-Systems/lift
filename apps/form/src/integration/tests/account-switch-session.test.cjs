@@ -54,6 +54,7 @@ function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
     const file = path.resolve(root, name); assert.ok(file.startsWith(root + path.sep));
+    if (path.extname(file) === '.json') return require(file);
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
     const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
@@ -64,7 +65,7 @@ function loader(mocks = {}) {
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
       if (name.endsWith('/client') || name === './client') return { ...load('api/transport.ts'), formApi: null, commandKey: () => 'synthetic-command' };
       const target = path.resolve(path.dirname(file), name);
-      const next = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
+      const next = path.extname(target) === '.json' ? target : fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
       return load(path.relative(root, next));
     }, module, module.exports);
     return module.exports;

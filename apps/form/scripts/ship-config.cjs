@@ -1,5 +1,6 @@
 const { existsSync, readFileSync, realpathSync, statSync } = require('node:fs');
 const path = require('node:path');
+const variantThemes = require('../src/features/shared/variant-themes.json');
 
 const app = path.resolve(__dirname, '..');
 const root = path.resolve(app, '../..');
@@ -120,6 +121,12 @@ function assign(target, values) {
 }
 
 function formShipConfig(base, env = process.env) {
+  const variantId = env.EXPO_PUBLIC_FORM_VARIANT;
+  if (variantId !== undefined && variantId !== '' &&
+      (typeof variantId !== 'string' || !Object.hasOwn(variantThemes, variantId))) {
+    fail('EXPO_PUBLIC_FORM_VARIANT', 'must be empty or a two-digit ID from 01 through 10');
+  }
+  const variant = variantId ? variantThemes[variantId] : null;
   const file = env.FORM_PRIVATE_OVERLAY_FILE;
   const overlay = file ? readOverlay(file) : {};
   const config = !file && storePolicy ? storePolicy(base, env) : structuredClone(base);
@@ -140,6 +147,11 @@ function formShipConfig(base, env = process.env) {
     experimentKey: setting(env, 'FORM_EXPERIMENT_KEY', schema.extra.experimentKey),
     buildSha: setting(env, 'FORM_BUILD_SHA', schema.extra.buildSha),
   });
+  if (variant) {
+    config.userInterfaceStyle = variant.appearance;
+    stamp.formVariant = variant.id;
+    stamp.formVariantName = variant.name;
+  }
   if (Object.keys(stamp).length > 0) config.extra = { ...config.extra, ...stamp };
   return config;
 }

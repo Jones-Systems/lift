@@ -9,7 +9,7 @@ import { useTextScale } from '../../variants/a/theme';
 import { fadeTiming, motionDuration } from '../shared/motion';
 import { Entrance, PressFeedback, ProgressRing } from '../shared/motionPrimitives';
 import { useReduceMotion } from '../shared/motionProvider';
-import { L, t } from '../shared/tokens';
+import { actionText, L, t, variantTheme } from '../shared/tokens';
 import { Txt } from '../shared/ui';
 import { TC } from './copy';
 import type { RestStore } from './useRestTimer';
@@ -18,6 +18,8 @@ import { DOCK_TILES_MAX_FONT_SCALE, formatRest, type RestSaveState } from './wor
 const RING_SIZE = 36;
 const RING_STROKE = 4;
 const STEP_SECONDS = 15 as const;
+const workout = variantTheme?.native.workout;
+const forestAction = variantTheme?.native.forestAction;
 
 type Props = {
   store: RestStore;
@@ -91,7 +93,8 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
   const groupLabel = finished
     ? `${TC.restDone}. ${readyLabel}.`
     : TC.restA11y(seconds, [rest.status === 'paused' ? TC.restPaused : '', save.spoken].filter(Boolean).join(' '));
-  const ringColor = finished ? t.color.success : t.color.action;
+  const onForest = !finished && !!workout;
+  const ringColor = finished ? t.color.success : onForest ? t.color.action : actionText;
   const { remainingMs, totalMs } = drive.current;
   const ring = rest.status === 'running'
     ? { progress: 0, transition: { durationMs: remainingMs, easing: 'linear' } as const, restartKey: epoch, restartFrom: Math.min(1, remainingMs / totalMs) }
@@ -110,20 +113,20 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
 
   return (
     <Entrance from="up">
-      <View testID={testID} style={s.bar}>
+      <View testID={testID} style={[s.bar, onForest && s.forest]}>
         <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.doneFill, doneStyle]} />
         <View testID={`${testID}-summary`} accessible accessibilityRole="summary" accessibilityLabel={groupLabel} style={s.head}>
-          <ProgressRing testID={`${testID}-ring`} size={RING_SIZE} strokeWidth={RING_STROKE} color={ringColor} trackColor={t.color.line}
+          <ProgressRing testID={`${testID}-ring`} size={RING_SIZE} strokeWidth={RING_STROKE} color={ringColor} trackColor={onForest ? workout?.controlBorder : t.color.line}
             {...ring} />
-          <Txt role="bodyStrong" style={s.time} testID={`${testID}-time`}>{formatRest(rest.remainingMs)}</Txt>
-          <Txt role="meta" tone="secondary" style={s.status} testID={`${testID}-status`}>{statusText}</Txt>
+          <Txt role="bodyStrong" style={[s.time, onForest && s.forestNumeral]} testID={`${testID}-time`}>{formatRest(rest.remainingMs)}</Txt>
+          <Txt role="meta" tone="secondary" style={[s.status, onForest && s.forestSecondary]} testID={`${testID}-status`}>{statusText}</Txt>
         </View>
         {compact ? null : (
           <View style={[s.buttons, grid && s.grid]}>
             {buttons.map(([id, label, a11y, onPress]) => (
               <PressFeedback key={id} kind="button" testID={`${testID}-${id}`} accessibilityLabel={a11y} onPress={onPress}
-                style={[s.button, grid && s.gridButton]}>
-                <Txt role="bodyStrong">{label}</Txt>
+                style={[s.button, grid && s.gridButton, id === 'resume' && forestAction && s.resume]}>
+                <Txt role="bodyStrong" style={id === 'resume' && forestAction ? s.resumeInk : undefined}>{label}</Txt>
               </PressFeedback>
             ))}
           </View>
@@ -135,6 +138,11 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
 
 const s = StyleSheet.create({
   bar: { gap: t.space.s8, backgroundColor: t.color.surface, borderRadius: t.radius.field, borderCurve: 'continuous', overflow: 'hidden' },
+  forest: { backgroundColor: workout?.fill, padding: t.space.s8 },
+  forestNumeral: { color: workout?.numeral },
+  forestSecondary: { color: workout?.secondary },
+  resume: { backgroundColor: forestAction?.fill, borderWidth: t.stroke.control, borderColor: workout?.controlBorder },
+  resumeInk: { color: forestAction?.ink },
   doneFill: { backgroundColor: t.color.successSurface },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space.s12, minHeight: L.frame.minimumTarget },
   time: { fontVariant: ['tabular-nums'] },

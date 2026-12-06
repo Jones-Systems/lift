@@ -3,7 +3,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { Easing } from 'react-native-reanimated';
-import { tokens } from './tokens';
+import { t as tokens, variantTheme } from '../../features/shared/tokens';
 
 export const t = tokens;
 export const L = tokens.layout;
@@ -20,12 +20,17 @@ export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
 function textStyle(role: TypeRole): TextStyle {
   const spec = tokens.type[role];
-  // fontWeight is deliberately omitted: each family alias is a static instance (no synthetic weight).
+  const variant = variantTheme?.type[role];
   return {
     fontFamily: spec.fontFamily,
     fontSize: spec.fontSize,
     lineHeight: spec.lineHeight,
     letterSpacing: spec.letterSpacing,
+    ...(variant && {
+      fontWeight: String(variant.fontWeight) as TextStyle['fontWeight'],
+      ...(variant.uppercase && { textTransform: 'uppercase' as const }),
+      ...(variant.italic && { fontStyle: 'italic' as const }),
+    }),
     ...(TABULAR_ROLES.includes(role) ? tabular : null),
   };
 }

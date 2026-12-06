@@ -17,10 +17,10 @@ function canonical(value) {
 }
 
 function nativeConfig(config) {
-  const { web, extra = {}, ios, ...other } = config;
+  const { web, extra = {}, ios, userInterfaceStyle, ...other } = config;
   const { buildNumber, ...nativeIos } = ios;
-  const { apiBaseUrl, buildSha, experimentKey, slotId, ...nativeExtra } = extra;
-  return { ...other, ios: nativeIos, extra: nativeExtra };
+  const { apiBaseUrl, buildSha, experimentKey, slotId, formVariant, formVariantName, ...nativeExtra } = extra;
+  return { ...other, userInterfaceStyle, ios: nativeIos, extra: nativeExtra };
 }
 
 function sourceFiles(dir) {

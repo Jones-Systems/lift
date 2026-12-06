@@ -13,7 +13,8 @@ import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
 import { PressFeedback } from './motionPrimitives';
 import { useReduceMotion } from './motionProvider';
-import { L, t } from './tokens';
+import { actionText, L, t, variantTheme } from './tokens';
+import { LightBackdrop, surfaceStyle } from './light';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
 export { FoundationProvider, ShellStack } from './foundation';
@@ -32,12 +33,13 @@ export function selectionHaptic() {
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-export function Screen({ nav, children, footer, testID, sticky, footerInset = 'safe-area', onScroll, scrollToTopKey }: {
+export function Screen({ nav, children, footer, testID, sticky, footerInset = 'safe-area', onScroll, scrollToTopKey, topInsetColor }: {
   nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string;
   /** Rendered as the child right after `nav` and pinned while the page scrolls. Omitted → no extra child. */
   sticky?: ReactNode;
   /** 'safe-area' (default) pads the footer by the bottom inset; 'none' when a TabBar below already owns it. */
   footerInset?: 'safe-area' | 'none';
+  topInsetColor?: string;
   /** Reports the vertical scroll offset. Wired (with a 64 ms event throttle) only when provided. */
   onScroll?: (offsetY: number) => void;
   /** When this value changes (not on first render) the page scrolls back to the top; animated unless Reduce Motion is on. */
@@ -50,7 +52,8 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
   const stickyIndex = nav === null || typeof nav === 'boolean' ? 0 : 1;
   return (
     <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView ref={scroller} style={s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+      {variantTheme ? <LightBackdrop /> : null}
+      <ScrollView ref={scroller} style={variantTheme ? s.scroll : s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never"
         {...(hasSticky ? { stickyHeaderIndices: [stickyIndex] } : null)}
         {...(onScroll ? {
@@ -63,6 +66,7 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
         <View style={s.scrollPad} />
       </ScrollView>
       {scrollToTopKey === undefined ? null : <ScrollToTopOnChange scroller={scroller} changeKey={scrollToTopKey} />}
+      {topInsetColor ? <View pointerEvents="none" style={[s.topInset, { height: insets.top, backgroundColor: topInsetColor }]} /> : null}
       {footer ? <View style={[s.footer, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
@@ -108,7 +112,7 @@ export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack
       {back ? (
         <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={backAccessibilityLabel(back)} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
-          <Icon name="chevron-left" size={L.icon.standard} color={t.color.action} />
+          <Icon name="chevron-left" size={L.icon.standard} color={actionText} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
         </Pressable>
       ) : leading ?? <View />}
@@ -233,7 +237,7 @@ export function TextAnswer(props: TextAnswerProps) {
           onSubmitEditing={props.onSubmitEditing}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          selectionColor={t.color.action}
+          selectionColor={actionText}
           style={[typeStyles.body, s.answerInput]}
         />
         {props.trailing ?? null}
@@ -378,7 +382,7 @@ export function ToggleRow({ label, detail, value, onValueChange, testID }: {
         <Txt role="bodyStrong">{label}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
+      <Switch accessibilityLabel={label} value={value} onValueChange={onValueChange} trackColor={{ true: actionText, false: variantTheme?.color.controlBorder ?? t.color.line }} />
     </View>
   );
 }
@@ -429,7 +433,7 @@ export function SourceNote({ text, onSources }: { text: string; onSources: () =>
 }
 
 export function Panel({ children, testID, style }: { children: ReactNode; testID?: string; style?: StyleProp<ViewStyle> }) {
-  return <View testID={testID} style={[s.panel, style]}>{children}</View>;
+  return <View testID={testID} style={[s.panel, surfaceStyle('panel'), style]}>{children}</View>;
 }
 
 /* ---------------- system sheet ---------------- */
@@ -444,7 +448,7 @@ export function Sheet({ visible, title, onClose, children, actions, closeTestID,
   return (
     <Modal visible={visible} animationType="slide" presentationStyle={large ? 'pageSheet' : 'formSheet'} onRequestClose={onClose}
       onDismiss={onDismissed}>
-      <ScrollView testID={testID} style={s.sheet} contentContainerStyle={[s.sheetContent, { paddingBottom: insets.bottom + L.sheet.paddingBottom }]}
+      <ScrollView testID={testID} style={[s.sheet, surfaceStyle('sheet')]} contentContainerStyle={[s.sheetContent, { paddingBottom: insets.bottom + L.sheet.paddingBottom }]}
         accessibilityViewIsModal keyboardShouldPersistTaps="handled">
         <View style={s.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <View style={s.sheetHead}>
@@ -489,12 +493,15 @@ export function Spinner() {
 }
 
 const s = StyleSheet.create({
+  topInset: { position: 'absolute', top: 0, left: 0, right: 0 },
+  scroll: { flex: 1 },
   fill: { flex: 1, backgroundColor: t.color.canvas },
   page: { flexGrow: 1 },
   navSpacer: { minHeight: L.frame.navHeight },
   scrollPad: { height: L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.color.canvas,
+    ...surfaceStyle('footer'),
     paddingTop: L.footer.paddingTop, paddingHorizontal: L.frame.gutter,
   },
   footerStack: { gap: L.footer.gap },

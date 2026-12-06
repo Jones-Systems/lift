@@ -30,7 +30,7 @@ import type {
 import { CuesScreen } from '../cues/CuesScreen';
 import { MovementLibraryScreen } from '../movements/MovementLibraryScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
-import { isOnboardingV3Enabled } from '../onboarding/v3/flags';
+import { isOnboardingV3Enabled as isV3Enabled } from '../onboarding/v3/flags';
 import type { OnboardingLaunch } from '../onboarding/v3/launch';
 import type { OnboardingDone } from '../onboarding/v3/OnboardingV3';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
@@ -40,7 +40,7 @@ import { showScheduleReceipt } from '../schedule/toasts';
 import { asApiError, guardedSave } from '../shared/commands';
 import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
 import { DockReporterProvider, FocusReturnProvider, HomeCoveredProvider, createFocusReturn, toastBottomOffset, useFocusReturn } from '../shared/shellChrome';
-import { L, t } from '../shared/tokens';
+import { L, t, variantTheme } from '../shared/tokens';
 import {
   Art, FoundationProvider, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
   useToast,
@@ -52,6 +52,7 @@ import { HomeLayer, RouteLayer, defaultBack, routeIdentity } from './ShellLayers
  * off never evaluates the v3 modules and the shell's module graph is the one it always had.
  */
 const v3Onboarding = (): typeof import('../onboarding/v3/OnboardingEntry') => require('../onboarding/v3/OnboardingEntry');
+const isOnboardingV3Enabled = () => isV3Enabled(!!variantTheme);
 
 type Route = { back?: string } & (
   | { name: 'home' }

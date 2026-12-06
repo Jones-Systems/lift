@@ -92,6 +92,7 @@ function appLoader(h, subscriptions) {
     if (!fs.existsSync(file)) file += fs.existsSync(file + '.ts') ? '.ts' : '.tsx';
     else if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.ts');
     assert.ok(file.startsWith(appRoot + path.sep));
+    if (path.extname(file) === '.json') return require(file);
     const relative = path.relative(appRoot, file), stem = relative.replace(/\.(ts|tsx)$/, '').split(path.sep).join('/');
     if (stem === 'api/client') return { ...load('api/transport.ts'), formApi: null, commandKey: randomUUID };
     if (stem === 'variants/a/theme') return { ...load('features/shared/tokens.ts'), useTextScale: () => ({ large: false }) };

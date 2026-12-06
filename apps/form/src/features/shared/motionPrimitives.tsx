@@ -15,7 +15,7 @@ import {
   type HapticIntent,
 } from './motion';
 import { useReduceMotion } from './motionProvider';
-import { light, t } from './tokens';
+import { actionText, light, t } from './tokens';
 
 const clamp01 = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
 
@@ -288,7 +288,7 @@ const progressValue = (clamped: number) => ({ min: 0, max: 100, now: Math.round(
  * `progressbar` role with a 0–100 value. For a clock-driven drain set `progress` to 0 once with
  * `{ durationMs: remainingMs, easing: 'linear' }`; never step it per second.
  */
-export function ProgressBar({ progress, transition = 'spring', restartKey, restartFrom, height = 8, color = t.color.action, trackColor = t.color.line, accessibilityLabel, testID, style }: ProgressProps & { height?: number }) {
+export function ProgressBar({ progress, transition = 'spring', restartKey, restartFrom, height = 8, color = actionText, trackColor = t.color.line, accessibilityLabel, testID, style }: ProgressProps & { height?: number }) {
   const { value, clamped } = useProgressValue(progress, transition, restartKey, restartFrom);
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.min(1, Math.max(0, value.value)) }] }));
   return (
@@ -311,7 +311,7 @@ const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
  * Circular progress starting at 12 o'clock with a round cap; `children` are centred inside. Same transition
  * and accessibility rules as {@link ProgressBar}.
  */
-export function ProgressRing({ progress, transition = 'spring', restartKey, restartFrom, size = 64, strokeWidth = 6, color = t.color.action, trackColor = t.color.line, accessibilityLabel, testID, style, children }: ProgressProps & {
+export function ProgressRing({ progress, transition = 'spring', restartKey, restartFrom, size = 64, strokeWidth = 6, color = actionText, trackColor = t.color.line, accessibilityLabel, testID, style, children }: ProgressProps & {
   size?: number;
   strokeWidth?: number;
   children?: ReactNode;

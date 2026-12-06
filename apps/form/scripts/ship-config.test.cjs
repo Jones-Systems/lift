@@ -8,6 +8,7 @@ const { expo: base } = require('../app.json');
 const { formShipConfig } = require('./ship-config.cjs');
 const { nativeFingerprint } = require('./native-fingerprint.mjs');
 const { leakKind, scanPublicFiles } = require('./public-leak-guard.mjs');
+const registryPath = 'src/features/shared/variant-themes.json';
 const app = path.resolve(__dirname, '..');
 const repo = path.resolve(app, '../..');
 
@@ -40,7 +41,8 @@ function overlayFile(t, overlay) {
 }
 
 function expoManifest(cwd, settings) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FORM_')));
+  const env = Object.fromEntries(Object.entries(process.env)
+    .filter(([key]) => !key.startsWith('FORM_') && key !== 'EXPO_PUBLIC_FORM_VARIANT'));
   return JSON.parse(execFileSync(process.execPath, [
     '-e', "console.log(JSON.stringify(require('expo/config').getConfig(process.cwd(), { isPublicConfig: true }).exp))",
   ], { cwd, env: { ...env, ...settings }, encoding: 'utf8' }));
@@ -49,21 +51,63 @@ function expoManifest(cwd, settings) {
 test('default Expo configuration preserves the public static base', () => {
   const config = formShipConfig(base, {});
   assert.deepEqual(config, base);
+  assert.deepEqual(formShipConfig(base, { EXPO_PUBLIC_FORM_VARIANT: '' }), base);
   assert.notEqual(config.ios, base.ios);
+});
+
+test('each numbered variant stamps its identity and selects native appearance', () => {
+  const names = ['Quiet Editorial', 'Performance Lab', 'Humanist Studio', 'Grounded Outdoors', 'Bold Block',
+    'Precision Grid', 'Motion Color', 'Training Journal', 'Clear Access', 'Luminous Pulse'];
+  for (const [index, name] of names.entries()) {
+    const id = String(index + 1).padStart(2, '0');
+    const appearance = id === '02' || id === '10' ? 'dark' : 'light';
+    const config = formShipConfig(base, { EXPO_PUBLIC_FORM_VARIANT: id });
+    assert.deepEqual(config, {
+      ...base, userInterfaceStyle: appearance, extra: { ...base.extra, formVariant: id, formVariantName: name },
+    });
+  }
+});
+
+test('invalid variant IDs fail with a clear error', () => {
+  for (const id of ['1', '00', '11', ' 01', 'exp-10', 'toString', '__proto__']) {
+    assert.throws(() => formShipConfig(base, { EXPO_PUBLIC_FORM_VARIANT: id }),
+      /EXPO_PUBLIC_FORM_VARIANT must be empty or a two-digit ID from 01 through 10/);
+  }
+});
+
+test('Metro separates transform caches for distinct numbered build selectors', () => {
+  const file = require.resolve('../metro.config.js');
+  const original = process.env.EXPO_PUBLIC_FORM_VARIANT;
+  const keys = new Set();
+  try {
+    for (const id of ['', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10']) {
+      process.env.EXPO_PUBLIC_FORM_VARIANT = id;
+      delete require.cache[file];
+      keys.add(require(file).cacheVersion);
+    }
+    assert.equal(keys.size, 11);
+  } finally {
+    delete require.cache[file];
+    if (original === undefined) delete process.env.EXPO_PUBLIC_FORM_VARIANT;
+    else process.env.EXPO_PUBLIC_FORM_VARIANT = original;
+  }
 });
 
 test('Expo embeds the external API origin and build stamp in its public manifest', t => {
   const overlay = overlayFile(t, { extra: { apiBaseUrl: 'https://training.example' } });
   const manifest = expoManifest(app, { ...overlay, FORM_IOS_BUILD_NUMBER: '123', FORM_SLOT_ID: 'exp-03',
-    FORM_BUILD_SHA: 'abc123456789' });
-  assert.deepEqual(manifest.extra, { apiBaseUrl: 'https://training.example', slotId: 'exp-03', buildSha: 'abc123456789' });
+    FORM_BUILD_SHA: 'abc123456789', EXPO_PUBLIC_FORM_VARIANT: '02' });
+  assert.deepEqual(manifest.extra, { apiBaseUrl: 'https://training.example', slotId: 'exp-03', buildSha: 'abc123456789',
+    formVariant: '02', formVariantName: 'Performance Lab' });
   assert.equal(manifest.ios.buildNumber, '123');
+  assert.equal(manifest.userInterfaceStyle, 'dark');
 });
 
 test('Expo can load the sibling store policy and still resolve an internal Release slot', t => {
   const fixture = path.join(scratch(t), 'apps/form');
   mkdirSync(path.join(fixture, 'scripts'), { recursive: true });
-  for (const file of ['app.json', 'app.config.ts', 'package.json', 'scripts/ship-config.cjs']) {
+  mkdirSync(path.dirname(path.join(fixture, registryPath)), { recursive: true });
+  for (const file of ['app.json', 'app.config.ts', 'package.json', 'scripts/ship-config.cjs', registryPath]) {
     copyFileSync(path.join(app, file), path.join(fixture, file));
   }
   symlinkSync(path.join(app, 'node_modules'), path.join(fixture, 'node_modules'), 'dir');
@@ -135,6 +179,10 @@ test('native fingerprint stays stable across runtime stamps and changes for nati
   assert.deepEqual(nativeFingerprint({ ...env, FORM_IOS_BUILD_NUMBER: '90210', FORM_EXPERIMENT_KEY: 'iteration',
     FORM_SLOT_ID: 'main', FORM_BUILD_SHA: 'abc123def45' }), plain);
   assert.notEqual(nativeFingerprint({ FORM_IOS_BUNDLE_ID: 'org.example.form.trial' }).fingerprint, plain.fingerprint);
+  const dark = nativeFingerprint({ EXPO_PUBLIC_FORM_VARIANT: '02' });
+  assert.notEqual(dark.fingerprint, plain.fingerprint);
+  assert.deepEqual(nativeFingerprint({ EXPO_PUBLIC_FORM_VARIANT: '10' }), dark);
+  assert.deepEqual(nativeFingerprint({ EXPO_PUBLIC_FORM_VARIANT: '01' }), plain);
   const ats = { ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsLocalNetworking: false } } } };
   const changed = nativeFingerprint(overlayFile(t, ats));
   assert.notEqual(changed.fingerprint, plain.fingerprint);

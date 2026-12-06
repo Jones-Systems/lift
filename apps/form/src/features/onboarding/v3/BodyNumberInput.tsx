@@ -7,7 +7,7 @@ import { Txt } from '../../../variants/a/primitives';
 import { typeStyles, useEssentialOutline, useTextScale } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
-import { L, t } from '../../shared/tokens';
+import { actionText, L, t } from '../../shared/tokens';
 
 export function BodyNumberInput({
   label, value, placeholder, keyboardType = 'number-pad', unit, spoken, onChangeText, onStep, canStep = { down: true, up: true }, testID, flex,
@@ -37,7 +37,7 @@ export function BodyNumberInput({
       <View style={[s.field, outline, focused && s.fieldFocused, flex && s.flex]}>
         <TextInput
           testID={`${testID}-input`} value={value} placeholder={placeholder} placeholderTextColor={t.color.secondary}
-          accessibilityLabel={label} keyboardType={keyboardType} selectionColor={t.color.action} maxLength={7}
+          accessibilityLabel={label} keyboardType={keyboardType} selectionColor={actionText} maxLength={7}
           onChangeText={onChangeText} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           style={[typeStyles.value, s.input]}
         />
@@ -75,7 +75,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.textAnswer.minHeight, minWidth: 96,
     paddingHorizontal: t.space.s16, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
   },
-  fieldFocused: { borderColor: t.color.action, borderWidth: t.stroke.selection },
+  fieldFocused: { borderColor: actionText, borderWidth: t.stroke.selection },
   input: { flex: 1, color: t.color.ink, paddingVertical: t.space.s12, minHeight: L.textAnswer.minHeight },
   steppers: { flexDirection: 'row', gap: t.space.s8 },
   button: {

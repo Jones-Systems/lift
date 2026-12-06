@@ -11,7 +11,8 @@ import { fadeTiming, motionDuration, motionEasing, timingConfig } from '../../sh
 import { useReduceMotion } from '../../shared/motionProvider';
 import { PressFeedback } from '../../shared/motionPrimitives';
 import { PlainAction } from '../../shared/ui';
-import { L, t } from '../../shared/tokens';
+import { L, light, t, variantTheme } from '../../shared/tokens';
+import { surfaceStyle, SurfaceWash } from '../../shared/light';
 
 export type FooterAction = { label: string; onPress: () => void; testID: string; disabled?: boolean; busy?: boolean };
 
@@ -61,6 +62,7 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight }: {
     enabled.value = withTiming(inactive ? 0 : 1, timingConfig(motionDuration.quick, reduce, motionEasing.out, true));
   }, [inactive, reduce]);
   const fill = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(enabled.value, [0, 1], [t.color.disabledSurface, t.color.action]) }));
+  const wash = useAnimatedStyle(() => ({ opacity: enabled.value }));
   if (!primary && !secondary) return null;
   return (
     <View testID="a-footer" onLayout={event => onLayoutHeight?.(event.nativeEvent.layout.height)}
@@ -68,8 +70,13 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight }: {
       {primary ? (
         <PressFeedback kind="button" testID={primary.testID} disabled={inactive} onPress={primary.onPress}
           accessibilityLabel={primary.label} accessibilityState={{ disabled: inactive, busy: !!primary.busy }}
-          style={[s.pill, large && s.pillLarge, outline]}>
+          style={[s.pill, large && s.pillLarge, variantTheme && (inactive ? s.variantInactive : s.variantActive), outline]}>
           <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fill, fill]} />
+          {variantTheme ? (
+            <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}>
+              <SurfaceWash gradient={light.gradient.action} radius={Math.max(0, t.radius.button - variantTheme.native.buttonBorderWidth)} />
+            </Reanimated.View>
+          ) : null}
           <PillLabel label={primary.label} disabled={inactive} />
         </PressFeedback>
       ) : null}
@@ -81,9 +88,11 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight }: {
 }
 
 const s = StyleSheet.create({
-  footer: { paddingHorizontal: L.frame.gutter, paddingTop: L.footer.paddingTop, gap: L.footer.gap, backgroundColor: t.color.canvas },
+  footer: { paddingHorizontal: L.frame.gutter, paddingTop: L.footer.paddingTop, gap: L.footer.gap, backgroundColor: t.color.canvas, ...surfaceStyle('footer') },
   pill: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, paddingHorizontal: L.button.paddingX, paddingVertical: t.space.s16 },
   pillLarge: { minHeight: 64 },
+  variantActive: { borderColor: variantTheme?.color.actionBorder, borderWidth: variantTheme?.native.buttonBorderWidth, boxShadow: light.glow.action },
+  variantInactive: { borderColor: t.color.controlBorder, borderWidth: variantTheme?.native.buttonBorderWidth },
   fill: { borderRadius: t.radius.button },
   labelBox: { alignItems: 'center', justifyContent: 'center' },
   label: { textAlign: 'center' },

@@ -6,7 +6,7 @@
 // confirm, and a check draws on a set chip only once the server has acknowledged it (I1). Nothing here changes the
 // command queue in useWorkout (I2); leaving stays gated by ActiveWorkout (I3).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, StatusBar, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { SetChips } from '../../variants/a/components';
@@ -15,7 +15,8 @@ import { Icon } from '../shared/icons';
 import { ContinuityTarget } from '../shared/motionContinuity';
 import { Entrance } from '../shared/motionPrimitives';
 import { useReduceMotion } from '../shared/motionProvider';
-import { L, t } from '../shared/tokens';
+import { L, t, variantTheme } from '../shared/tokens';
+import { SurfaceWash } from '../shared/light';
 import {
   Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt,
 } from '../shared/ui';
@@ -36,6 +37,8 @@ import {
   chipLabelFor, chipStatesFor, DOCK_TILES_MAX_FONT_SCALE, DOCK_TILES_MIN_WINDOW_HEIGHT, otherMovementRemaining, prefillFor, queuedAddsFor,
   remainingInOccurrence, remainingPlannedSets, restStatusFor, type Draft, type RestOrigin,
 } from './workoutView';
+
+const workoutSurface = variantTheme?.native.workout;
 
 type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
@@ -290,23 +293,25 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   ) : null;
 
   const offscreen = figureBottom > 0 && scrollY > figureBottom - FIGURE_SCROLL_SLACK;
-  const planNameLine = <Txt role="bodyStrong">{session.planSnapshot.name}</Txt>;
+  const planNameLine = <Txt role="bodyStrong" style={workoutSurface ? s.stageInk : undefined}>{session.planSnapshot.name}</Txt>;
 
   return (
     <>
-      <Screen testID="screen-workout" footer={dock} footerInset="none" onScroll={setScrollY} scrollToTopKey={occurrence.id}
+      {workoutSurface && presented && Platform.OS !== 'web' ? <StatusBar barStyle="light-content" /> : null}
+      <Screen testID="screen-workout" topInsetColor={workoutSurface?.topBar} footer={dock} footerInset="none" onScroll={setScrollY} scrollToTopKey={occurrence.id}
         nav={(
           <Nav back="Workout" onBack={onLeave} trailing={active
             ? <PlainAction label="Finish" captureId="a-workout-finish" chevron={null} placement="trailing" onPress={() => setFinishOpen(true)} />
             : undefined} />
         )}>
-        <View onLayout={onHeaderLayout}>
+        <View onLayout={onHeaderLayout} style={workoutSurface ? s.stage : undefined}>
+          {workoutSurface ? <SurfaceWash radial={workoutSurface.dapple} /> : null}
           <Gutter>
             {continuityId ? <ContinuityTarget id={continuityId}>{planNameLine}</ContinuityTarget> : planNameLine}
             <Entrance key={occurrence.id} from="up" play={navigated.current}>
-              <Txt role="meta" tone="secondary">{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
+              <Txt role="meta" tone="secondary" style={workoutSurface ? s.stageSecondary : undefined}>{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
               <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel={exerciseName} style={s.title}>
-                <Txt role="exerciseTitle">{exerciseName}</Txt>
+                <Txt role="exerciseTitle" style={workoutSurface ? s.stageInk : undefined}>{exerciseName}</Txt>
               </View>
               <View style={s.figure}>
                 <MovementFigure exerciseId={occurrence.exerciseId} exerciseName={exerciseName}
@@ -523,6 +528,9 @@ function FinishSheet({ visible, session, commands, complete, onClose, onContinue
 }
 
 const s = StyleSheet.create({
+  stage: { backgroundColor: workoutSurface?.fill, paddingTop: t.space.s16, paddingBottom: t.space.s16 },
+  stageInk: { color: workoutSurface?.ink },
+  stageSecondary: { color: workoutSurface?.secondary },
   flex: { flex: 1, minWidth: 0 },
   title: { marginTop: t.space.s8 },
   figure: { marginTop: t.space.s12, alignItems: 'center' },

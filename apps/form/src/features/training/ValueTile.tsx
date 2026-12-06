@@ -10,7 +10,7 @@ import { Icon } from '../shared/icons';
 import { FieldError } from '../shared/inline';
 import { haptic } from '../shared/motion';
 import { PressFeedback } from '../shared/motionPrimitives';
-import { L, t } from '../shared/tokens';
+import { L, t, variantTheme } from '../shared/tokens';
 import { Txt } from '../shared/ui';
 import { TC } from './copy';
 import { displayLoad, formatNumber, kgFromDisplay, loadStep } from './model';
@@ -35,6 +35,7 @@ export type ValueTileProps = {
 
 const MAX_REPS = 100;
 const MAX_KG = 500;
+const workout = variantTheme?.native.workout;
 
 /** Value after one stepper press, or the same value at a bound. Loads step in the shown unit and clamp to 0..500 kg. */
 export function steppedValue(kind: ValueTileProps['kind'], value: number, delta: -1 | 1, unit: Preferences['loadUnit']): number {
@@ -114,13 +115,15 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
   };
 
   const sizing = [!large && !full && s.fill, full && s.full];
+  const onForest = !!workout && !disabled;
+  const controlInk = onForest ? workout.ink : t.color.ink;
   const field = (
-    <View testID={testID} style={[s.field, outline, editing && s.fieldFocused, message ? s.fieldError : null, disabled && s.fieldDisabled]}>
-      <Txt role="meta" tone="secondary">{label}</Txt>
+    <View testID={testID} style={[s.field, onForest && s.forest, outline, editing && s.fieldFocused, message ? s.fieldError : null, disabled && s.fieldDisabled]}>
+      <Txt role="meta" tone="secondary" style={onForest ? s.forestSecondary : undefined}>{label}</Txt>
       <View style={s.row}>
         <PressFeedback kind="button" testID={`${testID}-decrease`} accessibilityLabel={`Decrease next set ${noun}`}
-          disabled={disabled || atMin} onPress={() => step(-1)} style={s.step}>
-          <Icon name="minus" size={L.icon.standard} color={t.color.ink} />
+          disabled={disabled || atMin} onPress={() => step(-1)} style={onForest ? [s.step, s.forestStep] : s.step}>
+          <Icon name="minus" size={L.icon.standard} color={controlInk} />
         </PressFeedback>
         {editing ? (
           <TextInput
@@ -137,18 +140,18 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
             onBlur={finishEditing}
             accessibilityLabel={label}
             selectionColor={t.color.action}
-            style={[typeStyles.value, tabular, s.input]}
+            style={onForest ? [typeStyles.value, tabular, s.input, s.forestNumeral] : [typeStyles.value, tabular, s.input]}
           />
         ) : (
           <Pressable testID={`${testID}-value`} accessibilityRole="button" accessibilityLabel={`${label}, ${display}`}
             accessibilityHint={TC.valueTileHint} disabled={disabled} onPress={startEditing}
-            style={({ pressed }) => [s.valueButton, pressed && s.valuePressed]}>
-            <Txt role="value" numberOfLines={1} adjustsFontSizeToFit style={s.valueText}>{display}</Txt>
+            style={({ pressed }) => [s.valueButton, pressed && (onForest ? s.forestStep : s.valuePressed)]}>
+            <Txt role="value" numberOfLines={1} adjustsFontSizeToFit style={onForest ? [s.valueText, s.forestNumeral] : s.valueText}>{display}</Txt>
           </Pressable>
         )}
         <PressFeedback kind="button" testID={`${testID}-increase`} accessibilityLabel={`Increase next set ${noun}`}
-          disabled={disabled || atMax} onPress={() => step(1)} style={s.step}>
-          <Icon name="plus" size={L.icon.standard} color={t.color.ink} />
+          disabled={disabled || atMax} onPress={() => step(1)} style={onForest ? [s.step, s.forestStep] : s.step}>
+          <Icon name="plus" size={L.icon.standard} color={controlInk} />
         </PressFeedback>
       </View>
     </View>
@@ -170,8 +173,12 @@ const s = StyleSheet.create({
     borderRadius: t.radius.field, borderCurve: 'continuous', padding: L.field.padding, backgroundColor: t.color.surface,
     gap: L.field.labelGap,
   },
-  fieldFocused: { borderWidth: t.stroke.focus, borderColor: t.color.ink, padding: t.space.s12 },
-  fieldError: { borderWidth: t.stroke.focus, borderColor: t.color.error, padding: t.space.s12 },
+  forest: { backgroundColor: workout?.fill, borderColor: workout?.controlBorder },
+  forestStep: { backgroundColor: workout?.topBar },
+  forestSecondary: { color: workout?.secondary },
+  forestNumeral: { color: workout?.numeral },
+  fieldFocused: { borderWidth: t.stroke.focus, borderColor: workout?.numeral ?? t.color.ink, padding: t.space.s12 },
+  fieldError: { borderWidth: t.stroke.focus, borderColor: workout?.error ?? t.color.error, padding: t.space.s12 },
   fieldDisabled: { backgroundColor: t.color.disabledSurface },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: L.field.innerGap },
   step: {

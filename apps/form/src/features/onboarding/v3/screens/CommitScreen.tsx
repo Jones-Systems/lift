@@ -7,6 +7,7 @@ import { useEssentialOutline } from '../../../../variants/a/theme';
 import { Entrance } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { L, t } from '../../../shared/tokens';
+import { surfaceStyle } from '../../../shared/light';
 import { localDate, type Commitment } from '../../draft';
 import { WEEKDAY_SHORT, commitmentEnd, shortDay } from '../weekPlacement';
 import { ScreenBody, ScreenHead } from '../controls';
@@ -46,6 +47,6 @@ export function CommitScreen({ ctx, state, days }: { ctx: ScreenCtx; state: Comm
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s16, gap: t.space.s8 },
+  card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s16, gap: t.space.s8, ...surfaceStyle('card') },
   captionRow: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
 });

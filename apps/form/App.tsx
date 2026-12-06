@@ -1,4 +1,4 @@
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFormFonts } from './src/fonts';
@@ -6,6 +6,9 @@ import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
 import { SettingsSlot } from './src/settings';
 import { TrainingSlot } from './src/features/training';
+import { variantTheme } from './src/features/shared/tokens';
+
+const rootFill = variantTheme?.surfaces.root.fill ?? '#FFFFFF';
 
 export default function App() {
   const fontsReady = useFormFonts();
@@ -28,6 +31,9 @@ export default function App() {
         transformOrigin: 'left top',
         overflow: 'hidden',
       }]}>
+      {variantTheme && Platform.OS !== 'web'
+        ? <StatusBar barStyle={variantTheme.appearance === 'dark' ? 'light-content' : 'dark-content'} />
+        : null}
       {fontsReady ? (gallery ? <GalleryShell /> : <FormRuntime
         renderSettings={ctx => <SettingsSlot {...ctx} />}
         renderHome={ctx => <TrainingSlot {...ctx} />}
@@ -41,7 +47,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#FFFFFF' },
-  webStage: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  fill: { flex: 1, backgroundColor: rootFill },
+  webStage: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: rootFill },
   webPhone: { width: '100%', maxWidth: 402, maxHeight: 874 },
 });

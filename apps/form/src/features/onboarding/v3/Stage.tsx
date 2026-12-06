@@ -14,7 +14,8 @@ import { useTextScale } from '../../../variants/a/theme';
 import { figureCycleMs, PaperFigure, type FigureMovement } from '../../shared/illustration';
 import { fadeTiming, motionDistance, motionDuration, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { light } from '../../shared/tokens';
+import { light, variantTheme } from '../../shared/tokens';
+import { LightBackdrop } from '../../shared/light';
 import type { Weekday } from '../flow';
 import { DEFAULT_FEATURES, type OnboardingFeatures } from './flags';
 import { CATCH_UP_SPEED, CLIP_HOLD, REP_MS } from './motionLocal';
@@ -50,6 +51,7 @@ const useFrame: FrameHook = typeof (Reanimated as { useFrameCallback?: FrameHook
 
 /** The page key light and the aqua mat light: the approved v3 look behind everything. */
 export function PageLight() {
+  if (variantTheme) return <LightBackdrop />;
   const { pageSun, pageAqua } = light.gradient;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

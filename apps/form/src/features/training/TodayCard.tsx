@@ -7,7 +7,7 @@ import { LoadingSkeleton, SessionSummary } from '../../variants/a/components';
 import { formatDay, formatTime } from '../schedule/dates';
 import type { TodayCard as TodayCardState } from '../schedule/today';
 import { movementWord } from '../shared/copy';
-import { t } from '../shared/tokens';
+import { t, variantTheme } from '../shared/tokens';
 import { Entrance } from '../shared/motionPrimitives';
 import { ContinuitySource, InlineStatus, Notice, Panel, PlainAction, PrimaryAction, Txt } from '../shared/ui';
 import { SC } from '../schedule/copy';
@@ -39,6 +39,9 @@ export type TodayCardProps = {
   onRetrySchedule(): void;
 };
 
+const hero = variantTheme?.native.hero;
+const forestAction = variantTheme?.native.forestAction ?? undefined;
+
 const planMeta = (plan: Plan): string[] => [`${plan.minutes} min`, movementWord(plan.items.length)];
 const nextLine = (next: ScheduleDay | null): string =>
   next ? HC.next(formatDay(next.date, 'short'), next.planName) : HC.nothingElse;
@@ -61,7 +64,7 @@ export function TodayCard(props: TodayCardProps) {
           <Panel testID="a-today-card" style={s.card}>
             <SessionSummary eyebrow={HC.inProgress(startedTime(session.startedAt))} title={session.planSnapshot.name}
               meta={[plural(sets, 'set logged', 'sets logged')]} />
-            <PrimaryAction label={HC.resumeWorkout} captureId="a-today-primary" loading={isResuming(props.resume, session.id)}
+            <PrimaryAction label={HC.resumeWorkout} captureId="a-today-primary" loading={isResuming(props.resume, session.id)} colors={forestAction}
               onPress={() => props.onResume(session)} />
             <ResumeFeedback resume={props.resume} sessionId={session.id} onRetry={() => props.onResume(session)}
               onGoToWorkout={props.onGoToWorkout} />
@@ -73,14 +76,14 @@ export function TodayCard(props: TodayCardProps) {
       const { day, plan } = card;
       const meta = [...(plan ? planMeta(plan) : [HC.cannotStartHere]), ...(day.movedFrom ? [HC.movedFrom(formatDay(day.movedFrom, 'short'))] : [])];
       const body = (
-        <Panel testID="a-today-card" style={s.card}>
-          <SessionSummary eyebrow={eyebrowFor(day)} title={day.planName} meta={meta} />
+        <Panel testID="a-today-card" style={hero ? [s.card, s.hero] : s.card}>
+          <SessionSummary eyebrow={eyebrowFor(day)} title={day.planName} meta={meta} color={hero?.ink} />
           {plan ? <StartControls {...props} plan={plan} /> : <PlainAction label={HC.choosePlan} captureId="a-today-choose-plan"
-            chevron={null} placement="centered" onPress={props.onChoosePlan} />}
+            chevron={null} placement="centered" onDark={hero?.ink} onPress={props.onChoosePlan} />}
           {props.canReschedule ? (
             <View ref={rescheduleRef} collapsable={false}>
               <PlainAction label={HC.reschedule} captureId="a-today-reschedule" chevron={null} placement="centered"
-                onPress={() => props.onReschedule(day, rescheduleRef)} />
+                onDark={hero?.ink} onPress={() => props.onReschedule(day, rescheduleRef)} />
             </View>
           ) : null}
         </Panel>
@@ -142,8 +145,8 @@ export function TodayCard(props: TodayCardProps) {
           {card.error ? <InlineStatus tone="error" message={SC.loadFailed} testID="a-today-schedule-error"
             onRetry={props.onRetrySchedule} retryLabel={HC.retry} /> : null}
           <ContinuitySource id={`today-workout:${card.plan.id}`}>
-            <Panel testID="a-today-card" style={s.card}>
-              <SessionSummary eyebrow={HC.yourPlan} title={card.plan.name} meta={planMeta(card.plan)} />
+            <Panel testID="a-today-card" style={hero ? [s.card, s.hero] : s.card}>
+              <SessionSummary eyebrow={HC.yourPlan} title={card.plan.name} meta={planMeta(card.plan)} color={hero?.ink} />
               <StartControls {...props} plan={card.plan} />
             </Panel>
           </ContinuitySource>
@@ -182,7 +185,7 @@ function StartControls({ plan, start, onStart, onRetryStart }: TodayCardProps & 
         action={{ label: TC.tryAgain, onPress: onRetryStart }} /> : null}
       {state?.status === 'failed' || state?.status === 'conflict' ? <Notice kind="error" announce captureId="a-today-start-error"
         text={trainingErrorCopy(state.error, true)} /> : null}
-      <PrimaryAction label={HC.startWorkout} captureId="a-today-primary" loading={state?.status === 'pending'}
+      <PrimaryAction label={HC.startWorkout} captureId="a-today-primary" colors={hero?.action} loading={state?.status === 'pending'}
         disabled={state?.status === 'unknown'} onPress={() => onStart(plan)} />
     </>
   );
@@ -190,5 +193,6 @@ function StartControls({ plan, start, onStart, onRetryStart }: TodayCardProps & 
 
 const s = StyleSheet.create({
   card: { gap: t.space.s12 },
+  hero: { backgroundColor: hero?.fill, borderBottomRightRadius: hero?.bottomRightRadius },
   gap: { gap: t.space.s12 },
 });
