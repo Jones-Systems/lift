@@ -36,7 +36,7 @@ may still be in progress on a given host.
 | --- | --- |
 | Shared working methods, instructions and shared-method skills | Codex V3 source; its approved export and immutable host-delivered snapshot. |
 | Reusable agent definitions and shared-role policies | Universal Agents source; its generator and approved provider delivery. |
-| Lift policy, application-specific roles or skills, and product code | Lift PR under this repository's working agreements. Product changes also require the matching private Form PR. |
+| Lift policy, application-specific roles or skills, and product code | Lift PR under this repository's working agreements. Form imports promoted trunk checkpoints asynchronously. |
 | Delivery installation, source enrollment, provider bindings and schedule | The owning host-delivery workstream with its own scope and qualification. |
 
 Do not add a second shared-method pin, copied shared instruction tree or
@@ -48,13 +48,12 @@ owning delivery system's generated copy lock and refresh-PR process. Such copies
 can shadow user-delivered roles; verify that boundary instead of assuming global
 updates replace them.
 
-## Paired product work
+## Product lanes and trunk sync
 
-Lift drives routine code changes and hosted public checks. Follow
-PAIRED-DEVELOPMENT.md to open and maintain the matching Form PR, copy only the
-scoped public-safe product delta, and obtain fresh Form verification after both
-Lift workflows finish. Form retains private research and documents. Shared host
-guidance delivery does not synchronize product branches or rerun paired checks.
+Lift drives routine code changes and hosted public checks.
+[PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md) defines variation branches,
+promotion to `build/lift`, and asynchronous Form sync. Form owns private
+research, designs, overlays and the verification of imported checkpoints.
 
 Before integrating a feature, preserve its existing draft, dependency, review and
 acceptance holds. Passing public checks or receiving new shared guidance does not
