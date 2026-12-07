@@ -13,11 +13,12 @@ export default function App() {
     ? new URLSearchParams(window.location.search)
     : null;
   const gallery = query?.get('gallery') === '1';
+  const galleryPage = gallery && query?.has('page') && query?.get('chrome') !== '0';
   const capture = query?.get('capture') === '3';
   const large = query?.get('device') === 'iphone-17-pro-max';
   const frame = (
     <SafeAreaProvider testID="form2-root-frame" style={[styles.fill,
-      Platform.OS === 'web' && styles.webPhone,
+      Platform.OS === 'web' && !galleryPage && styles.webPhone,
       capture && {
         flex: 0,
         width: large ? 440 : 402,
@@ -34,7 +35,7 @@ export default function App() {
       />) : <View style={styles.fill} />}
     </SafeAreaProvider>
   );
-  if (Platform.OS !== 'web' || capture) return <GestureHandlerRootView style={styles.fill}>{frame}</GestureHandlerRootView>;
+  if (Platform.OS !== 'web' || capture || galleryPage) return <GestureHandlerRootView style={styles.fill}>{frame}</GestureHandlerRootView>;
   return (
     <GestureHandlerRootView style={styles.webStage}>{frame}</GestureHandlerRootView>
   );
