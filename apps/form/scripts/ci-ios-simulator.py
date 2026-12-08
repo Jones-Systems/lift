@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -28,9 +29,18 @@ helper_spec.loader.exec_module(e2e)
 CANCELLED = False
 
 
+TEMPLATE_URL = 'https://registry.npmjs.org/expo-template-bare-minimum/-/expo-template-bare-minimum-57.0.26.tgz'
+TEMPLATE_SHA256 = '6b19d4235ab57c66fac699de7a2c57fe0ea277bf8a355ed45b2a37258bd93366'
+
+
 @contextmanager
-def owned_scratch(parent, manifest):
-    path = Path(tempfile.mkdtemp(prefix='form-ios-', dir=parent))
+def owned_scratch(parent, manifest, name=None):
+    # A fixed name keeps compiler cache keys path-stable; creation still proves ownership.
+    if name is None:
+        path = Path(tempfile.mkdtemp(prefix='form-ios-', dir=parent))
+    else:
+        path = Path(parent) / name
+        path.mkdir(mode=0o700)
     manifest['scratch_root'] = str(path)
     try:
         yield path
@@ -277,6 +287,154 @@ def check_launch(*, device, bundle_id, pid, launch_epoch, built, cwd, env, outpu
         raise RuntimeError('launch screenshot capture failed; see diagnostics')
 
 
+def enter_stage(manifest, name):
+    """Record wall-clock seconds per stage without changing stage semantics."""
+    now = time.monotonic()
+    previous, started = manifest.get('stage'), manifest.pop('_stage_started', None)
+    if started is not None and previous:
+        timings = manifest.setdefault('stage_seconds', {})
+        timings[previous] = round(timings.get(previous, 0) + now - started, 1)
+    manifest['stage'] = name
+    manifest['_stage_started'] = now
+
+
+def probe(command):
+    """Read-only host metric; Popen keeps it independent of patched subprocess.run."""
+    try:
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              text=True) as process:
+            try:
+                out, _ = process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()
+                return None
+            return out if process.returncode == 0 else None
+    except OSError:
+        return None
+
+
+def memory_sample():
+    """Bounded numeric memory/swap sample in MiB; missing probes yield absent keys."""
+    sample = {}
+    swap = probe(['sysctl', '-n', 'vm.swapusage'])
+    if swap:
+        for key, value, unit in re.findall(r'(total|used|free) = ([0-9.]+)([MG])', swap):
+            sample['swap_' + key + '_mb'] = round(float(value) * (1024 if unit == 'G' else 1), 1)
+    stats = probe(['vm_stat'])
+    if stats:
+        size = re.search(r'page size of (\d+) bytes', stats)
+        page = int(size.group(1)) if size else 16384
+        fields = {name.strip().lower(): int(value) for name, value in
+                  re.findall(r'^([A-Za-z\- ]+?):\s+(\d+)\.?$', stats, re.MULTILINE)}
+        for name, key in [('pages free', 'free_mb'), ('pages occupied by compressor', 'compressor_mb'),
+                          ('pages wired down', 'wired_mb')]:
+            if name in fields:
+                sample[key] = round(fields[name] * page / 1048576, 1)
+        for name in ('swapins', 'swapouts', 'pageouts'):
+            if name in fields:
+                sample[name] = fields[name]
+    rss = probe(['ps', '-A', '-o', 'rss='])
+    if rss:
+        sample['process_rss_mb'] = round(sum(int(x) for x in rss.split() if x.isdigit()) / 1024, 1)
+    return sample
+
+
+class MemoryMonitor:
+    """Sample host memory during one command; never affects its outcome."""
+
+    def __init__(self, interval=5):
+        self.interval, self.samples, self.stop = interval, [], threading.Event()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+
+    def loop(self):
+        while True:
+            try:
+                self.samples.append(memory_sample())
+            except Exception:  # Telemetry must not mask the build result.
+                pass
+            if len(self.samples) >= 2000 or self.stop.wait(self.interval):
+                return
+
+    def __enter__(self):
+        self.started = time.monotonic()
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stop.set()
+        self.thread.join(timeout=10)
+        self.elapsed = round(time.monotonic() - self.started, 1)
+
+    def summary(self):
+        samples = [s for s in self.samples if s]
+        result = {'samples': len(samples), 'interval_seconds': self.interval,
+                  'elapsed_seconds': getattr(self, 'elapsed', None)}
+        for key, pick in [('swap_used_mb', max), ('compressor_mb', max), ('wired_mb', max),
+                          ('process_rss_mb', max), ('free_mb', min)]:
+            values = [s[key] for s in samples if key in s]
+            if values:
+                result[('peak_' if pick is max else 'min_') + key] = pick(values)
+        for key in ('swapins', 'swapouts', 'pageouts'):
+            values = [s[key] for s in samples if key in s]
+            if len(values) >= 2:
+                result[key + '_delta'] = values[-1] - values[0]
+        return result
+
+
+def host_profile():
+    profile = {}
+    for key in ('hw.ncpu', 'hw.memsize'):
+        value = (probe(['sysctl', '-n', key]) or '').strip()
+        if value.isdigit():
+            profile[key] = int(value)
+    return profile
+
+
+def directory_mb(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return round(total / 1048576, 1)
+
+
+def cached_template(cache, scratch, manifest):
+    """Reuse only a byte-identical, hash-pinned template; always verify the used copy."""
+    template = scratch / 'expo-template.tgz'
+    stored = cache / 'expo-template' / Path(TEMPLATE_URL).name if cache else None
+    if stored and stored.is_file() and not stored.is_symlink() and sha256(stored) == TEMPLATE_SHA256:
+        shutil.copyfile(stored, template)
+        manifest.setdefault('cache', {})['expo_template'] = 'hit'
+    else:
+        urllib.request.urlretrieve(TEMPLATE_URL, template)
+        if stored:
+            manifest.setdefault('cache', {})['expo_template'] = 'miss'
+    if sha256(template) != TEMPLATE_SHA256:
+        raise RuntimeError('Expo template integrity mismatch')
+    if stored and manifest['cache']['expo_template'] == 'miss':
+        stored.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(template, stored)
+    return template
+
+
+def write_step_summary(manifest):
+    path = os.environ.get('GITHUB_STEP_SUMMARY')
+    if not path:
+        return
+    fields = {key: manifest.get(key) for key in ('status', 'stage', 'xcodebuild_jobs', 'stage_seconds',
+                                                 'build_telemetry', 'cache', 'host')}
+    try:
+        with open(path, 'a', encoding='utf-8') as summary:
+            summary.write('### Simulator build timing and memory\n\n```json\n' +
+                          json.dumps(fields, indent=2, sort_keys=True) + '\n```\n')
+    except OSError:
+        pass
+
+
 def interrupted(signum, _frame):
     global CANCELLED
     CANCELLED = True
@@ -449,6 +607,9 @@ def verify_e2e_simulator(built, *, expected_der, cwd, env, output, manifest):
 
 def build(args):
     mode = getattr(args, 'mode', 'launch')
+    jobs = int(getattr(args, 'jobs', 1) or 1)
+    cache = getattr(args, 'cache_root', None)
+    cache = Path(cache).resolve() if cache else None
     source = Path(args.source).resolve()
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -456,7 +617,7 @@ def build(args):
                 'status': 'failed', 'stage': 'identity', 'configuration': 'Release',
                 'scheme': 'Form', 'architecture': 'arm64', 'signing': 'disabled',
                 'api_url': 'http://127.0.0.1:9', 'authenticated_acceptance': False,
-                'mode': mode,
+                'mode': mode, 'xcodebuild_jobs': jobs,
                 'run_id': os.environ.get('GITHUB_RUN_ID'),
                 'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
                 'runner_image': os.environ.get('ImageOS'),
@@ -464,7 +625,10 @@ def build(args):
                 'workflow_sha': os.environ.get('GITHUB_SHA')}
     env = os.environ.copy()
     device = None
+    enter_stage(manifest, 'identity')
     try:
+        if not 1 <= jobs <= 4:
+            raise ValueError('xcodebuild jobs must be between 1 and 4')
         if not re.fullmatch('[0-9a-f]{40}', args.sha):
             raise ValueError('source SHA must be full lowercase hexadecimal')
         if capture(['git', 'rev-parse', 'HEAD'], cwd=source, env=env) != args.sha:
@@ -484,11 +648,20 @@ def build(args):
         manifest['node'] = capture(['node', '--version'], cwd=source, env=env)
         manifest['cocoapods'] = capture(['pod', '--version'], cwd=source, env=env)
         manifest['package_lock_sha256'] = sha256(source / 'apps/form/package-lock.json')
-        with owned_scratch(Path(args.scratch_parent).resolve(), manifest) as scratch:
+        manifest['host'] = host_profile()
+        if cache:
+            # Integrity-checked download caches only: npm verifies lockfile integrity,
+            # CocoaPods verifies spec checksums, and the template is hash-pinned.
+            for name in ('npm', 'cocoapods', 'expo-template', 'xcode-cas'):
+                (cache / name).mkdir(parents=True, exist_ok=True)
+            manifest['cache'] = {name.replace('-', '_') + '_restored_mb': directory_mb(cache / name)
+                                 for name in ('npm', 'cocoapods', 'xcode-cas')}
+        scratch_name = 'form-ios-build' if cache else None
+        with owned_scratch(Path(args.scratch_parent).resolve(), manifest, scratch_name) as scratch:
             env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch),
-                       npm_config_cache=str(scratch / 'npm-cache'),
+                       npm_config_cache=str((cache or scratch) / ('npm' if cache else 'npm-cache')),
                        CP_HOME_DIR=str(scratch / 'cocoapods-home'),
-                       CP_CACHE_DIR=str(scratch / 'cocoapods-cache'),
+                       CP_CACHE_DIR=str(cache / 'cocoapods' if cache else scratch / 'cocoapods-cache'),
                        COCOAPODS_DISABLE_STATS='true',
                        EXPO_NO_DOTENV='1', EXPO_NO_TELEMETRY='1', CI='1',
                        EXPO_PUBLIC_FORM_API_URL=manifest['api_url'])
@@ -501,11 +674,11 @@ def build(args):
                 package.extractall(tree, filter='data')
             app = tree / 'apps/form'
             if mode == 'e2e':
-                manifest['stage'] = 'api-install'
+                enter_stage(manifest, 'api-install')
                 manifest['api_package_lock_sha256'] = sha256(tree / 'services/api/package-lock.json')
                 run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=tree / 'services/api',
                     env=env, log=output / 'api-install.log')
-            manifest['stage'] = 'install'
+            enter_stage(manifest, 'install')
             run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=app, env=env, log=output / 'install.log')
             autolinking = capture(['node', 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking.js',
                                    'resolve', '--platform', 'apple'], cwd=app, env=env)
@@ -513,50 +686,77 @@ def build(args):
             for name in ['FormSpeech', 'FormStoreKit', 'FormHealth', 'FormPhotoCapture', 'FormVoice']:
                 if name not in autolinking:
                     raise RuntimeError('missing local native module in autolinking: ' + name)
-            manifest['stage'] = 'prebuild'
-            template = scratch / 'expo-template.tgz'
-            urllib.request.urlretrieve('https://registry.npmjs.org/expo-template-bare-minimum/-/expo-template-bare-minimum-57.0.26.tgz', template)
-            template_hash = '6b19d4235ab57c66fac699de7a2c57fe0ea277bf8a355ed45b2a37258bd93366'
-            if sha256(template) != template_hash:
-                raise RuntimeError('Expo template integrity mismatch')
-            manifest['template_sha256'] = template_hash
+            enter_stage(manifest, 'prebuild')
+            template = cached_template(cache, scratch, manifest)
+            manifest['template_sha256'] = TEMPLATE_SHA256
             run(['node', 'node_modules/expo/bin/cli', 'prebuild', '--platform', 'ios', '--no-install',
                  '--template', str(template), '--skip-dependency-update', 'expo,react,react-native'],
                 cwd=app, env=env, log=output / 'prebuild.log')
             if sha256(app / 'package-lock.json') != manifest['package_lock_sha256']:
                 raise RuntimeError('prebuild changed the locked dependencies')
             (output / 'generated-package.json').write_text((app / 'package.json').read_text())
-            manifest['stage'] = 'pods'
+            enter_stage(manifest, 'pods')
             run(['pod', 'install'], cwd=app / 'ios', env=env, log=output / 'pods.log')
             (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(shutil.which('node')) + '\n')
             manifest['pod_lock_sha256'] = sha256(app / 'ios/Podfile.lock')
             if mode == 'e2e':
-                manifest['stage'] = 'simulator-entitlements'
+                enter_stage(manifest, 'simulator-entitlements')
                 expected_der = prepare_e2e_entitlements(app=app, scratch=scratch, env=env, output=output, manifest=manifest)
-            manifest['stage'] = 'build'
+            enter_stage(manifest, 'build')
             derived = scratch / 'DerivedData'
-            run(['xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
-                 '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
-                 '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
-                 '-jobs', '1', 'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
-                 'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=', 'build'],
-                cwd=app, env=env, log=output / 'xcodebuild.log')
+            # Products are always rebuilt in this run's DerivedData. Only the
+            # content-addressed compiler cache is shared, and a miss compiles cold.
+            caching = ['COMPILATION_CACHE_ENABLE_CACHING=YES',
+                       'COMPILATION_CACHE_CAS_PATH=' + str(cache / 'xcode-cas'),
+                       'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES'] if cache else []
+            manifest['compilation_cache'] = bool(caching)
+            telemetry = MemoryMonitor()
+            build_log = output / 'xcodebuild.log'
+            try:
+                with telemetry:
+                    run(['xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
+                         '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
+                         '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
+                         '-jobs', str(jobs), 'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
+                         'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
+                         *caching, 'build'],
+                        cwd=app, env=env, log=build_log)
+                telemetry_result = {'returncode': 0}
+            except subprocess.CalledProcessError as exc:
+                telemetry_result = {'returncode': exc.returncode}
+                raise
+            except BaseException as exc:
+                telemetry_result = {'error': type(exc).__name__}
+                raise
+            finally:
+                result = {**telemetry.summary(), **telemetry_result, 'jobs': jobs}
+                try:
+                    text = build_log.read_text(errors='replace') if build_log.exists() else ''
+                    result['cache_hit_remarks'] = len(re.findall(r'cache hit', text, re.IGNORECASE))
+                    result['cache_miss_remarks'] = len(re.findall(r'cache miss', text, re.IGNORECASE))
+                    result['memory_kill_signals'] = len(re.findall(r'Killed: 9|signal 9|out of memory|No space left', text, re.IGNORECASE))
+                except OSError:
+                    pass
+                manifest['build_telemetry'] = result
+                (output / 'xcodebuild-telemetry.json').write_text(
+                    json.dumps({'summary': result, 'samples': telemetry.samples[:2000]}, indent=1) + '\n')
+                print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
             built = derived / 'Build/Products/Release-iphonesimulator/Form.app'
             bundle = built / 'main.jsbundle'
             if not bundle.is_file() or not bundle.stat().st_size:
                 raise RuntimeError('Release app is missing its embedded JS bundle')
             if mode == 'e2e':
-                manifest['stage'] = 'signing'
+                enter_stage(manifest, 'signing')
                 verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=env,
                                    output=output, manifest=manifest)
             manifest['embedded_js_sha256'] = sha256(bundle)
             manifest['executable_sha256'] = sha256(built / 'Form')
-            manifest['stage'] = 'package'
+            enter_stage(manifest, 'package')
             zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
             run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
                 cwd=app, env=env, log=output / 'package.log')
             manifest['archive_sha256'] = sha256(zipped)
-            manifest['stage'] = 'simulator'
+            enter_stage(manifest, 'simulator')
             runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-27-0'
             device_type = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17'
             device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12], device_type, runtime],
@@ -566,11 +766,12 @@ def build(args):
                             ['install', device, str(built)]]:
                 run(['xcrun', 'simctl', *command], cwd=app, env=env, log=output / 'simulator.log')
             if mode == 'e2e':
-                manifest['stage'] = 'journeys'
+                enter_stage(manifest, 'journeys')
                 e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env, manifest=manifest)
-                manifest.update(status='passed', stage='complete', authenticated_acceptance=True)
+                enter_stage(manifest, 'complete')
+                manifest.update(status='passed', authenticated_acceptance=True)
             else:
-                manifest['stage'] = 'launch'
+                enter_stage(manifest, 'launch')
                 bundle_id = 'com.jonessystems.form.private'
                 launch_epoch = time.time()
                 manifest['launch_started_epoch'] = launch_epoch
@@ -583,7 +784,8 @@ def build(args):
                 time.sleep(15)
                 check_launch(device=device, bundle_id=bundle_id, pid=pid, launch_epoch=launch_epoch,
                              built=built, cwd=app, env=env, output=output, manifest=manifest)
-                manifest.update(status='passed', stage='complete', process_alive_after_seconds=15)
+                enter_stage(manifest, 'complete')
+                manifest.update(status='passed', process_alive_after_seconds=15)
     except BaseException as exc:
         manifest['error'] = str(exc)
         raise
@@ -599,6 +801,13 @@ def build(args):
                     except (OSError, subprocess.TimeoutExpired) as exc:
                         manifest.setdefault('cleanup_errors', []).append(operation + ': ' + str(exc))
         manifest['scratch_removed'] = not Path(manifest.get('scratch_root', '/')).exists()
+        if manifest.get('stage') != 'complete':
+            enter_stage(manifest, manifest.get('stage'))
+        manifest.pop('_stage_started', None)
+        if cache:
+            manifest.setdefault('cache', {}).update(
+                {name.replace('-', '_') + '_final_mb': directory_mb(cache / name)
+                 for name in ('npm', 'cocoapods', 'xcode-cas') if (cache / name).is_dir()})
         cleanup_failed = bool(manifest.get('cleanup_errors')) and manifest['status'] == 'passed'
         if cleanup_failed:
             manifest['status'] = 'failed'
@@ -607,6 +816,7 @@ def build(args):
         else:
             (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
         print('Build manifest:\n' + json.dumps(manifest, indent=2), flush=True)
+        write_step_summary(manifest)
         if cleanup_failed:
             raise RuntimeError('simulator cleanup failed; see manifest')
 
@@ -616,6 +826,8 @@ if __name__ == '__main__':
     for option in ['source', 'output', 'scratch-parent', 'sha']:
         parser.add_argument('--' + option, required=True)
     parser.add_argument('--mode', choices=['launch', 'e2e'], default='launch')
+    parser.add_argument('--jobs', type=int, default=1, help='xcodebuild -jobs (1-4)')
+    parser.add_argument('--cache-root', help='Persistent integrity-checked download and compiler cache root')
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     build(parser.parse_args())

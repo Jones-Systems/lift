@@ -39,7 +39,7 @@ def git(repo, *args, data=None):
         return stdout.strip()
 
 
-class IdentityTests(unittest.TestCase):
+class Fixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="native-impact-", dir=ROOT / "scripts")
         FIXTURES.callback(self.temp.cleanup)
@@ -106,6 +106,7 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual((result["mode"], result["identity_status"], result["reuse"]),
                          ("full", "unknown", "unknown"))
 
+class IdentityTests(Fixture):
     def test_stable_domain_separated_and_explicit_provenance(self):
         result = self.observe()
         self.assert_full(result)
@@ -308,6 +309,111 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(json.loads(process.stdout), self.observe())
 
 
+class ShadowTests(Fixture):
+    """Prediction-only comparisons; nothing here may authorize reuse or skipping."""
+
+    def shadow(self):
+        return impact.shadow(self.tooling, self.env, self.event)
+
+    def rebase(self):
+        # Make the current head the PR base, then start a new head on top of it.
+        self.base = self.env["SOURCE_SHA"]
+        self.event["pull_request"]["base"]["sha"] = self.base
+
+    def test_unchanged_native_inputs_predict_skip_without_authority(self):
+        result = self.shadow()
+        self.assertEqual(result["would_skip"], "true")
+        self.assertEqual((result["authority"], result["reuse"]), ("observation-only", "none"))
+        self.assertEqual(result["changed_inputs"], [])
+        self.assertEqual(result["changed_areas"], ["head-only.txt"])
+        self.assertEqual(result["closure"], "contained-static")
+        self.assertEqual(result["reason"], "shadow-only-dependency-closure-unverified")
+
+    def test_app_change_predicts_build(self):
+        self.write(self.source, "apps/form/index.ts", "export const value = 2;\n")
+        self.source_changed()
+        result = self.shadow()
+        self.assertEqual(result["would_skip"], "false")
+        self.assertEqual(result["changed_inputs"], ["head_app"])
+        self.assertIn("apps/form", result["changed_areas"])
+
+    def test_cross_area_import_extends_closure_beyond_current_digest(self):
+        self.write(self.source, "apps/form/bridge.ts", 'import {x} from "../../services/api/index";\n')
+        self.source_changed()
+        before = self.observe()["input_digest"]
+        self.rebase()
+        self.write(self.source, "services/api/index.ts", "export const x = 2;\n")
+        self.source_changed()
+        # The existing digest is blind to the services change; the shadow is not.
+        self.assertEqual(self.observe()["input_digest"], before)
+        result = self.shadow()
+        self.assertEqual(result["closure"], "extended-static")
+        self.assertEqual(result["closure_roots"], ["apps/form", "services/api"])
+        self.assertEqual(result["changed_inputs"], ["closure:services/api"])
+        self.assertEqual(result["would_skip"], "false")
+
+    def test_escaping_dependencies_never_predict_skip(self):
+        for path, text, finding in (
+                ("apps/form/package.json", '{"dependencies":{"x":"file:../../outside"}}', "local-dependency"),
+                ("apps/form/package-lock.json", '{"packages":{"node_modules/x":{"link":true}}}', "lock-link"),
+                ("apps/form/metro.config.js", 'module.exports = {watchFolders:["../../"]};', "config-parent-reference"),
+                ("package.json", '{"workspaces":["apps/*"]}', "root-workspaces"),
+                ("apps/form/up.ts", 'import x from "../../../outside";', "import-outside-repository")):
+            with self.subTest(path=path):
+                self.write(self.source, path, text)
+                self.source_changed()
+                self.rebase()
+                self.write(self.source, "unrelated.txt", path + "\n")
+                self.source_changed()
+                result = self.shadow()
+                self.assertEqual(result["closure"], "escapes")
+                self.assertIn(finding, result["closure_findings"])
+                self.assertEqual(result["changed_inputs"], [])
+                self.assertEqual(result["would_skip"], "false")
+
+    def test_tooling_change_predicts_build(self):
+        self.write(self.tooling, "apps/form/scripts/driver.py", "raise AssertionError('changed')\n")
+        self.merge()
+        result = self.shadow()
+        self.assertEqual(result["changed_inputs"], ["tooling_driver"])
+        self.assertEqual(result["would_skip"], "false")
+
+    def test_dispatch_and_bad_provenance_stay_unknown(self):
+        for change, reason in (
+                (lambda: self.env.update(GITHUB_EVENT_NAME="workflow_dispatch"), "no-pull-request-base"),
+                (lambda: self.env.update(GITHUB_REPOSITORY="fork/lift"), "repository-mismatch"),
+                (lambda: self.event["pull_request"]["base"].update(sha="a" * 40), "merge-parent-mismatch"),
+                (lambda: self.event["pull_request"]["head"].update(sha="b" * 40), "pull-request-ref-mismatch"),
+                (lambda: self.env.update(GITHUB_SHA="c" * 40), "checkout-commit-mismatch")):
+            with self.subTest(reason=reason):
+                saved_env, saved_event = dict(self.env), copy.deepcopy(self.event)
+                change()
+                result = self.shadow()
+                self.assertEqual((result["would_skip"], result["reason"]), ("unknown", reason))
+                self.env, self.event = saved_env, saved_event
+
+    def test_shadow_outputs_are_bounded(self):
+        self.env.update(GITHUB_OUTPUT=str(self.parent / "outputs"),
+                        GITHUB_STEP_SUMMARY=str(self.parent / "summary"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            impact.emit_shadow(self.shadow(), self.env)
+        self.assertEqual(Path(self.env["GITHUB_OUTPUT"]).read_text(), "would_skip=true\n")
+        summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
+        self.assertNotIn("do not execute", summary)
+        self.assertLess(len(summary), 8192)
+
+    def test_shadow_cli_needs_only_tooling(self):
+        event = self.parent / "event.json"
+        event.write_text(json.dumps(self.event))
+        env = {**os.environ, **self.env, "GITHUB_EVENT_PATH": str(event)}
+        env.pop("GITHUB_OUTPUT", None)
+        env.pop("GITHUB_STEP_SUMMARY", None)
+        process = subprocess.run([sys.executable, "-B", str(self.tooling / impact.HELPER),
+                                  "--shadow", "--tooling", str(self.tooling)],
+                                 env=env, text=True, capture_output=True, check=True, timeout=30)
+        self.assertEqual(json.loads(process.stdout), self.shadow())
+
+
 class WorkflowTests(unittest.TestCase):
     def expression(self, key):
         return re.search(r"^\s*" + re.escape(key) + r": \$\{\{ (.+) \}\}$", WORKFLOW, re.M).group(1)
@@ -377,6 +483,30 @@ class WorkflowTests(unittest.TestCase):
             subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], check=True,
                            env={**env, "NATIVE_INPUT_DIGEST": "a" * 64})
             self.assertIn("native executed " + "a" * 64 + " (run 123, attempt 2)", summary.read_text())
+
+    def test_shadow_job_is_linux_prediction_that_never_gates_or_skips(self):
+        shadow = WORKFLOW.split("\n  native-shadow:\n", 1)[1].split("\n  simulator:\n", 1)[0]
+        self.assertIn("runs-on: ubuntu-latest", shadow)
+        self.assertIn("fetch-depth: 2", shadow)
+        self.assertIn("persist-credentials: false", shadow)
+        self.assertIn("python3 tooling/scripts/native-impact.py --shadow --tooling tooling", shadow)
+        simulator = WORKFLOW.split("\n  simulator:\n", 1)[1]
+        self.assertIn("    needs: native-shadow\n", simulator)
+        guard = re.search(r"^    if: (.+)$", simulator, re.M).group(1)
+        self.assertTrue(guard.startswith("${{ !cancelled() && ("), guard)
+        self.assertNotIn("would_skip", guard)
+        uses = [line for line in simulator.splitlines() if "outputs.would_skip" in line]
+        self.assertEqual(uses, ["          WOULD_SKIP: ${{ needs.native-shadow.outputs.would_skip }}"])
+
+    def test_caches_never_restore_build_products(self):
+        paths = re.findall(r"~/\.lift-ios-cache/[a-z-]+", WORKFLOW)
+        self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/cocoapods", "~/.lift-ios-cache/expo-template",
+                                             "~/.lift-ios-cache/npm", "~/.lift-ios-cache/xcode-cas"])
+        self.assertNotIn("DerivedData", WORKFLOW)
+        self.assertNotIn("Build/Products", WORKFLOW)
+        for key in re.findall(r"^          key: (.+)$", WORKFLOW, re.M):
+            self.assertIn("steps.cache_keys.outputs.toolchain", key)
+        self.assertLess(WORKFLOW.index("id: cache_keys"), WORKFLOW.index("id: native_build"))
 
 
 def cancel(signum, frame):

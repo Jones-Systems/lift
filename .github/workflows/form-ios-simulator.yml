@@ -30,9 +30,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 
 jobs:
+  # Cheap Linux prediction recorded before the Mac job is allocated. It never
+  # gates or skips the build; pairing it with real builds collects closure evidence.
+  native-shadow:
+    name: Native impact shadow (prediction only)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      would_skip: ${{ steps.shadow.outputs.would_skip }}
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: tooling
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Predict native skip (observation only)
+        id: shadow
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 tooling/scripts/native-impact.py --shadow --tooling tooling
+
   simulator:
     name: Unsigned simulator app and launch evidence
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: native-shadow
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -70,10 +94,51 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: python3 tooling/apps/form/scripts/ci-ios-simulator.test.py
+      # Cache keys bind the runner image, Xcode, SDK, Node and CocoaPods. npm and
+      # CocoaPods verify lockfile/spec checksums and the driver re-verifies the
+      # pinned template hash, so a stale or missing cache only costs a download.
+      - name: Cache key inputs
+        id: cache_keys
+        shell: bash
+        run: |
+          toolchain="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$(xcodebuild -version)" "$(xcrun --sdk iphonesimulator --show-sdk-version)" "$(node --version)" "$(pod --version)" | shasum -a 256 | cut -c1-16)"
+          [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 2
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+      - name: Restore verified download caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.lift-ios-cache/npm
+            ~/.lift-ios-cache/cocoapods
+            ~/.lift-ios-cache/expo-template
+          key: lift-ios-deps-v1-${{ steps.cache_keys.outputs.toolchain }}-${{ hashFiles('source/apps/form/package-lock.json') }}
+          restore-keys: |
+            lift-ios-deps-v1-${{ steps.cache_keys.outputs.toolchain }}-
+      # Xcode compilation caching is content-addressed: a cached result is used
+      # only for an identical compile, otherwise it compiles cold. App products
+      # are always rebuilt from scratch and never restored.
+      - name: Restore content-addressed compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.lift-ios-cache/xcode-cas
+          key: lift-ios-xcas-v1-${{ steps.cache_keys.outputs.toolchain }}-launch-${{ hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py') }}-${{ hashFiles('source/apps/form/package-lock.json') }}
+          restore-keys: |
+            lift-ios-xcas-v1-${{ steps.cache_keys.outputs.toolchain }}-launch-${{ hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py') }}-
       - name: Build and launch exact source
         id: native_build
         timeout-minutes: 55
-        run: python3 tooling/apps/form/scripts/ci-ios-simulator.py --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA"
+        run: python3 tooling/apps/form/scripts/ci-ios-simulator.py --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 --cache-root "$HOME/.lift-ios-cache"
+      - name: Pair shadow prediction with build outcome
+        if: always()
+        env:
+          WOULD_SKIP: ${{ needs.native-shadow.outputs.would_skip }}
+          BUILD_OUTCOME: ${{ steps.native_build.outcome }}
+        shell: bash
+        run: |
+          case "$WOULD_SKIP" in true|false|unknown) ;; *) WOULD_SKIP=unavailable ;; esac
+          case "$BUILD_OUTCOME" in success|failure|cancelled|skipped) ;; *) BUILD_OUTCOME=unknown ;; esac
+          js="$(python3 -c 'import json,re,sys; v=json.load(open(sys.argv[1])).get("embedded_js_sha256",""); print(v if re.fullmatch("[0-9a-f]{64}", v or "") else "none")' evidence/manifest.json 2>/dev/null || echo none)"
+          printf 'shadow would_skip=%s build=%s embedded_js_sha256=%s; prediction only, build always runs\n' "$WOULD_SKIP" "$BUILD_OUTCOME" "$js" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain app and diagnostic evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
