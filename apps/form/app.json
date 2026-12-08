@@ -17,7 +17,7 @@
         "NSSpeechRecognitionUsageDescription": "Form transcribes answers on this device when supported. You review them before saving.",
         "NSLocalNetworkUsageDescription": "Form connects to your private family training service.",
         "NSCameraUsageDescription": "Form uses your camera only when you choose to take progress photos.",
-        "NSPhotoLibraryUsageDescription": "Form accesses your photo library only when you choose to select or review progress photos.",
+        "NSPhotoLibraryUsageDescription": "Form does not browse your photo library; if iOS prompts while handling a progress photo you capture, access is used only for that photo.",
         "NSHealthShareUsageDescription": "Form reads the workouts, steps, energy, heart rate, sleep and body weight you choose to share from Apple Health to adjust your training.",
         "NSHealthUpdateUsageDescription": "Form uses Apple Health permissions only when you choose to share health data to adjust your training; it does not write health records.",
         "ITSAppUsesNonExemptEncryption": false,
