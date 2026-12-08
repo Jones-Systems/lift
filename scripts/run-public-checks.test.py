@@ -82,7 +82,25 @@ class PublicChecksTests(unittest.TestCase):
     def test_lifecycle_runtime_compiles_first_and_requires_candidate_coverage(self):
         contract = checks.selection(ROOT, ["lifecycle-runtime"])
         self.assertEqual(contract["groups"], ["api-compile", "lifecycle-runtime"])
-        command = contract["commands"][1]
+        shards = contract["commands"][1:]
+        self.assertEqual([shard["shard"] for shard in shards],
+                         [f"{index}/{checks.LIFECYCLE_RUNTIME_SHARDS}" for index in range(1, checks.LIFECYCLE_RUNTIME_SHARDS + 1)])
+        self.assertTrue(all(shard["group"] == "lifecycle-runtime" and shard["background"] for shard in shards))
+        # One merged view of the whole-file shards: every manifest file exactly once, each shard serial.
+        command = {"argv": ["node", "--test", "--test-concurrency=1"] + [file for shard in shards for file in shard["argv"][3:]],
+                   "test_sources": [source for shard in shards for source in shard["test_sources"]
+                                    if not source.endswith("-fixture.ts")] + list(shards[0]["test_sources"][-3:])}
+        for shard in shards:
+            self.assertEqual(shard["argv"][:3], ["node", "--test", "--test-concurrency=1"])
+            files = [file[len("dist/"):].removesuffix(".js") + ".ts" for file in shard["argv"][3:]]
+            self.assertEqual(files, [source for source in checks.API_TESTS["lifecycle-runtime"] if source in files])
+            self.assertEqual(shard["test_sources"][-3:], ["services/api/tests/runtime-modules/restore-drill-fixture.ts",
+                                                          "services/api/tests/lifecycle-reauthentication-fixture.ts",
+                                                          "services/api/tests/purchases/status-source-fixture.ts"])
+        self.assertEqual(shards[0]["argv"][3:], ["dist/tests/purchases/status-projection.test.js"])
+        loads = [sum(checks.LIFECYCLE_RUNTIME_SECONDS.get(file[len("dist/"):].removesuffix(".js") + ".ts", 1)
+                     for file in shard["argv"][3:]) for shard in shards]
+        self.assertLessEqual(max(loads), checks.LIFECYCLE_RUNTIME_SECONDS["tests/purchases/status-projection.test.ts"])
         evidence_sources = ("tests/lifecycle-completion.test.ts",
                             "tests/lifecycle-coverage.test.ts",
                             "tests/lifecycle-evidence-codec.test.ts",
@@ -114,9 +132,9 @@ class PublicChecksTests(unittest.TestCase):
             self.assertNotIn("dist/" + helper.removesuffix(".ts") + ".js", command["argv"])
             self.assertFalse(any(helper in files for files in discovery["groups"].values()))
         self.assertEqual(contract["commands"][0]["group"], "api-compile")
-        self.assertEqual(command["argv"][3:],
-                         ["dist/" + source.removesuffix(".ts") + ".js"
-                          for source in checks.API_TESTS["lifecycle-runtime"]])
+        self.assertEqual(sorted(command["argv"][3:]),
+                         sorted("dist/" + source.removesuffix(".ts") + ".js"
+                                for source in checks.API_TESTS["lifecycle-runtime"]))
         for source in ("tests/lifecycle-purge-executor.test.ts",
                        "tests/bug-intake/lifecycle-chain.test.ts",
                        "tests/usage-limits/lifecycle.test.ts",
@@ -139,9 +157,15 @@ class PublicChecksTests(unittest.TestCase):
         self.assertEqual(sum(c["argv"].count("dist/tests/purchases/status-codec.test.js")
                              for c in default["commands"]), 1)
         output = self.parent / "selection-evidence"
+        launched = []
+        def started(_self, command, _workspace, _environment, _log, result):
+            launched.append(command["shard"])
+            result.update({"returncode": 0, "status": "passed"})
         with patch.object(checks.subprocess, "check_output", return_value="a" * 40), \
-             patch.object(checks, "run_command", return_value={"returncode": 0}):
+             patch.object(checks, "run_command", return_value={"returncode": 0}), \
+             patch.object(checks.BackgroundCommands, "start", started):
             self.assertEqual(checks.execute(self.root, output, contract), 0)
+        self.assertEqual(launched, [shard["shard"] for shard in shards])
         receipt = json.loads((output / "receipt.json").read_text())
         self.assertEqual(receipt["input_sha256"][codec], checks.digest(ROOT / codec))
         for source in evidence_sources:
@@ -458,6 +482,53 @@ raise SystemExit(status)
         self.assertEqual(len(receipt["results"]), 1)
         self.assertEqual(len(receipt["not_run"]), 1)
         self.assertIn("failure proof", (self.parent / "evidence" / receipt["results"][0]["log"]).read_text())
+
+    def test_background_shards_overlap_foreground_and_report_node_counts(self):
+        marker = self.parent / "background-started"
+        shard = ("import time; from pathlib import Path; "
+                 f"Path({str(marker)!r}).write_text('1'); time.sleep(0.5); "
+                 "print('\u2139 tests 3'); print('\u2139 skipped 1')")
+        foreground = (f"import time; from pathlib import Path; deadline=time.monotonic()+10\n"
+                      f"while not Path({str(marker)!r}).exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
+                      f"assert Path({str(marker)!r}).exists(); print('\u2139 tests 2')")
+        contract = {"groups": ["fixture"], "commands": [
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", shard], "test_sources": [], "background": True, "shard": "1/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", shard], "test_sources": [], "background": True, "shard": "2/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", foreground], "test_sources": []}]}
+        output = self.parent / "background-evidence"
+        with patch.object(checks.subprocess, "check_output", return_value="a" * 40):
+            self.assertEqual(checks.execute(self.root, output, contract), 0)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual([result["status"] for result in receipt["results"]], ["passed"] * 3)
+        self.assertEqual([result["log"] for result in receipt["results"]], ["00-fixture-1.log", "01-fixture-2.log", "02-fixture.log"])
+        self.assertEqual(receipt["node_test_totals"], {"fixture": {"tests": 8, "skipped": 2}})
+        self.assertEqual(receipt["not_run"], [])
+
+    def test_background_failure_stops_later_commands_and_terminates_other_shards(self):
+        ready = self.parent / "slow-shard"
+        slow = f"import os,time; from pathlib import Path; Path({str(ready)!r}).write_text(str(os.getpid())); time.sleep(60)"
+        failing = (f"import time; from pathlib import Path; deadline=time.monotonic()+10\n"
+                   f"while not Path({str(ready)!r}).exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
+                   "print('shard failure proof'); raise SystemExit(9)")
+        later = "import time; time.sleep(1)"
+        contract = {"groups": ["fixture"], "commands": [
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", slow], "test_sources": [], "background": True, "shard": "1/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", failing], "test_sources": [], "background": True, "shard": "2/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", later], "test_sources": []},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", "pass"], "test_sources": []}]}
+        output = self.parent / "background-failure"
+        started = time.monotonic()
+        with patch.object(checks.subprocess, "check_output", return_value="a" * 40):
+            self.assertEqual(checks.execute(self.root, output, contract), 9)
+        self.assertLess(time.monotonic() - started, 30)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual(receipt["status"], "failed")
+        self.assertTrue(receipt["scratch_removed"])
+        self.assertEqual([result["status"] for result in receipt["results"]], ["terminated", "failed", "passed"])
+        self.assertEqual(len(receipt["not_run"]), 1)
+        self.assertIn("shard failure proof", (output / receipt["results"][1]["log"]).read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(int(ready.read_text()), 0)
 
     def test_cleanup_error_preserves_primary_child_failure_and_fails_success(self):
         original = checks.tempfile.TemporaryDirectory.cleanup
