@@ -95,7 +95,7 @@ API_TESTS = {
 }
 # Observed hosted-runner seconds per lifecycle-runtime file (other files weigh 1). They only balance the
 # file-isolated shards below; every file still runs exactly once, serially inside its own shard process.
-LIFECYCLE_RUNTIME_SHARDS = 3
+LIFECYCLE_RUNTIME_SHARDS = 4
 LIFECYCLE_RUNTIME_SECONDS = {
     "tests/purchases/status-projection.test.ts": 140, "tests/purchases/status-source.test.ts": 54,
     "tests/lifecycle-evidence.test.ts": 44, "tests/lifecycle-provider-revocation.test.ts": 33,
