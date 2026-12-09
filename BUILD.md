@@ -230,8 +230,12 @@ preserves the original failure alongside cleanup errors. These are per-child
 budgets; simulator operations, file cleanup and hashing take additional time.
 They do not guarantee completion within a hosting service termination window.
 Video validation and backend-root removal are recorded even after a failed or
-cancelled journey. Any cleanup error
-fails an otherwise successful run. All scratch/database paths are invocation
+cancelled journey. Simulator shutdown and delete each get up to 120 seconds
+(1 second when cancelled), then the run must see the owned UDID absent from
+`simctl list devices -j` within 90 seconds. A shutdown/delete timeout is
+recorded in `simulator_cleanup_timeouts` and excused only by that proven
+removal; command failures and unconfirmed removal remain cleanup errors.
+Any cleanup error fails an otherwise successful run. All scratch/database paths are invocation
 owned and outside `/tmp`; retained evidence is outside scratch. Runner loss or
 SIGKILL may prevent cleanup/video finalization and cannot produce passing
 acceptance. Failure artifacts are diagnostics, not a successful run.

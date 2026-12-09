@@ -374,6 +374,8 @@ with ci.owned_scratch(parent, {}) as scratch:
                             archive.add(source / 'apps', arcname='apps')
                             archive.add(source / 'services', arcname='services')
                     calls.append(command)
+                    if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
+                        return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': []}}), '')
                     return subprocess.CompletedProcess(command, 0, '', '')
                 def run(command, *, cwd, env, log, **kwargs):
                     self.assertEqual(env['EXPO_PUBLIC_FORM_API_URL'],
@@ -486,8 +488,11 @@ with ci.owned_scratch(parent, {}) as scratch:
                 self.assertEqual(sum(c[:2] == ['npm', 'ci'] for c in calls), 2 if mode == 'e2e' else 1)
                 self.assertEqual(launch.call_count, int(mode == 'launch'))
                 self.assertEqual(journeys.call_count, int(mode == 'e2e'))
-                self.assertEqual(calls[-2:], [['xcrun', 'simctl', 'shutdown', 'owned-device'],
-                                             ['xcrun', 'simctl', 'delete', 'owned-device']])
+                self.assertEqual(calls[-3:], [['xcrun', 'simctl', 'shutdown', 'owned-device'],
+                                             ['xcrun', 'simctl', 'delete', 'owned-device'],
+                                             ['xcrun', 'simctl', 'list', 'devices', '-j']])
+                self.assertTrue(manifest['simulator_removed'])
+                self.assertNotIn('cleanup_errors', manifest)
 
 
     def test_e2e_readback_rejects_missing_malformed_mismatched_sections_and_signature(self):
@@ -717,6 +722,250 @@ exports.project = path => {
                                 cwd=self.parent, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(json.loads(project.read_text()), initial)
+
+
+class SimulatorCleanupTests(unittest.TestCase):
+    """Cleanup tolerates a slow CoreSimulator but never passes without proven removal."""
+
+    def fake(self, outcomes, listings):
+        calls, listings = [], list(listings)
+        def run(command, **kwargs):
+            calls.append((command, kwargs.get('timeout')))
+            if command[2] == 'list':
+                listed = listings.pop(0) if len(listings) > 1 else listings[0]
+                if listed is None:
+                    return subprocess.CompletedProcess(command, 1, '', 'CoreSimulator unavailable')
+                devices = [{'udid': 'owned-device'}] if listed else [{'udid': 'other-device'}]
+                return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': devices}}), '')
+            outcome = outcomes.get(command[2], 0)
+            if outcome == 'timeout':
+                raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+            return subprocess.CompletedProcess(command, outcome, '', command[2] + ' refused' if outcome else '')
+        return calls, run
+
+    def cleanup(self, outcomes, listings, *, cancelled=False):
+        calls, run = self.fake(outcomes, listings)
+        manifest = {}
+        with patch.object(ci.subprocess, 'run', side_effect=run), patch.object(ci.time, 'sleep') as sleep:
+            ci.cleanup_simulator('owned-device', manifest, cancelled=cancelled)
+        return manifest, calls, sleep
+
+    def test_prompt_cleanup_proves_removal(self):
+        manifest, calls, _ = self.cleanup({}, [False])
+        self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list'])
+        self.assertEqual([c[1] for c in calls[:2]], [120, 120])
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertNotIn('cleanup_errors', manifest)
+        self.assertNotIn('simulator_cleanup_timeouts', manifest)
+
+    def test_delete_timeout_passes_only_after_device_disappears(self):
+        manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [True, True, False])
+        self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list', 'list', 'list'])
+        self.assertEqual(sleep.call_count, 2)
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertNotIn('cleanup_errors', manifest)
+        self.assertEqual(len(manifest['simulator_cleanup_timeouts']), 1)
+        self.assertTrue(manifest['simulator_cleanup_timeouts'][0].startswith('delete: '))
+
+    def test_device_that_remains_listed_fails_cleanup(self):
+        with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+            manifest, _, _ = self.cleanup({'delete': 'timeout'}, [True])
+        self.assertFalse(manifest['simulator_removed'])
+        self.assertEqual(len(manifest['cleanup_errors']), 2)
+        self.assertTrue(manifest['cleanup_errors'][0].startswith('delete: '))
+        self.assertIn('device still listed', manifest['cleanup_errors'][1])
+
+    def test_unknown_listing_never_counts_as_removed(self):
+        with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+            manifest, _, _ = self.cleanup({}, [None])
+        self.assertFalse(manifest['simulator_removed'])
+        self.assertIn('removal could not be confirmed', manifest['cleanup_errors'][0])
+
+    def test_command_failure_stays_an_error_even_when_removed(self):
+        manifest, _, _ = self.cleanup({'shutdown': 1}, [False])
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertEqual(manifest['cleanup_errors'], ['shutdown: shutdown refused'])
+
+    def test_cancelled_cleanup_is_brief_and_reports_timeouts(self):
+        manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [False], cancelled=True)
+        self.assertEqual([(c[0][2], c[1]) for c in calls], [('shutdown', 1), ('delete', 1)])
+        sleep.assert_not_called()
+        self.assertNotIn('simulator_removed', manifest)
+        self.assertTrue(manifest['cleanup_errors'][0].startswith('delete: '))
+
+
+class CacheTests(unittest.TestCase):
+    """Caches change where verified downloads and compiler results live, never products."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='form-ci-cache-', dir=Path(__file__).parent)
+        self.addCleanup(self.temp.cleanup)
+        self.parent = Path(self.temp.name)
+
+    def launch(self, case, *, cache=None, jobs=None, template=None):
+        from types import SimpleNamespace
+        import tarfile
+        source = self.parent / (case + '-source')
+        app = source / 'apps/form'
+        (app / 'ios').mkdir(parents=True)
+        (app / 'package-lock.json').write_text('{}')
+        (app / 'package.json').write_text('{}')
+        (app / 'ios/Podfile.lock').write_text('locked')
+        output = self.parent / (case + '-evidence')
+        args = SimpleNamespace(source=str(source), output=str(output),
+                               scratch_parent=str(self.parent), sha='b' * 40)
+        if cache is not None:
+            args.cache_root = str(cache)
+        if jobs is not None:
+            args.jobs = jobs
+        if template is not None:
+            stored = cache / 'expo-template' / Path(ci.TEMPLATE_URL).name
+            stored.parent.mkdir(parents=True)
+            stored.write_bytes(template)
+        seen = {'downloads': 0}
+        def capture(command, **kwargs):
+            if command[:2] == ['git', 'rev-parse']: return args.sha
+            if command[:2] == ['git', 'status']: return ''
+            if command == ['uname', '-m']: return 'arm64'
+            if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
+            if command[:3] == ['xcrun', 'simctl', 'create']: return 'owned-device'
+            if command[:3] == ['xcrun', 'simctl', 'launch']: return 'com.jonessystems.form.private: 123'
+            if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
+            return 'version'
+        def native(command, **kwargs):
+            if command[:2] == ['git', 'archive']:
+                with tarfile.open(command[4], 'w') as archive:
+                    archive.add(source / 'apps', arcname='apps')
+            if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
+                return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
+            return subprocess.CompletedProcess(command, 0, '', '')
+        def run(command, *, cwd, env, log, **kwargs):
+            if command[:2] == ['npm', 'ci']:
+                seen['npm_cache'] = env['npm_config_cache']
+                seen['pods_cache'] = env['CP_CACHE_DIR']
+            if command[0] == 'xcodebuild':
+                seen['xcodebuild'] = command
+                built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
+                seen['products_in_scratch'] = Path(seen['scratch']) in built.parents
+                built.mkdir(parents=True)
+                (built / 'main.jsbundle').write_text('bundle')
+                (built / 'Form').write_bytes(b'executable')
+                log.write_text('remark: compile job cache hit\nremark: compile job cache miss\n')
+            if command[0] == 'ditto': Path(command[-1]).write_text('archive fixture')
+            return 0
+        def retrieve(url, path):
+            self.assertEqual(url, ci.TEMPLATE_URL)
+            seen['downloads'] += 1
+            Path(path).write_bytes(b'pinned template')
+        real_scratch = ci.owned_scratch
+        def scratch(parent, manifest, name=None):
+            seen['scratch_name'] = name
+            context = real_scratch(parent, manifest, name)
+            seen['scratch'] = None
+            class Wrapper:
+                def __enter__(self_inner):
+                    path = context.__enter__()
+                    seen['scratch'] = str(path)
+                    return path
+                def __exit__(self_inner, *exc):
+                    return context.__exit__(*exc)
+            return Wrapper()
+        actual_hash = ci.sha256
+        def digest(path):
+            data = path.read_bytes() if path.is_file() else b''
+            return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
+        with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
+             patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
+             patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
+             patch.object(ci, 'sha256', side_effect=digest), patch.object(ci, 'owned_scratch', side_effect=scratch), \
+             patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch'), \
+             patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md'))}), \
+             redirect_stdout(io.StringIO()):
+            ci.build(args)
+        return json.loads((output / 'manifest.json').read_text()), seen
+
+    def test_default_build_keeps_cold_single_job_behavior(self):
+        manifest, seen = self.launch('default')
+        command = seen['xcodebuild']
+        self.assertEqual(command[command.index('-jobs') + 1], '1')
+        self.assertFalse(any(arg.startswith('COMPILATION_CACHE') for arg in command))
+        self.assertIsNone(seen['scratch_name'])
+        self.assertTrue(seen['npm_cache'].startswith(seen['scratch']))
+        self.assertTrue(seen['pods_cache'].startswith(seen['scratch']))
+        self.assertEqual(seen['downloads'], 1)
+        self.assertFalse(manifest['compilation_cache'])
+        self.assertNotIn('cache', manifest)
+        self.assertEqual(manifest['status'], 'passed')
+        self.assertTrue(manifest['scratch_removed'])
+        self.assertEqual(manifest['build_telemetry']['returncode'], 0)
+        self.assertIn('build', manifest['stage_seconds'])
+        self.assertNotIn('_stage_started', manifest)
+
+    def test_cache_root_shares_only_verified_inputs_and_compiler_results(self):
+        cache = self.parent / 'cache'
+        manifest, seen = self.launch('cold', cache=cache, jobs=2)
+        command = seen['xcodebuild']
+        self.assertEqual(command[command.index('-jobs') + 1], '2')
+        self.assertIn('COMPILATION_CACHE_ENABLE_CACHING=YES', command)
+        self.assertIn('COMPILATION_CACHE_CAS_PATH=' + str(cache.resolve() / 'xcode-cas'), command)
+        self.assertEqual(command[-1], 'build')
+        self.assertIn('-configuration', command)
+        self.assertEqual(command[command.index('-configuration') + 1], 'Release')
+        self.assertTrue(seen['products_in_scratch'], 'products must never come from the cache')
+        self.assertEqual(seen['scratch_name'], 'form-ios-build')
+        self.assertEqual(seen['npm_cache'], str(cache.resolve() / 'npm'))
+        self.assertEqual(seen['pods_cache'], str(cache.resolve() / 'cocoapods'))
+        self.assertEqual(manifest['cache']['expo_template'], 'miss')
+        self.assertEqual(manifest['xcodebuild_jobs'], 2)
+        self.assertEqual(manifest['build_telemetry']['cache_hit_remarks'], 1)
+        self.assertTrue(manifest['scratch_removed'])
+        self.assertEqual((cache / 'expo-template' / Path(ci.TEMPLATE_URL).name).read_bytes(), b'pinned template')
+        summary = (self.parent / 'cold-summary.md').read_text()
+        self.assertIn('"xcodebuild_jobs": 2', summary)
+        # A second run reuses the byte-verified template without downloading.
+        manifest, seen = self.launch('warm', cache=cache, jobs=2)
+        self.assertEqual(manifest['cache']['expo_template'], 'hit')
+        self.assertEqual(seen['downloads'], 0)
+
+    def test_tampered_template_cache_is_replaced_by_verified_download(self):
+        cache = self.parent / 'cache'
+        manifest, seen = self.launch('tampered', cache=cache, template=b'tampered')
+        self.assertEqual(seen['downloads'], 1)
+        self.assertEqual(manifest['cache']['expo_template'], 'miss')
+        self.assertEqual((cache / 'expo-template' / Path(ci.TEMPLATE_URL).name).read_bytes(), b'pinned template')
+
+    def test_invalid_jobs_fail_before_native_work(self):
+        from types import SimpleNamespace
+        output = self.parent / 'jobs-evidence'
+        args = SimpleNamespace(source=str(self.parent), output=str(output), scratch_parent=str(self.parent),
+                               sha='c' * 40, jobs=9)
+        with redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+            ci.build(args)
+        self.assertEqual(json.loads((output / 'manifest.json').read_text())['stage'], 'identity')
+
+    def test_fixed_scratch_name_refuses_existing_path(self):
+        (self.parent / 'taken').mkdir()
+        with self.assertRaises(FileExistsError):
+            with ci.owned_scratch(self.parent, {}, 'taken'):
+                pass
+        self.assertTrue((self.parent / 'taken').is_dir())
+
+    def test_memory_monitor_summarises_without_affecting_outcome(self):
+        samples = iter([{'swap_used_mb': 1.0, 'free_mb': 900.0, 'swapins': 10},
+                        {'swap_used_mb': 3.5, 'free_mb': 200.0, 'swapins': 25}])
+        with patch.object(ci, 'memory_sample', side_effect=lambda: next(samples, {})):
+            monitor = ci.MemoryMonitor(interval=0.01)
+            with monitor:
+                time_limit = 200
+                while len(monitor.samples) < 2 and time_limit:
+                    time_limit -= 1
+                    ci.time.sleep(0.01)
+        summary = monitor.summary()
+        self.assertEqual(summary['peak_swap_used_mb'], 3.5)
+        self.assertEqual(summary['min_free_mb'], 200.0)
+        self.assertEqual(summary['swapins_delta'], 15)
+        with patch.object(ci, 'probe', return_value='total = 2048.00M  used = 1.50G  free = 512.00M  (encrypted)'):
+            self.assertEqual(ci.memory_sample()['swap_used_mb'], 1536.0)
 
 
 if __name__ == '__main__':
