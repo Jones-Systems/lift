@@ -43,7 +43,9 @@ contract also needs Node 24, without installed npm dependencies.
 To run a group, use `--group GROUP_ID` (repeatable). Board, Standard interop and
 both native E2E groups, `lifecycle-runtime`, `lifecycle-wire-v2` and `plan-revision` automatically include `api-compile` first: workers and app tests load
 fresh emitted JavaScript. Tests execute serially; intentional worker races
-remain intact. The exact argv and selected source paths are available through
+remain intact. The only exception is `lifecycle-runtime`: it starts right after `api-compile` as
+duration-balanced whole-file shards beside the serial groups. Each shard runs its files with
+`--test-concurrency=1`, and the receipt sums every shard's test, pass and skip counts. The exact argv and selected source paths are available through
 `--list` and each run's receipt. API source tests use the existing integration
 source hook, `--experimental-transform-types`, `--test-isolation=none` and
 `--test-concurrency=1`. That hook resolves missing relative `.js` imports to
