@@ -239,3 +239,64 @@ Any cleanup error fails an otherwise successful run. All scratch/database paths 
 owned and outside `/tmp`; retained evidence is outside scratch. Runner loss or
 SIGKILL may prevent cleanup/video finalization and cannot produce passing
 acceptance. Failure artifacts are diagnostics, not a successful run.
+
+## Release configuration
+
+`apps/form/app.config.js` applies a build profile to the static `app.json`. With
+no variables set, the result is exactly `app.json` (the development profile), so
+local runs, this simulator workflow and native E2E keep the
+`com.jonessystems.form.private` identity and disabled loopback API.
+
+| Variable | Development (default) | Release |
+| --- | --- | --- |
+| `FORM_BUILD_PROFILE` | unset or `development` | `release`; any other value fails |
+| `FORM_IOS_BUNDLE_ID` | `com.jonessystems.form.private` | `com.jonessystems.form` |
+| `FORM_URL_SCHEME` | `formprivacy` | `formprivacy` |
+| `EXPO_PUBLIC_FORM_API_URL` | optional; app falls back to `http://127.0.0.1:9` | required exact `https://` origin with a public host name, or config evaluation fails |
+
+The release profile removes `NSLocalNetworkUsageDescription` and replaces App
+Transport Security with explicit defaults (`NSAllowsArbitraryLoads` and
+`NSAllowsLocalNetworking` false), because the Expo prebuild template otherwise
+keeps its own local-networking exception. The URL scheme stays `formprivacy`:
+the API trusts `formprivacy://` as an exact origin, and a generic `form` scheme
+could be claimed by other apps. Changing it requires a matching API change.
+Signing, team and provisioning settings never belong in this configuration.
+Registering the production bundle identifier and deploying the HTTPS API are
+owner actions.
+
+The privacy manifest is `expo.ios.privacyManifests` in `app.json` and applies to
+both profiles. Prebuild merges it into `ios/Form/PrivacyInfo.xcprivacy`.
+`NSPrivacyTracking` is false with no tracking domains.
+
+| Required-reason API | Reason | Source |
+| --- | --- | --- |
+| User defaults | `CA92.1` | React Native core (`React/Resources`), `expo-constants` |
+| File timestamp | `C617.1` | React Native core, `cxxreact`, Folly, glog, boost |
+| System boot time | `35F9.1` | React Native `react/timing`, boost |
+| Disk space | `E174.1` | `expo-file-system` (linked through `expo`) checks free space before writes |
+
+Collected data types are each linked to the account, not used for tracking,
+with the App Functionality purpose only. This table is the draft for the App
+Store Connect privacy questionnaire, which remains an owner action.
+
+| Data type | Source in the mounted app |
+| --- | --- |
+| Email address | Email sign-in and account |
+| Name | Profile name; Sign in with Apple name |
+| Phone number | Phone sign-in |
+| User ID | Server account identifier |
+| Fitness | Plans, schedule, workouts and logged sets |
+| Health | Injury and limitation answers; height and body weight in the saved profile |
+| Other data types | Onboarding profile answers such as age, goals and equipment |
+
+Not declared because the mounted app does not send them off the device: photos
+or videos (body screens are session-only), audio (dictation is transcribed on
+device), body measurements (session-only), purchases, product interaction,
+diagnostics and advertising data. Revisit this table when Coach, voice coaching,
+Community, Activity, purchases or HealthKit features are mounted.
+
+`node --test apps/form/scripts/app-config.test.cjs` checks both profiles without
+dependencies. To confirm generated native files, run
+`FORM_BUILD_PROFILE=release EXPO_PUBLIC_FORM_API_URL=https://api.example.com npx expo prebuild --platform ios --no-install`
+in a scratch copy of `apps/form` and inspect `ios/Form/Info.plist` and
+`ios/Form/PrivacyInfo.xcprivacy`; then delete that copy.

@@ -67,6 +67,11 @@ serially from fresh emissions after full strict API compilation. Coverage is
 limited to the unmounted legacy PLAN16 transactional revision/receipt/undo core
 and test-only disposal role/identity assertions; it does not establish arbitrary
 async-hook safety, runtime activation or authenticated product acceptance.
+The `app-static` group adds `apps/form/scripts/app-config.test.cjs` to existing
+hosted placement exactly once. It evaluates `app.config.js` over `app.json` for the
+development and release build profiles without dependencies, prebuild or native
+compilation; generated Info.plist and privacy-manifest output remain a separate
+prebuild check.
 These are source selection counts, not executed case counts or proof of passing
 tests. The blocked files remain intact: the `private-grounding` group needs private
 research/projection inputs, one needs the internal website route inventory, one needs
