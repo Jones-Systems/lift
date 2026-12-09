@@ -13,8 +13,9 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('api/transport'), { FormTransport, ApiError } = transport;
-const firstPlan = load('api/firstPlan', { './transport': transport, './trainingCodec': load('api/trainingCodec', { './transport': transport }) });
-const { FormResources } = load('api/resources', { './client': { ApiError, formApi: null }, './firstPlan': firstPlan });
+const trainingCodec = load('api/trainingCodec', { './transport': transport });
+const firstPlan = load('api/firstPlan', { './transport': transport, './trainingCodec': trainingCodec });
+const { FormResources } = load('api/resources', { './client': { ApiError, formApi: null }, './firstPlan': firstPlan, './trainingCodec': trainingCodec });
 const { createContextConfirmation } = load('integration/contextConfirmation', { '../api/transport': transport });
 function account() {
   return { accountId: 'original', appAccountToken: 'never-public',

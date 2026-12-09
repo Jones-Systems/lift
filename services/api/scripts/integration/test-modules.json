@@ -13,6 +13,8 @@
     ],
     "core": [
       "tests/backend.test.ts",
+      "tests/cues-primary.test.ts",
+      "tests/lifecycle-account-deletion.test.ts",
       "tests/lifecycle-completion.test.ts",
       "tests/lifecycle-coverage.test.ts",
       "tests/lifecycle-evidence-codec.test.ts",
@@ -27,6 +29,7 @@
       "tests/lifecycle-wire-v2.test.ts",
       "tests/lifecycle.test.ts",
       "tests/runtime-path.test.ts",
+      "tests/session-item-ids.test.ts",
       "tests/settings.test.ts",
       "tests/source-prescription-domain.test.ts",
       "tests/source-prescription-migration.test.ts",

@@ -18,8 +18,8 @@ prove that a new test was selected.
 | --- | --- |
 | Existing hosted | Current public runner selection, native identity and CI placement contracts; retain their existing triggers. |
 | `api-breadth` | Compile API TypeScript with `tsc`; run emitted TS tests and original MJS/CJS tests using the existing source hook. Never run the private projection build. |
-| `app-breadth` | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. |
-| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx` and the shared foundation, paper figure and gallery registry suites; onboarding remains in the existing hosted group. |
+| `app-breadth` | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. The UI surface map drift check, `apps/form/ui-map/check.test.cjs`, runs here and is advisory. |
+| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx`, `voice-permission-recovery.test.tsx` (voice permission denied, restricted and granted-after-return), the shared foundation, paper figure, gallery registry, entry control (`entry-wheel`, `entry-number-field`, `entry-units`, `entry-worklets`) and flow part (`flow-parts`) suites, context review, source-plan detail, the Training context runtime mount, both frozen credential leaves and the account-security host composition; onboarding remains in the existing hosted group. |
 | `website` | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
 | `adapter-unit` | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
 | `breadth-contract` | This runner's selection, result and lifecycle contract runs inside the breadth job. |
@@ -29,10 +29,10 @@ File counts per group are not repeated here: the manifest is the single source,
 and `python3 -B scripts/run-public-breadth.py --list` prints the current selection.
 The contract test derives every count from the manifest, so adding a test file
 needs only its manifest entry. The public runner's `lifecycle-runtime` group
-selects exactly 36 API modules, including purchases, reconciliation, status
+selects exactly 37 API modules, including purchases, reconciliation, status
 reader, codec and both Source27 suites exactly once. The three existing purchase
 suites move from `api-breadth` to existing hosted placement; the two new suites
-join hosted placement. API discovery has 105 ordinary modules and 176 total
+join hosted placement. API discovery has 106 ordinary modules and 177 total
 files. The Source27 fixture helper is required/digested/compiled source only,
 excluded from discovery, invocation and module counts. The codec's 18 synthetic
 cases establish bounded syntax, content identities and conservative ordering.
@@ -45,6 +45,11 @@ or transparent migration is qualified. Default16/v1/default-off remain unchanged
 These synthetic checks do not qualify live Apple proof/transport, activation,
 authenticated/native outcomes, operational restore, retention or adoption;
 full backend/PLAN17 remains partial.
+The whole-account deletion suite joins core API discovery and existing hosted
+placement exactly once. It covers synthetic confirmation-time identity erasure,
+scoped local purge, cross-user isolation, idempotent resume and injected Apple/
+Google revocation outcomes; it does not qualify live provider revocation,
+community purge, backup expiry or runtime activation.
 The two Source26 suites join core API discovery
 and existing hosted placement exactly once. Their shared fixture helper is a
 required compiled source input, excluded from test discovery, invocation and
@@ -134,3 +139,5 @@ the full breadth command above on Node 24. Workflow/source changes additionally
 retain the existing `ci-placement`, native identity and public runner contracts
 under their existing owners. Source completion, local passing evidence and an
 exact-SHA hosted qualification are separate results.
+
+The account-security host adds one real-transport integration module to `app-breadth` and its actual App/Runtime/shell/Settings composition module to `app-renderer`. The two frozen password/email presentation modules also join `app-renderer` exactly once. These are source-authored checks; executable, native, provider and authenticated acceptance remain unqualified until separately run.

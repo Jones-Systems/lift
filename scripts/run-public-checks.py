@@ -55,6 +55,7 @@ API_TESTS = {
         "tests/integration/account-modules/composition.test.ts",
         "tests/integration/account-modules/server.test.ts",
         "tests/integration/request-factories.test.ts",
+        "tests/lifecycle-account-deletion.test.ts",
         "tests/lifecycle-completion.test.ts",
         "tests/lifecycle-coverage.test.ts",
         "tests/lifecycle-evidence-codec.test.ts",

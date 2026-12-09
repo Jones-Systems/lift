@@ -101,6 +101,18 @@ class BreadthTests(unittest.TestCase):
         selected = {c["group"]: c for c in commands}
         manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
         self.assertEqual(selected["app-breadth"]["test_sources"], self.group_files(manifest, "app-breadth"))
+        for source in ("src/features/training/__tests__/context-review-presentation.test.cjs",
+                       "src/features/training/__tests__/source-plan-detail-presentation.test.cjs",
+                       "src/integration/tests/account-security-host.test.cjs"):
+            self.assertIn("apps/form/" + source, selected["app-breadth"]["test_sources"])
+            self.assertEqual(selected["app-breadth"]["argv"].count(source), 1)
+        self.assertEqual(selected["app-renderer"]["test_sources"], self.group_files(manifest, "app-renderer"))
+        for source in ("tests/renderer/context-review.test.tsx", "tests/renderer/source-plan-detail.test.tsx",
+                       "tests/renderer/training-context-runtime.test.tsx",
+                       "tests/renderer/change-password.test.tsx", "tests/renderer/change-email.test.tsx",
+                       "tests/renderer/account-security-host.test.tsx"):
+            self.assertIn("apps/form/" + source, selected["app-renderer"]["test_sources"])
+            self.assertEqual(selected["app-renderer"]["argv"].count(source), 1)
         self.assertIn("src/api/tests/phone-signin.test.cjs", selected["app-breadth"]["argv"])
         self.assertNotIn("scripts/test-api-transport.cjs", selected["app-breadth"]["argv"])
         self.assertIn("tests/renderer/phone-recovery.test.tsx", selected["app-renderer"]["argv"])
@@ -110,12 +122,14 @@ class BreadthTests(unittest.TestCase):
                          "tests/mcp-handler.test.mjs", "tests/oauth-resource.test.mjs"])
         self.assertIn("--import", selected["api-breadth"]["argv"])
         purchase = "services/api/tests/purchases/purchases.test.ts"
-        self.assertIn(purchase, breadth.selection(ROOT)["existing_hosted_test_files"])
-        hosted = breadth.load_public(ROOT).selection(ROOT, None)["commands"]
-        self.assertEqual(sum(c["test_sources"].count(purchase) for c in hosted), 1)
-        self.assertEqual(sum(c["argv"].count("dist/tests/purchases/purchases.test.js") for c in hosted), 1)
+        emitted_purchase = "dist/tests/purchases/purchases.test.js"
+        hosted_commands = breadth.load_public(ROOT).selection(ROOT, None)["commands"]
+        self.assertEqual(sum(c["test_sources"].count(purchase) for c in hosted_commands), 1)
+        self.assertEqual(sum(c["argv"].count(emitted_purchase) for c in hosted_commands), 1)
         for command in commands:
-            self.assertNotIn("dist/tests/purchases/purchases.test.js", command["argv"])
+            self.assertNotIn(purchase, command["test_sources"])
+            for spelling in (purchase, "tests/purchases/purchases.test.ts", emitted_purchase):
+                self.assertNotIn(spelling, command["argv"])
         inbox = "services/api/tests/purchases/notification-inbox.test.ts"
         self.assertEqual(selected["api-breadth"]["test_sources"].count(inbox), 1)
         self.assertEqual(selected["api-breadth"]["argv"].count("dist/tests/purchases/notification-inbox.test.js"), 1)

@@ -111,15 +111,24 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
       if (new Set(items.map(item => item.id)).size !== items.length) return badInput();
       return { items };
     }),
-    startWorkout: async (plan: StoredPlan, commandKey: string) => {
+    /** `itemIds` starts an ordered subset of a legacy plan; the receipt must snapshot exactly those items. */
+    startWorkout: async (plan: StoredPlan, commandKey: string, itemIds?: readonly string[]) => {
       let captured: StoredPlan;
       try { captured = decodePlan(plan); }
       catch { return badInput(); }
       if (captured.archived) return badInput();
-      const body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
+      let expected: StoredPlan = captured, selected: string[] | undefined;
+      if (itemIds !== undefined) {
+        if (!Array.isArray(itemIds) || 'schema' in captured) return badInput();
+        selected = Array.from(itemIds, id);
+        const byId = new Map(captured.items.map(item => [item.id, item]));
+        if (!selected.length || new Set(selected).size !== selected.length || selected.some(item => !byId.has(item))) return badInput();
+        expected = { ...captured, items: selected.map(item => byId.get(item)!) };
+      }
+      const body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision, ...(selected ? { itemIds: Object.freeze(selected) } : {}) });
       const session = await send('/v1/workout-sessions', 'POST', body, key(commandKey), decodeWorkoutSession);
       if (session.status !== 'active' || session.planId !== captured.id || session.planRevision !== captured.revision
-        || JSON.stringify(session.planSnapshot) !== JSON.stringify(captured)) return badReceipt();
+        || JSON.stringify(session.planSnapshot) !== JSON.stringify(expected)) return badReceipt();
       assertCurrent(true);
       return session;
     },

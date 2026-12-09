@@ -21,6 +21,8 @@ import type { SourceTrainingRenderer } from './training';
 import type { createContextConfirmation, ContextConfirmationResult } from '../integration/contextConfirmation';
 import type { SavedFirstPlanDestination } from '../integration/savedFirstPlanDestination';
 import type { ReviewedSpeechText, SpeechAvailability, SpeechDraft, SpeechPermissions } from '../native/speech.types';
+import type { captureAccountSecuritySession } from '../integration/accountSecuritySession';
+import type { ReminderPermission } from '../reminders/port';
 
 export type { AppMode, StandardCoachingSession, ManualProgressController };
 
@@ -81,6 +83,13 @@ export type FormAccountAppProps = {
 
 export type SessionAction = 'revokeOtherSessions' | 'revokeAllSessions';
 
+/** Permission seam for Settings' reminders row. requestPermission shows the system prompt only when undetermined. */
+export type SettingsReminders = {
+  permission(): Promise<ReminderPermission>;
+  requestPermission(): Promise<ReminderPermission>;
+  openSettings(): Promise<void>;
+};
+
 export type PlanDraft = Pick<Plan, 'name' | 'minutes' | 'items'>;
 export type FirstPlanCommand = FormResources['createFirstPlan'];
 
@@ -120,6 +129,8 @@ export type SettingsSlotContext = {
   close(): void;
   reload(): Promise<void>;
   openAccountSecurity?: () => void;
+  /** Accepted credential completion, displayed only after the shell's authoritative reacquisition. */
+  securityNotice?: Readonly<{ text: string; offerRevokeOtherSessions: boolean }>;
   openMembership?: () => void;
   openHealth?: () => void;
   /* Optional additive seams (settings-training v2 contracts.md#slot-adapter). Each is absent-safe: Settings draws the
@@ -138,11 +149,18 @@ export type SettingsSlotContext = {
   openFeatureRequests?: () => void;
   /** Body lane privacy summary; absent → unavailable. Settings displays it and never interprets body data. */
   bodyPrivacy?: BodyPrivacySummary;
+  /**
+   * Local workout reminders (AS-10). Absent: the reminders row stays a read-only preference fact. Settings only reads
+   * and requests permission; the runtime schedules from the saved remindersEnabled preference and training days.
+   */
+  reminders?: SettingsReminders;
   openBodyChoice?: (row: 'photos' | 'derived' | 'improvement') => void;
 };
 
 export type AccountSecuritySlotContext = SettingsSlotContext & {
   credentials: CredentialsPort;
+  /** Optional for existing external renderers; the standard host borrows this admission-owned custody. */
+  credentialHost?: ReturnType<typeof captureAccountSecuritySession>['host'];
   sessionGeneration: string;
   isCurrentSession(): boolean;
   onSignedOut(): void;
