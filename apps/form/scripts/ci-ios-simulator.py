@@ -287,6 +287,66 @@ def check_launch(*, device, bundle_id, pid, launch_epoch, built, cwd, env, outpu
         raise RuntimeError('launch screenshot capture failed; see diagnostics')
 
 
+# Hosted macOS runners can take well over 20 seconds to shut down or delete a
+# freshly booted simulator once a Release app has run in it. Bound each step
+# generously, then require positive proof that the owned device is gone.
+SIMULATOR_CLEANUP_TIMEOUTS = {'shutdown': 120, 'delete': 120}
+SIMULATOR_REMOVAL_CONFIRM_SECONDS = 90
+
+
+def simulator_listed(device):
+    """Return whether simctl lists the device, or None when that is unknown."""
+    try:
+        result = subprocess.run(['xcrun', 'simctl', 'list', 'devices', '-j'], capture_output=True,
+                                text=True, timeout=30)
+        if result.returncode:
+            return None
+        groups = json.loads(result.stdout).get('devices', {})
+        return any(entry.get('udid') == device for group in groups.values() for entry in group)
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError, TypeError):
+        return None
+
+
+def cleanup_simulator(device, manifest, *, cancelled):
+    """Shut down and delete the owned simulator, failing unless removal is proven.
+
+    A slow CoreSimulator can finish an operation after the client times out, so a
+    timeout is excused only when the device is then confirmed absent; command
+    failures and an unconfirmed removal remain cleanup errors.
+    """
+    started = time.monotonic()
+    errors, timeouts = [], []
+    for operation in ['shutdown', 'delete']:
+        try:
+            result = subprocess.run(['xcrun', 'simctl', operation, device], capture_output=True, text=True,
+                                    timeout=1 if cancelled else SIMULATOR_CLEANUP_TIMEOUTS[operation])
+            if result.returncode:
+                errors.append(operation + ': ' + result.stderr.strip())
+        except subprocess.TimeoutExpired as exc:
+            timeouts.append(operation + ': ' + str(exc))
+        except OSError as exc:
+            errors.append(operation + ': ' + str(exc))
+    if cancelled:
+        errors.extend(timeouts)
+    else:
+        deadline = time.monotonic() + SIMULATOR_REMOVAL_CONFIRM_SECONDS
+        listed = simulator_listed(device)
+        while listed is not False and time.monotonic() < deadline:
+            time.sleep(5)
+            listed = simulator_listed(device)
+        manifest['simulator_removed'] = listed is False
+        if listed is False:
+            if timeouts:
+                manifest['simulator_cleanup_timeouts'] = timeouts
+        else:
+            errors.extend(timeouts)
+            errors.append('delete: ' + ('device still listed' if listed else 'removal could not be confirmed')
+                          + ' after ' + str(SIMULATOR_REMOVAL_CONFIRM_SECONDS) + ' seconds')
+    manifest['simulator_cleanup_seconds'] = round(time.monotonic() - started, 1)
+    if errors:
+        manifest.setdefault('cleanup_errors', []).extend(errors)
+
+
 def enter_stage(manifest, name):
     """Record wall-clock seconds per stage without changing stage semantics."""
     now = time.monotonic()
@@ -792,14 +852,7 @@ def build(args):
     finally:
         with e2e.cleanup_signals(CANCELLED):
             if device:
-                for operation in ['shutdown', 'delete']:
-                    try:
-                        result = subprocess.run(['xcrun', 'simctl', operation, device], capture_output=True,
-                                                text=True, timeout=1 if CANCELLED else 20)
-                        if result.returncode:
-                            manifest.setdefault('cleanup_errors', []).append(operation + ': ' + result.stderr.strip())
-                    except (OSError, subprocess.TimeoutExpired) as exc:
-                        manifest.setdefault('cleanup_errors', []).append(operation + ': ' + str(exc))
+                cleanup_simulator(device, manifest, cancelled=CANCELLED)
         manifest['scratch_removed'] = not Path(manifest.get('scratch_root', '/')).exists()
         if manifest.get('stage') != 'complete':
             enter_stage(manifest, manifest.get('stage'))

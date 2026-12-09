@@ -374,6 +374,8 @@ with ci.owned_scratch(parent, {}) as scratch:
                             archive.add(source / 'apps', arcname='apps')
                             archive.add(source / 'services', arcname='services')
                     calls.append(command)
+                    if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
+                        return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': []}}), '')
                     return subprocess.CompletedProcess(command, 0, '', '')
                 def run(command, *, cwd, env, log, **kwargs):
                     self.assertEqual(env['EXPO_PUBLIC_FORM_API_URL'],
@@ -486,8 +488,11 @@ with ci.owned_scratch(parent, {}) as scratch:
                 self.assertEqual(sum(c[:2] == ['npm', 'ci'] for c in calls), 2 if mode == 'e2e' else 1)
                 self.assertEqual(launch.call_count, int(mode == 'launch'))
                 self.assertEqual(journeys.call_count, int(mode == 'e2e'))
-                self.assertEqual(calls[-2:], [['xcrun', 'simctl', 'shutdown', 'owned-device'],
-                                             ['xcrun', 'simctl', 'delete', 'owned-device']])
+                self.assertEqual(calls[-3:], [['xcrun', 'simctl', 'shutdown', 'owned-device'],
+                                             ['xcrun', 'simctl', 'delete', 'owned-device'],
+                                             ['xcrun', 'simctl', 'list', 'devices', '-j']])
+                self.assertTrue(manifest['simulator_removed'])
+                self.assertNotIn('cleanup_errors', manifest)
 
 
     def test_e2e_readback_rejects_missing_malformed_mismatched_sections_and_signature(self):
@@ -719,6 +724,76 @@ exports.project = path => {
         self.assertEqual(json.loads(project.read_text()), initial)
 
 
+class SimulatorCleanupTests(unittest.TestCase):
+    """Cleanup tolerates a slow CoreSimulator but never passes without proven removal."""
+
+    def fake(self, outcomes, listings):
+        calls, listings = [], list(listings)
+        def run(command, **kwargs):
+            calls.append((command, kwargs.get('timeout')))
+            if command[2] == 'list':
+                listed = listings.pop(0) if len(listings) > 1 else listings[0]
+                if listed is None:
+                    return subprocess.CompletedProcess(command, 1, '', 'CoreSimulator unavailable')
+                devices = [{'udid': 'owned-device'}] if listed else [{'udid': 'other-device'}]
+                return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': devices}}), '')
+            outcome = outcomes.get(command[2], 0)
+            if outcome == 'timeout':
+                raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+            return subprocess.CompletedProcess(command, outcome, '', command[2] + ' refused' if outcome else '')
+        return calls, run
+
+    def cleanup(self, outcomes, listings, *, cancelled=False):
+        calls, run = self.fake(outcomes, listings)
+        manifest = {}
+        with patch.object(ci.subprocess, 'run', side_effect=run), patch.object(ci.time, 'sleep') as sleep:
+            ci.cleanup_simulator('owned-device', manifest, cancelled=cancelled)
+        return manifest, calls, sleep
+
+    def test_prompt_cleanup_proves_removal(self):
+        manifest, calls, _ = self.cleanup({}, [False])
+        self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list'])
+        self.assertEqual([c[1] for c in calls[:2]], [120, 120])
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertNotIn('cleanup_errors', manifest)
+        self.assertNotIn('simulator_cleanup_timeouts', manifest)
+
+    def test_delete_timeout_passes_only_after_device_disappears(self):
+        manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [True, True, False])
+        self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list', 'list', 'list'])
+        self.assertEqual(sleep.call_count, 2)
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertNotIn('cleanup_errors', manifest)
+        self.assertEqual(len(manifest['simulator_cleanup_timeouts']), 1)
+        self.assertTrue(manifest['simulator_cleanup_timeouts'][0].startswith('delete: '))
+
+    def test_device_that_remains_listed_fails_cleanup(self):
+        with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+            manifest, _, _ = self.cleanup({'delete': 'timeout'}, [True])
+        self.assertFalse(manifest['simulator_removed'])
+        self.assertEqual(len(manifest['cleanup_errors']), 2)
+        self.assertTrue(manifest['cleanup_errors'][0].startswith('delete: '))
+        self.assertIn('device still listed', manifest['cleanup_errors'][1])
+
+    def test_unknown_listing_never_counts_as_removed(self):
+        with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+            manifest, _, _ = self.cleanup({}, [None])
+        self.assertFalse(manifest['simulator_removed'])
+        self.assertIn('removal could not be confirmed', manifest['cleanup_errors'][0])
+
+    def test_command_failure_stays_an_error_even_when_removed(self):
+        manifest, _, _ = self.cleanup({'shutdown': 1}, [False])
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertEqual(manifest['cleanup_errors'], ['shutdown: shutdown refused'])
+
+    def test_cancelled_cleanup_is_brief_and_reports_timeouts(self):
+        manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [False], cancelled=True)
+        self.assertEqual([(c[0][2], c[1]) for c in calls], [('shutdown', 1), ('delete', 1)])
+        sleep.assert_not_called()
+        self.assertNotIn('simulator_removed', manifest)
+        self.assertTrue(manifest['cleanup_errors'][0].startswith('delete: '))
+
+
 class CacheTests(unittest.TestCase):
     """Caches change where verified downloads and compiler results live, never products."""
 
@@ -761,6 +836,8 @@ class CacheTests(unittest.TestCase):
             if command[:2] == ['git', 'archive']:
                 with tarfile.open(command[4], 'w') as archive:
                     archive.add(source / 'apps', arcname='apps')
+            if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
+                return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
             return subprocess.CompletedProcess(command, 0, '', '')
         def run(command, *, cwd, env, log, **kwargs):
             if command[:2] == ['npm', 'ci']:
