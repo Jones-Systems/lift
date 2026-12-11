@@ -336,6 +336,34 @@ class PublicChecksTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             checks.selection(self.root, ["simulator-portable"])
 
+    def test_static_ratchet_proves_its_rules_under_unittest_then_checks_the_copied_scripts_tree(self):
+        contract = checks.selection(ROOT, ["static-ratchet"])
+        self.assertEqual(contract["groups"], ["static-ratchet"])
+        self.assertEqual(checks.selection(ROOT, [])["groups"][:2], ["runner-contract", "static-ratchet"])
+        sources = [checks.RATCHET_TEST, checks.RATCHET, checks.RATCHET_BASELINE]
+        self.assertEqual([(command["cwd"], command["argv"], command["runner"], command["test_sources"])
+                          for command in contract["commands"]], [
+            (".", [sys.executable, "-B", checks.RATCHET_TEST], "unittest", sources),
+            (".", [sys.executable, "-B", checks.RATCHET], None, sources[1:]),
+        ])
+        for source in sources:
+            (self.root / source).write_text("")
+        self.assertEqual(checks.selection(self.root, ["static-ratchet"]), contract)
+        for source in sources:
+            with self.subTest(missing=source):
+                (self.root / source).unlink()
+                with self.assertRaisesRegex(FileNotFoundError, source):
+                    checks.selection(self.root, ["static-ratchet"])
+                (self.root / source).write_text("")
+        (self.root / "scripts/other-tool.py").write_text("")
+        (self.root / "scripts/__pycache__").mkdir()
+        (self.root / "scripts/__pycache__/cached.pyc").write_text("")
+        destination = self.parent / "copied"
+        destination.mkdir()
+        checks.copy_inputs(self.root, destination, install=True)
+        self.assertEqual(sorted(path.name for path in (destination / "scripts").iterdir()),
+                         sorted(path.name for path in (self.root / "scripts").iterdir() if path.name != "__pycache__"))
+
     def test_success_cleans_child_outputs_and_preserves_log_and_receipt(self):
         status, receipt = self.execute("from pathlib import Path; Path('child-output').mkdir(); print('public proof')")
         self.assertEqual(status, 0)

@@ -21,9 +21,12 @@ API = "services/api"
 APP = "apps/form"
 HELPER = "scripts/run-public-checks.py"
 HARNESS_TEST = "scripts/run-public-checks.test.py"
+RATCHET = "scripts/static-ratchet.py"
+RATCHET_TEST = "scripts/static-ratchet.test.py"
+RATCHET_BASELINE = "scripts/static-ratchet-baseline.json"
 SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
-GROUP_IDS = ("runner-contract", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision")
+GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision")
 BASELINE_HEALTH = (
     "tests/wearables/app.test.mjs", "tests/wearables/ingestion.test.mjs",
     "tests/wearables/providers.test.mjs", "tests/wearables/suggestions.test.mjs",
@@ -207,6 +210,10 @@ def selection(root, requested):
     for group in groups:
         if group == "runner-contract":
             add(group, ".", [sys.executable, "-B", HARNESS_TEST], [HELPER, HARNESS_TEST])
+        elif group == "static-ratchet":
+            # Prove every rule on planted faults first, then hold the copied tree to the exact baseline.
+            add(group, ".", [sys.executable, "-B", RATCHET_TEST], [RATCHET_TEST, RATCHET, RATCHET_BASELINE])
+            add(group, ".", [sys.executable, "-B", RATCHET], [RATCHET, RATCHET_BASELINE])
         elif group == "api-compile":
             add(group, API, ["node", "node_modules/typescript/bin/tsc", "-p", "tsconfig.json"], ["tsconfig.json"])
         elif group == "app-static":
@@ -262,11 +269,9 @@ def selection(root, requested):
 
 def copy_inputs(root, destination, install):
     excluded = shutil.ignore_patterns("node_modules", "dist", ".scratch", "__pycache__", ".expo", ".git")
-    for directory in ("apps", "services", "packages"):
+    # The whole scripts tree is copied so the static ratchet scans the same files as in the checkout.
+    for directory in ("apps", "services", "packages", "scripts"):
         shutil.copytree(root / directory, destination / directory, ignore=excluded)
-    (destination / "scripts").mkdir()
-    for name in (HELPER, HARNESS_TEST):
-        shutil.copy2(root / name, destination / name)
     if not install:
         for directory in (API, APP):
             dependencies = root / directory / "node_modules"

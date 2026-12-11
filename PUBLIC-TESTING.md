@@ -21,12 +21,13 @@ trees. Node 24 is required for the selected TypeScript source tests, hooks and
 the runner contract's actual API/app source-import regression.
 Use a fresh evidence output path for each invocation; an existing one is
 refused. Dependencies must be installed for compilation, app checks and product
-tests. The simulator driver checks need only Python; the portable runner
-contract also needs Node 24, without installed npm dependencies.
+tests. The simulator driver and static ratchet checks need only Python; the
+portable runner contract also needs Node 24, without installed npm dependencies.
 
 | Group ID | Selected checks | Public claim |
 | --- | --- | --- |
 | `runner-contract` | `python3 -B scripts/run-public-checks.test.py` | Group selection, baseline enforcement, actual API/app source-import resolution, subprocess status, evidence and scratch cleanup, SIGINT/SIGTERM cancellation |
+| `static-ratchet` | `python3 -B scripts/static-ratchet.test.py`; `python3 -B scripts/static-ratchet.py` | Planted-fault proof of every rule, then exact per-file violation counts for the copied Python and TypeScript/JavaScript sources against `scripts/static-ratchet-baseline.json` |
 | `lifecycle-runtime` | API lifecycle, runtime modules, canonical account composition, request-factory, provider-revocation, action-reauthentication purchase/reconciliation/status, codec and Source27 tests (36 modules) | Synthetic generation-bound scoped evidence, purge authority, rollback/residuals, relocated restore admission, closed runtime boundaries and bounded canonical codec/ordering; source-only dedicated email/phone action proof, intent-free Source26 upgrades and quiescent synthetic restores; fresh unmounted Source27 cohort with verified synthetic status-to-ledger consumption, conservative projection, atomic History/notification/delivery invalidation and original-producer fencing; injected synthetic Apple material only; no live provider, real purge or restore qualification |
 | `lifecycle-wire-v2` | New API wire-v2 suite; APP contracts-v2 interop and existing v1 lifecycle suites | Unmounted v2 syntax, bounds, subject/evidence consistency, actual backend encoder to independent client parser and v1 compatibility; no producer, transport or evidence-authority qualification |
 | `plan-revision` | API `tests/planning/plan-revision-port.test.ts` and `tests/backend.test.ts` after compilation | Legacy unmounted PLAN16 transactional revision, receipt/replay/undo and test-only backend disposal role/identity assertions; no arbitrary asynchronous-hook safety or mounted product acceptance |
@@ -61,6 +62,18 @@ snapshot with those additions absent only qualifies the tests listed in its
 receipt; it does not qualify a later branch's new behavior. Other groups have
 explicit module lists in `scripts/run-public-checks.py`; add new test modules to
 their owning group when extending that contract.
+
+`static-ratchet` checks Python for bare `except:`, mutable default arguments,
+`shell=` other than `False`, `eval`/`exec`, duplicate dict literal keys and
+unparsable files. It checks TypeScript/JavaScript code, outside comments,
+strings and regular expressions, for `as any`, `eval(`, `new Function(` outside
+test harnesses, silent empty `catch {}` blocks and `.skip`/`.only` tests, and
+comments for `@ts-ignore`/`@ts-nocheck` directives. The baseline records the
+existing count per rule and file. A new or moved violation fails, and so does a
+removed one until `python3 -B scripts/static-ratchet.py --update-baseline`
+lowers the count; that command never raises an allowance and is refused under
+CI. Focused `.only` tests, duplicate keys and unparsable Python files can never
+be baselined. `--json` prints a deterministic report of every finding.
 
 `services/api/tests/planning/synthetic-lineage/embedded-readonly.typecheck.ts`
 is a compile-only regression input selected by the existing `api-compile`
@@ -119,7 +132,7 @@ Existing v1 routes, settings and consumers remain unchanged; production mapping,
 current evidence, provider methods and consumer exposure require separate qualification.
 
 The helper owns a unique `TemporaryDirectory` under the repository workspace.
-It copies `apps`, `services` and `packages`, excluding dependency trees,
+It copies `apps`, `services`, `packages` and `scripts`, excluding dependency trees,
 `dist`, `.scratch`, `.expo`, Python caches and Git internals. Fresh installs,
 compiler output, test scratch and package-cache files stay inside that owned
 tree. Success, failure and handled cancellation remove it after stopping its
