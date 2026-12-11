@@ -32,8 +32,8 @@ The required routine merge check is **Public app, API and portable checks**.
 It runs the Tier 0 public-boundary guard before dependency setup.
 
 **Lift native E2E** is the separate advisory installed-app journey suite. It
-runs nightly, manually, or on relevant same-repository PRs carrying the
-`native-e2e` label. Its five journeys retain account creation and first plan,
+runs nightly, manually, or when the `native-e2e` label is applied to a relevant
+same-repository PR. Its five journeys retain account creation and first plan,
 workout logging, session lifecycle, settings and session-only measurements.
 It builds an E2E-specific app against a disposable loopback backend with synthetic accounts
 and a deterministic first plan. Its artifact contains checkpoint screenshots,

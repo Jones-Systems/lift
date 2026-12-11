@@ -18,9 +18,12 @@ class PlacementTests(unittest.TestCase):
     def test_trigger_and_source_contract(self):
         events = E2E.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertIn("  workflow_dispatch:\n", events)
-        self.assertRegex(events, r"  schedule:\n    - cron: '[^']+'")
-        self.assertIn("types: [opened, synchronize, reopened, labeled]", events)
-        self.assertNotIn("edited", events)
+        self.assertRegex(events, r"  schedule:\n(?:    #.*\n)?    - cron: '(?:[1-9]|[1-5][0-9]) [0-9]+ \* \* \*'")
+        pr_types = re.search(r"^  pull_request:\n(?:    #.*\n)?    types: \[(.+)\]$", events, re.MULTILINE)
+        self.assertIsNotNone(pr_types)
+        self.assertEqual(pr_types[1].split(", "), ["labeled"])
+        for action in ("opened", "synchronize", "reopened", "ready_for_review", "edited"):
+            self.assertNotIn(action, events)
         self.assertEqual(re.findall(r"      - '([^']+)'", events), [
             "apps/form/**", "services/api/**", "packages/**",
             ".github/workflows/lift-ios-e2e.yml", "scripts/ci-placement.test.py",
@@ -76,15 +79,12 @@ class PlacementTests(unittest.TestCase):
         group = re.search(r"^  group: lift-ios-e2e-\$\{\{ (.+) \}\}$", E2E, re.MULTILINE).group(1)
         cases = []
         for event, action, labels, added, trusted, allowed in [
-            ("pull_request", "opened", [], "", True, False),
-            ("pull_request", "synchronize", [], "", True, False),
-            ("pull_request", "opened", ["native-e2e"], "", True, True),
-            ("pull_request", "reopened", ["native-e2e"], "", True, True),
-            ("pull_request", "synchronize", ["native-e2e"], "", True, True),
+            # The trigger queues only `labeled` PR events: the opt-in label qualifies,
+            # other labels and forks are ignored without cancelling qualifying work.
             ("pull_request", "labeled", ["native-e2e"], "native-e2e", True, True),
+            ("pull_request", "labeled", ["docs", "native-e2e"], "native-e2e", True, True),
             ("pull_request", "labeled", ["native-e2e", "docs"], "docs", True, False),
             ("pull_request", "labeled", ["docs"], "docs", True, False),
-            ("pull_request", "synchronize", ["native-e2e"], "", False, False),
             ("pull_request", "labeled", ["native-e2e"], "native-e2e", False, False),
             ("schedule", "", [], "", True, True),
             ("workflow_dispatch", "", [], "", True, True),
