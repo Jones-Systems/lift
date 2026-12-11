@@ -1,0 +1,39 @@
+{
+  "schema": "lift.static-ratchet-baseline/v1",
+  "total": 38,
+  "rules": {
+    "js-empty-catch": {
+      "apps/form-website/public/account.mjs": 1,
+      "apps/form-website/public/voice/browser-audio.mjs": 1,
+      "apps/form-website/serve.mjs": 1,
+      "apps/form/scripts/capture-native-frames.cjs": 2,
+      "apps/form/src/api/community.ts": 5,
+      "apps/form/src/community/matching/controller.ts": 1,
+      "apps/form/src/community/sharing/index.ts": 2,
+      "apps/form/src/integration/groundedCoach.ts": 1,
+      "apps/form/src/voice-coaching/standard/controller.ts": 1,
+      "packages/chatgpt-adapter/src/mcp-handler.mjs": 2,
+      "packages/chatgpt-adapter/src/schemas.mjs": 1,
+      "services/api/src/voice-coaching/turn-controller.ts": 1,
+      "services/api/tests/e2e/native-backend.ts": 1,
+      "services/api/tests/integration/account-modules/server.test.ts": 2,
+      "services/api/tests/integration/body-server.test.ts": 1,
+      "services/api/tests/integration/grounded-answer.test.ts": 1,
+      "services/api/tests/integration/manual-retention-source.test.ts": 1,
+      "services/api/tests/integration/request-factories.test.ts": 1,
+      "services/api/tests/integration/standard-coaching.test.ts": 1,
+      "services/api/tests/purchases/status-projection.test.ts": 1,
+      "services/api/tests/runtime-modules/grounded-answer-startup.test.ts": 1,
+      "services/api/tests/runtime-modules/http-fixture.ts": 1
+    },
+    "py-eval-exec": {
+      "scripts/native-impact.test.py": 1,
+      "services/api/scripts/grounding/build-form-coverage.py": 2,
+      "services/api/scripts/grounding/build-projection.py": 1
+    },
+    "ts-as-any": {
+      "services/api/tests/integration/grounded-answer.test.ts": 3,
+      "services/api/tests/planning/plan-revision-port.test.ts": 1
+    }
+  }
+}
