@@ -131,10 +131,14 @@ after SIGKILL; reconcile the receipt's exact scratch path before any cleanup.
 Evidence remains outside disposable scratch. The one-day Actions artifact
 contains `receipt.json` and command logs. The receipt records the checked-out
 Git SHA, helper digest, selected group manifest digest, selected input digests,
-commands, outcomes, unrun commands and scratch-removal status. Local dirty-tree
-results describe the current files, so only a clean exact-SHA hosted run is
-publication evidence. A failure stops later commands and reports them as
-unrun; it does not turn them into passing checks.
+commands, outcomes, executed test counts, unrun commands and scratch-removal
+status. Local dirty-tree results describe the current files, so only a clean
+exact-SHA hosted run is publication evidence. A failure stops later commands
+and reports them as unrun; it does not turn them into passing checks. Every
+Node, unittest or Jest command must print its runner's final summary. A run
+that exits 0 without one, or executes zero cases, fails closed: all skipped
+or todo counts as zero. So does a Node command naming a file that registers
+no tests.
 
 This public snapshot excludes `sources`, `docs`, `vendor` and other private
 corpus roots identified in `SOURCE-SNAPSHOT.json`. API `npm run build` also runs
