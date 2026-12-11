@@ -152,6 +152,9 @@ def selection(root, requested):
         elif group == "app-static":
             add(group, APP, ["npm", "run", "typecheck"])
             add(group, APP, ["npm", "run", "check:tokens"])
+            tokens = "scripts/check-token-styles.test.cjs"
+            add(group, APP, ["node", "--test", "--test-concurrency=1", tokens],
+                [tokens, "scripts/check-token-styles.cjs", "scripts/token-style-baseline.json"])
         elif group == "form104-139":
             for source in BASELINE_HEALTH:
                 if source not in health:

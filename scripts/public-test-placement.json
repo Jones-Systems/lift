@@ -7,6 +7,7 @@
       "placement": "existing-hosted",
       "reason": "The public runner, native identity, CI placement and public boundary tests already run in hosted workflows.",
       "files": [
+        "apps/form/scripts/check-token-styles.test.cjs",
         "apps/form/scripts/ci-ios-simulator.test.py",
         "apps/form/scripts/ios_e2e.test.py",
         "apps/form/src/account-lifecycle/__tests__/contracts-v2.test.cjs",
