@@ -108,6 +108,13 @@ LIFECYCLE_RUNTIME_SECONDS = {
     "tests/runtime-modules/configuration-and-lifetime.test.ts": 4, "tests/lifecycle.test.ts": 3,
 }
 NODE_TEST_COUNT = re.compile(r"^\u2139 (tests|suites|pass|fail|cancelled|skipped|todo) (\d+)$", re.M)
+# Final summaries of each test runner. A runner that exits 0 without one, or with zero executed cases, proves nothing.
+NODE_SUMMARY = re.compile(r"^(?:\u2139|#) (tests|pass|fail|cancelled|skipped|todo) (\d+)$", re.M)
+UNITTEST_RAN = re.compile(r"^Ran (\d+) tests? in \d+(?:\.\d+)?s$", re.M)
+UNITTEST_OK = re.compile(r"^OK(?: \((.*)\))?$", re.M)
+JEST_TESTS = re.compile(r"^Tests:\s+(.*\d+ total)$", re.M)
+# Node reports a selected file that registers no tests as one passing top-level test named by its path.
+NODE_TOP_LEVEL_PASS = re.compile(r"^(?:\u2714 (.+) \([\d.]+m?s\)|ok \d+ - (.+))$", re.M)
 
 
 def lifecycle_shards(sources, count=LIFECYCLE_RUNTIME_SHARDS):
@@ -118,6 +125,59 @@ def lifecycle_shards(sources, count=LIFECYCLE_RUNTIME_SHARDS):
         loads[shard] += LIFECYCLE_RUNTIME_SECONDS.get(source, 1)
         members[shard].append(source)
     return [[source for source in sources if source in shard] for shard in members if shard]
+
+
+def runner_for(argv):
+    """Name the runner whose final summary must prove executed cases; None for compilers and static checks."""
+    if argv[0] == "node" and "--test" in argv:
+        return "node"
+    if argv[0] == sys.executable and argv[-1].endswith(".test.py"):
+        return "unittest"
+    if argv[:3] == ["npm", "run", "test:renderer"]:
+        return "jest"
+    return None
+
+
+def executed_tests(runner, text, argv=()):
+    """Executed (not skipped or todo) cases from the runner's last summary, or None when it printed none."""
+    if runner == "node":
+        last = {key: int(value) for key, value in NODE_SUMMARY.findall(text)}
+        if "tests" not in last or "pass" not in last:
+            return None
+        selected = set(argv[1:])
+        empty = sorted({spec or tap for spec, tap in NODE_TOP_LEVEL_PASS.findall(text)} & selected)
+        return {"executed": last["pass"] + last.get("fail", 0) - len(empty), "skipped": last.get("skipped", 0),
+                "todo": last.get("todo", 0), "empty_files": empty}
+    if runner == "unittest":
+        ran, ok = UNITTEST_RAN.findall(text), UNITTEST_OK.findall(text)
+        if not ran:
+            return None
+        skipped = re.search(r"\bskipped=(\d+)", ok[-1]) if ok else None
+        skipped = int(skipped[1]) if skipped else 0
+        return {"executed": int(ran[-1]) - skipped, "skipped": skipped}
+    if runner == "jest":
+        lines = JEST_TESTS.findall(text)
+        if not lines:
+            return None
+        parts = {label: int(count) for count, label in re.findall(r"(\d+) (passed|failed|skipped|todo)", lines[-1])}
+        return {"executed": parts.get("passed", 0) + parts.get("failed", 0), "skipped": parts.get("skipped", 0),
+                "todo": parts.get("todo", 0)}
+    raise ValueError(f"Unknown test runner: {runner}")
+
+
+def vacuous(result, log):
+    """Record executed counts for a passing runner; return why its pass is vacuous, or None."""
+    if not result.get("runner"):
+        return None
+    text = log.read_text(errors="replace") if log.is_file() else ""
+    counts = result["executed_tests"] = executed_tests(result["runner"], text, result["argv"])
+    if counts is None:
+        return f"{result['runner']} printed no final summary, so no executed test is proven"
+    if counts["executed"] <= 0:
+        return f"{result['runner']} executed 0 tests ({counts['skipped']} skipped)"
+    if counts.get("empty_files"):
+        return f"{result['runner']} selected files that registered no tests: {', '.join(counts['empty_files'])}"
+    return None
 
 
 def digest(path):
@@ -141,7 +201,7 @@ def selection(root, requested):
         for source in sources:
             if not (root / cwd / source).is_file():
                 raise FileNotFoundError(f"Required {group} input is missing: {cwd}/{source}")
-        commands.append({"group": group, "cwd": cwd, "argv": list(argv),
+        commands.append({"group": group, "cwd": cwd, "argv": list(argv), "runner": runner_for(argv),
                          "test_sources": [f"{cwd}/{source}" if cwd != "." else source for source in sources], **extra})
 
     for group in groups:
@@ -310,12 +370,16 @@ class BackgroundCommands:
             self.running.remove(entry)
             stop_group(child)
             handle.close()
-            text = log.read_text()
+            text = log.read_text(errors="replace")
             result.update({"returncode": code, "seconds": round(time.monotonic() - started, 3),
                            "status": "passed" if code == 0 else "failed"})
             print(f"\n[{result['group']} {result.get('shard', '')}] finished with {code} after {result['seconds']}s", flush=True)
             print(text, end="" if text.endswith("\n") or not text else "\n", flush=True)
-            if code and failed is None:
+            reason = vacuous(result, log) if code == 0 else None
+            if reason:
+                result.update({"status": "failed", "qualification_error": reason})
+                print(f"[{result['group']} {result.get('shard', '')}] {reason}", flush=True)
+            if result["status"] == "failed" and failed is None:
                 failed = result
         return failed
 
@@ -347,6 +411,8 @@ def execute(root, output, contract, install=False, npm_cache=None):
 
     def failure(result):
         receipt["status"] = "failed"
+        if result.get("qualification_error"):
+            return 1
         return result["returncode"] if result["returncode"] > 0 else 128 - result["returncode"]
 
     try:
@@ -378,7 +444,11 @@ def execute(root, output, contract, install=False, npm_cache=None):
                         continue
                     result.update(run_command(command, workspace, child_environment, output / result["log"]))
                     result["status"] = "passed" if result["returncode"] == 0 else "failed"
-                    if result["returncode"]:
+                    reason = vacuous(result, output / result["log"]) if result["returncode"] == 0 else None
+                    if reason:
+                        result.update({"status": "failed", "qualification_error": reason})
+                        print(f"[{command['group']}] {reason}", flush=True)
+                    if result["status"] == "failed":
                         primary_status = failure(result)
                         return primary_status
                 failed = background.wait()
@@ -416,6 +486,11 @@ def execute(root, output, contract, install=False, npm_cache=None):
                 for key, value in counts.items():
                     group[key] = group.get(key, 0) + value
         receipt["node_test_totals"] = totals
+        executed = {}
+        for result in receipt["results"]:
+            if result.get("executed_tests"):
+                executed[result["group"]] = executed.get(result["group"], 0) + result["executed_tests"]["executed"]
+        receipt["executed_test_totals"] = executed
         completed = len([result for result in receipt["results"] if result["group"] != "install"])
         receipt["not_run"] = contract["commands"][completed:]
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
