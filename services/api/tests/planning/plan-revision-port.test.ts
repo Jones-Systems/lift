@@ -11,6 +11,7 @@ import { Domain } from '../../src/domain.js';
 import { DomainError } from '../../src/errors.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
 import { createPlanRevisionPort } from '../../src/planning/plan-revision-port.js';
+import { command } from '../../src/storage.js';
 import { createWearablePersistence, wearablePersistenceSql } from '../../src/wearables/persistence/index.js';
 import { createWearablesService } from '../../src/wearables/service.js';
 import type { PlanRevisionPort, Suggestion } from '../../src/wearables/types.js';
@@ -122,6 +123,58 @@ test('undo also rejects changed current items even when a faulty writer left the
   assert.equal(f.receipts().length, 1);
 });
 
+test('unknown operations and invalid expected revisions are refused before any plan or receipt write', t => {
+  const f = fixture(t);
+  type Input = Parameters<PlanRevisionPort['applyWithinWrite']>[1];
+  const refused = (input: Input, status: number, code: string) => assert.throws(() => f.apply(input),
+    (error: unknown) => error instanceof DomainError && error.status === status && error.code === code, `${code}: ${JSON.stringify(input)}`);
+  const unknownOperation: Input = { ...f.accept, receipt: { operation: 'suggestion_reject' as never, suggestionId: 'suggestion' } };
+  refused(unknownOperation, 400, 'plan_receipt_operation_invalid');
+  // The exact writer is proved before the request itself is inspected.
+  assert.throws(() => f.port.applyWithinWrite(f.one, unknownOperation), /canonical_writer_unproved/);
+  for (const expectedRevision of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 2])
+    refused({ ...f.accept, expectedRevision }, 422, 'invalid_plan_revision');
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 1);
+  assert.deepEqual(f.receipts(), []);
+});
+
+test('undo is bound to the accepted plan and revision and validates compensating items first', t => {
+  const f = fixture(t); f.apply(f.accept);
+  // A second plan with an identical edit history was never changed by this suggestion.
+  const twin = f.within(() => f.domain.createPlan(f.one.accountId, { name: 'Synthetic', minutes: 20, items: f.before }));
+  f.domain.patchPlan(f.one.accountId, twin.id, { expectedRevision: 1, items: f.after });
+  const changed = (error: unknown) => error instanceof DomainError && error.status === 409 && error.code === 'plan_changed_since_apply';
+  assert.throws(() => f.apply({ ...f.undo, planId: twin.id }), changed);
+  assert.throws(() => f.apply({ ...f.undo, expectedRevision: 1 }), changed);
+  assert.throws(() => f.apply({ ...f.undo, items: [{ ...f.before[0]!, setTarget: 0 }] }),
+    (error: unknown) => error instanceof Error && error.name === 'ZodError');
+  assert.deepEqual(f.domain.plan(f.one.accountId, twin.id).items, f.after);
+  assert.equal(f.domain.plan(f.one.accountId, twin.id).revision, 2);
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
+  assert.equal(f.receipts().length, 1);
+});
+
+test('a tampered suggestion receipt fails closed on replay and undo instead of reporting a revision', t => {
+  const f = fixture(t); f.apply(f.accept);
+  const row = f.db.prepare("SELECT result FROM command_receipts WHERE operation='plan.suggestion_accept'").get() as { result: string };
+  const stored = JSON.parse(row.result) as Record<string, unknown>;
+  const tamper = (value: Record<string, unknown>) =>
+    f.db.prepare("UPDATE command_receipts SET result=? WHERE operation='plan.suggestion_accept'").run(JSON.stringify(value));
+  const invalid = (error: unknown) => error instanceof DomainError && error.status === 503 && error.code === 'plan_receipt_invalid';
+  for (const change of [{ toRevision: 3 }, { fromRevision: 4, toRevision: 5 }, { suggestionId: 'foreign' },
+    { planId: 'foreign-plan' }, { unexpected: true }]) {
+    tamper({ ...stored, ...change });
+    assert.throws(() => f.apply(f.accept), invalid, JSON.stringify(change));
+  }
+  // An accept receipt claiming to undo something is corrupt, not an ordinary plan conflict.
+  tamper({ ...stored, undoOf: 'suggestion' });
+  assert.throws(() => f.apply(f.undo), invalid);
+  tamper(stored);
+  assert.deepEqual(f.apply(f.accept), { revision: 2 });
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
+  assert.equal(f.receipts().length, 1);
+});
+
 test('same suggestion key on another plan is a collision; outer failure rolls back mutation, history and receipt', t => {
   const f = fixture(t);
   assert.throws(() => f.within(() => {
@@ -174,6 +227,17 @@ test('receipt replay still checks session, epoch and suppression authority', t =
     requestId: 'synthetic-delete', disabledAtMs: Date.now() });
   assert.throws(() => f.apply(f.accept), /account_disabled/);
   assert.deepEqual(f.receipts(), committed);
+});
+
+test('the command receipt store re-checks suppression inside its own write before running an effect', t => {
+  const f = fixture(t);
+  f.ledger.recordDisable({ accountId: f.one.accountId, authUserId: f.one.authUserId, epoch: 1,
+    requestId: 'synthetic-delete', disabledAtMs: Date.now() });
+  let effects = 0;
+  assert.throws(() => command(f.db, f.one.accountId, 'synthetic.disabled', 'fresh-key', {}, () => {},
+    () => { effects++; return { status: 200, body: {} }; }), /account_disabled/);
+  assert.equal(effects, 0);
+  assert.deepEqual(f.db.prepare("SELECT * FROM command_receipts WHERE operation='synthetic.disabled'").all(), []);
 });
 
 test('joined wearable consumer commits suggestion, plan and both receipts in one canonical transaction', t => {
