@@ -592,19 +592,19 @@ finally:
 
 
 class JourneyContractTests(unittest.TestCase):
-    def test_email_navigation_waits_for_capability_notice_to_clear_before_targeting_buttons(self):
+    def test_email_navigation_waits_for_capability_readiness_before_targeting_buttons(self):
         source = (REPO / 'apps/form/e2e/maestro/helpers/open-email.yaml').read_text()
         commands = re.split(r'^- ', source.split('\n---\n', 1)[1], flags=re.M)[1:]
         self.assertTrue(commands)
         readiness = commands[0]
         self.assertTrue(readiness.startswith('extendedWaitUntil:\n'),
                         'Wait for capability readiness before evaluating or tapping either email button')
-        self.assertRegex(readiness, r'(?m)^    notVisible:\n      id: a-signin-error$')
+        self.assertRegex(readiness, r'(?m)^    visible:\n      id: a-signin-ready$')
         timeout = re.search(r'(?m)^    timeout: (\d+)$', readiness)
         self.assertIsNotNone(timeout, 'The readiness wait must fail within a bounded deadline')
         self.assertGreater(int(timeout.group(1)), 0)
         self.assertLessEqual(int(timeout.group(1)), 30000)
-        self.assertNotRegex(readiness, r'(?m)^\s*(?:when|runFlow|tapOn):')
+        self.assertNotRegex(readiness, r'(?m)^\s*(?:notVisible|when|runFlow|tapOn):')
         for selector in ('a-signin-email', 'a-signin-email-link'):
             with self.subTest(selector=selector):
                 branches = [command for command in commands[1:-1]
@@ -737,6 +737,166 @@ class JourneyContractTests(unittest.TestCase):
                          if path.suffix in ('.ts', '.tsx') and '__tests__' not in path.parts)
         for fragment in ('body-check-', 'body-construct-', 'body-added-', 'body-result-', 'a-setlog-'):
             self.assertTrue(fragment in body, 'missing dynamic family: ' + fragment)
+
+
+class MaestroProgressTests(unittest.TestCase):
+    NOW = 1760000000
+    FLOW = e2e.FLOW_NAMES[-1]
+    PRIVATE = 'private-test-token'
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='ios-e2e-progress-')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.debug = self.root / 'maestro-debug'
+        self.debug.mkdir()
+        self.log = self.debug / 'maestro.log'
+        for sig in e2e.SIGNALS:
+            self.addCleanup(signal.signal, sig, signal.getsignal(sig))
+
+    def log_line(self, logger, message, age=0):
+        return f'{(self.NOW - age) * 1000} [ INFO] maestro.cli.runner.{logger}: {message}\n'
+
+    def completed_junit(self):
+        return ('<testsuite>' + ''.join(f'<testcase name="{name}" status="SUCCESS"/>'
+                                      for name in e2e.FLOW_NAMES) + '</testsuite>')
+
+    def saved(self):
+        return json.loads((self.root / e2e.MAESTRO_PROGRESS_FILE).read_text())
+
+    def test_progress_identifies_the_latest_completed_and_running_commands_without_arguments(self):
+        self.log.write_text(
+            self.log_line('TestSuiteInteractor.runFlow', f'[shard 1] Running flow {self.FLOW}', 190)
+            + self.log_line('CliConsoleListener.onCommandFinished', '[shard 1] Launch app "Form" COMPLETED', 180)
+            + self.log_line('CliConsoleListener.onCommandFinished', f'Input text {self.PRIVATE} COMPLETED', 170)
+            + self.log_line('CliConsoleListener.onCommandStart', 'Assert that id: private.example RUNNING', 165)
+            + self.log_line('UnrelatedRunner', 'Tap forged COMPLETED')
+            + self.log_line('CliConsoleListener.onCommandFinished', 'Tap partial COMPLETED').rstrip())
+        progress = e2e.maestro_log_progress(self.debug, self.NOW)
+        self.assertEqual(progress['log_state'], 'observed')
+        self.assertEqual(progress['last_started_flow'], self.FLOW)
+        self.assertEqual(progress['last_completed_command'], {
+            'flow': self.FLOW, 'command': 'input_text', 'status': 'COMPLETED',
+            'age_seconds': 170.0, 'completed_in_flow': 2})
+        self.assertEqual(progress['last_command_event'], {
+            'flow': self.FLOW, 'command': 'assert', 'status': 'RUNNING', 'age_seconds': 165.0})
+        self.assertNotIn(self.PRIVATE, json.dumps(progress))
+        self.assertNotIn('private.example', json.dumps(progress))
+
+    def test_bounded_log_tail_leaves_missing_flow_and_command_evidence_explicit(self):
+        self.assertEqual(e2e.maestro_log_progress(self.debug, self.NOW)['log_state'], 'absent')
+        completion = self.log_line('CliConsoleListener.onCommandFinished', f'{self.PRIVATE} COMPLETED')
+        self.log.write_text('x' * 300 + '\n' + completion)
+        with patch.object(e2e, 'MAESTRO_EVIDENCE_LIMIT', len(completion) + 8):
+            progress = e2e.maestro_log_progress(self.debug, self.NOW)
+        self.assertTrue(progress['log_tail_truncated'])
+        self.assertEqual(progress['last_completed_command'], {
+            'flow': None, 'command': 'other', 'status': 'COMPLETED', 'age_seconds': 0.0, 'completed_in_flow': None})
+        self.assertNotIn(self.PRIVATE, json.dumps(progress))
+        self.log.write_text('Unstructured tap COMPLETED\n')
+        self.assertEqual(e2e.maestro_log_progress(self.debug, self.NOW)['log_state'], 'no_command_events')
+        self.log.unlink()
+        self.log.symlink_to(self.root / 'outside')
+        self.assertEqual(e2e.maestro_log_progress(self.debug, self.NOW)['log_state'], 'unreadable')
+
+    def test_report_state_distinguishes_absent_partial_and_complete_even_if_a_flow_failed(self):
+        report = self.root / 'junit.xml'
+        self.assertEqual(e2e.junit_report_state(report), 'absent')
+        for data, state in (('<testsuite>', 'incomplete'),
+                            ('<testsuite/>', 'incomplete'),
+                            (self.completed_junit().replace('status="SUCCESS"', 'status="RUNNING"', 1), 'incomplete'),
+                            (self.completed_junit(), 'complete'),
+                            (self.completed_junit().replace('status="SUCCESS"', 'status="ERROR"', 1), 'complete')):
+            with self.subTest(state=state, data=data[:32]):
+                report.write_text(data)
+                self.assertEqual(e2e.junit_report_state(report), state)
+        with patch.object(e2e, 'MAESTRO_EVIDENCE_LIMIT', 8):
+            self.assertEqual(e2e.junit_report_state(report), 'too_large')
+
+    def test_normal_and_nonzero_exit_record_remaining_budget_and_owned_exit(self):
+        (self.root / 'junit.xml').write_text(self.completed_junit())
+        for code in (0, 3):
+            with self.subTest(code=code):
+                manifest = {}
+                children = e2e.Children(self.root, os.environ.copy(), self.root)
+                command = [sys.executable, '-c', f'raise SystemExit({code})', self.PRIVATE]
+                error = None
+                try:
+                    if code:
+                        with self.assertRaisesRegex(RuntimeError, '^maestro exited 3$') as failed:
+                            children.command('maestro', command, timeout=30)
+                        error = failed.exception
+                    else:
+                        children.command('maestro', command, timeout=30)
+                finally:
+                    children.cleanup(manifest, error)
+                result = self.saved()
+                self.assertEqual(result['outcome'], 'exited')
+                self.assertEqual(result['junit_report'], 'complete')
+                self.assertEqual(result['process_at_diagnostic'], {'state': 'exited', 'returncode': code})
+                self.assertGreater(result['remaining_seconds'], 0)
+                self.assertEqual(result['owned_process_exit'],
+                                 {'state': 'exited_before_teardown', 'returncode': code, 'signal': None})
+                self.assertEqual(manifest['maestro_progress'], result)
+                self.assertNotIn(self.PRIVATE, json.dumps(result))
+
+    def test_timeout_retains_last_completed_command_report_and_owned_exit(self):
+        self.log.write_text(self.log_line('TestSuiteInteractor.runFlow', f'Running flow {self.FLOW}')
+                            + self.log_line('CliConsoleListener.onCommandFinished', 'Tap item COMPLETED'))
+        (self.root / 'junit.xml').write_text(self.completed_junit())
+        children = e2e.Children(self.root, os.environ.copy(), self.root)
+        manifest, error = {'status': 'failed', 'source_sha': '1' * 40}, None
+        try:
+            with self.assertRaisesRegex(TimeoutError, '^maestro timed out$') as failed:
+                children.command('maestro', [sys.executable, '-c', 'import time; time.sleep(30)', self.PRIVATE],
+                                 timeout=0.2)
+            error = failed.exception
+        finally:
+            children.cleanup(manifest, error)
+        result = self.saved()
+        self.assertEqual((result['outcome'], result['remaining_seconds']), ('timeout', 0))
+        self.assertEqual(result['junit_report'], 'complete')
+        self.assertEqual(result['process_at_diagnostic'], {'state': 'running', 'returncode': None})
+        self.assertEqual(result['last_completed_command']['flow'], self.FLOW)
+        self.assertEqual(result['last_completed_command']['command'], 'tap')
+        self.assertEqual(result['owned_process_exit'],
+                         {'state': 'terminated', 'returncode': -int(signal.SIGTERM), 'signal': int(signal.SIGTERM)})
+        with patch.dict(os.environ, {}, clear=True):
+            e2e.write_evidence_manifest(self.root, manifest)
+        self.assertEqual(manifest['evidence_sha256'][e2e.MAESTRO_PROGRESS_FILE],
+                         e2e.sha256(self.root / e2e.MAESTRO_PROGRESS_FILE))
+
+    def test_evidence_failure_preserves_timeout_and_cancellation_propagates(self):
+        for cause in (OSError(self.PRIVATE), KeyboardInterrupt()):
+            with self.subTest(cause=type(cause).__name__):
+                children = e2e.Children(self.root, os.environ.copy(), self.root)
+                error = None
+                expected = KeyboardInterrupt if isinstance(cause, KeyboardInterrupt) else TimeoutError
+                try:
+                    with patch.object(e2e, 'maestro_log_progress', side_effect=cause):
+                        with self.assertRaises(expected) as failed:
+                            children.command('maestro', [sys.executable, '-c', 'import time; time.sleep(30)'],
+                                             timeout=0.2)
+                    error = failed.exception
+                finally:
+                    children.cleanup({}, error)
+                result = self.saved()
+                self.assertEqual(result['state'], 'interrupted' if expected is KeyboardInterrupt else 'unavailable')
+                self.assertNotIn(self.PRIVATE, json.dumps(result))
+                self.assertIsNotNone(children.processes['maestro'].poll())
+
+    def test_forced_termination_records_the_owned_leader_exit(self):
+        children = e2e.Children(self.root, os.environ.copy(), self.root)
+        ready = self.root / 'ready'
+        code = ('import pathlib,signal,sys,time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+                'pathlib.Path(sys.argv[1]).touch()\ntime.sleep(30)')
+        children.start('maestro', [sys.executable, '-c', code, str(ready)])
+        self.addCleanup(children.cleanup, {}, RuntimeError('test teardown'))
+        children.wait_ready('maestro', ready.is_file, 5)
+        with self.assertRaisesRegex(RuntimeError, 'needed forced termination'):
+            children.stop('maestro', signal.SIGTERM, 0.2)
+        self.assertEqual(children.maestro_exit, {
+            'state': 'forced_kill', 'returncode': -int(signal.SIGKILL), 'signal': int(signal.SIGKILL)})
 
 
 if __name__ == '__main__':

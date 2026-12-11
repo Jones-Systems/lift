@@ -308,12 +308,103 @@ def sanitized_thread_frames(raw):
     return frames
 
 
+MAESTRO_PROGRESS_FILE = 'maestro-progress-diagnostic.json'
+MAESTRO_EVIDENCE_LIMIT = 1024 * 1024
+# Maestro 2.11.0 writes workspace command events to the flat debug directory
+# through CliConsoleListener while the suite is running.
+MAESTRO_FILE_LOG_PATTERN = '%d{UNIX_MILLIS} [%5level] %logger.%method: %enc{%msg}{CRLF}%n'
+MAESTRO_EVENT = re.compile(
+    rb'(?P<stamp>[0-9]{13}) \[ INFO\] maestro\.cli\.runner\.'
+    rb'(?P<logger>TestSuiteInteractor|CliConsoleListener)(?:\.[\w$<>?]+)?: '
+    rb'(?:\[shard 1\] )?(?P<message>.+)')
+MAESTRO_STATUS = frozenset((b'RUNNING', b'COMPLETED', b'FAILED', b'SKIPPED', b'WARNED', b'PENDING'))
+MAESTRO_COMMAND_PREFIXES = (
+    (b'Tap', 'tap'), (b'Input text', 'input_text'), (b'Assert that', 'assert'),
+    (b'Scrolling', 'scroll_until_visible'), (b'Launch app', 'launch_app'),
+    (b'Take screenshot', 'screenshot'), (b'Hide Keyboard', 'hide_keyboard'),
+    (b'Erase', 'erase_text'), (b'Press', 'press_key'), (b'Stop', 'stop_app'),
+    (b'Run', 'run_flow_or_script'),
+)
+
+
+def maestro_log_progress(debug, now):
+    result = {'log_state': 'absent', 'log_tail_truncated': False, 'last_started_flow': None,
+              'last_completed_command': None, 'last_command_event': None}
+    try:
+        log = debug / 'maestro.log'
+        if not stat.S_ISDIR(debug.lstat().st_mode) or not stat.S_ISREG(log.lstat().st_mode):
+            return dict(result, log_state='unreadable')
+        with log.open('rb') as stream:
+            offset = max(0, stream.seek(0, os.SEEK_END) - MAESTRO_EVIDENCE_LIMIT)
+            stream.seek(offset)
+            lines = stream.read(MAESTRO_EVIDENCE_LIMIT).split(b'\n')
+    except FileNotFoundError:
+        return result
+    except OSError:
+        return dict(result, log_state='unreadable')
+
+    result.update(log_state='no_command_events', log_tail_truncated=bool(offset))
+    known_flows = {name.encode(): name for name in FLOW_NAMES}
+    flow, completed = None, None
+    first_complete_line = 1 if offset else 0
+    for line in lines[first_complete_line:-1]:
+        match = MAESTRO_EVENT.fullmatch(line.rstrip(b'\r'))
+        if match is None:
+            continue
+        message = match['message']
+        if match['logger'] == b'TestSuiteInteractor':
+            if message.startswith(b'Running flow '):
+                flow = known_flows.get(message.removeprefix(b'Running flow '))
+                completed = 0 if flow is not None else None
+                result['last_started_flow'] = flow
+            continue
+        description, _, status = message.rpartition(b' ')
+        if status not in MAESTRO_STATUS or not description:
+            continue
+        # Labels and arguments may contain test inputs. Retain only fixed categories.
+        command = next((kind for prefix, kind in MAESTRO_COMMAND_PREFIXES
+                        if description.removeprefix(b'(Optional) ').startswith(prefix)), 'other')
+        age = max(0.0, now - int(match['stamp']) / 1000)
+        event = {'flow': flow, 'command': command, 'status': status.decode(), 'age_seconds': round(age, 3)}
+        result.update(log_state='observed', last_command_event=event)
+        if status == b'COMPLETED':
+            completed = completed + 1 if completed is not None else None
+            result['last_completed_command'] = dict(event, completed_in_flow=completed)
+    return result
+
+
+def junit_report_state(path):
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            return 'unreadable'
+        with path.open('rb') as stream:
+            data = stream.read(MAESTRO_EVIDENCE_LIMIT + 1)
+        if len(data) > MAESTRO_EVIDENCE_LIMIT:
+            return 'too_large'
+        root = ET.fromstring(data)
+    except FileNotFoundError:
+        return 'absent'
+    except ET.ParseError:
+        return 'incomplete'
+    except OSError:
+        return 'unreadable'
+    cases = list(root.iter('testcase'))
+    terminal = {'SUCCESS', 'ERROR', 'CANCELED', 'STOPPED', 'WARNING'}
+    if (root.tag in ('testsuites', 'testsuite')
+            and Counter(case.get('name') for case in cases) == Counter(FLOW_NAMES)
+            and all(case.get('status') in terminal for case in cases)):
+        return 'complete'
+    return 'incomplete'
+
+
 class Children:
     def __init__(self, cwd, env, output):
         self.cwd, self.env, self.output = cwd, env, output
         self.processes = {}
         # Completed command durations separate slow startup from a hang across runs.
         self.durations = {}
+        self.maestro_exit = None
+        self.maestro_progress = None
 
     def start(self, name, command, env=None):
         if name in self.processes and self.processes[name].poll() is None:
@@ -332,11 +423,16 @@ class Children:
         except subprocess.TimeoutExpired:
             if name == 'maestro-version':
                 self.maestro_timeout_diagnostic(process)
+            elif name == 'maestro':
+                self.maestro_progress_diagnostic(process, 'timeout', timeout, time.monotonic() - started)
             raise TimeoutError(name + ' timed out') from None
+        elapsed = time.monotonic() - started
+        if name == 'maestro':
+            self.maestro_progress_diagnostic(process, 'exited', timeout, elapsed)
         if status:
             # Arguments include the ephemeral control token; never embed them in an exception.
             raise RuntimeError(name + ' exited ' + str(status))
-        self.durations[name] = round(time.monotonic() - started, 3)
+        self.durations[name] = round(elapsed, 3)
         if name != 'maestro':
             self.stop(name, signal.SIGTERM, 2)
             del self.processes[name]
@@ -399,6 +495,48 @@ class Children:
             except Exception:
                 pass
 
+    def maestro_progress_diagnostic(self, process, outcome, timeout, elapsed):
+        """Snapshot the suite's command and report state before teardown."""
+        report = {'schema': 'form.maestro-progress/v1', 'state': 'unavailable', 'outcome': outcome,
+                  'budget_seconds': timeout, 'elapsed_seconds': round(elapsed, 3),
+                  'remaining_seconds': round(max(0.0, timeout - elapsed), 3)}
+        self.maestro_progress = report
+        try:
+            observed_at = time.time()
+            returncode = process.poll()
+            report['process_at_diagnostic'] = {
+                'state': 'running' if returncode is None else 'exited', 'returncode': returncode}
+            report['junit_report'] = junit_report_state(self.output / 'junit.xml')
+            report.update(maestro_log_progress(self.output / 'maestro-debug', observed_at))
+            report['state'] = 'collected'
+        except (KeyboardInterrupt, SystemExit):
+            report['state'] = 'interrupted'
+            raise
+        except Exception:
+            pass
+        finally:
+            self.write_maestro_progress()
+
+    def write_maestro_progress(self):
+        # Ordinary evidence failure must not replace the original error; cancellation reaches cleanup.
+        try:
+            (self.output / MAESTRO_PROGRESS_FILE).write_text(json.dumps(self.maestro_progress) + '\n')
+        except Exception:
+            pass
+
+    def record_maestro_exit(self, name, process, how):
+        if name == 'maestro':
+            code = process.returncode
+            self.maestro_exit = {'state': how if code is not None else 'exit_unconfirmed',
+                                 'returncode': code, 'signal': -code if code is not None and code < 0 else None}
+
+    def finalize_maestro_progress(self, manifest):
+        if self.maestro_progress is None:
+            return
+        self.maestro_progress['owned_process_exit'] = self.maestro_exit or {'state': 'exit_unconfirmed'}
+        manifest['maestro_progress'] = self.maestro_progress
+        self.write_maestro_progress()
+
     def wait_ready(self, name, predicate, timeout):
         deadline = time.monotonic() + timeout
         while True:
@@ -422,8 +560,12 @@ class Children:
                 process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 signal_group(process, signal.SIGKILL)
-                process.wait(timeout=0.3)
+                try:
+                    process.wait(timeout=0.3)
+                finally:
+                    self.record_maestro_exit(name, process, 'forced_kill')
                 raise RuntimeError(name + ' needed forced termination')
+        self.record_maestro_exit(name, process, 'terminated' if was_running else 'exited_before_teardown')
         signal_group(process, signal.SIGKILL)
         if name in ('recorder', 'backend'):
             if not was_running:
@@ -446,6 +588,7 @@ class Children:
                     self.stop(name, signal.SIGTERM, 0.2 if cancelled else 2)
                 except Exception as exc:
                     manifest.setdefault('cleanup_errors', []).append(str(exc))
+            self.finalize_maestro_progress(manifest)
         if manifest.get('cleanup_errors') and original_error is None:
             raise RuntimeError('E2E child cleanup failed')
 
@@ -475,6 +618,7 @@ def execute(*, tree, scratch, output, device, env, manifest):
     token = secrets.token_urlsafe(32)
     child_env = dict(env, E2E_CONTROL_TOKEN=token, MAESTRO_CLI_NO_ANALYTICS='1',
                      MAESTRO_DISABLE_UPDATE_CHECK='true', MAESTRO_API_URL='http://127.0.0.1:9',
+                     MAESTRO_CLI_LOG_PATTERN_FILE=MAESTRO_FILE_LOG_PATTERN,
                      XDG_STATE_HOME=str(scratch / 'maestro-state'),
                      JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=' + str(scratch))
     children = Children(tree / 'services/api', child_env, output)
