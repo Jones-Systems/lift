@@ -51,7 +51,10 @@ const TABULAR: readonly TypeRole[] = ['station', 'metric', 'number'];
 /** R6: station numerals and tab labels keep their size at accessibility text sizes. */
 const FIXED: readonly TypeRole[] = ['station', 'tab', 'statusTime'];
 
-export function textStyle(role: TypeRole, env: Pick<Env, 'webLarge'>): TextStyle {
+/** Tabular figures: numerals keep one advance width so columns align and counts do not shift as they change. */
+export const TABULAR_NUMS: TextStyle['fontVariant'] = ['tabular-nums'];
+
+export function textStyle(role: TypeRole, env: Pick<Env, 'webLarge'>, tabular = false): TextStyle {
   const scaled = env.webLarge && role in t.dynamicType.accessibilityLarge
     ? t.dynamicType.accessibilityLarge[role as ScaledRole]
     : t.type[role];
@@ -60,7 +63,7 @@ export function textStyle(role: TypeRole, env: Pick<Env, 'webLarge'>): TextStyle
     fontSize: scaled.fontSize,
     lineHeight: scaled.lineHeight,
     letterSpacing: scaled.letterSpacing,
-    fontVariant: TABULAR.includes(role) ? ['tabular-nums'] : undefined,
+    fontVariant: tabular || TABULAR.includes(role) ? TABULAR_NUMS : undefined,
   };
 }
 
@@ -74,9 +77,10 @@ export const tones = {
 } as const;
 export type TextTone = keyof typeof tones;
 
-export type TxtProps = Omit<TextProps, 'role'> & { type: TypeRole; tone?: TextTone; captureId?: string };
+/** `tabular` sets tabular figures on any role (numeric columns, counts, steppers). */
+export type TxtProps = Omit<TextProps, 'role'> & { type: TypeRole; tone?: TextTone; captureId?: string; tabular?: boolean };
 
-export function Txt({ type, tone = 'primary', captureId, style, testID, ...rest }: TxtProps) {
+export function Txt({ type, tone = 'primary', captureId, tabular, style, testID, ...rest }: TxtProps) {
   const env = useEnv();
   const capture = useCapture(captureId);
   const fixed = FIXED.includes(type) || env.webLarge;
@@ -87,7 +91,7 @@ export function Txt({ type, tone = 'primary', captureId, style, testID, ...rest 
       testID={testID ?? captureId}
       allowFontScaling={!fixed}
       dynamicTypeRamp={fixed ? undefined : RAMP[type]}
-      style={[textStyle(type, env), { color: tones[tone] }, style]}
+      style={[textStyle(type, env, tabular), { color: tones[tone] }, style]}
       {...rest}
     />
   );
