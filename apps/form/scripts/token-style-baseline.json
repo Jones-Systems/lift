@@ -1,0 +1,94 @@
+{
+  "schema": "lift.token-style-baseline/v1",
+  "total": 90,
+  "files": {
+    "App.tsx": {
+      "backgroundColor: '#FFFFFF'": 2,
+      "maxHeight: 874": 1,
+      "maxWidth: 402": 1
+    },
+    "src/GalleryShell.tsx": {
+      "backgroundColor: '#EDEDE9'": 1,
+      "backgroundColor: '#F6F6F4'": 1,
+      "backgroundColor: '#FFFFFF'": 3,
+      "borderColor: '#C9C9C4'": 1,
+      "borderRadius: 12": 1,
+      "borderRadius: 8": 1,
+      "borderWidth: 1": 1,
+      "color: '#1A1A1A'": 3,
+      "color: '#4A4A4A'": 1,
+      "fontFamily: 'AtkinsonNext400'": 2,
+      "fontFamily: 'AtkinsonNext600'": 1,
+      "fontFamily: 'AtkinsonNext700'": 1,
+      "fontSize: 16": 2,
+      "fontSize: 20": 1,
+      "fontSize: 28": 1,
+      "gap: 12": 1,
+      "gap: 20": 1,
+      "gap: 8": 1,
+      "lineHeight: 22": 1,
+      "maxWidth: 720": 1,
+      "minHeight: 44": 1,
+      "padding: 16": 1,
+      "padding: 24": 1,
+      "paddingHorizontal: 16": 1
+    },
+    "src/features/shared/FoundationGallery.tsx": {
+      "minHeight: 44": 1,
+      "width: 88": 1
+    },
+    "src/features/shared/figure/rig.ts": {
+      "height: 240": 1,
+      "width: 240": 1
+    },
+    "src/features/shared/icons.tsx": {
+      "height: 11": 1,
+      "height: 13": 1,
+      "width: 18": 1,
+      "width: 6": 1
+    },
+    "src/features/shared/lucideIcons.ts": {
+      "height: 12": 1,
+      "height: 14": 2,
+      "height: 16": 1,
+      "height: 18": 5,
+      "height: 4": 1,
+      "height: 6": 1,
+      "width: 14": 1,
+      "width: 18": 4,
+      "width: 20": 1,
+      "width: 5": 2,
+      "width: 6": 1,
+      "width: 8": 2
+    },
+    "src/features/shared/toast.tsx": {
+      "elevation: 6": 1,
+      "height: 6": 1,
+      "shadowOpacity: 0.14": 1,
+      "shadowRadius: 14": 1
+    },
+    "src/gallery/registry.tsx": {
+      "backgroundColor: '#EDEDE9'": 1,
+      "backgroundColor: '#FFFFFF'": 1,
+      "borderColor: '#C9C9C4'": 1,
+      "borderRadius: 12": 1,
+      "borderWidth: 1": 1,
+      "color: '#1A1A1A'": 2,
+      "color: '#4A4A4A'": 1,
+      "fontFamily: 'AtkinsonNext400'": 1,
+      "fontFamily: 'AtkinsonNext600'": 1,
+      "fontFamily: 'AtkinsonNext700'": 1,
+      "fontSize: 16": 1,
+      "fontSize: 18": 1,
+      "fontSize: 28": 1,
+      "gap: 12": 1,
+      "gap: 4": 1,
+      "height: 24": 1,
+      "lineHeight: 22": 1,
+      "maxWidth: 720": 1,
+      "minHeight: 44": 1,
+      "padding: 16": 1,
+      "padding: 24": 1
+    }
+  }
+}
