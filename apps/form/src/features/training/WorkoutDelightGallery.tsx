@@ -7,6 +7,11 @@
 // inside a stand-in iPhone 17 or 17 Pro Max column at Standard, AX2 or Large text, and each choice is also a web URL
 // parameter. Text size and motion change live; the Reduce Motion override remounts the fixture so its timers restart.
 //
+// FPL-11 adds two states: "Kept entry" (a typed entry that is not a valid number stays on its tile with the error ring,
+// the message and a reset chip, and Confirm stays blocked until it is fixed or reset) and "Next movement" (one squat
+// set is left; once it is confirmed the primary action moves on, and the movement change is one motion: the heading
+// rises and the figure replays its demo). "Rest done" shows the ring closing with a check.
+//
 // What this does not prove: haptics (web is a no-op), VoiceOver, spring feel and frame time, native Dynamic Type.
 // The workout dock reads the browser window's height, not the device column's. The device pass owns those.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,8 +23,8 @@ import {
   type PreviewDevice, type PreviewMotion, type PreviewText,
 } from '../../gallery/GalleryPreview';
 import { FoundationProvider } from '../shared/foundation';
-import { t } from '../shared/tokens';
-import { PlainAction, Txt } from '../shared/ui';
+import { L, t } from '../shared/tokens';
+import { PlainAction, PrimaryAction, Txt } from '../shared/ui';
 import { TC } from './copy';
 import { FinishRecap } from './FinishRecap';
 import type { ServerError } from './model';
@@ -27,6 +32,7 @@ import { RestBar } from './RestBar';
 import { LEGACY_REST_SECONDS, useRestTimer } from './useRestTimer';
 import { useSetBeats, type SetBeat } from './useSetBeats';
 import type { CompleteCommand, SetCommand, useWorkout } from './useWorkout';
+import { ValueTile } from './ValueTile';
 import { WorkoutScreen } from './WorkoutScreen';
 
 type Workout = ReturnType<typeof useWorkout>;
@@ -40,6 +46,8 @@ const STATES = [
   { id: 'rest-done', label: 'Rest done' },
   { id: 'unknown', label: 'Unknown result' },
   { id: 'typed-error', label: 'Typed error' },
+  { id: 'held-entry', label: 'Kept entry' },
+  { id: 'next-movement', label: 'Next movement' },
   { id: 'uncovered-movement', label: 'No demo' },
   { id: 'advanced', label: 'Advanced' },
   { id: 'large-text', label: 'Large text' },
@@ -52,7 +60,10 @@ type StateId = (typeof STATES)[number]['id'];
 
 const NOTES: Partial<Record<StateId, string>> = {
   'first-ack': 'Plays Confirm for you once: the chip draws a check, the row washes, the figure celebrates and a rest starts.',
-  'typed-error': 'Tap a value, then type 999 (or clear it) to see the range error and the disabled Confirm.',
+  'typed-error': 'Tap a value, then type 999 (or clear it) to see the range error and the disabled Confirm. Tap away: 999 stays on the tile.',
+  'held-entry': 'The lifter typed 500 reps and tapped away. The entry stays, Confirm waits, and the chip resets it to 10.',
+  'next-movement': 'Confirm the last squat set, then tap “Next: Romanian deadlift”. The heading rises and the figure demos once. Scroll down first: the scroll carries it instead.',
+  'rest-done': 'The ring closes with a check and one kick. On a device: one light haptic, only while the workout is on screen.',
   'large-text': 'Choose AX2 or Large under Text size: the value tiles then move into the page and the figure shrinks.',
   'finish-pending': 'Tap Finish to see the saving state of the Finish sheet.',
   unknown: 'The save result is unknown. Nothing is marked saved until the server says so.',
@@ -149,6 +160,7 @@ function WorkoutFixture({ state }: { state: StateId }) {
       case 'advanced': return sessionOf({ sets: SQUAT_ONE });
       case 'uncovered-movement': return sessionOf({ items: [ITEMS[2]] });
       case 'finish-pending': return sessionOf({ sets: EVERYTHING });
+      case 'next-movement': return sessionOf({ sets: SQUAT_ALL.slice(0, 2) });
       default: return sessionOf({});
     }
   }, [state]);
@@ -194,6 +206,27 @@ function RestFixture({ state }: { state: 'resting' | 'rest-paused' | 'rest-done'
   );
 }
 
+/** The value tiles on their own, the reps tile holding a typed entry that is out of range. */
+function HeldEntryFixture() {
+  const [reps, setReps] = useState(10);
+  const [kg, setKg] = useState(24);
+  const [invalid, setInvalid] = useState<readonly string[]>([]);
+  const validity = (tile: string) => (ok: boolean) => setInvalid((list) => (ok ? list.filter((x) => x !== tile) : list.includes(tile) ? list : [...list, tile]));
+  const blocked = invalid.length > 0;
+  return (
+    <View style={s.tilesFrame} testID="workout-delight-tiles">
+      <View style={s.tilesRow}>
+        <ValueTile kind="reps" label="Reps" value={reps} unit="kg" testID="a-workout-reps" initialHeld="500"
+          onChange={setReps} onValidityChange={validity('reps')} onEditingChange={() => undefined} />
+        <ValueTile kind="load" label="Weight, kg" value={kg} unit="kg" testID="a-workout-weight"
+          onChange={setKg} onValidityChange={validity('load')} onEditingChange={() => undefined} />
+      </View>
+      <PrimaryAction label={TC.confirm} captureId="workout-delight-tiles-confirm" disabled={blocked} onPress={() => undefined}
+        accessibilityLabel={blocked ? `${TC.confirm}. ${TC.entryFixFirst}` : undefined} />
+    </View>
+  );
+}
+
 function RecapFixture({ state }: { state: 'recap-basic' | 'recap-advanced' | 'recap-empty' }) {
   const session = useMemo(() => sessionOf({ completed: true, sets: state === 'recap-empty' ? [] : EVERYTHING.slice(0, 7) }), [state]);
   return (
@@ -205,6 +238,7 @@ function RecapFixture({ state }: { state: 'recap-basic' | 'recap-advanced' | 're
 function Fixture({ state }: { state: StateId }) {
   if (state === 'resting' || state === 'rest-paused' || state === 'rest-done') return <RestFixture state={state} />;
   if (state === 'recap-basic' || state === 'recap-advanced' || state === 'recap-empty') return <RecapFixture state={state} />;
+  if (state === 'held-entry') return <HeldEntryFixture />;
   return <WorkoutFixture state={state} />;
 }
 
@@ -259,4 +293,6 @@ function Page({ params, setParams }: { params: Params; setParams: (patch: Partia
 const s = StyleSheet.create({
   stage: { flex: 1 },
   restFrame: { padding: t.space.s24 },
+  tilesFrame: { padding: t.space.s24, gap: t.space.s16 },
+  tilesRow: { flexDirection: 'row', gap: L.field.pairGap },
 });

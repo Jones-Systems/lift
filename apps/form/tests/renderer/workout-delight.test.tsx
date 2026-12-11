@@ -261,13 +261,13 @@ describe('ValueTile', () => {
     expect(t.onChange).toHaveBeenLastCalledWith(9); expect(screen.queryByText(TC.entryInvalid)).toBeNull();
   });
 
-  test('leaving the field with an invalid entry reverts it and clears the invalid state', async () => {
+  test('leaving the field with an invalid entry keeps it on the tile, still invalid (FPL-11: never silently reverted)', async () => {
     const t = tile(); await render(t.ui());
     await fireEvent.press(screen.getByTestId('a-workout-reps-value'));
     await fireEvent.changeText(screen.getByTestId('a-workout-reps-input'), '500');
     await fireEvent(screen.getByTestId('a-workout-reps-input'), 'blur');
-    expect(t.onValidityChange).toHaveBeenLastCalledWith(true); expect(t.onEditingChange).toHaveBeenLastCalledWith(false);
-    expect(screen.queryByTestId('a-workout-reps-input')).toBeNull(); expect(screen.getByTestId('a-workout-reps-value')).toBeTruthy();
+    expect(t.onValidityChange).toHaveBeenLastCalledWith(false); expect(t.onEditingChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByTestId('a-workout-reps-input')).toBeNull(); expect(screen.getByTestId('a-workout-reps-held')).toHaveTextContent('500');
     expect(t.onChange).not.toHaveBeenCalled();
   });
 
@@ -763,6 +763,8 @@ describe('WorkoutScreen', () => {
     await fireEvent.press(screen.getByTestId('a-workout-primary'));
     expect(blocked.addSet).not.toHaveBeenCalled();
     await fireEvent(screen.getByTestId('a-workout-reps-input'), 'blur');
+    expect(screen.getByTestId('a-workout-primary').props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByTestId('a-workout-reps-reset'));
     expect(screen.getByTestId('a-workout-primary').props.accessibilityState ?? {}).not.toMatchObject({ disabled: true });
   });
 
@@ -1217,7 +1219,7 @@ describe('WorkoutDelightGallery preview controls', () => {
     expect(screen.queryByTestId('workout-delight-gallery-caption-scale')).toBeNull();
     expect(screen.getByTestId('workout-delight-gallery-limits')).toBeTruthy();
     const controls = within(screen.getByTestId('workout-delight-gallery-controls'));
-    expect(controls.getAllByTestId(/^workout-delight-state-/)).toHaveLength(15);
+    expect(controls.getAllByTestId(/^workout-delight-state-/)).toHaveLength(17);
     for (const control of ['text', 'motion', 'device']) expect(controls.getAllByTestId(new RegExp(`^workout-delight-${control}-`)).length).toBeGreaterThan(0);
     expect(checked(chip('state', 'fresh'))).toBe(true);
     expect(checked(chip('text', 'standard'))).toBe(true);

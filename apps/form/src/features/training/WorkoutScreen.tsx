@@ -5,6 +5,12 @@
 // can be typed, the authored PaperFigure demonstrates matched movements, a compact rest timer runs after each
 // confirm, and a check draws on a set chip only once the server has acknowledged it (I1). Nothing here changes the
 // command queue in useWorkout (I2); leaving stays gated by ActiveWorkout (I3).
+//
+// Movement-to-movement choreography (FPL-11): a movement change is one motion, never two competing ones. When the
+// page is scrolled away from the heading, the scroll back to the top carries the new movement into view and the
+// heading appears in place; when the heading is already in view, it rises in. The figure stays mounted across
+// movements and replays its arrival demo through `arrivalKey` instead of being remounted with the heading. Scrolling
+// is sampled into refs; React state changes only when the figure crosses the edge of the viewport.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, StatusBar, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
@@ -48,6 +54,8 @@ type Tile = 'reps' | 'load';
 const CONFIRM_GUARD_MS = 400;
 /** The figure's demo ends once its bottom edge is this close to the top of the viewport. */
 const FIGURE_SCROLL_SLACK = 24;
+/** Scrolled further than this, a movement change is carried by the scroll back to the top, not by a heading entrance. */
+const HEADING_SCROLL_SLACK = 24;
 /** What Screen's own bottom pad already covers: one primary button inside the footer's padding. */
 const footerReserve = L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
 
@@ -89,8 +97,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const [invalid, setInvalid] = useState<readonly Tile[]>([]);
   const [typing, setTyping] = useState<readonly Tile[]>([]);
   const [yieldSeq, setYieldSeq] = useState(0);
-  const [scrollY, setScrollY] = useState(0);
-  const [figureBottom, setFigureBottom] = useState(0);
+  const [offscreen, setOffscreen] = useState(false);
   const [dockHeight, setDockHeight] = useState(0);
   const [restOrigin, setRestOrigin] = useState<RestOrigin | null>(null);
   const cues = useCues(resources, occurrence?.exerciseId ?? null);
@@ -100,6 +107,11 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const restOverrides = useRef<Record<string, number>>({});
   const lastConfirm = useRef<{ at: number; occurrenceId: string } | null>(null);
   const navigated = useRef(false);
+  /** How the last movement change arrived: the heading rises in place, or the scroll to the top carries it. */
+  const arrival = useRef<'rise' | 'scroll'>('rise');
+  const scrollY = useRef(0);
+  const figureBottom = useRef(0);
+  const offscreenRef = useRef(false);
   const titleRef = useRef<View>(null);
   const seenFocus = useRef(occurrence?.id);
   const dockReport = useRef(onDockHeight);
@@ -126,10 +138,22 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     setDockHeight(total);
     dockReport.current?.(total);
   }, []);
+  // Scroll is sampled into refs; only crossing the figure's edge is a state change (and a render).
+  const syncOffscreen = useCallback(() => {
+    const next = figureBottom.current > 0 && scrollY.current > figureBottom.current - FIGURE_SCROLL_SLACK;
+    if (next === offscreenRef.current) return;
+    offscreenRef.current = next;
+    setOffscreen(next);
+  }, []);
+  const onScroll = useCallback((offsetY: number) => {
+    scrollY.current = offsetY;
+    syncOffscreen();
+  }, [syncOffscreen]);
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     // The figure is the last block of the header, so the header's bottom edge is the figure's (content coordinates).
-    setFigureBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height);
-  }, []);
+    figureBottom.current = event.nativeEvent.layout.y + event.nativeEvent.layout.height;
+    syncOffscreen();
+  }, [syncOffscreen]);
   const hasDock = active && !!occurrence;
   useEffect(() => {
     if (hasDock) return;
@@ -180,6 +204,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   };
   const focus = (id: string) => {
     navigated.current = true;
+    arrival.current = scrollY.current > HEADING_SCROLL_SLACK ? 'scroll' : 'rise';
     Keyboard.dismiss();
     setFocusId(id);
     setListOpen(false);
@@ -203,9 +228,9 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
 
   const tiles = (full: boolean) => (
     <>
-      <ValueTile kind="reps" label="Reps" value={current.reps} unit={loadUnit} testID="a-workout-reps" full={full} disabled={!active}
+      <ValueTile kind="reps" label="Reps" value={current.reps} unit={loadUnit} testID="a-workout-reps" full={full} disabled={!active} resetKey={occurrence.id}
         onChange={(reps) => patchDraft({ reps })} onValidityChange={(ok) => setValidity('reps', ok)} onEditingChange={(on) => setTypingTile('reps', on)} />
-      <ValueTile kind="load" label={`Weight, ${loadUnit}`} value={current.weightKg} unit={loadUnit} testID="a-workout-weight" full={full} disabled={!active}
+      <ValueTile kind="load" label={`Weight, ${loadUnit}`} value={current.weightKg} unit={loadUnit} testID="a-workout-weight" full={full} disabled={!active} resetKey={occurrence.id}
         onChange={(weightKg) => patchDraft({ weightKg })} onValidityChange={(ok) => setValidity('load', ok)} onEditingChange={(on) => setTypingTile('load', on)} />
     </>
   );
@@ -292,35 +317,35 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     </View>
   ) : null;
 
-  const offscreen = figureBottom > 0 && scrollY > figureBottom - FIGURE_SCROLL_SLACK;
   const planNameLine = <Txt role="bodyStrong" style={workoutSurface ? s.stageInk : undefined}>{session.planSnapshot.name}</Txt>;
 
   return (
     <>
       {workoutSurface && presented && Platform.OS !== 'web' ? <StatusBar barStyle="light-content" /> : null}
-      <Screen testID="screen-workout" topInsetColor={workoutSurface?.topBar} footer={dock} footerInset="none" onScroll={setScrollY} scrollToTopKey={occurrence.id}
+      <Screen testID="screen-workout" topInsetColor={workoutSurface?.topBar} footer={dock} footerInset="none" onScroll={onScroll} scrollToTopKey={occurrence.id}
         nav={(
           <Nav back="Workout" onBack={onLeave} trailing={active
             ? <PlainAction label="Finish" captureId="a-workout-finish" chevron={null} placement="trailing" onPress={() => setFinishOpen(true)} />
             : undefined} />
         )}>
-        <View onLayout={onHeaderLayout} style={workoutSurface ? s.stage : undefined}>
+        <View testID="a-workout-stage" onLayout={onHeaderLayout} style={workoutSurface ? s.stage : undefined}>
           {workoutSurface ? <SurfaceWash radial={workoutSurface.dapple} /> : null}
           <Gutter>
             {continuityId ? <ContinuityTarget id={continuityId}>{planNameLine}</ContinuityTarget> : planNameLine}
-            <Entrance key={occurrence.id} from="up" play={navigated.current}>
+            {/* Only the heading is keyed to the movement; it rises unless the scroll to the top already carries it. */}
+            <Entrance key={occurrence.id} from="up" play={navigated.current && arrival.current === 'rise'} testID="a-workout-heading">
               <Txt role="meta" tone="secondary" style={workoutSurface ? s.stageSecondary : undefined}>{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
               <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel={exerciseName} style={s.title}>
                 <Txt role="exerciseTitle" style={workoutSurface ? s.stageInk : undefined}>{exerciseName}</Txt>
               </View>
-              <View style={s.figure}>
-                <MovementFigure exerciseId={occurrence.exerciseId} exerciseName={exerciseName}
-                  size={advanced || !tilesInDock ? 120 : 200}
-                  presented={presented && !listOpen && !finishOpen && !editing}
-                  offscreen={offscreen} arrivalKey={occurrence.id} yieldSeq={yieldSeq}
-                  reactionSeq={beatHere?.kind === 'first' ? beatHere.seq : null} />
-              </View>
             </Entrance>
+            <View style={s.figure}>
+              <MovementFigure exerciseId={occurrence.exerciseId} exerciseName={exerciseName}
+                size={advanced || !tilesInDock ? 120 : 200}
+                presented={presented && !listOpen && !finishOpen && !editing}
+                offscreen={offscreen} arrivalKey={occurrence.id} yieldSeq={yieldSeq}
+                reactionSeq={beatHere?.kind === 'first' ? beatHere.seq : null} />
+            </View>
           </Gutter>
         </View>
         <Section tight>

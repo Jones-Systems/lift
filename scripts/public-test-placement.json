@@ -319,6 +319,7 @@
         "apps/form/tests/renderer/coach-progress.test.tsx",
         "apps/form/tests/renderer/flow-step.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
+        "apps/form/tests/renderer/fpl11-workout-execution.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/inline.test.tsx",
         "apps/form/tests/renderer/light-contrast.test.tsx",
