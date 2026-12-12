@@ -8,6 +8,7 @@ import { createCommerceHost, validateCommerceConfiguration, type CommerceBinding
   type CommerceConfiguration } from '../../src/integration/commerce/index.js';
 import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
+import { runtimeRevocationGuard } from '../../src/purchases/notification.js';
 import { recoverAppleReceipt } from '../../src/purchases/recover-receipt.js';
 import { ApplePurchaseService } from '../../src/purchases/service.js';
 import type { Sqlite } from '../../src/storage.js';
@@ -482,6 +483,65 @@ test('a never-delivered expired order releases the shared hold without granting 
   assert.deepEqual(recoverAppleReceipt(db, first, request, config.apple.bundleId),
     { status: 'rejected', code: 'apple_expired_undelivered' });
   assert.equal(db.prepare('SELECT count(*) FROM apple_purchase_deliveries').pluck().get(), 0);
+});
+
+test('a revoked first delivery closes only its matching dispatch atomically and never authorizes finish', async t => {
+  const { db, host, compose, first, second } = await fixture(t);
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const order = { productId: request.productId, requestId: randomUUID() };
+  for (const user of [first, second]) {
+    host.appleReserve(user, order);
+    host.appleDispatch(user, order);
+  }
+  const early = { ...request, transactionId: '10002', jwsRepresentation: 'synthetic.early.signature' };
+  const yearly = { ...request, transactionId: '10003', productId: 'form.plus.year', jwsRepresentation: 'synthetic.year.signature' };
+  const service = new ApplePurchaseService(db, config.apple, { async verify(jws) {
+    const item = [request, early, yearly].find(input => input.jwsRepresentation === jws)!;
+    return { transactionId: item.transactionId, originalTransactionId: item.transactionId, productId: item.productId,
+      purchaseDate: item === early ? now - 1 : now, revocationDate: now, signedDate: now, expiresDate: now + 60_000,
+      appAccountToken: first.accountId, environment: 'Sandbox', bundleId: config.apple.bundleId,
+      inAppOwnershipType: 'PURCHASED', type: 'Auto-Renewable Subscription', quantity: 1 };
+  } }, Date.now, runtimeRevocationGuard(db, config.apple.bundleId));
+  t.mock.method(ApplePurchaseService.prototype, 'deliver', service.deliver.bind(service));
+  const attempt = db.prepare('SELECT state,transaction_id FROM stripe_web_apple_attempts WHERE account_id=? AND request_id=?');
+  const pending = { state: 'dispatched', transaction_id: null };
+  const rejected = { status: 'rejected', code: 'apple_revoked' };
+  const receipts = db.prepare("SELECT result FROM command_receipts WHERE operation='apple.checkout.undelivered-revocation.v1'");
+  for (const unrelated of [early, yearly]) {
+    assert.deepEqual(await host.appleVerify(first, unrelated), rejected);
+    assert.deepEqual(attempt.get(first.accountId, order.requestId), pending);
+    assert.deepEqual(receipts.all(), []);
+  }
+
+  for (const target of ['apple_purchase_observations', "command_receipts WHEN NEW.operation='apple.checkout.undelivered-revocation.v1'"]) {
+    db.exec(`CREATE TRIGGER ignore_revocation BEFORE INSERT ON ${target} BEGIN SELECT RAISE(IGNORE); END`);
+    assert.deepEqual(await host.appleVerify(first, request), { status: 'unknown', code: 'purchase_storage_effect_unknown' });
+    assert.deepEqual(attempt.get(first.accountId, order.requestId), pending);
+    assert.equal(db.prepare('SELECT 1 FROM apple_purchase_owners WHERE original_transaction_id=?').get(request.transactionId), undefined);
+    assert.equal(db.prepare('SELECT 1 FROM apple_purchase_transactions WHERE transaction_id=?').get(request.transactionId), undefined);
+    assert.deepEqual(receipts.all(), []);
+    db.exec('DROP TRIGGER ignore_revocation');
+  }
+
+  assert.deepEqual(await host.appleVerify(first, request), rejected);
+  assert.deepEqual(attempt.get(first.accountId, order.requestId), { state: 'expired', transaction_id: null });
+  assert.deepEqual(attempt.get(second.accountId, order.requestId), pending);
+  assert.deepEqual(receipts.all(), [{ result: '{"status":"revoked"}' }]);
+  assert.deepEqual(db.prepare('SELECT revocation_date_ms FROM apple_purchase_transactions WHERE transaction_id=?')
+    .get(request.transactionId), { revocation_date_ms: now });
+  assert.deepEqual(host.entitlements(first), { grants: [], active: [], applePurchaseAllowed: true, dualChannelConflict: false });
+  assert.equal((await host.catalog(first)).plans[0]?.plan, 'monthly');
+  assert.deepEqual(recoverAppleReceipt(db, first, request, config.apple.bundleId),
+    { status: 'rejected', code: 'purchase_receipt_not_found' });
+  for (const table of ['commands', 'deliveries']) assert.equal(db.prepare('SELECT 1 FROM apple_purchase_' + table).get(), undefined);
+  assert.throws(() => host.appleCancel(first, order), { code: 'apple_attempt_conflict' });
+
+  const next = { ...order, requestId: randomUUID() };
+  host.appleReserve(first, next);
+  host.appleDispatch(first, next);
+  assert.deepEqual(await compose().appleVerify(first, request), rejected);
+  assert.deepEqual(attempt.get(first.accountId, next.requestId), pending);
 });
 
 test('only an exact unissued marker may close one dispatched order across sign-in and retry', async t => {

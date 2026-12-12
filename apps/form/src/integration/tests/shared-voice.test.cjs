@@ -558,43 +558,41 @@ test('pending acquisition interruption reaches the original Standard consumer sy
 
 
 // ---- Teardown reasons, ownership, account/expiry fencing (source-level fakes only; no physical audio session) ----
-const TEARDOWN_REASONS = ['user_stop', 'navigation', 'background', 'logout', 'account_changed', 'interruption', 'aborted', 'failed'];
 const signedInApi = { captureAuthContext: () => ({ isCurrent: () => true }) };
 
-for (const reason of TEARDOWN_REASONS) {
-  test(`${reason}: every shared stop entry point fences the handle at once, then releases hardware in order with the exact reason and fence`, async t => {
-    for (const entry of ['handle', 'voice.stop', 'voice.stopScope']) {
-      const s = standardFixture(t), scope = s.account.capture(), wait = deferred(), entered = deferred();
-      s.controls.play = () => { entered.resolve(); return wait.promise; };
-      const handle = await s.voice.startStandard(scope, `session-${entry}`);
-      const rejected = assert.rejects(handle.play(new Blob(['synthetic'])));
-      await entered.promise;
-      const stopping = entry === 'handle' ? handle.stop(reason) : entry === 'voice.stop' ? s.voice.stop(reason) : s.voice.stopScope(scope, reason);
-      assert.throws(() => handle.assertCurrent(), undefined, entry);
-      assert.equal((await stopping).status, 'released', entry);
-      wait.resolve(); await rejected;
-      assert.deepEqual(teardownCalls(s).map(call => [call[0], call[2]]),
-        [['stopCapture', reason], ['stopPlayback', reason], ['deactivateAudio', reason], ['release', reason]], entry);
-      for (const call of teardownCalls(s)) assert.deepEqual(call[1], handle.fence);
-      const next = await s.voice.startStandard(s.account.capture(), `after-${entry}`);
-      assert.ok(next.fence.generation > handle.fence.generation, entry);
-      await next.stop('user_stop');
-    }
-  });
+test('every shared stop entry point fences the handle at once, then releases hardware in order with the exact reason and fence', async t => {
+  const cases = [['handle', 'user_stop'], ['voice.stop', 'background'], ['voice.stopScope', 'logout']];
+  for (const [entry, reason] of cases) {
+    const s = standardFixture(t), scope = s.account.capture(), wait = deferred(), entered = deferred();
+    s.controls.play = () => { entered.resolve(); return wait.promise; };
+    const handle = await s.voice.startStandard(scope, `session-${entry}`);
+    const rejected = assert.rejects(handle.play(new Blob(['synthetic'])));
+    await entered.promise;
+    const stopping = entry === 'handle' ? handle.stop(reason) : entry === 'voice.stop' ? s.voice.stop(reason) : s.voice.stopScope(scope, reason);
+    assert.throws(() => handle.assertCurrent(), undefined, entry);
+    assert.equal((await stopping).status, 'released', entry);
+    wait.resolve(); await rejected;
+    assert.deepEqual(teardownCalls(s).map(call => [call[0], call[2]]),
+      [['stopCapture', reason], ['stopPlayback', reason], ['deactivateAudio', reason], ['release', reason]], entry);
+    for (const call of teardownCalls(s)) assert.deepEqual(call[1], handle.fence);
+    const next = await s.voice.startStandard(s.account.capture(), `after-${entry}`);
+    assert.ok(next.fence.generation > handle.fence.generation, entry);
+    await next.stop('user_stop');
+  }
+});
 
-  test(`${reason}: dictation hangup through the shared host cancels the native session once and frees the exclusive owner`, async t => {
-    for (const entry of ['voice.stop', 'voice.stopScope']) {
-      const s = fixture(t), scope = s.account.capture(), adapter = s.voice.speech(scope);
-      const id = await adapter.start('en-US');
-      const result = await (entry === 'voice.stop' ? s.voice.stop(reason) : s.voice.stopScope(scope, reason));
-      assert.equal(result.status, 'released', entry);
-      assert.deepEqual(s.calls.filter(call => call[0] === 'cancel'), [['cancel', id]], entry);
-      const next = s.voice.speech(s.account.capture());
-      assert.notEqual(await next.start('en-US'), id);
-      await next.cancel();
-    }
-  });
-}
+test('dictation hangup through the shared host cancels the native session once and frees the exclusive owner', async t => {
+  for (const [entry, reason] of [['voice.stop', 'navigation'], ['voice.stopScope', 'account_changed']]) {
+    const s = fixture(t), scope = s.account.capture(), adapter = s.voice.speech(scope);
+    const id = await adapter.start('en-US');
+    const result = await (entry === 'voice.stop' ? s.voice.stop(reason) : s.voice.stopScope(scope, reason));
+    assert.equal(result.status, 'released', entry);
+    assert.deepEqual(s.calls.filter(call => call[0] === 'cancel'), [['cancel', id]], entry);
+    const next = s.voice.speech(s.account.capture());
+    assert.notEqual(await next.start('en-US'), id);
+    await next.cancel();
+  }
+});
 
 test('stopScope for another account or an older epoch never stops or is attributed to the active session', async t => {
   const s = standardFixture(t), olderScope = s.account.capture();

@@ -279,63 +279,65 @@ function textBoundaryFixture(destination) {
   } };
 }
 
-for (const destination of textDestinations) {
-  test(`oversized voice ${destination.label} stays editable before acceptance and can be shortened`, async () => {
-    const f = textBoundaryFixture(destination), oversized = 'x'.repeat(destination.limit + 1);
-    const sheet = await f.review(oversized);
-    assert.equal(sheet.id('a-voice-transcript').props.value, oversized);
-    assert.equal(sheet.id('a-voice-use').props.disabled, true);
-    sheet.id('a-voice-use').props.onPress(); sheet.render(); f.h.render();
-    assert.deepEqual(f.accepted, []); assert.deepEqual(f.requests, []);
-    assert.equal(sheet.id('a-voice-transcript').props.value, oversized);
-    assert.equal(f.h.id(destination.field).props.value, 'Original');
-    assert.equal(f.h.find(node => node.type === 'VoiceSheet').props.visible, true);
-    const valid = 'x'.repeat(destination.limit);
-    sheet.id('a-voice-transcript').props.onChangeText(valid); sheet.render();
-    assert.equal(sheet.id('a-voice-use').props.disabled, false);
-    sheet.id('a-voice-use').props.onPress(); f.h.render();
-    assert.equal(f.accepted.length, 1); assert.equal(f.accepted[0].text, valid);
-    assert.equal(f.h.id(destination.field).props.value, valid);
-    assert.equal(f.h.find(node => node.type === 'VoiceSheet').props.visible, false);
-    await f.save();
-    assert.equal(f.requests.length, 1);
-    const saved = f.requests[0].body.answers[destination.answer];
-    assert.equal(destination.answer === 'injuryHistory' ? JSON.parse(saved).note : saved, valid);
-  });
-
-  test(`oversized manual ${destination.label} cannot dispatch and preserves the full answer`, async () => {
+test('oversized voice and manual answers stay editable without dispatching and save once shortened across all text destinations', async () => {
+  for (const destination of textDestinations) {
     const f = textBoundaryFixture(destination), oversized = 'x'.repeat(destination.limit + 1);
     f.h.id(destination.field).props.onChangeText(oversized); f.h.render();
-    assert.equal(f.h.find(node => node.type === 'StepFooter').props.disabled, true);
+    assert.equal(f.h.find(node => node.type === 'StepFooter').props.disabled, true, destination.label);
     await f.save();
-    assert.deepEqual(f.requests, []); assert.equal(f.h.id(destination.field).props.value, oversized);
-  });
+    assert.deepEqual(f.requests, [], destination.label);
+    assert.equal(f.h.id(destination.field).props.value, oversized, destination.label);
+    f.h.id(destination.field).props.onChangeText('Original'); f.h.render();
 
-  test(`valid whitespace in voice ${destination.label} retains existing API trim semantics`, async () => {
+    const sheet = await f.review(oversized);
+    assert.equal(sheet.id('a-voice-transcript').props.value, oversized, destination.label);
+    assert.equal(sheet.id('a-voice-use').props.disabled, true, destination.label);
+    sheet.id('a-voice-use').props.onPress(); sheet.render(); f.h.render();
+    assert.deepEqual(f.accepted, [], destination.label); assert.deepEqual(f.requests, [], destination.label);
+    assert.equal(sheet.id('a-voice-transcript').props.value, oversized, destination.label);
+    assert.equal(f.h.id(destination.field).props.value, 'Original', destination.label);
+    assert.equal(f.h.find(node => node.type === 'VoiceSheet').props.visible, true, destination.label);
+    const valid = 'x'.repeat(destination.limit);
+    sheet.id('a-voice-transcript').props.onChangeText(valid); sheet.render();
+    assert.equal(sheet.id('a-voice-use').props.disabled, false, destination.label);
+    sheet.id('a-voice-use').props.onPress(); f.h.render();
+    assert.equal(f.accepted.length, 1, destination.label); assert.equal(f.accepted[0].text, valid, destination.label);
+    assert.equal(f.h.id(destination.field).props.value, valid, destination.label);
+    assert.equal(f.h.find(node => node.type === 'VoiceSheet').props.visible, false, destination.label);
+    await f.save();
+    assert.equal(f.requests.length, 1, destination.label);
+    const saved = f.requests[0].body.answers[destination.answer];
+    assert.equal(destination.answer === 'injuryHistory' ? JSON.parse(saved).note : saved, valid, destination.label);
+  }
+});
+
+test('valid whitespace in voice destinations retains existing API trim semantics', async () => {
+  for (const destination of textDestinations) {
     const f = textBoundaryFixture(destination), text = '  Reviewed answer  ';
     const sheet = await f.review(text); sheet.id('a-voice-use').props.onPress(); f.h.render();
-    assert.equal(f.h.id(destination.field).props.value, text); await f.save();
-    assert.equal(f.requests.length, 1);
+    assert.equal(f.h.id(destination.field).props.value, text, destination.label); await f.save();
+    assert.equal(f.requests.length, 1, destination.label);
     const saved = f.requests[0].body.answers[destination.answer];
     assert.equal(destination.answer === 'injuryHistory' ? JSON.parse(saved).note : saved,
-      destination.answer === 'trainingContext' ? text : text.trim());
-  });
-}
+      destination.answer === 'trainingContext' ? text : text.trim(), destination.label);
+  }
+});
 
-for (const [label, character] of [['quotes', '"'], ['backslashes', '\\'], ['control characters', '\u0001']]) {
-  test(`escaped injury ${label} cannot send a serialized answer over 4000 characters`, async () => {
-    const f = textBoundaryFixture(textDestinations[2]), note = character.repeat(2000);
+test('escaped injury quotes, backslashes, and control characters cannot send a serialized answer over 4000 characters', async () => {
+  const f = textBoundaryFixture(textDestinations[2]);
+  const { serializeInjury } = f.h.loadModule('features/onboarding/model.ts');
+  for (const character of ['"', '\\', '\u0001']) {
+    const note = character.repeat(2000);
     f.h.id('a-injury-note').props.onChangeText(note); f.h.render();
-    const { serializeInjury } = f.h.loadModule('features/onboarding/model.ts');
     assert.ok(serializeInjury({ areas: [], worsening: null, note, skipped: false }).length > 4000);
     assert.equal(f.h.find(node => node.type === 'StepFooter').props.disabled, true);
     await f.save();
     assert.deepEqual(f.requests, []); assert.equal(f.h.id('a-injury-note').props.value, note);
-    f.h.id('a-injury-note').props.onChangeText('Corrected answer'); f.h.render(); await f.save();
-    assert.equal(f.requests.length, 1);
-    assert.equal(JSON.parse(f.requests[0].body.answers.injuryHistory).note, 'Corrected answer');
-  });
-}
+  }
+  f.h.id('a-injury-note').props.onChangeText('Corrected answer'); f.h.render(); await f.save();
+  assert.equal(f.requests.length, 1);
+  assert.equal(JSON.parse(f.requests[0].body.answers.injuryHistory).note, 'Corrected answer');
+});
 
 test('an injury answer exactly at the serialized 4000-character boundary saves unchanged', async () => {
   const f = textBoundaryFixture(textDestinations[2]);
@@ -347,23 +349,23 @@ test('an injury answer exactly at the serialized 4000-character boundary saves u
   assert.equal(JSON.parse(f.requests[0].body.answers.injuryHistory).note, note);
 });
 
-for (const [label, profile, answer, expected] of [
-  ['draft takes precedence', 'Profile context', 'Draft context', 'Draft context'],
-  ['empty draft preserves explicit clearing', 'Profile context', '', ''],
-  ['profile fallback', 'Profile context', undefined, 'Profile context'],
-  ['legacy absence', undefined, undefined, ''],
-]) {
-  test(`training context restoration: ${label}`, () => {
+test('training context restoration honours draft precedence, explicit empty clearing, profile fallback, and legacy absence', () => {
+  for (const [label, profile, answer, expected] of [
+    ['draft takes precedence', 'Profile context', 'Draft context', 'Draft context'],
+    ['empty draft preserves explicit clearing', 'Profile context', '', ''],
+    ['profile fallback', 'Profile context', undefined, 'Profile context'],
+    ['legacy absence', undefined, undefined, ''],
+  ]) {
     const h = harness('OnboardingFlow.tsx'); const props = experienceProps({});
     if (profile !== undefined) props.account.profile.trainingContext = profile;
     if (answer !== undefined) props.account.onboarding.answers.trainingContext = answer;
     h.render(props);
-    assert.equal(h.id('a-exp-notes').props.value, expected);
-  });
-}
+    assert.equal(h.id('a-exp-notes').props.value, expected, label);
+  }
+});
 
-for (const [method, text] of [['manual', 'Years of swimming'], ['voice', 'Warehouse work and cycling'], ['clear', '']]) {
-  test(`background Continue persists ${method} training context independently of injuries`, async () => {
+test('background Continue persists manual, voice, and cleared training context independently of injuries', async () => {
+  for (const [method, text] of [['manual', 'Years of swimming'], ['voice', 'Warehouse work and cycling'], ['clear', '']]) {
     const h = harness('OnboardingFlow.tsx'); const calls = [];
     const props = experienceProps({ onboarding: async (base, patch) => {
       calls.push({ revision: base.revision, patch });
@@ -383,10 +385,10 @@ for (const [method, text] of [['manual', 'Years of swimming'], ['voice', 'Wareho
     assert.equal(h.id('a-exp-notes').props.value, text);
     h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
     assert.deepEqual(calls, [{ revision: 4, patch: { step: 'background',
-      answers: { trainingBackground: 'returning', trainingContext: text } } }]);
+      answers: { trainingBackground: 'returning', trainingContext: text } } }], method);
     assert.ok(h.id('screen-onboarding-injury'));
-  });
-}
+  }
+});
 
 test('unknown background save retries the original context before saving later local edits', async () => {
   const h = harness('OnboardingFlow.tsx'); const calls = [];
@@ -460,8 +462,8 @@ test('async first plan does not fall back to a stale account after a failed fres
   assert.equal(f.h.id('screen-onboarding-ready'), null); assert.ok(f.h.id('a-onboarding-notice').props.action);
 });
 
-for (const change of ['account', 'revision', 'answers', 'profile', 'preferences']) {
-  test(`async first plan holds at review for a changed confirmed ${change}`, async () => {
+test('async first plan holds at review for any changed confirmed account, revision, answers, profile, or preferences', async () => {
+  for (const change of ['account', 'revision', 'answers', 'profile', 'preferences']) {
     const f = persistedPlanFixture({ read: fresh => {
       const copy = structuredClone(fresh);
       if (change === 'account') copy.accountId = 'foreign';
@@ -472,27 +474,27 @@ for (const change of ['account', 'revision', 'answers', 'profile', 'preferences'
       return copy;
     } });
     f.start(); await settle(); f.h.render();
-    assert.equal(f.posts().length, 0); assert.deepEqual(f.delivered, []);
-    assert.ok(f.h.id('screen-onboarding-plan')); assert.equal(f.h.id('a-onboarding-notice').props.text, 'Stale');
-  });
-}
+    assert.equal(f.posts().length, 0, change); assert.deepEqual(f.delivered, [], change);
+    assert.ok(f.h.id('screen-onboarding-plan'), change); assert.equal(f.h.id('a-onboarding-notice').props.text, 'Stale', change);
+  }
+});
 
-for (const nextStatus of [422, 401, 501]) {
-  test(`async unknown survives later definite ${nextStatus} and retries only the original request`, async () => {
+test('async unknown survives later definite 422, 401, and 501 rejections and retries only the original request', async () => {
+  for (const nextStatus of [422, 401, 501]) {
     const f = persistedPlanFixture({ send: (receipt, attempt, h) => {
       if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
       if (attempt === 2) throw new h.ApiError(nextStatus, nextStatus === 501 ? 'first_plan_unavailable' : 'rejected', 'Rejected');
       return receipt;
     } });
     f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
-    assert.equal(f.unauthorized(), 0); assert.ok(f.h.id('a-onboarding-notice').props.action);
-    f.h.id('a-build').props.onPress(); await settle(); assert.equal(f.posts().length, 2);
+    assert.equal(f.unauthorized(), 0, String(nextStatus)); assert.ok(f.h.id('a-onboarding-notice').props.action, String(nextStatus));
+    f.h.id('a-build').props.onPress(); await settle(); assert.equal(f.posts().length, 2, String(nextStatus));
     f.retry(); await settle(); f.h.render();
-    assert.equal(f.reads(), 1); assert.equal(f.posts().length, 3);
-    assert.deepEqual(f.posts()[1], f.posts()[0]); assert.deepEqual(f.posts()[2], f.posts()[0]);
-    assert.ok(f.h.id('screen-onboarding-ready')); assert.deepEqual(f.delivered, [f.fresh]);
-  });
-}
+    assert.equal(f.reads(), 1, String(nextStatus)); assert.equal(f.posts().length, 3, String(nextStatus));
+    assert.deepEqual(f.posts()[1], f.posts()[0], String(nextStatus)); assert.deepEqual(f.posts()[2], f.posts()[0], String(nextStatus));
+    assert.ok(f.h.id('screen-onboarding-ready'), String(nextStatus)); assert.deepEqual(f.delivered, [f.fresh], String(nextStatus));
+  }
+});
 
 test('malformed async success is unknown and cannot rotate the original command', async () => {
   const f = persistedPlanFixture({ send: (receipt, attempt) => attempt === 1 ? { plan: receipt.plan } : receipt });
@@ -542,17 +544,17 @@ test('an unauthenticated confirmation read cannot offer manual creation or start
   assert.equal(f.posts().length, 0);
 });
 
-for (const stage of ['fresh-read', 'receipt']) {
-  test(`original currentness blocks late ${stage} delivery`, async () => {
+test('original currentness blocks late fresh-read and receipt delivery', async () => {
+  for (const stage of ['fresh-read', 'receipt']) {
     const wait = deferred(); let saved;
     const f = persistedPlanFixture(stage === 'fresh-read' ? { read: value => { saved = value; return wait.promise; } }
       : { send: value => { saved = value; return wait.promise; } });
     f.start(); await settle(); f.expire(); wait.resolve(saved); await settle(); f.h.render();
-    assert.deepEqual(f.delivered, []); assert.deepEqual(f.done, []);
-    assert.equal(f.h.id('screen-onboarding-ready'), null);
-    assert.equal(f.posts().length, stage === 'fresh-read' ? 0 : 1);
-  });
-}
+    assert.deepEqual(f.delivered, [], stage); assert.deepEqual(f.done, [], stage);
+    assert.equal(f.h.id('screen-onboarding-ready'), null, stage);
+    assert.equal(f.posts().length, stage === 'fresh-read' ? 0 : 1, stage);
+  }
+});
 
 test('onboarding disposal prevents late receipt delivery and disables captured retries', async () => {
   const wait = deferred(); let saved;

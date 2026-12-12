@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { createServer, createSubjectEligibilityProvider, type FormServer } from '../../src/server.js';
@@ -10,6 +10,7 @@ import { composeAccountMigrations } from '../../src/lifecycle/composition.js';
 import { activityMigration, addCalendarDays, localDate, type ActivityEntry } from '../../src/activity/index.js';
 import { communityMigration, communityExtensionMigration, featureBoardMigrationVersion, featureBoardMigrationSql, allFalse, type GroupView, type IssuedInvitation } from '../../src/community/index.js';
 import { install } from './account-modules/fixture.js';
+import { copySeededStorageTemplateWithState } from '../template-db.js';
 import type { AccountContext, DisableRecord, LifecycleBindings, SuppressionLedger } from '../../src/lifecycle/types.js';
 import { DomainError } from '../../src/errors.js';
 
@@ -32,6 +33,7 @@ async function fixture(t: TestContext, run: (f: Fixture) => Promise<void>, confi
 }) {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'request-factories-'));
+  chmodSync(root, 0o700);
   let backend: FormServer | undefined;
   const pendingStreams = new Set<() => void>();
   const cleanup = () => {
@@ -44,22 +46,66 @@ async function fixture(t: TestContext, run: (f: Fixture) => Promise<void>, confi
   t.after(cleanup); process.once('SIGINT', interrupted); process.once('SIGTERM', terminated);
   try {
     const path = join(root, 'synthetic.sqlite');
-    const seed = new Database(path);
-    try {
-      install(seed, composeAccountMigrations(activityMigration, communityMigration,
-        configuration.communityModules === 'b2-b4-b5' ? { extension: communityExtensionMigration, board: featureBoardMigration } : undefined));
-    } finally { seed.close(); }
-    const disabled = new Map<string, DisableRecord>();
-    const ledger: SuppressionLedger = {
-      currentSequence: () => disabled.size,
-      lookup: id => disabled.get(id) ?? null,
-      reconcileRestore: apply => { for (const record of disabled.values()) apply(record); return disabled.size; },
-      recordDisable: value => { const record = { ...value, sequence: disabled.size + 1 }; disabled.set(value.accountId, record); return record; },
+    const hasAdditions = configuration.communityModules === 'b2-b4-b5';
+    const moduleMigrationsConfig = {
+      activity: activityMigration, community: communityMigration,
+      ...(hasAdditions ? { additions: { extension: communityExtensionMigration, board: featureBoardMigration } } : {}),
     };
+    const makeLedger = (): SuppressionLedger => {
+      const disabled = new Map<string, DisableRecord>();
+      return {
+        currentSequence: () => disabled.size,
+        lookup: id => disabled.get(id) ?? null,
+        reconcileRestore: apply => { for (const record of disabled.values()) apply(record); return disabled.size; },
+        recordDisable: value => { const record = { ...value, sequence: disabled.size + 1 }; disabled.set(value.accountId, record); return record; },
+      };
+    };
+    const seededUsers = await copySeededStorageTemplateWithState<readonly [User, User]>(
+      path,
+      hasAdditions ? 'request-factories-b2-b4-b5' : 'request-factories-base',
+      async templatePath => {
+        const seed = new Database(templatePath);
+        try {
+          install(seed, composeAccountMigrations(activityMigration, communityMigration,
+            hasAdditions ? { extension: communityExtensionMigration, board: featureBoardMigration } : undefined));
+        } finally { seed.close(); }
+        const templateServer = await createServer({
+          dbPath: templatePath, baseURL: origin, secret: 'synthetic-request-factory-secret-more-than-32-characters',
+          registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
+          moduleMigrations: moduleMigrationsConfig,
+          sourceRequestFactories: { mode: 'source-only', ...(hasAdditions ? { communityModules: 'b2-b4-b5' as const } : {}) },
+          lifecycle: { ledger: makeLedger() },
+        });
+        try {
+          const templateRequest = (reqPath: string, user: User, method = 'GET', value?: unknown) => Promise.resolve(templateServer.handleRequest(
+            new Request(origin + reqPath, { method, headers: { authorization: `Bearer ${user.token}`, origin,
+              ...(value === undefined ? {} : { 'content-type': 'application/json' }) },
+              ...(value === undefined ? {} : { body: JSON.stringify(value) }) }), '127.0.0.1'));
+          const signup = async (email: string): Promise<User> => {
+            const response = await templateServer.handleRequest(new Request(origin + '/api/auth/sign-up/email', { method: 'POST',
+              headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Synthetic', email, password }) }), '127.0.0.1');
+            assert.equal(response.status, 200); const token = response.headers.get('set-auth-token'); assert.ok(token);
+            const initialized = await templateRequest('/v1/me', { token, actor: {} as AccountContext }); assert.equal(initialized.status, 200);
+            const me = await initialized.json() as { accountId: string };
+            const row = templateServer.db.prepare('SELECT f.auth_user_id AS authUserId,s.id AS sessionId FROM form_accounts f JOIN session s ON s.userId=f.auth_user_id WHERE f.id=?')
+              .get(me.accountId) as { authUserId: string; sessionId: string };
+            const actor = { accountId: me.accountId, ...row, epoch: 0 };
+            const profile = await templateRequest('/v1/me/profile', { token, actor });
+            const current = await profile.json() as { revision: number };
+            assert.equal((await templateRequest('/v1/me/profile', { token, actor }, 'PATCH', { expectedRevision: current.revision, age: 30 })).status, 200);
+            return { token, actor };
+          };
+          return [await signup('one@synthetic.invalid'), await signup('two@synthetic.invalid')] as const;
+        } finally {
+          await templateServer.close();
+        }
+      },
+    );
+    const ledger = makeLedger();
     let bindings: LifecycleBindings | undefined;
     backend = await createServer({ dbPath: path, baseURL: origin, secret: 'synthetic-request-factory-secret-more-than-32-characters',
       registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
-      moduleMigrations: { activity: activityMigration, community: communityMigration, ...(configuration.communityModules === 'b2-b4-b5' ? {additions:{extension:communityExtensionMigration,board:featureBoardMigration}} : {}) },
+      moduleMigrations: moduleMigrationsConfig,
       sourceRequestFactories: configuration,
       lifecycle: { ledger, createAdapters: (_db, value) => { bindings = value; return []; } },
     });
@@ -68,21 +114,10 @@ async function fixture(t: TestContext, run: (f: Fixture) => Promise<void>, confi
       new Request(origin + path, { method, headers: { authorization: `Bearer ${user.token}`, origin,
         ...(value === undefined ? {} : { 'content-type': 'application/json' }), ...(key ? { 'idempotency-key': key } : {}) },
         ...(value === undefined ? {} : { body: JSON.stringify(value) }) }), '127.0.0.1'));
-    const signup = async (email: string): Promise<User> => {
-      const response = await server.handleRequest(new Request(origin + '/api/auth/sign-up/email', { method: 'POST',
-        headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Synthetic', email, password }) }), '127.0.0.1');
-      assert.equal(response.status, 200); const token = response.headers.get('set-auth-token'); assert.ok(token);
-      const initialized = await request('/v1/me', { token, actor: {} as AccountContext }); assert.equal(initialized.status, 200);
-      const me = await initialized.json() as { accountId: string };
-      const row = server.db.prepare('SELECT f.auth_user_id AS authUserId,s.id AS sessionId FROM form_accounts f JOIN session s ON s.userId=f.auth_user_id WHERE f.id=?')
-        .get(me.accountId) as { authUserId: string; sessionId: string };
-      const actor = Object.freeze({ accountId: me.accountId, ...row, epoch: 0 });
-      const profile = await request('/v1/me/profile', { token, actor });
-      const current = await profile.json() as { revision: number };
-      assert.equal((await request('/v1/me/profile', { token, actor }, 'PATCH', { expectedRevision: current.revision, age: 30 })).status, 200);
-      return { token, actor };
-    };
-    const users = [await signup('one@synthetic.invalid'), await signup('two@synthetic.invalid')] as const;
+    const users = [
+      { token: seededUsers[0].token, actor: Object.freeze({ ...seededUsers[0].actor }) },
+      { token: seededUsers[1].token, actor: Object.freeze({ ...seededUsers[1].actor }) },
+    ] as const;
     assert.ok(bindings);
     const factories = createSourceRequestFactories({ db: server.db, lifecycle: bindings, configuration,
       subjectEligibilityFor: actor => createSubjectEligibilityProvider(server.db, actor) });

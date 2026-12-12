@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { Status, type JWSRenewalInfoDecodedPayload, type ResponseBodyV2DecodedPayload } from '@apple/app-store-server-library';
 import { DomainError } from '../errors.js';
 import type { Sqlite } from '../storage.js';
-import { renewalPending, retainBillingEvidence } from './billing-evidence.js';
+import { renewalPending, retainBillingEvidence, retainBillingRecovery, retainRenewalHold } from './billing-evidence.js';
 import { accountUuid, appleTransactionId } from './configuration.js';
 import { matchesRevokedPeriod, retainUnownedPeriod } from './period-evidence.js';
 import type { AppleReconciliationVerifier, NotificationOutcome, PurchaseBackgroundWriter, PurchaseOwner,
@@ -215,14 +215,27 @@ export async function reconcileNotification(input: Dependencies, signedPayload: 
     scope.assertCurrent();
     const digest = sha(signedPayload);
     const retainBilling = () => {
-      const tx = item?.proof;
-      if (!tx || tx.type !== 'Auto-Renewable Subscription' || tx.revocationDate !== undefined || action === 'held') return;
+      const signedDate = notification.signedDate!;
+      const evidenceDate = Math.max(signedDate, renewal?.signedDate ?? signedDate);
       const pending = notification.notificationType === 'DID_FAIL_TO_RENEW' || notification.notificationType === 'GRACE_PERIOD_EXPIRED'
         || data.status === Status.BILLING_RETRY || data.status === Status.BILLING_GRACE_PERIOD
-        || renewalPending(renewal, renewal?.signedDate ?? notification.signedDate!);
+        || renewalPending(renewal, renewal?.signedDate ?? signedDate);
+      if (!item) {
+        // Runtime policy admits only verified renewal settings without a transaction.
+        if (pending && renewal && action === 'evidence')
+          retainRenewalHold(db, owner, renewal.productId!, evidenceDate, digest, clock());
+        return;
+      }
+      const tx = item.proof;
+      if (tx.type !== 'Auto-Renewable Subscription' || tx.revocationDate !== undefined || action === 'held') return;
       const terminal = notification.notificationType === 'EXPIRED' && (data.status === undefined || data.status === Status.EXPIRED)
-        && tx.expiresDate !== undefined && tx.expiresDate <= notification.signedDate!;
-      if (!pending && !terminal) return;
+        && tx.expiresDate !== undefined && tx.expiresDate <= signedDate;
+      if (!pending) {
+        if (evidenceDate > signedDate) return;
+        if (notification.notificationType === 'DID_RENEW' && notification.subtype === 'BILLING_RECOVERY')
+          return retainBillingRecovery(db, owner, tx, sha(item.jws), signedDate, id, digest, clock());
+        if (!terminal) return;
+      }
       // Settings-only events don't pass through observeTransaction. They may
       // restrict checkout for an installed period, never install one themselves.
       if (action === 'evidence' && (tx.inAppOwnershipType !== 'PURCHASED' || tx.quantity !== 1
@@ -230,7 +243,7 @@ export async function reconcileNotification(input: Dependencies, signedPayload: 
           AND transaction_id=? AND product_id=? AND product_type=? AND purchase_date_ms=?`)
           .get(owner.accountId, owner.originalTransactionId, tx.transactionId, tx.productId, tx.type, tx.purchaseDate)))
         fail('apple_notification_transaction_mismatch');
-      retainBillingEvidence(db, owner.accountId, tx, notification.signedDate!, pending, digest, clock());
+      retainBillingEvidence(db, owner.accountId, tx, evidenceDate, pending, digest, clock());
     };
     const result: NotificationOutcome = { status: action === 'held' ? 'unavailable' : 'observed', notificationId: id,
       reason: action === 'held' ? 'apple_refund_reversal_policy_unavailable' : action === 'evidence' ? 'renewal_evidence_only' : null };

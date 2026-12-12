@@ -6,8 +6,8 @@ import type { AdaptiveHold, AdaptiveOption, AdaptiveRequest } from '../../../../
 import type { Plan } from '../../src/api/domain';
 import { ApiError } from '../../src/api/transport';
 import { AdaptiveCoach, type AdaptiveCoachProps } from '../../src/features/adaptive/AdaptiveCoach';
-import { readReceipt, readReply, type ChangeCommand, type ChangeReceipt } from '../../src/features/adaptive/replies';
-import { localStop, type Warning } from '../../src/features/adaptive/safety';
+import { readChangeHold, readReceipt, readReply, type ChangeCommand, type ChangeReceipt } from '../../src/features/adaptive/replies';
+import { localStop, mergeHolds, type SafetyHold, type Warning } from '../../src/features/adaptive/safety';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
 jest.mock('expo-crypto', () => ({
@@ -762,6 +762,123 @@ test('a server interruption during Apply cannot expose retry or Undo', async () 
   expect(screen.getByText('Synthetic stop during Apply.')).toBeTruthy();
   expect(screen.queryAllByRole('button')).toHaveLength(0);
   expect(calls).toHaveLength(3);
+});
+
+const emergency = { status: 'interrupt', route: 'emergency', applied: false,
+  message: 'Synthetic emergency interruption.', references: ['Emergency reference'], evidenceIds: ['screen'] } satisfies SafetyHold;
+const pause = { status: 'clarify', field: 'symptoms', applied: false, evidenceIds: [],
+  message: 'Pause training until the safety question is resolved.',
+  question: 'Are you having any symptoms now? What changed, when did it start, and has it affected everyday movement?' } satisfies SafetyHold;
+
+function pendingHold() {
+  let resolve!: (hold: SafetyHold) => void;
+  const response = new Promise<SafetyHold>(done => { resolve = done; });
+  return { response, finish: (hold: SafetyHold) => act(async () => { resolve(hold); await response; }) };
+}
+
+test.each(['Apply', 'Undo'] as const)('a late %s emergency supersedes a local warning while Coach is hidden', async action => {
+  const pending = pendingHold();
+  const { props, calls } = editable(receipt => action === 'Undo' && receipt.status === 'applied' ? receipt : pending.response);
+  const ctx = training(props);
+  await render(<TrainingSlot {...ctx} />);
+  await tab('Coach');
+  await enterCheckIn();
+  await confirm();
+  await press('Choose alternative 1');
+  await press('Apply changes');
+  if (action === 'Undo') await press(undoLabel);
+  await report('Feeling faint now');
+  expect(screen.getByText(/1–2 minutes/)).toBeTruthy();
+  await tab('Workout');
+  await pending.finish(emergency);
+  expect(screen.queryByTestId('screen-coach')).toBeNull();
+  await tab('Coach');
+  await enterCheckIn();
+  expect(screen.getByText(emergency.message)).toBeTruthy();
+  expect(screen.queryByText(/1–2 minutes|Changes applied|Changes undone/)).toBeNull();
+  expect(screen.queryAllByRole('button', { name: /Retry|Apply changes|Recheck and undo|Other warning signs/ })).toHaveLength(0);
+  expect(calls).toHaveLength(action === 'Apply' ? 3 : 4);
+});
+
+test.each(['emergency first', 'emergency last'])('retired proposals keep the strongest interruption, %s', async order => {
+  const pending = pendingHold();
+  const lesser: SafetyHold = { status: 'interrupt', applied: false, route: 'clinical_review',
+    message: 'Synthetic review.', question: 'Synthetic question?', references: ['Review reference'], evidenceIds: ['review'] };
+  const first = order === 'emergency first' ? emergency : lesser;
+  const { props, calls } = fixture((_, call) => call === 1 ? pending.response : first);
+  const view = await render(<AdaptiveCoach {...props} />);
+  await confirm();
+  await view.rerender(<AdaptiveCoach {...props} visible={false} />);
+  await view.rerender(<AdaptiveCoach {...props} />);
+  await confirm();
+  expect(screen.getByText(first.message)).toBeTruthy();
+  await pending.finish(order === 'emergency first' ? lesser : emergency);
+  expect(screen.getByText(emergency.message)).toBeTruthy();
+  expect(screen.getByText('Emergency reference')).toBeTruthy();
+  expect(screen.getByText('Review reference')).toBeTruthy();
+  expect(screen.queryByText(/Synthetic review|Synthetic question/)).toBeNull();
+  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expect(calls).toHaveLength(2);
+});
+
+test('local warnings still combine across a server interruption and a lesser reply cannot displace an emergency', async () => {
+  const pending = pendingHold(), later = pendingHold();
+  const { props, calls } = fixture((_, call) => call === 1 ? pending.response : later.response);
+  const view = await render(<AdaptiveCoach {...props} />);
+  await confirm();
+  await view.rerender(<AdaptiveCoach {...props} visible={false} />);
+  await view.rerender(<AdaptiveCoach {...props} />);
+  await confirm();
+  await report('Symptoms are getting worse');
+  const urgent: SafetyHold = { status: 'interrupt', applied: false, route: 'urgent',
+    message: 'Synthetic urgent stop.', references: [], evidenceIds: [] };
+  await pending.finish(urgent);
+  expect(screen.getByText(urgent.message)).toBeTruthy();
+  await press('Other warning signs');
+  await report('Feeling faint now');
+  await later.finish(urgent);
+  expect(screen.getByText(/Call local emergency services now.*Sit or lie down/)).toBeTruthy();
+  expect(screen.queryByText(/Synthetic urgent stop|1–2 minutes/)).toBeNull();
+  expect(calls).toHaveLength(2);
+});
+
+test('a retired Apply cannot interrupt a replacement session', async () => {
+  const pending = pendingHold();
+  const { props, calls, refresh } = editable(() => pending.response);
+  const view = await review(props);
+  await press('Apply changes');
+  await report('Something new or unusual');
+  await view.rerender(<AdaptiveCoach {...props} sessionGeneration="replacement" />);
+  await pending.finish(emergency);
+  expect(screen.queryByText(/Synthetic emergency|Stop exercising/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(3);
+});
+
+test.each(['Apply', 'Undo'] as const)('a symptoms clarification during %s pauses changes without retry or conflict', async action => {
+  const { props, calls, refresh } = editable(receipt => action === 'Undo' && receipt.status === 'applied' ? receipt : pause);
+  const view = await review(props);
+  await press('Apply changes');
+  if (action === 'Undo') await press(undoLabel);
+  await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
+  expect(screen.getByText(pause.message)).toBeTruthy();
+  expect(screen.getByText(pause.question)).toBeTruthy();
+  expect(screen.queryByText(/Changes applied|Changes undone|may have changed|couldn’t confirm/)).toBeNull();
+  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(action === 'Apply' ? 3 : 4);
+});
+
+test('only a validated symptoms clarification can pause a command and an interrupt takes precedence in either order', () => {
+  expect(readChangeHold({ ...pause, field: 'minutes' })).toBeNull();
+  for (const patch of [{ applied: true }, { message: ' ' }, { question: null }, { evidenceIds: [4] }, { extra: true }]) {
+    expect(() => readChangeHold({ ...pause, ...patch })).toThrow('Invalid coach response');
+  }
+  expect(() => readChangeHold({ ...emergency, route: 'unknown' })).toThrow('Invalid coach response');
+  const earlier = { ...pause, evidenceIds: ['screen', 'feedback'] };
+  expect(mergeHolds(emergency, earlier)).toEqual({ ...emergency, evidenceIds: ['screen', 'feedback'] });
+  expect(mergeHolds(earlier, emergency)).toEqual({ ...emergency, evidenceIds: ['screen', 'feedback'] });
 });
 
 test.each(['decision', 'Apply', 'Undo'] as const)('a %s safety recheck outranks a change of workflow in the same session', async stage => {

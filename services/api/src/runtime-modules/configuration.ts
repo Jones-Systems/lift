@@ -9,39 +9,60 @@ export const runtimeModulesConfiguration = z.object({
 }).strict();
 export type RuntimeModulesConfiguration = z.infer<typeof runtimeModulesConfiguration>;
 
+const strictJsonPrimitiveRe = /true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+
 // Scan keys before JSON.parse: duplicate keys must never silently select authority.
 export function strictJson(text: string, maxBytes = 65536): unknown {
   if (Buffer.byteLength(text) > maxBytes) throw new Error('Oversized JSON');
+  const len = text.length;
   let at = 0, depth = 0;
-  const whitespace = () => { while (/\s/.test(text[at] ?? '') && at < text.length) at++; };
+  const whitespace = () => {
+    while (at < len) {
+      const code = text.charCodeAt(at);
+      if (code === 32 || code === 9 || code === 10 || code === 13) { at++; continue; }
+      if (code > 127 && /\s/.test(text[at]!)) { at++; continue; }
+      break;
+    }
+  };
   const string = (): string => {
-    const start = at++; let escaped = false;
-    while (at < text.length) {
-      const c = text[at++];
-      if (!escaped && c === '"') return JSON.parse(text.slice(start, at)) as string;
-      if (!escaped && c === '\\') escaped = true; else escaped = false;
+    const start = at++; let escaped = false, hasEscape = false;
+    while (at < len) {
+      const code = text.charCodeAt(at++);
+      if (!escaped) {
+        if (code === 34) return hasEscape ? JSON.parse(text.slice(start, at)) as string : text.slice(start + 1, at - 1);
+        if (code === 92) { escaped = true; hasEscape = true; continue; }
+        if (code < 0x20) throw new Error('Invalid JSON string');
+      } else {
+        escaped = false;
+      }
     }
     throw new Error('Invalid JSON string');
   };
   const value = (): void => {
     whitespace(); if (++depth > 64) throw new Error('JSON nesting limit');
-    if (text[at] === '{') {
+    const ch = text.charCodeAt(at);
+    if (ch === 123) {
       at++; whitespace(); const keys = new Set<string>();
-      if (text[at] !== '}') for (;;) {
-        whitespace(); if (text[at] !== '"') throw new Error('Invalid JSON key');
+      if (text.charCodeAt(at) !== 125) for (;;) {
+        whitespace(); if (text.charCodeAt(at) !== 34) throw new Error('Invalid JSON key');
         const key = string(); if (keys.has(key)) throw new Error('Duplicate JSON key'); keys.add(key);
-        whitespace(); if (text[at++] !== ':') throw new Error('Invalid JSON object'); value(); whitespace();
-        if (text[at] !== ',') break; at++;
+        whitespace(); if (text.charCodeAt(at++) !== 58) throw new Error('Invalid JSON object'); value(); whitespace();
+        if (text.charCodeAt(at) !== 44) break; at++;
       }
-      if (text[at++] !== '}') throw new Error('Invalid JSON object');
-    } else if (text[at] === '[') {
-      at++; whitespace(); if (text[at] !== ']') for (;;) { value(); whitespace(); if (text[at] !== ',') break; at++; }
-      if (text[at++] !== ']') throw new Error('Invalid JSON array');
-    } else if (text[at] === '"') string();
-    else { const match = /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(text.slice(at)); if (!match) throw new Error('Invalid JSON value'); at += match[0].length; }
+      if (text.charCodeAt(at++) !== 125) throw new Error('Invalid JSON object');
+    } else if (ch === 91) {
+      at++; whitespace(); if (text.charCodeAt(at) !== 93) for (;;) { value(); whitespace(); if (text.charCodeAt(at) !== 44) break; at++; }
+      if (text.charCodeAt(at++) !== 93) throw new Error('Invalid JSON array');
+    } else if (ch === 34) string();
+    else {
+      strictJsonPrimitiveRe.lastIndex = at;
+      const match = strictJsonPrimitiveRe.exec(text);
+      if (!match) throw new Error('Invalid JSON value');
+      at += match[0].length;
+    }
     depth--;
   };
-  value(); whitespace(); if (at !== text.length) throw new Error('Trailing JSON input');
+  value(); whitespace(); if (at !== len) throw new Error('Trailing JSON input');
   return JSON.parse(text) as unknown;
 }
 export function parseRuntimeModules(value: unknown, production = false): RuntimeModulesConfiguration | undefined {

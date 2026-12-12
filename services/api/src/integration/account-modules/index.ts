@@ -1,6 +1,6 @@
 import type { Sqlite } from '../../storage.js';
 import { DomainError } from '../../errors.js';
-import { hasLifecycleSchema, suppressionAuthority } from '../../lifecycle/guards.js';
+import { boundSuppressionAuthority, hasLifecycleSchema, prepareCached, suppressionAuthority } from '../../lifecycle/guards.js';
 import type { AccountContext, LifecycleAdapter, LifecycleBindings } from '../../lifecycle/types.js';
 import { createUsageLedger } from '../../usage-limits/index.js';
 import { createBugIntakeLifecycleAdapter, createBugIntakeServiceFactory } from '../../bug-intake/index.js';
@@ -60,15 +60,20 @@ const trainingSchema = (progressComparisonMigrationSql + feedbackMigrationSql).s
   if (!declaration) return trainingUnavailable('training_feedback_schema_unavailable');
   return { type: declaration[1]!.toLowerCase(), name: declaration[2]!, sql: normalizeDefinition(sql) };
 });
+const trainingSchemaCache = new WeakMap<Sqlite, number>();
+const trainingSchemaNames = Object.freeze(trainingSchema.map(item => item.name));
+const trainingSchemaQuery = `SELECT type,name,sql FROM sqlite_master WHERE name IN (${trainingSchema.map(() => '?').join(',')})`;
 function assertTrainingSchema(db: Sqlite): void {
   if (trainingSchema.length !== 9 || trainingSchema.filter(item => item.type === 'table').length !== 8 ||
       trainingSchema.filter(item => item.type === 'index').map(item => item.name).join() !== 'feedback_source_dependents')
     trainingUnavailable('training_feedback_schema_unavailable');
-  const rows = db.prepare(`SELECT type,name,sql FROM sqlite_master WHERE name IN (${trainingSchema.map(() => '?').join(',')})`)
-    .all(...trainingSchema.map(item => item.name)) as { type: string; name: string; sql: string | null }[];
+  const sv = Object.hasOwn(db, 'prepare') ? undefined : (prepareCached(db, 'SELECT (SELECT * FROM pragma_schema_version) AS sv').get() as { sv: number }).sv;
+  if (sv !== undefined && trainingSchemaCache.get(db) === sv) return;
+  const rows = prepareCached(db, trainingSchemaQuery).all(...trainingSchemaNames) as { type: string; name: string; sql: string | null }[];
   if (rows.length !== trainingSchema.length || trainingSchema.some(expected => !rows.some(row => row.name === expected.name &&
       row.type === expected.type && row.sql !== null && normalizeDefinition(row.sql) === expected.sql)))
     trainingUnavailable('training_feedback_schema_unavailable');
+  if (sv !== undefined) trainingSchemaCache.set(db, sv);
 }
 
 function assertTrainingDatabase(db: Sqlite, domain: Domain, writer: CanonicalAccountWriter,
@@ -127,8 +132,11 @@ function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrain
   const assertSuppression = (accountId: string, epoch: number) => {
     if (!db.inTransaction || !Number.isSafeInteger(epoch) || epoch < 1)
       throw new DomainError(503, 'canonical_suppression_unproved');
-    const record = suppressionAuthority(db).lookup(accountId);
-    const row = db.prepare('SELECT state,epoch,suppression_seq FROM account_lifecycle WHERE account_id=?')
+    const ledger = boundSuppressionAuthority(db);
+    let record;
+    try { record = ledger.lookup(accountId); }
+    catch (error) { if (error instanceof DomainError) throw error; throw new DomainError(503, 'suppression_authority_unavailable'); }
+    const row = prepareCached(db, 'SELECT state,epoch,suppression_seq FROM account_lifecycle WHERE account_id=?')
       .get(accountId) as { state: string; epoch: number; suppression_seq: number } | undefined;
     if (!record || record.accountId !== accountId || record.epoch !== epoch || row?.state !== 'disabled' ||
         row.epoch !== epoch || row.suppression_seq !== record.sequence)

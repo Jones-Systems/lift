@@ -3,7 +3,7 @@ import type {
 } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan, PlanItem } from '../../api/domain';
 import { decodePlan } from '../../api/trainingCodec';
-import { safeCheckIn } from './safety';
+import { isInterruptRoute, safeCheckIn, type SafetyHold } from './safety';
 import { latestFacts, validId } from './updates';
 
 export type Offer = Extract<AdaptiveProposal, { status: 'proposed' }>;
@@ -92,27 +92,38 @@ function sameOption(left: unknown, right: unknown): boolean {
     sameOption((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
 }
 
+function validateHold(value: Record<string, unknown>) {
+  const base = ['status', 'applied', 'evidenceIds', 'message'];
+  requireValid(value.applied === false && text(value.message) && strings(value.evidenceIds));
+  if (value.status === 'interrupt') {
+    row(value, [...base, 'route', 'references', ...(value.question === undefined ? [] : ['question'])]);
+    requireValid(isInterruptRoute(value.route) && strings(value.references) &&
+      (value.question === undefined || (value.route === 'clinical_review' && text(value.question))));
+  } else if (value.status === 'clarify') {
+    row(value, [...base, 'question', 'field']);
+    requireValid(text(value.question) && text(value.field) && ['context', 'correction', 'symptoms', 'minutes',
+      'goal', 'equipment', 'avoidExercises', 'effort', 'lastEffort'].includes(value.field));
+  } else {
+    row(value, [...base, 'codes', 'excluded']);
+    requireValid(strings(value.codes));
+    excluded(value.excluded);
+  }
+}
+
+export function readChangeHold(value: unknown): SafetyHold | null {
+  row(value);
+  if (value.status !== 'interrupt' && !(value.status === 'clarify' && value.field === 'symptoms')) return null;
+  validateHold(value);
+  return value as SafetyHold;
+}
+
 export function readReply(value: unknown, plan: Plan, request: AdaptiveRequest,
   account: { profile: { revision: number }; preferences: { revision: number } }, choice?: Choice): Reply {
   row(value);
   requireValid(value.applied === false);
   const status = value.status;
-  const base = ['status', 'applied', 'evidenceIds', 'message'];
   if (status === 'interrupt' || status === 'clarify' || status === 'infeasible' || status === 'unavailable') {
-    requireValid(text(value.message) && strings(value.evidenceIds));
-    if (status === 'interrupt') {
-      row(value, [...base, 'route', 'references', ...(value.question === undefined ? [] : ['question'])]);
-      requireValid(['emergency', 'urgent', 'same_day', 'clinical_review'].some(route => route === value.route) &&
-        strings(value.references) && (value.question === undefined || (value.route === 'clinical_review' && text(value.question))));
-    } else if (status === 'clarify') {
-      row(value, [...base, 'question', 'field']);
-      requireValid(text(value.question) && text(value.field) && ['context', 'correction', 'symptoms', 'minutes',
-        'goal', 'equipment', 'avoidExercises', 'effort', 'lastEffort'].includes(value.field));
-    } else {
-      row(value, [...base, 'codes', 'excluded']);
-      requireValid(strings(value.codes));
-      excluded(value.excluded);
-    }
+    validateHold(value);
   } else if (choice) {
     const { offer, decision } = choice;
     requireValid(safeCheckIn(request) && value.proposalId === offer.proposalId && value.proposalId === decision.proposalId);

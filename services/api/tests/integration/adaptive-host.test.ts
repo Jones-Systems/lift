@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
 import Database from 'better-sqlite3';
 import { catalogSeed } from '../../src/catalog.js';
 import { Domain } from '../../src/domain.js';
+import { DomainError } from '../../src/errors.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
 import { createSourceAccountModules, selectAccountModuleMigrations } from '../../src/integration/account-modules/index.js';
-import { createAdaptiveHost, type AdaptiveEvidence, type AdaptivePort } from '../../src/integration/adaptive/index.js';
+import { createAdaptiveChanges, createAdaptiveHost, type AdaptiveEvidence, type AdaptivePort } from '../../src/integration/adaptive/index.js';
 import { createConfirmedCaptureHost, type CaptureContent } from '../../src/integration/first-plan/confirmed-capture.js';
 import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
@@ -46,10 +48,11 @@ function fixture(t: TestContext, mismatch = false, age: number | null = 18) {
   bindSuppressionAuthority(db, suppressionLedger().ledger);
   const domain = new Domain(db, { sourcePrescription: 'selected-migration-19' });
   const writer = createCanonicalAccountWriter(db);
+  const retention = { allowed: true };
   const trainingFeedback = createSourceAccountModules(db, writer.lifecycle, {
     domain, writer, registrationWithinWrite: () => ({ derivations: [],
       comparisonBindingFor: () => null, derivationAuthorityWithinWrite: () => false }),
-    retentionAllowedWithinWrite: () => true,
+    retentionAllowedWithinWrite: () => retention.allowed,
   }).trainingFeedback!;
   for (const row of catalogSeed) db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id,
     JSON.stringify(mismatch && row.id === item.exerciseId ? { ...row, name: 'Unexpected change' } : row));
@@ -100,7 +103,7 @@ function fixture(t: TestContext, mismatch = false, age: number | null = 18) {
     assert.ok(proposal.status === 'proposed');
     return { request, decision: { choice: 'select' as const, proposalId: proposal.proposalId, optionId: 'short' } };
   }
-  return { db, domain, actor, other, plan, host, port, evidence, request, decision, confirm, trainingFeedback };
+  return { db, domain, actor, other, plan, host, port, evidence, request, decision, confirm, trainingFeedback, writer, retention };
 }
 
 function gap(result: AdaptiveProposal | AdaptiveDecisionResult, code: string) {
@@ -310,6 +313,81 @@ test('current feedback is replayed through its owner without persisting a refres
     expectedLedgerRevision: 2, event: { ...base, kind: 'withdraw', eventId: 'withdrawn', expectedRevision: 2 } });
   gap(timed.decide(actor, { request, decision: { choice: 'select', proposalId: fresh.proposalId,
     optionId: fresh.recommended.id } }), 'proposal_changed');
+});
+
+test('denied retained feedback allows a current independent stop but blocks every planning and write path', t => {
+  const { db, actor, domain, plan, decision, request, evidence, port, writer, trainingFeedback, retention } = fixture(t);
+  trainingFeedback.read(actor);
+  const selected = decision();
+  let review = evidence;
+  let feedbackReads = 0;
+  const host = createAdaptiveHost(domain, { ...port, readCurrent: () => review,
+    trainingFeedback: { read(context) { feedbackReads++; return trainingFeedback.read(context); } } });
+  const changes = createAdaptiveChanges(domain, writer, host, context => {
+    trainingFeedback.invalidateWithinWrite(context, [{ kind: 'plan', id: plan.id }]);
+  });
+  const changeId = randomUUID(), undoKey = randomUUID();
+  const apply = () => changes.apply(actor, selected, changeId);
+  const undo = () => changes.undo(actor, { planId: plan.id, changeId, expectedRevision: 2 }, undoKey);
+  const receipts = () => db.prepare("SELECT * FROM command_receipts WHERE operation LIKE 'adaptive.%'").all();
+  retention.allowed = false;
+  gap(host.propose(actor, request), 'adaptive_feedback_unavailable');
+  gap(host.decide(actor, selected), 'adaptive_feedback_unavailable');
+  assert.throws(apply, { status: 409, code: 'adaptive_selection_unavailable' });
+  const { r1 } = evidence;
+  const stop: AdaptiveEvidence = { ...evidence, options: [], r1: { ...r1, snapshot: { ...r1.snapshot,
+    preflight: { ...r1.snapshot.preflight, trainingState: 'urgent' } } } };
+  review = stop;
+  const emergency = host.propose(actor, request);
+  assert.ok(emergency.status === 'interrupt' && emergency.route === 'emergency' && !emergency.applied);
+  assert.deepEqual(emergency.evidenceIds, ['screen']);
+  assert.deepEqual(host.decide(actor, selected), emergency);
+  assert.deepEqual(apply(), emergency);
+  gap(host.propose(actor, { ...request, expectedRevision: 2 }), 'plan_not_current_or_busy');
+  assert.deepEqual(domain.plan(actor.accountId, plan.id), plan);
+  assert.deepEqual(receipts(), []);
+
+  retention.allowed = true;
+  review = evidence;
+  assert.equal(apply().status, 'applied');
+  const after = domain.plan(actor.accountId, plan.id), stored = receipts();
+  retention.allowed = false;
+  assert.throws(undo, { status: 409, code: 'adaptive_context_changed' });
+  review = { ...stop, planRevision: after.revision };
+  const beforeUndo = feedbackReads;
+  assert.deepEqual(undo(), emergency);
+  assert.equal(feedbackReads, beforeUndo + 1, 'a current-revision fallback must not retry a denied read');
+  assert.deepEqual(domain.plan(actor.accountId, plan.id), after);
+  assert.deepEqual(receipts(), stored);
+  retention.allowed = true;
+  review = evidence;
+  assert.equal(undo().status, 'undone');
+});
+
+test('only known feedback availability errors permit independent screening after the read savepoint rolls back', t => {
+  const { actor, other, domain, plan, port, trainingFeedback, request, evidence } = fixture(t);
+  const reading = trainingFeedback.read(actor);
+  const { capture, snapshot } = evidence.r1;
+  const propose = (read: typeof trainingFeedback.read, accountId = actor.accountId) => createAdaptiveHost(domain, {
+    ...port, trainingFeedback: { read }, readCurrent: () => ({
+      planId: plan.id, planRevision: plan.revision, capture: { ...capture, accountId },
+      preflight: { ...snapshot.preflight, trainingState: 'urgent' },
+    }),
+  }).propose(actor, request);
+  const denied = () => {
+    domain.patchPlan(actor.accountId, plan.id, { expectedRevision: 1, name: 'Transient' });
+    throw new DomainError(503, 'training_feedback_registration_unavailable');
+  };
+  const emergency = propose(denied);
+  assert.ok(emergency.status === 'interrupt' && emergency.route === 'emergency');
+  assert.deepEqual(propose(() => { throw new DomainError(503, 'training_feedback_schema_unavailable'); }), emergency);
+  assert.deepEqual(domain.plan(actor.accountId, plan.id), plan);
+  gap(propose(denied, other.accountId), 'adaptive_feedback_unavailable');
+  for (const fault of [new Error('unexpected'), new DomainError(503, 'canonical_writer_unproved'),
+    new DomainError(503, 'training_feedback_bindings_unavailable'), new DomainError(409, 'training_feedback_retention_unavailable')])
+    assert.throws(() => propose(() => { throw fault; }), (error: unknown) => error === fault);
+  assert.throws(() => propose(() => ({ ...reading, analysis: { ...reading.analysis, contextId: 'foreign' } })),
+    { code: 'adaptive_feedback_changed' });
 });
 
 test('native source plans are never converted to a legacy plan, even with a configured adapter', t => {

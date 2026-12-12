@@ -41,12 +41,16 @@ Requests for the same source/ref serialize. A PR synchronize event cancels
 older work in that PR's existing concurrency group. Reopens and manual dispatch
 preserve active runs. Use the latest exact head for native qualification.
 The workflow builds the exact head of same-repository PRs matching its path
-filters (`apps/form/**`, `.gitattributes`, `.github/workflows/form-ios-simulator.yml`,
-`scripts/native-impact.py`, `scripts/native-impact.test.py`, and
-`scripts/ci-placement.test.py`), including drafts. API-only, website-only and
-unrelated package PRs do not queue a macOS runner; `scripts/ci-placement.test.py`
-enforces in `public-checks` that no non-type runtime import escapes `apps/form/`
-without being listed in those PR path filters. PR opens, synchronizations and
+filters (`apps/form/**` excluding non-runtime test/doc/Maestro paths
+`apps/form/tests/**`, `apps/form/jest.config.cjs`, `apps/form/src/**/__tests__/**`,
+`apps/form/src/**/tests/**`, `apps/form/scripts/*.test.cjs`,
+`apps/form/scripts/*.test.py`, `apps/form/e2e/**`, and `apps/form/**/*.md`, plus
+`.gitattributes`, `.github/workflows/form-ios-simulator.yml`,
+`scripts/native-impact.py`, and `scripts/native-impact.test.py`), including drafts.
+API-only, website-only, unrelated package, and excluded test/doc/Maestro PRs do not
+queue a macOS runner; `scripts/ci-placement.test.py` enforces in `public-checks`
+that every non-type runtime import from included `apps/form/` sources stays covered
+by those PR path filters. PR opens, synchronizations and
 reopens trigger the public checks and eligible simulator builds. PR body edits
 and base retargeting do not queue either workflow.
 

@@ -141,6 +141,33 @@ test('a rolled-back delivery and an expired first submission cannot be acknowled
   assert.deepEqual(initial.entitlements(actor.accountId).grants, []);
 });
 
+test('only a current actor and a first, unambiguous signed revocation can reconcile a dispatch', async t => {
+  const { db } = fixture(t);
+  const revoked = { ...claims, revocationDate: now };
+  const rejected = { status: 'rejected', code: 'apple_revoked' };
+  const evidence: unknown[] = [];
+  const track = (item: unknown) => { evidence.push(item); };
+  const deliver = (proof: VerifiedAppleTransaction, context: AccountContext | undefined) =>
+    service(db, now, proof).deliver(actor.accountId, { ...request, transactionId: proof.transactionId,
+      jwsRepresentation: 'synthetic.revoked.' + proof.transactionId }, context, undefined, track);
+  assert.deepEqual(await deliver(revoked, { ...actor, epoch: 1 }), { status: 'rejected', code: 'account_disabled' });
+  assert.deepEqual(await deliver(revoked, undefined), rejected);
+  assert.deepEqual(await deliver(revoked, actor), rejected);
+  assert.deepEqual(await deliver({ ...revoked, transactionId: '10002' }, actor), rejected); // Tied ledger period.
+  for (const [id, change] of [
+    ['20001', { isUpgraded: true }], ['20002', { signedDate: now + 1 }],
+    ['20003', { revocationDate: claims.purchaseDate - 1 }], ['20004', { revocationDate: now + 1 }],
+  ] as const) {
+    assert.deepEqual(await deliver({ ...revoked, transactionId: id, originalTransactionId: id, ...change }, actor), rejected);
+  }
+
+  const expired = { ...claims, transactionId: '30001', originalTransactionId: '30000', expiresDate: now };
+  assert.deepEqual(await deliver(expired, actor), { status: 'rejected', code: 'apple_expired' });
+  assert.deepEqual(await deliver({ ...revoked, transactionId: '30002', originalTransactionId: '30000' }, actor), rejected);
+  assert.deepEqual(evidence, []);
+  assert.deepEqual(service(db).entitlements(actor.accountId), { grants: [], active: [] });
+});
+
 test('an observation alone never earns a receipt and a later revocation blocks the earlier one', async t => {
   const { db } = fixture(t);
   const original = await service(db).deliver(actor.accountId, request, actor);
@@ -156,8 +183,10 @@ test('an observation alone never earns a receipt and a later revocation blocks t
   assert.equal(recoverAppleReceipt(db, actor, observed, config.bundleId).status, 'rejected');
   assert.deepEqual(recoverAppleReceipt(db, actor, request, config.bundleId), original);
   const revoked = service(db, expiry + 1, { ...update, signedDate: expiry + 1, revocationDate: expiry });
-  assert.deepEqual(await revoked.deliver(actor.accountId, { ...request, jwsRepresentation: 'synthetic.revoked.signature' }, actor),
-    { status: 'rejected', code: 'apple_revoked' });
+  const resolutions: unknown[] = [];
+  assert.deepEqual(await revoked.deliver(actor.accountId, { ...request, jwsRepresentation: 'synthetic.revoked.signature' },
+    actor, undefined, item => { resolutions.push(item); }), { status: 'rejected', code: 'apple_revoked' });
+  assert.deepEqual(resolutions, []);
   assert.equal(recoverAppleReceipt(db, actor, request, config.bundleId).status, 'rejected');
   assert.deepEqual(revoked.entitlements(actor.accountId).active, []);
 });

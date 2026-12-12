@@ -66,18 +66,22 @@ export class ApplePurchaseService {
       // Verification is asynchronous; durable ownership, state, grant and exact-proof receipt commit together under a write lock.
       const effect = () => {
         guard();
-        // A refund may have arrived before or during verification. Correlate
-        // the signed purchase under the write lock, before installing an owner.
-        if (onUndeliveredRevocation && hasLifecycleSchema(this.db)
-          && hasAppleRevocation(this.db, proof.bundleId, authenticatedAccountId, proof.transactionId)) {
-          if (actor) this.reconcileRevocation(authenticatedAccountId, request, proof, onUndeliveredRevocation);
-          guard();
-          return reject('apple_revoked');
-        }
-        const decision = this.commitDelivery(authenticatedAccountId, request, proof);
+        // Check for a racing refund and prior observations under the write lock.
+        // A notification veto must still prevent installation of an owner.
+        const reconcile = onUndeliveredRevocation && hasLifecycleSchema(this.db) ? onUndeliveredRevocation : undefined;
+        const priorRefund = !!reconcile && hasAppleRevocation(this.db, proof.bundleId, authenticatedAccountId, proof.transactionId);
+        const revocation = actor && reconcile && (priorRefund || proof.revocationDate !== undefined)
+          ? this.undeliveredRevocation(authenticatedAccountId, request, proof, priorRefund ? 'notification' : 'transaction')
+          : undefined;
+        const decision = priorRefund ? reject('apple_revoked') : this.commitDelivery(authenticatedAccountId, request, proof);
         const proofHash = sha256(request.jwsRepresentation);
-        this.sourceStatus?.afterLedgerMutation({accountId:authenticatedAccountId, originalTransactionId:proof.originalTransactionId,
-          transactionId:proof.transactionId,proofHash,observationOnly:false,decision});
+        if (!priorRefund) this.sourceStatus?.afterLedgerMutation({ accountId: authenticatedAccountId,
+          originalTransactionId: proof.originalTransactionId, transactionId: proof.transactionId, proofHash, observationOnly: false, decision });
+        if (revocation && reconcile && decision.status === 'rejected' && decision.code === 'apple_revoked') {
+          guard();
+          const result: unknown = reconcile(revocation);
+          if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('apple_revocation_requires_synchronous_write');
+        }
         if (actor && onUndeliveredExpiry && decision.status === 'rejected' && decision.code === 'apple_expired') {
           guard();
           this.reconcileExpiry(authenticatedAccountId, proof, proofHash, onUndeliveredExpiry);
@@ -88,8 +92,8 @@ export class ApplePurchaseService {
     } catch { return { status: 'unknown', code: 'purchase_storage_effect_unknown' }; }
   }
 
-  private reconcileRevocation(accountId: string, request: AppleDeliveryRequest, proof: VerifiedAppleTransaction,
-    reconcile: AppleUndeliveredRevocationHandler): void {
+  private undeliveredRevocation(accountId: string, request: AppleDeliveryRequest, proof: VerifiedAppleTransaction,
+    source: 'notification' | 'transaction'): Parameters<AppleUndeliveredRevocationHandler>[0] | undefined {
     const now = this.clock();
     if (!this.db.inTransaction || proof.type !== 'Auto-Renewable Subscription' || proof.expiresDate === undefined || proof.isUpgraded
       || proof.purchaseDate > proof.signedDate || proof.signedDate > now
@@ -99,11 +103,13 @@ export class ApplePurchaseService {
       || this.db.prepare(`SELECT 1 FROM main.apple_purchase_owners WHERE original_transaction_id=?
         AND (account_id<>? OR bundle_id<>? OR environment<>'Sandbox')`).get(proof.originalTransactionId, accountId, proof.bundleId)
       || this.db.prepare(`SELECT 1 FROM main.apple_purchase_transactions WHERE transaction_id=?
-        OR (original_transaction_id=? AND purchase_date_ms>=?)`).get(proof.transactionId, proof.originalTransactionId, proof.purchaseDate)
-      || !matchesPreOwnerRefund(this.db, accountId, proof, now)) return;
-    const result: unknown = reconcile(Object.freeze({ accountId, transactionId: proof.transactionId, productId: proof.productId,
-      purchaseDateMs: proof.purchaseDate, expiresDateMs: proof.expiresDate, reason: 'apple_revoked' as const }));
-    if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('apple_revocation_requires_synchronous_write');
+        OR (original_transaction_id=? AND purchase_date_ms>=?)`).get(proof.transactionId, proof.originalTransactionId, proof.purchaseDate)) return;
+    if (source === 'notification') {
+      if (!matchesPreOwnerRefund(this.db, accountId, proof, now)) return;
+    } else if (proof.revocationDate === undefined || proof.revocationDate < proof.purchaseDate || proof.revocationDate > proof.signedDate
+      || conflictsWithUnownedTransaction(this.db, accountId, proof) || blockedByUnownedPeriod(this.db, accountId, proof)) return;
+    return Object.freeze({ accountId, transactionId: proof.transactionId, productId: proof.productId,
+      purchaseDateMs: proof.purchaseDate, expiresDateMs: proof.expiresDate, reason: 'apple_revoked' as const });
   }
 
   private reconcileExpiry(accountId: string, proof: VerifiedAppleTransaction, proofHash: string,
@@ -208,9 +214,12 @@ export class ApplePurchaseService {
     }
     const claims = JSON.stringify({ purchaseDate: p.purchaseDate, expiresDate: p.expiresDate ?? null, signedDate: p.signedDate,
       revocationDate: p.revocationDate ?? null, isUpgraded: p.isUpgraded === true });
-    this.db.prepare('INSERT INTO apple_purchase_observations VALUES (?,?,?,?,?) ON CONFLICT(transaction_id,proof_hash) DO NOTHING')
+    const observation = this.db.prepare('INSERT INTO apple_purchase_observations VALUES (?,?,?,?,?) ON CONFLICT(transaction_id,proof_hash) DO NOTHING')
       .run(p.transactionId, fingerprint, claims, request.jwsRepresentation, now);
-    if (revokedAt !== null) return reject('apple_revoked');
+    if (revokedAt !== null) {
+      if (!existing && observation.changes !== 1) throw new Error('apple_revocation_observation_unknown');
+      return reject('apple_revoked');
+    }
     if (upgraded === 1) return reject('apple_upgraded');
     const expiry = newer || !existing ? p.expiresDate ?? null : existing.expires_date_ms;
     if (expiry !== null && expiry <= now) {

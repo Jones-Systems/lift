@@ -110,7 +110,13 @@ class BreadthTests(unittest.TestCase):
         self.assertEqual(sorted(app_sources), sorted(self.group_files(manifest, "app-breadth")))
         self.assertEqual(len(app_sources), len(set(app_sources)))
         for shard in app_shards:
+            self.assertEqual(shard["argv"][:5], ["node", "--test", "--test-reporter=tap",
+                                                 "--test-isolation=none", "--test-concurrency=1"])
             self.assertEqual(shard["test_sources"], [s for s in self.group_files(manifest, "app-breadth") if s in shard["test_sources"]])
+        app_loads = [sum(breadth.APP_BREADTH_WEIGHTS.get(src, breadth.APP_BREADTH_DEFAULT_WEIGHT)
+                         for src in shard["test_sources"]) for shard in app_shards]
+        self.assertLessEqual(max(app_loads) - min(app_loads), 5)
+        self.assertEqual(app_shards[0]["test_sources"], ["apps/form/src/integration/tests/manual-progress-http.test.cjs"])
         self.assertEqual(app_argv.count("src/api/tests/phone-signin.test.cjs"), 1)
         self.assertNotIn("scripts/test-api-transport.cjs", app_argv)
         self.assertIn("tests/renderer/phone-recovery.test.tsx", selected["app-renderer"]["argv"])
@@ -128,7 +134,12 @@ class BreadthTests(unittest.TestCase):
         self.assertEqual(len(api_sources), len(set(api_sources)))
         for shard in api_shards:
             self.assertIn("--import", shard["argv"])
+            self.assertIn("--test-isolation=none", shard["argv"])
+            self.assertIn("--test-concurrency=1", shard["argv"])
             self.assertEqual(shard["test_sources"], [s for s in self.group_files(manifest, "api-breadth") if s in shard["test_sources"]])
+        api_loads = [sum(breadth.API_BREADTH_WEIGHTS.get(src, breadth.API_BREADTH_DEFAULT_WEIGHT)
+                         for src in shard["test_sources"]) for shard in api_shards]
+        self.assertLessEqual(max(api_loads) - min(api_loads), 5)
         purchase = "services/api/tests/purchases/purchases.test.ts"
         self.assertIn(purchase, breadth.selection(ROOT)["existing_hosted_test_files"])
         hosted = breadth.load_public(ROOT).selection(ROOT, None)["commands"]

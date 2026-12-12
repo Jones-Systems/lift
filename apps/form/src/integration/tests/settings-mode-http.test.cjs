@@ -1,11 +1,13 @@
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { inspect } = require('node:util');
 const ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 
 const appRoot = path.resolve(__dirname, '../..');
 const repository = path.resolve(appRoot, '../../..');
@@ -13,6 +15,7 @@ const apiRoot = path.join(repository, 'services/api');
 const origin = 'https://settings-mode.synthetic.invalid';
 const password = 'Synthetic-settings-mode-password-12345';
 const preferencesPath = '/v1/me/preferences';
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 // The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
 const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
@@ -51,7 +54,6 @@ function harness() {
   }, remaining: () => frames.size };
 }
 
-const transpileCache = new Map();
 // One APP cache preserves transport/ApiError identity. Replacements stop at native and UI leaves.
 function appLoader(h, subscriptions) {
   const cache = new Map();
@@ -100,13 +102,7 @@ function appLoader(h, subscriptions) {
     if (leaves.has(stem)) return leaves.get(stem);
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    let code = transpileCache.get(file);
-    if (code === undefined) {
-      code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-        module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-      } }).outputText;
-      transpileCache.set(file, code);
-    }
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected APP dependency: ${name}`);
@@ -134,18 +130,104 @@ async function apiInputs(t) {
   const identity = sha(JSON.stringify(inventory));
   // This bounded inventory identifies inputs; the root separately qualifies the full source-identical API dist.
   t.diagnostic(`Settings mode HTTP API input inventory ${identity}: ${JSON.stringify(inventory)}`);
-  return import(pathToFileURL(path.join(apiRoot, 'dist/src/server.js')).href + '?settingsModeHttp=' + identity);
+  const mod = await import(pathToFileURL(path.join(apiRoot, 'dist/src/server.js')).href + '?settingsModeHttp=' + identity);
+  return { createServer: mod.createServer, identity };
+}
+
+let templateRoot = null;
+let templatePromise = null;
+function removeTemplateRoot() {
+  if (!templateRoot) return;
+  const dir = templateRoot;
+  templateRoot = null;
+  templatePromise = null;
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+process.on('exit', removeTemplateRoot);
+after(() => {
+  const dir = templateRoot;
+  removeTemplateRoot();
+  if (dir) assert.equal(fs.existsSync(dir), false);
+});
+
+// Boot real createServer once on an empty DB, run real sign-up + onboarding completion for both accounts, and copy per test.
+async function seededTemplate(createServer, identity, load) {
+  if (!templatePromise) {
+    templatePromise = (async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-mode-http-template-'));
+      fs.chmodSync(root, 0o700);
+      templateRoot = root;
+      const dbPath = path.join(root, 'template.sqlite');
+      let backend;
+      try {
+        backend = await createServer({ dbPath, baseURL: origin, secret: 'synthetic-settings-http-secret-longer-than-32-characters',
+          registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] } });
+        assert.equal(backend.db.pragma('foreign_keys', { simple: true }), 1);
+        assert.deepEqual(backend.db.pragma('foreign_key_check'), []);
+        assert.ok(backend.migrationBackups.length > 0);
+        assert.ok(backend.migrationBackups.every(file => file.startsWith(root + path.sep)));
+        const { FormTransport } = load('api/transport.ts'), { FormResources } = load('api/resources.ts');
+        const calls = [];
+        const dispatch = async (label, url, init = {}) => {
+          const request = new Request(url, init), parsed = new URL(request.url);
+          assert.equal(parsed.origin, origin);
+          const call = { label, path: parsed.pathname + parsed.search, method: request.method, status: null, authToken: null };
+          calls.push(call);
+          const response = await backend.app.fetch(request);
+          call.status = response.status;
+          call.authToken = response.headers.get('set-auth-token');
+          return response;
+        };
+        const seedAccount = async name => {
+          let envelope = null;
+          const storage = { async load() { return envelope; }, async save(value) { envelope = value; }, async clear() { envelope = null; } };
+          const api = new FormTransport(origin, storage, (url, init) => dispatch(name, url, init));
+          const resources = new FormResources(api);
+          await api.signUp('Synthetic ' + name, name + '@synthetic.invalid', password);
+          const signup = calls.at(-1); assert.equal(signup.path, '/api/auth/sign-up/email'); assert.ok(signup.authToken);
+          assert.ok(signup.status >= 200 && signup.status < 300); assert.equal(JSON.parse(envelope).token, signup.authToken);
+          const initial = await resources.account(); assert.equal(initial.preferences.appMode, 'basic');
+          const draft = await resources.onboarding(initial.onboarding, { step: 'review',
+            answers: { goals: ['Get stronger'], trainingBackground: 'returning' }, preferences: { equipment: ['Dumbbells'] } });
+          const complete = await resources.completeOnboarding(draft, 'synthetic-settings-onboarding-' + name);
+          assert.equal(complete.status, 'completed');
+          const value = await resources.account(); assert.equal(value.onboarding.status, 'completed');
+          return { envelope, token: signup.authToken, value };
+        };
+        const one = await seedAccount('one'), two = await seedAccount('two');
+        assert.notEqual(one.value.accountId, two.value.accountId); assert.notEqual(one.token, two.token);
+        backend.db.pragma('wal_checkpoint(TRUNCATE)');
+        backend.db.pragma('journal_mode = DELETE');
+        await backend.close(false);
+        assert.equal(backend.db.open, false);
+        fs.chmodSync(dbPath, 0o600);
+        return { identity, dbPath, accounts: { one, two } };
+      } catch (error) {
+        if (backend?.db.open) { try { await backend.close(false); } catch { /* Preserve template construction error. */ } }
+        removeTemplateRoot();
+        throw error;
+      }
+    })();
+  }
+  const template = await templatePromise;
+  assert.equal(template.identity, identity);
+  return template;
 }
 
 async function fixture(t, run) {
-  const { createServer } = await apiInputs(t);
+  const { createServer, identity } = await apiInputs(t);
+  t.signal.throwIfAborted();
+  const h = harness(), subscriptions = new Set(), load = appLoader(h, subscriptions);
+  const template = await seededTemplate(createServer, identity, load);
   t.signal.throwIfAborted();
   const parent = path.join(repository, '.scratch'); fs.mkdirSync(parent, { recursive: true });
   const ownedRoot = fs.mkdtempSync(path.join(parent, 'settings-mode-http-'));
+  fs.chmodSync(ownedRoot, 0o700);
   const dbPath = path.join(ownedRoot, 'synthetic.sqlite');
+  fs.copyFileSync(template.dbPath, dbPath);
+  fs.chmodSync(dbPath, 0o600);
   const requests = new Set(), operations = new Set(), gates = new Set(), rules = new Map(), presentations = new Set();
-  const constructions = new Set(), backends = new Set(), calls = [], subscriptions = new Set();
-  const h = harness(), load = appLoader(h, subscriptions);
+  const constructions = new Set(), backends = new Set(), calls = [];
   let backend, stopping = false, restarting = false, cleanupResult, primary, failed = false;
   const track = (set, promise) => { set.add(promise); void promise.then(() => set.delete(promise), () => set.delete(promise)); return promise; };
   const operation = promise => track(operations, promise);
@@ -218,18 +300,13 @@ async function fixture(t, run) {
       return { label, api, resources: new FormResources(api), storage };
     };
     async function account(name) {
-      let envelope = null;
+      const seeded = template.accounts[name];
+      let envelope = seeded.envelope;
       const storage = { async load() { return envelope; }, async save(value) { envelope = value; }, async clear() { envelope = null; } };
       const client = newClient(name, storage);
-      await operation(client.api.signUp('Synthetic ' + name, name + '@synthetic.invalid', password));
-      const signup = calls.at(-1); assert.equal(signup.path, '/api/auth/sign-up/email'); assert.ok(signup.authToken);
-      assert.ok(signup.status >= 200 && signup.status < 300); assert.equal(JSON.parse(envelope).token, signup.authToken);
-      const initial = await operation(client.resources.account()); assert.equal(initial.preferences.appMode, 'basic');
-      const draft = await operation(client.resources.onboarding(initial.onboarding, { step: 'review',
-        answers: { goals: ['Get stronger'], trainingBackground: 'returning' }, preferences: { equipment: ['Dumbbells'] } }));
-      const complete = await operation(client.resources.completeOnboarding(draft, 'synthetic-settings-onboarding-' + name));
-      assert.equal(complete.status, 'completed');
+      assert.equal(await operation(client.api.restore()), true);
       const value = await operation(client.resources.account()); assert.equal(value.onboarding.status, 'completed');
+      assert.equal(value.accountId, seeded.value.accountId);
       return { ...client, name, value, token: () => JSON.parse(envelope).token };
     }
     const one = await account('one'), two = await account('two');

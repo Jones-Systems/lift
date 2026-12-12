@@ -101,19 +101,16 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(Path(manifest['scratch_root']).exists())
         self.assertIn('failure proof', log.read_text())
 
-    def test_cleanup_failure_preserves_original_error(self):
+    def test_cleanup_failure_preserves_original_error_and_fails_success(self):
         manifest = {}
         with patch.object(ci.shutil, 'rmtree', side_effect=OSError('cleanup denied')):
             with self.assertRaisesRegex(ValueError, 'original'):
                 with ci.owned_scratch(self.parent, manifest):
                     raise ValueError('original')
         self.assertEqual(manifest['cleanup_errors'], ['cleanup denied'])
-
-    def test_cleanup_failure_fails_success(self):
-        manifest = {}
         with patch.object(ci.shutil, 'rmtree', side_effect=OSError('cleanup denied')):
             with self.assertRaisesRegex(OSError, 'cleanup denied'):
-                with ci.owned_scratch(self.parent, manifest):
+                with ci.owned_scratch(self.parent, {}):
                     pass
 
     def test_diagnostics_retain_early_error_and_bounded_tail(self):
@@ -215,29 +212,39 @@ with ci.owned_scratch(parent, {}) as scratch:
         self.assertIn('EXC_CRASH', printed.getvalue())
         self.assertIn('SIGNAL', printed.getvalue())
 
-    def test_screenshot_and_diagnostics_do_not_turn_dead_process_into_pass(self):
-        calls = []
-        def probe(command, *, name, **kwargs):
-            calls.append(name)
-            if name == 'screenshot':
-                Path(command[-1]).write_bytes(b'\x89PNG\r\n\x1a\nimage fixture')
-                return 0
-            if name == 'processes':
-                (self.parent / 'processes.log').write_text('-\t-6\tUIKitApplication:com.jonessystems.form.private\n')
-                return 0
-            return 1
-        manifest = {}
-        with patch.object(ci, 'diagnostic', side_effect=probe), patch.object(ci, 'collect_crashes') as crashes:
-            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, 'process.*unverified'):
-                ci.check_launch(device='own-device', bundle_id='com.jonessystems.form.private', pid='123',
-                                launch_epoch=1, built=self.parent / 'Form.app', cwd=self.parent,
-                                env={}, output=self.parent, manifest=manifest)
-        self.assertEqual(calls[0], 'screenshot')
-        self.assertIn('screenshot_sha256', manifest)
-        self.assertIn('app-startup', calls)
-        self.assertIn('app-signature', calls)
-        self.assertEqual(crashes.call_count, 1)
-        self.assertNotEqual(manifest.get('status'), 'passed')
+    def test_unverified_or_dead_process_fails_despite_screenshot_or_launchctl(self):
+        cases = [
+            ('dead_launchctl', '-\t-6\tUIKitApplication:com.jonessystems.form.private\n', None, 1),
+            ('live_launchctl_malformed_ps', '123 0 UIKitApplication:com.jonessystems.form.private\n',
+             'malformed process evidence\n', None),
+        ]
+        for case, proc_list, ps_output, fallback in cases:
+            with self.subTest(case=case):
+                calls = []
+                def probe(command, *, name, **kwargs):
+                    calls.append(name)
+                    if name == 'screenshot':
+                        Path(command[-1]).write_bytes(b'\x89PNG\r\n\x1a\nimage fixture')
+                        return 0
+                    if name == 'processes':
+                        (self.parent / 'processes.log').write_text(proc_list)
+                        return 0
+                    if name == 'app-process' and ps_output is not None:
+                        (self.parent / 'app-process.log').write_text(ps_output)
+                        return 0
+                    return fallback
+                manifest = {}
+                with patch.object(ci, 'diagnostic', side_effect=probe), patch.object(ci, 'collect_crashes') as crashes:
+                    with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, 'process.*unverified'):
+                        ci.check_launch(device='own-device', bundle_id='com.jonessystems.form.private', pid='123',
+                                        launch_epoch=1, built=self.parent / 'Form.app', cwd=self.parent,
+                                        env={}, output=self.parent, manifest=manifest)
+                self.assertEqual(calls[0], 'screenshot')
+                self.assertIn('screenshot_sha256', manifest)
+                self.assertIn('app-startup', calls)
+                self.assertIn('app-signature', calls)
+                self.assertEqual(crashes.call_count, 1)
+                self.assertNotEqual(manifest.get('status'), 'passed')
 
     def test_live_exact_process_and_png_survive_unavailable_launchctl(self):
         def probe(command, *, name, **kwargs):
@@ -252,30 +259,12 @@ with ci.owned_scratch(parent, {}) as scratch:
             return None
         manifest = {}
         with patch.object(ci, 'diagnostic', side_effect=probe), patch.object(ci, 'collect_crashes'):
-            ci.check_launch(device='own-device', bundle_id='com.jonessystems.form.private', pid='123',
-                            launch_epoch=1, built=self.parent / 'Form.app', cwd=self.parent,
-                            env={}, output=self.parent, manifest=manifest)
-        self.assertEqual(manifest['app_process']['state'], 'alive')
-        self.assertIn('screenshot_sha256', manifest)
-
-    def test_launchctl_row_cannot_replace_unverified_process_identity(self):
-        def probe(command, *, name, **kwargs):
-            if name == 'screenshot':
-                Path(command[-1]).write_bytes(b'\x89PNG\r\n\x1a\nimage fixture')
-                return 0
-            if name == 'processes':
-                (self.parent / 'processes.log').write_text(
-                    '123 0 UIKitApplication:com.jonessystems.form.private\n')
-                return 0
-            if name == 'app-process':
-                (self.parent / 'app-process.log').write_text('malformed process evidence\n')
-                return 0
-            return None
-        with patch.object(ci, 'diagnostic', side_effect=probe), patch.object(ci, 'collect_crashes'):
-            with self.assertRaisesRegex(RuntimeError, 'process.*unverified'):
+            with redirect_stdout(io.StringIO()):
                 ci.check_launch(device='own-device', bundle_id='com.jonessystems.form.private', pid='123',
                                 launch_epoch=1, built=self.parent / 'Form.app', cwd=self.parent,
-                                env={}, output=self.parent, manifest={})
+                                env={}, output=self.parent, manifest=manifest)
+        self.assertEqual(manifest['app_process']['state'], 'alive')
+        self.assertIn('screenshot_sha256', manifest)
 
     def test_process_evidence_requires_same_pid_device_executable_and_survival(self):
         command = '/runner/Devices/own-device/data/Containers/Bundle/Application/id/Form.app/Form'
@@ -533,6 +522,17 @@ with ci.owned_scratch(parent, {}) as scratch:
                 run.assert_not_called()
                 self.assertFalse(manifest['signing_verified'])
                 self.assertEqual((built / 'Form').read_bytes(), data)
+        valid = macho_fixture(xml, der)
+        (built / 'Form').write_bytes(valid)
+        for expected in (None, b'', b'x' * 65537, NATIVE_DER[:-1] + b'x'):
+            with self.subTest(expected_size=None if expected is None else len(expected)):
+                manifest = {}
+                with patch.object(ci, 'run') as run, self.assertRaises(RuntimeError):
+                    ci.verify_e2e_simulator(built, expected_der=expected, cwd=self.parent,
+                                            env={}, output=self.parent, manifest=manifest)
+                run.assert_not_called()
+                self.assertFalse(manifest['signing_verified'])
+                self.assertEqual((built / 'Form').read_bytes(), valid)
 
     def test_macho_reader_rejects_invalid_ranges_headers_and_duplicate_evidence(self):
         xml = plistlib.dumps(EXPECTED_ENTITLEMENTS)
@@ -555,54 +555,43 @@ with ci.owned_scratch(parent, {}) as scratch:
             with self.assertRaises(RuntimeError):
                 ci.simulator_macho_evidence(executable)
 
-    def test_e2e_signature_command_failure_remains_unverified(self):
-        built = self.parent / 'Form.app'
-        built.mkdir()
-        xml = plistlib.dumps(EXPECTED_ENTITLEMENTS)
-        data = macho_fixture(xml, NATIVE_DER)
-        (built / 'Form').write_bytes(data)
-        (built / 'Info.plist').write_bytes(plistlib.dumps(APP_INFO))
-        for failing in ('--verify', '--display'):
-            with self.subTest(failing=failing):
-                manifest = {}
-                def run(command, **kwargs):
-                    self.assertEqual(command[0], 'codesign')
-                    if failing in command: raise subprocess.CalledProcessError(1, command)
-                    return 0
-                with patch.object(ci, 'run', side_effect=run), self.assertRaises(subprocess.CalledProcessError):
-                    ci.verify_e2e_simulator(built, expected_der=NATIVE_DER, cwd=self.parent, env={}, output=self.parent, manifest=manifest)
-                self.assertFalse(manifest['signing_verified'])
-                self.assertEqual(manifest['signing'], 'linker-ad-hoc-simulator-unverified')
-                self.assertEqual((built / 'Form').read_bytes(), data)
-                self.assertEqual((self.parent / 'diagnostic-Form-executable.bin').read_bytes(), data)
-                self.assertEqual((self.parent / 'diagnostic-Form-Info.plist').read_bytes(), (built / 'Info.plist').read_bytes())
-                for name in ('diagnostic-Form-executable.bin', 'diagnostic-Form-Info.plist'):
-                    self.assertEqual(manifest['diagnostic_files_sha256'][name], ci.sha256(self.parent / name))
-
-    def test_e2e_diagnostic_copies_and_hashes_precede_signature_commands(self):
+    def test_e2e_signature_commands_record_diagnostics_first_and_fail_unverified(self):
         built = self.parent / 'Form.app'
         built.mkdir()
         info = plistlib.dumps(APP_INFO)
         data = macho_fixture(plistlib.dumps(EXPECTED_ENTITLEMENTS), NATIVE_DER)
         (built / 'Form').write_bytes(data)
         (built / 'Info.plist').write_bytes(info)
-        manifest = {}
-        def run(command, **kwargs):
-            self.assertFalse(manifest['signing_verified'])
-            for name, original in [('diagnostic-Form-executable.bin', data),
-                                   ('diagnostic-Form-Info.plist', info)]:
-                path = self.parent / name
-                self.assertEqual(path.read_bytes(), original)
-                self.assertEqual(manifest['diagnostic_files_sha256'][name], ci.sha256(path))
-            if '--verify' in command:
-                self.assertEqual(command, ['codesign', '--verify', '--strict', '--ignore-resources', str(built / 'Form')])
-            return 0
-        with patch.object(ci, 'run', side_effect=run):
-            ci.verify_e2e_simulator(built, expected_der=NATIVE_DER, cwd=self.parent,
-                                    env={}, output=self.parent, manifest=manifest)
-        self.assertTrue(manifest['signing_verified'])
-        self.assertEqual((built / 'Form').read_bytes(), data)
-        self.assertEqual((built / 'Info.plist').read_bytes(), info)
+        for failing in (None, '--verify', '--display'):
+            with self.subTest(failing=failing):
+                manifest = {}
+                def run(command, **kwargs):
+                    self.assertEqual(command[0], 'codesign')
+                    self.assertFalse(manifest['signing_verified'])
+                    for name, original in [('diagnostic-Form-executable.bin', data),
+                                           ('diagnostic-Form-Info.plist', info)]:
+                        path = self.parent / name
+                        self.assertEqual(path.read_bytes(), original)
+                        self.assertEqual(manifest['diagnostic_files_sha256'][name], ci.sha256(path))
+                    if '--verify' in command:
+                        self.assertEqual(command, ['codesign', '--verify', '--strict', '--ignore-resources',
+                                                   str(built / 'Form')])
+                    if failing and failing in command:
+                        raise subprocess.CalledProcessError(1, command)
+                    return 0
+                with patch.object(ci, 'run', side_effect=run):
+                    if failing:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            ci.verify_e2e_simulator(built, expected_der=NATIVE_DER, cwd=self.parent,
+                                                    env={}, output=self.parent, manifest=manifest)
+                    else:
+                        ci.verify_e2e_simulator(built, expected_der=NATIVE_DER, cwd=self.parent,
+                                                env={}, output=self.parent, manifest=manifest)
+                self.assertEqual(manifest['signing_verified'], failing is None)
+                if failing:
+                    self.assertEqual(manifest['signing'], 'linker-ad-hoc-simulator-unverified')
+                self.assertEqual((built / 'Form').read_bytes(), data)
+                self.assertEqual((built / 'Info.plist').read_bytes(), info)
 
     def test_e2e_verification_rejects_other_app_or_device_before_commands(self):
         built = self.parent / 'Form.app'
@@ -616,6 +605,15 @@ with ci.owned_scratch(parent, {}) as scratch:
                 run.assert_not_called()
 
     def test_e2e_der_generation_failure_cleans_scratch_before_linking(self):
+        wrong_xml = plistlib.dumps({'application-identifier': 'other.app'})
+        with patch.object(ci.plistlib, 'dumps', return_value=wrong_xml), patch.object(ci, 'run') as run:
+            manifest = {}
+            with self.assertRaisesRegex(RuntimeError, 'XML encoder input mismatch'):
+                with ci.owned_scratch(self.parent, manifest) as scratch:
+                    ci.prepare_e2e_entitlements(app=self.parent, scratch=scratch, env={},
+                                                output=self.parent, manifest=manifest)
+            run.assert_not_called()
+            self.assertFalse(Path(manifest['scratch_root']).exists())
         for failure in ('encode', 'missing', 'empty', 'oversized', 'changed-xml'):
             with self.subTest(failure=failure):
                 manifest = {}
@@ -637,28 +635,6 @@ with ci.owned_scratch(parent, {}) as scratch:
                             ci.prepare_e2e_entitlements(app=self.parent, scratch=scratch, env={},
                                                         output=self.parent, manifest=manifest)
                 self.assertFalse(Path(manifest['scratch_root']).exists())
-
-    def test_e2e_encoder_rejects_wrong_xml_before_native_command(self):
-        wrong_xml = plistlib.dumps({'application-identifier': 'other.app'})
-        with patch.object(ci.plistlib, 'dumps', return_value=wrong_xml), patch.object(ci, 'run') as run:
-            with self.assertRaisesRegex(RuntimeError, 'XML encoder input mismatch'):
-                ci.prepare_e2e_entitlements(app=self.parent, scratch=self.parent, env={},
-                                            output=self.parent, manifest={})
-        run.assert_not_called()
-
-    def test_e2e_readback_rejects_invalid_or_altered_expected_der(self):
-        built = self.parent / 'Form.app'
-        built.mkdir()
-        (built / 'Info.plist').write_bytes(plistlib.dumps(APP_INFO))
-        (built / 'Form').write_bytes(macho_fixture(plistlib.dumps(EXPECTED_ENTITLEMENTS), NATIVE_DER))
-        for expected in (None, b'', b'x' * 65537, NATIVE_DER[:-1] + b'x'):
-            with self.subTest(expected_size=None if expected is None else len(expected)):
-                manifest = {}
-                with patch.object(ci, 'run') as run, self.assertRaises(RuntimeError):
-                    ci.verify_e2e_simulator(built, expected_der=expected, cwd=self.parent,
-                                            env={}, output=self.parent, manifest=manifest)
-                run.assert_not_called()
-                self.assertFalse(manifest['signing_verified'])
 
     def test_e2e_expected_der_is_retained_from_owned_encoder_invocation(self):
         built = self.parent / 'Form.app'
@@ -750,41 +726,40 @@ class SimulatorCleanupTests(unittest.TestCase):
             ci.cleanup_simulator('owned-device', manifest, cancelled=cancelled)
         return manifest, calls, sleep
 
-    def test_prompt_cleanup_proves_removal(self):
-        manifest, calls, _ = self.cleanup({}, [False])
-        self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list'])
-        self.assertEqual([c[1] for c in calls[:2]], [120, 120])
-        self.assertTrue(manifest['simulator_removed'])
-        self.assertNotIn('cleanup_errors', manifest)
-        self.assertNotIn('simulator_cleanup_timeouts', manifest)
+    def test_cleanup_proves_removal_immediately_or_after_delete_timeout(self):
+        with self.subTest('prompt'):
+            manifest, calls, _ = self.cleanup({}, [False])
+            self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list'])
+            self.assertEqual([c[1] for c in calls[:2]], [120, 120])
+            self.assertTrue(manifest['simulator_removed'])
+            self.assertNotIn('cleanup_errors', manifest)
+            self.assertNotIn('simulator_cleanup_timeouts', manifest)
+        with self.subTest('delete_timeout_disappears'):
+            manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [True, True, False])
+            self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list', 'list', 'list'])
+            self.assertEqual(sleep.call_count, 2)
+            self.assertTrue(manifest['simulator_removed'])
+            self.assertNotIn('cleanup_errors', manifest)
+            self.assertEqual(len(manifest['simulator_cleanup_timeouts']), 1)
+            self.assertTrue(manifest['simulator_cleanup_timeouts'][0].startswith('delete: '))
 
-    def test_delete_timeout_passes_only_after_device_disappears(self):
-        manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [True, True, False])
-        self.assertEqual([c[0][2] for c in calls], ['shutdown', 'delete', 'list', 'list', 'list'])
-        self.assertEqual(sleep.call_count, 2)
-        self.assertTrue(manifest['simulator_removed'])
-        self.assertNotIn('cleanup_errors', manifest)
-        self.assertEqual(len(manifest['simulator_cleanup_timeouts']), 1)
-        self.assertTrue(manifest['simulator_cleanup_timeouts'][0].startswith('delete: '))
-
-    def test_device_that_remains_listed_fails_cleanup(self):
-        with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
-            manifest, _, _ = self.cleanup({'delete': 'timeout'}, [True])
-        self.assertFalse(manifest['simulator_removed'])
-        self.assertEqual(len(manifest['cleanup_errors']), 2)
-        self.assertTrue(manifest['cleanup_errors'][0].startswith('delete: '))
-        self.assertIn('device still listed', manifest['cleanup_errors'][1])
-
-    def test_unknown_listing_never_counts_as_removed(self):
-        with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
-            manifest, _, _ = self.cleanup({}, [None])
-        self.assertFalse(manifest['simulator_removed'])
-        self.assertIn('removal could not be confirmed', manifest['cleanup_errors'][0])
-
-    def test_command_failure_stays_an_error_even_when_removed(self):
-        manifest, _, _ = self.cleanup({'shutdown': 1}, [False])
-        self.assertTrue(manifest['simulator_removed'])
-        self.assertEqual(manifest['cleanup_errors'], ['shutdown: shutdown refused'])
+    def test_unconfirmed_or_failed_cleanup_records_errors(self):
+        with self.subTest('still_listed'):
+            with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+                manifest, _, _ = self.cleanup({'delete': 'timeout'}, [True])
+            self.assertFalse(manifest['simulator_removed'])
+            self.assertEqual(len(manifest['cleanup_errors']), 2)
+            self.assertTrue(manifest['cleanup_errors'][0].startswith('delete: '))
+            self.assertIn('device still listed', manifest['cleanup_errors'][1])
+        with self.subTest('unknown_listing'):
+            with patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+                manifest, _, _ = self.cleanup({}, [None])
+            self.assertFalse(manifest['simulator_removed'])
+            self.assertIn('removal could not be confirmed', manifest['cleanup_errors'][0])
+        with self.subTest('command_failure'):
+            manifest, _, _ = self.cleanup({'shutdown': 1}, [False])
+            self.assertTrue(manifest['simulator_removed'])
+            self.assertEqual(manifest['cleanup_errors'], ['shutdown: shutdown refused'])
 
     def test_cancelled_cleanup_is_brief_and_reports_timeouts(self):
         manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [False], cancelled=True)
@@ -802,7 +777,7 @@ class CacheTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
 
-    def launch(self, case, *, cache=None, jobs=None, template=None):
+    def launch(self, case, *, cache=None, jobs=None):
         from types import SimpleNamespace
         import tarfile
         source = self.parent / (case + '-source')
@@ -818,10 +793,6 @@ class CacheTests(unittest.TestCase):
             args.cache_root = str(cache)
         if jobs is not None:
             args.jobs = jobs
-        if template is not None:
-            stored = cache / 'expo-template' / Path(ci.TEMPLATE_URL).name
-            stored.parent.mkdir(parents=True)
-            stored.write_bytes(template)
         seen = {'downloads': 0}
         def capture(command, **kwargs):
             if command[:2] == ['git', 'rev-parse']: return args.sha
@@ -880,10 +851,12 @@ class CacheTests(unittest.TestCase):
         def digest(path):
             data = path.read_bytes() if path.is_file() else b''
             return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
+        rn_home = self.parent / (case + '-rn-cache')
         with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
              patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
              patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
              patch.object(ci, 'sha256', side_effect=digest), patch.object(ci, 'owned_scratch', side_effect=scratch), \
+             patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
              patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch'), \
              patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md'))}), \
              redirect_stdout(io.StringIO()):
@@ -921,9 +894,7 @@ class CacheTests(unittest.TestCase):
 
     def test_cache_root_shares_only_verified_inputs_and_compiler_results(self):
         cache = self.parent / 'cache'
-        rn_home = self.parent / 'fake-rn-cache'
-        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home):
-            manifest, seen = self.launch('cold', cache=cache, jobs=2)
+        manifest, seen = self.launch('cold', cache=cache, jobs=2)
         command = seen['xcodebuild']
         self.assertEqual(command[command.index('-jobs') + 1], '2')
         for setting in (
@@ -962,14 +933,39 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(manifest['xcodebuild_jobs'], 2)
         self.assertEqual(manifest['build_telemetry']['cache_hit_remarks'], 1)
         self.assertTrue(manifest['scratch_removed'])
-        self.assertEqual((cache / 'expo-template' / Path(ci.TEMPLATE_URL).name).read_bytes(), b'pinned template')
+        cached_template = cache / 'expo-template' / Path(ci.TEMPLATE_URL).name
+        self.assertEqual(cached_template.read_bytes(), b'pinned template')
         summary = (self.parent / 'cold-summary.md').read_text()
         self.assertIn('"xcodebuild_jobs": 2', summary)
-        # A second run reuses the byte-verified template without downloading.
-        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home):
-            manifest, seen = self.launch('warm', cache=cache, jobs=2)
+        # A second run reuses the byte-verified template without downloading and restores warm Metro cache.
+        (cache / 'metro-cache/ab').mkdir(parents=True)
+        (cache / 'metro-cache/ab/entry1').write_bytes(b'cached-transform')
+        manifest, seen = self.launch('warm', cache=cache, jobs=2)
         self.assertEqual(manifest['cache']['expo_template'], 'hit')
         self.assertEqual(seen['downloads'], 0)
+        self.assertEqual(manifest['cache']['metro_cache'], 'warm')
+        self.assertEqual(manifest['cache']['metro_cache_restored_files'], 1)
+        self.assertIn('node-metro-shim', seen['xcode_env_local'])
+        # A tampered cached template is rejected and replaced by a verified download.
+        cached_template.write_bytes(b'tampered')
+        downloads, template_manifest = [], {}
+        scratch = self.parent / 'tampered-scratch'
+        scratch.mkdir()
+        actual_hash = ci.sha256
+        def retrieve(url, path):
+            self.assertEqual(url, ci.TEMPLATE_URL)
+            downloads.append(url)
+            Path(path).write_bytes(b'pinned template')
+        def digest(path):
+            data = path.read_bytes() if path.is_file() else b''
+            return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
+        with patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
+             patch.object(ci, 'sha256', side_effect=digest):
+            returned = ci.cached_template(cache, scratch, template_manifest)
+        self.assertEqual(len(downloads), 1)
+        self.assertEqual(template_manifest['cache']['expo_template'], 'miss')
+        self.assertEqual(returned.read_bytes(), b'pinned template')
+        self.assertEqual(cached_template.read_bytes(), b'pinned template')
 
     def test_simulator_boots_strictly_after_xcodebuild_and_skips_create_on_build_failure(self):
         from types import SimpleNamespace
@@ -1228,29 +1224,11 @@ class CacheTests(unittest.TestCase):
             'cli.js', 'config', '--reset-cache',
         ])
 
-        # Verify warm launch build restores and saves metro-cache, while e2e mode keeps it disabled.
-        (cache / 'metro-cache/ab').mkdir(parents=True)
-        (cache / 'metro-cache/ab/entry1').write_bytes(b'cached-transform')
-        rn_home = self.parent / 'metro-rn-home'
-        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home):
-            manifest, seen = self.launch('metro-warm', cache=cache, jobs=2)
-        self.assertEqual(manifest['cache']['metro_cache'], 'warm')
-        self.assertEqual(manifest['cache']['metro_cache_restored_files'], 1)
-        self.assertIn('node-metro-shim', seen['xcode_env_local'])
-
-        # And in launch mode with an unexpected EXPO_PUBLIC_* env var, Metro cache stays disabled.
-        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
-             patch.dict(os.environ, {'EXPO_PUBLIC_EXTRA_FLAG': '1'}):
+        # In launch mode with an unexpected EXPO_PUBLIC_* env var, Metro cache stays disabled.
+        with patch.dict(os.environ, {'EXPO_PUBLIC_EXTRA_FLAG': '1'}):
             manifest_guard, seen_guard = self.launch('metro-guard', cache=cache, jobs=2)
         self.assertEqual(manifest_guard['cache']['metro_cache'], 'disabled')
         self.assertNotIn('node-metro-shim', seen_guard['xcode_env_local'])
-
-    def test_tampered_template_cache_is_replaced_by_verified_download(self):
-        cache = self.parent / 'cache'
-        manifest, seen = self.launch('tampered', cache=cache, template=b'tampered')
-        self.assertEqual(seen['downloads'], 1)
-        self.assertEqual(manifest['cache']['expo_template'], 'miss')
-        self.assertEqual((cache / 'expo-template' / Path(ci.TEMPLATE_URL).name).read_bytes(), b'pinned template')
 
     def test_invalid_jobs_fail_before_native_work(self):
         from types import SimpleNamespace

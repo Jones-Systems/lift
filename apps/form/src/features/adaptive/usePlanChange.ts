@@ -5,9 +5,9 @@ import type { Plan } from '../../api/domain';
 import { ApiError } from '../../api/transport';
 import type { AdaptiveCoachProps } from './AdaptiveCoach';
 import {
-  readReceipt, readReply, sameMovement, validChangeId, type ChangeCommand, type ChangeReceipt, type Reply, type Selection,
+  readChangeHold, readReceipt, sameMovement, validChangeId, type ChangeCommand, type ChangeReceipt, type Selection,
 } from './replies';
-import { safeCheckIn } from './safety';
+import { safeCheckIn, type SafetyHold } from './safety';
 
 type Attempt = {
   plan: Plan;
@@ -51,7 +51,7 @@ function uncertain(error: unknown) {
 
 // Own commands above the revision-keyed check-in. Refreshing a plan must not mint a new key or lose Undo.
 export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
-  interrupt: (reply: Extract<Reply, { status: 'interrupt' }>) => void) {
+  interrupt: (reply: SafetyHold) => void) {
   const [change, setChange] = useState<Change | null>(null);
   const owner = useRef<Change | 'stopped' | null>(null);
   const refreshOnExit = useRef(false);
@@ -70,6 +70,7 @@ export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
     owner.current = null;
     // TrainingSlot signals navigation through visibility. Its unmount retires the whole account session.
     if (latest.current.props.visible === undefined) refreshIfNeeded();
+    latest.current = { ...latest.current, current: () => false };
   }, []);
 
   function transition(next: Change | null) {
@@ -100,15 +101,15 @@ export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
     transition(pending);
     try {
       const value = await host.api.request(...attempt.command);
-      if (!owns(pending)) return;
-      if (value && typeof value === 'object' && 'status' in value && value.status === 'interrupt') {
-        const reply = readReply(value, attempt.plan, attempt.selection.request, host.account);
-        if (reply.status === 'interrupt') {
-          stop();
-          interrupt(reply);
-          return;
-        }
+      // A local warning can retire this command while its safety recheck is still in flight.
+      if (!current() || !latest.current.current()) return;
+      const hold = readChangeHold(value);
+      if (hold) {
+        stop();
+        interrupt(hold);
+        return;
       }
+      if (!owns(pending)) return;
       const receipt = readReceipt(value, attempt.command);
       refreshOnExit.current = true;
       transition({ ...attempt, stage: 'confirmed', receipt });
