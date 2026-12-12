@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { L } from './features/shared/tokens';
 import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
@@ -86,7 +87,21 @@ export function routeQuery(route: Route): string {
 }
 
 function initialWebRoute(): Route | null {
-  return IS_WEB ? parseRoute(window.location.href) : null;
+  if (!IS_WEB) return null;
+  const route = parseRoute(window.location.href);
+  // The `foundation=1` alias opens as the canonical `page=foundation` address, so the page's preview choices (which
+  // rewrite the address around `page`) reload where they were.
+  try {
+    const current = new URLSearchParams(window.location.search);
+    if (route.page !== undefined && !current.has('page')) {
+      const next = new URLSearchParams({ gallery: '1', page: route.page });
+      current.forEach((value, key) => { if (!['gallery', 'page', 'foundation', 'direction'].includes(key)) next.append(key, value); });
+      window.history.replaceState(null, '', `${window.location.pathname}?${next.toString()}`);
+    }
+  } catch {
+    // The address is a convenience: a page that cannot rewrite it still opens.
+  }
+  return route;
 }
 
 /** Design gallery. Renders nothing in a release native build (see galleryReachable). */
@@ -143,15 +158,18 @@ function GalleryShellContent() {
   if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
   const Variant = VARIANTS[route.direction];
+  // The gallery has the whole window on web; a direction is an app, so it previews in the reference phone frame.
   return (
-    <View style={styles.fill}>
-      <Variant
-        key={`${route.direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
-        initialScreen={route.screen}
-        initialState={route.state}
-        showcase={route.showcase}
-        onScreenChange={onScreenChange}
-      />
+    <View style={IS_WEB ? [styles.fill, styles.stage] : styles.fill}>
+      <View testID="gallery-direction-frame" style={IS_WEB ? styles.phone : styles.fill}>
+        <Variant
+          key={`${route.direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
+          initialScreen={route.screen}
+          initialState={route.state}
+          showcase={route.showcase}
+          onScreenChange={onScreenChange}
+        />
+      </View>
     </View>
   );
 }
@@ -222,6 +240,8 @@ function Choice({ label, onPress }: { label: string; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: '#FFFFFF' },
+  stage: { alignItems: 'center', justifyContent: 'center' },
+  phone: { flex: 1, width: '100%', maxWidth: L.viewport.width, maxHeight: L.viewport.height, overflow: 'hidden' },
   hub: { flex: 1, backgroundColor: '#F6F6F4' },
   hubContent: { padding: 24, gap: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   hubTitle: { fontSize: 28, fontFamily: 'AtkinsonNext700', color: '#1A1A1A' },

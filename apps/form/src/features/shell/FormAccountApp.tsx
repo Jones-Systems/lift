@@ -45,7 +45,7 @@ import {
   Art, FoundationProvider, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
   useToast,
 } from '../shared/ui';
-import { HomeLayer, RouteLayer, defaultBack, routeIdentity } from './ShellLayers';
+import { HomeLayer, RETAINED_ROUTES, RouteLayer, defaultBack, routeIdentity } from './ShellLayers';
 
 /**
  * The v3 onboarding entry points. They are required the first time a build with v3 on needs them, so a build with v3
@@ -789,7 +789,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
       storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
       // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
       openAccount: (from = 'Today') => push({ name: 'settings' }, from),
-      openPlans: (from = 'Today') => push({ name: 'plans', back: from }),
+      // P2-1: Coach's plan rows lead a finished account with no plans at all into the same first-plan flow Today's
+      // Build my plan opens (replaying any stored plan command with its own key), never into an empty Plans list.
+      openPlans: (from = 'Today') => {
+        if (from === 'Coach' && firstPlanRecoveryShown) startFirstPlanRecovery();
+        else push({ name: 'plans', back: from });
+      },
       openPlan: openLegacyPlan,
       openCuesIndex: (from = 'Today') => push({ name: 'cues-index', back: from }),
       openEdit: shellOpenEdit,
@@ -1071,7 +1076,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
         <HomeLayer key={`home:${sessionKey}`} covered={covered} testID="shell-home-layer">
           <HomeCoveredProvider value={covered}><DockReporterProvider value={reportDock}>{home}</DockReporterProvider></HomeCoveredProvider>
         </HomeLayer>
-        <RouteLayer key={`routes:${sessionKey}`} covered={covered} routeKey={routeKey} depth={routes.length} sessionKey={sessionKey}>
+        <RouteLayer key={`routes:${sessionKey}`} covered={covered} routeKey={routeKey} depth={routes.length}
+          retain={RETAINED_ROUTES.has(route.name)}>
           {covered ? <View key={`feature:${sessionKey}:${routeKey}`} style={s.fill}>{screen}</View> : null}
         </RouteLayer>
         <ShellSheetsHost target={editSheet?.session === sessionKey ? editSheet.target : null} account={account} plans={legacyPlans}
