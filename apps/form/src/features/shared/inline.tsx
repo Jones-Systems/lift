@@ -1,14 +1,15 @@
-// Inline error, warning, busy and success indicators on the affected element. The user's input is never
-// touched: these only add a message, an icon, a corner badge or an in-place retry next to it.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+// Inline error, warning, busy, loading, empty and success indicators on the affected element. The user's input
+// is never touched: these only add a message, an icon, a corner badge, a placeholder or an in-place retry next
+// to it. Ambient loops (spinner, skeleton pulse) are static under Reduce Motion and stop the moment it turns on.
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Txt } from '../../variants/a/primitives';
 import { Icon, semanticIcon, type IconName, type IconSize } from './icons';
-import { fadeTiming, motionDuration, motionEasing, timingConfig } from './motion';
+import { fadeTiming, motionDuration, motionEasing, motionOpacity, timingConfig } from './motion';
 import { Shake } from './motionFeedback';
 import { useReduceMotion } from './motionProvider';
-import { actionText, L, t } from './tokens';
+import { actionText, L, light, t } from './tokens';
 
 /* ---------------- busy ---------------- */
 
@@ -90,13 +91,10 @@ const TONE: Record<Exclude<InlineTone, 'busy'>, { icon: IconName; color: string;
 };
 
 /**
- * Status line for a row or card: tone icon (spinner when busy) plus message, with an optional in-place Retry.
- * A promise-returning `onRetry` shows busy on the button until it settles, ignores presses meanwhile, and
- * shakes the line if it rejects. The status itself stays as given; the caller clears it on success.
+ * In-place retry for an inline failure. A promise-returning `onRetry` reports busy until it settles and ignores
+ * presses meanwhile; a rejection (or a synchronous throw) bumps `failures` so the caller can shake its line.
  */
-export function InlineStatus({ tone, message, onRetry, retryLabel = 'Retry', testID, style }: {
-  tone: InlineTone; message: string; onRetry?: () => void | Promise<unknown>; retryLabel?: string; testID?: string; style?: StyleProp<ViewStyle>;
-}) {
+function useRetry(onRetry: (() => void | Promise<unknown>) | undefined) {
   const [retrying, setRetrying] = useState(false);
   const [failures, setFailures] = useState(0);
   const inFlight = useRef(false);
@@ -128,6 +126,32 @@ export function InlineStatus({ tone, message, onRetry, retryLabel = 'Retry', tes
     }
   }, [onRetry]);
 
+  return { retrying, failures, retry };
+}
+
+/** The labelled 44 pt Retry control shared by status lines and banners. */
+function RetryButton({ label, retrying, onPress, testID, filled }: {
+  label: string; retrying: boolean; onPress: () => void; testID?: string; filled?: boolean;
+}) {
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ busy: retrying, disabled: retrying }} disabled={retrying} onPress={onPress}
+      style={({ pressed }) => [s.retry, filled && s.retryFilled, pressed && (filled ? s.retryFilledPressed : s.pressed)]}>
+      {retrying ? <BusyIndicator size="inline" color={actionText} decorative /> : <Icon name={semanticIcon.retry} size="inline" color={actionText} />}
+      <Txt role="bodyStrong" tone="action">{label}</Txt>
+    </Pressable>
+  );
+}
+
+/**
+ * Status line for a row or card: tone icon (spinner when busy) plus message, with an optional in-place Retry.
+ * A promise-returning `onRetry` shows busy on the button until it settles, ignores presses meanwhile, and
+ * shakes the line if it rejects. The status itself stays as given; the caller clears it on success.
+ */
+export function InlineStatus({ tone, message, onRetry, retryLabel = 'Retry', testID, style }: {
+  tone: InlineTone; message: string; onRetry?: () => void | Promise<unknown>; retryLabel?: string; testID?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const { retrying, failures, retry } = useRetry(onRetry);
   const spec = tone === 'busy' ? null : TONE[tone];
   return (
     <Shake trigger={failures || null} testID={testID} style={[s.status, style]}>
@@ -139,14 +163,164 @@ export function InlineStatus({ tone, message, onRetry, retryLabel = 'Retry', tes
         <Txt role="meta" tone={spec?.text ?? 'secondary'} style={s.flex}>{message}</Txt>
       </View>
       {onRetry ? (
-        <Pressable testID={testID ? `${testID}-retry` : undefined} accessibilityRole="button" accessibilityLabel={retryLabel}
-          accessibilityState={{ busy: retrying, disabled: retrying }} disabled={retrying} onPress={() => { void retry(); }}
-          style={({ pressed }) => [s.retry, pressed && s.pressed]}>
-          {retrying ? <BusyIndicator size="inline" color={actionText} decorative /> : <Icon name={semanticIcon.retry} size="inline" color={actionText} />}
-          <Txt role="bodyStrong" tone="action">{retryLabel}</Txt>
-        </Pressable>
+        <RetryButton label={retryLabel} retrying={retrying} onPress={() => { void retry(); }} testID={testID ? `${testID}-retry` : undefined} />
       ) : null}
     </Shake>
+  );
+}
+
+/** A secondary action on a banner or empty state (for example “Open settings”). */
+export type InlineAction = { label: string; onPress: () => void; icon?: IconName; accessibilityHint?: string };
+
+/**
+ * Banner for a section or list: a tinted surface with the tone icon, a title, an optional message, and an
+ * optional in-place Retry and/or secondary action. Errors and warnings are alerts (announced politely when they
+ * appear); a failed retry shakes the banner (no travel under Reduce Motion). The banner never clears itself.
+ */
+export function InlineBanner({ tone, title, message, onRetry, retryLabel = 'Retry', action, testID, style }: {
+  tone: Exclude<InlineTone, 'busy'>;
+  title: string;
+  message?: string;
+  onRetry?: () => void | Promise<unknown>;
+  retryLabel?: string;
+  action?: InlineAction;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { retrying, failures, retry } = useRetry(onRetry);
+  const spec = TONE[tone];
+  const alert = tone === 'error' || tone === 'warning';
+  const label = message ? `${title}. ${message}` : title;
+  return (
+    <Shake trigger={failures || null} testID={testID} style={[s.banner, { backgroundColor: spec.surface }, style]}>
+      <View style={s.bannerRow}>
+        <View style={s.bannerIcon}><Icon name={spec.icon} size="notice" color={spec.color} /></View>
+        <View accessible accessibilityRole={alert ? 'alert' : 'text'} accessibilityLiveRegion="polite" accessibilityLabel={label} style={s.bannerText}>
+          <Txt role="bodyStrong" tone={spec.text}>{title}</Txt>
+          {message ? <Txt role="meta" tone="ink">{message}</Txt> : null}
+        </View>
+      </View>
+      {onRetry || action ? (
+        <View style={s.bannerActions}>
+          {onRetry ? (
+            <RetryButton label={retryLabel} retrying={retrying} onPress={() => { void retry(); }} filled
+              testID={testID ? `${testID}-retry` : undefined} />
+          ) : null}
+          {action ? (
+            <Pressable testID={testID ? `${testID}-action` : undefined} accessibilityRole="button" accessibilityLabel={action.label}
+              accessibilityHint={action.accessibilityHint} onPress={action.onPress} style={({ pressed }) => [s.retry, pressed && s.pressed]}>
+              {action.icon ? <Icon name={action.icon} size="inline" color={actionText} /> : null}
+              <Txt role="bodyStrong" tone="action">{action.label}</Txt>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </Shake>
+  );
+}
+
+/**
+ * Empty state for a list or section with nothing to show yet: a quiet icon, a title that says what is missing,
+ * an optional line on how to fill it and an optional action. One accessible group so it reads as one sentence.
+ */
+export function InlineEmpty({ title, message, icon = 'inbox', action, testID, style }: {
+  title: string;
+  message?: string;
+  icon?: IconName;
+  action?: InlineAction;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View testID={testID} style={[s.empty, style]}>
+      <View accessible accessibilityRole="text" accessibilityLabel={message ? `${title}. ${message}` : title} style={s.emptyText}>
+        <View style={s.emptyIcon}><Icon name={icon} size="standard" color={t.color.secondary} /></View>
+        <Txt role="bodyStrong" style={s.centred}>{title}</Txt>
+        {message ? <Txt role="meta" tone="secondary" style={s.centred}>{message}</Txt> : null}
+      </View>
+      {action ? (
+        <Pressable testID={testID ? `${testID}-action` : undefined} accessibilityRole="button" accessibilityLabel={action.label}
+          accessibilityHint={action.accessibilityHint} onPress={action.onPress}
+          style={({ pressed }) => [s.retry, s.retryFilled, s.emptyAction, pressed && s.retryFilledPressed]}>
+          {action.icon ? <Icon name={action.icon} size="inline" color={actionText} /> : null}
+          <Txt role="bodyStrong" tone="action">{action.label}</Txt>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/* ---------------- skeleton ---------------- */
+
+/** One shared pulse per group, so every placeholder in it breathes together on a single animation. */
+const PulseContext = createContext<SharedValue<number> | null>(null);
+
+/**
+ * Runs the skeleton pulse on `pulse` while active: full, dim to `motionOpacity.skeletonLow`, back, forever, on
+ * a soft in-out curve. Under Reduce Motion it holds still at full opacity, and Reduce Motion turning on stops it
+ * at once.
+ */
+function usePulse(pulse: SharedValue<number>, active: boolean) {
+  const reduce = useReduceMotion();
+  useEffect(() => {
+    cancelAnimation(pulse);
+    pulse.value = 1;
+    if (!active || reduce) return undefined;
+    pulse.value = withRepeat(withTiming(motionOpacity.skeletonLow, timingConfig(motionDuration.pulse, false, motionEasing.inOut)), -1, true);
+    return () => cancelAnimation(pulse);
+  }, [active, reduce, pulse]);
+}
+
+/**
+ * Placeholder block for content that is loading. Decorative: wrap placeholders in a {@link SkeletonGroup} (one
+ * labelled busy progressbar) so assistive tech hears “Loading” once rather than nothing or every block.
+ */
+export function Skeleton({ width = '100%', height = t.space.s16, radius = t.radius.small, testID, style }: {
+  width?: DimensionValue; height?: number; radius?: number; testID?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const group = useContext(PulseContext);
+  const own = useSharedValue(1);
+  usePulse(own, group === null);
+  const pulse = group ?? own;
+  const animated = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return (
+    <Animated.View testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={[s.skeleton, { width, height, borderRadius: radius }, style, animated]} />
+  );
+}
+
+/**
+ * Lines of placeholder text: full-width lines with a shorter last one, spaced like body copy.
+ */
+export function SkeletonText({ lines = 3, lastLineWidth = '62%', testID, style }: {
+  lines?: number; lastLineWidth?: DimensionValue; testID?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const count = Math.max(1, Math.floor(Number.isFinite(lines) ? lines : 1));
+  return (
+    <View testID={testID} style={[s.skeletonLines, style]}>
+      {Array.from({ length: count }, (_, index) => (
+        <Skeleton key={index} height={t.space.s12} width={index === count - 1 && count > 1 ? lastLineWidth : '100%'} />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Groups placeholders into one accessible busy progressbar (“Loading” or `label`) and drives a single shared
+ * pulse for all of them.
+ */
+export function SkeletonGroup({ label = 'Loading', children, testID, style }: {
+  label?: string; children?: ReactNode; testID?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const pulse = useSharedValue(1);
+  usePulse(pulse, true);
+  return (
+    <PulseContext.Provider value={pulse}>
+      <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}
+        style={[s.skeletonGroup, style]}>
+        {children}
+      </View>
+    </PulseContext.Provider>
   );
 }
 
@@ -211,6 +385,7 @@ export function useInlineTask<T>() {
 
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  centred: { textAlign: 'center' },
   fieldError: { flexDirection: 'row', alignItems: 'flex-start', gap: t.space.s8, marginTop: t.space.s8 },
   fieldErrorIcon: { marginTop: t.space.s2 },
   status: { gap: t.space.s4 },
@@ -220,9 +395,34 @@ const s = StyleSheet.create({
     minHeight: L.frame.minimumTarget, minWidth: L.frame.minimumTarget, alignSelf: 'flex-start', flexDirection: 'row',
     alignItems: 'center', gap: t.space.s4, borderRadius: t.radius.small,
   },
+  retryFilled: {
+    justifyContent: 'center', paddingHorizontal: t.space.s16, borderRadius: t.radius.capsule, backgroundColor: t.color.surface,
+    borderWidth: t.stroke.divider, borderColor: light.color.hairline,
+  },
+  retryFilledPressed: { backgroundColor: t.color.selection },
   pressed: { backgroundColor: t.color.selection },
   badge: {
     width: L.icon.standard + t.space.s4, height: L.icon.standard + t.space.s4, borderRadius: t.radius.capsule,
     borderWidth: t.stroke.divider, borderColor: t.color.surface, alignItems: 'center', justifyContent: 'center',
   },
+  banner: {
+    gap: t.space.s12, padding: L.notice.padding, borderRadius: t.radius.notice, borderCurve: 'continuous',
+  },
+  bannerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: L.notice.iconGap },
+  bannerIcon: { marginTop: t.space.s2 },
+  bannerText: { flex: 1, minWidth: 0, gap: t.space.s2 },
+  bannerActions: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space.s8,
+    paddingLeft: L.icon.notice + L.notice.iconGap,
+  },
+  empty: { alignItems: 'center', gap: t.space.s16, paddingVertical: t.space.s24, paddingHorizontal: t.space.s16 },
+  emptyText: { alignItems: 'center', gap: t.space.s4 },
+  emptyIcon: {
+    width: L.frame.minimumTarget + t.space.s4, height: L.frame.minimumTarget + t.space.s4, marginBottom: t.space.s8,
+    borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: light.color.surfaceSunken,
+  },
+  emptyAction: { alignSelf: 'center' },
+  skeleton: { backgroundColor: light.color.surfaceSunken },
+  skeletonLines: { gap: t.space.s8 },
+  skeletonGroup: { gap: t.space.s12 },
 });

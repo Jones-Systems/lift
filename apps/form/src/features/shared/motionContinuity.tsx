@@ -3,14 +3,16 @@
 // target FLIPs from that rect to its own while its contents fade in. Every failure (no provider, no or stale
 // capture, zero-size or off-screen rects, measurement timeout) degrades to a plain fade. Nothing here hides
 // the source, so there is nothing to restore; the only pointerEvents="none" view is the overlay ghost layer.
+// Reduce Motion turning on mid-flight lands the target at rest and drops the ghost at once, and a measurement
+// that resolves after Reduce Motion turned on fades instead of flipping: no travel outlives the setting.
 import {
   createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ReactNode, type RefObject,
 } from 'react';
 import { Dimensions, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { fadeTiming, motionDuration, springConfig, timingConfig } from './motion';
-import { useReduceMotion } from './motionProvider';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { fadeTiming, motionDuration, motionEasing, springConfig, timingConfig } from './motion';
+import { useReduceMotionSettle } from './motionProvider';
 
 type Rect = { x: number; y: number; width: number; height: number };
 type Capture = { rect: Rect; at: number; ghost: ReactNode };
@@ -145,15 +147,30 @@ function GhostFlight({ flight, onDone }: { flight: Flight; onDone: () => void })
   const { from, to } = flight;
   const progress = useSharedValue(0);
   const opacity = useSharedValue(1);
+  const done = useRef(onDone);
+  done.current = onDone;
   const dx = to.x + to.width / 2 - (from.x + from.width / 2);
   const dy = to.y + to.height / 2 - (from.y + from.height / 2);
   const sx = to.width / from.width;
   const sy = to.height / from.height;
+  // Reduce Motion mid-flight: the ghost is travel only, so it disappears at once.
+  const reduce = useReduceMotionSettle(() => {
+    cancelAnimation(progress);
+    cancelAnimation(opacity);
+    opacity.value = 0;
+    done.current();
+  });
 
   useEffect(() => {
+    // A flight that only got its overlay measurement after Reduce Motion turned on never takes off.
+    if (reduce) {
+      opacity.value = 0;
+      done.current();
+      return undefined;
+    }
     progress.value = withSpring(1, springConfig('morph', false));
-    opacity.value = withTiming(0, timingConfig(Math.round(FLIGHT_MS * GHOST_GONE_AT), false));
-    const timer = setTimeout(onDone, FLIGHT_MS);
+    opacity.value = withTiming(0, timingConfig(Math.round(FLIGHT_MS * GHOST_GONE_AT), false, motionEasing.exit));
+    const timer = setTimeout(() => done.current(), FLIGHT_MS);
     return () => clearTimeout(timer);
   }, []);
 
@@ -215,7 +232,6 @@ export function ContinuityTarget({ id, children, style, contentStyle, testID, on
   onTransition?: (mode: ContinuityMode) => void;
 }) {
   const api = useContext(Context);
-  const reduce = useReduceMotion();
   const probe = useRef<View>(null);
   const opacity = useSharedValue(0);
   const content = useSharedValue(0);
@@ -226,16 +242,25 @@ export function ContinuityTarget({ id, children, style, contentStyle, testID, on
   const sy = useSharedValue(1);
   const report = useRef(onTransition);
   report.current = onTransition;
+  // Mount-only target: Reduce Motion turning on mid-flip lands it at rest at once instead of finishing the morph.
+  const reduce = useReduceMotionSettle(() => {
+    for (const shared of [progress, content, opacity]) cancelAnimation(shared);
+    progress.value = 1;
+    content.value = 1;
+    opacity.value = 1;
+  });
+  const reduceRef = useRef(reduce);
+  reduceRef.current = reduce;
 
   useLayoutEffect(() => {
     let cancelled = false;
     const fade = () => {
       content.value = 1;
-      opacity.value = withTiming(1, fadeTiming(reduce, motionDuration.quick));
+      opacity.value = withTiming(1, fadeTiming(reduceRef.current, motionDuration.quick));
       report.current?.('fade');
     };
     const capture = api?.fresh(id) ?? null;
-    if (!api || !capture || reduce) {
+    if (!api || !capture || reduceRef.current) {
       if (capture) api?.consume(id);
       fade();
       return undefined;
@@ -244,7 +269,8 @@ export function ContinuityTarget({ id, children, style, contentStyle, testID, on
       const to = await measureNode(probe.current);
       if (cancelled) return;
       api.consume(id);
-      if (!to || !canFlip(capture.rect, to)) {
+      // Reduce Motion may have turned on while the target measured itself: fade, never flip.
+      if (!to || reduceRef.current || !canFlip(capture.rect, to)) {
         fade();
         return;
       }

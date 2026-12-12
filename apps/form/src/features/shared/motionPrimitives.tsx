@@ -6,15 +6,17 @@
 import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, View, type GestureResponderEvent, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, G, RadialGradient, Stop } from 'react-native-svg';
-import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, {
+  cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
+} from 'react-native-reanimated';
 import { CheckMark } from '../../variants/a/art';
 import { Txt } from '../../variants/a/primitives';
-import type { ColorRole, TypeRole } from '../../variants/a/theme';
+import { tabular, type ColorRole, type TypeRole } from '../../variants/a/theme';
 import {
-  fadeTiming, haptic, motionDistance, motionDuration, motionEasing, motionScale, springConfig, staggerDelay, timingConfig,
+  fadeTiming, haptic, motionDistance, motionDuration, motionEasing, motionOpacity, motionScale, springConfig, staggerDelay, timingConfig,
   type HapticIntent,
 } from './motion';
-import { useReduceMotion } from './motionProvider';
+import { useReduceMotion, useReduceMotionSettle } from './motionProvider';
 import { actionText, light, t } from './tokens';
 
 const clamp01 = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
@@ -25,36 +27,64 @@ const clamp01 = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.ma
 export type PressKind = 'button' | 'row' | 'card';
 
 /** Opacity dip that replaces the scale under Reduce Motion. */
-const PRESSED_OPACITY = 0.85;
+const PRESSED_OPACITY = motionOpacity.pressed;
+
+/** Clock for press timing; monotonic where available. */
+const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
 
 /**
- * Press feedback for any pressable: scale to `motionScale[kind]` over `motionDuration.press`, release with the
- * `instant` spring. Under Reduce Motion nothing moves; opacity dips to 0.85 and is restored on release.
- * Pass `animatedStyle` to a Reanimated view and the handlers to its Pressable.
+ * Press feedback for any pressable: scale to `motionScale[kind]` with a faint opacity dip over
+ * `motionDuration.press`, release with the critically damped `press` spring. A tap shorter than the press
+ * duration still finishes its dip before springing back, so every tap reads. Under Reduce Motion nothing
+ * moves; opacity dips to 0.85 and is restored on release. Reduce Motion turning on mid-press lands the
+ * scale at rest at once. Pass `animatedStyle` to a Reanimated view and the handlers to its Pressable.
  */
 export function usePressFeedback(opts: { kind?: PressKind; scale?: number; disabled?: boolean } = {}) {
   const { kind = 'button', scale, disabled = false } = opts;
-  const reduce = useReduceMotion();
   const pressedScale = scale ?? motionScale[kind];
   const scaleValue = useSharedValue(1);
   const opacityValue = useSharedValue(1);
+  const pressedAt = useRef<number | null>(null);
+  const reduce = useReduceMotionSettle(() => {
+    cancelAnimation(scaleValue);
+    scaleValue.value = 1;
+  });
 
   useEffect(() => {
     if (!disabled) return;
+    cancelAnimation(scaleValue);
+    cancelAnimation(opacityValue);
+    pressedAt.current = null;
     scaleValue.value = 1;
     opacityValue.value = 1;
   }, [disabled]);
 
   const onPressIn = useCallback(() => {
     if (disabled) return;
-    if (reduce) opacityValue.value = withTiming(PRESSED_OPACITY, timingConfig(motionDuration.press, reduce, motionEasing.out, true));
-    else scaleValue.value = withTiming(pressedScale, timingConfig(motionDuration.press, reduce));
+    pressedAt.current = now();
+    if (reduce) {
+      opacityValue.value = withTiming(PRESSED_OPACITY, timingConfig(motionDuration.press, reduce, motionEasing.out, true));
+      return;
+    }
+    scaleValue.value = withTiming(pressedScale, timingConfig(motionDuration.press, false));
+    opacityValue.value = withTiming(motionOpacity.pressDim, timingConfig(motionDuration.press, false));
   }, [disabled, reduce, pressedScale]);
 
   const onPressOut = useCallback(() => {
-    scaleValue.value = withSpring(1, springConfig('instant', reduce));
-    opacityValue.value = withTiming(1, timingConfig(motionDuration.press, reduce, motionEasing.out, true));
-  }, [reduce]);
+    const held = pressedAt.current === null ? motionDuration.press : now() - pressedAt.current;
+    pressedAt.current = null;
+    const restore = timingConfig(motionDuration.press, reduce, motionEasing.out, true);
+    const remaining = Math.max(0, Math.round(motionDuration.press - held));
+    if (reduce || remaining === 0) {
+      scaleValue.value = withSpring(1, springConfig('press', reduce));
+      opacityValue.value = withTiming(1, restore);
+      return;
+    }
+    // A quick tap: finish the dip first so the press is visible, then release.
+    const dip = timingConfig(remaining, false);
+    scaleValue.value = withSequence(withTiming(pressedScale, dip), withSpring(1, springConfig('press', false)));
+    opacityValue.value = withSequence(withTiming(motionOpacity.pressDim, dip), withTiming(1, restore));
+  }, [reduce, pressedScale]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacityValue.value,
@@ -70,7 +100,11 @@ const AnimatedPressable = Reanimated.createAnimatedComponent(Pressable);
 export type PressFeedbackProps = Omit<PressableProps, 'style' | 'children'> & {
   kind?: PressKind;
   scale?: number;
-  /** Haptic fired once from `onPress` (never from press-in, never when disabled). Omit for none. */
+  /**
+   * Haptic fired once from `onPress` (never from press-in, never when disabled). A `selection` haptic is also
+   * skipped when `accessibilityState.selected` is already true: re-choosing the current option changes nothing.
+   * Omit for none.
+   */
   haptic?: HapticIntent;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
@@ -87,9 +121,10 @@ export function PressFeedback({
 }: PressFeedbackProps) {
   const isDisabled = disabled === true;
   const feedback = usePressFeedback({ kind, scale, disabled: isDisabled });
+  const unchangedChoice = intent === 'selection' && accessibilityState?.selected === true;
   const handlePress = (event: GestureResponderEvent) => {
     if (isDisabled) return;
-    if (intent) haptic(intent);
+    if (intent && !unchangedChoice) haptic(intent);
     onPress?.(event);
   };
   return (
@@ -113,7 +148,8 @@ export function PressFeedback({
 /**
  * Entrance for one block: opacity 0→1 with a small rise (`up`), a scale from `motionScale.enterCard`
  * (`scale`) or a plain fade (`fade`). Position uses the `smooth` spring, opacity a short tween. The delay is
- * `delay` or the capped stagger step for `index`. Reduce Motion: a single short fade, no delay, no travel.
+ * `delay` or the capped stagger step for `index`. Reduce Motion: a single short fade, no delay, no travel;
+ * Reduce Motion turning on mid-entrance lands the block at rest at once. The entrance plays once:
  * `play` is read on mount; false renders the final state at once (return visits do not animate).
  */
 export function Entrance({ index = 0, delay, from = 'up', distance = motionDistance.entrance, play = true, children, style, testID }: {
@@ -126,20 +162,27 @@ export function Entrance({ index = 0, delay, from = 'up', distance = motionDista
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const reduce = useReduceMotion();
   const move = useSharedValue(play ? 0 : 1);
   const fade = useSharedValue(play ? 0 : 1);
+  const played = useRef(!play);
+  const reduce = useReduceMotionSettle(() => {
+    cancelAnimation(move);
+    cancelAnimation(fade);
+    move.value = 1;
+    fade.value = 1;
+  });
   const wait = reduce ? 0 : (delay ?? staggerDelay(index, reduce));
 
   useEffect(() => {
-    if (!play) return;
+    if (!play || played.current) return;
+    played.current = true;
     if (reduce) {
       move.value = 1;
-      fade.value = withTiming(1, fadeTiming(reduce));
+      fade.value = withTiming(1, fadeTiming(true));
       return;
     }
-    move.value = withDelay(wait, withSpring(1, springConfig('smooth', reduce)));
-    fade.value = withDelay(wait, withTiming(1, fadeTiming(reduce, motionDuration.base)));
+    move.value = withDelay(wait, withSpring(1, springConfig('smooth', false)));
+    fade.value = withDelay(wait, withTiming(1, fadeTiming(false, motionDuration.base)));
   }, [play, reduce, wait]);
 
   const enterScale = motionScale.enterCard;
@@ -182,8 +225,13 @@ const roundedText = (n: number) => String(Math.round(n));
 /**
  * Number that rolls to a new `value` from the one currently shown (ease-out over `durationMs`, retargeting if
  * `value` changes mid-roll). It shows the final value at once on first mount unless `from` is given, and
- * under Reduce Motion. The accessibility label is always the final formatted value (or `accessibilityLabel`),
- * never an intermediate number. `format` receives fractional values while rolling; round inside it.
+ * under Reduce Motion (turning Reduce Motion on mid-roll snaps to the final value). The accessibility label is
+ * always the final formatted value (or `accessibilityLabel`), never an intermediate number. `format` receives
+ * fractional values while rolling; round inside it.
+ *
+ * The roll is frame-coalesced: it samples once per animation frame but re-renders only when the formatted
+ * text actually changes, so a 2→3 tick costs one render instead of ~36. Digits are tabular so the numeral
+ * never shifts sideways while it rolls.
  */
 export function AnimatedNumber({ value, format = roundedText, from, durationMs = motionDuration.value, role = 'stat', tone, style, testID, accessibilityLabel }: {
   value: number;
@@ -199,29 +247,42 @@ export function AnimatedNumber({ value, format = roundedText, from, durationMs =
   const reduce = useReduceMotion();
   const displayed = useRef(from ?? value);
   const [shown, setShown] = useState(displayed.current);
+  const formatRef = useRef(format);
+  formatRef.current = format;
 
   useEffect(() => {
-    if (reduce || durationMs <= 0 || !Number.isFinite(value) || displayed.current === value) {
+    if (reduce || durationMs <= 0 || !Number.isFinite(value) || !Number.isFinite(displayed.current) || displayed.current === value) {
       displayed.current = value;
       setShown(value);
       return undefined;
     }
     const start = displayed.current;
     const startedAt = Date.now();
+    let text = formatRef.current(start);
     let frame = 0;
     const tick = () => {
       const progress = Math.min(1, (Date.now() - startedAt) / durationMs);
       const next = progress >= 1 ? value : start + (value - start) * easeOutQuint(progress);
       displayed.current = next;
-      setShown(next);
-      if (progress < 1) frame = requestAnimationFrame(tick);
+      if (progress >= 1) {
+        frame = 0;
+        setShown(value);
+        return;
+      }
+      // Coalesce: only a change in what the reader sees is worth a render.
+      const nextText = formatRef.current(next);
+      if (nextText !== text) {
+        text = nextText;
+        setShown(next);
+      }
+      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => { if (frame !== 0) cancelAnimationFrame(frame); };
   }, [value, reduce, durationMs]);
 
   return (
-    <Txt role={role} tone={tone} style={style} testID={testID} accessibilityLabel={accessibilityLabel ?? format(value)}>
+    <Txt role={role} tone={tone} style={[tabular, style]} testID={testID} accessibilityLabel={accessibilityLabel ?? format(value)}>
       {format(shown)}
     </Txt>
   );
@@ -253,9 +314,10 @@ type ProgressProps = {
 /**
  * Animates toward `progress` from the current rendered value. A timed linear transition is kept under
  * Reduce Motion (it is essential progress, e.g. a rest-timer drain); springs and eased fills complete at once.
+ * Reduce Motion turning on mid-fill snaps a spring or eased fill to its target, while a linear drain keeps
+ * running untouched: the toggle never restarts a drain, so it still ends exactly when its clock does.
  */
 function useProgressValue(progress: number, transition: ProgressTransition, restartKey?: string | number, restartFrom?: number) {
-  const reduce = useReduceMotion();
   const clamped = clamp01(progress);
   const restarts = restartKey !== undefined && restartFrom !== undefined;
   const value = useSharedValue(restarts ? clamp01(restartFrom) : clamped);
@@ -263,20 +325,30 @@ function useProgressValue(progress: number, transition: ProgressTransition, rest
   const timed = transition !== 'spring';
   const durationMs = timed ? transition.durationMs : 0;
   const linear = timed && transition.easing === 'linear';
+  const target = useRef({ clamped, essential: linear && durationMs > 0 });
+  target.current = { clamped, essential: linear && durationMs > 0 };
+  const reduce = useReduceMotionSettle(() => {
+    if (target.current.essential) return;
+    cancelAnimation(value);
+    value.value = target.current.clamped;
+  });
+  const reduceRef = useRef(reduce);
+  reduceRef.current = reduce;
 
   useEffect(() => {
+    const reduceNow = reduceRef.current;
     if (restarts && !Object.is(seenKey.current, restartKey)) {
       seenKey.current = restartKey;
       value.value = clamp01(restartFrom);
     }
     if (!timed) {
-      value.value = withSpring(clamped, springConfig('gentle', reduce));
+      value.value = withSpring(clamped, springConfig('gentle', reduceNow));
     } else if (durationMs <= 0) {
       value.value = clamped;
     } else {
-      value.value = withTiming(clamped, timingConfig(durationMs, reduce, linear ? motionEasing.linear : motionEasing.out, linear));
+      value.value = withTiming(clamped, timingConfig(durationMs, reduceNow, linear ? motionEasing.linear : motionEasing.out, linear));
     }
-  }, [clamped, reduce, timed, durationMs, linear, restartKey]);
+  }, [clamped, timed, durationMs, linear, restartKey]);
 
   return { value, clamped };
 }
@@ -366,15 +438,24 @@ function CompletionBody({ title, detail, onShown, testID, children }: {
   testID?: string;
   children?: ReactNode;
 }) {
-  const reduce = useReduceMotion();
   const gradientId = `glow${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const glow = useSharedValue(0);
   const badgeOpacity = useSharedValue(0);
-  const badgeScale = useSharedValue(reduce ? 1 : motionScale.pop);
+  const reduceAtMount = useReduceMotion();
+  const badgeScale = useSharedValue(reduceAtMount ? 1 : motionScale.pop);
   const copy = useSharedValue(0);
   const announced = useRef(false);
+  const played = useRef(false);
   const latest = useRef({ title, onShown });
   latest.current = { title, onShown };
+  // Reduce Motion turning on mid-moment: the pop and glow pulse stop where they are and land at rest.
+  const reduce = useReduceMotionSettle(() => {
+    for (const shared of [glow, badgeOpacity, badgeScale, copy]) cancelAnimation(shared);
+    glow.value = GLOW_REST;
+    badgeOpacity.value = 1;
+    badgeScale.value = 1;
+    copy.value = 1;
+  });
 
   useEffect(() => {
     if (announced.current) return;
@@ -384,7 +465,10 @@ function CompletionBody({ title, detail, onShown, testID, children }: {
     latest.current.onShown?.();
   }, []);
 
+  // The moment plays once per showing; a later Reduce Motion change only settles it (never replays the pop).
   useEffect(() => {
+    if (played.current) return;
+    played.current = true;
     if (reduce) {
       const fade = fadeTiming(true);
       glow.value = withTiming(GLOW_REST, fade);
@@ -397,7 +481,7 @@ function CompletionBody({ title, detail, onShown, testID, children }: {
       withTiming(GLOW_REST, timingConfig(GLOW_LEG, false, motionEasing.inOut)),
     );
     badgeOpacity.value = withTiming(1, fadeTiming(false, motionDuration.quick));
-    badgeScale.value = withSpring(1, springConfig('lively', false));
+    badgeScale.value = withSpring(1, springConfig('celebrate', false));
     copy.value = withDelay(COPY_DELAY, withTiming(1, fadeTiming(false, motionDuration.base)));
   }, [reduce]);
 
