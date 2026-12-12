@@ -195,10 +195,15 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     const decoded=decodeRow(row,owner); validateBinding(decoded.b,inv,owner); return decoded;
   }
   /** Every row-local check of decode(); callers must still validate the returned binding against the live invocation. */
-  function decodeRow(row:ObservationRow,owner:PurchaseOwner):{b:StatusBindingV1;e:StatusEvidenceV1} {
-    const b=parseStatusBindingV1(JSON.parse(row.binding_json)),e=parseStatusEvidenceV1(JSON.parse(row.evidence_json));
-    if (serializeStatusBindingV1(b)!==row.binding_json || serializeStatusEvidenceV1(e)!==row.evidence_json || rowDigest(row)!==row.content_digest ||
-      statusEvidenceIdV1(e)!==row.observation_id || statusBindingIdV1(b)!==e.bindingId || ownerDigest(owner)!==row.owner_binding_digest ||
+  function decodeRow(row:ObservationRow,owner:PurchaseOwner,
+    bindingCache?:Map<string,{b:StatusBindingV1;bindingId:string}>,expectedOwnerDigest?:string):{b:StatusBindingV1;bindingId:string;e:StatusEvidenceV1} {
+    const cachedBinding=bindingCache?.get(row.binding_json);
+    const b=cachedBinding?cachedBinding.b:parseStatusBindingV1(JSON.parse(row.binding_json));
+    if (!cachedBinding && serializeStatusBindingV1(b)!==row.binding_json) held();
+    const bindingId=cachedBinding?cachedBinding.bindingId:statusBindingIdV1(b);
+    const e=parseStatusEvidenceV1(JSON.parse(row.evidence_json));
+    if (serializeStatusEvidenceV1(e)!==row.evidence_json || rowDigest(row)!==row.content_digest ||
+      statusEvidenceIdV1(e)!==row.observation_id || bindingId!==e.bindingId || (expectedOwnerDigest??ownerDigest(owner))!==row.owner_binding_digest ||
       row.account_id!==owner.accountId || row.original_transaction_id!==owner.originalTransactionId || e.originalTransactionId!==owner.originalTransactionId ||
       row.event_kind!==e.kind || row.request_id!==e.requestId || row.lifecycle_epoch!==b.epoch || row.database_generation!==b.generation ||
       row.schema_digest!==b.schemaDigest || row.continuity_digest!==b.continuity.digest || row.observed_at_ms!==e.recordedAtMs || e.recordedAtMs>now()) held();
@@ -206,7 +211,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       e.kind==='history'?'source-status-history-event/v1':e.kind==='notification'?'source-status-notification-event/v1':
       e.reason==='ledger_changed'?'source-status-delivery-event/v1':'source-status-outcome-event/v1';
     if (row.event_key!==digest(domain,e.requestId)) held();
-    return {b,e};
+    return {b,bindingId,e};
   }
   function capacity(account:string,extra:number,ownCompletion=false,newClaim=false):void {
     const count=(sql:string,...args:unknown[]) => (db.prepare(sql).get(...args) as {n:number}).n;
@@ -256,10 +261,11 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
         row.last_seen_at_ms,p.bindingId) as ObservationRow[];
     if (rows.length>1024) held();
     // Same-binding authors share one exact binding_json; validate each distinct live binding once per read, not once per row.
-    const validated=new Set<string>();
+    const validated=new Map<string,{b:StatusBindingV1;bindingId:string}>();
+    const expectedOwnerDigest=ownerDigest(owner);
     const candidates=rows.map(r=>{
-      const {b,e}=decodeRow(r,owner);
-      if (!validated.has(r.binding_json)) { validateBinding(b,inv,owner); validated.add(r.binding_json); }
+      const {b,bindingId,e}=decodeRow(r,owner,validated,expectedOwnerDigest);
+      if (!validated.has(r.binding_json)) { validateBinding(b,inv,owner); validated.set(r.binding_json,{b,bindingId}); }
       return e;
     });
     const authors=candidates.filter(e=>{

@@ -12,14 +12,17 @@ export function lexicalPath(path: string): void {
 }
 export function canonicalPath(path: string, uid: number, directory = false, mode = directory ? 0o700 : 0o600): FileIdentity {
   lexicalPath(path);
-  let cursor = path;
-  for (;;) {
-    const stat = lstatSync(cursor, { bigint: true });
-    if (stat.isSymbolicLink()) throw new Error('Symlink component');
-    if (cursor !== path && (!stat.isDirectory() || (Number(stat.mode) & 0o022) !== 0)) throw new Error('Writable path ancestor');
-    const parent = dirname(cursor); if (cursor === parent) break; cursor = parent;
-  }
   const stat = lstatSync(path, { bigint: true });
+  if (stat.isSymbolicLink()) throw new Error('Symlink component');
+  let cursor = dirname(path);
+  if (cursor !== path) {
+    for (;;) {
+      const current = lstatSync(cursor, { bigint: true });
+      if (current.isSymbolicLink()) throw new Error('Symlink component');
+      if (!current.isDirectory() || (Number(current.mode) & 0o022) !== 0) throw new Error('Writable path ancestor');
+      const parent = dirname(cursor); if (cursor === parent) break; cursor = parent;
+    }
+  }
   if (realpathSync(path) !== path || (directory ? !stat.isDirectory() : !stat.isFile()) ||
     (!directory && stat.nlink !== 1n) || Number(stat.uid) !== uid || (Number(stat.mode) & 0o7777) !== mode) throw new Error('File custody mismatch');
   return { device: String(stat.dev), inode: String(stat.ino), uid: Number(stat.uid) };
@@ -27,6 +30,43 @@ export function canonicalPath(path: string, uid: number, directory = false, mode
 export function sameIdentity(a: FileIdentity, b: FileIdentity): boolean { return a.device === b.device && a.inode === b.inode && a.uid === b.uid; }
 export function assertIdentity(path: string, uid: number, expected: FileIdentity, directory = false): void {
   if (!sameIdentity(canonicalPath(path, uid, directory), expected)) throw new Error('File identity changed');
+}
+export function assertChildIdentity(path: string, parentDirectory: string, uid: number, expected: FileIdentity): void {
+  if (dirname(path) !== parentDirectory) { assertIdentity(path, uid, expected); return; }
+  lexicalPath(path);
+  const stat = lstatSync(path, { bigint: true });
+  if (stat.isSymbolicLink()) throw new Error('Symlink component');
+  if (realpathSync(path) !== path || !stat.isFile() || stat.nlink !== 1n || Number(stat.uid) !== uid || (Number(stat.mode) & 0o7777) !== 0o600)
+    throw new Error('File custody mismatch');
+  if (String(stat.dev) !== expected.device || String(stat.ino) !== expected.inode || Number(stat.uid) !== expected.uid)
+    throw new Error('File identity changed');
+}
+function assertCanonicalFileWithAncestors(path: string, uid: number, expected: FileIdentity, ancestors: ReadonlyMap<string, FileIdentity>): void {
+  lexicalPath(path);
+  const targetStat = lstatSync(path, { bigint: true });
+  if (targetStat.isSymbolicLink()) throw new Error('Symlink component');
+  let cursor = dirname(path);
+  let matchedAncestors = 0;
+  if (cursor !== path) {
+    for (;;) {
+      const stat = lstatSync(cursor, { bigint: true });
+      if (stat.isSymbolicLink()) throw new Error('Symlink component');
+      if (!stat.isDirectory() || (Number(stat.mode) & 0o022) !== 0) throw new Error('Writable path ancestor');
+      const expectedAncestor = ancestors.get(cursor);
+      if (expectedAncestor) {
+        if (Number(stat.uid) !== uid || (Number(stat.mode) & 0o7777) !== 0o700) throw new Error('File custody mismatch');
+        if (String(stat.dev) !== expectedAncestor.device || String(stat.ino) !== expectedAncestor.inode || Number(stat.uid) !== expectedAncestor.uid)
+          throw new Error('File identity changed');
+        matchedAncestors++;
+      }
+      const parent = dirname(cursor); if (cursor === parent) break; cursor = parent;
+    }
+  }
+  if (matchedAncestors !== ancestors.size) throw new Error('File identity changed');
+  if (realpathSync(path) !== path || !targetStat.isFile() || targetStat.nlink !== 1n || Number(targetStat.uid) !== uid || (Number(targetStat.mode) & 0o7777) !== 0o600)
+    throw new Error('File custody mismatch');
+  if (String(targetStat.dev) !== expected.device || String(targetStat.ino) !== expected.inode || Number(targetStat.uid) !== expected.uid)
+    throw new Error('File identity changed');
 }
 export function syncDirectory(path: string): void {
   const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -67,20 +107,32 @@ export class JsonFile<T> {
   constructor(readonly path: string, private readonly uid: number, private readonly schema: z.ZodType<T>, private readonly fault: FaultPoint = noFault) {
     this.identity = canonicalPath(path, uid); this.digest = fileDigest(path, uid, 65536); this.read();
   }
-  private bytes(): string {
+  private bytes(verifiedParent?: string, ancestors?: ReadonlyMap<string, FileIdentity>): string {
     if (this.failed) throw new Error('Authority file latched');
-    assertIdentity(this.path, this.uid, this.identity);
+    if (ancestors) assertCanonicalFileWithAncestors(this.path, this.uid, this.identity, ancestors);
+    else if (verifiedParent !== undefined) assertChildIdentity(this.path, verifiedParent, this.uid, this.identity);
+    else assertIdentity(this.path, this.uid, this.identity);
     const fd = openSync(this.path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const stat = fstatSync(fd, { bigint: true });
-      if (String(stat.ino) !== this.identity.inode || String(stat.dev) !== this.identity.device || stat.size > 65536n) throw new Error('Authority record custody/bounds');
+      if (!stat.isFile() || stat.nlink !== 1n || Number(stat.uid) !== this.uid || (Number(stat.mode) & 0o7777) !== 0o600 ||
+        String(stat.ino) !== this.identity.inode || String(stat.dev) !== this.identity.device || stat.size > 65536n) throw new Error('Authority record custody/bounds');
       const buffer = Buffer.alloc(Number(stat.size)); let offset = 0;
       while (offset < buffer.length) { const read = readSync(fd, buffer, offset, buffer.length - offset, offset); if (!read) throw new Error('Short authority read'); offset += read; }
       const bytes = new TextDecoder('utf-8',{fatal:true}).decode(buffer); if (createHash('sha256').update(bytes).digest('hex') !== this.digest) throw new Error('Authority record externally changed');
-      assertIdentity(this.path, this.uid, this.identity); return bytes;
+      const after = lstatSync(this.path, { bigint: true });
+      if (after.isSymbolicLink() || !after.isFile() || after.nlink !== 1n || Number(after.uid) !== this.uid || (Number(after.mode) & 0o7777) !== 0o600 ||
+        String(after.ino) !== this.identity.inode || String(after.dev) !== this.identity.device) throw new Error('File identity changed');
+      return bytes;
     } catch (error) { this.failed = true; throw error; } finally { closeSync(fd); }
   }
   read(): T { try { return this.schema.parse(strictJson(this.bytes())); } catch (error) { this.failed = true; throw error; } }
+  readWithinVerifiedDirectory(directory: string): T {
+    try { return this.schema.parse(strictJson(this.bytes(directory))); } catch (error) { this.failed = true; throw error; }
+  }
+  readWithAncestors(ancestors: ReadonlyMap<string, FileIdentity>): T {
+    try { return this.schema.parse(strictJson(this.bytes(undefined, ancestors))); } catch (error) { this.failed = true; throw error; }
+  }
   replace(value: T, label: string): void {
     this.read(); const bytes = JSON.stringify(this.schema.parse(value)) + '\n'; if (Buffer.byteLength(bytes) > 65536) throw new Error('Authority record bounds');
     const temporary = join(dirname(this.path), `.replace-${randomUUID()}`); let fd: number | undefined;
@@ -104,19 +156,20 @@ export class AuthorityLock {
   readonly lockPath: string;
   private readonly nonce = randomUUID();
   private readonly lockIdentity: FileIdentity;
+  private readonly ancestorIdentities: ReadonlyMap<string, FileIdentity>;
   private readonly record: JsonFile<{ nonce: string; operationId: string }>;
   private released = false;
   constructor(readonly directory: string, readonly uid: number, operationId: string) {
     this.directoryIdentity = canonicalPath(directory, uid, true);
     this.lockPath = join(directory, 'owner.lock'); mkdirSync(this.lockPath, { mode: 0o700 }); syncDirectory(directory);
     this.lockIdentity = canonicalPath(this.lockPath, uid, true);
+    this.ancestorIdentities = new Map([[this.lockPath, this.lockIdentity], [this.directory, this.directoryIdentity]]);
     this.record = JsonFile.create(join(this.lockPath, 'owner.json'), uid, z.object({ nonce: z.uuid(), operationId: z.uuid() }).strict(), { nonce: this.nonce, operationId });
     syncDirectory(this.lockPath);
   }
   assert(): void {
     if (this.released) throw new Error('Authority owner closed');
-    assertIdentity(this.directory, this.uid, this.directoryIdentity, true); assertIdentity(this.lockPath, this.uid, this.lockIdentity, true);
-    if (this.record.read().nonce !== this.nonce) throw new Error('Authority lock ownership lost');
+    if (this.record.readWithAncestors(this.ancestorIdentities).nonce !== this.nonce) throw new Error('Authority lock ownership lost');
   }
   release(): void {
     if (this.released) return; this.assert(); unlinkSync(join(this.lockPath, 'owner.json')); syncDirectory(this.lockPath);
