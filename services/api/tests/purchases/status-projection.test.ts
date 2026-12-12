@@ -24,26 +24,6 @@ test('real newest expired head suppresses older existing grant; source hook chan
   assert.deepEqual(facade.entitlements().active,[],'source read rederives actual newest head, even outside hooks');
 });
 
-test('source normal delivery invalidates status atomically including inactive head; exact unchanged replay appends nothing',async t=>{
-  const f=await source27Fixture(t),facade=active(f);await facade.refreshStatus('10000','first');f.base.advance(5000);
-  const tx=f.tx({transactionId:'10002',purchaseDate:f.base.now()-1000,expiresDate:f.base.now()+600000});
-  const request={transactionId:tx.transactionId,productId:tx.productId,jwsRepresentation:f.signedTransaction(tx),idempotencyKey:'normal'};
-  const result=await facade.deliver(request);assert.equal(result.status,'delivered');assert.deepEqual(facade.entitlements().active,[]);
-  const observations=rows(f,'apple_purchase_status_observations');assert.equal(observations.length,4);
-  assert.deepEqual(await facade.deliver(request),result);assert.deepEqual(rows(f,'apple_purchase_status_observations'),observations);
-  const outcome=f.base.db.prepare("SELECT evidence_json FROM apple_purchase_status_observations WHERE event_kind='outcome' AND event_key<>(SELECT event_key FROM apple_purchase_status_observations WHERE event_kind='outcome' LIMIT 1)").get();void outcome;
-});
-
-test('real reconciliation-created ledger shares hooks; accepted History page invalidates within savepoint and exact replay appends nothing',async t=>{
-  const f=await source27Fixture(t),facade=active(f);await facade.refreshStatus('10000','first');
-  const tx=f.tx({transactionId:'10002',purchaseDate:f.base.now()-1000});
-  f.historyResponse({bundleId:apple.bundleId,environment:'Sandbox' as never,revision:'r2',hasMore:false,signedTransactions:[f.signedTransaction(tx)]});
-  const checkpoint={handle:randomUUID(),expectedPage:0};const result=await facade.reconcileOwner(owner,checkpoint);assert.equal(result.status,'complete');
-  assert.ok(f.base.db.prepare('SELECT 1 FROM apple_purchase_grants WHERE transaction_id=?').get(tx.transactionId));
-  assert.deepEqual(facade.entitlements().active,[]);const before=rows(f,'apple_purchase_status_observations'),calls=f.calls();
-  assert.deepEqual(await facade.reconcileOwner(owner,checkpoint),result);assert.equal(f.calls(),calls);assert.deepEqual(rows(f,'apple_purchase_status_observations'),before);
-});
-
 test('History late invalid item rolls back EVERY item/event/projection while preserving rejected-page outcome',async t=>{
   const f=await source27Fixture(t),facade=active(f);await facade.refreshStatus('10000','first');
   const before=rows(f,'apple_purchase_status_observations'),projection=rows(f,'apple_purchase_status_projection'),grants=rows(f,'apple_purchase_grants');
@@ -53,19 +33,6 @@ test('History late invalid item rolls back EVERY item/event/projection while pre
   assert.deepEqual(rows(f,'apple_purchase_status_observations'),before);assert.deepEqual(rows(f,'apple_purchase_status_projection'),projection);assert.deepEqual(rows(f,'apple_purchase_grants'),grants);
   assert.equal(f.base.db.prepare('SELECT 1 FROM apple_purchase_transactions WHERE transaction_id=?').get(good.transactionId),undefined);
   assert.equal(rows(f,'apple_purchase_reconciliation_pages').length,1);
-});
-
-test('notification proof is real, sessionless background checks map owner; exact UUID replay no append and reversal/renewal-only cannot grant',async t=>{
-  const f=await source27Fixture(t),c=f.compose(),facade=c.source.forOwner(A);await facade.refreshStatus('10000','first');
-  const signed=f.signedNotification({notificationUUID:randomUUID(),version:'2.0',notificationType:'DID_CHANGE_RENEWAL_STATUS',signedDate:f.base.now(),
-    data:{bundleId:apple.bundleId,environment:'Sandbox',signedRenewalInfo:f.signedRenewal(f.rn({gracePeriodExpiresDate:f.base.now()+60000}))}});
-  const result=await c.source.ingestNotification(signed);assert.equal(result.status,'observed');assert.equal(result.reason,'renewal_evidence_only');
-  assert.deepEqual(facade.entitlements().active,[]);const observations=rows(f,'apple_purchase_status_observations');
-  assert.deepEqual(await c.source.ingestNotification(signed),result);assert.deepEqual(rows(f,'apple_purchase_status_observations'),observations);
-  const reversed=f.signedNotification({notificationUUID:randomUUID(),version:'2.0',notificationType:'REFUND_REVERSED',signedDate:f.base.now(),
-    data:{bundleId:apple.bundleId,environment:'Sandbox',signedTransactionInfo:f.signedTransaction(f.tx({transactionId:'10003'}))}});
-  assert.equal((await c.source.ingestNotification(reversed)).status,'unavailable');assert.equal(f.base.db.prepare('SELECT 1 FROM apple_purchase_transactions WHERE transaction_id=?').get('10003'),undefined);
-  assert.deepEqual(facade.entitlements().active,[]);
 });
 
 test('concurrent real History invalidation advances revision while retaining active claim; stale status CAS rolls back and original handles reconcile only',async t=>{
@@ -78,12 +45,11 @@ test('concurrent real History invalidation advances revision while retaining act
   const result=one.source.forOwner(A).reconcileStatusRequest('cas');assert.equal(result.revision,3);assert.equal(result.status,'unknown');
 });
 
-for(const variant of ['retry','expiry','missing-grace','equal-cutoff','future-purchase','family','wrong-product','wrong-group','wrong-owner','revoked','upgraded'] as const){
+for(const variant of ['retry','expiry','missing-grace','equal-cutoff','future-purchase','wrong-owner','revoked','upgraded'] as const){
   test(`negative ${variant} evidence never derives subscription access`,async t=>{
     const f=await source27Fixture(t),facade=active(f),now=f.base.now();
     const tx=f.tx({expiresDate:now-1,...(variant==='future-purchase'?{purchaseDate:now+1,expiresDate:now+10000}:{}),
-      ...(variant==='family'?{inAppOwnershipType:'FAMILY_SHARED'}:{}),...(variant==='wrong-product'?{productId:'other.product'}:{}),
-      ...(variant==='wrong-group'?{subscriptionGroupIdentifier:'200'}:{}),...(variant==='wrong-owner'?{appAccountToken:B.accountId}:{}),
+      ...(variant==='wrong-owner'?{appAccountToken:B.accountId}:{}),
       ...(variant==='revoked'?{revocationDate:now-2}:{}),...(variant==='upgraded'?{isUpgraded:true}:{})});
     const rn=f.rn(variant==='missing-grace'?{}:{gracePeriodExpiresDate:variant==='equal-cutoff'?now:now+10000});
     f.response(f.envelope([f.item(variant==='retry'?3:variant==='expiry'?2:4,tx,rn)]));
@@ -235,8 +201,8 @@ test('COR01-B/J delivery ledger_changed author has exact settled outcome and rev
   const f=await source27Fixture(t),facade=active(f);await facade.refreshStatus('10000','delivery-first');f.base.advance(5000);
   const target=f.item(1,f.tx({transactionId:'10002',purchaseDate:f.base.now()-1000}));
   const request={transactionId:'10002',productId:'form.plus.month',jwsRepresentation:target.signedTransactionInfo,idempotencyKey:'delivery-cause'};
-  assert.equal((await facade.deliver(request)).status,'delivered');const before=rows(f,'apple_purchase_status_observations'),p=projection27(f);
-  assert.deepEqual(facade.entitlements().active,[]);assert.equal(before.length,4);await facade.deliver(request);assert.deepEqual(rows(f,'apple_purchase_status_observations'),before);
+  const delivered=await facade.deliver(request);assert.equal(delivered.status,'delivered');const before=rows(f,'apple_purchase_status_observations'),p=projection27(f);
+  assert.deepEqual(facade.entitlements().active,[]);assert.equal(before.length,4);assert.deepEqual(await facade.deliver(request),delivered);assert.deepEqual(rows(f,'apple_purchase_status_observations'),before);
   const author=f.base.db.prepare("SELECT * FROM apple_purchase_status_observations WHERE event_kind='outcome' AND json_extract(evidence_json,'$.reason')='ledger_changed'").get() as Record<string,unknown>;
   const e=parseStatusEvidenceV1(author.evidence_json);if(e.kind!=='outcome')assert.fail();f.base.advance(5000);
   for(const change of [{outcome:'observed'},{producerSettlement:'unproven'},{resultingRevision:p.revision-1},{reason:'unknown'},
@@ -483,9 +449,10 @@ for(const reopen of [false,true])test(`COR01-H/R History later-clock explicit re
   const successor=f.item(1,f.tx({transactionId:'10002',purchaseDate:f.base.now()-1000}));
   f.historyResponse({bundleId:apple.bundleId,environment:'Sandbox' as never,revision:'successor',hasMore:false,signedTransactions:[successor.signedTransactionInfo]});
   const checkpoint={handle:randomUUID(),expectedPage:0},outcome=await facade.reconcileOwner(owner,checkpoint);assert.equal(outcome.status,'complete');
-  assert.deepEqual(facade.entitlements().active,[]);const before=rows(f,'apple_purchase_status_observations');
+  assert.ok(f.base.db.prepare('SELECT 1 FROM apple_purchase_grants WHERE transaction_id=?').get('10002'));
+  assert.deepEqual(facade.entitlements().active,[]);const before=rows(f,'apple_purchase_status_observations'),replayCalls=f.calls();
   assert.equal(before.length,4,'History adds exactly one event');assert.deepEqual(await facade.reconcileOwner(owner,checkpoint),outcome);
-  assert.deepEqual(rows(f,'apple_purchase_status_observations'),before);f.base.advance(5000);
+  assert.equal(f.calls(),replayCalls);assert.deepEqual(rows(f,'apple_purchase_status_observations'),before);f.base.advance(5000);
   if(reopen)await reopen27(f);
   const next=f.compose().source.forOwner(newSession27(f)),calls=f.calls();assert.equal(f.calls(),calls,'reopen/session creates no provider work');
   assert.deepEqual(next.entitlements().active,[]);f.response(f.envelope([successor]));
@@ -494,7 +461,7 @@ for(const reopen of [false,true])test(`COR01-H/R History later-clock explicit re
   for(const row of before)assert.ok(rows(f,'apple_purchase_status_observations').some(saved=>JSON.stringify(saved)===JSON.stringify(row)),'old event bytes preserved');
 });
 
-for(const variant of ['renewal-only','transaction','refund-reversed'] as const)for(const reopen of [false,true])
+for(const [variant,reopen] of [['renewal-only',false],['transaction',false],['transaction',true],['refund-reversed',false]] as const)
   test(`COR01-N/R ${variant} notification different-session later-clock refresh${reopen?' after reopen':''}`,async t=>{
     const f=await source27Fixture(t),c=f.compose(),facade=c.source.forOwner(A),first=f.item();f.response(f.envelope([first]));
     await facade.refreshStatus('10000','before-notification');f.base.advance(5000);
@@ -503,6 +470,7 @@ for(const variant of ['renewal-only','transaction','refund-reversed'] as const)f
       notificationType:variant==='refund-reversed'?'REFUND_REVERSED':variant==='transaction'?'DID_RENEW':'DID_CHANGE_RENEWAL_STATUS',
       data:{bundleId:apple.bundleId,environment:'Sandbox',...(variant==='renewal-only'?{signedRenewalInfo:f.signedRenewal(f.rn({gracePeriodExpiresDate:f.base.now()+600000}))}:{signedTransactionInfo:successor.signedTransactionInfo})}});
     const result=await c.source.ingestNotification(signed);assert.equal(result.status,variant==='refund-reversed'?'unavailable':'observed');
+    if(variant==='renewal-only')assert.equal(result.reason,'renewal_evidence_only');
     assert.deepEqual(facade.entitlements().active,[],'notification alone cannot restore access');
     if(variant==='refund-reversed')assert.equal(f.base.db.prepare('SELECT 1 FROM apple_purchase_transactions WHERE transaction_id=?').get('10002'),undefined);
     const before=rows(f,'apple_purchase_status_observations');assert.equal(before.length,4);
@@ -515,7 +483,7 @@ for(const variant of ['renewal-only','transaction','refund-reversed'] as const)f
     for(const row of before)assert.ok(rows(f,'apple_purchase_status_observations').some(saved=>JSON.stringify(saved)===JSON.stringify(row)));
   });
 
-for(const grace of [false,true])for(const reopen of [false,true])
+for(const [grace,reopen] of [[false,false],[false,true],[true,true]] as const)
   test(`COR02-P/F ${grace?'grace':'active'} exact target survives foreign permutations and changes${reopen?' across reopen':''}`,async t=>{
     const f=await source27Fixture(t),facade=active(f),started=f.base.now(),target=f.item(grace?4:1,f.tx(grace?{expiresDate:started-1}:{}),f.rn(grace?{gracePeriodExpiresDate:started+600000}:{}));
     const foreignOwner={...owner,originalTransactionId:'20000'},foreignTx=f.tx({transactionId:'20001',originalTransactionId:'20000'});

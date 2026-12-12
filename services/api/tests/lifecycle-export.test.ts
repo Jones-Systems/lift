@@ -470,54 +470,6 @@ test('invalid typed capture history or receipt aborts export while unknown kinds
   assert.throws(() => f.export(), error => error instanceof DomainError && error.code === 'account_export_invalid_data');
 });
 
-test('draft-bound capture exports full digest bindings and exact literal replacement history without session authority', t => {
-  const f = captureAccountFixture(); t.after(f.close);
-  const domain = new Domain(f.db), writer = createCanonicalAccountWriter(f.db);
-  // This memory fixture supplies synthetic consent authority only, not an operational privacy attestation.
-  const host = createConfirmedCaptureHost(domain, writer, createR1CaptureContentPort(actor => {
-    writer.assertWithinWrite(actor); assert.deepEqual(actor, f.one);
-    return { contentDigest: r1IntakeContentDigest,
-      source: { id: 'synthetic-r1-source', revision: '1', locator: 'fixture:export', qualification: 'qualified', currentness: 'current' },
-      permission: { id: 'synthetic-r1-permission', revision: '1', inventoryId: r1IntakeDefinition.id,
-        inventoryRevision: r1IntakeDefinition.revision, statementId: r1IntakeDefinition.consent.id,
-        statementRevision: r1IntakeDefinition.consent.revision, decision: 'granted', retention: 'retain_confirmed_capture_and_history' },
-      assertCurrent() {}, assertPrivateCaptureOnly() {} };
-  }));
-  const confirm = (literal: string, key: string) => {
-    const payload = { answers: [{ questionId: 'form.r1.T01', questionRevision: '1', response: { state: 'no', literal } }],
-      facts: [], restrictionInventory: { response: { state: 'no', literal: 'No reported instructions' }, instructionIds: [] },
-      consent: { decision: 'granted', statementId: r1IntakeDefinition.consent.id, statementRevision: r1IntakeDefinition.consent.revision } };
-    const reviewed = host.review(f.one, payload);
-    if (reviewed.status !== 'ready') throw new Error('synthetic R1 review unavailable');
-    return host.confirm(f.one, key, { review: reviewed.review, payload });
-  };
-  const first = confirm('  Original no.  ', 'first'), second = confirm('  Corrected no.  ', 'second');
-  assert.notEqual(first.capture.contentBinding!.bindingDigest, second.capture.contentBinding!.bindingDigest);
-  assert.deepEqual(first.capture.inventory, second.capture.inventory);
-  const result = unpack(buildAccountExport(f.db, f.one, () => writer.lifecycle.assertActive(f.one), []).json);
-  const current = result.records.find(row => row.category === 'documents' && row.value.kind === confirmedCaptureKind)!;
-  const history = result.records.filter(row => row.category === 'documentRevisions' && row.value.kind === confirmedCaptureKind)
-    .sort((a, b) => Number(a.value.revision) - Number(b.value.revision));
-  const receipts = result.records.filter(row => row.category === 'operationHistory' && row.value.operation === confirmedCaptureOperation);
-  assert.deepEqual(current.value.data, second.capture);
-  assert.deepEqual(history.map(row => row.value.data), [first.capture, second.capture]);
-  assert.deepEqual(receipts.map(row => row.value.result), [first, second]);
-  const serialized = JSON.stringify([current, ...history, ...receipts]);
-  for (const field of ['privateContext', 'authUserId', 'sessionId', 'epoch']) assert.equal(serialized.includes(`"${field}"`), false);
-  assert.ok(serialized.includes(first.capture.contentBinding!.contentDigest));
-  assert.ok(serialized.includes(first.capture.confirmation.id));
-  for (const contentBinding of [
-    { ...first.capture.contentBinding!, captureDigest: '0'.repeat(64) },
-    { ...first.capture.contentBinding!, sessionId: 'must-not-export' },
-  ]) {
-    f.db.prepare('UPDATE command_receipts SET result=? WHERE account_id=? AND operation=? AND key=?')
-      .run(JSON.stringify({ ...first, capture: { ...first.capture, contentBinding } }), f.one.accountId, confirmedCaptureOperation, 'first');
-    assert.throws(() => buildAccountExport(f.db, f.one, () => writer.lifecycle.assertActive(f.one), []),
-      error => error instanceof DomainError && error.code === 'account_export_invalid_data');
-  }
-});
-
-
 import { bindSuppressionAuthority } from '../src/lifecycle/guards.js';
 
 function boundCaptureExportFixture(t: import('node:test').TestContext) {
@@ -567,9 +519,12 @@ test('validated binding paths retain all four digests in current capture, two re
   assert.equal(firstBinding.inventoryDigest, secondBinding.inventoryDigest);
   assert.notEqual(firstBinding.captureDigest, secondBinding.captureDigest);
   assert.notEqual(firstBinding.bindingDigest, secondBinding.bindingDigest);
+  assert.deepEqual(first.capture.inventory, second.capture.inventory);
   const publicRecords = JSON.stringify([...current, ...history, ...receipts]);
   for (const field of ['privateContext', 'actor', 'authUserId', 'sessionId', 'epoch', 'profile', 'preferences'])
     assert.equal(publicRecords.includes(`"${field}"`), false);
+  assert.ok(publicRecords.includes(firstBinding.contentDigest));
+  assert.ok(publicRecords.includes(first.capture.confirmation.id));
   assert.equal(exported.bytes, Buffer.byteLength(exported.json));
 });
 

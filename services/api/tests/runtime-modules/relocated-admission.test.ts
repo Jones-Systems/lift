@@ -46,57 +46,72 @@ test('closed manifest and relocated admission bind exact source, backup, runtime
   assert.throws(()=>new RuntimeOwner(d.configuration,input.mainPath),/Unknown main provenance/);
 });
 
-for(const kind of ['exists','source','authority','revision','generation','identity','source-digest','backup-digest','foreign-parent'] as const)
- test(`relocation rejects ${kind} before admission changes`,async t=>{
-  const f=await fixture(t),input={...f.input};
-  if(kind==='exists')writeFileSync(input.destination,'foreign',{mode:0o600});
-  if(kind==='source')input.destination=input.mainPath;
-  if(kind==='authority')input.destination=join(input.configuration.authorityDirectory,'foreign.sqlite');
-  if(kind==='revision')input.expectedRevision++;
-  if(kind==='generation')input.expectedGeneration++;
-  if(kind==='identity')input.expectedMain={...input.expectedMain,inode:'0'};
-  if(kind==='source-digest')input.expectedPredecessorDigest='0'.repeat(64);
-  if(kind==='backup-digest')input.expectedBackupDigest='0'.repeat(64);
-  if(kind==='foreign-parent'){const parent=join(f.d.root,'foreign');mkdirSync(parent,{mode:0o755});input.destination=join(parent,'main.sqlite');}
-  assert.throws(()=>prepareRelocatedAdmission(input));f.unchanged();
-  if(kind==='exists')assert.equal(readFileSync(input.destination,'utf8'),'foreign');
-  assert.equal(existsSync(join(input.configuration.authorityDirectory,'owner.lock')),false);
- });
+test('relocation rejects invalid destination, predecessor, identity and digest inputs before admission changes',async t=>{
+  const f=await fixture(t);
+  for(const kind of ['exists','source','authority','revision','generation','identity','source-digest','backup-digest','foreign-parent'] as const){
+    const input={...f.input,operationId:randomUUID(),destination:join(f.d.root,`reject-${kind}.sqlite`)};
+    if(kind==='exists')writeFileSync(input.destination,'foreign',{mode:0o600});
+    if(kind==='source')input.destination=input.mainPath;
+    if(kind==='authority')input.destination=join(input.configuration.authorityDirectory,'foreign.sqlite');
+    if(kind==='revision')input.expectedRevision++;
+    if(kind==='generation')input.expectedGeneration++;
+    if(kind==='identity')input.expectedMain={...input.expectedMain,inode:'0'};
+    if(kind==='source-digest')input.expectedPredecessorDigest='0'.repeat(64);
+    if(kind==='backup-digest')input.expectedBackupDigest='0'.repeat(64);
+    if(kind==='foreign-parent'){const parent=join(f.d.root,'foreign');mkdirSync(parent,{mode:0o755});input.destination=join(parent,'main.sqlite');}
+    assert.throws(()=>prepareRelocatedAdmission(input),Error,kind);f.unchanged();
+    if(kind==='exists')assert.equal(readFileSync(input.destination,'utf8'),'foreign');
+    assert.equal(existsSync(join(input.configuration.authorityDirectory,'owner.lock')),false,kind);
+  }
+});
 
-for(const kind of ['corrupt','schema7','schema23','wrong-checksum','foreign-key'] as const)
- test(`relocation rejects ${kind} backup and permits a fresh isolated attempt`,async t=>{
-  const f=await fixture(t),bad=join(f.d.root,'bad.sqlite');copyFileSync(f.input.backupPath,bad);
-  if(kind==='corrupt')writeFileSync(bad,'not a database');
-  else {const db=new Database(bad);try {
-    db.pragma('journal_mode = DELETE');
-    if(kind==='schema7')db.prepare('DELETE FROM form_migrations WHERE version>7').run();
-    if(kind==='schema23')for(let version=migrationDigests.length+1;version<=23;version++)db.prepare('INSERT INTO form_migrations(version,checksum,applied_at) VALUES(?,?,?)').run(version,'0'.repeat(64),new Date().toISOString());
-    if(kind==='wrong-checksum')db.prepare('UPDATE form_migrations SET checksum=? WHERE version=1').run('0'.repeat(64));
-    if(kind==='foreign-key'){db.pragma('foreign_keys=OFF');db.exec('CREATE TABLE synthetic_parent(id INTEGER PRIMARY KEY); CREATE TABLE synthetic_child(parent INTEGER REFERENCES synthetic_parent(id)); INSERT INTO synthetic_child VALUES(1)');}
-  }finally{db.close();}}
-  chmodSync(bad,0o600);
-  assert.throws(()=>prepareRelocatedAdmission({...f.input,backupPath:bad,expectedBackupDigest:fileDigest(bad,f.d.configuration.ownerUid)}));
-  f.unchanged();assert.equal(existsSync(f.input.destination),true);
+test('relocation rejects corrupt, wrong-schema, wrong-checksum and foreign-key backups and permits a fresh isolated attempt',async t=>{
+  const f=await fixture(t);
+  for(const kind of ['corrupt','schema7','schema23','wrong-checksum','foreign-key'] as const){
+    const bad=join(f.d.root,`bad-${kind}.sqlite`),destination=join(f.d.root,`dest-${kind}.sqlite`);
+    copyFileSync(f.input.backupPath,bad);
+    if(kind==='corrupt')writeFileSync(bad,'not a database');
+    else {const db=new Database(bad);try {
+      db.pragma('journal_mode = DELETE');
+      if(kind==='schema7')db.prepare('DELETE FROM form_migrations WHERE version>7').run();
+      if(kind==='schema23')for(let version=migrationDigests.length+1;version<=23;version++)db.prepare('INSERT INTO form_migrations(version,checksum,applied_at) VALUES(?,?,?)').run(version,'0'.repeat(64),new Date().toISOString());
+      if(kind==='wrong-checksum')db.prepare('UPDATE form_migrations SET checksum=? WHERE version=1').run('0'.repeat(64));
+      if(kind==='foreign-key'){db.pragma('foreign_keys=OFF');db.exec('CREATE TABLE synthetic_parent(id INTEGER PRIMARY KEY); CREATE TABLE synthetic_child(parent INTEGER REFERENCES synthetic_parent(id)); INSERT INTO synthetic_child VALUES(1)');}
+    }finally{db.close();}}
+    chmodSync(bad,0o600);
+    assert.throws(()=>prepareRelocatedAdmission({...f.input,backupPath:bad,expectedBackupDigest:fileDigest(bad,f.d.configuration.ownerUid),destination,operationId:randomUUID()}),Error,kind);
+    f.unchanged();assert.equal(existsSync(destination),true,kind);
+  }
   const next=prepareRelocatedAdmission({...f.input,destination:join(f.d.root,'second-attempt.sqlite'),operationId:randomUUID()});
   assert.equal(next.state,'prepared_restore');assert.deepEqual(readFileSync(f.input.mainPath),f.source);
- });
+});
 
-for(const kind of ['missing-ledger','missing-witness','corrupt-ledger','wrong-ledger-schema','stale-witness','pending-witness'] as const)
- test(`relocation rejects ${kind} without a new authority or admission`,async t=>{
+test('relocation rejects missing, corrupt, schema-drifted, stale and pending independent authority without a new admission',async t=>{
   const f=await fixture(t),directory=f.input.configuration.authorityDirectory;
-  if(kind==='missing-ledger'||kind==='missing-witness'){
-    const path=join(directory,kind==='missing-ledger'?'ledger.sqlite':'currentness.json');renameSync(path,path+'.preserved');
-  }else if(kind==='corrupt-ledger'){
-    writeFileSync(join(directory,'ledger.sqlite'),'corrupt independent ledger');
-  }else if(kind==='wrong-ledger-schema'){
-    const db=new Database(join(directory,'ledger.sqlite'));try{db.exec('CREATE TABLE unexpected_authority_table(id TEXT)');}finally{db.close();}
-  }else{
-    const file=new JsonFile(join(directory,'currentness.json'),f.input.configuration.ownerUid,witnessSchema),value=file.read();
-    file.replace(kind==='stale-witness'?{...value,committedSequence:value.committedSequence+1}:
-      {...value,pending:{sequence:1,priorHeadDigest:value.committedHeadDigest,nextHeadDigest:'0'.repeat(64),recordDigest:'0'.repeat(64),operationId:randomUUID()}},'synthetic-witness');
+  const witnessPath=join(directory,'currentness.json'),savedWitness=new JsonFile(witnessPath,f.input.configuration.ownerUid,witnessSchema).read();
+  for(const kind of ['missing-ledger','missing-witness','wrong-ledger-schema','stale-witness','pending-witness','corrupt-ledger'] as const){
+    const destination=join(f.d.root,`auth-${kind}.sqlite`);
+    if(kind==='missing-ledger'||kind==='missing-witness'){
+      const path=join(directory,kind==='missing-ledger'?'ledger.sqlite':'currentness.json');renameSync(path,path+'.preserved');
+      try{assert.throws(()=>prepareRelocatedAdmission({...f.input,destination,operationId:randomUUID()}),Error,kind);}
+      finally{renameSync(path+'.preserved',path);}
+    }else if(kind==='wrong-ledger-schema'){
+      const db=new Database(join(directory,'ledger.sqlite'));try{db.exec('CREATE TABLE unexpected_authority_table(id TEXT)');}finally{db.close();}
+      try{assert.throws(()=>prepareRelocatedAdmission({...f.input,destination,operationId:randomUUID()}),Error,kind);}
+      finally{const db=new Database(join(directory,'ledger.sqlite'));try{db.exec('DROP TABLE unexpected_authority_table');}finally{db.close();}}
+    }else if(kind==='stale-witness'||kind==='pending-witness'){
+      const file=new JsonFile(witnessPath,f.input.configuration.ownerUid,witnessSchema);
+      file.replace(kind==='stale-witness'?{...savedWitness,committedSequence:savedWitness.committedSequence+1}:
+        {...savedWitness,pending:{sequence:1,priorHeadDigest:savedWitness.committedHeadDigest,nextHeadDigest:'0'.repeat(64),recordDigest:'0'.repeat(64),operationId:randomUUID()}},'synthetic-witness');
+      try{assert.throws(()=>prepareRelocatedAdmission({...f.input,destination,operationId:randomUUID()}),Error,kind);}
+      finally{new JsonFile(witnessPath,f.input.configuration.ownerUid,witnessSchema).replace(savedWitness,'restore-witness');}
+    }else{
+      writeFileSync(join(directory,'ledger.sqlite'),'corrupt independent ledger');
+      assert.throws(()=>prepareRelocatedAdmission({...f.input,destination,operationId:randomUUID()}),Error,kind);
+    }
+    f.unchanged();assert.equal(existsSync(destination),false,kind);
   }
-  assert.throws(()=>prepareRelocatedAdmission(f.input));f.unchanged();assert.equal(existsSync(f.input.destination),false);
- });
+});
 
 test('precommit failure preserves admission and source; a new destination can retry',async t=>{
   const f=await fixture(t);
