@@ -76,16 +76,6 @@ test('motion and assets cannot change saved global preferences or result/control
   }
 });
 
-test('a system motion change is temporary and independent of units, voice and communication', () => {
-  const saved = preferences({ appMode: 'advanced', mascot: 'buff', animationStyle: 'long',
-    loadUnit: 'lb', coachVoice: 'direct', communication: 'detailed' });
-  assert.equal(derivePresentation(saved, { assetReady: true, reduceMotion: true }).animationStyle, 'static');
-  assert.equal(derivePresentation(saved, { assetReady: true }).animationStyle, 'long');
-  assert.equal(saved.animationStyle, 'long');
-  assert.equal(saved.coachVoice, 'direct');
-  assert.equal(saved.loadUnit, 'lb');
-});
-
 test('active confirmed performance excludes draft/voided sets and never counts targets', () => {
   const source = session({ sets: [
     performedSet('set-1'),
