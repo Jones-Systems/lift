@@ -6,3 +6,6 @@ export type { BugDiagnostics, BugReportInput, CanonicalBugReportInput, BugReport
 export { createBugIntakeFlow, type BugIntakeFlow, type BugIntakeFlowBinding, type BugIntakeFlowState, type BugReportReview } from './flow';
 export { createBugOutcomeConsumer, parseBugReporterOutcome, type BugReporterOutcomeStatus, type BugReporterOutcome, type BugReporterOutcomePort,
   type BugOutcomeConsumerBinding, type BugOutcomeConsumerState, type BugOutcomeConsumer } from './outcome';
+export { BugReportRoute, BugReportScreen, type BugReportScreenProps } from './BugReportScreen';
+export { collectBugDiagnostics } from './diagnostics';
+export { useBugIntakeFlow, useBugOutcome, useFlowState } from './useBugIntakeFlow';
