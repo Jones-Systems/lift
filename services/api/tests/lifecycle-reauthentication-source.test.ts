@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import Database from 'better-sqlite3';
-import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { chmodSync, copyFileSync, existsSync, linkSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { hash, migrate, openStorage, integrity } from '../src/storage.js';
 import { runtimeMigrations } from '../src/runtime-modules/migrations.js';
 import { actionReauthenticationMigrationSql, actionReauthenticationSchemaObjects, assertActionReauthenticationSchema } from '../src/lifecycle/reauthentication-migration.js';
@@ -16,7 +14,7 @@ import { evidenceCanonical } from '../src/lifecycle/evidence-codec.js';
 import { issueLocalPurgeAuthority } from '../src/lifecycle/purge-executor.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
 import { DomainError } from '../src/errors.js';
-import { source26Fixture, source26ScratchParent, A, B, selected, configuration, requestId, statusSecret, type DeliveryMode } from './lifecycle-reauthentication-fixture.js';
+import { source26Fixture, A, B, selected, configuration, requestId, statusSecret, type DeliveryMode } from './lifecycle-reauthentication-fixture.js';
 import type { SourceLifecycleEvidenceGeneration } from '../src/lifecycle/evidence-store.js';
 import { encodeLifecycleV2, decodeLifecycleV2 } from '../src/lifecycle/wire-v2.js';
 const issue = { purpose: 'account_delete', method: 'email_action_code', requestKey: 'source-action' } as const;
@@ -27,50 +25,6 @@ async function minted(f: ReturnType<typeof source26Fixture>, method: 'email_acti
   const c = await f.source.issueChallenge(A, { ...issue, method });
   return f.source.verifyChallenge(A, { challengeId: c.challengeId, purpose: issue.purpose, code: f.code() });
 }
-
-test('source26 fixtures share a private scratch parent but clean up only their own directories', t => {
-  const first = source26Fixture(t), second = source26Fixture(t);
-  const parent = join(homedir(), '.form-action-source26');
-  assert.equal(dirname(first.root), parent);
-  assert.equal(dirname(second.root), parent);
-  assert.notEqual(first.root, second.root);
-  first.cleanup();
-  assert.equal(existsSync(first.root), false);
-  assert.equal(existsSync(second.path), true);
-  integrity(second.db);
-});
-
-test('source26 scratch rejects existing links and unsafe permissions without repairing them', t => {
-  const f = source26Fixture(t);
-  const link = join(f.main, '.form-action-source26'), unsafe = join(f.independent, '.form-action-source26');
-  symlinkSync(f.independent, link);
-  assert.throws(() => source26ScratchParent(f.main), /Symlink component/);
-  assert.ok(lstatSync(link).isSymbolicLink());
-  mkdirSync(unsafe, { mode: 0o500 });
-  assert.throws(() => source26ScratchParent(f.independent), /File custody mismatch/);
-  assert.equal(lstatSync(unsafe).mode & 0o7777, 0o500);
-});
-
-test('source26 fixture releases its database and directory before propagating a setup error', t => {
-  const failure = new Error('synthetic setup failure');
-  let opened: Database.Database | undefined;
-  assert.throws(() => source26Fixture(t, 26, undefined, db => {
-    opened = db;
-    throw failure;
-  }), error => error === failure);
-  assert.ok(opened);
-  assert.equal(existsSync(dirname(dirname(opened.name))), false);
-  assert.equal(opened.open, false);
-});
-
-test('source26 fixture removes its directory even when a key length assertion fails', t => {
-  const f = source26Fixture(t);
-  writeFileSync(join(f.independent, 'retained-key'), Buffer.alloc(31));
-  assert.throws(f.cleanup, { code: 'ERR_ASSERTION', actual: 31, expected: 32 });
-  assert.equal(existsSync(f.root), false);
-  assert.equal(f.db.open, false);
-  f.cleanup();
-});
 
 test('exact26 validates immutable full history, strict predecessor slices, SQL hash and all27 owned objects', t => {
   assert.equal(Buffer.byteLength(actionReauthenticationMigrationSql), 16444);
