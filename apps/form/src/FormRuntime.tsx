@@ -37,7 +37,6 @@ import {
 type RuntimeProps = Omit<FormAccountAppProps,
   'commandOwnerForSession' | 'lifecycleSession' | 'speech' | 'scopedSpeech' | 'appMode' | 'resources' | 'renderBody' | 'renderActivity' | 'renderCommunity' | 'renderFeatureRequests' | 'onSessionAction'> & {
   resources?: FormAccountAppProps['resources'];
-  accountClosure?: 'source-only';
   guidedPhotos?: boolean;
   standardNative?: SharedVoiceStandardConfiguration;
   standardTurn?: StandardClientTurnPort;
@@ -169,6 +168,7 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
     }}
     scopedSpeech={scopedSpeech}
     lifecycleSession={lifecycleSession}
+    accountClosure={accountClosure}
     commandOwnerForSession={commandOwnerForSession}
     appMode={appMode}
     identity={runtimeIdentity}

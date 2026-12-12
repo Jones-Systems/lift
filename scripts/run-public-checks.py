@@ -100,17 +100,22 @@ API_TESTS = {
 }
 # Observed hosted-runner seconds per lifecycle-runtime file (other files weigh 1). They only balance the
 # file-isolated shards below; every file still runs exactly once, serially inside its own shard process.
-LIFECYCLE_RUNTIME_SHARDS = 4
+# 7 equal-weight shards (~20-25s each on hosted runners, 0s weight spread) prevent any single
+# lifecycle-runtime shard from being stranded at the tail after typecheck or a cold Jest run.
+LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
-    "tests/purchases/status-projection.test.ts": 140, "tests/purchases/status-source.test.ts": 54,
-    "tests/lifecycle-evidence.test.ts": 44, "tests/lifecycle-provider-revocation.test.ts": 33,
-    "tests/lifecycle-reauthentication.test.ts": 24, "tests/integration/account-modules/server.test.ts": 14,
-    "tests/lifecycle-reauthentication-source.test.ts": 13, "tests/runtime-modules/late-boundary-regression.test.ts": 12,
-    "tests/runtime-modules/restore-admission.test.ts": 10, "tests/integration/request-factories.test.ts": 9,
-    "tests/runtime-modules/relocated-admission.test.ts": 7, "tests/runtime-modules/capability-and-denial.test.ts": 6,
-    "tests/runtime-modules/export-http.test.ts": 6, "tests/runtime-modules/composition-http.test.ts": 5,
-    "tests/runtime-modules/restore-drill.test.ts": 5, "tests/runtime-modules/closed-read-admission.test.ts": 5,
-    "tests/runtime-modules/configuration-and-lifetime.test.ts": 4, "tests/lifecycle.test.ts": 3,
+    "tests/purchases/status-source.test.ts": 18, "tests/purchases/status-projection.test.ts": 13,
+    "tests/lifecycle-evidence.test.ts": 10, "tests/runtime-modules/late-boundary-regression.test.ts": 10,
+    "tests/runtime-modules/restore-admission.test.ts": 10, "tests/integration/account-modules/server.test.ts": 9,
+    "tests/integration/request-factories.test.ts": 8, "tests/runtime-modules/relocated-admission.test.ts": 7,
+    "tests/runtime-modules/export-http.test.ts": 6, "tests/lifecycle-provider-revocation.test.ts": 5,
+    "tests/runtime-modules/capability-and-denial.test.ts": 5, "tests/runtime-modules/composition-http.test.ts": 5,
+    "tests/runtime-modules/configuration-and-lifetime.test.ts": 5, "tests/runtime-modules/restore-drill.test.ts": 5,
+    "tests/runtime-modules/closed-read-admission.test.ts": 4, "tests/lifecycle-reauthentication-source.test.ts": 3,
+    "tests/lifecycle-reauthentication.test.ts": 3, "tests/purchases/status-codec.test.ts": 3,
+    "tests/runtime-modules/migrations-and-restart.test.ts": 3, "tests/lifecycle-export.test.ts": 2,
+    "tests/lifecycle-http.test.ts": 2, "tests/lifecycle.test.ts": 2,
+    "tests/runtime-modules/authority-currentness.test.ts": 2, "tests/runtime-modules/closed-read-storage.test.ts": 2,
 }
 NODE_TEST_COUNT = re.compile(r"^\u2139 (tests|suites|pass|fail|cancelled|skipped|todo) (\d+)$", re.M)
 # Final summaries of each test runner. A runner that exits 0 without one, or with zero executed cases, proves nothing.
@@ -285,8 +290,84 @@ def copy_inputs(root, destination, install):
                 (destination / directory / "node_modules").symlink_to(dependencies, target_is_directory=True)
 
 
+API_DIST_APP_GROUPS = frozenset({"form208", "native-e2e-app", "lifecycle-wire-v2"})
+
+
+def command_dependencies(commands):
+    """Map each command index to the prerequisite command indices that must pass before it starts."""
+    api_install = next((i for i, cmd in enumerate(commands) if cmd["group"] == "install" and cmd["cwd"] == API), None)
+    app_install = next((i for i, cmd in enumerate(commands) if cmd["group"] == "install" and cmd["cwd"] == APP), None)
+    api_compile = next((i for i, cmd in enumerate(commands) if cmd["group"] == "api-compile"), None)
+    known = set(GROUP_IDS) | {"install"}
+    deps = {}
+    last_static_ratchet = None
+    last_unknown_fg = None
+    for index, command in enumerate(commands):
+        group, cwd = command["group"], command["cwd"]
+        required = set()
+        if group in ("install", "runner-contract", "simulator-portable"):
+            pass
+        elif group == "static-ratchet":
+            if last_static_ratchet is not None:
+                required.add(last_static_ratchet)
+            last_static_ratchet = index
+        elif group in ("api-compile", "form104-139"):
+            if api_install is not None:
+                required.add(api_install)
+        elif group == "app-static":
+            if app_install is not None:
+                required.add(app_install)
+            # apps/form typecheck follows cross-package type imports into services/api/src/ (zod, better-sqlite3).
+            if command["argv"] == ["npm", "run", "typecheck"] and api_install is not None:
+                required.add(api_install)
+        elif group in known:
+            if cwd == API:
+                if api_compile is not None:
+                    required.add(api_compile)
+                elif api_install is not None:
+                    required.add(api_install)
+            elif cwd == APP:
+                if app_install is not None:
+                    required.add(app_install)
+                # App CJS interop suites load fresh emitted services/api/dist/ modules; Jest renderer does not.
+                if group in API_DIST_APP_GROUPS and command.get("runner") != "jest" and api_compile is not None:
+                    required.add(api_compile)
+        else:
+            # Synthetic fixture groups keep serial foreground order while allowing background overlap.
+            if not command.get("background"):
+                if last_unknown_fg is not None:
+                    required.add(last_unknown_fg)
+                last_unknown_fg = index
+        deps[index] = frozenset(required)
+    return deps
+
+
+def command_priority(index, command):
+    """Critical-path scheduling priority so installs, compile, typecheck and heavy suites start earliest."""
+    group, cwd = command["group"], command["cwd"]
+    if group == "install":
+        return (0 if cwd == API else 1, index)
+    if group == "api-compile":
+        return (2, index)
+    if group == "app-static" and command["argv"] == ["npm", "run", "typecheck"]:
+        return (3, index)
+    if group == "lifecycle-runtime":
+        return (4, index)
+    if group == "native-e2e-app" and command.get("runner") == "jest":
+        return (5, index)
+    if group in ("plan-revision", "native-e2e-app", "native-e2e-backend"):
+        return (6, index)
+    if group == "runner-contract":
+        return (7, index)
+    if group == "static-ratchet":
+        return (8, index)
+    if group == "simulator-portable" and command["argv"][-1].endswith("ios_e2e.test.py"):
+        return (9, index)
+    return (10, index)
+
+
 @contextmanager
-def owned_workspace(root, install):
+def owned_workspace(root, install, stable_name=None):
     parent = Path.home()
     if not parent.is_absolute() or parent.resolve(strict=True) != parent or parent.is_relative_to(root.resolve()):
         raise ValueError("Unsafe public workspace parent: HOME must be canonical and outside the source checkout")
@@ -296,6 +377,19 @@ def owned_workspace(root, install):
             raise ValueError("Unsafe public workspace parent: directory ancestors must not be symlinks or group/other writable")
         if ancestor == parent and metadata.st_uid != os.getuid():
             raise ValueError("Unsafe public workspace parent: HOME must belong to the current user")
+    if stable_name:
+        candidate = parent / stable_name
+        try:
+            os.mkdir(candidate, 0o700)
+        except FileExistsError:
+            candidate = None
+        if candidate is not None:
+            try:
+                copy_inputs(root, candidate, install)
+                yield candidate
+            finally:
+                shutil.rmtree(candidate)
+            return
     with tempfile.TemporaryDirectory(prefix=".lift-public-", dir=parent) as temporary:
         workspace = Path(temporary)
         copy_inputs(root, workspace, install)
@@ -335,46 +429,27 @@ def node_test_counts(text):
     return counts
 
 
-def run_command(command, workspace, environment, log):
-    started = time.monotonic()
-    child = None
-    with log.open("w") as output:
-        try:
-            child = subprocess.Popen(command["argv"], cwd=workspace / command["cwd"], env=environment,
-                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                     start_new_session=True)
-            for line in child.stdout:
-                output.write(line)
-                print(line, end="", flush=True)
-            code = child.wait()
-            return {"returncode": code, "seconds": round(time.monotonic() - started, 3)}
-        finally:
-            if child is not None:
-                stop_group(child)
-                child.stdout.close()
-
-
-class BackgroundCommands:
-    """File-isolated commands that run beside the serial foreground; their logs print when each one ends."""
+class CommandPool:
+    """Bounded worker pool running dependency-ready commands in isolated process groups."""
 
     def __init__(self):
         self.running = []
 
-    def start(self, command, workspace, environment, log, result):
+    def start(self, index, command, exec_argv, workspace, environment, log, result):
         handle = log.open("w")
         try:
-            child = subprocess.Popen(command["argv"], cwd=workspace / command["cwd"], env=environment,
+            child = subprocess.Popen(exec_argv, cwd=workspace / command["cwd"], env=environment,
                                      stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
         except BaseException:
             handle.close()
             raise
-        self.running.append((result, child, handle, log, time.monotonic()))
+        self.running.append((index, result, child, handle, log, time.monotonic()))
 
     def reap(self):
-        """Record every finished command; return the first failed result, if any."""
-        failed = None
+        """Record every finished command; return (finished_indices, first_failed_result)."""
+        finished, failed = [], None
         for entry in list(self.running):
-            result, child, handle, log, started = entry
+            index, result, child, handle, log, started = entry
             code = child.poll()
             if code is None:
                 continue
@@ -384,41 +459,38 @@ class BackgroundCommands:
             text = log.read_text(errors="replace")
             result.update({"returncode": code, "seconds": round(time.monotonic() - started, 3),
                            "status": "passed" if code == 0 else "failed"})
-            print(f"\n[{result['group']} {result.get('shard', '')}] finished with {code} after {result['seconds']}s", flush=True)
+            label = f"{result['group']} {result['shard']}" if result.get("shard") else result["group"]
+            print(f"\n[{label}] finished with {code} after {result['seconds']}s", flush=True)
             print(text, end="" if text.endswith("\n") or not text else "\n", flush=True)
             reason = vacuous(result, log) if code == 0 else None
             if reason:
                 result.update({"status": "failed", "qualification_error": reason})
-                print(f"[{result['group']} {result.get('shard', '')}] {reason}", flush=True)
+                print(f"[{label}] {reason}", flush=True)
+            finished.append(index)
             if result["status"] == "failed" and failed is None:
                 failed = result
-        return failed
-
-    def wait(self):
-        while self.running:
-            failed = self.reap()
-            if failed:
-                return failed
-            time.sleep(0.2)
-        return None
+        return finished, failed
 
     def stop(self, status):
-        for result, child, handle, _log, started in self.running:
+        for _index, result, child, handle, _log, started in self.running:
             stop_group(child)
             handle.close()
             result.update({"returncode": child.returncode, "seconds": round(time.monotonic() - started, 3), "status": status})
         self.running = []
 
 
-def execute(root, output, contract, install=False, npm_cache=None):
+def execute(root, output, contract, install=False, npm_cache=None, jest_cache=None, workers=None):
     output.mkdir(parents=True, exist_ok=False)
+    max_workers = max(1, workers if workers is not None else min(4, os.cpu_count() or 1))
     receipt = {**contract, "source_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
                "helper_sha256": digest(root / HELPER), "input_sha256": {}, "results": [], "status": "running"}
     for command in contract["commands"]:
         for source in command["test_sources"]:
             receipt["input_sha256"][source] = digest(root / source)
     primary_status = 0
-    background = BackgroundCommands()
+    pool = CommandPool()
+    results_by_index = {}
+    install_commands = []
 
     def failure(result):
         receipt["status"] = "failed"
@@ -427,7 +499,11 @@ def execute(root, output, contract, install=False, npm_cache=None):
         return result["returncode"] if result["returncode"] > 0 else 128 - result["returncode"]
 
     try:
-        with cancellation_handlers(), owned_workspace(root, install) as workspace:
+        # jest-expo embeds the absolute workspace path in its babel-jest transformer config;
+        # a deterministic owned directory name lets sequential runs hit --jest-cache while
+        # concurrent runs atomically fall back to TemporaryDirectory.
+        stable_name = ".lift-public-run" if jest_cache else None
+        with cancellation_handlers(), owned_workspace(root, install, stable_name=stable_name) as workspace:
             receipt["scratch_root"] = str(workspace)
             home = workspace / "home"
             home.mkdir(mode=0o700)
@@ -435,45 +511,52 @@ def execute(root, output, contract, install=False, npm_cache=None):
                            "PYTHONDONTWRITEBYTECODE": "1", "CI": "1", "EXPO_NO_TELEMETRY": "1",
                            "EXPO_NO_DOTENV": "1", "EXPO_PUBLIC_FORM_API_URL": "http://127.0.0.1:9",
                            "npm_config_cache": str(workspace / "npm-cache")}
+            if jest_cache:
+                jest_cache.mkdir(parents=True, exist_ok=True)
             # A caller-owned lockfile-keyed cache only feeds locked installs; checks keep the owned workspace cache.
-            installer = ["npm", "ci", "--prefer-offline"] if npm_cache else ["npm", "ci"]
-            commands = ([{"group": "install", "cwd": directory, "argv": installer, "test_sources": []}
-                         for directory in (API, APP)] if install else []) + contract["commands"]
+            installer = ["npm", "ci", "--prefer-offline", "--no-audit", "--no-fund"] if npm_cache else ["npm", "ci", "--no-audit", "--no-fund"]
+            install_commands = ([{"group": "install", "cwd": directory, "argv": installer, "test_sources": []}
+                                 for directory in (API, APP)] if install else [])
+            commands = install_commands + contract["commands"]
+            deps = command_dependencies(commands)
+            pending = set(range(len(commands)))
+            completed_indices = set()
             try:
-                for index, command in enumerate(commands):
-                    failed = background.reap()
+                while pending or pool.running:
+                    finished, failed = pool.reap()
+                    completed_indices.update(finished)
                     if failed:
+                        pool.stop("terminated")
                         primary_status = failure(failed)
                         return primary_status
-                    print(f"\n[{command['group']}] {command['cwd']}: {json.dumps(command['argv'])}", flush=True)
-                    name = command["group"] + ("-" + command["shard"].split("/")[0] if command.get("shard") else "")
-                    result = {**command, "log": f"{index:02d}-{name}.log", "status": "running"}
-                    receipt["results"].append(result)
-                    child_environment = {**environment, "npm_config_cache": str(npm_cache)} if npm_cache and command["group"] == "install" else environment
-                    if command.get("background"):
-                        background.start(command, workspace, child_environment, output / result["log"], result)
-                        continue
-                    result.update(run_command(command, workspace, child_environment, output / result["log"]))
-                    result["status"] = "passed" if result["returncode"] == 0 else "failed"
-                    reason = vacuous(result, output / result["log"]) if result["returncode"] == 0 else None
-                    if reason:
-                        result.update({"status": "failed", "qualification_error": reason})
-                        print(f"[{command['group']}] {reason}", flush=True)
-                    if result["status"] == "failed":
-                        primary_status = failure(result)
-                        return primary_status
-                failed = background.wait()
-                if failed:
-                    primary_status = failure(failed)
-                    return primary_status
+                    launched = False
+                    while len(pool.running) < max_workers:
+                        ready = [idx for idx in pending if deps[idx] <= completed_indices]
+                        if not ready:
+                            break
+                        index = min(ready, key=lambda idx: command_priority(idx, commands[idx]))
+                        pending.remove(index)
+                        command = commands[index]
+                        exec_argv = list(command["argv"])
+                        if jest_cache and command.get("runner") == "jest":
+                            exec_argv.extend(["--cache", "--cacheDirectory", str(jest_cache)])
+                        print(f"\n[{command['group']}] {command['cwd']}: {json.dumps(exec_argv)}", flush=True)
+                        name = command["group"] + ("-" + command["shard"].split("/")[0] if command.get("shard") else "")
+                        result = {**command, "log": f"{index:02d}-{name}.log", "status": "running"}
+                        results_by_index[index] = result
+                        child_environment = {**environment, "npm_config_cache": str(npm_cache)} if npm_cache and command["group"] == "install" else environment
+                        pool.start(index, command, exec_argv, workspace, child_environment, output / result["log"], result)
+                        launched = True
+                    if pool.running and not launched:
+                        time.sleep(0.02)
                 receipt["status"] = "passed"
                 return 0
             except InterruptedError:
-                background.stop("interrupted")
+                pool.stop("interrupted")
                 raise
             finally:
-                # Stop shards before the owned workspace is removed.
-                background.stop("terminated")
+                # Stop any remaining workers before the owned workspace is removed.
+                pool.stop("terminated")
     except InterruptedError as error:
         receipt["status"] = "cancelled"
         receipt["error"] = str(error)
@@ -484,6 +567,7 @@ def execute(root, output, contract, install=False, npm_cache=None):
         return primary_status or 1
     finally:
         receipt["scratch_removed"] = not Path(receipt.get("scratch_root", root)).exists()
+        receipt["results"] = [results_by_index[idx] for idx in sorted(results_by_index)]
         for result in receipt["results"]:
             if result["status"] == "running":
                 result["status"] = "interrupted" if receipt["status"] == "cancelled" else "failed"
@@ -502,8 +586,9 @@ def execute(root, output, contract, install=False, npm_cache=None):
             if result.get("executed_tests"):
                 executed[result["group"]] = executed.get(result["group"], 0) + result["executed_tests"]["executed"]
         receipt["executed_test_totals"] = executed
-        completed = len([result for result in receipt["results"] if result["group"] != "install"])
-        receipt["not_run"] = contract["commands"][completed:]
+        install_count = len(install_commands)
+        started_contract = {idx - install_count for idx in results_by_index if idx >= install_count}
+        receipt["not_run"] = [cmd for idx, cmd in enumerate(contract["commands"]) if idx not in started_contract]
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
 
@@ -514,7 +599,12 @@ def main():
     parser.add_argument("--install", action="store_true", help="Install locked dependencies inside the owned workspace")
     parser.add_argument("--output", type=Path, default=Path("public-check-evidence"))
     parser.add_argument("--npm-cache", type=Path, help="Caller-owned npm cache for --install (for example a lockfile-keyed CI cache)")
+    parser.add_argument("--jest-cache", type=Path, help="Caller-owned Jest transform cache outside the source checkout")
+    parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1),
+                        help="Maximum concurrent command workers (default: min(4, CPU count))")
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers must be at least 1")
     root = Path(__file__).resolve().parent.parent
     contract = selection(root, args.group)
     if args.list:
@@ -526,7 +616,10 @@ def main():
     npm_cache = args.npm_cache.resolve() if args.npm_cache else None
     if npm_cache and (not args.install or npm_cache.is_relative_to(root)):
         parser.error("--npm-cache requires --install and a cache outside the source checkout")
-    return execute(root, output, contract, args.install, npm_cache)
+    jest_cache = args.jest_cache.resolve() if args.jest_cache else None
+    if jest_cache and jest_cache.is_relative_to(root):
+        parser.error("--jest-cache must be outside the source checkout")
+    return execute(root, output, contract, args.install, npm_cache, jest_cache, args.workers)
 
 
 if __name__ == "__main__":

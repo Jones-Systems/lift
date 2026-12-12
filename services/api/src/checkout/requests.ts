@@ -32,10 +32,10 @@ function checkoutBody(row: Reservation, config: StripeConfiguration) {
 }
 
 export async function startCheckout(db: Sqlite, config: StripeConfiguration, ports: StripeTransport,
-  actor: AccountContext, input: unknown, requestKey: string | undefined, authorize: () => void, now: () => number,
+  actor: AccountContext, input: unknown, requestKey: string | undefined, authorize: (purpose: 'read' | 'sale') => void, now: () => number,
   settle: (client: StripeClient, row: Reservation, session: Json) => Promise<void>, verifyOffer?: () => void
 ): Promise<StripeCheckoutResult> {
-  authorize();
+  authorize('read');
   if (typeof requestKey !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(requestKey))
     throw new DomainError(400, 'idempotency_key_required');
   if (!accountUuid.test(actor.accountId) || !input || typeof input !== 'object' || Array.isArray(input)
@@ -52,17 +52,28 @@ export async function startCheckout(db: Sqlite, config: StripeConfiguration, por
     intent_hash: digest([input.plan, price, config.successUrl, config.cancelUrl]),
   };
   const initial = selectReservation(db, namespace, intent, resume);
+  // A known Session can be reconciled after the Price is archived or another channel
+  // becomes active. Replaying a POST could still create a Session, so it needs sale approval.
+  const knownResume = resume && initial?.session_id != null;
+  const authorizeSale = () => {
+    authorize('sale');
+    if (!signingSecrets(config, ports).length) throw new DomainError(503, 'stripe_signing_secret_unavailable');
+  };
   let reserved = !!initial;
   try {
     if (initial?.session_id === null) requireReplayWindow(initial, now());
-    if (!signingSecrets(config, ports).length) throw new DomainError(503, 'stripe_signing_secret_unavailable');
+    if (!knownResume) authorizeSale();
     const client = await connectStripe(config, ports);
-    const selected = await client.get('prices', price);
-    if (selected.active !== true || !productForPrice(selected, config)) throw new DomainError(503, 'stripe_price_unavailable');
+    const verifyPrice = async () => {
+      const selected = await client.get('prices', price);
+      if (selected.active !== true || !productForPrice(selected, config)) throw new DomainError(503, 'stripe_price_unavailable');
+    };
+    if (!knownResume) await verifyPrice();
     // A nested savepoint cannot establish durability before an external POST.
     if (db.inTransaction) throw new DomainError(503, 'stripe_checkout_unavailable');
     const operation = withActiveWrite(db, actor, () => {
-      authorize();
+      if (knownResume) authorize('read');
+      else authorizeSale();
       // Provider reads yield to other sessions. Recheck the exact offer inside the reservation transaction.
       verifyOffer?.();
       const prior = initial ? currentReservation(db, namespace, initial) : selectReservation(db, namespace, intent, resume);
@@ -71,6 +82,7 @@ export async function startCheckout(db: Sqlite, config: StripeConfiguration, por
         const id = prior.session_id;
         return { row: prior, kind: 'read', send: () => client.get('checkout/sessions', id) } as const;
       }
+      if (knownResume) return invalid();
       const time = now();
       // Keep the webhook binding independent of the caller-chosen idempotency key.
       const row: Reservation = prior ?? { ...intent, binding_id: randomBytes(32).toString('hex'),
@@ -89,7 +101,8 @@ export async function startCheckout(db: Sqlite, config: StripeConfiguration, por
       if (identity.bindingId !== row.binding_id || identity.accountId !== actor.accountId || identity.expiresAt !== row.expires_at
         || session.recovered_from != null) return invalid();
       withActiveWrite(db, actor, () => {
-        authorize();
+        authorize('read');
+        verifyOffer?.();
         const current = currentReservation(db, namespace, row);
         if (current.session_id !== null && identity.sessionId !== current.session_id) return invalid();
         if (expired) expireReservation(db, namespace, identity);
@@ -114,12 +127,22 @@ export async function startCheckout(db: Sqlite, config: StripeConfiguration, por
       await settle(client, row, session);
       throw new DomainError(409, 'stripe_checkout_closed');
     }
-    requireReplayWindow(row, now());
     if (session.status !== 'open' || session.payment_status !== 'unpaid' || session.subscription != null
       || typeof session.url !== 'string' || session.url.length > 8192) return invalid();
     const url = new URL(session.url);
     if (url.origin !== 'https://checkout.stripe.com' || url.username || url.password
       || url.pathname !== '/c/pay/' + id) return invalid();
+    if (knownResume) {
+      requireReplayWindow(row, now());
+      authorizeSale();
+      await verifyPrice();
+    }
+    withActiveWrite(db, actor, () => {
+      authorizeSale();
+      verifyOffer?.();
+      if (currentReservation(db, namespace, row).session_id !== id) return invalid();
+      requireReplayWindow(row, now());
+    });
     return { url: url.href, expiresAt: row.expires_at, environment: 'test' };
   } catch (error) {
     if (error instanceof DomainError) throw error;

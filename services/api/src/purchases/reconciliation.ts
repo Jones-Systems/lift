@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { HistoryResponse } from '@apple/app-store-server-library';
 import { DomainError } from '../errors.js';
 import type { AccountContext } from '../lifecycle/types.js';
+import { prepareCached } from '../lifecycle/guards.js';
 import type { Sqlite } from '../storage.js';
 import { accountUuid, appleTransactionId, validateAppleConfiguration } from './configuration.js';
 import { ApplePurchaseService } from './service.js';
@@ -63,8 +64,8 @@ export class ApplePurchaseReconciliation {
     private readonly clock: () => number = Date.now) {
     this.config = validateAppleConfiguration(configuration);
     this.ledger = new ApplePurchaseService(db, this.config, verifier, clock, ports.sourceStatus?.ledgerHooks);
-    db.prepare('SELECT handle FROM apple_purchase_reconciliations LIMIT 1').get();
-    db.prepare('SELECT notification_id FROM apple_purchase_notifications LIMIT 1').get();
+    prepareCached(db, 'SELECT handle FROM apple_purchase_reconciliations LIMIT 1').get();
+    prepareCached(db, 'SELECT notification_id FROM apple_purchase_notifications LIMIT 1').get();
   }
 
   private assertOwner(owner: PurchaseOwner): void {
@@ -89,7 +90,7 @@ export class ApplePurchaseReconciliation {
     });
     const read = (handle: string, owner?: PurchaseOwner): RunRow | undefined => {
       writer.lifecycle.assertActive(actor);
-      const row = this.db.prepare('SELECT * FROM apple_purchase_reconciliations WHERE handle=? AND account_id=?')
+      const row = prepareCached(this.db, 'SELECT * FROM apple_purchase_reconciliations WHERE handle=? AND account_id=?')
         .get(handle, actor.accountId) as RunRow | undefined;
       if (row && (row.actor_binding !== JSON.stringify(actor) || (owner && row.owner_binding !== JSON.stringify(owner))))
         fail('reconciliation_binding_mismatch');
@@ -168,14 +169,14 @@ export class ApplePurchaseReconciliation {
             const result = outcome(handle, rejection ? 'rejected' : page!.hasMore ? 'pending' : 'complete', rejection ?? null,
               expectedPage, rejection ? 0 : page?.items.length ?? 0);
             if (!current) {
-              this.db.prepare('INSERT INTO apple_purchase_reconciliations VALUES (?,?,?,?,?,?,?,?)')
+              prepareCached(this.db, 'INSERT INTO apple_purchase_reconciliations VALUES (?,?,?,?,?,?,?,?)')
                 .run(handle, owner.accountId, owner.originalTransactionId, JSON.stringify(owner), JSON.stringify(actor),
                   expectedPage + 1, page?.revision ?? null, JSON.stringify(result));
             } else {
-              this.db.prepare('UPDATE apple_purchase_reconciliations SET next_page=?,revision=?,outcome=? WHERE handle=?')
+              prepareCached(this.db, 'UPDATE apple_purchase_reconciliations SET next_page=?,revision=?,outcome=? WHERE handle=?')
                 .run(expectedPage + 1, page?.revision ?? current.revision, JSON.stringify(result), handle);
             }
-            this.db.prepare('INSERT INTO apple_purchase_reconciliation_pages VALUES (?,?,?,?)')
+            prepareCached(this.db, 'INSERT INTO apple_purchase_reconciliation_pages VALUES (?,?,?,?)')
               .run(handle, expectedPage, responseHash, JSON.stringify(result));
             return result;
           });
@@ -186,7 +187,7 @@ export class ApplePurchaseReconciliation {
 
   private replay(handle: string, expectedPage: number, row?: RunRow, responseHash?: string): ReconciliationOutcome | null {
     if (row && expectedPage < row.next_page) {
-      const page = this.db.prepare('SELECT outcome,response_hash FROM apple_purchase_reconciliation_pages WHERE handle=? AND request_page=?')
+      const page = prepareCached(this.db, 'SELECT outcome,response_hash FROM apple_purchase_reconciliation_pages WHERE handle=? AND request_page=?')
         .get(handle, expectedPage) as { outcome: string; response_hash: string } | undefined;
       if (!page) fail('reconciliation_checkpoint_stale');
       if (responseHash !== undefined && responseHash !== page.response_hash) fail('reconciliation_page_conflict');

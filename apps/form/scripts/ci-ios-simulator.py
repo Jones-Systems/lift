@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shlex
 import shutil
 import signal
 import struct
@@ -65,18 +66,44 @@ def sha256(path):
     return digest.hexdigest()
 
 
+_ACTIVE_PROCESSES = {}
+_ACTIVE_PROCESSES_LOCK = threading.Lock()
+
+
+def terminate_thread_process(thread_id):
+    """Best-effort termination of the subprocess group owned by a worker thread."""
+    with _ACTIVE_PROCESSES_LOCK:
+        process = _ACTIVE_PROCESSES.get(thread_id)
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except (OSError, ProcessLookupError):
+        return
+    try:
+        process.wait(timeout=1 if CANCELLED else 5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (OSError, ProcessLookupError):
+            pass
+
+
 def run(command, *, cwd, env, log, timeout=None, check=True):
     """Retain output and terminate the exact child process group on interruption."""
     print('Running ' + str(command[0]) + ' (' + log.name + ')', flush=True)
+    tid = threading.get_ident()
     with log.open('a') as stream:
         stream.write('$ ' + ' '.join(map(str, command)) + '\n')
         stream.flush()
         process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
                                    stderr=subprocess.STDOUT, start_new_session=True)
+        with _ACTIVE_PROCESSES_LOCK:
+            _ACTIVE_PROCESSES[tid] = process
         try:
             status = process.wait(timeout=timeout)
         except BaseException:
-            if CANCELLED:
+            if CANCELLED and threading.current_thread() is threading.main_thread():
                 for sig in e2e.SIGNALS:
                     signal.signal(sig, signal.SIG_IGN)
             try:
@@ -96,6 +123,10 @@ def run(command, *, cwd, env, log, timeout=None, check=True):
             except (OSError, subprocess.TimeoutExpired) as cleanup_error:
                 stream.write('Child cleanup error: ' + str(cleanup_error) + '\n')
             raise
+        finally:
+            with _ACTIVE_PROCESSES_LOCK:
+                if _ACTIVE_PROCESSES.get(tid) is process:
+                    _ACTIVE_PROCESSES.pop(tid, None)
         if status and check:
             stream.flush()
             print_failure_log(log)
@@ -665,6 +696,393 @@ def verify_e2e_simulator(built, *, expected_der, cwd, env, output, manifest):
                     host_signature_flags=hex(flags))
 
 
+SIMULATOR_RUNTIME = 'com.apple.CoreSimulator.SimRuntime.iOS-27-0'
+SIMULATOR_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17'
+
+# Non-essential Apple Intelligence, ML, Spotlight, Siri, media-analysis, iCloud,
+# HomeKit, Watch, Fitness+, ScreenTime, Safari, Ads, Maps, Mail, GameCenter,
+# Finance and Weather leaf daemons disabled during sequential simulator boot.
+# Core UI, install, Keychain, XCTest and Form-module daemons remain enabled.
+SLIM_SIMULATOR_DISABLED_JOBS = (
+    'com.apple.intelligenceplatformd',
+    'com.apple.intelligenceflowd',
+    'com.apple.generativeexperiencesd',
+    'com.apple.modelcatalogd',
+    'com.apple.modelmanagerd',
+    'com.apple.textunderstandingd',
+    'com.apple.translationd',
+    'com.apple.triald',
+    'com.apple.searchd',
+    'com.apple.spotlightknowledged.updater',
+    'com.apple.hybridsearchd',
+    'com.apple.fileindexerd',
+    'com.apple.mediaanalysisd',
+    'com.apple.photoanalysisd',
+    'com.apple.assetsd',
+    'com.apple.medialibraryd',
+    'com.apple.biomed',
+    'com.apple.biomesyncd',
+    'com.apple.parsecd',
+    'com.apple.parsec-fbf',
+    'com.apple.suggestd',
+    'com.apple.assistantd',
+    'com.apple.assistant_cdmd',
+    'com.apple.siri.context.service',
+    'com.apple.siriactionsd',
+    'com.apple.siriinferenced',
+    'com.apple.siriknowledged',
+    'com.apple.sirittsd',
+    'com.apple.corespeechd',
+    'com.apple.voicebankingd',
+    'com.apple.cloudd',
+    'com.apple.bird',
+    'com.apple.cksharingmanagementd',
+    'com.apple.syncdefaultsd',
+    'com.apple.homed',
+    'com.apple.homeeventsd',
+    'com.apple.PosterBoard',
+    'com.apple.chronod',
+    'com.apple.nanoregistryd',
+    'com.apple.nanoregistrylaunchd',
+    'com.apple.nanoprefsyncd.2',
+    'com.apple.nanotimekitcompaniond',
+    'com.apple.wcd',
+    'com.apple.fitnesscoachingd',
+    'com.apple.fitnessintelligenced',
+    'com.apple.fitcore',
+    'com.apple.activityawardsd',
+    'com.apple.sleepd',
+    'com.apple.ScreenTimeAgent',
+    'com.apple.ScreenTimeSettingsAgent',
+    'com.apple.UsageTrackingAgent',
+    'com.apple.FamilyControlsAgent',
+    'com.apple.familycircled',
+    'com.apple.ManagedSettingsAgent',
+    'com.apple.SafariBookmarksSyncAgent',
+    'com.apple.Safari.passwordbreachd',
+    'com.apple.WebBookmarks.webbookmarksd',
+    'com.apple.ap.adprivacyd',
+    'com.apple.ap.promotedcontentd',
+    'com.apple.Maps.mapssyncd',
+    'com.apple.MapKit.SnapshotService',
+    'com.apple.navd',
+    'com.apple.geod',
+    'com.apple.geoanalyticsd',
+    'com.apple.routined',
+    'com.apple.findmy.findmylocated',
+    'com.apple.email.maild',
+    'com.apple.icloudmailagent',
+    'com.apple.calaccessd',
+    'com.apple.contactsd',
+    'com.apple.remindd',
+    'com.apple.dataaccess.dataaccessd',
+    'com.apple.peopled',
+    'com.apple.avatarsd',
+    'com.apple.gamed',
+    'com.apple.GameController.gamecontrollerd',
+    'com.apple.carkitd',
+    'com.apple.tvremoted',
+    'com.apple.weatherd',
+    'com.apple.passd',
+    'com.apple.financed',
+    'com.apple.finhealthd',
+    'com.apple.itunesstored',
+    'com.apple.itunescloudd',
+    'com.apple.appstored',
+    'com.apple.amsaccountsd',
+    'com.apple.amsengagementd',
+    'com.apple.videosubscriptionsd',
+)
+
+CACHE_DIRS = ('npm', 'cocoapods', 'react-native', 'expo-template',
+              'xcode-cas', 'expo-modules-jsi', 'metro-cache')
+CACHE_METRIC_DIRS = ('npm', 'cocoapods', 'react-native',
+                     'xcode-cas', 'expo-modules-jsi', 'metro-cache')
+EXPO_MODULES_JSI_SLICE_ID = 'ios-arm64_x86_64-simulator'
+
+
+def simulator_boot_command(device):
+    return ['xcrun', 'simctl', 'boot', device,
+            *('--disabledJob=' + label for label in SLIM_SIMULATOR_DISABLED_JOBS)]
+
+
+def react_native_cache_dir():
+    return Path.home() / 'Library/Caches/ReactNative'
+
+
+def _copy_file_atomic(src, dst):
+    tmp = dst.parent / ('.' + dst.name + '.tmp.' + str(os.getpid()))
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def sync_react_native_tarballs(source_dir, dest_dir):
+    """Copy regular non-symlink .tar.gz/.sha1 Maven tarballs without replacing symlinks."""
+    if source_dir.is_symlink() or not source_dir.is_dir():
+        return 0
+    if dest_dir.is_symlink():
+        return 0
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    if dest_dir.is_symlink() or not dest_dir.is_dir():
+        return 0
+    copied = 0
+    for entry in sorted(source_dir.iterdir()):
+        if entry.is_symlink() or not entry.is_file():
+            continue
+        if not entry.name.endswith(('.tar.gz', '.sha1')):
+            continue
+        target = dest_dir / entry.name
+        if target.is_symlink() or target.is_dir():
+            continue
+        src_stat = entry.stat()
+        if target.is_file():
+            dst_stat = target.stat()
+            if dst_stat.st_size == src_stat.st_size and dst_stat.st_mtime_ns == src_stat.st_mtime_ns:
+                continue
+        _copy_file_atomic(entry, target)
+        copied += 1
+    return copied
+
+
+def copy_regular_tree(source_dir, dest_dir):
+    """Copy regular non-symlink files from source_dir into dest_dir safely."""
+    if source_dir.is_symlink() or not source_dir.is_dir():
+        return 0
+    if dest_dir.is_symlink():
+        return 0
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    if dest_dir.is_symlink() or not dest_dir.is_dir():
+        return 0
+    copied = 0
+    for root, dirs, files in os.walk(source_dir, followlinks=False):
+        rel = Path(root).relative_to(source_dir)
+        dst_root = dest_dir / rel
+        if dst_root.is_symlink():
+            dirs[:] = []
+            continue
+        dst_root.mkdir(parents=True, exist_ok=True)
+        dirs[:] = [name for name in sorted(dirs) if not (Path(root) / name).is_symlink()]
+        for name in sorted(files):
+            src = Path(root) / name
+            if src.is_symlink() or not src.is_file():
+                continue
+            dst = dst_root / name
+            if dst.is_symlink() or dst.is_dir():
+                continue
+            src_stat = src.stat()
+            if dst.is_file():
+                dst_stat = dst.stat()
+                if dst_stat.st_size == src_stat.st_size and dst_stat.st_mtime_ns == src_stat.st_mtime_ns:
+                    continue
+            _copy_file_atomic(src, dst)
+            copied += 1
+    return copied
+
+
+def replace_regular_tree(source_dir, dest_dir):
+    """Replace dest_dir atomically with a regular-file copy of source_dir."""
+    if source_dir.is_symlink() or not source_dir.is_dir():
+        return False
+    if dest_dir.is_symlink() or dest_dir.parent.is_symlink():
+        return False
+    dest_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix='.' + dest_dir.name + '.new-', dir=dest_dir.parent))
+    backup = None
+    try:
+        copy_regular_tree(source_dir, staging)
+        if dest_dir.exists():
+            backup = dest_dir.parent / ('.' + dest_dir.name + '.old-' + str(os.getpid()))
+            if backup.exists():
+                shutil.rmtree(backup)
+            os.replace(dest_dir, backup)
+        os.replace(staging, dest_dir)
+        if backup is not None and backup.exists():
+            shutil.rmtree(backup)
+        return True
+    except BaseException:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        if backup is not None and backup.exists() and not dest_dir.exists():
+            try:
+                os.replace(backup, dest_dir)
+            except OSError:
+                pass
+        raise
+
+
+def patch_expo_modules_jsi_script(app, *, jobs):
+    """Keep ExpoModulesJSI's nested xcodebuild arm64-only, dwarf, and job-bounded."""
+    script = app / 'node_modules/expo-modules-jsi/apple/scripts/build-xcframework.sh'
+    if script.is_symlink() or not script.is_file():
+        return False
+    text = script.read_text(encoding='utf-8')
+    target = '    DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \\\n'
+    if text.count(target) != 1:
+        return False
+    nested_jobs = min(max(int(jobs), 1), 2)
+    replacement = (
+        f'    -jobs {nested_jobs} \\\n'
+        '    ARCHS=arm64 \\\n'
+        '    ONLY_ACTIVE_ARCH=YES \\\n'
+        '    DEBUG_INFORMATION_FORMAT=dwarf \\\n'
+    )
+    mode = script.stat().st_mode & 0o777
+    script.write_text(text.replace(target, replacement, 1), encoding='utf-8')
+    os.chmod(script, mode)
+    return True
+
+
+def compute_expo_modules_jsi_hash(*, app, env, output):
+    """Compute the exact SHA-256 .build-hash used by ExpoModulesJSI build-xcframework.sh."""
+    package_dir = app / 'node_modules/expo-modules-jsi/apple'
+    pods_root = app / 'ios/Pods'
+    rn_root = app / 'node_modules/react-native'
+    if not (package_dir.is_dir() and pods_root.is_dir() and (package_dir / 'Package.swift').is_file()):
+        return None
+    package_dir = package_dir.resolve()
+    pods_root = pods_root.resolve()
+    rn_root = rn_root.resolve()
+    gen_script = package_dir / 'scripts/generate-modulemap.sh'
+    if gen_script.is_file() and not gen_script.is_symlink():
+        gen_env = env.copy()
+        gen_env['PODS_ROOT'] = str(pods_root)
+        gen_env['RN_ROOT'] = str(rn_root)
+        try:
+            run([str(gen_script)], cwd=app, env=gen_env,
+                log=output / 'expo-modules-jsi-modulemap.log', timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+    source_dirs = [
+        package_dir / 'Sources/ExpoModulesJSI',
+        package_dir / 'Sources/ExpoModulesJSI-Cxx',
+        package_dir / 'APINotes',
+    ]
+    source_files = [
+        package_dir / 'Package.swift',
+        package_dir / 'scripts/build-xcframework.sh',
+        package_dir / 'scripts/create-stub-xcframework.sh',
+        package_dir / 'scripts/xcframework-helpers.sh',
+        pods_root / 'Headers/Public/React-jsi/jsi/jsi.h',
+        pods_root / 'Headers/Public/React-jsi/jsi/jsi-inl.h',
+        pods_root / 'Local Podspecs/React-Core.podspec.json',
+        package_dir / '.generated/module.modulemap',
+    ]
+    all_files = []
+    for directory in source_dirs:
+        if directory.is_dir() and not directory.is_symlink():
+            for root, dirs, files in os.walk(directory, followlinks=False):
+                dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
+                for name in files:
+                    candidate = Path(root) / name
+                    if not candidate.is_symlink() and candidate.is_file():
+                        all_files.append(str(candidate))
+    for candidate in source_files:
+        if candidate.is_file():
+            all_files.append(str(candidate))
+    all_files.sort(key=os.fsencode)
+    try:
+        toolchain = capture(['xcrun', 'swiftc', '--version'], cwd=app, env=env).rstrip('\n')
+    except (OSError, subprocess.SubprocessError):
+        toolchain = ''
+    digest = hashlib.sha256()
+    digest.update(os.fsencode(f'PODS_ROOT={pods_root}\n'))
+    digest.update(os.fsencode(f'RN_ROOT={rn_root}\n'))
+    digest.update(os.fsencode(f'TOOLCHAIN_VERSION={toolchain}\n'))
+    for file_path in all_files:
+        digest.update(os.fsencode(file_path) + b'\n')
+        digest.update(Path(file_path).read_bytes())
+    return digest.hexdigest()
+
+
+def restore_expo_modules_jsi_cache(*, app, cache, env, output, manifest):
+    """Restore prebuilt ExpoModulesJSI simulator slice only on exact .build-hash match."""
+    expected_hash = compute_expo_modules_jsi_hash(app=app, env=env, output=output)
+    cached_slice = cache / 'expo-modules-jsi' / EXPO_MODULES_JSI_SLICE_ID
+    cached_hash_file = cached_slice / '.build-hash'
+    cached_binary = cached_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI'
+    if (expected_hash and re.fullmatch('[0-9a-f]{64}', expected_hash) and
+            not cached_slice.is_symlink() and cached_slice.is_dir() and
+            not cached_hash_file.is_symlink() and cached_hash_file.is_file() and
+            not cached_binary.is_symlink() and cached_binary.is_file() and
+            cached_hash_file.read_text(encoding='utf-8').strip() == expected_hash):
+        target_slice = (app / 'node_modules/expo-modules-jsi/apple/Products/ExpoModulesJSI.xcframework'
+                        / EXPO_MODULES_JSI_SLICE_ID)
+        replace_regular_tree(cached_slice, target_slice)
+        manifest.setdefault('cache', {})['expo_modules_jsi_cache'] = 'hit'
+        return True
+    manifest.setdefault('cache', {})['expo_modules_jsi_cache'] = 'miss'
+    return False
+
+
+def save_expo_modules_jsi_cache(*, app, cache):
+    """Persist built ExpoModulesJSI simulator slice with its SHA-256 .build-hash."""
+    built_slice = (app / 'node_modules/expo-modules-jsi/apple/Products/ExpoModulesJSI.xcframework'
+                   / EXPO_MODULES_JSI_SLICE_ID)
+    built_hash_file = built_slice / '.build-hash'
+    built_binary = built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI'
+    if (built_slice.is_symlink() or not built_slice.is_dir() or
+            built_hash_file.is_symlink() or not built_hash_file.is_file() or
+            built_binary.is_symlink() or not built_binary.is_file()):
+        return False
+    built_hash = built_hash_file.read_text(encoding='utf-8').strip()
+    if not re.fullmatch('[0-9a-f]{64}', built_hash):
+        return False
+    cached_slice = cache / 'expo-modules-jsi' / EXPO_MODULES_JSI_SLICE_ID
+    cached_hash_file = cached_slice / '.build-hash'
+    if (cached_hash_file.is_file() and not cached_hash_file.is_symlink() and
+            cached_hash_file.read_text(encoding='utf-8').strip() == built_hash):
+        return False
+    return replace_regular_tree(built_slice, cached_slice)
+
+
+def metro_cache_allowed(*, cache, mode, manifest, env):
+    """Allow warm Metro transform cache only in default launch mode with no custom EXPO_PUBLIC_*."""
+    if not cache or mode != 'launch' or manifest.get('api_url') != 'http://127.0.0.1:9':
+        return False
+    expo_public = {key: value for key, value in env.items() if key.startswith('EXPO_PUBLIC_')}
+    return expo_public == {'EXPO_PUBLIC_FORM_API_URL': 'http://127.0.0.1:9'}
+
+
+def write_node_metro_shim(*, scratch, real_node):
+    """Wrap Node so only Expo export:embed reuses scratch/metro-cache without --reset-cache."""
+    shim_dir = scratch / 'bin'
+    shim_dir.mkdir(parents=True, exist_ok=True)
+    shim = shim_dir / 'node-metro-shim'
+    shim.write_text(
+        '#!/usr/bin/env bash\n'
+        'set -euo pipefail\n'
+        f'real_node={shlex.quote(str(real_node))}\n'
+        'is_export_embed=0\n'
+        'for arg in "$@"; do\n'
+        '  if [[ "$arg" == "export:embed" ]]; then\n'
+        '    is_export_embed=1\n'
+        '    break\n'
+        '  fi\n'
+        'done\n'
+        'if [[ "$is_export_embed" == "1" ]]; then\n'
+        f'  export TMPDIR={shlex.quote(str(scratch))}\n'
+        '  args=()\n'
+        '  for arg in "$@"; do\n'
+        '    if [[ "$arg" != "--reset-cache" ]]; then\n'
+        '      args+=("$arg")\n'
+        '    fi\n'
+        '  done\n'
+        '  exec "$real_node" ${args[@]+"${args[@]}"}\n'
+        'fi\n'
+        'exec "$real_node" "$@"\n',
+        encoding='utf-8',
+    )
+    os.chmod(shim, 0o700)
+    return shim
+
+
 def build(args):
     mode = getattr(args, 'mode', 'launch')
     jobs = int(getattr(args, 'jobs', 1) or 1)
@@ -710,12 +1128,14 @@ def build(args):
         manifest['package_lock_sha256'] = sha256(source / 'apps/form/package-lock.json')
         manifest['host'] = host_profile()
         if cache:
-            # Integrity-checked download caches only: npm verifies lockfile integrity,
-            # CocoaPods verifies spec checksums, and the template is hash-pinned.
-            for name in ('npm', 'cocoapods', 'expo-template', 'xcode-cas'):
+            # Integrity-checked download caches and content-addressed build caches only:
+            # npm verifies lockfile integrity, CocoaPods verifies spec checksums,
+            # React Native verifies Maven SHA-1, the template is hash-pinned, and
+            # ExpoModulesJSI verifies its full source/toolchain SHA-256 .build-hash.
+            for name in CACHE_DIRS:
                 (cache / name).mkdir(parents=True, exist_ok=True)
             manifest['cache'] = {name.replace('-', '_') + '_restored_mb': directory_mb(cache / name)
-                                 for name in ('npm', 'cocoapods', 'xcode-cas')}
+                                 for name in CACHE_METRIC_DIRS}
         scratch_name = 'form-ios-build' if cache else None
         with owned_scratch(Path(args.scratch_parent).resolve(), manifest, scratch_name) as scratch:
             env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch),
@@ -733,13 +1153,33 @@ def build(args):
             with tarfile.open(archive) as package:
                 package.extractall(tree, filter='data')
             app = tree / 'apps/form'
+            npm_ci = ['npm', 'ci', '--no-audit', '--no-fund', *(['--prefer-offline'] if cache else [])]
             if mode == 'e2e':
-                enter_stage(manifest, 'api-install')
                 manifest['api_package_lock_sha256'] = sha256(tree / 'services/api/package-lock.json')
-                run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=tree / 'services/api',
-                    env=env, log=output / 'api-install.log')
-            enter_stage(manifest, 'install')
-            run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=app, env=env, log=output / 'install.log')
+                enter_stage(manifest, 'install')
+                api_error = []
+
+                def install_api():
+                    try:
+                        run(npm_ci, cwd=tree / 'services/api', env=env.copy(), log=output / 'api-install.log')
+                    except BaseException as exc:
+                        api_error.append(exc)
+
+                api_thread = threading.Thread(target=install_api, name='api-install', daemon=True)
+                api_thread.start()
+                try:
+                    run(npm_ci, cwd=app, env=env, log=output / 'install.log')
+                except BaseException:
+                    if api_thread.is_alive():
+                        terminate_thread_process(api_thread.ident)
+                    api_thread.join(timeout=15)
+                    raise
+                api_thread.join()
+                if api_error:
+                    raise api_error[0]
+            else:
+                enter_stage(manifest, 'install')
+                run(npm_ci, cwd=app, env=env, log=output / 'install.log')
             autolinking = capture(['node', 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking.js',
                                    'resolve', '--platform', 'apple'], cwd=app, env=env)
             (output / 'autolinking.json').write_text(autolinking + '\n')
@@ -756,8 +1196,29 @@ def build(args):
                 raise RuntimeError('prebuild changed the locked dependencies')
             (output / 'generated-package.json').write_text((app / 'package.json').read_text())
             enter_stage(manifest, 'pods')
+            if cache:
+                rn_cache = react_native_cache_dir()
+                manifest['cache']['react_native_tarballs_restored'] = sync_react_native_tarballs(
+                    cache / 'react-native', rn_cache)
             run(['pod', 'install'], cwd=app / 'ios', env=env, log=output / 'pods.log')
-            (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(shutil.which('node')) + '\n')
+            if cache:
+                manifest['cache']['react_native_tarballs_saved'] = sync_react_native_tarballs(
+                    rn_cache, cache / 'react-native')
+            manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs)
+            if cache:
+                restore_expo_modules_jsi_cache(app=app, cache=cache, env=env, output=output, manifest=manifest)
+            real_node = shutil.which('node')
+            use_metro_cache = metro_cache_allowed(cache=cache, mode=mode, manifest=manifest, env=env) and bool(real_node)
+            if use_metro_cache:
+                restored_metro = copy_regular_tree(cache / 'metro-cache', scratch / 'metro-cache')
+                manifest['cache']['metro_cache'] = 'warm' if restored_metro else 'cold'
+                manifest['cache']['metro_cache_restored_files'] = restored_metro
+                node_binary = str(write_node_metro_shim(scratch=scratch, real_node=real_node))
+            else:
+                if cache:
+                    manifest['cache']['metro_cache'] = 'disabled'
+                node_binary = real_node
+            (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(node_binary) + '\n')
             manifest['pod_lock_sha256'] = sha256(app / 'ios/Podfile.lock')
             if mode == 'e2e':
                 enter_stage(manifest, 'simulator-entitlements')
@@ -766,9 +1227,15 @@ def build(args):
             derived = scratch / 'DerivedData'
             # Products are always rebuilt in this run's DerivedData. Only the
             # content-addressed compiler cache is shared, and a miss compiles cold.
-            caching = ['COMPILATION_CACHE_ENABLE_CACHING=YES',
-                       'COMPILATION_CACHE_CAS_PATH=' + str(cache / 'xcode-cas'),
-                       'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES'] if cache else []
+            caching = [
+                'COMPILATION_CACHE_ENABLE_CACHING=YES',
+                'COMPILATION_CACHE_CAS_PATH=' + str(cache / 'xcode-cas'),
+                'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES',
+                'SWIFT_ENABLE_COMPILE_CACHE=YES',
+                'CLANG_ENABLE_COMPILE_CACHE=YES',
+                'SWIFT_ENABLE_EXPLICIT_MODULES=YES',
+                'SWIFT_COMPILATION_MODE=wholemodule',
+            ] if cache else []
             manifest['compilation_cache'] = bool(caching)
             telemetry = MemoryMonitor()
             build_log = output / 'xcodebuild.log'
@@ -777,8 +1244,11 @@ def build(args):
                     run(['xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
                          '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
                          '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
-                         '-jobs', str(jobs), 'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
+                         '-jobs', str(jobs), '-showBuildTimingSummary',
+                         'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
                          'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
+                         'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
+                         'COMPILER_INDEX_STORE_ENABLE=NO',
                          *caching, 'build'],
                         cwd=app, env=env, log=build_log)
                 telemetry_result = {'returncode': 0}
@@ -801,6 +1271,11 @@ def build(args):
                 (output / 'xcodebuild-telemetry.json').write_text(
                     json.dumps({'summary': result, 'samples': telemetry.samples[:2000]}, indent=1) + '\n')
                 print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
+            if cache:
+                save_expo_modules_jsi_cache(app=app, cache=cache)
+            if use_metro_cache:
+                manifest['cache']['metro_cache_saved_files'] = copy_regular_tree(
+                    scratch / 'metro-cache', cache / 'metro-cache')
             built = derived / 'Build/Products/Release-iphonesimulator/Form.app'
             bundle = built / 'main.jsbundle'
             if not bundle.is_file() or not bundle.stat().st_size:
@@ -816,15 +1291,18 @@ def build(args):
             run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
                 cwd=app, env=env, log=output / 'package.log')
             manifest['archive_sha256'] = sha256(zipped)
+            # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
             enter_stage(manifest, 'simulator')
-            runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-27-0'
-            device_type = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17'
-            device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12], device_type, runtime],
-                             cwd=app, env=env)
-            manifest.update(simulator_udid=device, simulator_runtime=runtime, simulator_device_type=device_type)
-            for command in [['boot', device], ['bootstatus', device, '-b'],
-                            ['install', device, str(built)]]:
-                run(['xcrun', 'simctl', *command], cwd=app, env=env, log=output / 'simulator.log')
+            boot_started = time.monotonic()
+            device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12],
+                              SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME], cwd=app, env=env)
+            manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
+                            simulator_device_type=SIMULATOR_DEVICE_TYPE,
+                            simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
+            run(simulator_boot_command(device), cwd=app, env=env, log=output / 'simulator.log')
+            run(['xcrun', 'simctl', 'bootstatus', device, '-b'], cwd=app, env=env, log=output / 'simulator.log')
+            manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
+            run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env, log=output / 'simulator.log')
             if mode == 'e2e':
                 enter_stage(manifest, 'journeys')
                 e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env, manifest=manifest)
@@ -860,7 +1338,7 @@ def build(args):
         if cache:
             manifest.setdefault('cache', {}).update(
                 {name.replace('-', '_') + '_final_mb': directory_mb(cache / name)
-                 for name in ('npm', 'cocoapods', 'xcode-cas') if (cache / name).is_dir()})
+                 for name in CACHE_METRIC_DIRS if (cache / name).is_dir()})
         cleanup_failed = bool(manifest.get('cleanup_errors')) and manifest['status'] == 'passed'
         if cleanup_failed:
             manifest['status'] = 'failed'

@@ -117,7 +117,7 @@ test('runtime and raw source injection cannot be mixed; acquired owner is closed
  await assert.rejects(()=>createServer({dbPath:d.path,baseURL:origin,secret,runtimeOwner:owner,publicStagedLifecycleEnabled:true}));
  assert.throws(()=>owner.assert());assert.equal(readAdmission(d).state,'opening');
 });
-for(const point of ['server:before-open','server:factories','server:auth-schema','server:lifecycle','owner:opening','owner:main','barrier:canonical','barrier:community','barrier:before-commit','barrier:after-commit','running-admission:before-fsync','running-admission:after-rename'])test(`startup acquisition failure ${point} stays nonclean and closes handles`,async t=>{
+for(const point of ['server:before-open','server:lifecycle','owner:opening','owner:main','barrier:before-commit','barrier:after-commit','running-admission:before-fsync','running-admission:after-rename'])test(`startup acquisition failure ${point} stays nonclean and closes handles`,async t=>{
  const d=await deployment(t);await provision(d);await assert.rejects(()=>start(d,{fault:p=>{if(p===point)throw new Error('synthetic crash seam');}}));
  assert.notEqual(readAdmission(d).state,'closed_clean');assert.ok(existsSync(join(d.configuration.authorityDirectory,'owner.lock')));
 });

@@ -1,7 +1,7 @@
 import { hasUndeliveredExpiry } from './undelivered-expiry.js';
 import { createHash } from 'node:crypto';
 import { DomainError } from '../errors.js';
-import { assertActive, hasLifecycleSchema } from '../lifecycle/guards.js';
+import { assertActive, hasLifecycleSchema, suppressionAuthority } from '../lifecycle/guards.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import type { Sqlite } from '../storage.js';
 import { accountUuid, appleTransactionId, parseAppleDeliveryRequest } from './configuration.js';
@@ -24,6 +24,9 @@ export function recoverAppleReceipt(db: Sqlite, accountContext: AccountContext, 
       || db.pragma('read_uncommitted', { simple: true }) !== 0
       || !['wal', 'delete', 'truncate', 'persist'].includes(String(db.pragma('journal_mode', { simple: true }))))
       return { status: 'unknown', code: 'purchase_storage_unavailable' };
+    // A delivery acknowledgement lets the device finish a transaction. An
+    // account lookup alone cannot prove the independent ledger is readable.
+    const authority = suppressionAuthority(db);
     assertActive(db, actor);
     const { transactionId, productId, jwsRepresentation, idempotencyKey } = request;
     const proofHash = createHash('sha256').update(jwsRepresentation).digest('hex');
@@ -45,10 +48,10 @@ export function recoverAppleReceipt(db: Sqlite, accountContext: AccountContext, 
         AND t.revocation_date_ms IS NULL AND t.is_upgraded=0`)
       .get(idempotencyKey, bundleId, accountId, transactionId, productId, proofHash, jwsRepresentation) as
         { server_delivery_id: string; original_transaction_id: string } | undefined;
+    const expired = !receipt && hasUndeliveredExpiry(db, accountId, bundleId, request);
     assertActive(db, actor);
+    if (suppressionAuthority(db) !== authority) return { status: 'unknown', code: 'purchase_storage_unavailable' };
     if (!receipt) {
-      const expired = hasUndeliveredExpiry(db, accountId, bundleId, request);
-      assertActive(db, actor);
       return { status: 'rejected', code: expired ? 'apple_expired_undelivered' : 'purchase_receipt_not_found' };
     }
     if (typeof receipt.original_transaction_id !== 'string' || !appleTransactionId.test(receipt.original_transaction_id)

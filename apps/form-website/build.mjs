@@ -38,18 +38,36 @@ export async function buildSite({output, sourceRoot = root} = {}) {
   return writeSite(target, sourceRoot, config);
 }
 
-// This callback owns a disposable build and receipt. Neither config.json nor the CLI can select it.
+// The callback owns a disposable build and receipt. Neither config.json nor the CLI can select it.
+async function withCheckoutDistribution(config, distribution, visit) {
+  const scratch = await mkdtemp(join(tmpdir(), 'form-checkout-'));
+  try {
+    const receipt = await writeSite(join(scratch, 'site'), root, config, distribution);
+    return await visit(receipt);
+  } finally {
+    await rm(scratch, { recursive: true });
+  }
+}
+
 export async function withCheckoutTestSite(options, visit) {
   const {createCheckoutTestAdapter} = await import('./src/checkout-test-site.mjs');
   const adapter = createCheckoutTestAdapter(options);
   if (typeof visit !== 'function') throw new TypeError('checkout_test_callback_required');
-  const scratch = await mkdtemp(join(tmpdir(), 'form-checkout-'));
-  try {
-    const receipt = await writeSite(join(scratch, 'site'), root, adapter.config);
-    return await visit(await adapter.bind(receipt));
-  } finally {
-    await rm(scratch, { recursive: true });
+  return withCheckoutDistribution(adapter.config, 'synthetic', async receipt => visit(await adapter.bind(receipt)));
+}
+
+// The caller owns the HTTPS listener, cookie session and disposable test API. See CHECKOUT-TEST.md.
+export async function withHostedCheckoutTestSite(options, visit) {
+  const port = options?.port;
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Object.hasOwn(options, 'port') ||
+      Reflect.ownKeys(options).length !== 1) {
+    throw new TypeError('checkout_https_loopback_port_required');
   }
+  if (typeof visit !== 'function') throw new TypeError('checkout_test_callback_required');
+  const origin = `https://127.0.0.1:${port}`;
+  const config = { verifiedBrowserOrigin: origin, apiBase: origin, trackingEnabled: false,
+    checkout: { enabled: true, environment: 'test' }, download: null };
+  return withCheckoutDistribution(config, 'hosted-test', receipt => visit({ receipt, url: origin + '/account/' }));
 }
 
 // A browser visit owns a fresh synthetic session, loopback listener and disposable site.
@@ -61,7 +79,7 @@ export async function withCheckoutBrowserTestSite(visit) {
   return withCheckoutTestSite({fetchImpl: fixture.fetchImpl}, site => visitCheckoutBrowser(site, fixture, visit));
 }
 
-async function writeSite(target, sourceRoot, config) {
+async function writeSite(target, sourceRoot, config, distribution = 'preview') {
   const campaigns = JSON.parse(await readFile(join(sourceRoot, 'content/campaigns.json'), 'utf8'));
   const editorialRecords=await editorialPages({root: sourceRoot});
   const memberJournalRecords=await journalPages({root: sourceRoot});
@@ -73,7 +91,7 @@ async function writeSite(target, sourceRoot, config) {
     {path:'index.html',html:chooserPage()},
     ...editorialRecords,
     ...variationPages({editorialRecords}),
-    ...accountPages({ checkoutTest: config.checkout !== null }),
+    ...accountPages({ checkoutTest: distribution === 'synthetic', hostedTest: distribution === 'hosted-test' }),
     ...applicationPages(),
     ...memberPages(),
     ...memberJournalRecords,
@@ -89,7 +107,7 @@ async function writeSite(target, sourceRoot, config) {
   const publicNames = await readdir(join(sourceRoot, 'public'));
   if (Object.keys(memberAssets).some(name => !publicNames.includes(name))) throw new Error('Unsafe public asset');
   for (const name of publicNames) {
-    if (name === 'checkout-browser.mjs' || name === 'checkout-test-site.mjs') throw new Error('Unsafe public asset');
+    if (['checkout-browser.mjs', 'checkout-test-site.mjs', 'checkout-hosted.mjs', 'checkout-origin.mjs'].includes(name)) throw new Error('Unsafe public asset');
     const path = join(sourceRoot, 'public', name);
     if (Object.hasOwn(memberAssets, name)) {
       if (!(await lstat(path)).isDirectory()) throw new Error('Unsafe public asset');
@@ -118,8 +136,11 @@ async function writeSite(target, sourceRoot, config) {
     if (!(await lstat(path)).isFile() || !/^[a-zA-Z0-9_-]+\.(css|mjs|svg|ttf|txt)$/.test(name)) throw new Error('Unsafe public asset');
     files.set(`assets/${name}`, await readFile(path));
   }
-  if (config.checkout !== null) {
+  if (distribution === 'synthetic') {
     files.set('assets/checkout-browser.mjs', await readFile(join(sourceRoot, 'src/checkout-browser.mjs')));
+  } else if (distribution === 'hosted-test') {
+    files.set('assets/checkout-hosted.mjs', await readFile(join(sourceRoot, 'src/checkout-hosted.mjs')));
+    files.set('assets/checkout-origin.mjs', Buffer.from(`export const checkoutOrigin = ${JSON.stringify(config.verifiedBrowserOrigin)};\n`));
   }
   files.set('assets/runtime-config.json', Buffer.from(JSON.stringify(config)));
   files.set('robots.txt', Buffer.from('User-agent: *\nDisallow: /\n'));

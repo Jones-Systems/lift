@@ -191,7 +191,14 @@ test('real no-Origin auth, onboarding, legacy plan, edited/voided workout, profi
   const restoredToken = signedIn.headers.get('set-auth-token'); assert.ok(restoredToken);
   assert.equal((await request(ready.origin, '/v1/me', restoredToken)).status, 200);
   assert.equal((await control('/assert-final-state', expected)).status, 200);
+  const signOut = await request(ready.origin, '/api/auth/sign-out', undefined, {});
+  assert.equal(signOut.status, 200);
   child.kill('SIGTERM'); assert.equal(await exit(child), 143);
+  const witnessLines = f.logs().split('\n').filter(line => line.startsWith('{"event":"native-e2e-sign-out"'));
+  assert.equal(witnessLines.length, 1, 'sign-out HTTP result must have one diagnostic witness');
+  assert.deepEqual(JSON.parse(witnessLines[0]!), { event: 'native-e2e-sign-out',
+    authorizationPresent: false, cookiePresent: false, originPresent: false, refererPresent: false,
+    status: 200, success: true, errorCode: null });
   assert.equal(existsSync(f.options.root), false);
   assert.equal(readFileSync(join(sibling, 'sentinel'), 'utf8'), 'preserve');
   assert.equal(existsSync(f.options.ready), true);
@@ -217,18 +224,6 @@ test('SIGINT also closes both listeners and cleans owned scratch', () => fixture
   const child = f.launch(); await f.ready(child);
   child.kill('SIGINT'); assert.equal(await exit(child), 130);
   assert.equal(existsSync(f.options.root), false);
-}));
-
-test('sign-out dispatch emits one sanitized HTTP witness', () => fixture(async f => {
-  const child = f.launch(), ready = await f.ready(child);
-  const response = await request(ready.origin, '/api/auth/sign-out', undefined, {});
-  assert.equal(response.status, 200);
-  child.kill('SIGTERM'); assert.equal(await exit(child), 143);
-  const lines = f.logs().split('\n').filter(line => line.startsWith('{"event":"native-e2e-sign-out"'));
-  assert.equal(lines.length, 1, 'sign-out HTTP result must have one diagnostic witness');
-  assert.deepEqual(JSON.parse(lines[0]!), { event: 'native-e2e-sign-out',
-    authorizationPresent: false, cookiePresent: false, originPresent: false, refererPresent: false,
-    status: 200, success: true, errorCode: null });
 }));
 
 test('sign-out witness preserves response and excludes adversarial header and body values', async () => {

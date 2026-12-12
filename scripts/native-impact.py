@@ -20,7 +20,7 @@ TEST = "scripts/native-impact.test.py"
 SHA = re.compile(r"[0-9a-f]{40}")
 SHADOW_SCHEMA = "lift-native-shadow/v1"
 AREA = re.compile(r"[A-Za-z0-9_.-]{1,64}")
-STATIC_IMPORT = (r"(from|require\(|import\()[[:space:]]*['\"]\.\.?/[^'\"]*['\"]")
+STATIC_IMPORT = (r"(from|require\(|import\(|import[[:space:]]+)[[:space:]]*['\"]\.\.?/[^'\"]*['\"]")
 DYNAMIC_IMPORT = r"(require|import)\([[:space:]]*[^'\"`[:space:])]"
 LOCAL_SPEC = ("file:", "link:", "workspace:", "portal:")
 CONFIGS = tuple("apps/form/" + name + "." + ext for name in ("metro.config", "app.config", "babel.config")
@@ -31,65 +31,119 @@ class Unknown(ValueError):
     """A bounded reason code, never raw Git output or source content."""
 
 
-def git(repo, *args):
+def git(repo, *args, data=None):
     try:
         return subprocess.run(
             ["git", "--no-replace-objects", "-c", "core.fsmonitor=false",
-             "-C", str(repo), *args], check=True, stdout=subprocess.PIPE,
+             "-C", str(repo), *args], check=True, input=data, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, timeout=15,
             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}).stdout
     except (OSError, subprocess.SubprocessError) as exc:
         raise Unknown("git-object-unavailable") from exc
 
 
+def cat_blobs(repo, oids):
+    """Fetch multiple blob objects in one git cat-file --batch subprocess."""
+    unique = list(dict.fromkeys(oids))
+    if not unique:
+        return {}
+    raw = git(repo, "cat-file", "--batch", data=("\n".join(unique) + "\n").encode("ascii"))
+    blobs, pos = {}, 0
+    for expected in unique:
+        nl = raw.find(b"\n", pos)
+        if nl < 0:
+            raise Unknown("git-object-unavailable")
+        header = raw[pos:nl].decode("ascii").split()
+        pos = nl + 1
+        if len(header) != 3 or header[0] != expected or header[1] != "blob" or not header[2].isdigit():
+            raise Unknown("git-object-unavailable")
+        size = int(header[2])
+        if pos + size + 1 > len(raw) or raw[pos + size:pos + size + 1] != b"\n":
+            raise Unknown("git-object-unavailable")
+        blobs[expected] = raw[pos:pos + size]
+        pos += size + 1
+    if pos != len(raw):
+        raise Unknown("git-object-unavailable")
+    return blobs
+
+
+def ls_tree_map(repo, revision, paths):
+    """Fetch exact ls-tree metadata for multiple paths in one git subprocess."""
+    if not paths:
+        return {}
+    raw = git(repo, "ls-tree", "-zt", revision, "--", *paths)
+    found = {}
+    for item in raw.split(b"\0"):
+        if not item:
+            continue
+        try:
+            meta, name = item.split(b"\t", 1)
+            mode, actual_kind, oid = meta.decode("ascii").split()
+            path = name.decode("utf-8")
+        except (ValueError, UnicodeError) as exc:
+            raise Unknown("missing-or-unsupported-input") from exc
+        found[path] = (mode, actual_kind, oid)
+    return found
+
+
+def tree_blobs(repo, oid):
+    """Validate every tree node (rejecting symlinks/gitlinks) and return blob entries."""
+    blobs = []
+    for item in git(repo, "ls-tree", "-rzt", oid).split(b"\0"):
+        if not item:
+            continue
+        meta, name = item.split(b"\t", 1)
+        metadata = meta.split()
+        if len(metadata) != 3 or metadata[:2] not in (
+                [b"040000", b"tree"], [b"100644", b"blob"],
+                [b"100755", b"blob"]):
+            raise Unknown("unsupported-tree-entry")
+        if metadata[1] == b"blob":
+            blobs.append((name.decode("utf-8"), metadata[0], metadata[2].decode("ascii")))
+    return blobs
+
+
 def commit(repo, expected):
     if not SHA.fullmatch(expected):
         raise Unknown("invalid-commit")
-    actual = git(repo, "rev-parse", "--verify", "HEAD").decode().strip()
-    if actual != expected or git(repo, "cat-file", "-t", expected) != b"commit\n":
+    actual = git(repo, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+    if actual != expected:
         raise Unknown("checkout-commit-mismatch")
     if git(repo, "status", "--porcelain", "--untracked-files=all"):
         raise Unknown("checkout-not-clean")
 
 
-def entry(repo, revision, path, kind, optional=False):
-    raw = git(repo, "ls-tree", "-z", revision, "--", path)
-    if not raw and optional:
-        return {"path": path, "state": "absent"}
-    try:
-        meta, name = raw.rstrip(b"\0").split(b"\t")
-        mode, actual_kind, oid = meta.decode("ascii").split()
-        if name.decode("utf-8") != path or actual_kind != kind:
-            raise ValueError
-        if mode != ("040000" if kind == "tree" else "100644"):
-            raise ValueError
-        if not SHA.fullmatch(oid):
-            raise ValueError
-    except (ValueError, UnicodeError) as exc:
-        raise Unknown("missing-or-unsupported-input") from exc
+def resolve_entry(repo, found, path, kind, optional=False, validated_trees=None):
+    item = found.get(path)
+    if item is None:
+        if optional:
+            return {"path": path, "state": "absent"}
+        raise Unknown("missing-or-unsupported-input")
+    mode, actual_kind, oid = item
+    if (actual_kind != kind or
+            mode != ("040000" if kind == "tree" else "100644") or
+            not SHA.fullmatch(oid)):
+        raise Unknown("missing-or-unsupported-input")
     if kind == "tree":
-        # Including tree nodes catches symlinks/gitlinks before any filesystem read.
-        for item in git(repo, "ls-tree", "-rzt", oid).split(b"\0"):
-            if not item:
-                continue
-            metadata = item.split(b"\t", 1)[0].split()
-            if len(metadata) != 3 or metadata[:2] not in (
-                    [b"040000", b"tree"], [b"100644", b"blob"],
-                    [b"100755", b"blob"]):
-                raise Unknown("unsupported-tree-entry")
+        if validated_trees is None or oid not in validated_trees:
+            blobs = tree_blobs(repo, oid)
+            if validated_trees is not None:
+                validated_trees[oid] = blobs
     return {"path": path, "mode": mode, "type": kind, "oid": oid}
 
 
-def checked_out_blob(repo, revision, path, executing=None):
-    result = entry(repo, revision, path, "blob")
-    disk = Path(repo) / path
+def entry(repo, revision, path, kind, optional=False):
+    return resolve_entry(repo, ls_tree_map(repo, revision, [path]), path, kind, optional)
+
+
+def verify_checked_out_blob(repo, result, data, executing=None):
+    disk = Path(repo) / result["path"]
     try:
         if any(part.is_symlink() for part in (disk, *disk.parents)):
             raise Unknown("tooling-symlink")
         mode = disk.stat().st_mode
         if not stat.S_ISREG(mode) or mode & 0o111:
             raise Unknown("tooling-mode-mismatch")
-        data = git(repo, "cat-file", "blob", result["oid"])
         if disk.read_bytes() != data:
             raise Unknown("tooling-bytes-mismatch")
         if executing is not None and Path(executing).resolve() != disk.resolve():
@@ -97,6 +151,12 @@ def checked_out_blob(repo, revision, path, executing=None):
     except OSError as exc:
         raise Unknown("tooling-file-unavailable") from exc
     return result
+
+
+def checked_out_blob(repo, revision, path, executing=None):
+    result = entry(repo, revision, path, "blob")
+    data = cat_blobs(repo, [result["oid"]])[result["oid"]]
+    return verify_checked_out_blob(repo, result, data, executing)
 
 
 def provenance(source, tooling, env, event):
@@ -143,6 +203,10 @@ def provenance(source, tooling, env, event):
         requested = inputs.get("source_sha", "") or tooling_sha
         if requested != source_sha or not re.fullmatch(r"refs/heads/[A-Za-z0-9_./-]{1,200}", ref):
             raise Unknown("dispatch-ref-mismatch")
+    elif event_name == "push":
+        if (source_sha != tooling_sha or ref != "refs/heads/build/lift" or
+                event.get("ref") != ref or event.get("after") != source_sha):
+            raise Unknown("push-ref-mismatch")
     else:
         raise Unknown("unsupported-event")
     return {"repository": "Jones-Systems/lift", "source_sha": source_sha,
@@ -163,23 +227,34 @@ def observe(source, tooling, env, event, executing=None):
     try:
         origin = provenance(source, tooling, env, event)
         head, merge = origin["source_sha"], origin["tooling_sha"]
+        source_entries = ls_tree_map(source, head, ["apps/form", ".gitattributes"])
+        tooling_entries = ls_tree_map(tooling, merge, ["apps/form/scripts", WORKFLOW, HELPER, TEST])
+        tooling_trees = {}
+        driver_entry = resolve_entry(tooling, tooling_entries, "apps/form/scripts", "tree",
+                                     validated_trees=tooling_trees)
+        workflow_entry = resolve_entry(tooling, tooling_entries, WORKFLOW, "blob")
+        helper_entry = resolve_entry(tooling, tooling_entries, HELPER, "blob")
+        test_entry = resolve_entry(tooling, tooling_entries, TEST, "blob")
+        driver_blobs = tooling_trees[driver_entry["oid"]]
+        blobs = cat_blobs(tooling, [
+            workflow_entry["oid"], helper_entry["oid"], test_entry["oid"],
+            *(oid for _, _, oid in driver_blobs),
+        ])
         inputs = {
-            "head_app": entry(source, head, "apps/form", "tree"),
-            "head_attributes": entry(source, head, ".gitattributes", "blob", optional=True),
-            "tooling_driver": entry(tooling, merge, "apps/form/scripts", "tree"),
-            "tooling_workflow": checked_out_blob(tooling, merge, WORKFLOW),
-            "tooling_helper": checked_out_blob(tooling, merge, HELPER, executing),
-            "tooling_self_test": checked_out_blob(tooling, merge, TEST),
+            "head_app": resolve_entry(source, source_entries, "apps/form", "tree"),
+            "head_attributes": resolve_entry(source, source_entries, ".gitattributes", "blob", optional=True),
+            "tooling_driver": driver_entry,
+            "tooling_workflow": verify_checked_out_blob(tooling, workflow_entry, blobs[workflow_entry["oid"]]),
+            "tooling_helper": verify_checked_out_blob(tooling, helper_entry, blobs[helper_entry["oid"]], executing),
+            "tooling_self_test": verify_checked_out_blob(tooling, test_entry, blobs[test_entry["oid"]]),
         }
-        for item in git(tooling, "ls-tree", "-rz", merge, "--", "apps/form/scripts").split(b"\0"):
-            if item:
-                metadata, name = item.split(b"\t", 1)
-                mode, kind, oid = metadata.split()
-                path = Path(tooling) / name.decode("utf-8")
-                if (path.is_symlink() or not path.is_file() or
-                        bool(path.stat().st_mode & 0o111) != (mode == b"100755") or
-                        path.read_bytes() != git(tooling, "cat-file", "blob", oid.decode("ascii"))):
-                    raise Unknown("tooling-driver-mismatch")
+        driver_root = Path(tooling) / "apps/form/scripts"
+        for rel, mode, oid in driver_blobs:
+            path = driver_root / rel
+            if (path.is_symlink() or not path.is_file() or
+                    bool(path.stat().st_mode & 0o111) != (mode == b"100755") or
+                    path.read_bytes() != blobs[oid]):
+                raise Unknown("tooling-driver-mismatch")
         # This is intentionally not a static JS dependency parser. Install hooks,
         # config, computed imports and Metro resolution need a future closure proof.
         # Even a well-formed fingerprint is never a reusable native identity here.
@@ -194,39 +269,110 @@ def observe(source, tooling, env, event, executing=None):
     return result
 
 
-def blob_text(repo, revision, path):
-    raw = git(repo, "ls-tree", "-z", revision, "--", path)
-    if not raw:
-        return None
-    meta = raw.split(b"\t", 1)[0].split()
-    if len(meta) != 3 or meta[1] != b"blob":
-        raise Unknown("unsupported-closure-input")
-    return git(repo, "cat-file", "blob", meta[2].decode("ascii")).decode("utf-8")
+def strip_js_comments(text):
+    """Remove // and /* */ comments while preserving quoted string literals."""
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in ("'", '"', "`"):
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c = text[i]
+                out.append(c)
+                i += 1
+                if c == "\\" and i < n:
+                    out.append(text[i])
+                    i += 1
+                elif c == quote:
+                    break
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i = min(n, i + 2)
+            out.append(" ")
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def is_type_only_clause(prefix):
+    """Return True only when the text immediately before `from` is a pure TS type clause."""
+    tail = re.split(r"[;'\"]", prefix)[-1]
+    if re.search(r"(?:^|[\s{}])(?:import|export)\s+type(?:\s+[A-Za-z_$*]|\s*\{)[A-Za-z0-9_$*,\s{}]*$", tail):
+        return True
+    brace = re.search(r"(?:^|[\s{}])(?:import|export)\s*\{([^}]*)\}\s*$", tail)
+    if brace:
+        items = [item.strip() for item in brace.group(1).split(",") if item.strip()]
+        if items and all(re.match(r"^type\s+[A-Za-z_$]", item) for item in items):
+            return True
+    return False
+
+
+def runtime_relative_imports(text):
+    """Extract relative module specifiers from non-type JS/TS import/export/require calls."""
+    cleaned = strip_js_comments(text)
+    specs = []
+    pattern = re.compile(
+        r"(?P<kind>\bfrom\b|\brequire\s*\(|\bimport\s*\(|\bimport(?=\s*['\"]))\s*(?P<q>['\"])(?P<spec>\.\.?/[^'\"\n]*)(?P=q)"
+    )
+    for match in pattern.finditer(cleaned):
+        if match.group("kind") == "from" and is_type_only_clause(cleaned[:match.start()]):
+            continue
+        specs.append(match.group("spec"))
+    return specs
+
+
+def blob_texts(repo, revision, paths):
+    """Batch-read optional UTF-8 blob files for a revision in two git calls."""
+    found = ls_tree_map(repo, revision, paths)
+    oids = {}
+    for path in paths:
+        item = found.get(path)
+        if item is None:
+            continue
+        if item[1] != "blob":
+            raise Unknown("unsupported-closure-input")
+        oids[path] = item[2]
+    blobs = cat_blobs(repo, list(oids.values()))
+    return {path: blobs[oid].decode("utf-8") for path, oid in oids.items()}
 
 
 def closure_scan(repo, head):
     """Static heuristic closure from apps/form at head; evidence only, never a proof.
 
-    Relative imports that leave a root add that top-level area (for example
-    services/api) as another root until a fixed point, so the shadow compares
-    every tree the bundle can statically reach.
+    Relative runtime imports that leave a root add that top-level area (for
+    example services/api) as another root until a fixed point, so the shadow
+    compares every tree the bundle can statically reach. TypeScript type-only
+    imports/exports (`import type`, `export type`) are erased at compile time
+    and do not extend the runtime closure.
     """
     findings = set()
-    root = blob_text(repo, head, "package.json")
+    meta_paths = ("package.json", "apps/form/package.json", "apps/form/package-lock.json", *CONFIGS)
+    texts = blob_texts(repo, head, meta_paths)
+    root = texts.get("package.json")
     if root is not None and "workspaces" in json.loads(root):
         findings.add("root-workspaces")
-    manifest = json.loads(blob_text(repo, head, "apps/form/package.json") or "{}")
+    manifest = json.loads(texts.get("apps/form/package.json") or "{}")
     for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
         for spec in (manifest.get(group) or {}).values():
             if isinstance(spec, str) and (spec.startswith(LOCAL_SPEC) or "../" in spec):
                 findings.add("local-dependency")
-    lock = json.loads(blob_text(repo, head, "apps/form/package-lock.json") or "{}")
+    lock = json.loads(texts.get("apps/form/package-lock.json") or "{}")
     for key, value in (lock.get("packages") or {}).items():
         if (key and not key.startswith("node_modules/")) or (isinstance(value, dict) and (
                 value.get("link") or str(value.get("resolved", "")).startswith("file:"))):
             findings.add("lock-link")
     for path in CONFIGS:
-        text = blob_text(repo, head, path)
+        text = texts.get(path)
         if text is not None and ("watchFolders" in text or "../" in text):
             findings.add("config-parent-reference")
 
@@ -244,21 +390,32 @@ def closure_scan(repo, head):
 
     roots, pending = ["apps/form"], ["apps/form"]
     while pending and len(roots) <= 8:
-        added = []
+        candidate_files = set()
         for path, match in grep(STATIC_IMPORT, pending):
             quote = match[-1]
             target = posixpath.normpath(posixpath.join(
                 posixpath.dirname(path), match[match.index(quote) + 1:-1]))
-            if any((target + "/").startswith(item + "/") for item in roots + added):
-                continue
-            parts = target.split("/")
-            area = "/".join(parts[:2])
-            if (target.startswith("../") or len(parts) < 2 or
-                    not all(AREA.fullmatch(part) for part in parts[:2])):
-                findings.add("import-outside-repository")
-                continue
-            findings.add("cross-area-import")
-            added.append(area)
+            if not any((target + "/").startswith(item + "/") for item in roots):
+                candidate_files.add(path)
+        added = []
+        if candidate_files:
+            file_texts = blob_texts(repo, head, sorted(candidate_files))
+            for path in sorted(candidate_files):
+                text = file_texts.get(path)
+                if text is None:
+                    continue
+                for spec in runtime_relative_imports(text):
+                    target = posixpath.normpath(posixpath.join(posixpath.dirname(path), spec))
+                    if any((target + "/").startswith(item + "/") for item in roots + added):
+                        continue
+                    parts = target.split("/")
+                    area = "/".join(parts[:2])
+                    if (target.startswith("../") or len(parts) < 2 or
+                            not all(AREA.fullmatch(part) for part in parts[:2])):
+                        findings.add("import-outside-repository")
+                        continue
+                    findings.add("cross-area-import")
+                    added.append(area)
         pending = sorted(set(added))
         roots.extend(pending)
     if pending:
@@ -309,13 +466,19 @@ def shadow(tooling, env, event):
         for root in closure["closure_roots"][1:]:
             # Statically reached areas join the comparison the current digest omits.
             pairs["closure:" + root] = (base, head, root, "tree", True)
+        rev_paths = {}
+        for old, new, path, _, _ in pairs.values():
+            rev_paths.setdefault(old, set()).add(path)
+            rev_paths.setdefault(new, set()).add(path)
+        rev_entries = {rev: ls_tree_map(tooling, rev, sorted(paths)) for rev, paths in rev_paths.items()}
+        validated_trees = {}
         changed = []
         for name, (old, new, path, kind, optional) in pairs.items():
             try:
-                before = entry(tooling, old, path, kind, optional)
+                before = resolve_entry(tooling, rev_entries[old], path, kind, optional, validated_trees)
             except Unknown:
                 before = None  # An input new in this PR counts as changed.
-            if before != entry(tooling, new, path, kind, optional):
+            if before != resolve_entry(tooling, rev_entries[new], path, kind, optional, validated_trees):
                 changed.append(name)
         paths = [item.decode("utf-8") for item in
                  git(tooling, "diff", "--no-renames", "--name-only", "-z", base, head).split(b"\0") if item]

@@ -36,7 +36,7 @@ function syntheticCommerce() {
     'invoices/in_site': { id: 'in_site', object: 'invoice', livemode: false, customer: 'cus_site', subscription: 'sub_site',
       currency: 'usd', status: 'paid', paid: true, amount_paid: 2000, charge: 'ch_site' },
     'charges/ch_site': { id: 'ch_site', object: 'charge', livemode: false, customer: 'cus_site', invoice: 'in_site',
-      currency: 'usd', paid: true, amount: 2000, amount_refunded: 0, refunded: false },
+      currency: 'usd', paid: true, amount: 2000, amount_refunded: 0, refunded: false, disputed: false },
   };
   const creates: URLSearchParams[] = [];
   const testCommerce: TestCommerceConfiguration = {

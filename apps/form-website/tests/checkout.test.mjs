@@ -30,12 +30,14 @@ const membership = (accountId, active = false) => ({
 const response = (body, status = 200) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 
 // Drive the page's real event handlers. Both transport and navigation end inside the fixture.
-function page(runtime = config) {
-  const calls = [], opened = [], root = accountTestDocument(accountPages({ checkoutTest: true })[0].html);
+function page(runtime = config, { hostedTest = false } = {}) {
+  const template = accountPages(hostedTest ? { hostedTest } : { checkoutTest: true });
+  const calls = [], opened = [], root = accountTestDocument(template[0].html);
   const view = root.ownerDocument.defaultView, form = root.querySelector('form'), fields = form.querySelector('fieldset');
   const panel = root.querySelector('[data-checkout]'), choices = panel.querySelector('[data-checkout-plans]');
   const status = panel.querySelector('[data-checkout-status]');
-  view.location = { search: '?success=true&session_id=untrusted' };
+  view.top = view;
+  view.location = new URL('/account/?success=true&session_id=untrusted', hostedTest ? runtime.verifiedBrowserOrigin : origin);
   const routes = {
     '/assets/runtime-config.json': () => response(runtime),
     '/v1/capabilities': () => response(capabilities),
@@ -46,14 +48,50 @@ function page(runtime = config) {
     '/api/auth/sign-out': () => response({ success: true }),
   };
   async function fetchImpl(target, options) {
-    const address = new URL(target, origin);
+    const address = new URL(target, view.location.origin);
     calls.push({ address, path: address.pathname, options });
     return routes[address.pathname]();
   }
+  view.fetch = fetchImpl;
+  const transport = hostedTest ? { hostedTestOrigin: view.location.origin } : { fetchImpl, browserOrigin: origin };
   return { calls, opened, view, panel, choices, status, routes, fields, form, fetchImpl,
     posts: () => calls.filter(call => call.path === checkoutPath),
-    mount: overrides => mountAccount(root, { fetchImpl, browserOrigin: origin, openCheckout: target => opened.push(target), ...overrides }) };
+    mount: overrides => mountAccount(root, { ...transport, openCheckout: target => opened.push(target), ...overrides }) };
 }
+
+test('a loopback runtime alone cannot enable checkout or direct the hosted entry to an injected API', async () => {
+  const loopback = 'https://127.0.0.1:8443';
+  const runtime = { ...config, apiBase: loopback, verifiedBrowserOrigin: loopback };
+  const ordinary = page(runtime);
+  await ordinary.mount({ browserOrigin: loopback });
+  assert.deepEqual(ordinary.calls.map(call => call.path), ['/assets/runtime-config.json']);
+  assert.equal(ordinary.panel.hidden, true);
+  const hosted = page(runtime, { hostedTest: true });
+  await assert.rejects(hosted.mount({ fetchImpl: hosted.fetchImpl }), /checkout_origin_mismatch/);
+  assert.equal(hosted.calls.length, 0);
+});
+
+test('hosted navigation requires a test destination and the same signed-in account after the checkout response', async () => {
+  const loopback = 'https://127.0.0.1:8443';
+  for (const change of ['live', 'host', 'switch', 'expired', 'pagehide']) {
+    const f = page({ ...config, apiBase: loopback, verifiedBrowserOrigin: loopback }, { hostedTest: true });
+    const adapter = await f.mount();
+    f.routes[checkoutPath] = () => {
+      if (change === 'live') return response({ url: url.replace('cs_test_', 'cs_live_') });
+      if (change === 'host') return response({ url: url.replace('stripe.com', 'stripe.com.example.invalid') });
+      if (change === 'switch') f.routes['/v1/me'] = () => response(me(B));
+      if (change === 'expired') f.routes['/v1/me'] = () => response({}, 401);
+      if (change === 'pagehide') f.view.events.pagehide();
+      return response({ url });
+    };
+    await f.choices.children[0].events.click({ isTrusted: true });
+    assert.equal(f.posts().length, 1);
+    assert.deepEqual(f.opened, []);
+    assert.equal(f.panel.hidden, true);
+    if (change === 'live' || change === 'host') assert.equal(adapter.snapshot().error.effect, 'unknown');
+    else assert.equal(adapter.snapshot().account, null);
+  }
+});
 
 test('account template starts hidden and only the exact secure test configuration admits session readback', async () => {
   const [account, privacy] = accountPages({ checkoutTest: true });

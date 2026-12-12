@@ -79,7 +79,7 @@ function stripeFixture() {
     'invoices/in_example': { object: 'invoice', id: 'in_example', customer: 'cus_example', subscription: 'sub_example',
       currency: 'usd', livemode: false, status: 'paid', paid: true, amount_paid: 2000, charge: 'ch_example' },
     'charges/ch_example': { object: 'charge', id: 'ch_example', customer: 'cus_example', invoice: 'in_example',
-      currency: 'usd', livemode: false, paid: true, amount: 2000, amount_refunded: 0, refunded: false },
+      currency: 'usd', livemode: false, paid: true, amount: 2000, amount_refunded: 0, refunded: false, disputed: false },
   };
   const calls: string[] = [], posts: string[] = [];
   const ports: CommerceBindings['stripe'] = {
@@ -105,7 +105,7 @@ function stripeFixture() {
     Object.assign(session, { status: 'complete', payment_status: 'paid', subscription: 'sub_example', customer: 'cus_example', url: null });
     return event('checkout.session.completed', session);
   };
-  return { ports, calls, posts, sign, event, complete, subscription, session };
+  return { ports, calls, posts, sign, event, complete, subscription, session, price };
 }
 
 async function fixture(t: TestContext) {
@@ -202,7 +202,7 @@ test('Apple verification and reconciliation enforce proof and ownership, includi
   await host.checkout(first, monthly, 'key');
   await applePurchase(db, first);
   const calls = stripe.calls.length;
-  await assert.rejects(host.catalog(first), { code: 'already_subscribed_other_channel' });
+  assert.equal((await host.catalog(first)).resume, 'monthly');
   await assert.rejects(host.checkout(first, monthly, 'key'), { code: 'already_subscribed_other_channel' });
   assert.equal(stripe.calls.length, calls);
   const queries: string[] = [];
@@ -424,7 +424,9 @@ test('Apple arriving after Stripe records the paid conflict before any read, eve
   const { db, host, bindings, first, second, stripe, compose } = await fixture(t);
   await host.checkout(first, monthly, 'checkout');
   const promo = createCommerceHost(db, config, { ...bindings, hasPromo: actor => actor.accountId === first.accountId })!;
-  await assert.rejects(promo.catalog(first), { code: 'stripe_other_channel_unknown' });
+  assert.equal((await promo.catalog(first)).resume, 'monthly');
+  await assert.rejects(promo.checkout(first, { ...monthly, resume: true }, 'resume-under-promo'),
+    { code: 'stripe_other_channel_unknown' });
   const paid = stripe.complete();
   assert.equal(await promo.stripeWebhook(paid, stripe.sign(paid)), 200);
   assert.equal(db.prepare('SELECT 1 FROM stripe_web_conflicts').get(), undefined);
@@ -480,4 +482,50 @@ test('a never-delivered expired order releases the shared hold without granting 
   assert.deepEqual(recoverAppleReceipt(db, first, request, config.apple.bundleId),
     { status: 'rejected', code: 'apple_expired_undelivered' });
   assert.equal(db.prepare('SELECT count(*) FROM apple_purchase_deliveries').pluck().get(), 0);
+});
+
+test('only an exact unissued marker may close one dispatched order across sign-in and retry', async t => {
+  const { db, host, compose, first, second } = await fixture(t);
+  const other = anotherSession(db, first);
+  const order = { productId: request.productId, requestId: randomUUID() };
+  const key = randomUUID();
+  const conflict = { code: 'apple_attempt_conflict' };
+  host.appleReserve(first, order);
+  assert.throws(() => host.appleRecover(other, order, key), conflict);
+  assert.throws(() => host.appleDispatch(first, order, order.requestId), { code: 'invalid_request' });
+  assert.equal(host.appleDispatch(first, order, key).status, 'dispatched');
+  assert.throws(() => host.appleCancel(other, order), conflict);
+  assert.throws(() => host.appleRecover(second, order, key), conflict);
+  assert.throws(() => host.appleRecover(other, order, randomUUID()), conflict);
+  assert.throws(() => host.appleRecover(other, { ...order, productId: 'form.plus.year' }, key), conflict);
+  assert.throws(() => host.appleRecover(other, { ...order, requestId: randomUUID() }, key), conflict);
+  assert.equal(host.appleEligibility(other).allowed, false);
+  assert.equal(JSON.stringify(db.prepare("SELECT * FROM command_receipts WHERE operation LIKE 'apple.checkout.device%'")
+    .all()).includes(key), false);
+  const receipt = { accountId: first.accountId, ...order, status: 'cancelled' };
+  assert.deepEqual(compose().appleRecover(other, order, key), receipt);
+  const next = { ...order, requestId: randomUUID() };
+  host.appleReserve(other, next);
+  host.appleDispatch(other, next);
+  assert.deepEqual(compose().appleRecover(other, order, key), receipt);
+  assert.throws(() => host.appleRecover(other, next, key), conflict);
+  assert.equal(host.appleEligibility(other).allowed, false);
+  assert.deepEqual(host.entitlements(first).active, []);
+});
+
+test('archived monthly checkout remains reconcilable while new sales or redirects are blocked', async t => {
+  const { db, host, first, stripe, bindings } = await fixture(t);
+  await host.checkout(first, monthly, 'fresh');
+  stripe.price.active = false;
+  const resume = { ...monthly, resume: true };
+  assert.equal((await host.catalog(first)).resume, 'monthly');
+  await assert.rejects(host.checkout(first, resume, 'no-redirect'), { code: 'stripe_price_unavailable' });
+  const held = createCommerceHost(db, config, { ...bindings, hasPromo: () => true })!;
+  assert.equal((await held.catalog(first)).resume, 'monthly');
+  await assert.rejects(held.checkout(first, resume, 'no-sale'), { code: 'stripe_other_channel_unknown' });
+  Object.assign(stripe.session, { status: 'expired', url: null });
+  await assert.rejects(held.checkout(first, resume, 'close'), { code: 'stripe_checkout_closed' });
+  await assert.rejects(held.catalog(first), { code: 'stripe_other_channel_unknown' });
+  assert.equal(stripe.posts.length, 1);
+  assert.equal(host.appleEligibility(first).allowed, true);
 });

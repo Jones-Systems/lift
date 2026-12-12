@@ -1,9 +1,11 @@
+import { prepareCached } from '../lifecycle/guards.js';
 import { createHash } from 'node:crypto';
 import { Status, type JWSRenewalInfoDecodedPayload, type ResponseBodyV2DecodedPayload } from '@apple/app-store-server-library';
 import { DomainError } from '../errors.js';
 import type { Sqlite } from '../storage.js';
+import { renewalPending, retainBillingEvidence } from './billing-evidence.js';
 import { accountUuid, appleTransactionId } from './configuration.js';
-import { retainUnownedPeriod } from './period-evidence.js';
+import { matchesRevokedPeriod, retainUnownedPeriod } from './period-evidence.js';
 import type { AppleReconciliationVerifier, NotificationOutcome, PurchaseBackgroundWriter, PurchaseOwner,
   SourceStatusLedgerHooks, SourceStatusReconciliationHooks } from './reconciliation.types.js';
 import type { ApplePurchaseService } from './service.js';
@@ -24,7 +26,7 @@ const bounded = (value: unknown, limit: number): value is string =>
 function fail(code: string): never { throw new AppleProofError(code); }
 
 export function installedOwner(db: Sqlite, config: AppleSandboxConfiguration, original: string): PurchaseOwner | null {
-  const row = db.prepare(`SELECT o.account_id, t.app_account_token FROM apple_purchase_owners o
+  const row = prepareCached(db, `SELECT o.account_id, t.app_account_token FROM apple_purchase_owners o
     JOIN apple_purchase_transactions t ON t.original_transaction_id=o.original_transaction_id AND t.account_id=o.account_id
     WHERE o.original_transaction_id=? AND o.bundle_id=? AND o.environment='Sandbox' LIMIT 1`)
     .get(original, config.bundleId) as { account_id: string; app_account_token: string } | undefined;
@@ -95,6 +97,8 @@ function checkRenewal(renewal: JWSRenewalInfoDecodedPayload, owner: PurchaseOwne
     || renewal.appAccountToken.toLowerCase() !== owner.appAccountToken || renewal.environment !== owner.environment)
     fail('apple_renewal_owner_mismatch');
   if (!Number.isSafeInteger(renewal.signedDate) || renewal.signedDate! < 0 || renewal.signedDate! > now + 60_000
+    || renewal.isInBillingRetryPeriod !== undefined && typeof renewal.isInBillingRetryPeriod !== 'boolean'
+    || renewal.gracePeriodExpiresDate !== undefined && (!Number.isSafeInteger(renewal.gracePeriodExpiresDate) || renewal.gracePeriodExpiresDate < 0)
     || renewal.autoRenewStatus !== undefined && renewal.autoRenewStatus !== 0 && renewal.autoRenewStatus !== 1
     || renewal.autoRenewProductId !== undefined && !config.products.some(p =>
       p.productId === renewal.autoRenewProductId && p.type === 'Auto-Renewable Subscription')
@@ -110,8 +114,18 @@ function denialKey(bundle: string, account: string, transaction: string): string
 }
 
 export function hasAppleRevocation(db: Sqlite, bundle: string, account: string, transaction: string): boolean {
-  return !!db.prepare('SELECT 1 FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
+  return !!prepareCached(db, 'SELECT 1 FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
     .get(account, denialOperation, denialKey(bundle, account, transaction));
+}
+
+export function matchesPreOwnerRefund(db: Sqlite, accountId: string, proof: VerifiedAppleTransaction, now: number): boolean {
+  const receipt = prepareCached(db, `SELECT r.intent_hash FROM main.command_receipts r JOIN main.command_receipts n
+    ON n.account_id=r.account_id AND n.operation=? AND n.intent_hash=r.intent_hash AND n.status=200 AND n.result=?
+    WHERE r.account_id=? AND r.operation=? AND r.key=? AND r.status=200 AND r.result=?`)
+    .get(operation, JSON.stringify({ status: 'observed' }), accountId, denialOperation,
+      denialKey(proof.bundleId, accountId, proof.transactionId), JSON.stringify({ status: 'revoked' })) as
+    { intent_hash: string } | undefined;
+  return !!receipt && matchesRevokedPeriod(db, accountId, proof, receipt.intent_hash, now);
 }
 
 export function runtimeRevocationGuard(db: Sqlite, bundle: string): SourceStatusLedgerHooks {
@@ -151,7 +165,7 @@ function denialBinding(config: AppleSandboxConfiguration, tx: VerifiedAppleTrans
 
 function runtimeReplay(db: Sqlite, account: string, id: string, digest: string, result: NotificationOutcome): boolean {
   // The immediate writer serializes global UUID collision checks, including across accounts.
-  const row = db.prepare('SELECT account_id,intent_hash,status,result FROM command_receipts WHERE operation=? AND key=?')
+  const row = prepareCached(db, 'SELECT account_id,intent_hash,status,result FROM command_receipts WHERE operation=? AND key=?')
     .get(operation, id) as { account_id: string; intent_hash: string; status: number; result: string } | undefined;
   if (!row) return false;
   if (row.account_id !== account || row.intent_hash !== digest) fail('apple_notification_collision');
@@ -200,6 +214,24 @@ export async function reconcileNotification(input: Dependencies, signedPayload: 
     const scope = input.background.capture(owner);
     scope.assertCurrent();
     const digest = sha(signedPayload);
+    const retainBilling = () => {
+      const tx = item?.proof;
+      if (!tx || tx.type !== 'Auto-Renewable Subscription' || tx.revocationDate !== undefined || action === 'held') return;
+      const pending = notification.notificationType === 'DID_FAIL_TO_RENEW' || notification.notificationType === 'GRACE_PERIOD_EXPIRED'
+        || data.status === Status.BILLING_RETRY || data.status === Status.BILLING_GRACE_PERIOD
+        || renewalPending(renewal, renewal?.signedDate ?? notification.signedDate!);
+      const terminal = notification.notificationType === 'EXPIRED' && (data.status === undefined || data.status === Status.EXPIRED)
+        && tx.expiresDate !== undefined && tx.expiresDate <= notification.signedDate!;
+      if (!pending && !terminal) return;
+      // Settings-only events don't pass through observeTransaction. They may
+      // restrict checkout for an installed period, never install one themselves.
+      if (action === 'evidence' && (tx.inAppOwnershipType !== 'PURCHASED' || tx.quantity !== 1
+        || !prepareCached(db, `SELECT 1 FROM main.apple_purchase_transactions WHERE account_id=? AND original_transaction_id=?
+          AND transaction_id=? AND product_id=? AND product_type=? AND purchase_date_ms=?`)
+          .get(owner.accountId, owner.originalTransactionId, tx.transactionId, tx.productId, tx.type, tx.purchaseDate)))
+        fail('apple_notification_transaction_mismatch');
+      retainBillingEvidence(db, owner.accountId, tx, notification.signedDate!, pending, digest, clock());
+    };
     const result: NotificationOutcome = { status: action === 'held' ? 'unavailable' : 'observed', notificationId: id,
       reason: action === 'held' ? 'apple_refund_reversal_policy_unavailable' : action === 'evidence' ? 'renewal_evidence_only' : null };
     return scope.withWrite(() => {
@@ -211,8 +243,8 @@ export async function reconcileNotification(input: Dependencies, signedPayload: 
         if (!db.inTransaction) fail('canonical_writer_unproved');
         scope.assertWithinWrite(db);
         if (bound) assertInstalledOwner(db, config, owner);
-        else if (!item || db.prepare('SELECT 1 FROM apple_purchase_owners WHERE original_transaction_id=?').get(owner.originalTransactionId)
-          || db.prepare('SELECT 1 FROM apple_purchase_transactions WHERE transaction_id=?').get(item.proof.transactionId))
+        else if (!item || prepareCached(db, 'SELECT 1 FROM apple_purchase_owners WHERE original_transaction_id=?').get(owner.originalTransactionId)
+          || prepareCached(db, 'SELECT 1 FROM apple_purchase_transactions WHERE transaction_id=?').get(item.proof.transactionId))
           fail('apple_owner_mismatch');
       };
       assertWriter();
@@ -225,11 +257,12 @@ export async function reconcileNotification(input: Dependencies, signedPayload: 
             denialBinding(config, item.proof, clock());
             retainUnownedPeriod(db, owner.accountId, item.proof, digest, clock());
           }
+          retainBilling();
           assertWriter();
           return result;
         }
       } else {
-        const saved = db.prepare('SELECT payload_hash,exact_payload,outcome FROM apple_purchase_notifications WHERE notification_id=?')
+        const saved = prepareCached(db, 'SELECT payload_hash,exact_payload,outcome FROM apple_purchase_notifications WHERE notification_id=?')
           .get(id) as { payload_hash: string; exact_payload: string; outcome: string } | undefined;
         if (saved) {
           if (saved.payload_hash !== digest || saved.exact_payload !== signedPayload) fail('apple_notification_collision');
@@ -238,7 +271,7 @@ export async function reconcileNotification(input: Dependencies, signedPayload: 
       }
       if (input.storage === 'runtime' && !bound && item) {
         const key = denialKey(config.bundleId, owner.accountId, item.proof.transactionId);
-        db.prepare(`INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)
+        prepareCached(db, `INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)
           ON CONFLICT(account_id,operation,key) DO NOTHING`)
           .run(owner.accountId, denialOperation, key, digest, 200, JSON.stringify({ status: 'revoked' }), new Date(clock()).toISOString());
         if (!hasAppleRevocation(db, config.bundleId, owner.accountId, item.proof.transactionId))
@@ -250,13 +283,14 @@ export async function reconcileNotification(input: Dependencies, signedPayload: 
         observeTransaction(input.ledger, owner, item, assertWriter);
       }
       if (input.storage === 'runtime') {
+        retainBilling();
         // Only a digest and disposition belong in ordinary operation history. Signed proofs stay in the restricted ledger.
-        const saved = db.prepare('INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
+        const saved = prepareCached(db, 'INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
           .run(owner.accountId, operation, id, digest, result.status === 'observed' ? 200 : 503,
             JSON.stringify({ status: result.status }), new Date(clock()).toISOString());
         if (saved.changes !== 1) throw new AppleProofError('apple_notification_receipt_unknown', true);
       } else {
-        db.prepare('INSERT INTO apple_purchase_notifications VALUES (?,?,?,?,?,?,?)')
+        prepareCached(db, 'INSERT INTO apple_purchase_notifications VALUES (?,?,?,?,?,?,?)')
           .run(id, digest, signedPayload, owner.accountId, owner.originalTransactionId, renewalJws ?? null, JSON.stringify(result));
         input.sourceStatus?.afterNotification({ owner, notificationId: id, payloadDigest: digest,
           transactionProofHashes: item ? [sha(item.jws)] : [], renewalProofHashes: renewalJws ? [sha(renewalJws)] : [],

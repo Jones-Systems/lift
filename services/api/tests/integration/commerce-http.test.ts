@@ -34,7 +34,7 @@ function syntheticCommerce() {
     'invoices/in_http': { id: 'in_http', object: 'invoice', livemode: false, customer: 'cus_http', subscription: 'sub_http',
       currency: 'usd', status: 'paid', paid: true, amount_paid: 2000, charge: 'ch_http' },
     'charges/ch_http': { id: 'ch_http', object: 'charge', livemode: false, customer: 'cus_http', invoice: 'in_http',
-      currency: 'usd', paid: true, amount: 2000, amount_refunded: 0, refunded: false },
+      currency: 'usd', paid: true, amount: 2000, amount_refunded: 0, refunded: false, disputed: false },
   };
   const calls: string[] = [], buyers: (string | null)[] = [];
   let invoiceAvailable = false;
@@ -116,7 +116,7 @@ test('the default runtime leaves web purchase routes unmounted and Apple purchas
   const { server } = await start(d);
   const user = await login(server, emails[0], true);
   await expectError(await request(server, eligibility, user), 404, 'not_found');
-  for (const action of ['reserve', 'dispatch', 'cancel', 'restore', 'acknowledge'])
+  for (const action of ['reserve', 'dispatch', 'cancel', 'recover', 'restore', 'acknowledge'])
     await expectError(await request(server, '/v1/purchases/apple/' + action, user, 'POST', {}), 404, 'not_found');
   await expectError(await request(server, catalog, user), 404, 'not_found');
   await expectError(await request(server, checkout, user, 'POST', monthly, 'buy'), 404, 'not_found');
@@ -207,6 +207,18 @@ test('HTTP checkout blocks a second purchase and signed delivery grants only the
     await expectEligibility(server, buyer, true);
     const restored = await request(server, apple + 'restore', buyer, 'POST', {});
     assert.deepEqual(await restored.json(), { status: 'unavailable' });
+    const unissued = { ...attempt, requestId: randomUUID() };
+    const marker = randomUUID();
+    assert.equal((await request(server, apple + 'reserve', buyer, 'POST', unissued)).status, 200);
+    assert.equal((await request(server, apple + 'dispatch', buyer, 'POST', unissued, marker)).status, 200);
+    await expectError(await request(server, apple + 'recover', other, 'POST', unissued, marker), 409, 'apple_attempt_conflict');
+    await expectError(await request(server, apple + 'recover', newSession, 'POST', unissued, randomUUID()), 409, 'apple_attempt_conflict');
+    await expectEligibility(server, buyer, false);
+    for (let retry = 0; retry < 2; retry++) {
+      const response = await request(server, apple + 'recover', newSession, 'POST', unissued, marker);
+      assert.deepEqual(await response.json(), { ...unissued, accountId, status: 'cancelled' });
+    }
+    await expectEligibility(server, buyer, true);
     const proof = { transactionId: '10001', productId: attempt.productId,
       jwsRepresentation: 'synthetic.original.signature', idempotencyKey: 'storekit-delivery:10001' };
     await expectError(await request(server, apple + 'acknowledge', buyer, 'POST', proof, 'other'), 409, 'idempotency_mismatch');

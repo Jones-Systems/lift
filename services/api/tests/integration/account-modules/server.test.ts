@@ -416,18 +416,15 @@ test('explicit schema18 reopens with lifecycle adapters but no TRAIN callbacks a
   await assert.rejects(f.reopen(withoutSelector), /Unknown or modified migration history/);
   const restored = await f.reopen();
   assert.deepEqual(restored.db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all(), original);
-}, true, config => ({ ...config, sourceAccountModules: trainingSelector })));
-
-test('schema18 no-state and progress-only accounts mutate without callbacks or implicit ledger allocation', () => fixture(async f => {
-  const one = await f.signup('one');
-  const patch = await f.request('/v1/me/profile', one.token, { expectedRevision: 0, goals: ['Original goal'] }, 'profile', 'PATCH');
+  const restoredClient = client(restored), one = await restoredClient.signup('one');
+  const patch = await restoredClient.request('/v1/me/profile', one.token, { expectedRevision: 0, goals: ['Original goal'] }, 'profile', 'PATCH');
   assert.equal(patch.status, 200);
-  f.server.db.prepare("INSERT INTO progress_comparison_identities VALUES(?,?,'session',?,?,1,1,'withdrawn',NULL,?)")
+  restored.db.prepare("INSERT INTO progress_comparison_identities VALUES(?,?,'session',?,?,1,1,'withdrawn',NULL,?)")
     .run(one.actor.accountId, 'synthetic-identity', 'synthetic-session', 'synthetic-item', new Date().toISOString());
-  const preferences = await f.request('/v1/me/preferences', one.token, { expectedRevision: 0, equipment: ['Dumbbells'] }, 'preferences', 'PATCH');
+  const preferences = await restoredClient.request('/v1/me/preferences', one.token, { expectedRevision: 0, equipment: ['Dumbbells'] }, 'preferences', 'PATCH');
   assert.equal(preferences.status, 200);
-  assert.equal(f.server.db.prepare('SELECT 1 FROM feedback_state').get(), undefined);
-  assert.equal((f.server.db.prepare('SELECT count(*) n FROM progress_comparison_identities').get() as { n: number }).n, 1);
+  assert.equal(restored.db.prepare('SELECT 1 FROM feedback_state').get(), undefined);
+  assert.equal((restored.db.prepare('SELECT count(*) n FROM progress_comparison_identities').get() as { n: number }).n, 1);
 }, true, config => ({ ...config, sourceAccountModules: trainingSelector })));
 
 test('retained empty state invalidates all document writes once and receipt replay does not repeat callbacks', async () => {
@@ -581,9 +578,6 @@ test('TRAIN namespace authenticates before consuming bodies and does not capture
   }), '192.0.2.35');
   assert.equal(prefixed.status, 413); await prefixed.text();
   assert.equal((f.server.db.prepare('SELECT count(*) n FROM form_accounts').get() as { n: number }).n, 0);
-}, true, config => ({ ...config, sourceAccountModules: trainingSelector })));
-
-test('TRAIN missing account mapping denies without initialization and missing callbacks stay unavailable', () => fixture(async f => {
   const signup = await f.request('/api/auth/sign-up/email', undefined,
     { name: 'One', email: 'one@synthetic.invalid', password: 'Synthetic-account-modules-password-12345' });
   assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token'); assert.ok(token);

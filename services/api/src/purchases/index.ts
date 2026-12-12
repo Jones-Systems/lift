@@ -9,7 +9,10 @@ import { composeRestoreLifecycle, type AppleSandboxLifecycle, type AppleSandboxL
 import { hasAppleRevocation, runtimeRevocationGuard } from './notification.js';
 import { parseAppleDeliveryRequest, validateAppleConfiguration } from './configuration.js';
 import { ApplePurchaseService } from './service.js';
-import type { AppleSandboxConfiguration, AppleDeliveryDecision, AppleEntitlementGrant, AppleUndeliveredExpiryHandler } from './types.js';
+import type { AppleSandboxConfiguration, AppleDeliveryDecision, AppleEntitlementGrant, AppleUndeliveredExpiryHandler,
+  AppleUndeliveredRevocationHandler } from './types.js';
+export { appleBillingPending } from './billing-evidence.js';
+export { onUndeliveredRevocation } from './undelivered-expiry.js';
 export { applePurchaseMigrationSql } from './migration.js';
 export { applePurchaseReconciliationMigrationSql } from './reconciliation-migration.js';
 export { createAppleHistoryReader } from './history-adapter.js';
@@ -21,7 +24,8 @@ export type { AppleReconciliationPorts } from './reconciliation.js';
 export type { PurchaseOwner, ReconciliationCheckpoint, ReconciliationOutcome, NotificationOutcome,
   PurchaseOwnerWriter, PurchaseBackgroundWriter, OwnerReconciliation, AppleHistoryReader } from './reconciliation.types.js';
 export { validateAppleConfiguration, parseAppleDeliveryRequest } from './configuration.js';
-export type { AppleSandboxConfiguration, AppleDeliveryRequest, AppleDeliveryDecision, AppleEntitlementGrant, AppleUndeliveredExpiryHandler } from './types.js';
+export type { AppleSandboxConfiguration, AppleDeliveryRequest, AppleDeliveryDecision, AppleEntitlementGrant, AppleUndeliveredExpiryHandler,
+  AppleUndeliveredRevocationHandler } from './types.js';
 export type { AppleSandboxLifecycle, AppleSandboxLifecycleOptions } from './restore-status.js';
 
 export function createAppleSandboxLifecycle(db: Sqlite, configuration: AppleSandboxConfiguration | undefined,
@@ -48,12 +52,13 @@ export function createAppleSandboxPurchases(db: Sqlite, configuration?: AppleSan
   return {
     hasRevocation,
     async deliver(authenticatedAccountId: string, request: unknown, context?: AccountContext,
-      onUndeliveredExpiry?: AppleUndeliveredExpiryHandler): Promise<AppleDeliveryDecision> {
+      onUndeliveredExpiry?: AppleUndeliveredExpiryHandler,
+      onUndeliveredRevocation?: AppleUndeliveredRevocationHandler): Promise<AppleDeliveryDecision> {
       if (!service) return { status: 'unknown', code: 'purchase_verification_unconfigured' };
       if (context && context.accountId !== authenticatedAccountId) return { status: 'rejected', code: 'account_context_mismatch' };
       const parsed = parseAppleDeliveryRequest(request);
       try {
-        if (parsed && hasRevocation(authenticatedAccountId, parsed.transactionId)) {
+        if (parsed && (!context || !onUndeliveredRevocation) && hasRevocation(authenticatedAccountId, parsed.transactionId)) {
           if (context) assertActive(db, context);
           return { status: 'rejected', code: 'apple_revoked' };
         }
@@ -61,7 +66,7 @@ export function createAppleSandboxPurchases(db: Sqlite, configuration?: AppleSan
         if (error instanceof DomainError && error.status < 500) return { status: 'rejected', code: 'account_disabled' };
         return { status: 'unknown', code: 'purchase_storage_unavailable' };
       }
-      return service.deliver(authenticatedAccountId, parsed, context, onUndeliveredExpiry);
+      return service.deliver(authenticatedAccountId, parsed, context, onUndeliveredExpiry, onUndeliveredRevocation);
     },
     entitlements(authenticatedAccountId: string): { grants: AppleEntitlementGrant[]; active: string[] } {
       return service?.entitlements(authenticatedAccountId) ?? { grants: [], active: [] };

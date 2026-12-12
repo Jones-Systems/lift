@@ -1,9 +1,11 @@
+import { DomainError } from '../errors.js';
 import { stripeCatalog, stripeCurrency, type StripeConfiguration } from './configuration.js';
-import { chargeFacts, invalid, invoiceFacts, object, productForPrice, seconds, subscriptionState,
+import { chargeFacts, disputeFacts, invalid, invoiceFacts, object, productForPrice, seconds, subscriptionState,
   type ChargeFacts, type Json, type SubscriptionState } from './evidence.js';
 import type { StripeClient } from './transport.js';
 
 export type SettlementSource = Readonly<{ kind: 'checkout' | 'recovery'; session: Json; invoiceId: string | null }>
+  | Readonly<{ kind: 'dispute'; chargeId: string; wonId: string | null }>
   | Readonly<{ kind: 'refund'; charge: ChargeFacts; invoice: Json }>;
 type Settlement = Readonly<{
   state: SubscriptionState; linkageMismatch: boolean; refund?: ChargeFacts; historicalRefund?: true;
@@ -33,6 +35,30 @@ function captured(raw: Json, amount: number, required: boolean) {
     && matches(raw.amount_captured, amount);
 }
 
+// A charge can have more than one dispute. A single signed win cannot clear another
+// dispute whose webhook never arrived. A partial list or a closed inquiry is no proof of a win.
+async function disputeCleared(client: StripeClient, config: StripeConfiguration, charge: ChargeFacts,
+  disputed: unknown, source?: SettlementSource): Promise<boolean> {
+  if (disputed === false) return true;
+  if (disputed !== true) return false;
+  try {
+    const list = await client.disputesForCharge(charge.chargeId);
+    if (list.object !== 'list' || list.has_more !== false || !Array.isArray(list.data) || !list.data.length) return false;
+    const wins = new Set<string>();
+    for (const item of list.data) {
+      const raw = object(item), dispute = disputeFacts(raw, config);
+      if (raw.status !== 'won' || dispute.chargeId !== charge.chargeId || wins.has(dispute.disputeId)) return false;
+      wins.add(dispute.disputeId);
+    }
+    return source?.kind !== 'dispute' || source.chargeId !== charge.chargeId
+      || (source.wonId !== null && wins.has(source.wonId));
+  } catch (error) {
+    if (error instanceof DomainError) throw error;
+    // Once the current charge is known to be disputed, a failed lookup must also withhold an existing grant.
+    return false;
+  }
+}
+
 /** Current account-authenticated evidence shared by Checkout recovery and signed event processing. */
 export async function readSettlement(client: StripeClient, config: StripeConfiguration,
   subscriptionId: string, customerId: string, source?: SettlementSource): Promise<Settlement> {
@@ -54,7 +80,8 @@ export async function readSettlement(client: StripeClient, config: StripeConfigu
     if (refunded) return invalid();
     return { state: { ...state, productId: null }, linkageMismatch: false };
   };
-  if (!state.productId || state.status !== 'active') {
+  const canceledRecovery = source?.kind === 'recovery' && state.status === 'canceled';
+  if (!state.productId || (state.status !== 'active' && !canceledRecovery)) {
     if (refunded) return invalid();
     return { state, linkageMismatch: false };
   }
@@ -67,8 +94,10 @@ export async function readSettlement(client: StripeClient, config: StripeConfigu
   const charge = chargeFacts(rawCharge, config);
   if (charge.customerId !== customerId || charge.invoiceId !== invoice.invoiceId) return { state, linkageMismatch: true };
   const amount = Object.values(stripeCatalog).find(plan => plan.productId === state.productId)?.amount;
-  if (amount === undefined || charge.amount !== amount || rawInvoice.amount_paid !== amount || !captured(rawCharge, amount, independent))
+  if (amount === undefined || charge.amount !== amount || rawInvoice.amount_paid !== amount
+    || !captured(rawCharge, amount, independent || rawCharge.disputed === true))
     return unverified();
+  if (!charge.fullyRefunded && !await disputeCleared(client, config, charge, rawCharge.disputed, source)) return unverified();
   if (session && (session.payment_status !== 'paid' || session.url !== null
     || (session.currency !== undefined && session.currency !== stripeCurrency)
     || (session.amount_total !== undefined && session.amount_total !== amount))) return unverified();
@@ -93,10 +122,10 @@ export async function readSettlement(client: StripeClient, config: StripeConfigu
     const firstPayment = await client.get('charges', link.chargeId);
     const firstCharge = chargeFacts(firstPayment, config);
     if (firstCharge.invoiceId !== original || firstCharge.customerId !== customerId || firstCharge.amount !== amount
-      || !captured(firstPayment, amount, true) || firstPayment.disputed !== false) return invalid();
+      || !captured(firstPayment, amount, true)) return invalid();
+    if (!await disputeCleared(client, config, firstCharge, firstPayment.disputed)) return unverified();
   }
   if (charge.fullyRefunded) return { state, linkageMismatch: false, refund: charge };
-  if (source && (independent || rawCharge.disputed !== undefined) && rawCharge.disputed !== false) return unverified();
   if (refunded) {
     if (!paidInvoice(refunded.invoice) || refunded.invoice.amount_paid !== refunded.charge.amount
       || charge.chargeId === refunded.charge.chargeId || servicePeriod(refunded.invoice, config).end > state.periodStart)

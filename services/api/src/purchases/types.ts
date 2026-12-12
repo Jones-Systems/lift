@@ -18,6 +18,12 @@ export type AppleUndeliveredExpiryHandler = (evidence: Readonly<{
   accountId: string; transactionId: string; productId: string; purchaseDateMs: number; expiresDateMs: number;
 }>) => void;
 
+/** Matched pre-owner revocation. The purchase can still be within its original expiry window. */
+export type AppleUndeliveredRevocationHandler = (evidence: Readonly<{
+  accountId: string; transactionId: string; productId: string; purchaseDateMs: number; expiresDateMs: number;
+  reason: 'apple_revoked';
+}>) => void;
+
 /** Only the cryptographic adapter may establish these claims in runtime composition. */
 export type VerifiedAppleTransaction = {
   transactionId: string;

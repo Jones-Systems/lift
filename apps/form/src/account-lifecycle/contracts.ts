@@ -2,7 +2,11 @@ export const POLICY = 'form-account-lifecycle-v1';
 export const EXPORT_MAX_BYTES = 16 * 1024 * 1024;
 export const SECRET = /^[A-Za-z0-9_-]{43,128}$/;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export type RecoveryReceipt = Readonly<{ accountId: string; baseURL: string; requestId: string; statusSecret: string; commandKey: string }>;
+export type RecoveryReceipt = Readonly<{
+  accountId: string; baseURL: string; requestId: string; statusSecret: string; commandKey: string;
+  // Only this durable marker proves that initiation has never been dispatched.
+  dispatch?: 'prepared';
+}>;
 export type DeletionReceipt = Readonly<{
   requestId: string; phase: 'awaiting_reauthentication' | 'disabled_pending_purge' | 'disabled_pending_reconciliation' | 'purging' | 'pending_external';
   initiated: true; disabled: boolean; localPurged: boolean; complete: false; requestedAt: string;
@@ -36,9 +40,11 @@ export function recoveryReceipt(value: unknown, accountId: string, baseURL: stri
   const r = object(value);
   if (r.accountId !== accountId || r.baseURL !== baseURL || typeof r.requestId !== 'string' || !UUID.test(r.requestId)
     || typeof r.statusSecret !== 'string' || !SECRET.test(r.statusSecret)
-    || typeof r.commandKey !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(r.commandKey))
+    || typeof r.commandKey !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(r.commandKey)
+    || (r.dispatch !== undefined && r.dispatch !== 'prepared'))
     throw new LifecycleError('invalid_recovery_receipt');
-  return { accountId, baseURL, requestId: r.requestId, statusSecret: r.statusSecret, commandKey: r.commandKey };
+  return { accountId, baseURL, requestId: r.requestId, statusSecret: r.statusSecret, commandKey: r.commandKey,
+    ...(r.dispatch === 'prepared' ? { dispatch: 'prepared' as const } : {}) };
 }
 export function deletionReceipt(value: unknown, requestId: string): DeletionReceipt {
   const r = object(value);

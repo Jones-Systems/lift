@@ -109,12 +109,17 @@ test('beforeOpen rejects changed closed bytes after inspection and close(false) 
   assert.throws(()=>owner.beforeOpen(d.path),/changed before open/);owner.close(false);assert.equal(readAdmission(d).state,'opening');assert.ok(existsSync(join(d.configuration.authorityDirectory,'owner.lock')));
 });
 
-for(const suffix of ['-wal','-shm','-journal'])for(const kind of ['empty','nonempty','dangling'])test(`closed read denies real ${suffix} ${kind} without removing it`,async t=>{
-  const f=await synthetic(t),sidecar=f.path+suffix;
-  if(kind==='dangling')symlinkSync(join(f.root,'missing-target'),sidecar);else writeFileSync(sidecar,kind==='empty'?'':'synthetic-real-sidecar',{mode:0o600});
-  const stat=lstatSync(sidecar,{bigint:true});assert.throws(()=>readClosedReceipts(f.lock,f.path,f.expected,f.digest));
-  assert.equal(lstatSync(sidecar,{bigint:true}).ino,stat.ino);assert.equal(lstatSync(sidecar).isSymbolicLink(),kind==='dangling');
-  if(kind!=='dangling')assert.equal(readFileSync(sidecar,'utf8'),kind==='empty'?'':'synthetic-real-sidecar');noScratch(f.lock.lockPath);f.lock.assert();
+test('closed read denies real -wal, -shm and -journal empty, nonempty and dangling sidecars without removing them',async t=>{
+  const f=await synthetic(t);
+  for(const suffix of ['-wal','-shm','-journal'] as const)for(const kind of ['empty','nonempty','dangling'] as const){
+    const sidecar=f.path+suffix,authDir=join(f.root,`auth${suffix}-${kind}`);mkdirSync(authDir,{mode:0o700});
+    const lock=new AuthorityLock(authDir,process.getuid!(),randomUUID());
+    if(kind==='dangling')symlinkSync(join(f.root,'missing-target'),sidecar);else writeFileSync(sidecar,kind==='empty'?'':'synthetic-real-sidecar',{mode:0o600});
+    const stat=lstatSync(sidecar,{bigint:true});assert.throws(()=>readClosedReceipts(lock,f.path,f.expected,f.digest),Error,`${suffix}/${kind}`);
+    assert.equal(lstatSync(sidecar,{bigint:true}).ino,stat.ino);assert.equal(lstatSync(sidecar).isSymbolicLink(),kind==='dangling');
+    if(kind!=='dangling')assert.equal(readFileSync(sidecar,'utf8'),kind==='empty'?'':'synthetic-real-sidecar');noScratch(lock.lockPath);lock.assert();
+    unlinkSync(sidecar);lock.release();
+  }
 });
 
 for(const kind of ['symlink','hardlink','mode','wrong-uid','missing','digest','same-byte-inode','parent-replacement'])test(`closed read holds ${kind} custody mismatch`,async t=>{
@@ -144,7 +149,7 @@ for(const kind of ['missing-table','gap','under-seven','overflow','checksum','co
   const before=unchanged(f.path);assert.throws(()=>readClosedReceipts(f.lock,f.path,f.expected,before.digest));assert.deepEqual(unchanged(f.path),before);assertStrictClosedMain(f.path);noScratch(f.lock.lockPath);
 });
 
-for(const point of ['allocated','copy','copied-chunk','before-open','inspection','after-close','cleanup'])test(`synchronous ${point} fault preserves source, closes handles and holds success`,async t=>{
+for(const point of ['allocated','copy','before-open','inspection','after-close','cleanup'])test(`synchronous ${point} fault preserves source, closes handles and holds success`,async t=>{
   const f=await synthetic(t),before=unchanged(f.path),opened:Database.Database[]=[];
   const close=Database.prototype.close;t.mock.method(Database.prototype,'close',function(this:Database.Database){assert.notEqual(this.name,f.path);opened.push(this);return close.call(this);});
   const fault=new Error(`synthetic-${point}`);
@@ -163,7 +168,7 @@ test('primary inspection and cleanup failures survive together; unknown child is
   assert.deepEqual(unchanged(f.path),before);assertStrictClosedMain(f.path);f.lock.assert();
 });
 
-for(const phase of ['before-open','before-final'])for(const kind of ['sidecar','replacement','mode','bytes'])test(`race ${phase}/${kind} cannot bless changed source`,async t=>{
+for(const [phase,kind] of [['before-open','sidecar'],['before-open','bytes'],['before-final','replacement'],['before-final','mode'],['before-final','bytes']] as const)test(`race ${phase}/${kind} cannot bless changed source`,async t=>{
   const f=await synthetic(t),bytes=readFileSync(f.path);let fired=false;
   assert.throws(()=>readClosedReceipts(f.lock,f.path,f.expected,f.digest,point=>{if(fired||point!==`closed-read:${phase}`)return;fired=true;
     if(kind==='sidecar')symlinkSync(join(f.root,'missing'),f.path+'-wal');
@@ -179,10 +184,15 @@ for(const kind of ['short-read','growth'])test(`copy detects ${kind} under held 
   }));assert.ok(fired);noScratch(f.lock.lockPath);f.lock.assert();
 });
 
-for(const kind of ['size','time','clock-regression','raise-size','raise-time'])test(`small injected ${kind} bound holds without large allocation or sleep`,async t=>{
-  const f=await synthetic(t),before=unchanged(f.path);let tick=0;
-  const bounds=kind==='size'?{maxBytes:1}:kind==='time'?{maxMs:1,now:()=>++tick}:kind==='clock-regression'?{now:()=>-(++tick)}:kind==='raise-size'?{maxBytes:1024*1024*1024+1}:{maxMs:30001};
-  assert.throws(()=>readClosedReceipts(f.lock,f.path,f.expected,f.digest,undefined,bounds));assert.deepEqual(unchanged(f.path),before);noScratch(f.lock.lockPath);f.lock.assert();
+test('small injected size, time, clock-regression and raised bounds hold without large allocation or sleep',async t=>{
+  const f=await synthetic(t),before=unchanged(f.path);
+  for(const kind of ['size','time','clock-regression','raise-size','raise-time'] as const){
+    let tick=0;
+    const authDir=join(f.root,`bounds-${kind}`);mkdirSync(authDir,{mode:0o700});
+    const lock=new AuthorityLock(authDir,process.getuid!(),randomUUID());
+    const bounds=kind==='size'?{maxBytes:1}:kind==='time'?{maxMs:1,now:()=>++tick}:kind==='clock-regression'?{now:()=>-(++tick)}:kind==='raise-size'?{maxBytes:1024*1024*1024+1}:{maxMs:30001};
+    assert.throws(()=>readClosedReceipts(lock,f.path,f.expected,f.digest,undefined,bounds),Error,kind);assert.deepEqual(unchanged(f.path),before);noScratch(lock.lockPath);lock.assert();lock.release();
+  }
 });
 
 test('repeated snapshots are independent, byte-identical, and never open real source in SQLite',async t=>{

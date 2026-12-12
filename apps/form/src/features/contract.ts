@@ -65,6 +65,8 @@ export type FormAccountAppProps = {
   /** Standalone speech factory; the root shared factory takes precedence when supplied. */
   speech?: () => SpeechPort;
   scopedSpeech?: (scope: SharedVoiceScope | null) => SpeechPort;
+  /** Explicitly opt in to the same device-only status recovery available after access is disabled. */
+  accountClosure?: 'source-only';
   lifecycleSession?: (binding: LifecycleShellBinding) => LifecycleHostSession;
   commandOwnerForSession?: (session: CommandOwnerSession) => CommandOwner | null;
   /** Root/backend-owned first-plan generator. Absent or null means no plan is invented. */

@@ -4,7 +4,7 @@ import { DomainError } from '../errors.js';
 import type { Sqlite } from '../storage.js';
 import { integrity } from '../storage.js';
 import type { AccountContext } from '../lifecycle/types.js';
-import { assertActive, assertAccountActive, suppressionAuthority } from '../lifecycle/guards.js';
+import { assertActive, assertAccountActive, boundSuppressionAuthority, prepareCached } from '../lifecycle/guards.js';
 import { createCanonicalAccountWriter } from '../integration/account-modules/canonical-writer.js';
 import { evidenceCanonical, evidenceDigest } from '../lifecycle/evidence-codec.js';
 import { bindSourceSubscriptionStatusStoreCurrentness, readSourceSubscriptionStatusStoreCurrentness,
@@ -120,37 +120,40 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
   apple:AppleSandboxConfiguration;appAppleId:number;verifier:AppleReconciliationVerifier;statusTransport?:AppleStatusTransport;
   history?:AppleHistoryReader;producers:SourceStatusProducerCustody}>) {
   const {db}=input, config=validateAppleConfiguration(input.apple), writer=createCanonicalAccountWriter(db);
+  const stmt=(sql:string)=>prepareCached(db,sql);
   const store=bindSourceSubscriptionStatusStoreCurrentness(db,input.witness);
   let lastNow=0,live:Invocation|null=null;
   const unsettledInvocations=new Set<Invocation>();
   const now=()=>{ const n=time(input.clock()); if (n<lastNow) held(); lastNow=n; return n; };
   const native=(prior?:SourceSubscriptionStatusContinuitySnapshot)=>{
     const s=readSourceSubscriptionStatusContinuity(db,input.continuity,now(),prior);
-    if (s.authority!==input.authority || suppressionAuthority(db)!==input.authority) held(); return s;
+    if (s.authority!==input.authority || boundSuppressionAuthority(db)!==input.authority) held(); return s;
   };
   native();
   function installed(original:string):PurchaseOwner {
     if (!appleTransactionId.test(original)) held();
-    const row=db.prepare(`SELECT o.account_id,o.bundle_id,o.environment,t.app_account_token FROM apple_purchase_owners o
+    const row=stmt(`SELECT o.account_id,o.bundle_id,o.environment,t.app_account_token FROM apple_purchase_owners o
       JOIN apple_purchase_transactions t ON t.original_transaction_id=o.original_transaction_id AND t.account_id=o.account_id
       WHERE o.original_transaction_id=? LIMIT 1`).get(original) as {account_id:string;bundle_id:string;environment:string;app_account_token:string}|undefined;
     if (!row || !accountUuid.test(row.account_id) || row.app_account_token!==row.account_id || row.bundle_id!==config.bundleId || row.environment!=='Sandbox') held();
     return Object.freeze({accountId:row.account_id,appAccountToken:row.app_account_token,originalTransactionId:original,bundleId:row.bundle_id,environment:'Sandbox'});
   }
-  function principal(inv:Invocation,owner?:PurchaseOwner):number|null {
-    const s=native(inv.last); inv.last=s;
+  function principal(inv:Invocation,owner?:PurchaseOwner,skipNative=false):number|null {
+    if (!skipNative) { const s=native(inv.last); inv.last=s; }
     if (inv.fenced || performance.now()-inv.start>=9500 || now()>=inv.deadline) held();
+    let actorEpoch:number|undefined;
     if (inv.actor) {
       assertActive(db,inv.actor);
-      const row=db.prepare('SELECT s.expiresAt FROM session s JOIN "user" u ON u.id=s.userId JOIN form_accounts f ON f.auth_user_id=u.id WHERE s.id=? AND u.id=? AND f.id=?')
+      actorEpoch=inv.actor.epoch;
+      const row=stmt('SELECT s.expiresAt FROM session s JOIN "user" u ON u.id=s.userId JOIN form_accounts f ON f.auth_user_id=u.id WHERE s.id=? AND u.id=? AND f.id=?')
         .get(inv.actor.sessionId,inv.actor.authUserId,inv.actor.accountId) as {expiresAt:number}|undefined;
       if (!row || time(row.expiresAt)<=now()) held();
     }
     if (owner) {
       if (!same(installed(owner.originalTransactionId),owner) || inv.actor && inv.actor.accountId!==owner.accountId) held();
-      const mapped=db.prepare('SELECT f.auth_user_id FROM form_accounts f JOIN "user" u ON u.id=f.auth_user_id WHERE f.id=?').get(owner.accountId) as {auth_user_id:string}|undefined;
+      const mapped=stmt('SELECT f.auth_user_id FROM form_accounts f JOIN "user" u ON u.id=f.auth_user_id WHERE f.id=?').get(owner.accountId) as {auth_user_id:string}|undefined;
       if (!mapped) held();
-      const epoch=assertAccountActive(db,owner.accountId);
+      const epoch=inv.actor ? actorEpoch! : assertAccountActive(db,owner.accountId);
       if (inv.actor ? epoch!==inv.actor.epoch : inv.owner && (!same(inv.owner,owner) || inv.epoch!==epoch || inv.auth!==mapped.auth_user_id)) held();
       if (!inv.actor && !inv.owner) { inv.owner=owner; inv.epoch=epoch; inv.auth=mapped.auth_user_id; }
       return epoch;
@@ -159,7 +162,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
   }
   function assertFrame(inv:Invocation,owner:PurchaseOwner):void {
     if (!db.inTransaction || !inv.frame) held(); principal(inv,owner); settled(inv);
-    if (inv.actor) { writer.assertWithinWrite(inv.actor); writer.lifecycleStoreOptions.assertRootWriter(db); }
+    if (inv.actor) writer.assertWithinWrite(inv.actor);
   }
   function withWrite<T>(inv:Invocation,owner:PurchaseOwner,effect:()=>T):T {
     principal(inv,owner);
@@ -168,7 +171,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       const frame=Object.freeze({}); inv.frame=frame;
       try {
         assertFrame(inv,owner);
-        const seal=native(inv.last); consumeSourceSubscriptionStatusContinuity(db,input.continuity,seal,now()); inv.last=seal;
+        consumeSourceSubscriptionStatusContinuity(db,input.continuity,inv.last,now());
         const result=synchronous(effect()); assertFrame(inv,owner); integrity(db); return result;
       } finally { inv.frame=null; }
     };
@@ -182,23 +185,33 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       suppression:{sequence:s.checkpoint.committedSequence,headDigest:s.checkpoint.committedHeadDigest},
       continuity:{revision:s.recordRevision,highWaterMs:s.recordObservedAtMs,digest:s.continuityDigest,restoreBoundaryMs:s.restoreBoundaryMs??0}});
   }
-  function validateBinding(b:StatusBindingV1,inv:Invocation,owner:PurchaseOwner):void {
-    const current=binding(inv,owner);
+  function validateBinding(b:StatusBindingV1,inv:Invocation,owner:PurchaseOwner,precomputed?:StatusBindingV1):void {
+    const current=precomputed??binding(inv,owner);
     if (!same(b.owner,owner) || b.epoch!==current.epoch || b.nativeStoreDigest!==current.nativeStoreDigest || b.generation!==current.generation ||
       b.schemaDigest!==current.schemaDigest || b.authorityId!==current.authorityId || b.authoritySchema!==current.authoritySchema ||
       b.continuity.digest!==current.continuity.digest || b.continuity.restoreBoundaryMs!==current.continuity.restoreBoundaryMs ||
-      b.continuity.revision>current.continuity.revision || b.continuity.highWaterMs>current.continuity.highWaterMs) held();
+      b.continuity.revision>current.continuity.revision || b.continuity.highWaterMs>current.continuity.highWaterMs ||
+      b.suppression.sequence>current.suppression.sequence) held();
+    if (b.suppression.sequence===current.suppression.sequence) {
+      if (b.suppression.headDigest!==current.suppression.headDigest) held();
+      return;
+    }
     readSourceSubscriptionStatusStoreCurrentness(store,{authorityId:b.authorityId,ledgerSchemaDigest:b.authoritySchema,revision:0,
       committedSequence:b.suppression.sequence,committedHeadDigest:b.suppression.headDigest});
   }
-  function decode(row:ObservationRow,inv:Invocation,owner:PurchaseOwner):{b:StatusBindingV1;e:StatusEvidenceV1} {
-    const decoded=decodeRow(row,owner); validateBinding(decoded.b,inv,owner); return decoded;
+  function decode(row:ObservationRow,inv:Invocation,owner:PurchaseOwner,precomputed?:StatusBindingV1):{b:StatusBindingV1;e:StatusEvidenceV1} {
+    const decoded=decodeRow(row,owner); validateBinding(decoded.b,inv,owner,precomputed); return decoded;
   }
   /** Every row-local check of decode(); callers must still validate the returned binding against the live invocation. */
-  function decodeRow(row:ObservationRow,owner:PurchaseOwner):{b:StatusBindingV1;e:StatusEvidenceV1} {
-    const b=parseStatusBindingV1(JSON.parse(row.binding_json)),e=parseStatusEvidenceV1(JSON.parse(row.evidence_json));
-    if (serializeStatusBindingV1(b)!==row.binding_json || serializeStatusEvidenceV1(e)!==row.evidence_json || rowDigest(row)!==row.content_digest ||
-      statusEvidenceIdV1(e)!==row.observation_id || statusBindingIdV1(b)!==e.bindingId || ownerDigest(owner)!==row.owner_binding_digest ||
+  function decodeRow(row:ObservationRow,owner:PurchaseOwner,
+    bindingCache?:Map<string,{b:StatusBindingV1;bindingId:string}>,expectedOwnerDigest?:string):{b:StatusBindingV1;bindingId:string;e:StatusEvidenceV1} {
+    const cachedBinding=bindingCache?.get(row.binding_json);
+    const b=cachedBinding?cachedBinding.b:parseStatusBindingV1(JSON.parse(row.binding_json));
+    if (!cachedBinding && serializeStatusBindingV1(b)!==row.binding_json) held();
+    const bindingId=cachedBinding?cachedBinding.bindingId:statusBindingIdV1(b);
+    const e=parseStatusEvidenceV1(JSON.parse(row.evidence_json));
+    if (serializeStatusEvidenceV1(e)!==row.evidence_json || rowDigest(row)!==row.content_digest ||
+      statusEvidenceIdV1(e)!==row.observation_id || bindingId!==e.bindingId || (expectedOwnerDigest??ownerDigest(owner))!==row.owner_binding_digest ||
       row.account_id!==owner.accountId || row.original_transaction_id!==owner.originalTransactionId || e.originalTransactionId!==owner.originalTransactionId ||
       row.event_kind!==e.kind || row.request_id!==e.requestId || row.lifecycle_epoch!==b.epoch || row.database_generation!==b.generation ||
       row.schema_digest!==b.schemaDigest || row.continuity_digest!==b.continuity.digest || row.observed_at_ms!==e.recordedAtMs || e.recordedAtMs>now()) held();
@@ -206,10 +219,10 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       e.kind==='history'?'source-status-history-event/v1':e.kind==='notification'?'source-status-notification-event/v1':
       e.reason==='ledger_changed'?'source-status-delivery-event/v1':'source-status-outcome-event/v1';
     if (row.event_key!==digest(domain,e.requestId)) held();
-    return {b,e};
+    return {b,bindingId,e};
   }
   function capacity(account:string,extra:number,ownCompletion=false,newClaim=false):void {
-    const count=(sql:string,...args:unknown[]) => (db.prepare(sql).get(...args) as {n:number}).n;
+    const count=(sql:string,...args:unknown[]) => (stmt(sql).get(...args) as {n:number}).n;
     const accountRows=count('SELECT count(*) n FROM (SELECT 1 FROM apple_purchase_status_observations WHERE account_id=? LIMIT 1025)',account);
     const storeRows=count('SELECT count(*) n FROM (SELECT 1 FROM apple_purchase_status_observations LIMIT 10001)');
     let claims=count('SELECT count(*) n FROM apple_purchase_status_projection WHERE active_request_id IS NOT NULL');
@@ -226,12 +239,12 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       evidence_json:serializeStatusEvidenceV1(e),observed_at_ms:e.recordedAtMs};
     const full={...row,content_digest:rowDigest(row)};
     const keys:readonly (keyof typeof full)[]=[...observationColumns,'content_digest'];
-    db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).run(...keys.map(k=>full[k]));
-    const saved=db.prepare('SELECT * FROM apple_purchase_status_observations WHERE observation_id=?').get(full.observation_id) as ObservationRow;
+    stmt(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).run(...keys.map(k=>full[k]));
+    const saved=stmt('SELECT * FROM apple_purchase_status_observations WHERE observation_id=?').get(full.observation_id) as ObservationRow;
     decode(saved,inv,owner); if (!same(saved,full)) held(); return saved;
   }
   function head(owner:PurchaseOwner):{row:LedgerRow|null;fingerprint:string;ambiguous:boolean} {
-    const rows=db.prepare(`SELECT transaction_id,original_transaction_id,account_id,product_id,product_type,app_account_token,purchase_date_ms,signed_date_ms,
+    const rows=stmt(`SELECT transaction_id,original_transaction_id,account_id,product_id,product_type,app_account_token,purchase_date_ms,signed_date_ms,
       expires_date_ms,revocation_date_ms,is_upgraded,proof_hash FROM apple_purchase_transactions WHERE account_id=? AND original_transaction_id=?
       ORDER BY purchase_date_ms DESC LIMIT 2`).all(owner.accountId,owner.originalTransactionId) as LedgerRow[];
     const row=rows[0]??null;
@@ -239,27 +252,28 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     return {row,fingerprint:digest('source-status-ledger-head/v1',[owner,row]),ambiguous:rows.length>1 && rows[1]!.purchase_date_ms===row!.purchase_date_ms};
   }
   function projection(owner:PurchaseOwner):ProjectionRow|undefined {
-    return db.prepare('SELECT * FROM apple_purchase_status_projection WHERE original_transaction_id=? AND account_id=?').get(owner.originalTransactionId,owner.accountId) as ProjectionRow|undefined;
+    return stmt('SELECT * FROM apple_purchase_status_projection WHERE original_transaction_id=? AND account_id=?').get(owner.originalTransactionId,owner.accountId) as ProjectionRow|undefined;
   }
   function invalidationRequest(owner:PurchaseOwner,cause:HistoryCause|NotificationCause,resultingRevision:number):string {
     return cause.kind==='history'
       ? digest('source-status-history/v2',[owner.accountId,cause.handle,cause.pageIndex,cause.pageDigest,resultingRevision])
       : digest('source-status-notification/v2',[owner.accountId,cause.notificationId,cause.payloadDigest,resultingRevision]);
   }
-  function decodeInvalidationAuthor(row:ProjectionRow,p:StatusProjectionV1,inv:Invocation,owner:PurchaseOwner):void {
+  function decodeInvalidationAuthor(row:ProjectionRow,p:StatusProjectionV1,inv:Invocation,owner:PurchaseOwner,current:StatusBindingV1):void {
     if (row.projection_state!=='held' || p.observationId!==null || p.validUntilMs!==null) held();
     const kind=p.reason==='history_changed'?'history':p.reason==='ledger_changed'?'outcome':'notification';
-    const rows=db.prepare(`SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind=?
+    const rows=stmt(`SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind=?
       AND lifecycle_epoch=? AND database_generation=? AND schema_digest=? AND continuity_digest=? AND observed_at_ms<=?
       AND json_extract(evidence_json,'$.bindingId')=? ORDER BY observed_at_ms DESC LIMIT 1025`)
       .all(owner.accountId,owner.originalTransactionId,kind,row.lifecycle_epoch,row.database_generation,row.schema_digest,row.continuity_digest,
         row.last_seen_at_ms,p.bindingId) as ObservationRow[];
     if (rows.length>1024) held();
     // Same-binding authors share one exact binding_json; validate each distinct live binding once per read, not once per row.
-    const validated=new Set<string>();
+    const validated=new Map<string,{b:StatusBindingV1;bindingId:string}>();
+    const expectedOwnerDigest=ownerDigest(owner);
     const candidates=rows.map(r=>{
-      const {b,e}=decodeRow(r,owner);
-      if (!validated.has(r.binding_json)) { validateBinding(b,inv,owner); validated.add(r.binding_json); }
+      const {b,bindingId,e}=decodeRow(r,owner,validated,expectedOwnerDigest);
+      if (!validated.has(r.binding_json)) { validateBinding(b,inv,owner,current); validated.set(r.binding_json,{b,bindingId}); }
       return e;
     });
     const authors=candidates.filter(e=>{
@@ -286,19 +300,19 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     const ids=[row.current_observation_id,row.active_request_id].filter((id):id is string=>id!==null);
     let bound=false;
     for (const id of ids) {
-      const o=db.prepare('SELECT * FROM apple_purchase_status_observations WHERE observation_id=?').get(id) as ObservationRow|undefined;
-      if (!o) held(); const {e}=decode(o,inv,owner);
+      const o=stmt('SELECT * FROM apple_purchase_status_observations WHERE observation_id=?').get(id) as ObservationRow|undefined;
+      if (!o) held(); const {e}=decode(o,inv,owner,current);
       if (id===row.current_observation_id && e.kind!=='status' || id===row.active_request_id && e.kind!=='dispatch') held();
       if (id===row.active_request_id && e.kind==='dispatch' && row.request_deadline_ms!==e.deadlineAtMs) held();
       if (e.bindingId===p.bindingId) bound=true;
     }
     if (p.result==='held' && ['history_changed','notification_changed','refund_reversed','ledger_changed'].includes(p.reason)) {
-      decodeInvalidationAuthor(row,p,inv,owner);
+      decodeInvalidationAuthor(row,p,inv,owner,current);
     } else if (!bound && p.bindingId!==statusBindingIdV1(current)) {
-      const rows=db.prepare('SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind=\'outcome\' ORDER BY observed_at_ms DESC LIMIT 101')
+      const rows=stmt('SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind=\'outcome\' ORDER BY observed_at_ms DESC LIMIT 101')
         .all(owner.accountId,owner.originalTransactionId) as ObservationRow[];
       if (rows.length>100) held();
-      bound=rows.some(r=>decode(r,inv,owner).e.bindingId===p.bindingId);
+      bound=rows.some(r=>decode(r,inv,owner,current).e.bindingId===p.bindingId);
       if (!bound) held();
     }
     return p;
@@ -308,9 +322,9 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     assertFrame(inv,owner);
     const values=[p.revision,b.epoch,b.generation,b.schemaDigest,b.continuity.digest,p.observationId,state,serializeStatusProjectionV1(p),p.validUntilMs,
       p.activeDispatchObservationId,dispatchState,deadline,now()];
-    if (!old) db.prepare(`INSERT INTO apple_purchase_status_projection VALUES(?,?,?,${values.map(()=>'?').join(',')})`).run(owner.originalTransactionId,owner.accountId,ownerDigest(owner),...values);
+    if (!old) stmt(`INSERT INTO apple_purchase_status_projection VALUES(?,?,?,${values.map(()=>'?').join(',')})`).run(owner.originalTransactionId,owner.accountId,ownerDigest(owner),...values);
     else {
-      const result=db.prepare(`UPDATE apple_purchase_status_projection SET revision=?,lifecycle_epoch=?,database_generation=?,schema_digest=?,continuity_digest=?,
+      const result=stmt(`UPDATE apple_purchase_status_projection SET revision=?,lifecycle_epoch=?,database_generation=?,schema_digest=?,continuity_digest=?,
         current_observation_id=?,projection_state=?,projection_json=?,valid_until_ms=?,active_request_id=?,dispatch_state=?,request_deadline_ms=?,last_seen_at_ms=?
         WHERE original_transaction_id=? AND account_id=? AND revision=? AND active_request_id IS ?`).run(...values,owner.originalTransactionId,owner.accountId,old.revision,expectedClaim??old.active_request_id);
       if (result.changes!==1) held();
@@ -399,7 +413,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     return digest('source-status-request/v1',[account,key]);
   }
   function terminal(inv:Invocation,owner:PurchaseOwner,request:string):SourceStatusResult|null {
-    const rows=db.prepare("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND request_id=? AND event_kind='outcome' LIMIT 2").all(owner.accountId,request) as ObservationRow[];
+    const rows=stmt("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND request_id=? AND event_kind='outcome' LIMIT 2").all(owner.accountId,request) as ObservationRow[];
     if (rows.length>1) held(); if (!rows.length) return null;
     const {e}=decode(rows[0]!,inv,owner); if (e.kind!=='outcome') held();
     return Object.freeze({status:e.outcome,requestId:request,observationIds:e.observationIds,revision:e.resultingRevision,reason:e.reason});
@@ -408,21 +422,21 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     const request=requestId(owner.accountId,key); inv.requestId=request;
     return withWrite(inv,owner,()=>{
       const b=binding(inv,owner),event=digest('source-status-dispatch-event/v1',request);
-      const oldDispatch=db.prepare("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND event_kind='dispatch' AND event_key=?").get(owner.accountId,event) as ObservationRow|undefined;
+      const oldDispatch=stmt("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND event_kind='dispatch' AND event_key=?").get(owner.accountId,event) as ObservationRow|undefined;
       if (oldDispatch) {
         if (oldDispatch.original_transaction_id!==owner.originalTransactionId) conflict();
-        const d=decode(oldDispatch,inv,owner); if (d.b.authActorDigest!==b.authActorDigest || d.e.kind!=='dispatch' || d.e.requestKeyDigest!==digest('source-status-request-key/v1',key)) conflict();
+        const d=decode(oldDispatch,inv,owner,b); if (d.b.authActorDigest!==b.authActorDigest || d.e.kind!=='dispatch' || d.e.requestKeyDigest!==digest('source-status-request-key/v1',key)) conflict();
         const result=terminal(inv,owner,request); if (result) return result;
         return Object.freeze({status:'unknown',requestId:request,observationIds:[],revision:null,reason:'held'});
       }
       if (inv.last.restoreBoundaryMs!==null && now()<add(inv.last.restoreBoundaryMs,3600000)) held();
-      if (db.prepare('SELECT 1 FROM apple_purchase_status_projection WHERE account_id=? AND active_request_id IS NOT NULL').get(owner.accountId)) held();
-      const recent=db.prepare("SELECT observed_at_ms FROM apple_purchase_status_observations WHERE account_id=? AND event_kind='dispatch' AND observed_at_ms>? ORDER BY observed_at_ms DESC LIMIT 61")
+      if (stmt('SELECT 1 FROM apple_purchase_status_projection WHERE account_id=? AND active_request_id IS NOT NULL').get(owner.accountId)) held();
+      const recent=stmt("SELECT observed_at_ms FROM apple_purchase_status_observations WHERE account_id=? AND event_kind='dispatch' AND observed_at_ms>? ORDER BY observed_at_ms DESC LIMIT 61")
         .all(owner.accountId,Math.max(0,now()-3600000)) as {observed_at_ms:number}[];
       if (recent.length>=60 || recent[0] && (recent[0].observed_at_ms>now() || now()-recent[0].observed_at_ms<5000)) held();
       const old=projection(owner);
       if (old) decodeProjection(old,inv,owner);
-      if (!old && (db.prepare('SELECT count(*) n FROM (SELECT 1 FROM apple_purchase_status_projection WHERE account_id=? LIMIT 129)').get(owner.accountId) as {n:number}).n>=128) held();
+      if (!old && (stmt('SELECT count(*) n FROM (SELECT 1 FROM apple_purchase_status_projection WHERE account_id=? LIMIT 129)').get(owner.accountId) as {n:number}).n>=128) held();
       capacity(owner.accountId,1,false,true);
       const revision=old?.revision??0,at=now();
       const e=parseStatusEvidenceV1({...base(b,request,at),kind:'dispatch',requestKeyDigest:digest('source-status-request-key/v1',key),capturedRevision:revision,
@@ -438,10 +452,10 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     const b=binding(inv,owner),h=head(owner),old=projection(owner); if (!old) held();
     const no=()=>({p:heldProjection(b,owner,old.revision+1,null),binding:b});
     if (!h.row || h.ambiguous) return no();
-    const rows=db.prepare("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind='status' AND json_extract(evidence_json,'$.transaction.purchaseDate')>=? ORDER BY observed_at_ms,observation_id LIMIT 101")
+    const rows=stmt("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind='status' AND json_extract(evidence_json,'$.transaction.purchaseDate')>=? ORDER BY observed_at_ms,observation_id LIMIT 101")
       .all(owner.accountId,owner.originalTransactionId,h.row.purchase_date_ms) as ObservationRow[];
     if (rows.length>100) return no();
-    const originals=rows.map(r=>({r,...decode(r,inv,owner)})).filter((v):v is {r:ObservationRow;b:StatusBindingV1;e:StatusObservationV1}=>v.e.kind==='status');
+    const originals=rows.map(r=>({r,...decode(r,inv,owner,b)})).filter((v):v is {r:ObservationRow;b:StatusBindingV1;e:StatusObservationV1}=>v.e.kind==='status');
     const context=digest('source-status-ordering-context/v1',[owner,b.epoch,b.nativeStoreDigest,b.generation,b.schemaDigest,b.authorityId,b.authoritySchema]);
     const candidates=originals.filter(v=>v.e.transaction.purchaseDate>=h.row!.purchase_date_ms);
     const reduced=reduceStatusEvidenceV1(candidates.map(v=>({...v.e,bindingId:context})));
@@ -490,11 +504,11 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
               },used:false});
           }
           observe(c.capture,permit);
-          const candidates=db.prepare("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind='status' AND json_extract(evidence_json,'$.transaction.transactionId')=? LIMIT 101")
+          const candidates=stmt("SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND original_transaction_id=? AND event_kind='status' AND json_extract(evidence_json,'$.transaction.transactionId')=? LIMIT 101")
             .all(owner.accountId,owner.originalTransactionId,evidence.transaction.transactionId) as ObservationRow[];
           if (candidates.length>100) held();
           const replay=candidates.find(row=>{
-            const {e}=decode(row,inv,owner);
+            const {e}=decode(row,inv,owner,b);
             return e.kind==='status' && compareStatusEvidenceV1({...e,bindingId:evidence.bindingId},evidence).relation==='replay';
           });
           const row=replay??append(inv,owner,b,evidence,digest('source-status-observation-event/v1',inv.requestId),true); ids.push(row.observation_id);
@@ -524,8 +538,8 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     const e=parseStatusEvidenceV1({...base(b,request,now()),...fields});
     const eventKey=digest(cause.kind==='history'?'source-status-history-event/v1':cause.kind==='notification'?
       'source-status-notification-event/v1':'source-status-delivery-event/v1',request);
-    const exists=db.prepare('SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND event_kind=? AND event_key=?').get(owner.accountId,e.kind,eventKey) as ObservationRow|undefined;
-    if (exists) { decode(exists,inv,owner); return; }
+    const exists=stmt('SELECT * FROM apple_purchase_status_observations WHERE account_id=? AND event_kind=? AND event_key=?').get(owner.accountId,e.kind,eventKey) as ObservationRow|undefined;
+    if (exists) { decode(exists,inv,owner,b); return; }
     append(inv,owner,b,e,eventKey);
     if (old) {
       const p=heldProjection(b,owner,revision,old.active_request_id,cause.kind==='history'?'history_changed':cause.kind==='notification'?cause.reason:'ledger_changed');
@@ -544,7 +558,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
           return writer.lifecycle.withActiveWrite(actor,()=>{
             inv.frame=Object.freeze({});
             try {
-              principal(inv); const seal=native(inv.last); consumeSourceSubscriptionStatusContinuity(db,input.continuity,seal,now()); inv.last=seal;
+              principal(inv); consumeSourceSubscriptionStatusContinuity(db,input.continuity,inv.last,now());
               const result=synchronous(effect()); principal(inv); writer.assertWithinWrite(actor); integrity(db); return result;
             } finally {inv.frame=null;}
           });
@@ -570,7 +584,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
           try {
             const p=decodeProjection(row,inv,owner);
             if (p.ledgerFingerprintDigest!==h.fingerprint || p.validUntilMs===null || now()>=p.validUntilMs || !p.observationId) return deny;
-            const o=db.prepare('SELECT * FROM apple_purchase_status_observations WHERE observation_id=?').get(p.observationId) as ObservationRow|undefined;
+            const o=stmt('SELECT * FROM apple_purchase_status_observations WHERE observation_id=?').get(p.observationId) as ObservationRow|undefined;
             if (!o) return deny; const {e}=decode(o,inv,owner);
             if (e.kind!=='status' || e.transaction.transactionId!==h.row.transaction_id || e.transactionProofHash!==h.row.proof_hash ||
               e.recordedAtMs>now() || now()>=add(e.recordedAtMs,300000)) return deny;
@@ -598,7 +612,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
         if (inv.frame || db.inTransaction) held();
         return writer.lifecycle.withActiveWrite(actor,()=>{
           inv.frame=Object.freeze({});
-          try {check(candidate); const seal=native(inv.last); consumeSourceSubscriptionStatusContinuity(db,input.continuity,seal,now()); inv.last=seal;
+          try {check(candidate); consumeSourceSubscriptionStatusContinuity(db,input.continuity,inv.last,now());
             const r=synchronous(effect());check(candidate);integrity(db);return r;
           } finally {inv.frame=null;}
         });
@@ -624,7 +638,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
     const initial=native();
     const inv:Invocation={actor:a,initial,last:initial,fenced:false,start:performance.now(),deadline:add(now(),10000),handles:[],unknown:false,
       owner:null,proofs:new Map(),renewals:new Map(),response:null,cacheBytes:0,frame:null,finalizing:false,requestId:null,claim:null,claimRevision:null};
-    principal(inv); return inv;
+    principal(inv,undefined,true); return inv;
   }
   async function refresh(inv:Invocation,original:string,key:string,observe:(capture:SourceStatusCapturedProof,permit?:SourceStatusGracePermit)=>void):Promise<SourceStatusResult> {
     const owner=installed(original); inv.owner=owner; principal(inv,owner);

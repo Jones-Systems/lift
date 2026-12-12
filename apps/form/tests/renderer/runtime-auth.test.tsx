@@ -208,6 +208,30 @@ test('save-plan keeps Apple and email without Google nonce support, and email fe
   expect(screen.getByTestId('a-name-field-input').props.value).toBe('Rowan');
 });
 
+test('only explicit source-only closure exposes a cold-start status lookup without signing in', async () => {
+  const calls: string[] = [];
+  const storage: SessionStorage = {
+    async load() { return null; },
+    async save() { throw new Error('Receipt lookup cannot sign in'); },
+    async clear() {},
+  };
+  const api = new FormTransport(origin, storage, async url => {
+    const path = new URL(String(url)).pathname;
+    calls.push(path);
+    if (path !== '/v1/capabilities') throw new Error('Unexpected lookup');
+    return denied();
+  });
+  const resources = new FormResources(api);
+  const runtime = await render(<FormRuntime resources={resources} renderSettings={() => null} />);
+  expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
+  expect(screen.queryByText('Check an account closure request')).toBeNull();
+  await runtime.rerender(<FormRuntime resources={resources} accountClosure="source-only" renderSettings={() => null} />);
+  await fireEvent.press(await screen.findByText('Check an account closure request'));
+  expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
+  expect(screen.getByTestId('lifecycle-request-id-input').props.value).toBe('');
+  expect(calls).toEqual(['/v1/capabilities']);
+});
+
 test.each(['allowlist', 'closed'] as const)('empty-session startup applies deferred %s registration capabilities', async registration => {
   const response = deferred<Response>();
   const capabilities = { authentication: {
@@ -230,6 +254,7 @@ test.each(['allowlist', 'closed'] as const)('empty-session startup applies defer
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
   expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
+  expect(screen.queryByText('Check an account closure request')).toBeNull();
   await fireEvent.press(screen.getByTestId('a-signin-email'));
   expect(screen.queryByTestId('a-email-mode')).toBeNull();
 

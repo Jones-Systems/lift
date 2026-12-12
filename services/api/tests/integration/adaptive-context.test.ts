@@ -32,7 +32,7 @@ function fixture(t: TestContext) {
   const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
   const row = catalogSeed.find(entry => entry.id === 'supported-row')!;
   db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id, JSON.stringify(row));
-  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, goals: ['stronger'] });
+  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, age: 18, goals: ['stronger'] });
   domain.patchDocument<Preferences>(actor.accountId, 'preferences',
     { expectedRevision: 0, equipment: ['dumbbells'], sessionMinutes: 30 });
   const item: PlanItem = { id: 'row', exerciseId: row.id, setTarget: 2, repMin: 6, repMax: 8, targetKg: 1 };
@@ -113,7 +113,7 @@ test('supervised review binds an actual row and filters options by the captured 
   const before = db.prepare('SELECT total_changes() AS n').get();
   assert.throws(() => port.readCurrent(actor, pin, plan), { code: 'canonical_writer_unproved' });
   const evidence = writer.lifecycle.withActiveWrite(actor, () => port.readCurrent(actor, pin, plan));
-  assert.ok(evidence);
+  assert.ok(evidence && 'r1' in evidence);
   assert.deepEqual(evidence.r1.captureFactIds, ['instruction']);
   assert.equal(evidence.r1.snapshot.facts[0]!.source.locator,
     `documents/confirmed-source-capture/${pin.id}/${pin.revision}#fact=instruction`);
@@ -135,6 +135,43 @@ test('supervised review binds an actual row and filters options by the captured 
   held(host.decide(actor, { request: corrected, decision }), 'proposal_changed');
   assert.deepEqual(domain.plan(actor.accountId, plan.id), plan);
   assert.deepEqual(db.prepare('SELECT total_changes() AS n').get(), before);
+});
+
+test('a current independent stop precedes options and catalog lookup but never crosses review scope', t => {
+  const { actor, other, current, assessment, proposal, host, request, domain, writer, port, plan } = fixture(t);
+  const decision = { choice: 'select', proposalId: proposal().proposalId, optionId: 'usual' };
+  const { scope, preflight } = assessment;
+  const stop: AdaptiveAssessment = { ...assessment, options: [], preflight: { ...preflight, trainingState: 'urgent' } };
+  current.review = { ...assessment, options: [] };
+  held(host.propose(actor, request));
+  current.review = stop;
+  const emergency = host.propose(actor, request);
+  assert.ok(emergency.status === 'interrupt' && emergency.route === 'emergency' && !emergency.applied);
+  assert.deepEqual(emergency.evidenceIds, ['assessment']);
+  current.catalog = null;
+  const decide = () => host.decide(actor, { request, decision });
+  assert.deepEqual(decide(), emergency);
+  current.review = { ...assessment, preflight: { ...preflight,
+    regions: [{ region: 'knee', side: 'left', route: 'urgent_assessment' }] } };
+  const unavailableCatalog = createAdaptiveHost(domain, createAdaptiveContextPort(domain, writer, {
+    captureContent: port.captureContent, readAssessmentWithinWrite: () => current.review,
+    readCatalogWithinWrite: () => assert.fail('a safety stop must not require prescriptions'),
+  }));
+  const regional = unavailableCatalog.decide(actor, { request, decision });
+  assert.ok(regional.status === 'interrupt' && regional.route === 'same_day');
+  for (const wrong of [{ ...scope, actor: other }, { ...scope, planRevision: 2 }, { ...scope, planKey: 'different' },
+    { ...scope, capture: { ...scope.capture, digest: '0'.repeat(64) } }]) {
+    current.review = { ...stop, scope: wrong };
+    held(decide());
+  }
+  for (const source of [content.inventory.source, { ...preflight.source, currentness: 'withdrawn' as const }]) {
+    current.review = { ...stop, preflight: { ...stop.preflight, source } };
+    held(decide());
+  }
+  current.review = stop;
+  current.now = stop.expiresAtMs;
+  held(decide());
+  assert.deepEqual(domain.plan(actor.accountId, plan.id), plan);
 });
 
 test('the original review cannot follow a corrected capture, a different scope or a changed saved goal', t => {

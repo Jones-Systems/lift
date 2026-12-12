@@ -280,14 +280,21 @@ const projectionRule = record({
   observationId: nullable(digest), ledgerFingerprintDigest: digest, result: choice('held', 'inactive', 'active', 'billing_grace_period'),
   reason, validUntilMs: nullable(date), activeDispatchObservationId: nullable(digest),
 });
-function parse<T>(input: unknown, rule: Rule): T {
+type ParsedKind = 'binding' | 'evidence' | 'projection';
+type ParsedCacheEntry = { kind: ParsedKind; evidenceKind?: StatusEvidenceV1['kind']; canonical?: string; id?: string };
+const parsedCache = new WeakMap<object, ParsedCacheEntry>();
+function parse<T>(input: unknown, rule: Rule, kind: ParsedKind): T {
   const value = snapshot(input);
   if (!rule(value)) invalid();
+  const entry: ParsedCacheEntry = kind === 'evidence'
+    ? { kind, evidenceKind: (value as unknown as StatusEvidenceV1).kind }
+    : { kind };
+  parsedCache.set(value as object, entry);
   return value as unknown as T;
 }
-export const parseStatusBindingV1 = (input: unknown): StatusBindingV1 => parse(input, bindingRule);
-export const parseStatusEvidenceV1 = (input: unknown): StatusEvidenceV1 => parse(input, evidenceRule);
-export const parseStatusProjectionV1 = (input: unknown): StatusProjectionV1 => parse(input, projectionRule);
+export const parseStatusBindingV1 = (input: unknown): StatusBindingV1 => parse(input, bindingRule, 'binding');
+export const parseStatusEvidenceV1 = (input: unknown): StatusEvidenceV1 => parse(input, evidenceRule, 'evidence');
+export const parseStatusProjectionV1 = (input: unknown): StatusProjectionV1 => parse(input, projectionRule, 'projection');
 
 /** Sorted exact keys, integer numbers and well-formed Unicode; no user hooks are invoked. */
 function canonical(value: Json): string {
@@ -296,16 +303,36 @@ function canonical(value: Json): string {
   const recordValue = value as JsonRecord;
   return '{' + Object.keys(recordValue).sort().map(key => JSON.stringify(key) + ':' + canonical(recordValue[key]!)).join(',') + '}';
 }
-export const serializeStatusBindingV1 = (input: unknown): string => canonical(parseStatusBindingV1(input) as unknown as Json);
-export const serializeStatusEvidenceV1 = (input: unknown): string => canonical(parseStatusEvidenceV1(input) as unknown as Json);
-export const serializeStatusProjectionV1 = (input: unknown): string => canonical(parseStatusProjectionV1(input) as unknown as Json);
-const hash = (domain: string, text: string): string => createHash('sha256').update(domain, 'utf8').update('\0').update(text, 'utf8').digest('hex');
-export const statusBindingIdV1 = (input: unknown): string => hash('form.subscription-status/binding/v1', serializeStatusBindingV1(input));
-export function statusEvidenceIdV1(input: unknown): string {
-  const value = parseStatusEvidenceV1(input);
-  return hash('form.subscription-status/' + value.kind + '/v1', canonical(value as unknown as Json));
+function canonicalFor(input: unknown, kind: ParsedKind): { text: string; entry: ParsedCacheEntry } {
+  if (input !== null && typeof input === 'object') {
+    const cached = parsedCache.get(input);
+    if (cached && cached.kind === kind) {
+      cached.canonical ??= canonical(input as Json);
+      return { text: cached.canonical, entry: cached };
+    }
+  }
+  const parsed = kind === 'binding' ? parseStatusBindingV1(input)
+    : kind === 'evidence' ? parseStatusEvidenceV1(input) : parseStatusProjectionV1(input);
+  const entry = parsedCache.get(parsed as object)!;
+  entry.canonical ??= canonical(parsed as unknown as Json);
+  return { text: entry.canonical, entry };
 }
-export const statusProjectionIdV1 = (input: unknown): string => hash('form.subscription-status/projection/v1', serializeStatusProjectionV1(input));
+export const serializeStatusBindingV1 = (input: unknown): string => canonicalFor(input, 'binding').text;
+export const serializeStatusEvidenceV1 = (input: unknown): string => canonicalFor(input, 'evidence').text;
+export const serializeStatusProjectionV1 = (input: unknown): string => canonicalFor(input, 'projection').text;
+const hash = (domain: string, text: string): string => createHash('sha256').update(domain, 'utf8').update('\0').update(text, 'utf8').digest('hex');
+export function statusBindingIdV1(input: unknown): string {
+  const { text, entry } = canonicalFor(input, 'binding');
+  return entry.id ??= hash('form.subscription-status/binding/v1', text);
+}
+export function statusEvidenceIdV1(input: unknown): string {
+  const { text, entry } = canonicalFor(input, 'evidence');
+  return entry.id ??= hash('form.subscription-status/' + entry.evidenceKind! + '/v1', text);
+}
+export function statusProjectionIdV1(input: unknown): string {
+  const { text, entry } = canonicalFor(input, 'projection');
+  return entry.id ??= hash('form.subscription-status/projection/v1', text);
+}
 
 export type StatusOrderRelationV1 = 'replay' | 'newer' | 'older' | 'ambiguous' | 'conflict' | 'held';
 export type StatusOrderV1 = Readonly<{
@@ -315,6 +342,13 @@ export type StatusOrderV1 = Readonly<{
 }>;
 const order = (relation: StatusOrderRelationV1, reason: StatusOrderV1['reason']): StatusOrderV1 => Object.freeze({ relation, reason });
 function observation(input: unknown): StatusObservationV1 {
+  if (input !== null && typeof input === 'object') {
+    const cached = parsedCache.get(input);
+    if (cached && cached.kind === 'evidence') {
+      if (cached.evidenceKind !== 'status') return invalid();
+      return input as StatusObservationV1;
+    }
+  }
   const value = parseStatusEvidenceV1(input);
   if (value.kind !== 'status') return invalid();
   return value;

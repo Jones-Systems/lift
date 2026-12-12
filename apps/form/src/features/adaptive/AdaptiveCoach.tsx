@@ -23,6 +23,7 @@ export type AdaptiveCoachProps = Readonly<{
   sessionGeneration: string;
   isCurrentSession(): boolean;
   onUnauthenticated(): void;
+  visible?: boolean;
   changesEnabled?: boolean;
   onPlanChanged?: () => void;
   api: {
@@ -66,16 +67,17 @@ export function AdaptiveCoach(props: AdaptiveCoachProps) {
 type Interrupt = Extract<Reply, { status: 'interrupt' }>;
 type Stop = Interrupt | { status: 'local'; reports: ReadonlySet<Warning> };
 
-// Plan refreshes discard proposals. Only a new session can discard a stop while Coach is mounted.
+// The check-in is disposable. Stops and submitted commands belong to the signed-in session.
 function CoachSession(props: AdaptiveCoachProps) {
   const { account, plan, workoutState, api, isCurrentSession } = props;
   const [session] = useState(() => ({ api, auth: api.captureAuthContext(), isCurrentSession }));
   const [stop, setStop] = useState<Stop | null>(null);
+  const [uncertain, setUncertain] = useState(false);
   const current = () => session.api === api && session.auth.isCurrent() === true &&
     session.isCurrentSession() === true && isCurrentSession() === true;
   const interrupt = (reply: Interrupt) => setStop(previous => previous ?? reply);
   const changes = usePlanChange(props, current, interrupt);
-  if (!current()) return null;
+  if (!current() || props.visible === false) return null;
   const report = (value: Warning) => {
     if (!current()) return;
     changes.stop();
@@ -118,7 +120,8 @@ function CoachSession(props: AdaptiveCoachProps) {
     return <Unavailable text="Coach can’t compare options for this plan." />;
   const key = JSON.stringify([plan.id, plan.revision, account.profile.revision, account.preferences.revision, !!changes.apply]);
   return <Episode key={key} {...props} plan={plan} isCurrentSession={current}
-    onWarning={report} onInterrupt={interrupt} onApply={changes.apply} />;
+    uncertain={uncertain} onUncertain={setUncertain}
+    onWarning={report} onInterrupt={reply => { changes.stop(); interrupt(reply); }} onApply={changes.apply} />;
 }
 
 type State = { request: AdaptiveRequest } & (
@@ -129,8 +132,10 @@ type State = { request: AdaptiveRequest } & (
   | { step: 'result'; reply: Exclude<Reply, Interrupt> }
 );
 
-function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onUnauthenticated, onWarning, onInterrupt, onApply }:
+function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onUnauthenticated, uncertain, onUncertain,
+  onWarning, onInterrupt, onApply }:
   AdaptiveCoachProps & { plan: Plan; onWarning(value: Warning): void; onInterrupt(reply: Interrupt): void;
+    uncertain: boolean; onUncertain(value: boolean): void;
     onApply?: (selection: Selection, plan: Plan, option: AdaptiveOption) => void }) {
   const [state, setState] = useState<State>(() => ({
     step: 'edit', request: { planId: plan.id, expectedRevision: plan.revision, turns: [] },
@@ -160,13 +165,15 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
       const value = choice
         ? await api.request('/v1/adaptive/decide', 'POST', { request: input, decision: choice.decision })
         : await api.request('/v1/adaptive/propose', 'POST', input);
-      if (!current(pending)) return;
+      if (!isCurrentSession()) return;
       const reply = readReply(value, plan, input, account, choice);
+      // Revalidation can return a safety stop after navigation has retired this proposal.
       if (reply.status === 'interrupt') {
         owner.current = null;
         onInterrupt(reply);
         return;
       }
+      if (!current(pending)) return;
       if (onApply && reply.status === 'selected' && choice?.decision.choice === 'select') {
         transition({ step: 'review', request: input, decision: choice.decision, offer: choice.offer, option: reply.option });
         return;
@@ -183,6 +190,7 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
   }
   if (state.step === 'edit') {
     return <CheckIn plan={plan} request={request} names={names} goals={account.profile.goals}
+      uncertain={uncertain} onUncertain={onUncertain}
       equipment={account.preferences.equipment} onWarning={report} onConfirm={draft => void send(confirm(request, draft))} />;
   }
   if (state.step === 'pending') {

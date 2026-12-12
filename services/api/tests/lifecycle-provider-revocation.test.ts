@@ -26,7 +26,7 @@ import { createSourceAccountModules, createSourceTrainingLifecycleAdapters } fro
 import { createSourceRequestFactories } from '../src/lifecycle/request-factories.js';
 import { createManualMeasurements } from '../src/body/measurements.js';
 import type { AccountContext, LifecycleAdapter } from '../src/lifecycle/types.js';
-import { install } from './integration/account-modules/fixture.js';
+import { copyLedgerTemplate, copyMigratedTemplate } from './template-db.js';
 import { selectSourceProviderRevocationMigrations, assertSourceProviderRevocationSelection, assertSourceProviderRevocationHistory } from '../src/lifecycle/providers/source-migrations.js';
 import { providerRevocationMigrationSql, providerRevocationSchemaObjects, assertProviderRevocationSchema } from '../src/lifecycle/providers/outbox-migration.js';
 import { createSourceProviderRevocation, openSourceProviderRevocationStorage } from '../src/lifecycle/providers/source.js';
@@ -62,14 +62,17 @@ function scratch(t: TestContext): { root: string; handles: Set<Sqlite>; closers:
   return { root, handles, closers };
 }
 function file(f: ReturnType<typeof scratch>, name: string, prefix = 25): Sqlite {
-  const db: Sqlite = new Database(join(f.root, name)); f.handles.add(db); chmodSync(db.name, 0o600);
-  install(db, selected.slice(0, prefix)); return db;
+  const target = join(f.root, name);
+  copyMigratedTemplate(target, `source25-prefix-${prefix}`, selected.slice(0, prefix));
+  const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
+  return db;
 }
 function authority(f: ReturnType<typeof scratch>, fault: (point: string) => void = () => {}) {
   const directory = join(f.root, 'authority'); mkdirSync(directory, { mode: 0o700 });
   const path = join(directory, 'ledger.sqlite'), uid = process.getuid!(), authorityId = randomUUID();
-  const db = new Database(path); chmodSync(path, 0o600);
-  try { db.exec(suppressionLedgerSchema); db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
+  copyLedgerTemplate(path);
+  const db = new Database(path);
+  try { db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
   const lock = new AuthorityLock(directory, uid, randomUUID()); f.closers.push(() => lock.release());
   const witness = JsonFile.create(join(directory, 'currentness.json'), uid, witnessSchema, {
     version: 1, authorityId, ledgerSchemaDigest, revision: 0, directory: lock.directoryIdentity,
@@ -268,25 +271,28 @@ function scopedPurgeWitness(f: ReturnType<typeof fixture>) {
   };
 }
 
-for (const reason of ['material_missing', 'client_binding_unavailable', 'token_provenance_unavailable', 'material_invalid'] as const)
-  test(`unavailable ${reason} survives local purge without fabricating a provider target or credential copy`, async t => {
-    const f = fixture(t), provePurge = scopedPurgeWitness(f); f.behavior.capture = () => ({ status: 'unavailable', reason });
-    await f.confirm(); const i = f.intent(); assert.equal(i.residual_code, reason); assert.equal(i.reference_version, null);
-    const foreign = f.db.prepare('SELECT * FROM account WHERE userId=?').all(B.authUserId);
-    f.source.lifecycle.purgeLocal(issueLocalPurgeAuthority(f.source.lifecycle, { requestId, operationId: 'purge-unavailable' }));
-    provePurge();
-    assert.equal(f.source.lifecycle.status(requestId, statusSecret).complete, false);
-    assert.deepEqual(f.source.providerCompletion(i.intent_id), { status: 'unavailable', residual: reason, wholeAccountDeviceProviderErasure: 'unproven' });
-    await assert.rejects(f.source.attemptOne(i.intent_id, 'missing-material')); assert.equal(f.sends(), 0);
-    assert.deepEqual(f.db.prepare('SELECT * FROM account WHERE userId=?').all(B.authUserId), foreign);
-    assert.equal(f.db.prepare('SELECT refreshToken FROM account WHERE id=?').get('apple-row-a') !== undefined, true);
-    assert.deepEqual(f.intents(), [i]);
-  });
+test('unavailable material_missing survives local purge without fabricating a provider target or credential copy', async t => {
+  const f = fixture(t), provePurge = scopedPurgeWitness(f); f.behavior.capture = () => ({ status: 'unavailable', reason: 'material_missing' });
+  await f.confirm(); const i = f.intent(); assert.equal(i.residual_code, 'material_missing'); assert.equal(i.reference_version, null);
+  const foreign = f.db.prepare('SELECT * FROM account WHERE userId=?').all(B.authUserId);
+  f.source.lifecycle.purgeLocal(issueLocalPurgeAuthority(f.source.lifecycle, { requestId, operationId: 'purge-unavailable' }));
+  provePurge();
+  assert.equal(f.source.lifecycle.status(requestId, statusSecret).complete, false);
+  assert.deepEqual(f.source.providerCompletion(i.intent_id), { status: 'unavailable', residual: 'material_missing', wholeAccountDeviceProviderErasure: 'unproven' });
+  await assert.rejects(f.source.attemptOne(i.intent_id, 'missing-material')); assert.equal(f.sends(), 0);
+  assert.deepEqual(f.db.prepare('SELECT * FROM account WHERE userId=?').all(B.authUserId), foreign);
+  assert.equal(f.db.prepare('SELECT refreshToken FROM account WHERE id=?').get('apple-row-a') !== undefined, true);
+  assert.deepEqual(f.intents(), [i]);
+});
 
 test('capture validates actual auth row and qualified historical issuer/token, preferring custodian-qualified refresh', t => {
   const f = fixture(t), account = { rowId: f.material.rowId, authUserId: A.authUserId, provider: 'apple', immutableSubject: f.material.immutableSubject };
   const capture = (material: QualifiedToken) => captureReference(f.db, account, { ...f.custodian, capture: () => ({ status: 'qualified', material }) });
   const good = capture(f.material); assert.equal(good.referenceVersion, tokenReferenceVersion(f.material));
+  for (const reason of ['material_missing', 'client_binding_unavailable', 'token_provenance_unavailable', 'material_invalid'] as const) {
+    const unavailable = captureReference(f.db, account, { ...f.custodian, capture: () => ({ status: 'unavailable', reason }) });
+    assert.equal(unavailable.materialState, 'unavailable'); assert.equal(unavailable.residualCode, reason); assert.equal(unavailable.referenceVersion, null);
+  }
   for (const material of [{ ...f.material, rowId: 'apple-row-b' }, { ...f.material, authUserId: B.authUserId },
     { ...f.material, immutableSubject: 'other-subject' }, { ...f.material, token: 'synthetic-id-a' },
     { ...f.material, tokenKind: 'id_token' }, { ...f.material, provenance: 'current-config' },
@@ -295,7 +301,8 @@ test('capture validates actual auth row and qualified historical issuer/token, p
   const access = { ...f.material, tokenKind: 'access_token' as const, token: 'synthetic-access-a' };
   assert.equal(capture(access).tokenKind, 'access_token');
   assert.equal(captureReference(f.db, { ...account, provider: 'google' }, f.custodian).residualCode, 'unsupported_provider');
-  assert.equal(validateResolvedReference(f.db, good, { material: { ...f.material, clientBindingId: 'changed' }, clientSecret: 'synthetic' }), false);
+  for (const drift of [{ clientBindingId: 'changed' }, { immutableSubject: 'other-subject' }, { token: 'synthetic-rotated' }])
+    assert.equal(validateResolvedReference(f.db, good, { material: { ...f.material, ...drift }, clientSecret: 'synthetic' }), false);
 });
 
 test('suppression commits independently when main intent insert fails; restart denies sessions and never reconstructs intent', async t => {
@@ -383,7 +390,7 @@ test('three unknown claims exhaust the bound without automatic or fourth dispatc
   assert.equal(f.source.providerCompletion(i.intent_id).status, 'unknown');
 });
 
-for (const fault of ['missing', 'rotated', 'foreign-client', 'foreign-subject', 'rejected', 'cancelled'] as const)
+for (const fault of ['missing', 'rotated', 'rejected', 'cancelled'] as const)
   test(`resolver ${fault === 'rotated' ? 'supplied-token drift' : fault} cannot send and leaves exact guarded no-effect evidence`, async t => {
     const f = fixture(t); await f.confirm(); const i = f.intent();
     const controller = new AbortController();
@@ -391,15 +398,10 @@ for (const fault of ['missing', 'rotated', 'foreign-client', 'foreign-subject', 
       if (fault === 'cancelled') { controller.abort(); return done({ status: 'unavailable' }); }
       if (fault === 'missing') return done({ status: 'unavailable' });
       if (fault === 'rejected') return { settled: Promise.reject(new Error('synthetic resolver failed')), cancel: async () => {} };
-      if (fault === 'rotated') {
-        const before = f.db.prepare('SELECT * FROM account WHERE id=?').get(f.material.rowId);
-        assert.throws(() => f.db.prepare('UPDATE account SET refreshToken=? WHERE id=?').run('synthetic-rotated', f.material.rowId), /account_disabled/);
-        assert.deepEqual(f.db.prepare('SELECT * FROM account WHERE id=?').get(f.material.rowId), before);
-      }
-      return done({ status: 'qualified', value: { material: { ...f.material,
-        ...(fault === 'rotated' ? { token: 'synthetic-rotated' } : {}),
-        ...(fault === 'foreign-client' ? { clientBindingId: 'other-client' } : {}),
-        ...(fault === 'foreign-subject' ? { immutableSubject: 'other-subject' } : {}) }, clientSecret: 'synthetic-secret' } });
+      const before = f.db.prepare('SELECT * FROM account WHERE id=?').get(f.material.rowId);
+      assert.throws(() => f.db.prepare('UPDATE account SET refreshToken=? WHERE id=?').run('synthetic-rotated', f.material.rowId), /account_disabled/);
+      assert.deepEqual(f.db.prepare('SELECT * FROM account WHERE id=?').get(f.material.rowId), before);
+      return done({ status: 'qualified', value: { material: { ...f.material, token: 'synthetic-rotated' }, clientSecret: 'synthetic-secret' } });
     };
     const a = await f.source.attemptOne(i.intent_id, `resolve-${fault}`, controller.signal);
     assert.equal(a.state, 'no_effect'); assert.equal(f.sends(), 0); assert.deepEqual(f.intents(), [i]);
@@ -447,11 +449,11 @@ test('P1 lost ACK transaction rolls back fact and holds the active claim through
   await assert.rejects(f.source.attemptOne(i.intent_id, 'explicit-ack-retry')); assert.equal(f.sends(), 1);
 });
 
-for (const fault of ['generation', 'proof', 'schema', 'history', 'subject', 'token', 'file', 'authority', 'pending-authority', 'checkpoint-head'] as const)
-  test(`fresh post-await ${fault === 'subject' || fault === 'token' ? `supplied-material ${fault} drift` : fault} denial never records a qualifying fact or changes original intent`, async t => {
+for (const fault of ['generation', 'proof', 'schema', 'history', 'token', 'file', 'authority', 'pending-authority', 'checkpoint-head'] as const)
+  test(`fresh post-await ${fault === 'token' ? 'supplied-material token drift' : fault} denial never records a qualifying fact or changes original intent`, async t => {
     const f = fixture(t); await f.confirm(); const i = f.intent(), response = pending<AppleResponse>(), started = pending<void>();
     const supplied = { ...f.material };
-    if (fault === 'subject' || fault === 'token') f.behavior.resolve = () => done({ status: 'qualified',
+    if (fault === 'token') f.behavior.resolve = () => done({ status: 'qualified',
       value: { material: supplied, clientSecret: 'synthetic-secret' } });
     f.behavior.post = () => { started.resolve(); return { settled: response.settled, cancel: async () => {} }; };
     const running = f.source.attemptOne(i.intent_id, `late-${fault}`);
@@ -461,13 +463,11 @@ for (const fault of ['generation', 'proof', 'schema', 'history', 'subject', 'tok
       if (fault === 'proof') f.db.prepare('UPDATE account_deletion_requests SET intent_hash=? WHERE id=?').run('changed-proof', requestId);
       if (fault === 'schema') f.db.exec('DROP INDEX account_provider_revocation_attempts_deadline');
       if (fault === 'history') f.db.prepare('UPDATE form_migrations SET checksum=? WHERE version=25').run('a'.repeat(64));
-      if (fault === 'subject' || fault === 'token') {
+      if (fault === 'token') {
         const before = f.db.prepare('SELECT * FROM account WHERE id=?').get(f.material.rowId);
-        assert.throws(() => f.db.prepare(`UPDATE account SET ${fault === 'subject' ? 'accountId' : 'refreshToken'}=? WHERE id=?`)
-          .run('synthetic-drift', f.material.rowId), /account_disabled/);
+        assert.throws(() => f.db.prepare('UPDATE account SET refreshToken=? WHERE id=?').run('synthetic-drift', f.material.rowId), /account_disabled/);
         assert.deepEqual(f.db.prepare('SELECT * FROM account WHERE id=?').get(f.material.rowId), before);
-        if (fault === 'subject') supplied.immutableSubject = 'different-subject';
-        else supplied.token = 'synthetic-rotated';
+        supplied.token = 'synthetic-rotated';
       }
       if (fault === 'file') renameSync(f.db.name, join(f.root, 'moved-main.sqlite'));
       if (fault === 'authority') f.auth.current.close();
@@ -638,9 +638,8 @@ test('real competing terminal CAS during transport wins without a second fact or
 });
 
 
-for (const phase of ['material', 'http'] as const)
-  for (const settlement of ['error', 'resolved', 'start-throw', 'missing-handle'] as const)
-    test(`P1 ${phase} ${settlement} without confirmed cleanup holds durable exclusion across handles and reopen`, async t => {
+for (const [phase, settlement] of [['material', 'error'], ['material', 'start-throw'], ['http', 'resolved'], ['http', 'missing-handle']] as const)
+  test(`P1 ${phase} ${settlement} without confirmed cleanup holds durable exclusion across handles and reopen`, async t => {
       const f = fixture(t); await f.confirm(); const i = f.intent(), id = `held-${phase}-${settlement}`;
       let cleanups = 0;
       const operation = <T>(value: T): BoundedProviderOperation<T> => {

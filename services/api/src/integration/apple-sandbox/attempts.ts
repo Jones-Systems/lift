@@ -72,7 +72,20 @@ function pending(attempt: ReturnType<typeof openAttempt>) {
   return attempt?.state === 'prepared' || attempt?.state === 'dispatched';
 }
 
-/** Called only by the verified expiry handler, inside its write transaction. */
+/** Called only after validating a device recovery proof in this write. */
+export function recoverDispatch(db: Sqlite, bundleId: string, actor: AccountContext, attempt: Attempt) {
+  if (!db.inTransaction) unavailable();
+  const now = Date.now();
+  const active = openAttempt(db, actor.accountId, now);
+  if (active?.state !== 'dispatched' || active.row.key !== attempt.requestId.toLowerCase()) return false;
+  const prepared = JSON.parse(active.row.result);
+  if (prepared.productId !== attempt.productId || prepared.bundleId !== bundleId) return false;
+  return db.prepare(`INSERT INTO main.command_receipts (account_id,operation,key,intent_hash,status,result,created_at)
+    VALUES (?,?,?,?,200,?,?)`).run(actor.accountId, close, active.row.key, active.row.intent_hash,
+      JSON.stringify({ status: 'cancelled' }), new Date(now).toISOString()).changes === 1;
+}
+
+/** Called by the verified expiry or revocation handler inside its write transaction. */
 export function closeExpiredDispatch(db: Sqlite, bundleId: string, proof: Parameters<AppleUndeliveredExpiryHandler>[0]) {
   if (!db.inTransaction) unavailable();
   const now = Date.now();

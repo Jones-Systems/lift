@@ -50,6 +50,7 @@ function harness() {
     dispose() { for (const slot of h.slots) slot?.cleanup?.(); h.slots = []; } };
   }, dispose() { for (const h of instances) for (const slot of h.slots) slot?.cleanup?.(); } };
 }
+const transpileCache = new Map();
 function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
@@ -57,9 +58,13 @@ function loader(mocks = {}) {
     if (path.extname(file) === '.json') return require(file);
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    let code = transpileCache.get(file);
+    if (code === undefined) {
+      code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
+        module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
+      } }).outputText;
+      transpileCache.set(file, code);
+    }
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import Database from 'better-sqlite3';
 import { Domain } from '../../src/domain.js';
+import { DomainError } from '../../src/errors.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
 import { createAppleSandboxCheckout } from '../../src/integration/apple-sandbox/index.js';
 import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
@@ -162,6 +163,79 @@ test('loss of the current actor during dispatch rolls back the permission and it
   assert.throws(() => host.appleDispatch(first, command), conflict);
 });
 
+test('reauthentication recovers an unused dispatch and replays a lost cancellation reply across restarts', t => {
+  const { db, host, first, alternate, second, open, ledger } = fixture(t);
+  const command = attempt(), recoveryKey = randomUUID();
+  const cancelled = { ...command, accountId: first.accountId, status: 'cancelled' };
+  function restart(previous: Sqlite) {
+    previous.close();
+    const store = open();
+    bindSuppressionAuthority(store, ledger);
+    const checkout = createAppleSandboxCheckout(new Domain(store), createCanonicalAccountWriter(store),
+      config, createAppleSandboxPurchases(store, config));
+    return { store, checkout };
+  }
+
+  host.appleReserve(first, command);
+  assert.deepEqual(host.appleDispatch(first, command, recoveryKey),
+    { ...command, accountId: first.accountId, status: 'dispatched' });
+  assert.throws(() => host.appleCancel(alternate, command), DomainError);
+  db.prepare('UPDATE session SET expiresAt=0 WHERE id=?').run(first.sessionId);
+
+  const { store, checkout } = restart(db);
+  const receipts = store.prepare('SELECT * FROM command_receipts');
+  assert.equal(JSON.stringify(receipts.all()).includes(recoveryKey), false);
+  for (const actor of [first, second, { ...alternate, authUserId: second.authUserId }])
+    assert.throws(() => checkout.appleRecover(actor, command, recoveryKey), DomainError);
+  for (const key of [undefined, command.requestId, randomUUID()])
+    assert.throws(() => checkout.appleRecover(alternate, command, key), DomainError);
+  for (const other of [attempt(), { ...command, productId: year }])
+    assert.throws(() => checkout.appleRecover(alternate, other, recoveryKey), DomainError);
+  assert.equal(checkout.appleEligibility(alternate).allowed, false);
+  assert.deepEqual(checkout.appleRecover(alternate, command, recoveryKey), cancelled);
+  assert.equal(checkout.appleEligibility(alternate).allowed, true);
+  assert.equal(JSON.stringify(receipts.all()).includes(recoveryKey), false);
+
+  const retry = restart(store).checkout;
+  assert.throws(() => retry.appleRecover(alternate, command, randomUUID()), DomainError);
+  assert.throws(() => retry.appleRecover(second, command, recoveryKey), DomainError);
+  assert.throws(() => retry.appleRecover(alternate, { ...command, productId: year }, recoveryKey), DomainError);
+  assert.deepEqual(retry.appleRecover(alternate, command, recoveryKey), cancelled);
+  assert.throws(() => retry.appleReserve(alternate, command), DomainError);
+  const next = attempt();
+  retry.appleReserve(alternate, next);
+  retry.appleDispatch(alternate, next, randomUUID());
+  assert.deepEqual(retry.appleRecover(alternate, command, recoveryKey), cancelled);
+  assert.equal(retry.appleEligibility(alternate).allowed, false);
+  assert.equal(retry.appleCancel(alternate, next).status, 'cancelled');
+});
+
+test('a preparation or keyless dispatch cannot acquire recovery proof after the fact', t => {
+  const { host, first, alternate } = fixture(t);
+  const command = attempt(), recoveryKey = randomUUID();
+  host.appleReserve(first, command);
+  assert.throws(() => host.appleRecover(first, command, recoveryKey), DomainError);
+  assert.throws(() => host.appleDispatch(first, command, command.requestId), DomainError);
+  assert.equal(host.appleDispatch(first, command).status, 'dispatched');
+  assert.throws(() => host.appleDispatch(first, command, recoveryKey), DomainError);
+  assert.throws(() => host.appleRecover(first, command), DomainError);
+  assert.throws(() => host.appleRecover(alternate, command, recoveryKey), DomainError);
+  assert.equal(host.appleEligibility(alternate).allowed, false);
+  assert.equal(host.appleCancel(first, command).status, 'cancelled');
+});
+
+test('a current session in a later account epoch cannot recover an earlier dispatch', t => {
+  const { db, host, first, alternate } = fixture(t);
+  const command = attempt(), recoveryKey = randomUUID();
+  host.appleReserve(first, command);
+  host.appleDispatch(first, command, recoveryKey);
+  db.prepare('UPDATE account_lifecycle SET epoch=epoch+1 WHERE account_id=?').run(first.accountId);
+  const current = { ...alternate, epoch: alternate.epoch + 1 };
+  assert.throws(() => host.appleRecover(alternate, command, recoveryKey), DomainError);
+  assert.throws(() => host.appleRecover(current, command, recoveryKey), DomainError);
+  assert.equal(host.appleEligibility(current).allowed, false);
+});
+
 async function deliver(db: Sqlite, actor: AccountContext, transactionId: string, productId: string, purchaseDate: number) {
   const ledger = new ApplePurchaseService(db, config, { async verify() {
     return { transactionId, originalTransactionId: transactionId, productId, purchaseDate, signedDate: Date.now(),
@@ -172,6 +246,27 @@ async function deliver(db: Sqlite, actor: AccountContext, transactionId: string,
     jwsRepresentation: 'synthetic.' + transactionId + '.signature' }, actor);
   assert.equal(result.status, 'delivered');
 }
+
+test('a settled purchase cannot be recovered or release a later dispatch of the same product', async t => {
+  const { db, host, first, alternate, clock } = fixture(t);
+  const paid = attempt(), paidKey = randomUUID();
+  host.appleReserve(first, paid);
+  host.appleDispatch(first, paid, paidKey);
+  await deliver(db, first, '301', month, clock.now);
+  assert.throws(() => host.appleRecover(alternate, paid, paidKey), DomainError);
+  clock.now += 1001;
+  assert.equal(host.appleEligibility(alternate).allowed, true);
+  assert.throws(() => host.appleRecover(alternate, paid, paidKey), DomainError);
+
+  const next = attempt(), nextKey = randomUUID();
+  host.appleReserve(alternate, next);
+  host.appleDispatch(alternate, next, nextKey);
+  assert.throws(() => host.appleRecover(alternate, paid, paidKey), DomainError);
+  assert.throws(() => host.appleRecover(alternate, next, paidKey), DomainError);
+  assert.equal(host.appleEligibility(alternate).allowed, false);
+  assert.deepEqual(host.appleRecover(alternate, next, nextKey),
+    { ...next, accountId: alternate.accountId, status: 'cancelled' });
+});
 
 test('a lost dispatch survives restart and time until a new matching owner transaction is verified', async t => {
   const { db, host, first, second, alternate, clock, open, ledger } = fixture(t);

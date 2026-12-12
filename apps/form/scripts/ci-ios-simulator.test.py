@@ -841,10 +841,16 @@ class CacheTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, '', '')
         def run(command, *, cwd, env, log, **kwargs):
             if command[:2] == ['npm', 'ci']:
+                seen['npm_ci'] = command
                 seen['npm_cache'] = env['npm_config_cache']
+                seen['pods_home'] = env['CP_HOME_DIR']
                 seen['pods_cache'] = env['CP_CACHE_DIR']
+                seen['has_cp_repos_dir'] = 'CP_REPOS_DIR' in env
+            if command[:3] == ['xcrun', 'simctl', 'boot']:
+                seen['simctl_boot'] = command
             if command[0] == 'xcodebuild':
                 seen['xcodebuild'] = command
+                seen['xcode_env_local'] = (cwd / 'ios/.xcode.env.local').read_text()
                 built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
                 seen['products_in_scratch'] = Path(seen['scratch']) in built.parents
                 built.mkdir(parents=True)
@@ -889,9 +895,17 @@ class CacheTests(unittest.TestCase):
         command = seen['xcodebuild']
         self.assertEqual(command[command.index('-jobs') + 1], '1')
         self.assertFalse(any(arg.startswith('COMPILATION_CACHE') for arg in command))
+        self.assertFalse(any(arg.startswith('SWIFT_ENABLE_COMPILE_CACHE') for arg in command))
+        self.assertIn('DEBUG_INFORMATION_FORMAT=dwarf', command)
+        self.assertIn('DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO', command)
+        self.assertIn('COMPILER_INDEX_STORE_ENABLE=NO', command)
+        self.assertIn('-showBuildTimingSummary', command)
+        self.assertNotIn('--prefer-offline', seen['npm_ci'])
         self.assertIsNone(seen['scratch_name'])
         self.assertTrue(seen['npm_cache'].startswith(seen['scratch']))
+        self.assertTrue(seen['pods_home'].startswith(seen['scratch']))
         self.assertTrue(seen['pods_cache'].startswith(seen['scratch']))
+        self.assertFalse(seen['has_cp_repos_dir'])
         self.assertEqual(seen['downloads'], 1)
         self.assertFalse(manifest['compilation_cache'])
         self.assertNotIn('cache', manifest)
@@ -899,23 +913,52 @@ class CacheTests(unittest.TestCase):
         self.assertTrue(manifest['scratch_removed'])
         self.assertEqual(manifest['build_telemetry']['returncode'], 0)
         self.assertIn('build', manifest['stage_seconds'])
+        self.assertIn('simulator_boot_seconds', manifest)
+        self.assertEqual(manifest['simulator_disabled_jobs_count'], len(ci.SLIM_SIMULATOR_DISABLED_JOBS))
+        self.assertNotIn('simulator_boot_overlap_seconds', manifest)
+        self.assertEqual(seen['simctl_boot'], ci.simulator_boot_command('owned-device'))
         self.assertNotIn('_stage_started', manifest)
 
     def test_cache_root_shares_only_verified_inputs_and_compiler_results(self):
         cache = self.parent / 'cache'
-        manifest, seen = self.launch('cold', cache=cache, jobs=2)
+        rn_home = self.parent / 'fake-rn-cache'
+        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home):
+            manifest, seen = self.launch('cold', cache=cache, jobs=2)
         command = seen['xcodebuild']
         self.assertEqual(command[command.index('-jobs') + 1], '2')
-        self.assertIn('COMPILATION_CACHE_ENABLE_CACHING=YES', command)
-        self.assertIn('COMPILATION_CACHE_CAS_PATH=' + str(cache.resolve() / 'xcode-cas'), command)
+        for setting in (
+            'COMPILATION_CACHE_ENABLE_CACHING=YES',
+            'COMPILATION_CACHE_CAS_PATH=' + str(cache.resolve() / 'xcode-cas'),
+            'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES',
+            'SWIFT_ENABLE_COMPILE_CACHE=YES',
+            'CLANG_ENABLE_COMPILE_CACHE=YES',
+            'SWIFT_ENABLE_EXPLICIT_MODULES=YES',
+            'SWIFT_COMPILATION_MODE=wholemodule',
+            'DEBUG_INFORMATION_FORMAT=dwarf',
+            'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
+            'COMPILER_INDEX_STORE_ENABLE=NO',
+            '-showBuildTimingSummary',
+        ):
+            self.assertIn(setting, command)
+        self.assertNotIn('SWIFT_COMPILATION_MODE=singlefile', command)
+        self.assertIn('--prefer-offline', seen['npm_ci'])
         self.assertEqual(command[-1], 'build')
         self.assertIn('-configuration', command)
         self.assertEqual(command[command.index('-configuration') + 1], 'Release')
         self.assertTrue(seen['products_in_scratch'], 'products must never come from the cache')
         self.assertEqual(seen['scratch_name'], 'form-ios-build')
         self.assertEqual(seen['npm_cache'], str(cache.resolve() / 'npm'))
+        self.assertTrue(seen['pods_home'].startswith(seen['scratch']))
         self.assertEqual(seen['pods_cache'], str(cache.resolve() / 'cocoapods'))
+        self.assertFalse(seen['has_cp_repos_dir'])
         self.assertEqual(manifest['cache']['expo_template'], 'miss')
+        for metric in ('react_native', 'expo_modules_jsi', 'metro_cache'):
+            self.assertIn(metric + '_restored_mb', manifest['cache'])
+            self.assertIn(metric + '_final_mb', manifest['cache'])
+        self.assertNotIn('cocoapods_repos_restored_mb', manifest['cache'])
+        self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'miss')
+        self.assertEqual(manifest['cache']['metro_cache'], 'cold')
+        self.assertIn('node-metro-shim', seen['xcode_env_local'])
         self.assertEqual(manifest['xcodebuild_jobs'], 2)
         self.assertEqual(manifest['build_telemetry']['cache_hit_remarks'], 1)
         self.assertTrue(manifest['scratch_removed'])
@@ -923,9 +966,284 @@ class CacheTests(unittest.TestCase):
         summary = (self.parent / 'cold-summary.md').read_text()
         self.assertIn('"xcodebuild_jobs": 2', summary)
         # A second run reuses the byte-verified template without downloading.
-        manifest, seen = self.launch('warm', cache=cache, jobs=2)
+        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home):
+            manifest, seen = self.launch('warm', cache=cache, jobs=2)
         self.assertEqual(manifest['cache']['expo_template'], 'hit')
         self.assertEqual(seen['downloads'], 0)
+
+    def test_simulator_boots_strictly_after_xcodebuild_and_skips_create_on_build_failure(self):
+        from types import SimpleNamespace
+        import tarfile
+        for fail_at in ('xcodebuild', 'boot', None):
+            with self.subTest(fail_at=fail_at):
+                case = 'seq-' + (fail_at or 'ok')
+                source = self.parent / (case + '-source')
+                app = source / 'apps/form'
+                (app / 'ios').mkdir(parents=True)
+                (app / 'package-lock.json').write_text('{}')
+                (app / 'package.json').write_text('{}')
+                (app / 'ios/Podfile.lock').write_text('locked')
+                output = self.parent / (case + '-evidence')
+                args = SimpleNamespace(source=str(source), output=str(output),
+                                       scratch_parent=str(self.parent), sha='d' * 40, jobs=2)
+                order = []
+                cleanup_calls = []
+
+                def capture(command, **kwargs):
+                    if command[:2] == ['git', 'rev-parse']: return args.sha
+                    if command[:2] == ['git', 'status']: return ''
+                    if command == ['uname', '-m']: return 'arm64'
+                    if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
+                    if command[:3] == ['xcrun', 'simctl', 'create']:
+                        order.append('simctl-create')
+                        return 'seq-device'
+                    if command[:3] == ['xcrun', 'simctl', 'launch']:
+                        order.append('simctl-launch')
+                        return 'com.jonessystems.form.private: 123'
+                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
+                    return 'version'
+
+                def native(command, **kwargs):
+                    if command[:2] == ['git', 'archive']:
+                        with tarfile.open(command[4], 'w') as archive:
+                            archive.add(source / 'apps', arcname='apps')
+                    if command[:2] == ['xcrun', 'simctl']:
+                        cleanup_calls.append(command)
+                    if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
+                        return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': []}}), '')
+                    return subprocess.CompletedProcess(command, 0, '', '')
+
+                def run(command, *, cwd, env, log, **kwargs):
+                    if command[0] == 'xcodebuild':
+                        order.append('xcodebuild')
+                        self.assertNotIn('simctl-create', order, 'simulator must never overlap xcodebuild')
+                        if fail_at == 'xcodebuild':
+                            raise subprocess.CalledProcessError(65, command)
+                        built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
+                        built.mkdir(parents=True)
+                        (built / 'main.jsbundle').write_text('bundle')
+                        (built / 'Form').write_bytes(b'executable')
+                    elif command[0] == 'ditto':
+                        order.append('ditto')
+                        Path(command[-1]).write_text('archive fixture')
+                    elif command[:3] == ['xcrun', 'simctl', 'boot']:
+                        order.append('simctl-boot')
+                        if fail_at == 'boot':
+                            raise subprocess.CalledProcessError(1, command)
+                    elif command[:3] == ['xcrun', 'simctl', 'bootstatus']:
+                        order.append('simctl-bootstatus')
+                    elif command[:3] == ['xcrun', 'simctl', 'install']:
+                        order.append('simctl-install')
+                    return 0
+
+                def retrieve(url, path):
+                    Path(path).write_bytes(b'pinned template')
+
+                actual_hash = ci.sha256
+
+                def digest(path):
+                    data = path.read_bytes() if path.is_file() else b''
+                    return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
+
+                with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
+                     patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
+                     patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
+                     patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
+                     patch.object(ci, 'check_launch'), redirect_stdout(io.StringIO()):
+                    if fail_at:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            ci.build(args)
+                    else:
+                        ci.build(args)
+
+                manifest = json.loads((output / 'manifest.json').read_text())
+                if fail_at == 'xcodebuild':
+                    self.assertEqual(order, ['xcodebuild'])
+                    self.assertNotIn('simulator_udid', manifest)
+                    self.assertEqual(cleanup_calls, [])
+                elif fail_at == 'boot':
+                    self.assertEqual(order, ['xcodebuild', 'ditto', 'simctl-create', 'simctl-boot'])
+                    self.assertEqual(manifest['simulator_udid'], 'seq-device')
+                    self.assertTrue(manifest['simulator_removed'])
+                    self.assertEqual(cleanup_calls, [
+                        ['xcrun', 'simctl', 'shutdown', 'seq-device'],
+                        ['xcrun', 'simctl', 'delete', 'seq-device'],
+                        ['xcrun', 'simctl', 'list', 'devices', '-j'],
+                    ])
+                else:
+                    self.assertEqual(order, ['xcodebuild', 'ditto', 'simctl-create', 'simctl-boot',
+                                             'simctl-bootstatus', 'simctl-install', 'simctl-launch'])
+                    self.assertEqual(manifest['simulator_disabled_jobs_count'], len(ci.SLIM_SIMULATOR_DISABLED_JOBS))
+
+    def test_slim_simulator_disabled_jobs_keep_core_daemons_enabled(self):
+        jobs = ci.SLIM_SIMULATOR_DISABLED_JOBS
+        self.assertEqual(len(jobs), 88)
+        self.assertEqual(len(set(jobs)), len(jobs))
+        for label in jobs:
+            self.assertTrue(label.startswith('com.apple.'), label)
+        lower_jobs = {label.lower() for label in jobs}
+        for core in ('springboard', 'backboardd', 'runningboardd', 'containermanagerd',
+                     'mobile.installd', 'lsd', 'securityd', 'trustd', 'tccd',
+                     'nsurlsessiond', 'akd', 'storekitd', 'healthd', 'usernotificationsd',
+                     'inputui', 'accessibilityuiserver', 'splashboard', 'purplebuddy.budd'):
+            self.assertFalse(any(item == 'com.apple.' + core or item.endswith('.' + core) for item in lower_jobs), core)
+        cmd = ci.simulator_boot_command('dev-123')
+        self.assertEqual(cmd[:4], ['xcrun', 'simctl', 'boot', 'dev-123'])
+        self.assertEqual(cmd[4:], ['--disabledJob=' + label for label in jobs])
+
+    def test_react_native_tarball_cache_sync_copies_regular_tarballs_and_skips_symlinks(self):
+        cache_rn = self.parent / 'cache-rn'
+        host_rn = self.parent / 'host-rn'
+        cache_rn.mkdir()
+        host_rn.mkdir()
+        (cache_rn / 'reactnative-core-0.86.3.tar.gz').write_bytes(b'core-tarball')
+        (cache_rn / 'reactnative-core-0.86.3.tar.gz.sha1').write_text('abc123')
+        (cache_rn / 'ignored.txt').write_text('ignore me')
+        secret = self.parent / 'secret.tar.gz'
+        secret.write_bytes(b'outside')
+        (cache_rn / 'symlink.tar.gz').symlink_to(secret)
+        (host_rn / 'protected.tar.gz').symlink_to(secret)
+        (cache_rn / 'protected.tar.gz').write_bytes(b'overwrite-attempt')
+
+        restored = ci.sync_react_native_tarballs(cache_rn, host_rn)
+        self.assertEqual(restored, 2)
+        self.assertEqual((host_rn / 'reactnative-core-0.86.3.tar.gz').read_bytes(), b'core-tarball')
+        self.assertEqual((host_rn / 'reactnative-core-0.86.3.tar.gz.sha1').read_text(), 'abc123')
+        self.assertFalse((host_rn / 'ignored.txt').exists())
+        self.assertFalse((host_rn / 'symlink.tar.gz').exists())
+        self.assertTrue((host_rn / 'protected.tar.gz').is_symlink())
+        self.assertEqual(secret.read_bytes(), b'outside')
+
+        # Simulate pod install downloading a new tarball and syncing back.
+        (host_rn / 'hermes-ios-0.86.3-release.tar.gz').write_bytes(b'hermes-tarball')
+        saved = ci.sync_react_native_tarballs(host_rn, cache_rn)
+        self.assertEqual(saved, 1)
+        self.assertEqual((cache_rn / 'hermes-ios-0.86.3-release.tar.gz').read_bytes(), b'hermes-tarball')
+        self.assertEqual(ci.sync_react_native_tarballs(host_rn, cache_rn), 0)
+
+    def test_expo_modules_jsi_patch_and_hash_verified_cache(self):
+        app = self.parent / 'jsi-app'
+        pkg = app / 'node_modules/expo-modules-jsi/apple'
+        (pkg / 'scripts').mkdir(parents=True)
+        (pkg / 'Sources/ExpoModulesJSI').mkdir(parents=True)
+        (pkg / 'Sources/ExpoModulesJSI/A.swift').write_text('public struct A {}\n')
+        (pkg / 'Package.swift').write_text('// swift-tools-version:6.0\n')
+        (app / 'ios/Pods/Headers/Public/React-jsi/jsi').mkdir(parents=True)
+        (app / 'ios/Pods/Headers/Public/React-jsi/jsi/jsi.h').write_text('// jsi\n')
+        (app / 'node_modules/react-native').mkdir(parents=True)
+        script = pkg / 'scripts/build-xcframework.sh'
+        script.write_text(
+            '#!/bin/bash\n'
+            '  xcodebuild \\\n'
+            '    SKIP_INSTALL=NO \\\n'
+            '    DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \\\n'
+            '    COMPILER_INDEX_STORE_ENABLE=NO \\\n'
+        )
+        os.chmod(script, 0o755)
+        self.assertTrue(ci.patch_expo_modules_jsi_script(app, jobs=2))
+        patched = script.read_text()
+        self.assertIn('    -jobs 2 \\\n', patched)
+        self.assertIn('    ARCHS=arm64 \\\n', patched)
+        self.assertIn('    ONLY_ACTIVE_ARCH=YES \\\n', patched)
+        self.assertIn('    DEBUG_INFORMATION_FORMAT=dwarf \\\n', patched)
+        self.assertNotIn('dwarf-with-dsym', patched)
+        # Second call gracefully returns False (already patched / no matching line).
+        self.assertFalse(ci.patch_expo_modules_jsi_script(app, jobs=2))
+
+        cache = self.parent / 'jsi-cache'
+        (cache / 'expo-modules-jsi').mkdir(parents=True)
+        output = self.parent / 'jsi-out'
+        output.mkdir()
+        with patch.object(ci, 'capture', return_value='Apple Swift version 6.3'):
+            expected = ci.compute_expo_modules_jsi_hash(app=app, env={}, output=output)
+            self.assertRegex(expected, r'^[0-9a-f]{64}$')
+            manifest = {}
+            self.assertFalse(ci.restore_expo_modules_jsi_cache(
+                app=app, cache=cache, env={}, output=output, manifest=manifest))
+            self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'miss')
+
+            # Simulate a completed ExpoModulesJSI build and save to cache.
+            built_slice = pkg / 'Products/ExpoModulesJSI.xcframework' / ci.EXPO_MODULES_JSI_SLICE_ID
+            (built_slice / 'ExpoModulesJSI.framework').mkdir(parents=True)
+            (built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(b'macho-arm64')
+            (built_slice / '.build-hash').write_text(expected + '\n')
+            self.assertTrue(ci.save_expo_modules_jsi_cache(app=app, cache=cache))
+
+            # Replace built slice with a stub and verify exact-hash restore hits.
+            (built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(b'stub')
+            (built_slice / '.build-hash').write_text('')
+            manifest = {}
+            self.assertTrue(ci.restore_expo_modules_jsi_cache(
+                app=app, cache=cache, env={}, output=output, manifest=manifest))
+            self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'hit')
+            self.assertEqual((built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').read_bytes(), b'macho-arm64')
+
+            # Mutating a source file changes the hash and forces a clean miss without restoring.
+            (pkg / 'Sources/ExpoModulesJSI/A.swift').write_text('public struct A { let x = 1 }\n')
+            (built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(b'stub')
+            (built_slice / '.build-hash').write_text('')
+            manifest = {}
+            self.assertFalse(ci.restore_expo_modules_jsi_cache(
+                app=app, cache=cache, env={}, output=output, manifest=manifest))
+            self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'miss')
+            self.assertEqual((built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').read_bytes(), b'stub')
+
+    def test_metro_cache_and_node_shim_launch_only_with_expo_public_guard(self):
+        cache = self.parent / 'metro-cache-root'
+        base_manifest = {'api_url': 'http://127.0.0.1:9'}
+        base_env = {'PATH': '/usr/bin', 'EXPO_PUBLIC_FORM_API_URL': 'http://127.0.0.1:9'}
+        self.assertTrue(ci.metro_cache_allowed(cache=cache, mode='launch', manifest=base_manifest, env=base_env))
+        self.assertFalse(ci.metro_cache_allowed(cache=None, mode='launch', manifest=base_manifest, env=base_env))
+        self.assertFalse(ci.metro_cache_allowed(cache=cache, mode='e2e', manifest=base_manifest, env=base_env))
+        self.assertFalse(ci.metro_cache_allowed(
+            cache=cache, mode='launch', manifest={'api_url': 'http://127.0.0.1:47621'}, env=base_env))
+        self.assertFalse(ci.metro_cache_allowed(
+            cache=cache, mode='launch', manifest=base_manifest,
+            env={**base_env, 'EXPO_PUBLIC_EXTRA': '1'}))
+        self.assertFalse(ci.metro_cache_allowed(
+            cache=cache, mode='launch', manifest=base_manifest,
+            env={'PATH': '/usr/bin', 'EXPO_PUBLIC_FORM_API_URL': 'https://example.invalid'}))
+
+        # Execute the real bash shim against a fake node binary to verify argument/TMPDIR behavior.
+        scratch = self.parent / 'shim-scratch'
+        scratch.mkdir()
+        fake_node = self.parent / 'fake-node'
+        fake_node.write_text('#!/usr/bin/env bash\nprintf "TMPDIR=%s\\n" "$TMPDIR"\nprintf "%s\\n" "$@"\n')
+        os.chmod(fake_node, 0o700)
+        shim = ci.write_node_metro_shim(scratch=scratch, real_node=fake_node)
+
+        embed_out = subprocess.check_output(
+            [str(shim), 'cli.js', 'export:embed', '--platform', 'ios', '--reset-cache', '--dev', 'false'],
+            env={'PATH': os.environ['PATH'], 'TMPDIR': '/other/tmp'}, text=True).splitlines()
+        self.assertEqual(embed_out, [
+            'TMPDIR=' + str(scratch),
+            'cli.js', 'export:embed', '--platform', 'ios', '--dev', 'false',
+        ])
+
+        other_out = subprocess.check_output(
+            [str(shim), 'cli.js', 'config', '--reset-cache'],
+            env={'PATH': os.environ['PATH'], 'TMPDIR': '/other/tmp'}, text=True).splitlines()
+        self.assertEqual(other_out, [
+            'TMPDIR=/other/tmp',
+            'cli.js', 'config', '--reset-cache',
+        ])
+
+        # Verify warm launch build restores and saves metro-cache, while e2e mode keeps it disabled.
+        (cache / 'metro-cache/ab').mkdir(parents=True)
+        (cache / 'metro-cache/ab/entry1').write_bytes(b'cached-transform')
+        rn_home = self.parent / 'metro-rn-home'
+        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home):
+            manifest, seen = self.launch('metro-warm', cache=cache, jobs=2)
+        self.assertEqual(manifest['cache']['metro_cache'], 'warm')
+        self.assertEqual(manifest['cache']['metro_cache_restored_files'], 1)
+        self.assertIn('node-metro-shim', seen['xcode_env_local'])
+
+        # And in launch mode with an unexpected EXPO_PUBLIC_* env var, Metro cache stays disabled.
+        with patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
+             patch.dict(os.environ, {'EXPO_PUBLIC_EXTRA_FLAG': '1'}):
+            manifest_guard, seen_guard = self.launch('metro-guard', cache=cache, jobs=2)
+        self.assertEqual(manifest_guard['cache']['metro_cache'], 'disabled')
+        self.assertNotIn('node-metro-shim', seen_guard['xcode_env_local'])
 
     def test_tampered_template_cache_is_replaced_by_verified_download(self):
         cache = self.parent / 'cache'

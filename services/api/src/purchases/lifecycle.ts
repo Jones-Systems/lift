@@ -1,8 +1,10 @@
 import type { AppStoreServerAPIClient } from '@apple/app-store-server-library';
+import { createHash } from 'node:crypto';
 import { DomainError } from '../errors.js';
 import { assertAccountActive, assertActive, hasLifecycleSchema, suppressionAuthority } from '../lifecycle/guards.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import type { Sqlite } from '../storage.js';
+import { renewalPending, retainBillingEvidence } from './billing-evidence.js';
 import { appleTransactionId, validateAppleConfiguration } from './configuration.js';
 import { assertInstalledOwner, installedOwner, observeTransaction, reconcileNotification } from './notification.js';
 import type { AppleReconciliationVerifier, AppleSubscriptionStatusOutcome, PurchaseBackgroundWriter,
@@ -107,13 +109,18 @@ export function composeAppleLifecycle(db: Sqlite, configuration: AppleSandboxCon
       // A customer-wide response can contain other lineages. Capture only the requested
       // signed proof and wait until the reader has validated the entire response.
       let captured: { jws: string; proof: VerifiedAppleTransaction } | undefined;
+      let renewalJws: string | undefined;
       const reader = new AppleSubscriptionStatusReader(config, { appAppleId, owners, transport, verifier: {
         async verify(jws) {
           const proof = Object.freeze({ ...await verifier.verify(jws) });
           if (proof.originalTransactionId === original) captured = { jws, proof };
           return proof;
         },
-        renewal: jws => verifier.renewal(jws),
+        async renewal(jws) {
+          const renewal = await verifier.renewal(jws);
+          if (renewal?.originalTransactionId === original) renewalJws = jws;
+          return renewal;
+        },
       } });
       const result = await reader.read(owner);
       checkStore();
@@ -121,7 +128,8 @@ export function composeAppleLifecycle(db: Sqlite, configuration: AppleSandboxCon
       if (result.status !== 'observed') return { status: result.status };
       const observation = result.observations[0];
       const item = captured;
-      if (!item || !observation || result.observations.length !== 1 || item.proof.transactionId !== observation.transaction.transactionId
+      const renewal = renewalJws;
+      if (!item || !renewal || !observation || result.observations.length !== 1 || item.proof.transactionId !== observation.transaction.transactionId
         || observation.renewal.signedDate > clock() + 60_000) return { status: 'rejected' };
       const tx = observation.transaction;
       // Unsigned status codes can restrict acceptance, never grant grace or manufacture a revocation.
@@ -137,6 +145,15 @@ export function composeAppleLifecycle(db: Sqlite, configuration: AppleSandboxCon
           assertInstalledOwner(db, config, owner);
         };
         observeTransaction(ledger, owner, item, guard);
+        const rn = observation.renewal;
+        const pending = observation.status === 'billing_retry' || observation.status === 'billing_grace_period'
+          || renewalPending(rn, rn.signedDate);
+        // The transport status alone cannot release a hold. Require the signed
+        // pair to confirm expiration without an outstanding retry.
+        const terminal = observation.status === 'expired' && tx.expiresDate <= rn.signedDate
+          && (rn.autoRenewStatus === 0 || rn.isInBillingRetryPeriod === false);
+        if (pending || terminal) retainBillingEvidence(db, owner.accountId, item.proof, rn.signedDate, pending,
+          createHash('sha256').update(JSON.stringify([item.jws, renewal])).digest('hex'), clock());
         guard();
       });
       return { status: 'observed' };

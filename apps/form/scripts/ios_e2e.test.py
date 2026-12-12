@@ -65,6 +65,44 @@ class EvidenceTests(unittest.TestCase):
             e2e.install_maestro(other, unsafe)
         self.assertFalse((other / 'escape').exists())
 
+    def test_install_maestro_reuses_verified_cache_and_rejects_corrupt_cache(self):
+        cache = self.root / 'cache'
+        cache.mkdir()
+        cached_zip = cache / f'maestro-{e2e.MAESTRO_VERSION}.zip'
+        with zipfile.ZipFile(cached_zip, 'w') as package:
+            package.writestr('maestro/bin/maestro', '#!/bin/sh\nexit 0\n')
+        good_hash = e2e.sha256(cached_zip)
+
+        # Cache hit with matching SHA256 skips download entirely.
+        scratch_hit = self.root / 'hit'
+        scratch_hit.mkdir()
+        with patch.object(e2e, 'MAESTRO_SHA256', good_hash):
+            binary = e2e.install_maestro(scratch_hit, download=self.fail, cache_dir=cache)
+        self.assertTrue(os.access(binary, os.X_OK))
+
+        # Corrupt cache triggers fresh download, verifies SHA256, and refreshes cache.
+        cached_zip.write_bytes(b'corrupted cache entry')
+        scratch_miss = self.root / 'miss'
+        scratch_miss.mkdir()
+        downloaded = []
+        def fresh_download(url, path):
+            downloaded.append(url)
+            with zipfile.ZipFile(path, 'w') as package:
+                package.writestr('maestro/bin/maestro', '#!/bin/sh\nexit 0\n')
+        with patch.object(e2e, 'MAESTRO_SHA256', good_hash):
+            binary = e2e.install_maestro(scratch_miss, download=fresh_download, cache_dir=cache)
+        self.assertEqual(downloaded, [e2e.MAESTRO_URL])
+        self.assertTrue(os.access(binary, os.X_OK))
+        self.assertEqual(e2e.sha256(cached_zip), good_hash)
+
+        # Untrusted fresh download is still rejected even when cache_dir is provided.
+        cached_zip.unlink()
+        scratch_bad = self.root / 'bad'
+        scratch_bad.mkdir()
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            e2e.install_maestro(scratch_bad, download=lambda url, path: path.write_bytes(b'bad'), cache_dir=cache)
+        self.assertFalse(cached_zip.exists())
+
     def report(self, names=None, extra='', status='SUCCESS'):
         names = e2e.FLOW_NAMES if names is None else names
         return '<testsuites><testsuite tests="' + str(len(names)) + '" failures="0">' + ''.join(
@@ -397,26 +435,55 @@ with ci.owned_scratch(root, {}) as scratch:
         self.assertEqual(len(e2e.sanitized_thread_frames(raw)), 256)
 
     def test_host_settle_is_bounded_records_samples_and_never_fails(self):
-        cpus = os.cpu_count() or 1
-        def run(loads):
+        self.assertEqual(e2e.HOST_SETTLE_SECONDS, 30)
+
+        def run(probes, loads=None):
             now, sleeps = [0.0], []
+            probe_iter = iter(probes)
+            load_iter = iter(loads if loads is not None else [240.0] * 100)
             def sleep(seconds):
                 sleeps.append(seconds)
                 now[0] += seconds
-            with patch.object(e2e.os, 'getloadavg', side_effect=[(value, 0, 0) for value in loads]):
-                return e2e.settle_host(sleep=sleep, clock=lambda: now[0]), sleeps
-        result, sleeps = run([cpus + 3, cpus + 1, cpus - 0.5])
-        self.assertEqual((result['settled'], result['seconds'], len(result['samples'])), (True, 10.0, 3))
-        self.assertEqual(sleeps, [e2e.HOST_SETTLE_INTERVAL] * 2)
-        steps = e2e.HOST_SETTLE_SECONDS // e2e.HOST_SETTLE_INTERVAL
-        result, sleeps = run([cpus * 4] * (steps + 1))
+            def probe():
+                ms = next(probe_iter)
+                if ms is not None:
+                    now[0] += ms / 1000.0
+                return ms
+            with patch.object(e2e.os, 'getloadavg', side_effect=lambda: (next(load_iter), 0, 0)):
+                return e2e.settle_host(sleep=sleep, clock=lambda: now[0], probe=probe), sleeps
+
+        # Fast completion on responsive host even when virtualized loadavg is very high.
+        result, sleeps = run([120.0, 80.0], loads=[310.5, 295.2])
+        self.assertTrue(result['settled'])
+        self.assertEqual(result['cpu_count'], os.cpu_count() or 1)
+        self.assertEqual(result['probe_ms'], 80.0)
+        self.assertEqual(result['load_average'], [310.5, 295.2])
+        self.assertEqual(len(result['samples']), 2)
+        self.assertEqual(sleeps, [e2e.HOST_SETTLE_INTERVAL])
+        self.assertLess(result['seconds'], 5.0)
+
+        # Slow probe resets consecutive counter, then settles on two fast probes.
+        result, sleeps = run([2500.0, 150.0, 2100.0, 100.0, 90.0])
+        self.assertTrue(result['settled'])
+        self.assertEqual(result['probe_ms'], 90.0)
+        self.assertEqual(len(sleeps), 4)
+
+        # Persistently slow or failing probes stop at HOST_SETTLE_SECONDS without raising.
+        result, sleeps = run([3000.0] * 20)
         self.assertFalse(result['settled'])
-        self.assertEqual(result['seconds'], e2e.HOST_SETTLE_SECONDS)
-        self.assertEqual(len(sleeps), steps)
+        self.assertGreaterEqual(result['seconds'], e2e.HOST_SETTLE_SECONDS)
+        self.assertLessEqual(result['seconds'], e2e.HOST_SETTLE_SECONDS + 3.0)
         self.assertLessEqual(len(result['samples']), 60)
+
+        # Probe exceptions and missing getloadavg never fail the run.
+        now = [0.0]
+        def sleep(seconds):
+            now[0] += seconds
         with patch.object(e2e.os, 'getloadavg', side_effect=OSError):
-            result = e2e.settle_host(sleep=self.fail, clock=lambda: 0.0)
-        self.assertEqual((result['settled'], result['samples']), (False, [[0.0, None]]))
+            result = e2e.settle_host(sleep=sleep, clock=lambda: now[0], probe=lambda: 50.0)
+        self.assertTrue(result['settled'])
+        self.assertEqual(result['load_average'], [None, None])
+        self.assertEqual(result['probe_ms'], 50.0)
 
     def test_group_signal_tolerates_darwin_eperm_only_after_leader_exit(self):
         import errno
@@ -524,12 +591,15 @@ finally:
                 class FakeChildren:
                     def __init__(self, cwd, env, output):
                         owner.assertEqual(cwd, tree / 'services/api')
+                        owner.assertIn('-XX:TieredStopAtLevel=1', env['JAVA_TOOL_OPTIONS'])
+                        owner.assertIn('-Djava.io.tmpdir=' + str(scratch), env['JAVA_TOOL_OPTIONS'])
                         self.env = env
                         self.durations = {'java-version': 0.5}
                     def command(self, name, command, timeout=60):
                         events.append(name)
                         if name == 'java-version': return 'openjdk version "17.0.1"'
                         if name == 'maestro-version': return '2.11.0\n'
+                        owner.assertIn('E2E_SEQUENTIAL=true', command)
                         if outcome == 'failed': raise RuntimeError('journey failed')
                         if outcome == 'timeout': raise TimeoutError('journey timed out')
                         (output / 'junit.xml').write_text(owner.report())
@@ -564,19 +634,24 @@ finally:
                     return Response(b'{"accepted":true}')
                 manifest = {}
                 with patch.object(e2e, 'Children', FakeChildren), \
-                     patch.object(e2e, 'settle_host', side_effect=lambda: events.append('settle') or {'settled': True}), \
-                     patch.object(e2e, 'install_maestro', return_value=Path('/owned/maestro')), \
+                     patch.object(e2e, 'settle_host', side_effect=lambda device=None: events.append(('settle', device)) or {'settled': True}), \
+                     patch.object(e2e, 'install_maestro', return_value=Path('/owned/maestro')) as install_mock, \
                      patch.object(e2e.urllib.request, 'urlopen', side_effect=assert_final):
                     if outcome == 'passed':
-                        e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device', env={}, manifest=manifest)
+                        e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device',
+                                    env={'LIFT_MAESTRO_CACHE_DIR': '/tmp/maestro-cache'}, manifest=manifest)
                     else:
                         with self.assertRaisesRegex((RuntimeError, TimeoutError), 'journey'):
-                            e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device', env={}, manifest=manifest)
+                            e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device',
+                                        env={'LIFT_MAESTRO_CACHE_DIR': '/tmp/maestro-cache'}, manifest=manifest)
+                install_mock.assert_called_once_with(scratch, cache_dir='/tmp/maestro-cache')
+                self.assertLess(events.index('backend'), events.index(('settle', 'owned-device')))
+                self.assertLess(events.index(('settle', 'owned-device')), events.index('java-version'))
                 self.assertLess(events.index('backend-ready'), events.index('recorder'))
                 self.assertLess(events.index('recorder-ready'), events.index('maestro'))
                 self.assertEqual(events[-2:], ['recorder-finalize', 'backend-stop'])
                 self.assertEqual(manifest['startup_seconds'], {'java-version': 0.5})
-                self.assertEqual(events[:2], ['settle', 'java-version'])
+                self.assertEqual(events[:3], ['backend', ('settle', 'owned-device'), 'java-version'])
                 self.assertEqual(manifest['host_settle'], {'settled': True})
                 self.assertIn('load_at_finish', manifest)
                 if outcome == 'passed':
@@ -590,13 +665,63 @@ finally:
                     self.assertEqual(manifest['video_validation']['state'], 'valid')
                     self.assertNotIn('journeys_passed', manifest)
 
+    def test_execute_overlaps_maestro_install_with_host_settle_and_cleans_up_on_install_error(self):
+        import shutil
+        import threading
+        contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
+        tree = self.root / 'overlap-source'
+        (tree / 'apps/form/e2e').mkdir(parents=True)
+        (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'services/api').mkdir(parents=True)
+        scratch = self.root / 'overlap-scratch'
+        output = self.root / 'overlap-output'
+        scratch.mkdir(); output.mkdir()
+        barrier = threading.Barrier(2, timeout=2.0)
+        cleaned = []
+
+        class FakeChildren:
+            def __init__(self, cwd, env, out):
+                self.env = env
+                self.durations = {}
+            def start(self, name, command):
+                if name == 'backend':
+                    (scratch / 'backend-data').mkdir()
+                    (scratch / 'backend-ready.json').write_text(json.dumps({
+                        'origin': contract['api_origin'], 'control_url': 'http://127.0.0.1:47622'}))
+            def command(self, name, command, timeout=60):
+                if name == 'java-version':
+                    return 'openjdk version "17.0.1"'
+                raise AssertionError('unexpected command after failed install: ' + name)
+            def cleanup(self, manifest, error):
+                cleaned.append(type(error).__name__)
+                if (scratch / 'backend-data').exists():
+                    shutil.rmtree(scratch / 'backend-data')
+
+        def overlapping_install(s, cache_dir=None):
+            barrier.wait()
+            raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
+
+        def overlapping_settle(device=None):
+            barrier.wait()
+            return {'settled': True}
+
+        manifest = {}
+        with patch.object(e2e, 'Children', FakeChildren), \
+             patch.object(e2e, 'install_maestro', side_effect=overlapping_install), \
+             patch.object(e2e, 'settle_host', side_effect=overlapping_settle):
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device',
+                            env={}, manifest=manifest)
+        self.assertEqual(cleaned, ['ValueError'])
+        self.assertTrue(manifest['backend_root_removed'])
+
 
 class JourneyContractTests(unittest.TestCase):
     def test_email_navigation_waits_for_capability_notice_to_clear_before_targeting_buttons(self):
         source = (REPO / 'apps/form/e2e/maestro/helpers/open-email.yaml').read_text()
         commands = re.split(r'^- ', source.split('\n---\n', 1)[1], flags=re.M)[1:]
-        self.assertTrue(commands)
-        readiness = commands[0]
+        self.assertEqual(len(commands), 3)
+        readiness, tap, destination = commands
         self.assertTrue(readiness.startswith('extendedWaitUntil:\n'),
                         'Wait for capability readiness before evaluating or tapping either email button')
         self.assertRegex(readiness, r'(?m)^    notVisible:\n      id: a-signin-error$')
@@ -605,17 +730,18 @@ class JourneyContractTests(unittest.TestCase):
         self.assertGreater(int(timeout.group(1)), 0)
         self.assertLessEqual(int(timeout.group(1)), 30000)
         self.assertNotRegex(readiness, r'(?m)^\s*(?:when|runFlow|tapOn):')
-        for selector in ('a-signin-email', 'a-signin-email-link'):
-            with self.subTest(selector=selector):
-                branches = [command for command in commands[1:-1]
-                            if re.search(r'(?m)^        id: ' + selector + r'$', command)]
-                self.assertEqual(len(branches), 1, 'Retain both conditional email navigation paths')
-                self.assertTrue(branches[0].startswith('runFlow:\n'))
-                self.assertRegex(branches[0], r'when:\n      visible:\n        id: ' + selector + r'\n')
-                self.assertRegex(branches[0], r'tapOn:\n          id: ' + selector + r'(?:\n|$)')
-        self.assertTrue(commands[-1].startswith('extendedWaitUntil:\n'))
-        self.assertRegex(commands[-1], r'(?m)^    visible:\n      id: screen-email$')
-        self.assertRegex(commands[-1], r'(?m)^    timeout: 30000$')
+        self.assertTrue(tap.startswith('tapOn:\n'),
+                        'Use one regex tapOn instead of sequential when: visible: branches')
+        selector_match = re.search(r'(?m)^    id: "([^"]+)"$', tap)
+        self.assertIsNotNone(selector_match)
+        pattern = selector_match.group(1)
+        self.assertIsNotNone(re.fullmatch(pattern, 'a-signin-email'))
+        self.assertIsNotNone(re.fullmatch(pattern, 'a-signin-email-link'))
+        self.assertIsNone(re.fullmatch(pattern, 'a-signin-apple'))
+        self.assertNotIn('when:', source)
+        self.assertTrue(destination.startswith('extendedWaitUntil:\n'))
+        self.assertRegex(destination, r'(?m)^    visible:\n      id: screen-email$')
+        self.assertRegex(destination, r'(?m)^    timeout: 30000$')
 
     def test_single_contract_names_order_and_screenshots(self):
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
@@ -648,14 +774,63 @@ class JourneyContractTests(unittest.TestCase):
         row = (REPO / 'apps/form/src/features/shared/ui.tsx').read_text()
         self.assertRegex(row, r'\{label\}</Txt>\s*\{detail \?[^\n]*\n[^\n]*\n\s*\{value \?')
 
-    def test_body_footer_screens_centre_all_but_the_final_checklist_rows(self):
+    def test_body_footer_screens_guard_all_checklist_taps_above_sticky_footer(self):
         # Run 39658529514 tapped a footer-covered checklist row through to body-protocol-enter.
-        for name, final_rows in (('body-setup.yaml', 2), ('body-measurement.yaml', 0)):
-            text = (REPO / 'apps/form/e2e/maestro/helpers' / name).read_text()
-            with self.subTest(helper=name):
-                self.assertGreater(text.count('scrollUntilVisible:'), final_rows)
-                self.assertEqual(text.count('scrollUntilVisible:'), text.count('centerElement: true') + final_rows)
-                self.assertEqual(text.count('centerElement: false'), final_rows)
+        measurement = (REPO / 'apps/form/e2e/maestro/helpers/body-measurement.yaml').read_text()
+        self.assertGreater(measurement.count('scrollUntilVisible:'), 0)
+        self.assertEqual(measurement.count('scrollUntilVisible:'), measurement.count('centerElement: true'))
+        self.assertEqual(measurement.count('centerElement: false'), 0)
+
+        setup = (REPO / 'apps/form/e2e/maestro/helpers/body-setup.yaml').read_text()
+        commands = re.split(r'^- ', setup.split('\n---\n', 1)[1], flags=re.M)[1:]
+        check_taps = [cmd for cmd in commands if cmd.startswith('tapOn:\n') and 'id: body-check-' in cmd]
+        self.assertEqual(len(check_taps), 8)
+        for cmd in check_taps:
+            self.assertIn('    above:\n      id: body-protocol-enter', cmd,
+                          'Every body checklist tap must be guarded above the sticky footer')
+        scrolls = [cmd for cmd in commands if cmd.startswith('scrollUntilVisible:\n')]
+        self.assertGreaterEqual(sum('centerElement: true' in cmd for cmd in scrolls), 2)
+        self.assertLessEqual(len(scrolls), 5, 'Batch-scroll checklist rows instead of centering all 7 individually')
+        for cmd in scrolls:
+            if 'centerElement: false' in cmd:
+                self.assertIn('      above:\n        id: body-protocol-enter', cmd,
+                              'Non-centered body-setup scrolls must require visibility above the sticky footer')
+
+    def test_maestro_flow_diet_guards_password_prompt_and_ensure_home(self):
+        # Run 48963964209: waiting on Save Password before screen-email unmounted
+        # raced POST /api/auth/sign-in/email and let the alert cover screen-today.
+        prompt = (REPO / 'apps/form/e2e/maestro/helpers/password-prompt.yaml').read_text()
+        prompt_cmds = re.split(r'^- ', prompt.split('\n---\n', 1)[1], flags=re.M)[1:]
+        self.assertEqual(len(prompt_cmds), 3)
+        self.assertRegex(prompt_cmds[0], r'^extendedWaitUntil:\n    notVisible:\n      id: screen-email\n    timeout: (\d+)\n$')
+        leave_timeout = int(re.search(r'timeout: (\d+)', prompt_cmds[0]).group(1))
+        self.assertLessEqual(leave_timeout, 30000)
+        self.assertRegex(prompt_cmds[1], r'^extendedWaitUntil:\n    visible: "Save Password\.\*"\n    timeout: (\d+)\n    optional: true\n$')
+        prompt_timeout = int(re.search(r'timeout: (\d+)', prompt_cmds[1]).group(1))
+        self.assertLessEqual(prompt_timeout, 5000)
+        self.assertIn('tapOn: "Not Now"', prompt_cmds[2])
+        self.assertRegex(prompt_cmds[2], r'extendedWaitUntil:\n          notVisible: "Save Password\.\*"\n          timeout: (\d+)')
+        dismiss_timeout = int(re.search(r'notVisible: "Save Password\.\*"\n          timeout: (\d+)', prompt_cmds[2]).group(1))
+        self.assertLessEqual(dismiss_timeout, 10000)
+
+        ensure_home = (REPO / 'apps/form/e2e/maestro/helpers/ensure-home.yaml').read_text()
+        self.assertIn("typeof E2E_SEQUENTIAL === 'undefined' || E2E_SEQUENTIAL != 'true'", ensure_home)
+        self.assertRegex(ensure_home, r'when:\n\s+notVisible:\n\s+id: screen-today\n')
+        self.assertIn('launchApp:', ensure_home)
+        self.assertRegex(ensure_home, r'(?m)^- extendedWaitUntil:\n    visible:\n      id: screen-today\n    timeout: 30000$')
+
+        lifecycle = (REPO / 'apps/form/e2e/maestro/04-session-lifecycle.yaml').read_text()
+        self.assertEqual(lifecycle.count('helpers/ensure-home.yaml'), 1)
+
+        # Header taps replace hideKeyboard across every Maestro flow.
+        maestro_root = REPO / 'apps/form/e2e/maestro'
+        for path in sorted(maestro_root.rglob('*.yaml')):
+            with self.subTest(flow=path.name):
+                self.assertNotIn('- hideKeyboard', path.read_text())
+        self.assertIn('- tapOn:\n    id: a-email-title\n', (maestro_root / 'helpers/sign-in.yaml').read_text())
+        onboarding = (maestro_root / '01-account-first-plan.yaml').read_text()
+        self.assertEqual(onboarding.count('- tapOn:\n    id: a-email-title\n'), 2)
+        self.assertIn('- tapOn:\n    id: a-question\n', onboarding)
 
     def test_body_setup_checks_both_final_rows_above_the_footer_before_advancing(self):
         # Run 48929491647 kept swiping at 100% visibility on both final rows.
@@ -796,6 +971,9 @@ class JourneyContractTests(unittest.TestCase):
                 elif selector == 'screen-(today|sign-in)':
                     self.assertTrue('screen-today' in source, 'today screen missing')
                     self.assertTrue('screen-sign-in' in source, 'sign-in screen missing')
+                elif selector == 'a-signin-email(-link)?':
+                    self.assertTrue('a-signin-email' in source, 'email primary button missing')
+                    self.assertTrue('a-signin-email-link' in source, 'email secondary link missing')
                 else:
                     self.assertTrue(any(quote + selector + quote in source for quote in ('"', "'")), 'literal selector drift: ' + selector)
         onboarding = (source_root / 'features/onboarding/model.ts').read_text()

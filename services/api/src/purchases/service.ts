@@ -5,9 +5,11 @@ import { assertAccountActive, assertActive, hasLifecycleSchema } from '../lifecy
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sqlite } from '../storage.js';
 import { accountUuid, appleTransactionId, parseAppleDeliveryRequest, validateAppleConfiguration } from './configuration.js';
+import { hasAppleRevocation, matchesPreOwnerRefund } from './notification.js';
 import { blockedByUnownedPeriod, conflictsWithUnownedTransaction, retainUnownedPeriod } from './period-evidence.js';
 import { AppleProofError, type AppleDeliveryDecision, type AppleDeliveryRequest, type AppleEntitlementGrant,
-  type AppleSandboxConfiguration, type AppleTransactionVerifier, type AppleUndeliveredExpiryHandler, type VerifiedAppleTransaction } from './types.js';
+  type AppleSandboxConfiguration, type AppleTransactionVerifier, type AppleUndeliveredExpiryHandler,
+  type AppleUndeliveredRevocationHandler, type VerifiedAppleTransaction } from './types.js';
 
 type TransactionRow = {
   transaction_id: string; original_transaction_id: string; account_id: string; product_id: string; product_type: string;
@@ -39,7 +41,8 @@ export class ApplePurchaseService {
   }
 
   async deliver(authenticatedAccountId: string, value: unknown, context?: AccountContext,
-    onUndeliveredExpiry?: AppleUndeliveredExpiryHandler): Promise<AppleDeliveryDecision> {
+    onUndeliveredExpiry?: AppleUndeliveredExpiryHandler,
+    onUndeliveredRevocation?: AppleUndeliveredRevocationHandler): Promise<AppleDeliveryDecision> {
     if (context && context.accountId !== authenticatedAccountId) return reject('account_context_mismatch');
     const actor = context && Object.freeze({ ...context });
     const guard = () => actor ? assertActive(this.db, actor) : assertAccountActive(this.db, authenticatedAccountId);
@@ -62,7 +65,16 @@ export class ApplePurchaseService {
     try {
       // Verification is asynchronous; durable ownership, state, grant and exact-proof receipt commit together under a write lock.
       const effect = () => {
-        guard(); const decision = this.commitDelivery(authenticatedAccountId, request, proof);
+        guard();
+        // A refund may have arrived before or during verification. Correlate
+        // the signed purchase under the write lock, before installing an owner.
+        if (onUndeliveredRevocation && hasLifecycleSchema(this.db)
+          && hasAppleRevocation(this.db, proof.bundleId, authenticatedAccountId, proof.transactionId)) {
+          if (actor) this.reconcileRevocation(authenticatedAccountId, request, proof, onUndeliveredRevocation);
+          guard();
+          return reject('apple_revoked');
+        }
+        const decision = this.commitDelivery(authenticatedAccountId, request, proof);
         const proofHash = sha256(request.jwsRepresentation);
         this.sourceStatus?.afterLedgerMutation({accountId:authenticatedAccountId, originalTransactionId:proof.originalTransactionId,
           transactionId:proof.transactionId,proofHash,observationOnly:false,decision});
@@ -74,6 +86,24 @@ export class ApplePurchaseService {
       };
       return this.sourceStatus ? this.sourceStatus.withDeliveryWrite(effect) : this.db.transaction(effect).immediate();
     } catch { return { status: 'unknown', code: 'purchase_storage_effect_unknown' }; }
+  }
+
+  private reconcileRevocation(accountId: string, request: AppleDeliveryRequest, proof: VerifiedAppleTransaction,
+    reconcile: AppleUndeliveredRevocationHandler): void {
+    const now = this.clock();
+    if (!this.db.inTransaction || proof.type !== 'Auto-Renewable Subscription' || proof.expiresDate === undefined || proof.isUpgraded
+      || proof.purchaseDate > proof.signedDate || proof.signedDate > now
+      || this.db.prepare('SELECT 1 FROM main.apple_purchase_deliveries WHERE transaction_id=?').get(proof.transactionId)
+      || this.db.prepare('SELECT 1 FROM main.apple_purchase_commands WHERE account_id=? AND (transaction_id=? OR idempotency_key=?)')
+        .get(accountId, proof.transactionId, request.idempotencyKey)
+      || this.db.prepare(`SELECT 1 FROM main.apple_purchase_owners WHERE original_transaction_id=?
+        AND (account_id<>? OR bundle_id<>? OR environment<>'Sandbox')`).get(proof.originalTransactionId, accountId, proof.bundleId)
+      || this.db.prepare(`SELECT 1 FROM main.apple_purchase_transactions WHERE transaction_id=?
+        OR (original_transaction_id=? AND purchase_date_ms>=?)`).get(proof.transactionId, proof.originalTransactionId, proof.purchaseDate)
+      || !matchesPreOwnerRefund(this.db, accountId, proof, now)) return;
+    const result: unknown = reconcile(Object.freeze({ accountId, transactionId: proof.transactionId, productId: proof.productId,
+      purchaseDateMs: proof.purchaseDate, expiresDateMs: proof.expiresDate, reason: 'apple_revoked' as const }));
+    if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('apple_revocation_requires_synchronous_write');
   }
 
   private reconcileExpiry(accountId: string, proof: VerifiedAppleTransaction, proofHash: string,

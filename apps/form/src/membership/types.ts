@@ -20,14 +20,17 @@ export type MembershipState = {
 
 export type AppleReservation = Readonly<{
   isCurrent(): boolean;
-  dispatch(): Promise<void>;
+  dispatch(canDispatch: () => boolean): Promise<void>;
+  /** Pre-native only. A stale actor may retain the unused attempt but must not send a cancellation. */
+  abandon(): Promise<void>;
   cancel(): Promise<void>;
 }>;
 
 /** The signed-in shell owns this stream across visits to Settings. */
 export interface MembershipStore {
   observe(onTransaction: (proof: StoreKitProof) => void): Promise<'payments_disabled' | 'sandbox_unconfirmed' | null>;
-  purchaseEligibility(): Promise<{ allowed: boolean; productIds: ReadonlySet<string> } | null>;
+  /** Only an explicit Check again supplies permission to release a proven unused dispatch. */
+  purchaseEligibility(canRecoverUnissued?: () => boolean): Promise<{ allowed: boolean; productIds: ReadonlySet<string> } | null>;
   reserve(productId: string): Promise<AppleReservation | null>;
   restore(): Promise<'reconciled' | 'incomplete' | 'unavailable'>;
   unfinished(): Promise<StoreKitTransactions>;

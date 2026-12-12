@@ -79,11 +79,12 @@ export class StripeWebPurchases {
     return row.product_id !== null && row.status === 'active' && !row.revoked && !row.suspended && !row.suppressed && row.period_start * 1000 <= now && row.period_end * 1000 > now;
   }
 
-  #authorize(actor: AccountContext) {
+  #authorize(actor: AccountContext, purpose: 'read' | 'sale') {
     assertActive(this.db, actor);
     if (this.#rows(actor.accountId).some(row => !['canceled', 'incomplete_expired'].includes(row.status)))
       throw new DomainError(409, 'already_subscribed_stripe');
     if (this.#heldFailClosed(actor.accountId)) throw new DomainError(409, 'stripe_conflict_held');
+    if (purpose === 'read') return;
     let channel: OtherChannel;
     try { channel = this.#ports.activeOtherChannel(actor); } catch { channel = 'unknown'; }
     if (channel === 'apple') throw new DomainError(409, 'already_subscribed_other_channel',
@@ -99,11 +100,11 @@ export class StripeWebPurchases {
    */
   checkout(actor: AccountContext, input: unknown, requestKey: string | undefined, verifyOffer?: () => void): Promise<StripeCheckoutResult> {
     const context = Object.freeze({ ...actor });
-    return startCheckout(this.db, this.#config, this.#ports, context, input, requestKey, () => this.#authorize(context), this.#clock,
-      (client, row, session) => this.#recover(context, client, row, session), verifyOffer);
+    return startCheckout(this.db, this.#config, this.#ports, context, input, requestKey, purpose => this.#authorize(context, purpose), this.#clock,
+      (client, row, session) => this.#recover(context, client, row, session, verifyOffer), verifyOffer);
   }
 
-  async #recover(actor: AccountContext, client: StripeClient, row: Reservation, session: Json): Promise<void> {
+  async #recover(actor: AccountContext, client: StripeClient, row: Reservation, session: Json, verifyOffer?: () => void): Promise<void> {
     const bind = sessionFacts(session);
     const { subscriptionId, customerId } = bind;
     const expectedRevision = this.#row(subscriptionId)?.revision ?? null;
@@ -111,15 +112,18 @@ export class StripeWebPurchases {
       { kind: 'recovery', session, invoiceId: bind.invoiceId });
     if (this.db.inTransaction) throw new DomainError(503, 'stripe_checkout_unavailable');
     const result = withActiveWrite(this.db, actor, () => {
-      this.#authorize(actor);
+      this.#authorize(actor, 'read');
+      verifyOffer?.();
       const current = currentReservation(this.db, this.#ns, row);
       const { state } = billing;
       if (current.session_id !== bind.sessionId || current.binding_id !== bind.bindingId || current.account_id !== bind.accountId
         || current.expires_at !== bind.expiresAt || current.price_id !== state.priceId || billing.linkageMismatch) return invalid();
       const now = this.#clock();
       if (!Number.isSafeInteger(now) || state.created > bind.expiresAt) return invalid();
-      if (!state.productId || state.status !== 'active'
-        || state.periodStart * 1000 > now || state.periodEnd * 1000 <= now)
+      // A paid subscription can already be canceled at the first read. Bind that terminal
+      // state even after its service period ends, without ever publishing active access.
+      if (!state.productId || state.periodStart * 1000 > now
+        || (state.status !== 'canceled' && (state.status !== 'active' || state.periodEnd * 1000 <= now)))
         throw new DomainError(409, 'stripe_checkout_pending');
       return this.#apply({ ...billing, bind, subscriptionId, customerId, expectedRevision });
     });
@@ -220,6 +224,7 @@ export class StripeWebPurchases {
       if (refund && !refund.fullyRefunded) return { ...facts, refund };
       if (dispute) facts.disputes = [dispute];
       if (mismatch || (dispute && dispute.status !== 'won')) return facts;
+      if (dispute) source = { kind: 'dispute', chargeId: dispute.chargeId, wonId: p.status === 'won' ? dispute.disputeId : null };
     }
     return { ...facts, ...await readSettlement(client, this.#config, facts.subscriptionId, facts.customerId, source) };
   }

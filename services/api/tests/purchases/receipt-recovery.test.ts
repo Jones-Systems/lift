@@ -44,10 +44,11 @@ function fixture(t: TestContext) {
   process.once('SIGTERM', terminate);
   t.after(() => { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); cleanup(); });
 
-  const state = { suppressed: false, unavailable: false };
+  const state = { suppressed: false, unavailable: false, failAfterLookup: false };
   const authority: SuppressionLedger = {
     currentSequence() { if (state.unavailable) throw new Error('synthetic outage'); return state.suppressed ? 1 : 0; },
     lookup(accountId) {
+      if (state.failAfterLookup) state.unavailable = true;
       return state.suppressed && accountId === actor.accountId ? { accountId, authUserId: actor.authUserId, epoch: 1,
         requestId: 'synthetic-disable', disabledAtMs: now, sequence: 1 } : null;
     },
@@ -172,6 +173,11 @@ test('recovery requires a current session, active lifecycle and available indepe
   state.suppressed = false;
   state.unavailable = true;
   assert.equal(recoverAppleReceipt(db, actor, request, config.bundleId).status, 'unknown');
+  state.unavailable = false;
+  state.failAfterLookup = true;
+  assert.deepEqual(recoverAppleReceipt(db, actor, request, config.bundleId),
+    { status: 'unknown', code: 'purchase_storage_unavailable' });
+  state.failAfterLookup = false;
   state.unavailable = false;
   assert.deepEqual(recoverAppleReceipt(db, actor, request, config.bundleId), result);
   db.pragma('read_uncommitted = ON');

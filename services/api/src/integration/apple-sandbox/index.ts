@@ -8,10 +8,11 @@ import type { CanonicalAccountWriter } from '../account-modules/canonical-writer
 import { parseAttempt } from '../commerce/attempts.js';
 import { appleChannel } from '../commerce/channels.js';
 import type { CommerceHost } from '../commerce/index.js';
-import { onUndeliveredExpiry } from '../../purchases/undelivered-expiry.js';
-import { closeExpiredDispatch, hasPendingAttempt, transition, type AttemptStatus } from './attempts.js';
+import { deviceRecovery } from '../commerce/dispatch-recovery.js';
+import { onUndeliveredExpiry, onUndeliveredRevocation } from '../../purchases/undelivered-expiry.js';
+import { closeExpiredDispatch, hasPendingAttempt, recoverDispatch, transition, type AttemptStatus } from './attempts.js';
 
-export type AppleSandboxCheckout = Pick<CommerceHost, 'appleEligibility' | 'appleReserve' | 'appleDispatch' | 'appleCancel' | 'appleVerify'>;
+export type AppleSandboxCheckout = Pick<CommerceHost, 'appleEligibility' | 'appleReserve' | 'appleDispatch' | 'appleRecover' | 'appleCancel' | 'appleVerify'>;
 type Purchases = ReturnType<typeof createAppleSandboxPurchases>;
 
 // Only new purchases pass through this gate. Delivery and restore must still be
@@ -71,7 +72,8 @@ export function createAppleSandboxCheckout(domain: Domain, writer: CanonicalAcco
     catch { return false; }
   }
 
-  function write<S extends AttemptStatus>(context: AccountContext, input: unknown, status: S) {
+  function write<T>(context: AccountContext, input: unknown,
+    action: (actor: AccountContext, attempt: ReturnType<typeof parseAttempt>) => T) {
     const actor = authenticated(context);
     const attempt = parseAttempt(input, productIds);
     // Returning permission from a savepoint would let an outer rollback erase it.
@@ -81,9 +83,18 @@ export function createAppleSandboxCheckout(domain: Domain, writer: CanonicalAcco
       assertStore();
       writer.assertWithinWrite(actor);
       writer.lifecycleStoreOptions.assertRootWriter(db);
+      const result = action(actor, attempt);
+      assertStore();
+      return result;
+    });
+  }
+
+  function change<S extends AttemptStatus>(context: AccountContext, input: unknown, status: S, key?: string) {
+    return write(context, input, (actor, attempt) => {
       if (status !== 'cancelled' && !eligible(actor.accountId)) throw new DomainError(409, 'apple_purchase_blocked');
       const result = transition(db, config.bundleId, actor, attempt, status);
-      assertStore();
+      if (status === 'dispatched' && key !== undefined)
+        deviceRecovery(db, config.bundleId, 'standalone', actor, attempt, key).bind();
       return result;
     });
   }
@@ -104,18 +115,24 @@ export function createAppleSandboxCheckout(domain: Domain, writer: CanonicalAcco
       const request = parseAppleDeliveryRequest(input);
       if (!request) throw new DomainError(422, 'invalid_request');
       if (key !== undefined && key !== request.idempotencyKey) throw new DomainError(409, 'idempotency_mismatch');
-      const result = await purchases.deliver(actor.accountId, request, actor,
-        onUndeliveredExpiry(db, actor.accountId, config.bundleId, request, proof => writer.lifecycle.withActiveWrite(actor, () => {
+      const close = (proof: Parameters<typeof closeExpiredDispatch>[2]) =>
+        writer.lifecycle.withActiveWrite(actor, () => {
           assertStore();
           writer.assertWithinWrite(actor);
           return closeExpiredDispatch(db, config.bundleId, proof);
-        })));
+        });
+      const result = await purchases.deliver(actor.accountId, request, actor,
+        onUndeliveredExpiry(db, actor.accountId, config.bundleId, request, close),
+        onUndeliveredRevocation(db, actor.accountId, config.bundleId, request, close));
       authenticated(actor);
       return result;
     },
-    appleReserve: (actor, input) => write(actor, input, 'reserved'),
-    appleDispatch: (actor, input) => write(actor, input, 'dispatched'),
-    appleCancel: (actor, input) => write(actor, input, 'cancelled'),
+    appleReserve: (actor, input) => change(actor, input, 'reserved'),
+    appleDispatch: (actor, input, key) => change(actor, input, 'dispatched', key),
+    appleRecover: (context, input, key) => write(context, input, (actor, attempt) =>
+      deviceRecovery(db, config.bundleId, 'standalone', actor, attempt, key)
+        .recover(() => recoverDispatch(db, config.bundleId, actor, attempt))),
+    appleCancel: (actor, input) => change(actor, input, 'cancelled'),
   };
   return Object.freeze(checkout);
 }
