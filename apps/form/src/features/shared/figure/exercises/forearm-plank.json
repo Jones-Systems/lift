@@ -8,7 +8,7 @@
     "contact": "nearToe",
     "at": [
       22,
-      226
+      229
     ]
   },
   "planted": [
@@ -26,7 +26,7 @@
     {
       "id": "hold",
       "holdMs": 1600,
-      "toNextMs": 380,
+      "toNextMs": 436,
       "ease": "in",
       "angles": {
         "pelvis": 84.4,
@@ -49,70 +49,70 @@
     {
       "id": "lowering",
       "holdMs": 0,
-      "toNextMs": 380,
+      "toNextMs": 324,
       "ease": "out",
       "angles": {
-        "pelvis": 77.9,
+        "pelvis": 77.7,
         "spine": 0,
         "neck": -8,
-        "shoulderNear": 85.3,
-        "elbowNear": 82.6,
+        "shoulderNear": 77.7,
+        "elbowNear": 90,
         "wristNear": -2.3,
-        "shoulderFar": 85.3,
-        "elbowFar": 82.6,
+        "shoulderFar": 77.7,
+        "elbowFar": 90,
         "wristFar": -2.3,
         "hipNear": 0,
-        "kneeNear": 21.7,
-        "ankleNear": 20.4,
+        "kneeNear": 21.4,
+        "ankleNear": 9.5,
         "hipFar": 0,
-        "kneeFar": 21.7,
-        "ankleFar": 20.4
+        "kneeFar": 21.4,
+        "ankleFar": 9.5
       }
     },
     {
       "id": "knees-down",
       "holdMs": 500,
-      "toNextMs": 450,
+      "toNextMs": 384,
       "ease": "in",
       "angles": {
-        "pelvis": 72.3,
+        "pelvis": 71.8,
         "spine": 0,
         "neck": -8,
-        "shoulderNear": 94.4,
-        "elbowNear": 67.9,
+        "shoulderNear": 71.8,
+        "elbowNear": 90,
         "wristNear": -2.3,
-        "shoulderFar": 94.4,
-        "elbowFar": 67.9,
+        "shoulderFar": 71.8,
+        "elbowFar": 90,
         "wristFar": -2.3,
         "hipNear": 0,
-        "kneeNear": 43.2,
-        "ankleNear": 41.5,
+        "kneeNear": 38.1,
+        "ankleNear": 8.7,
         "hipFar": 0,
-        "kneeFar": 43.2,
-        "ankleFar": 41.5
+        "kneeFar": 38.1,
+        "ankleFar": 8.7
       }
     },
     {
       "id": "lifting",
       "holdMs": 0,
-      "toNextMs": 450,
+      "toNextMs": 516,
       "ease": "out",
       "angles": {
-        "pelvis": 77.9,
+        "pelvis": 77.7,
         "spine": 0,
         "neck": -8,
-        "shoulderNear": 85.3,
-        "elbowNear": 82.6,
+        "shoulderNear": 77.7,
+        "elbowNear": 90,
         "wristNear": -2.3,
-        "shoulderFar": 85.3,
-        "elbowFar": 82.6,
+        "shoulderFar": 77.7,
+        "elbowFar": 90,
         "wristFar": -2.3,
         "hipNear": 0,
-        "kneeNear": 21.7,
-        "ankleNear": 20.4,
+        "kneeNear": 21.4,
+        "ankleNear": 9.5,
         "hipFar": 0,
-        "kneeFar": 21.7,
-        "ankleFar": 20.4
+        "kneeFar": 21.4,
+        "ankleFar": 9.5
       }
     }
   ]

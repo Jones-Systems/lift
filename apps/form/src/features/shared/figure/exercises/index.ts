@@ -41,8 +41,9 @@ export const standingClip: CompiledClip = {
   movement: 'stand',
   label: 'Standing',
   anchor: 'nearAnkle',
-  at: [112, 220],
+  at: [112, 223],
   prop: null,
+  contacts: ['nearToe', 'nearHeel', 'farToe', 'farHeel'],
   keys: [poseFrom({ shoulderNear: 4, shoulderFar: -3 })],
   holds: [1000],
   travels: [0],
@@ -54,9 +55,12 @@ export const standingClip: CompiledClip = {
   demoCycles: null,
 };
 
-/** Arms-up finish pose for the one celebratory moment (hinge-only, reached with a settling overshoot). */
+/**
+ * Arms-up finish pose for the one celebratory moment (hinge-only, reached with a settling overshoot). Soft elbows keep
+ * the hands clear of the top of the canvas through the overshoot on a standing figure.
+ */
 export const celebratePose: readonly number[] = poseFrom({
-  spine: -6, neck: -10, shoulderNear: 145, elbowNear: 12, shoulderFar: 135, elbowFar: 18,
+  spine: -6, neck: -10, shoulderNear: 145, elbowNear: 24, shoulderFar: 135, elbowFar: 30,
 });
 
 /** Joints the finish moment moves. The pelvis and legs keep the still pose, so a calf raise celebrates on its toes. */
@@ -94,7 +98,9 @@ export function clipForMovement(movement: FigureMovement): CompiledClip {
   return movementClips[movement] ?? standingClip;
 }
 
-const normalize = (value: string) => value.trim().toLowerCase().replace(/[\s_]+/g, '-');
+/** Catalog ids and display names compare as lowercase words joined by hyphens: spaces, underscores, brackets and
+ * typographic dashes all separate words, so "Dumbbell row (single arm)", "dumbbell_row" and "Push‑up" match their slugs. */
+const normalize = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 /**
  * Exact catalog ids or display names whose movement pattern has an authored clip. Extend only when the
@@ -130,6 +136,15 @@ export const exerciseMovements: Readonly<Record<string, FigureMovement>> = {
   'single-arm-row': 'row',
   'dumbbell-row': 'row',
   'db-row': 'row',
+  'one-arm-db-row': 'row',
+  'single-arm-db-row': 'row',
+  '1-arm-dumbbell-row': 'row',
+  '1-arm-db-row': 'row',
+  'dumbbell-one-arm-row': 'row',
+  'dumbbell-single-arm-row': 'row',
+  'dumbbell-row-one-arm': 'row',
+  'dumbbell-row-single-arm': 'row',
+  'supported-dumbbell-row': 'row',
   // Both heels rise together, knees straight. Not seated or single-leg variants.
   'calf-raise': 'calf',
   'standing-calf-raise': 'calf',
@@ -177,7 +192,10 @@ export const exerciseMovements: Readonly<Record<string, FigureMovement>> = {
 export function figureMovementFor(exercise: { exerciseId?: string | null; name?: string | null } | string | null | undefined): FigureMovement | null {
   const keys = typeof exercise === 'string' ? [exercise] : [exercise?.exerciseId, exercise?.name];
   for (const key of keys) {
-    if (key && exerciseMovements[normalize(key)]) return exerciseMovements[normalize(key)];
+    if (typeof key !== 'string') continue;
+    const slug = normalize(key);
+    // Own entries only: a name like "constructor" must not resolve through the object prototype.
+    if (slug && Object.prototype.hasOwnProperty.call(exerciseMovements, slug)) return exerciseMovements[slug];
   }
   return null;
 }

@@ -8,7 +8,7 @@
     "contact": "nearAnkle",
     "at": [
       78,
-      220
+      223
     ]
   },
   "planted": [
@@ -33,7 +33,7 @@
     {
       "id": "top",
       "holdMs": 350,
-      "toNextMs": 357,
+      "toNextMs": 621,
       "ease": "in",
       "angles": {
         "pelvis": 10,
@@ -56,7 +56,7 @@
     {
       "id": "lowering",
       "holdMs": 0,
-      "toNextMs": 268,
+      "toNextMs": 220,
       "ease": "linear",
       "angles": {
         "pelvis": 12.6,
@@ -79,7 +79,7 @@
     {
       "id": "low",
       "holdMs": 0,
-      "toNextMs": 625,
+      "toNextMs": 409,
       "ease": "out",
       "angles": {
         "pelvis": 18.5,
@@ -102,7 +102,7 @@
     {
       "id": "bottom",
       "holdMs": 150,
-      "toNextMs": 500,
+      "toNextMs": 328,
       "ease": "in",
       "angles": {
         "pelvis": 23.1,
@@ -125,7 +125,7 @@
     {
       "id": "pressing",
       "holdMs": 0,
-      "toNextMs": 214,
+      "toNextMs": 176,
       "ease": "linear",
       "angles": {
         "pelvis": 18.5,
@@ -148,7 +148,7 @@
     {
       "id": "near-top",
       "holdMs": 0,
-      "toNextMs": 286,
+      "toNextMs": 496,
       "ease": "out",
       "angles": {
         "pelvis": 12.6,

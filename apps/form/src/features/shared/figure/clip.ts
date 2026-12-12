@@ -1,7 +1,9 @@
 // Exercise motion as data. Each exercise is a small renderer-agnostic JSON file of 3–6 key poses (joint
 // angles plus timing); this module validates it against the rig's joint limits and compiles it into flat
 // arrays that a worklet can sample every frame. New exercises need a JSON file, not code.
-import { contactAt, JOINT_LIMITS, JOINTS, RIG_BOX, solveRig, type Joint, type RigAnchor, type RigContact } from './rig';
+import {
+  clampAngles, contactAt, JOINT_LIMITS, JOINTS, RIG_BOX, RIG_HEADROOM, solveRig, type Joint, type RigAnchor, type RigContact,
+} from './rig';
 
 export type FigureMovement =
   | 'squat' | 'hinge' | 'push' | 'press' | 'row' | 'calf' | 'split' | 'deadbug' | 'wallpush'
@@ -94,6 +96,8 @@ export type CompiledClip = Readonly<{
   anchor: RigAnchor;
   at: readonly [number, number];
   prop: Readonly<ClipProp> | null;
+  /** Contacts the clip keeps in place: its planted floor contacts, then any hands braced on the prop. */
+  contacts: readonly RigContact[];
   /** Key angles, one JOINTS-ordered array per key. */
   keys: readonly (readonly number[])[];
   holds: readonly number[];
@@ -221,6 +225,11 @@ export function validateClip(raw: unknown): string[] {
     }
     const [, headY] = contactAt(solved, 'headTop');
     if (headY < 0) fail(`keys[${index}] head leaves the canvas`);
+    // Hands pressed overhead (and the head) keep clear headroom, so a lockout never crowds the top of the canvas.
+    for (const top of ['headTop', 'nearFingertip', 'farFingertip'] as const) {
+      const [, y] = contactAt(solved, top);
+      if (y < RIG_HEADROOM) fail(`keys[${index}] ${top} is ${y.toFixed(1)} from the top of the canvas (needs ${RIG_HEADROOM})`);
+    }
   });
   return errors;
 }
@@ -236,6 +245,7 @@ function compileUnchecked(data: ExerciseClipData): CompiledClip {
     anchor: data.anchor.contact,
     at: [data.anchor.at[0], data.anchor.at[1]],
     prop: data.prop ? { kind: data.prop.kind, x: data.prop.x } : null,
+    contacts: [...data.planted, ...(data.braced ?? [])],
     keys,
     holds,
     travels,
@@ -266,7 +276,9 @@ function ease(kind: number, u: number): number {
 /**
  * Joint angles (JOINTS order) at `phase` through one cycle (0..1, wraps). Pure function of phase, so the
  * same input gives the same frame at any refresh rate. Holds sit on their key; travels ease between keys,
- * and lagged joints start a little later and catch up by the end of the travel.
+ * and lagged joints start a little later and catch up by the end of the travel. Lag applies only to a travel
+ * that leaves a held key: through a pass-through key (no hold) a lagged joint keeps moving with the body
+ * instead of stopping dead for the lag and restarting at speed.
  */
 export function sampleClip(clip: CompiledClip, phase: number): number[] {
   'worklet';
@@ -280,9 +292,10 @@ export function sampleClip(clip: CompiledClip, phase: number): number[] {
       const from = clip.keys[i];
       const to = clip.keys[(i + 1) % count];
       const u = t / clip.travels[i];
+      const lagged = clip.holds[i] > 0;
       const out: number[] = [];
       for (let j = 0; j < from.length; j += 1) {
-        const lag = clip.lag[j];
+        const lag = lagged ? clip.lag[j] : 0;
         const local = lag > 0 ? Math.min(1, Math.max(0, (u - lag) / (1 - lag))) : u;
         out.push(from[j] + (to[j] - from[j]) * ease(clip.eases[i], local));
       }
@@ -299,6 +312,36 @@ export function mixPoses(from: readonly number[], to: readonly number[], amount:
   const out: number[] = [];
   for (let j = 0; j < from.length; j += 1) out.push(from[j] + (to[j] - from[j]) * amount);
   return out;
+}
+
+/** A pose moved by `amount` of a per-joint offset: how a nod rides on top of whatever pose the figure holds. */
+export function nudgePose(pose: readonly number[], offset: readonly number[], amount: number): number[] {
+  'worklet';
+  const out: number[] = [];
+  for (let j = 0; j < pose.length; j += 1) out.push(pose[j] + offset[j] * amount);
+  return out;
+}
+
+/** Interior steps `blendKeepsContacts` checks along a blend. */
+const BLEND_CHECKS = 8;
+
+/**
+ * Whether blending straight from `from` to `to` in joint space (a settle, outside the clip's own path) keeps every
+ * contact the clip plants within CONTACT_TOLERANCE of where `to` puts it. A blend that would slide a planted hand
+ * or foot, or lift it off the floor, fails, and the caller changes pose at once instead.
+ */
+export function blendKeepsContacts(clip: CompiledClip, from: readonly number[], to: readonly number[]): boolean {
+  if (!clip.contacts.length) return true;
+  const end = solveRig(clampAngles(to), clip.anchor, clip.at);
+  const targets = clip.contacts.map((name) => contactAt(end, name));
+  for (let step = 1; step < BLEND_CHECKS; step += 1) {
+    const solved = solveRig(clampAngles(mixPoses(to, from, step / BLEND_CHECKS)), clip.anchor, clip.at);
+    for (let index = 0; index < clip.contacts.length; index += 1) {
+      const [x, y] = contactAt(solved, clip.contacts[index]);
+      if (Math.abs(x - targets[index][0]) > CONTACT_TOLERANCE || Math.abs(y - targets[index][1]) > CONTACT_TOLERANCE) return false;
+    }
+  }
+  return true;
 }
 
 /** A pose from a partial joint map (missing joints are 0, the upright rest pose). */

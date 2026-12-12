@@ -199,3 +199,54 @@ test('unmount disposal is idempotent and all retained entry points stay inert', 
   assert.equal(c.snapshot().requestId, null);
   assert.equal(c.snapshot().decorationAllowed, false);
 });
+
+test('text never runs backwards: after the stream ends only a settle or a failure is admitted', () => {
+  const { controller: c } = fixture();
+  const request = c.begin('request-one');
+  assert.equal(request.receive(event('stream-chunk')), true);
+  assert.equal(request.receive(event('stream-end')), true);
+  for (const type of ['retrieval-start', 'retrieval-end', 'stream-chunk', 'stream-end']) {
+    assert.equal(request.receive(event(type)), false, type);
+    assert.equal(c.snapshot().phase, 'answered');
+  }
+  assert.equal(request.receive(event('routine-ready')), true);
+  assert.equal(c.snapshot().phase, 'ready');
+});
+
+test('a retrieval end without a retrieval in flight is ignored', () => {
+  const { controller: c } = fixture();
+  const request = c.begin('request-one');
+  assert.equal(request.receive(event('retrieval-end')), false);
+  assert.equal(c.snapshot().phase, 'thinking');
+  request.receive(event('stream-chunk'));
+  assert.equal(request.receive(event('retrieval-end')), false);
+  assert.equal(c.snapshot().phase, 'responding');
+  assert.equal(request.receive(event('retrieval-start')), true);
+  assert.equal(c.snapshot().phase, 'retrieving');
+  assert.equal(request.receive(event('retrieval-end')), true);
+  assert.equal(c.snapshot().phase, 'thinking');
+});
+
+test('malformed events, unknown types and inherited keys are rejected without throwing', () => {
+  const { controller: c } = fixture();
+  const request = c.begin('request-one');
+  for (const bad of [null, undefined, 'stream-end', 7, event('toString'), event('constructor'), event('__proto__'),
+    { type: 'routine-ready', requestId: 'request-one' }, { type: 'routine-ready', gen: 'session-one' }]) {
+    assert.equal(request.receive(bad), false);
+  }
+  assert.equal(c.snapshot().phase, 'thinking');
+  assert.equal(c.snapshot().resultAvailable, false);
+  assert.equal(request.receive(event('routine-ready')), true);
+});
+
+test('connection and policy updates ignore input that is not the declared shape', () => {
+  const { controller: c } = fixture();
+  const request = c.begin('request-one');
+  for (const bad of [undefined, null, 0, 'false', {}]) c.connectionChanged(bad);
+  assert.equal(c.snapshot().connected, true);
+  for (const bad of [undefined, null, {}, { mascotVisible: 'no', effectiveAnimationStyle: 'static' }]) c.updatePresentation(bad);
+  assert.equal(c.snapshot().decorationAllowed, true);
+  assert.equal(request.receive(event('routine-ready')), true);
+  assert.throws(() => createCompanionLifecycle({ generation: 'session-one', isCurrentSession: () => true }, null), TypeError);
+  assert.throws(() => createCompanionLifecycle({ generation: ' ', isCurrentSession: () => true }, policy()), TypeError);
+});

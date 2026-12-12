@@ -8,7 +8,7 @@
     "contact": "nearAnkle",
     "at": [
       108,
-      220
+      223
     ]
   },
   "planted": [
@@ -28,7 +28,7 @@
     {
       "id": "hang",
       "holdMs": 400,
-      "toNextMs": 450,
+      "toNextMs": 466,
       "ease": "in",
       "angles": {
         "pelvis": 0,
@@ -51,7 +51,7 @@
     {
       "id": "curling",
       "holdMs": 0,
-      "toNextMs": 400,
+      "toNextMs": 384,
       "ease": "out",
       "angles": {
         "pelvis": 0,

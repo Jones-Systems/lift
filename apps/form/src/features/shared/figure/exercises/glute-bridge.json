@@ -8,7 +8,7 @@
     "contact": "nearAnkle",
     "at": [
       176,
-      220
+      223
     ]
   },
   "planted": [
@@ -16,7 +16,9 @@
     "nearHeel",
     "farToe",
     "farHeel",
-    "shoulders"
+    "shoulders",
+    "nearPalm",
+    "farPalm"
   ],
   "stillKey": "down",
   "keyPoseKey": "top",
@@ -27,18 +29,18 @@
     {
       "id": "down",
       "holdMs": 400,
-      "toNextMs": 450,
+      "toNextMs": 438,
       "ease": "in",
       "angles": {
         "pelvis": -92.7,
         "spine": 0,
         "neck": 3,
-        "shoulderNear": -9.1,
+        "shoulderNear": -9.3,
         "elbowNear": 0,
-        "wristNear": 6.4,
-        "shoulderFar": -9.1,
+        "wristNear": 6.6,
+        "shoulderFar": -9.3,
         "elbowFar": 0,
-        "wristFar": 6.4,
+        "wristFar": 6.6,
         "hipNear": 39.8,
         "kneeNear": 105,
         "ankleNear": -27.5,
@@ -50,70 +52,70 @@
     {
       "id": "rising",
       "holdMs": 0,
-      "toNextMs": 450,
+      "toNextMs": 462,
       "ease": "out",
       "angles": {
-        "pelvis": -103.3,
+        "pelvis": -102.2,
         "spine": 0,
-        "neck": 19,
-        "shoulderNear": -19.3,
+        "neck": 18,
+        "shoulderNear": -18.5,
         "elbowNear": 0,
-        "wristNear": 6,
-        "shoulderFar": -19.3,
+        "wristNear": 6.3,
+        "shoulderFar": -18.5,
         "elbowFar": 0,
-        "wristFar": 6,
-        "hipNear": 16.4,
-        "kneeNear": 95.9,
-        "ankleNear": -23.8,
-        "hipFar": 16.4,
-        "kneeFar": 95.9,
-        "ankleFar": -23.8
+        "wristFar": 6.3,
+        "hipNear": 19.4,
+        "kneeNear": 98.6,
+        "ankleNear": -23,
+        "hipFar": 19.4,
+        "kneeFar": 98.6,
+        "ankleFar": -23
       }
     },
     {
       "id": "top",
       "holdMs": 500,
-      "toNextMs": 550,
+      "toNextMs": 616,
       "ease": "in",
       "angles": {
-        "pelvis": -114,
+        "pelvis": -111.7,
         "spine": 0,
-        "neck": 37,
-        "shoulderNear": -29.2,
+        "neck": 36,
+        "shoulderNear": -27.4,
         "elbowNear": 0,
-        "wristNear": 5.2,
-        "shoulderFar": -29.2,
+        "wristNear": 5.7,
+        "shoulderFar": -27.4,
         "elbowFar": 0,
-        "wristFar": 5.2,
-        "hipNear": -6.8,
-        "kneeNear": 81.7,
-        "ankleNear": -25.5,
-        "hipFar": -6.8,
-        "kneeFar": 81.7,
-        "ankleFar": -25.5
+        "wristFar": 5.7,
+        "hipNear": -0.9,
+        "kneeNear": 88.3,
+        "ankleNear": -22.5,
+        "hipFar": -0.9,
+        "kneeFar": 88.3,
+        "ankleFar": -22.5
       }
     },
     {
       "id": "lowering",
       "holdMs": 0,
-      "toNextMs": 650,
+      "toNextMs": 584,
       "ease": "out",
       "angles": {
-        "pelvis": -103.3,
+        "pelvis": -102.2,
         "spine": 0,
-        "neck": 19,
-        "shoulderNear": -19.3,
+        "neck": 18,
+        "shoulderNear": -18.5,
         "elbowNear": 0,
-        "wristNear": 6,
-        "shoulderFar": -19.3,
+        "wristNear": 6.3,
+        "shoulderFar": -18.5,
         "elbowFar": 0,
-        "wristFar": 6,
-        "hipNear": 16.4,
-        "kneeNear": 95.9,
-        "ankleNear": -23.8,
-        "hipFar": 16.4,
-        "kneeFar": 95.9,
-        "ankleFar": -23.8
+        "wristFar": 6.3,
+        "hipNear": 19.4,
+        "kneeNear": 98.6,
+        "ankleNear": -23,
+        "hipFar": 19.4,
+        "kneeFar": 98.6,
+        "ankleFar": -23
       }
     }
   ]

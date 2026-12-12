@@ -18,6 +18,26 @@ export type CompanionSnapshot = Readonly<{
 export type CompanionInterruption = 'stop' | 'background' | 'user-scroll' | 'keyboard' | 'reflow' | 'anchor-unavailable';
 
 /**
+ * Phases each supplied event may move a live request from. Text never runs backwards: once the stream ends the
+ * request only settles (ready) or fails, so a late retrieval, chunk or duplicate end cannot rewind the companion.
+ */
+const EVENT_FROM: Readonly<Record<CompanionEvent['type'], readonly CompanionPhase[]>> = Object.freeze({
+  'retrieval-start': ['thinking', 'retrieving', 'responding'],
+  'retrieval-end': ['retrieving'],
+  'retrieval-error': ['thinking', 'retrieving', 'responding', 'answered'],
+  'stream-chunk': ['thinking', 'retrieving', 'responding'],
+  'stream-end': ['thinking', 'retrieving', 'responding'],
+  'routine-ready': ['thinking', 'retrieving', 'responding', 'answered'],
+});
+
+/** True when the value is a policy shaped well enough to read; anything else is ignored rather than trusted. */
+function readablePolicy(value: unknown): value is PresentationPolicy {
+  return typeof value === 'object' && value !== null
+    && typeof (value as PresentationPolicy).mascotVisible === 'boolean'
+    && typeof (value as PresentationPolicy).effectiveAnimationStyle === 'string';
+}
+
+/**
  * Unmounted, memory-only companion state for the retained premium-motion-v5 event contract.
  * The caller supplies its actual session generation and currentness guard; this component
  * neither authenticates that binding nor observes voice, network, native motion or app state.
@@ -30,6 +50,7 @@ export function createCompanionLifecycle(
 ) {
   const { generation, isCurrentSession } = binding;
   if (typeof generation !== 'string' || !generation.trim()) throw new TypeError('Session generation required');
+  if (!readablePolicy(presentation)) throw new TypeError('Presentation policy required');
   let visible = presentation.mascotVisible;
   let style = presentation.effectiveAnimationStyle;
   let phase: CompanionPhase = 'idle';
@@ -85,8 +106,11 @@ export function createCompanionLifecycle(
     // Retained callbacks belong to this request instance even if an external ID is reused.
     return Object.freeze({
       receive(event: CompanionEvent): boolean {
+        if (typeof event !== 'object' || event === null) return false;
         if (!current() || !active || !connected || epoch !== requestEpoch
             || event.gen !== generation || event.requestId !== nextRequestId) return false;
+        const from = Object.prototype.hasOwnProperty.call(EVENT_FROM, event.type) ? EVENT_FROM[event.type] : null;
+        if (!from || !from.includes(phase)) return false;
         switch (event.type) {
           case 'retrieval-start': phase = 'retrieving'; break;
           case 'retrieval-end': phase = 'thinking'; break;
@@ -120,7 +144,7 @@ export function createCompanionLifecycle(
   }
 
   function updatePresentation(next: PresentationPolicy) {
-    if (!current()) return;
+    if (!readablePolicy(next) || !current()) return;
     if (next.mascotVisible !== visible || next.effectiveAnimationStyle !== style) {
       // A policy transition cancels this request's decoration; changing back never replays it.
       decorationCancelled = true;
@@ -130,7 +154,7 @@ export function createCompanionLifecycle(
   }
 
   function connectionChanged(nextConnected: boolean) {
-    if (!current() || connected === nextConnected) return;
+    if (typeof nextConnected !== 'boolean' || !current() || connected === nextConnected) return;
     connected = nextConnected;
     if (!connected) {
       epoch++;
