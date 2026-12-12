@@ -3,17 +3,19 @@
 
 import argparse
 from collections import deque
+import concurrent.futures
 from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import plistlib
 import re
 import shlex
 import shutil
 import signal
+import stat
 import struct
 import subprocess
 import sys
@@ -34,28 +36,81 @@ TEMPLATE_URL = 'https://registry.npmjs.org/expo-template-bare-minimum/-/expo-tem
 TEMPLATE_SHA256 = '6b19d4235ab57c66fac699de7a2c57fe0ea277bf8a355ed45b2a37258bd93366'
 
 
+def _validate_owned_scratch_path(path, parent):
+    resolved_parent = Path(parent).resolve()
+    candidate = Path(path)
+    if candidate.is_symlink() or not candidate.is_dir():
+        raise OSError('refusing to remove non-directory or symlink scratch: ' + str(candidate))
+    resolved = candidate.resolve()
+    if (resolved == resolved_parent or resolved == Path('/') or
+            resolved == Path.home().resolve() or
+            not resolved.is_relative_to(resolved_parent)):
+        raise OSError('refusing to remove path outside scratch parent: ' + str(resolved))
+    return resolved
+
+
+def remove_owned_tree(path, parent):
+    """Remove an owned scratch directory quickly via rm -rf, falling back to shutil.rmtree."""
+    resolved = _validate_owned_scratch_path(path, parent)
+    try:
+        result = subprocess.run(['rm', '-rf', '--', str(resolved)],
+                                capture_output=True, text=True, check=False)
+        if result.returncode == 0 and not resolved.exists():
+            return
+    except OSError:
+        pass
+    if resolved.exists():
+        shutil.rmtree(resolved)
+
+
 @contextmanager
-def owned_scratch(parent, manifest, name=None):
+def owned_scratch(parent, manifest, name=None, *, parallel_cleanup=None):
     # A fixed name keeps compiler cache keys path-stable; creation still proves ownership.
+    parent_path = Path(parent)
     if name is None:
-        path = Path(tempfile.mkdtemp(prefix='form-ios-', dir=parent))
+        path = Path(tempfile.mkdtemp(prefix='form-ios-', dir=parent_path))
     else:
-        path = Path(parent) / name
+        path = parent_path / name
         path.mkdir(mode=0o700)
     manifest['scratch_root'] = str(path)
     try:
         yield path
     finally:
         original_error = sys.exc_info()[0] is not None
-        if CANCELLED:
-            for sig in e2e.SIGNALS:
-                signal.signal(sig, signal.SIG_IGN)
-        try:
-            shutil.rmtree(path)
-        except OSError as exc:
-            manifest.setdefault('cleanup_errors', []).append(str(exc))
-            if not original_error:
-                raise
+        if parallel_cleanup is not None:
+            on_main = threading.current_thread() is threading.main_thread()
+            sig_ctx = e2e.cleanup_signals(CANCELLED) if on_main else contextmanager(lambda: (yield))()
+            with sig_ctx:
+                other_exc = None
+                scratch_exc = None
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    scratch_future = pool.submit(remove_owned_tree, path, parent_path)
+                    other_future = pool.submit(parallel_cleanup)
+                    try:
+                        other_future.result()
+                    except BaseException as exc:
+                        other_exc = exc
+                    try:
+                        scratch_future.result()
+                    except OSError as exc:
+                        scratch_exc = exc
+                if scratch_exc is not None:
+                    manifest.setdefault('cleanup_errors', []).append(str(scratch_exc))
+                if other_exc is not None:
+                    if not original_error:
+                        raise other_exc
+                elif scratch_exc is not None and not original_error:
+                    raise scratch_exc
+        else:
+            if CANCELLED and threading.current_thread() is threading.main_thread():
+                for sig in e2e.SIGNALS:
+                    signal.signal(sig, signal.SIG_IGN)
+            try:
+                remove_owned_tree(path, parent_path)
+            except OSError as exc:
+                manifest.setdefault('cleanup_errors', []).append(str(exc))
+                if not original_error:
+                    raise
 
 
 def sha256(path):
@@ -373,6 +428,7 @@ def cleanup_simulator(device, manifest, *, cancelled):
             errors.extend(timeouts)
             errors.append('delete: ' + ('device still listed' if listed else 'removal could not be confirmed')
                           + ' after ' + str(SIMULATOR_REMOVAL_CONFIRM_SECONDS) + ' seconds')
+    _cleanup_simulator_state_dirs(device)
     manifest['simulator_cleanup_seconds'] = round(time.monotonic() - started, 1)
     if errors:
         manifest.setdefault('cleanup_errors', []).extend(errors)
@@ -742,7 +798,6 @@ SLIM_SIMULATOR_DISABLED_JOBS = (
     'com.apple.homeeventsd',
     'com.apple.PosterBoard',
     'com.apple.chronod',
-    'com.apple.nanoregistryd',
     'com.apple.nanoregistrylaunchd',
     'com.apple.nanoprefsyncd.2',
     'com.apple.nanotimekitcompaniond',
@@ -751,7 +806,6 @@ SLIM_SIMULATOR_DISABLED_JOBS = (
     'com.apple.fitnessintelligenced',
     'com.apple.fitcore',
     'com.apple.activityawardsd',
-    'com.apple.sleepd',
     'com.apple.ScreenTimeAgent',
     'com.apple.ScreenTimeSettingsAgent',
     'com.apple.UsageTrackingAgent',
@@ -795,10 +849,759 @@ SLIM_SIMULATOR_DISABLED_JOBS = (
 )
 
 CACHE_DIRS = ('npm', 'cocoapods', 'react-native', 'expo-template',
-              'xcode-cas', 'expo-modules-jsi', 'metro-cache')
+              'xcode-cas', 'expo-modules-jsi', 'metro-cache', 'prebuilt-pods')
 CACHE_METRIC_DIRS = ('npm', 'cocoapods', 'react-native',
-                     'xcode-cas', 'expo-modules-jsi', 'metro-cache')
+                     'xcode-cas', 'expo-modules-jsi', 'metro-cache', 'prebuilt-pods')
 EXPO_MODULES_JSI_SLICE_ID = 'ios-arm64_x86_64-simulator'
+
+SIMULATOR_UDID_RE = re.compile(
+    r'^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+)
+SIMULATOR_LAUNCHD_STATE_DIR = Path('/private/var/tmp')
+SIMULATOR_CORESIM_STATE_DIR = Path('/private/tmp')
+BOOTSTATUS_DEVICEPAIR_RE = re.compile(r'Invalid parameter not satisfying:\s*devicePair')
+
+SIM_IMAGE_SCHEMA = 'lift-ios-simimg/v1'
+SIM_IMAGE_TAR = 'sim-image.tar.gz'
+SIM_IMAGE_SHA = 'sim-image.sha256'
+SIM_IMAGE_META = 'metadata.json'
+SIM_IMAGE_EXCLUDED_DIRS = frozenset({
+    'var/run', 'var/db/diagnostics', 'tmp', 'Library/Logs', 'Library/Caches/locationd',
+})
+SIM_IMAGE_EXCLUDED_DIR_CONTENTS = tuple(path + '/' for path in SIM_IMAGE_EXCLUDED_DIRS)
+SIM_IMAGE_EXCLUDED_EXACT = frozenset({'Library/Logs'})
+
+PREBUILT_PODS = (
+    'RNReanimated',
+    'RNSVG',
+    'RNWorklets',
+    'RNGestureHandler',
+    'react-native-safe-area-context',
+    'ReactCodegen',
+)
+PREBUILT_POD_SOURCE_DIRS = {
+    'RNReanimated': 'node_modules/react-native-reanimated',
+    'RNSVG': 'node_modules/react-native-svg',
+    'RNWorklets': 'node_modules/react-native-worklets',
+    'RNGestureHandler': 'node_modules/react-native-gesture-handler',
+    'react-native-safe-area-context': 'node_modules/react-native-safe-area-context',
+    'ReactCodegen': 'ios/build/generated/ios',
+}
+PREBUILT_POD_NATIVE_SUFFIXES = frozenset({
+    '.c', '.cc', '.cpp', '.cxx', '.m', '.mm', '.h', '.hh', '.hpp', '.hxx',
+    '.inl', '.inc', '.s', '.swift', '.modulemap', '.podspec', '.json',
+    '.metal', '.def', '.pch', '.xcconfig', '.plist', '.rb',
+})
+BSD_ARCHIVE_MAGIC = b'!<arch>\n'
+
+PREBUILT_PODS_PATCH_SCRIPT = r"""
+const fs = require('fs');
+const project = require('xcode').project(process.argv[1]);
+project.parseSync();
+const hits = JSON.parse(process.argv[2]);
+const unquote = value => typeof value === 'string' ? value.replace(/^"|"$/g, '') : value;
+const objects = project.hash.project.objects;
+const targets = project.pbxNativeTargetSection();
+const sourcesSection = objects.PBXSourcesBuildPhase || {};
+const shellSection = objects.PBXShellScriptBuildPhase || (objects.PBXShellScriptBuildPhase = {});
+for (const [podName, spec] of Object.entries(hits)) {
+    const matched = Object.values(targets).filter(target =>
+        target && typeof target === 'object' &&
+        unquote(target.name) === podName &&
+        unquote(target.productType) === 'com.apple.product-type.library.static');
+    if (matched.length !== 1) {
+        throw new Error('Expected exactly one static library target for ' + podName);
+    }
+    const target = matched[0];
+    if (!Array.isArray(target.buildPhases)) {
+        throw new Error('Missing buildPhases for ' + podName);
+    }
+    let clearedSources = false;
+    for (const phaseRef of target.buildPhases) {
+        const phase = sourcesSection[phaseRef.value];
+        if (phase && typeof phase === 'object') {
+            phase.files = [];
+            clearedSources = true;
+        }
+    }
+    if (!clearedSources) {
+        throw new Error('Missing PBXSourcesBuildPhase for ' + podName);
+    }
+    const phaseUuid = project.generateUuid();
+    const phaseName = '[Lift] Restore prebuilt ' + podName;
+    shellSection[phaseUuid] = {
+        isa: 'PBXShellScriptBuildPhase',
+        buildActionMask: 2147483647,
+        files: [],
+        inputFileListPaths: [],
+        inputPaths: [JSON.stringify(spec.archive)],
+        name: JSON.stringify(phaseName),
+        outputFileListPaths: [],
+        outputPaths: ['"$(BUILT_PRODUCTS_DIR)/$(EXECUTABLE_PATH)"'],
+        runOnlyForDeploymentPostprocessing: 0,
+        shellPath: '/bin/sh',
+        shellScript: JSON.stringify(spec.script),
+        showEnvVarsInLog: 0,
+    };
+    shellSection[phaseUuid + '_comment'] = phaseName;
+    target.buildPhases.push({ value: phaseUuid, comment: phaseName });
+}
+fs.writeFileSync(process.argv[1], project.writeSync());
+"""
+
+
+def _has_symlink_component(path):
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def _write_bytes_atomic(dst, data, *, mode=0o644):
+    fd, tmp_name = tempfile.mkstemp(prefix='.' + dst.name + '.tmp.', dir=dst.parent)
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, dst)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def disabled_jobs_sha256(jobs=SLIM_SIMULATOR_DISABLED_JOBS):
+    return hashlib.sha256('\n'.join(jobs).encode('utf-8')).hexdigest()
+
+
+def simulator_devices_dir():
+    return Path.home() / 'Library/Developer/CoreSimulator/Devices'
+
+
+def write_simulator_disabled_jobs(device, jobs=SLIM_SIMULATOR_DISABLED_JOBS, *,
+                                  base_dir=SIMULATOR_LAUNCHD_STATE_DIR):
+    """Write launchd_sim's disabled.plist under /private/var/tmp before boot."""
+    if not isinstance(device, str) or not SIMULATOR_UDID_RE.fullmatch(device):
+        raise ValueError('invalid simulator UDID: ' + repr(device))
+    base = Path(base_dir)
+    if not base.is_absolute() or _has_symlink_component(base) or not base.is_dir() or base.resolve() != base:
+        raise RuntimeError('unsafe simulator state directory: ' + str(base))
+    target_dir = base / ('com.apple.CoreSimulator.SimDevice.' + device)
+    if target_dir.is_symlink():
+        raise RuntimeError('refusing symlink simulator state directory: ' + str(target_dir))
+    if target_dir.exists():
+        if not target_dir.is_dir():
+            raise RuntimeError('simulator state path is not a directory: ' + str(target_dir))
+    else:
+        os.mkdir(target_dir, 0o755)
+        os.chmod(target_dir, 0o755)
+    plist_path = target_dir / 'disabled.plist'
+    if plist_path.is_symlink() or plist_path.is_dir():
+        raise RuntimeError('refusing unsafe disabled.plist path: ' + str(plist_path))
+    payload = plistlib.dumps({label: True for label in jobs}, fmt=plistlib.FMT_XML)
+    _write_bytes_atomic(plist_path, payload, mode=0o644)
+    return plist_path
+
+
+def _cleanup_simulator_state_dirs(device, *,
+                                  base_dirs=(SIMULATOR_LAUNCHD_STATE_DIR, SIMULATOR_CORESIM_STATE_DIR)):
+    if not isinstance(device, str) or not SIMULATOR_UDID_RE.fullmatch(device):
+        return
+    for base in base_dirs:
+        base_path = Path(base)
+        if (not base_path.is_absolute() or _has_symlink_component(base_path) or
+                not base_path.is_dir() or base_path.resolve() != base_path):
+            continue
+        target = base_path / ('com.apple.CoreSimulator.SimDevice.' + device)
+        if target.is_symlink() or not target.is_dir():
+            continue
+        try:
+            if target.parent.resolve() != base_path:
+                continue
+            shutil.rmtree(target, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def run_simctl_bootstatus(device, *, cwd, env, log):
+    """Run simctl bootstatus -b with 1 bounded retry for the SimDeviceSet devicePair SIGABRT race."""
+    command = ['xcrun', 'simctl', 'bootstatus', device, '-b']
+    for attempt in range(2):
+        start_offset = log.stat().st_size if log.exists() else 0
+        try:
+            run(command, cwd=cwd, env=env, log=log)
+            return 0
+        except subprocess.CalledProcessError as exc:
+            if attempt == 0 and exc.returncode == -signal.SIGABRT:
+                attempt_output = ''
+                if log.exists():
+                    with log.open('rb') as stream:
+                        stream.seek(start_offset)
+                        attempt_output = stream.read().decode('utf-8', errors='replace')
+                if BOOTSTATUS_DEVICEPAIR_RE.search(attempt_output):
+                    print('Retrying simctl bootstatus after SimDeviceSet devicePair SIGABRT', flush=True)
+                    time.sleep(2)
+                    continue
+            raise
+
+
+def _assert_no_installed_apps(data_dir):
+    apps_dir = Path(data_dir) / 'Containers/Bundle/Application'
+    if apps_dir.is_symlink() or (apps_dir.exists() and (not apps_dir.is_dir() or any(apps_dir.iterdir()))):
+        raise RuntimeError('simulator container contains installed apps')
+
+
+def _safe_relative_symlink_target(link_path, data_root_resolved):
+    raw_target = os.readlink(link_path)
+    root_str = str(data_root_resolved)
+    parent_str = str(link_path.parent.resolve())
+    if os.path.isabs(raw_target):
+        norm_target = os.path.normpath(raw_target)
+        if norm_target != root_str and not norm_target.startswith(root_str + '/'):
+            return None
+        rel_target = os.path.relpath(norm_target, parent_str)
+    else:
+        norm_target = os.path.normpath(os.path.join(parent_str, raw_target))
+        if norm_target != root_str and not norm_target.startswith(root_str + '/'):
+            return None
+        rel_target = raw_target
+    return rel_target
+
+
+def save_simulator_image(*, device, cache_dir, runtime=SIMULATOR_RUNTIME,
+                         device_type=SIMULATOR_DEVICE_TYPE, jobs=SLIM_SIMULATOR_DISABLED_JOBS,
+                         devices_dir=None):
+    """Snapshot a clean shut-down simulator data container into cache_dir."""
+    if not isinstance(device, str) or not SIMULATOR_UDID_RE.fullmatch(device):
+        raise ValueError('invalid simulator UDID: ' + repr(device))
+    devices_root = Path(devices_dir) if devices_dir is not None else simulator_devices_dir()
+    data_dir = devices_root / device / 'data'
+    if data_dir.is_symlink() or not data_dir.is_dir():
+        raise RuntimeError('missing simulator data container: ' + str(data_dir))
+    _assert_no_installed_apps(data_dir)
+    cache_path = Path(cache_dir)
+    if cache_path.is_symlink():
+        raise RuntimeError('refusing symlink sim-image cache dir: ' + str(cache_path))
+    cache_path.mkdir(parents=True, exist_ok=True)
+    if cache_path.is_symlink() or not cache_path.is_dir():
+        raise RuntimeError('invalid sim-image cache dir: ' + str(cache_path))
+
+    tar_path = cache_path / SIM_IMAGE_TAR
+    sha_path = cache_path / SIM_IMAGE_SHA
+    meta_path = cache_path / SIM_IMAGE_META
+    for target in (tar_path, sha_path, meta_path):
+        if target.is_symlink() or target.is_dir():
+            raise RuntimeError('refusing unsafe sim-image target: ' + str(target))
+
+    data_root_resolved = data_dir.resolve()
+    fd, tmp_tar_name = tempfile.mkstemp(prefix='.' + SIM_IMAGE_TAR + '.tmp.', dir=cache_path)
+    os.close(fd)
+    tmp_tar = Path(tmp_tar_name)
+    try:
+        with tarfile.open(tmp_tar, mode='w:gz', compresslevel=1) as archive:
+            for root, dirs, files in os.walk(data_dir, followlinks=False):
+                rel_root = Path(root).relative_to(data_dir).as_posix()
+                if rel_root in SIM_IMAGE_EXCLUDED_DIRS:
+                    dirs[:] = []
+                    continue
+                kept_dirs = []
+                for name in sorted(dirs):
+                    child = Path(root) / name
+                    rel_child = child.relative_to(data_dir).as_posix()
+                    if rel_child in SIM_IMAGE_EXCLUDED_EXACT or rel_child.startswith(SIM_IMAGE_EXCLUDED_DIR_CONTENTS):
+                        continue
+                    try:
+                        st = os.lstat(child)
+                    except OSError:
+                        continue
+                    if stat.S_ISLNK(st.st_mode):
+                        rel_target = _safe_relative_symlink_target(child, data_root_resolved)
+                        if rel_target is not None:
+                            info = tarfile.TarInfo(rel_child)
+                            info.type = tarfile.SYMTYPE
+                            info.linkname = rel_target
+                            info.mtime = int(st.st_mtime)
+                            archive.addfile(info)
+                    elif stat.S_ISDIR(st.st_mode):
+                        archive.add(str(child), arcname=rel_child, recursive=False)
+                        if rel_child not in SIM_IMAGE_EXCLUDED_DIRS:
+                            kept_dirs.append(name)
+                dirs[:] = kept_dirs
+                for name in sorted(files):
+                    child = Path(root) / name
+                    rel_child = child.relative_to(data_dir).as_posix()
+                    if rel_child in SIM_IMAGE_EXCLUDED_EXACT or rel_child.startswith(SIM_IMAGE_EXCLUDED_DIR_CONTENTS):
+                        continue
+                    try:
+                        st = os.lstat(child)
+                    except OSError:
+                        continue
+                    if stat.S_ISREG(st.st_mode):
+                        archive.add(str(child), arcname=rel_child, recursive=False)
+                    elif stat.S_ISLNK(st.st_mode):
+                        rel_target = _safe_relative_symlink_target(child, data_root_resolved)
+                        if rel_target is not None:
+                            info = tarfile.TarInfo(rel_child)
+                            info.type = tarfile.SYMTYPE
+                            info.linkname = rel_target
+                            info.mtime = int(st.st_mtime)
+                            archive.addfile(info)
+        os.chmod(tmp_tar, 0o644)
+        os.replace(tmp_tar, tar_path)
+    except BaseException:
+        try:
+            tmp_tar.unlink()
+        except OSError:
+            pass
+        raise
+
+    tar_hash = sha256(tar_path)
+    metadata = {
+        'schema': SIM_IMAGE_SCHEMA,
+        'runtime': runtime,
+        'device_type': device_type,
+        'disabled_jobs_sha256': disabled_jobs_sha256(jobs),
+        'tar_sha256': tar_hash,
+    }
+    _write_bytes_atomic(sha_path, (tar_hash + '\n').encode('utf-8'), mode=0o644)
+    _write_bytes_atomic(meta_path, (json.dumps(metadata, indent=2, sort_keys=True) + '\n').encode('utf-8'), mode=0o644)
+    return metadata
+
+
+def restore_simulator_image(*, device, cache_dir, runtime=SIMULATOR_RUNTIME,
+                            device_type=SIMULATOR_DEVICE_TYPE, jobs=SLIM_SIMULATOR_DISABLED_JOBS,
+                            devices_dir=None):
+    """Verify and restore a pre-migrated shut-down simulator container into a fresh UDID."""
+    staging = None
+    backup = None
+    data_dir = None
+    try:
+        if not isinstance(device, str) or not SIMULATOR_UDID_RE.fullmatch(device):
+            raise ValueError('invalid simulator UDID')
+        cache_path = Path(cache_dir)
+        if cache_path.is_symlink() or not cache_path.is_dir():
+            return False
+        tar_path = cache_path / SIM_IMAGE_TAR
+        sha_path = cache_path / SIM_IMAGE_SHA
+        meta_path = cache_path / SIM_IMAGE_META
+        for path in (tar_path, sha_path, meta_path):
+            if path.is_symlink() or not path.is_file():
+                return False
+        metadata = json.loads(meta_path.read_text(encoding='utf-8'))
+        if not isinstance(metadata, dict):
+            raise ValueError('malformed sim-image metadata')
+        expected_hash = metadata.get('tar_sha256')
+        if (metadata.get('schema') != SIM_IMAGE_SCHEMA or
+                metadata.get('runtime') != runtime or
+                metadata.get('device_type') != device_type or
+                metadata.get('disabled_jobs_sha256') != disabled_jobs_sha256(jobs) or
+                not isinstance(expected_hash, str) or
+                not re.fullmatch('[0-9a-f]{64}', expected_hash)):
+            raise ValueError('sim-image metadata mismatch')
+        if sha_path.read_text(encoding='utf-8').strip() != expected_hash:
+            raise ValueError('sim-image sha256 file mismatch')
+        if sha256(tar_path) != expected_hash:
+            raise ValueError('sim-image archive digest mismatch')
+
+        devices_root = Path(devices_dir) if devices_dir is not None else simulator_devices_dir()
+        device_dir = devices_root / device
+        if device_dir.is_symlink() or not device_dir.is_dir():
+            raise RuntimeError('missing simulator device directory')
+        data_dir = device_dir / 'data'
+        if data_dir.is_symlink():
+            raise RuntimeError('refusing symlink simulator data directory')
+
+        staging = Path(tempfile.mkdtemp(prefix='.data.restore-', dir=device_dir))
+        staging_resolved = str(staging.resolve())
+        with tarfile.open(tar_path, mode='r:gz') as archive:
+            for member in archive.getmembers():
+                if not member.name or member.name.startswith('/'):
+                    raise ValueError('unsafe absolute path in sim-image archive')
+                posix = PurePosixPath(member.name)
+                if '..' in posix.parts:
+                    raise ValueError('path traversal in sim-image archive')
+                norm = posix.as_posix().lstrip('./')
+                if norm == 'Containers/Bundle/Application' and not member.isdir():
+                    raise ValueError('unexpected non-directory app container in sim-image')
+                if norm.startswith('Containers/Bundle/Application/'):
+                    raise ValueError('sim-image contains installed app entries')
+                if not (member.isfile() or member.isdir() or member.issym()):
+                    raise ValueError('unsupported special entry in sim-image archive: ' + member.name)
+                if member.issym():
+                    if os.path.isabs(member.linkname):
+                        raise ValueError('absolute symlink in sim-image archive: ' + member.name)
+                    target_resolved = os.path.normpath(
+                        os.path.join(staging_resolved, os.path.dirname(norm), member.linkname))
+                    if target_resolved != staging_resolved and not target_resolved.startswith(staging_resolved + '/'):
+                        raise ValueError('escaping symlink in sim-image archive: ' + member.name)
+            archive.extractall(staging, filter='data')
+        _assert_no_installed_apps(staging)
+
+        orig_logs = data_dir / 'Library/Logs'
+        staged_logs = staging / 'Library/Logs'
+        if orig_logs.is_symlink() and not staged_logs.exists() and not staged_logs.is_symlink():
+            staged_logs.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(os.readlink(orig_logs), staged_logs)
+
+        # CoreSimulator creates var/run/memory_warning_simulation at simctl create time;
+        # libdispatch aborts simulator daemons with ENOENT if it is absent on boot.
+        orig_memwarn = data_dir / 'var/run/memory_warning_simulation'
+        staged_memwarn = staging / 'var/run/memory_warning_simulation'
+        if not staged_memwarn.exists() and not staged_memwarn.is_symlink():
+            staged_memwarn.parent.mkdir(parents=True, exist_ok=True)
+            if orig_memwarn.is_file() and not orig_memwarn.is_symlink():
+                shutil.copy2(orig_memwarn, staged_memwarn)
+            else:
+                staged_memwarn.write_bytes(b'')
+                os.chmod(staged_memwarn, 0o644)
+
+        orig_mode = (data_dir.stat().st_mode & 0o777) if data_dir.is_dir() else 0o755
+        os.chmod(staging, orig_mode)
+
+        if data_dir.exists():
+            backup = device_dir / ('.data.old-' + str(os.getpid()))
+            if backup.exists():
+                shutil.rmtree(backup)
+            os.replace(data_dir, backup)
+        os.replace(staging, data_dir)
+        staging = None
+        if backup is not None and backup.exists():
+            try:
+                remove_owned_tree(backup, device_dir)
+            except OSError:
+                shutil.rmtree(backup, ignore_errors=True)
+            backup = None
+        return True
+    except (OSError, ValueError, RuntimeError, tarfile.TarError, json.JSONDecodeError) as exc:
+        print('sim-image cache fallback: ' + str(exc), flush=True)
+        if staging is not None and staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        if backup is not None and backup.exists() and data_dir is not None and not data_dir.exists():
+            try:
+                os.replace(backup, data_dir)
+            except OSError:
+                pass
+        return False
+
+
+def _extract_pbxproj_section_blocks(text, section_name):
+    begin_marker = f'/* Begin {section_name} section */'
+    end_marker = f'/* End {section_name} section */'
+    start = text.find(begin_marker)
+    if start < 0:
+        return {}
+    end = text.find(end_marker, start)
+    if end < 0:
+        return {}
+    section = text[start + len(begin_marker):end]
+    blocks = {}
+    current_id = None
+    buf = []
+    depth = 0
+    in_string = False
+    escaped = False
+    in_comment = False
+    for line in section.splitlines(keepends=True):
+        if current_id is None:
+            match = re.match(r'^\s*([A-Za-z0-9_]+)(?:\s*/\*.*?\*/)?\s*=\s*\{', line)
+            if not match:
+                continue
+            current_id = match.group(1)
+            buf = [line]
+        else:
+            buf.append(line)
+        i = 0
+        length = len(line)
+        while i < length:
+            ch = line[i]
+            if in_comment:
+                if ch == '*' and i + 1 < length and line[i + 1] == '/':
+                    in_comment = False
+                    i += 2
+                    continue
+                i += 1
+                continue
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == '\\':
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+                i += 1
+                continue
+            if ch == '/' and i + 1 < length and line[i + 1] == '*':
+                in_comment = True
+                i += 2
+                continue
+            if ch == '"':
+                in_string = True
+            elif ch == '{':
+                depth += 1
+            elif ch == '}':
+                depth -= 1
+            i += 1
+        if current_id is not None and depth <= 0:
+            blocks[current_id] = ''.join(buf).strip()
+            current_id = None
+            buf = []
+            depth = 0
+    return blocks
+
+
+def _extract_pbxproj_target_fingerprint(pbxproj_text, pod_name):
+    targets = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXNativeTarget')
+    name_pat = re.compile(r'\bname\s*=\s*"?' + re.escape(pod_name) + r'"?\s*;')
+    type_pat = re.compile(r'\bproductType\s*=\s*"?com\.apple\.product-type\.library\.static"?\s*;')
+    matched = [(tid, block) for tid, block in targets.items()
+               if name_pat.search(block) and type_pat.search(block)]
+    if len(matched) != 1:
+        return None
+    _, target_block = matched[0]
+    cfg_list_match = re.search(r'\bbuildConfigurationList\s*=\s*([A-Za-z0-9_]+)', target_block)
+    if not cfg_list_match:
+        return None
+    cfg_lists = _extract_pbxproj_section_blocks(pbxproj_text, 'XCConfigurationList')
+    cfg_list_block = cfg_lists.get(cfg_list_match.group(1))
+    if not cfg_list_block:
+        return None
+    cfgs_match = re.search(r'\bbuildConfigurations\s*=\s*\((.*?)\);', cfg_list_block, re.S)
+    if not cfgs_match:
+        return None
+    cfg_ids = re.findall(r'^\s*([A-Za-z0-9_]+)\b', cfgs_match.group(1), re.M)
+    build_configs = _extract_pbxproj_section_blocks(pbxproj_text, 'XCBuildConfiguration')
+    cfg_blocks = [build_configs[cid] for cid in cfg_ids if cid in build_configs]
+    if not cfg_blocks:
+        return None
+    return '\n---\n'.join([target_block, cfg_list_block, *cfg_blocks])
+
+
+def _hash_directory_files(digest, base_dir, *, prefix, suffixes=None, skip_dirs=()):
+    skipped = set(skip_dirs)
+    entries = []
+    for root, dirs, files in os.walk(base_dir, followlinks=False):
+        dirs[:] = sorted(name for name in dirs if name not in skipped and not (Path(root) / name).is_symlink())
+        for name in sorted(files):
+            candidate = Path(root) / name
+            rel = candidate.relative_to(base_dir).as_posix()
+            if suffixes is not None:
+                if candidate.suffix.lower() not in suffixes and name not in ('Podfile', 'CMakeLists.txt'):
+                    continue
+            entries.append((rel, candidate))
+    entries.sort(key=lambda item: item[0])
+    for rel, candidate in entries:
+        if candidate.is_symlink():
+            digest.update(os.fsencode(f'LINK {prefix}/{rel}\n{os.readlink(candidate)}\n'))
+        elif candidate.is_file():
+            digest.update(os.fsencode(f'FILE {prefix}/{rel}\n'))
+            digest.update(candidate.read_bytes())
+            digest.update(b'\n')
+
+
+def compute_prebuilt_pod_hash(pod_name, *, app, env, clang_version=None, sdk_version=None, pbxproj_text=None):
+    """Compute a deterministic SHA-256 build hash for a pure-C/C++ static-library pod."""
+    source_rel = PREBUILT_POD_SOURCE_DIRS.get(pod_name)
+    if not source_rel:
+        return None
+    app_path = Path(app)
+    pbxproj = app_path / 'ios/Pods/Pods.xcodeproj/project.pbxproj'
+    podfile_lock = app_path / 'ios/Podfile.lock'
+    support_dir = app_path / 'ios/Pods/Target Support Files' / pod_name
+    source_dir = app_path / source_rel
+    if (pbxproj.is_symlink() or not pbxproj.is_file() or
+            podfile_lock.is_symlink() or not podfile_lock.is_file() or
+            support_dir.is_symlink() or not support_dir.is_dir() or
+            source_dir.is_symlink() or not source_dir.is_dir()):
+        return None
+    if pbxproj_text is None:
+        pbxproj_text = pbxproj.read_text(encoding='utf-8', errors='replace')
+    target_fingerprint = _extract_pbxproj_target_fingerprint(pbxproj_text, pod_name)
+    if not target_fingerprint:
+        return None
+    if clang_version is None:
+        try:
+            clang_version = capture(['xcrun', 'clang', '--version'], cwd=app_path, env=env).strip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+    if sdk_version is None:
+        try:
+            sdk_version = capture(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'],
+                                  cwd=app_path, env=env).strip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+    if not clang_version or not sdk_version:
+        return None
+    vfs_path = app_path / 'ios/Pods/React-Core-prebuilt/React-VFS.yaml'
+    vfs_digest = sha256(vfs_path) if vfs_path.is_file() and not vfs_path.is_symlink() else 'ABSENT'
+
+    digest = hashlib.sha256()
+    digest.update(os.fsencode(
+        'PREBUILT_POD_HASH_SCHEMA=v1\n'
+        f'POD_NAME={pod_name}\n'
+        'ARCHS=arm64\n'
+        'CONFIGURATION=Release\n'
+        f'CLANG_VERSION={clang_version}\n'
+        f'SDK_VERSION={sdk_version}\n'
+        f'PODFILE_LOCK_SHA256={sha256(podfile_lock)}\n'
+        f'REACT_VFS_SHA256={vfs_digest}\n'
+        'PBXPROJ_TARGET_BLOCK\n'
+        f'{target_fingerprint}\n'
+    ))
+    _hash_directory_files(digest, support_dir, prefix=f'Target Support Files/{pod_name}')
+    if pod_name == 'ReactCodegen':
+        _hash_directory_files(digest, source_dir, prefix=source_rel, suffixes=None,
+                              skip_dirs=('node_modules', '.git'))
+    else:
+        _hash_directory_files(digest, source_dir, prefix=source_rel,
+                              suffixes=PREBUILT_POD_NATIVE_SUFFIXES,
+                              skip_dirs=('node_modules', '.git', 'android'))
+    return digest.hexdigest()
+
+
+def _is_bsd_archive(path):
+    try:
+        with Path(path).open('rb') as stream:
+            return stream.read(len(BSD_ARCHIVE_MAGIC)) == BSD_ARCHIVE_MAGIC
+    except OSError:
+        return False
+
+
+def patch_pods_xcodeproj_for_prebuilt(*, app, hit_archives, env, output):
+    """Replace Compile/Libtool sources on verified hit pod targets with copy-from-cache script phases."""
+    if not hit_archives:
+        return
+    pbxproj = Path(app) / 'ios/Pods/Pods.xcodeproj/project.pbxproj'
+    payload = {}
+    for pod_name, archive_path in hit_archives.items():
+        quoted = shlex.quote(str(archive_path))
+        payload[pod_name] = {
+            'archive': str(archive_path),
+            'script': (
+                'set -e\n'
+                'mkdir -p "$BUILT_PRODUCTS_DIR/$(dirname "$EXECUTABLE_PATH")"\n'
+                f'cp -c {quoted} "$BUILT_PRODUCTS_DIR/$EXECUTABLE_PATH" 2>/dev/null || '
+                f'cp -f {quoted} "$BUILT_PRODUCTS_DIR/$EXECUTABLE_PATH"\n'
+            ),
+        }
+    run(['node', '-e', PREBUILT_PODS_PATCH_SCRIPT, str(pbxproj), json.dumps(payload)],
+        cwd=app, env=env, log=output / 'prebuilt-pods-patch.log', timeout=30)
+
+
+def restore_prebuilt_pods_cache(*, app, cache, env, sdk=None, output, manifest):
+    """Verify cached static libraries independently per pod and patch Pods.xcodeproj for hits."""
+    app_path = Path(app)
+    pbxproj = app_path / 'ios/Pods/Pods.xcodeproj/project.pbxproj'
+    pbxproj_text = pbxproj.read_text(encoding='utf-8', errors='replace') if (
+        pbxproj.is_file() and not pbxproj.is_symlink()) else None
+    clang_version = None
+    if pbxproj_text is not None:
+        try:
+            clang_version = capture(['xcrun', 'clang', '--version'], cwd=app_path, env=env).strip()
+        except (OSError, subprocess.SubprocessError):
+            clang_version = None
+    pods_cache_root = Path(cache) / 'prebuilt-pods'
+    pod_hashes = {}
+    verified_hits = {}
+    for pod_name in PREBUILT_PODS:
+        expected_hash = compute_prebuilt_pod_hash(
+            pod_name, app=app_path, env=env, clang_version=clang_version,
+            sdk_version=sdk, pbxproj_text=pbxproj_text)
+        pod_hashes[pod_name] = expected_hash
+        if not expected_hash or not re.fullmatch('[0-9a-f]{64}', expected_hash):
+            continue
+        if pods_cache_root.is_symlink() or not pods_cache_root.is_dir():
+            continue
+        pod_dir = pods_cache_root / pod_name
+        archive = pod_dir / f'lib{pod_name}.a'
+        hash_file = pod_dir / '.build-hash'
+        sha_file = pod_dir / '.archive-sha256'
+        if (pod_dir.is_symlink() or not pod_dir.is_dir() or
+                archive.is_symlink() or not archive.is_file() or
+                hash_file.is_symlink() or not hash_file.is_file() or
+                sha_file.is_symlink() or not sha_file.is_file()):
+            continue
+        try:
+            if hash_file.read_text(encoding='utf-8').strip() != expected_hash:
+                continue
+            expected_archive_sha = sha_file.read_text(encoding='utf-8').strip()
+            if not re.fullmatch('[0-9a-f]{64}', expected_archive_sha):
+                continue
+            if not _is_bsd_archive(archive) or sha256(archive) != expected_archive_sha:
+                continue
+        except OSError:
+            continue
+        verified_hits[pod_name] = archive.resolve()
+
+    hit_pods = set()
+    if verified_hits:
+        try:
+            patch_pods_xcodeproj_for_prebuilt(app=app_path, hit_archives=verified_hits, env=env, output=output)
+            hit_pods = set(verified_hits)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print('prebuilt-pods patch fallback: ' + str(exc), flush=True)
+            manifest.setdefault('cache', {})['prebuilt_pods_patch_error'] = str(exc)
+
+    cache_manifest = manifest.setdefault('cache', {})
+    cache_manifest['prebuilt_pods_hits'] = len(hit_pods)
+    cache_manifest['prebuilt_pods_misses'] = len(PREBUILT_PODS) - len(hit_pods)
+    return pod_hashes, hit_pods
+
+
+def save_prebuilt_pods_cache(*, derived, cache, pod_hashes, hit_pods, cwd, env, output, manifest):
+    """Strip debug symbols (-S) and atomically persist freshly compiled static-library pods."""
+    pods_cache_root = Path(cache) / 'prebuilt-pods'
+    if pods_cache_root.is_symlink():
+        manifest.setdefault('cache', {})['prebuilt_pods_saved'] = 0
+        return 0
+    pods_cache_root.mkdir(parents=True, exist_ok=True)
+    saved = 0
+    for pod_name in PREBUILT_PODS:
+        if pod_name in hit_pods:
+            continue
+        build_hash = pod_hashes.get(pod_name)
+        if not build_hash or not re.fullmatch('[0-9a-f]{64}', build_hash):
+            continue
+        built_archive = Path(derived) / 'Build/Products/Release-iphonesimulator' / pod_name / f'lib{pod_name}.a'
+        if built_archive.is_symlink() or not built_archive.is_file() or not _is_bsd_archive(built_archive):
+            continue
+        pod_dir = pods_cache_root / pod_name
+        if pod_dir.is_symlink():
+            continue
+        pod_dir.mkdir(parents=True, exist_ok=True)
+        target_archive = pod_dir / f'lib{pod_name}.a'
+        target_hash = pod_dir / '.build-hash'
+        target_sha = pod_dir / '.archive-sha256'
+        if any(p.is_symlink() or p.is_dir() for p in (target_archive, target_hash, target_sha)):
+            continue
+        fd, staged_name = tempfile.mkstemp(prefix=f'.lib{pod_name}.a.tmp.', dir=pod_dir)
+        os.close(fd)
+        staged = Path(staged_name)
+        try:
+            shutil.copyfile(built_archive, staged)
+            os.chmod(staged, 0o644)
+            run(['xcrun', 'strip', '-S', str(staged)], cwd=cwd, env=env,
+                log=output / 'prebuilt-pods-strip.log', timeout=60)
+            if not _is_bsd_archive(staged) or staged.stat().st_size == 0:
+                raise RuntimeError('stripped archive invalid for ' + pod_name)
+            archive_sha = sha256(staged)
+            os.chmod(staged, 0o644)
+            os.replace(staged, target_archive)
+            _write_bytes_atomic(target_sha, (archive_sha + '\n').encode('utf-8'), mode=0o644)
+            _write_bytes_atomic(target_hash, (build_hash + '\n').encode('utf-8'), mode=0o644)
+            saved += 1
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            print(f'prebuilt-pods save skipped for {pod_name}: {exc}', flush=True)
+            try:
+                staged.unlink()
+            except OSError:
+                pass
+    manifest.setdefault('cache', {})['prebuilt_pods_saved'] = saved
+    return saved
 
 
 def simulator_boot_command(device):
@@ -1088,6 +1891,9 @@ def build(args):
     jobs = int(getattr(args, 'jobs', 1) or 1)
     cache = getattr(args, 'cache_root', None)
     cache = Path(cache).resolve() if cache else None
+    sim_image_cache = getattr(args, 'sim_image_cache', None)
+    sim_image_cache = Path(sim_image_cache).resolve() if sim_image_cache else None
+    save_sim_image = bool(getattr(args, 'save_sim_image', False))
     source = Path(args.source).resolve()
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -1103,6 +1909,7 @@ def build(args):
                 'workflow_sha': os.environ.get('GITHUB_SHA')}
     env = os.environ.copy()
     device = None
+    device_cleaned = False
     enter_stage(manifest, 'identity')
     try:
         if not 1 <= jobs <= 4:
@@ -1131,18 +1938,27 @@ def build(args):
             # Integrity-checked download caches and content-addressed build caches only:
             # npm verifies lockfile integrity, CocoaPods verifies spec checksums,
             # React Native verifies Maven SHA-1, the template is hash-pinned, and
-            # ExpoModulesJSI verifies its full source/toolchain SHA-256 .build-hash.
+            # ExpoModulesJSI / prebuilt-pods verify full source/toolchain SHA-256 hashes.
             for name in CACHE_DIRS:
                 (cache / name).mkdir(parents=True, exist_ok=True)
             manifest['cache'] = {name.replace('-', '_') + '_restored_mb': directory_mb(cache / name)
                                  for name in CACHE_METRIC_DIRS}
         scratch_name = 'form-ios-build' if cache else None
-        with owned_scratch(Path(args.scratch_parent).resolve(), manifest, scratch_name) as scratch:
+
+        def cleanup_owned_device():
+            nonlocal device_cleaned
+            if device and not device_cleaned:
+                device_cleaned = True
+                cleanup_simulator(device, manifest, cancelled=CANCELLED)
+
+        with owned_scratch(Path(args.scratch_parent).resolve(), manifest, scratch_name,
+                           parallel_cleanup=cleanup_owned_device) as scratch:
             env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch),
                        npm_config_cache=str((cache or scratch) / ('npm' if cache else 'npm-cache')),
                        CP_HOME_DIR=str(scratch / 'cocoapods-home'),
                        CP_CACHE_DIR=str(cache / 'cocoapods' if cache else scratch / 'cocoapods-cache'),
                        COCOAPODS_DISABLE_STATS='true',
+                       EXPO_PRECOMPILED_FLAVOR='release',
                        EXPO_NO_DOTENV='1', EXPO_NO_TELEMETRY='1', CI='1',
                        EXPO_PUBLIC_FORM_API_URL=manifest['api_url'])
             archive = scratch / 'source.tar'
@@ -1205,8 +2021,11 @@ def build(args):
                 manifest['cache']['react_native_tarballs_saved'] = sync_react_native_tarballs(
                     rn_cache, cache / 'react-native')
             manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs)
+            prebuilt_pod_hashes, prebuilt_hit_pods = {}, set()
             if cache:
                 restore_expo_modules_jsi_cache(app=app, cache=cache, env=env, output=output, manifest=manifest)
+                prebuilt_pod_hashes, prebuilt_hit_pods = restore_prebuilt_pods_cache(
+                    app=app, cache=cache, env=env, sdk=manifest['sdk'], output=output, manifest=manifest)
             real_node = shutil.which('node')
             use_metro_cache = metro_cache_allowed(cache=cache, mode=mode, manifest=manifest, env=env) and bool(real_node)
             if use_metro_cache:
@@ -1273,6 +2092,9 @@ def build(args):
                 print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
             if cache:
                 save_expo_modules_jsi_cache(app=app, cache=cache)
+                save_prebuilt_pods_cache(
+                    derived=derived, cache=cache, pod_hashes=prebuilt_pod_hashes,
+                    hit_pods=prebuilt_hit_pods, cwd=app, env=env, output=output, manifest=manifest)
             if use_metro_cache:
                 manifest['cache']['metro_cache_saved_files'] = copy_regular_tree(
                     scratch / 'metro-cache', cache / 'metro-cache')
@@ -1299,8 +2121,33 @@ def build(args):
             manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
                             simulator_device_type=SIMULATOR_DEVICE_TYPE,
                             simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
+            sim_image_hit = False
+            if sim_image_cache is not None:
+                restore_started = time.monotonic()
+                sim_image_hit = restore_simulator_image(
+                    device=device, cache_dir=sim_image_cache,
+                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
+                    jobs=SLIM_SIMULATOR_DISABLED_JOBS)
+                manifest.setdefault('cache', {})['sim_image_restore_seconds'] = round(
+                    time.monotonic() - restore_started, 1)
+                manifest['cache']['sim_image_cache'] = 'hit' if sim_image_hit else 'miss'
+            elif cache:
+                manifest.setdefault('cache', {})['sim_image_cache'] = 'disabled'
+            write_simulator_disabled_jobs(device)
             run(simulator_boot_command(device), cwd=app, env=env, log=output / 'simulator.log')
-            run(['xcrun', 'simctl', 'bootstatus', device, '-b'], cwd=app, env=env, log=output / 'simulator.log')
+            run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log')
+            if sim_image_cache is not None and save_sim_image and not sim_image_hit:
+                save_started = time.monotonic()
+                run(['xcrun', 'simctl', 'shutdown', device], cwd=app, env=env, log=output / 'simulator.log')
+                save_simulator_image(
+                    device=device, cache_dir=sim_image_cache,
+                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
+                    jobs=SLIM_SIMULATOR_DISABLED_JOBS)
+                manifest.setdefault('cache', {})['sim_image_cache'] = 'saved'
+                manifest['cache']['sim_image_save_seconds'] = round(time.monotonic() - save_started, 1)
+                write_simulator_disabled_jobs(device)
+                run(simulator_boot_command(device), cwd=app, env=env, log=output / 'simulator.log')
+                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log')
             manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
             run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env, log=output / 'simulator.log')
             if mode == 'e2e':
@@ -1329,7 +2176,8 @@ def build(args):
         raise
     finally:
         with e2e.cleanup_signals(CANCELLED):
-            if device:
+            if device and not device_cleaned:
+                device_cleaned = True
                 cleanup_simulator(device, manifest, cancelled=CANCELLED)
         manifest['scratch_removed'] = not Path(manifest.get('scratch_root', '/')).exists()
         if manifest.get('stage') != 'complete':
@@ -1359,6 +2207,9 @@ if __name__ == '__main__':
     parser.add_argument('--mode', choices=['launch', 'e2e'], default='launch')
     parser.add_argument('--jobs', type=int, default=1, help='xcodebuild -jobs (1-4)')
     parser.add_argument('--cache-root', help='Persistent integrity-checked download and compiler cache root')
+    parser.add_argument('--sim-image-cache', help='Directory for pre-migrated shut-down simulator container cache')
+    parser.add_argument('--save-sim-image', action='store_true',
+                        help='Snapshot and save pre-migrated simulator container on cold miss (seed job only)')
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     build(parser.parse_args())
