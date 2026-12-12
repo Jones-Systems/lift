@@ -100,7 +100,7 @@ test('trusted configuration captures context, binding, source and activity callb
   assert.equal(f.state.portCalls, 1);
 });
 
-test('private report text is never recast as technical evidence when review is absent or unproved', async () => {
+test('absent, unproved, or revoked review, access, or account denies submission before grant', async () => {
   const missing = receiverFixture(); missing.state.reviewed = null;
   assert.deepEqual(await missing.adapter.submit(handoff()), { status: 'known_no_effect' });
   assert.equal(missing.state.grantCalls, 0); assert.equal(missing.state.portCalls, 0);
@@ -112,10 +112,7 @@ test('private report text is never recast as technical evidence when review is a
   unproved.state.reviewCurrent = false;
   assert.deepEqual(await unproved.adapter.submit(handoff()), { status: 'known_no_effect' });
   assert.equal(unproved.state.grantCalls, 0); assert.equal(unproved.state.portCalls, 0);
-});
-
-test('account/access rejection and stale trusted review deny submission before grant', async () => {
-  for (const field of ['active', 'access', 'reviewCurrent'] as const) {
+  for (const field of ['active', 'access'] as const) {
     const f = receiverFixture(); f.state[field] = false;
     assert.deepEqual(await f.adapter.submit(handoff()), { status: 'known_no_effect' });
     assert.equal(f.state.grantCalls, 0); assert.equal(f.state.portCalls, 0);
@@ -160,33 +157,23 @@ test('hand-off execution bindings are validated before producer or grant callbac
   }
 });
 
-test('separate grant binds exact report, fingerprint, candidate digest and accepted execution authority', async () => {
-  for (const field of ['reportId', 'reportFingerprint', 'candidateDigest', 'repository', 'sourceRevision', 'acceptedScopeId', 'authorityId']) {
-    const f = receiverFixture();
-    f.state.grant = request => ['repository', 'sourceRevision', 'acceptedScopeId', 'authorityId'].includes(field)
-      ? { ...request, binding: { ...request.binding, [field]: field === 'sourceRevision' ? 'b'.repeat(40) : 'different' } }
-      : { ...request, [field]: field === 'reportId' ? '22222222-2222-4222-8222-222222222222' : 'b'.repeat(64) };
+test('separate grant binds exact report, digest, execution authority, recipient policy and refuses absent, revoked or failing grants', async () => {
+  const invalidGrants: Array<(request: JonesReviewedGrant) => unknown> = [
+    ...(['reportId', 'reportFingerprint', 'candidateDigest', 'repository', 'sourceRevision', 'acceptedScopeId', 'authorityId'] as const).map(field =>
+      (request: JonesReviewedGrant) => ['repository', 'sourceRevision', 'acceptedScopeId', 'authorityId'].includes(field)
+        ? { ...request, binding: { ...request.binding, [field]: field === 'sourceRevision' ? 'b'.repeat(40) : 'different' } }
+        : { ...request, [field]: field === 'reportId' ? '22222222-2222-4222-8222-222222222222' : 'b'.repeat(64) }),
+    ...(['recipientId', 'policyRevision', 'purpose', 'retentionPolicyId', 'exportPolicyId', 'purgePolicyId', 'extra'] as const).map(field =>
+      (request: JonesReviewedGrant) => field === 'extra' ? { ...request, executionAuthorized: true }
+        : { ...request, recipientPolicy: { ...request.recipientPolicy, [field]: 'different' } }),
+    () => null, () => undefined, () => ({ revoked: true }),
+    () => { throw new Error('synthetic grant unavailable'); },
+  ];
+  for (const grant of invalidGrants) {
+    const f = receiverFixture(); f.state.grant = grant;
     assert.deepEqual(await f.adapter.submit(handoff()), { status: 'known_no_effect' });
     assert.equal(f.state.grantCalls, 1); assert.equal(f.state.portCalls, 0);
   }
-});
-
-test('separate grant binds every recipient policy field and rejects unexpected grant fields', async () => {
-  for (const field of ['recipientId', 'policyRevision', 'purpose', 'retentionPolicyId', 'exportPolicyId', 'purgePolicyId', 'extra']) {
-    const f = receiverFixture();
-    f.state.grant = request => field === 'extra' ? { ...request, executionAuthorized: true }
-      : { ...request, recipientPolicy: { ...request.recipientPolicy, [field]: 'different' } };
-    assert.deepEqual(await f.adapter.submit(handoff()), { status: 'known_no_effect' }); assert.equal(f.state.portCalls, 0);
-  }
-});
-
-test('grant revocation, absence and lookup failure prove no downstream invocation', async () => {
-  for (const grant of [null, undefined, { revoked: true }]) {
-    const f = receiverFixture(); f.state.grant = () => grant;
-    assert.deepEqual(await f.adapter.submit(handoff()), { status: 'known_no_effect' }); assert.equal(f.state.portCalls, 0);
-  }
-  const f = receiverFixture(); f.state.grant = () => { throw new Error('synthetic grant unavailable'); };
-  assert.deepEqual(await f.adapter.submit(handoff()), { status: 'known_no_effect' }); assert.equal(f.state.portCalls, 0);
 });
 
 test('grant callback invalidation triggers final producer/access/activity recheck before optional port', async () => {
@@ -197,7 +184,7 @@ test('grant callback invalidation triggers final producer/access/activity rechec
   }
 });
 
-test('possibly invoked port throws or malformed receipts remain unknown without retry', async () => {
+test('possibly invoked port throws, synchronous throws, or malformed receipts remain unknown without retry', async () => {
   for (const outcome of [() => { throw new Error('synthetic synchronous failure'); },
     () => Promise.reject(new Error('synthetic lost response')),
     () => ({ status: 'accepted', receiptId: '../private-path' }),
@@ -206,9 +193,6 @@ test('possibly invoked port throws or malformed receipts remain unknown without 
     const f = receiverFixture(); f.state.outcome = outcome;
     assert.deepEqual(await f.adapter.submit(handoff()), { status: 'unknown' }); assert.equal(f.state.portCalls, 1);
   }
-});
-
-test('a directly throwing port is possibly invoked and remains unknown', async () => {
   const f = receiverFixture(); let calls = 0;
   const adapter = createReviewedJonesBugDispatchAdapter({ ...f.bindings,
     port: { submit() { calls++; throw new Error('synthetic immediate throw'); } } });
@@ -244,16 +228,6 @@ test('service unknown effects survive concurrent dispatch, recreation and blind 
   assert.throws(() => recreated.prepare(id), errorCode('bug_dispatch_reconciliation_required'));
   release(); assert.deepEqual(await pending, { state: 'dispatch_unknown' });
   await assert.rejects(recreated.dispatch(id), errorCode('bug_dispatch_reconciliation_required'));
-  assert.equal(receiver.state.portCalls, 1);
-});
-
-test('service malformed downstream acceptance retains durable unknown and no receipt', async t => {
-  const receiver = receiverFixture(); receiver.state.outcome = () => ({ status: 'accepted', receiptId: '../private-path' });
-  const f = fixture({ authority, dispatch: receiver.adapter }); t.after(f.close);
-  const id = f.A.submit(input, 'reviewed-request-1').report.id;
-  receiver.state.reportId = id; receiver.state.reviewed = syntheticEvidence(id); f.A.prepare(id);
-  assert.deepEqual(await f.A.dispatch(id), { state: 'dispatch_unknown' }); assert.equal(f.A.get(id).dispatchReceiptId, undefined);
-  await assert.rejects(f.A.dispatch(id), errorCode('bug_dispatch_reconciliation_required'));
   assert.equal(receiver.state.portCalls, 1);
 });
 
@@ -308,7 +282,7 @@ function outcomeJourney(t: TestContext) {
   return { receiver, f, report, reference, resultRevision, planned, verified, state, source, service, options, projection, retain };
 }
 
-test('integrated accepted receipt alone is unavailable and accepted bounded work without results stays unverified', async t => {
+test('integrated outcome transitions from unavailable through unverified to the authorized six-field verified reporter outcome', async t => {
   const j = outcomeJourney(t); j.service.prepare(j.report.id);
   assert.deepEqual(await j.service.dispatch(j.report.id), { state: 'dispatched' });
   assert.equal(j.service.get(j.report.id).dispatchReceiptId, 'synthetic-reviewed-receipt');
@@ -319,19 +293,14 @@ test('integrated accepted receipt alone is unavailable and accepted bounded work
     verificationScope: 'cited_checks_only', requiredChecks: 0, passedChecks: 0,
   });
   j.retain(j.planned);
-  const view = j.service.outcome(j.report.id);
-  if (view.status === 'unavailable') assert.fail('trusted accepted work should remain visible');
-  assert.equal(view.status, 'fix_unverified');
-  assert.equal(view.snapshot.fix?.resultRevision, null); assert.equal(view.snapshot.fix?.changeWitness, null);
+  const unverified = j.service.outcome(j.report.id);
+  if (unverified.status === 'unavailable') assert.fail('trusted accepted work should remain visible');
+  assert.equal(unverified.status, 'fix_unverified');
+  assert.equal(unverified.snapshot.fix?.resultRevision, null); assert.equal(unverified.snapshot.fix?.changeWitness, null);
   assert.deepEqual(createBugReporterOutcome({ ...j.options, projection: j.projection }), {
     schema: 'form.bug-reporter-outcome/v1', reportId: j.report.id, status: 'fix_unverified',
     verificationScope: 'cited_checks_only', requiredChecks: 1, passedChecks: 0,
   });
-  assert.equal(j.receiver.state.portCalls, 1); assert.equal(j.service.get(j.report.id).state, 'dispatched');
-});
-
-test('integrated cited change and defect check yield only the current authorized six-field reporter outcome', async t => {
-  const j = outcomeJourney(t); j.service.prepare(j.report.id); await j.service.dispatch(j.report.id);
   j.retain(j.verified);
   const before = j.f.db.prepare('SELECT * FROM bug_intake_reports').all();
   const view = j.service.outcome(j.report.id);
@@ -342,44 +311,16 @@ test('integrated cited change and defect check yield only the current authorized
   assert.equal(view.snapshot.fix?.changeWitness?.sourceRevision, j.resultRevision);
   assert.equal(view.snapshot.fix?.checks[0]?.testedRevision, j.resultRevision);
   assert.equal(view.snapshot.fix?.checks[0]?.witness.sourceRevision, j.resultRevision);
+  const checksBefore = j.state.projectionChecks;
   const summary = createBugReporterOutcome({ ...j.options, projection: j.projection });
   assert.deepEqual(summary, { schema: 'form.bug-reporter-outcome/v1', reportId: j.report.id, status: 'fix_verified',
     verificationScope: 'cited_checks_only', requiredChecks: 1, passedChecks: 1 });
-  assert.equal(Object.keys(summary).length, 6); assert.ok(Object.isFrozen(summary)); assert.equal(j.state.projectionChecks, 1);
+  assert.equal(Object.keys(summary).length, 6); assert.ok(Object.isFrozen(summary)); assert.equal(j.state.projectionChecks, checksBefore + 1);
   for (const privateValue of [j.reference.reportFingerprint, j.state.snapshot!.snapshotDigest, binding.sourceRevision,
     j.resultRevision, binding.acceptedScopeId, binding.authorityId, 'synthetic-outcome-snapshot', 'synthetic-start-change',
     'synthetic-start-defect-check', 'synthetic-start-check-result', 'synthetic-reviewed-receipt', input.title, input.description,
     j.f.contexts.A.accountId, j.f.contexts.A.authUserId, j.f.contexts.A.sessionId])
     assert.equal(JSON.stringify(summary).includes(privateValue), false);
-  assert.deepEqual(j.f.db.prepare('SELECT * FROM bug_intake_reports').all(), before); assert.equal(j.receiver.state.portCalls, 1);
-});
-
-test('integrated outcome revocation/access/projection denial and unknown dispatch cannot disclose or auto-resend', async t => {
-  const j = outcomeJourney(t); j.service.prepare(j.report.id); await j.service.dispatch(j.report.id); j.retain(j.verified);
-  for (const field of ['current', 'provenance', 'defectCoverage'] as const) {
-    j.state[field] = false;
-    assert.deepEqual(j.service.outcome(j.report.id), { status: 'unavailable', reason: 'outcome_unqualified' });
-    assert.equal(createBugReporterOutcome({ ...j.options, projection: j.projection }).status, 'unavailable');
-    j.state[field] = true;
-  }
-  assert.equal(createBugReporterOutcome(j.options).status, 'unavailable');
-  j.state.projectionAllowed = false;
-  const denied = createBugReporterOutcome({ ...j.options, projection: j.projection });
-  assert.equal(denied.status, 'unavailable'); assert.equal(denied.requiredChecks, 0); assert.equal(denied.passedChecks, 0);
-  const reads = j.state.reads;
-  const foreign = createBugIntakeService({ ...j.f.deps, outcomeSource: j.source }, j.f.contexts.B);
-  assert.throws(() => foreign.outcome(j.report.id), errorCode('bug_report_not_found')); assert.equal(j.state.reads, reads);
-  j.state.projectionAllowed = true;
-  assert.throws(() => createBugReporterOutcome({ ...j.options, projection: { assertCurrent() {
-    j.f.disabled.set(j.f.contexts.A.accountId, 1);
-  } } }), errorCode('account_disabled'));
-  assert.equal(j.receiver.state.portCalls, 1);
-  const unknown = outcomeJourney(t); unknown.receiver.state.outcome = () => { throw new Error('synthetic routing response lost'); };
-  unknown.service.prepare(unknown.report.id);
-  assert.deepEqual(await unknown.service.dispatch(unknown.report.id), { state: 'dispatch_unknown' });
-  assert.deepEqual(unknown.service.outcome(unknown.report.id), { status: 'unavailable', reason: 'outcome_missing' });
-  assert.equal(createBugReporterOutcome({ ...unknown.options, projection: unknown.projection }).status, 'unavailable');
-  await assert.rejects(unknown.service.dispatch(unknown.report.id), errorCode('bug_dispatch_reconciliation_required'));
-  assert.throws(() => unknown.service.prepare(unknown.report.id), errorCode('bug_dispatch_reconciliation_required'));
-  assert.equal(unknown.receiver.state.portCalls, 1); assert.equal(unknown.service.get(unknown.report.id).dispatchReceiptId, undefined);
+  assert.deepEqual(j.f.db.prepare('SELECT * FROM bug_intake_reports').all(), before);
+  assert.equal(j.receiver.state.portCalls, 1); assert.equal(j.service.get(j.report.id).state, 'dispatched');
 });

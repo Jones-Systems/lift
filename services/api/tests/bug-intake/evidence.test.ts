@@ -87,25 +87,20 @@ test('wrong-account access is denied before reading reviewed evidence', t => {
   assert.equal(f.state.reads, 0); assert.equal(f.state.checks, 0);
 });
 
-test('report identity, canonical fingerprint, source and policy substitution cannot qualify', t => {
+test('report identity, fingerprint, source, policy, fact and review substitutions cannot qualify', t => {
   const f = setup(t);
   const otherId = f.f.B.submit(input, 'request-key-B').report.id;
   assert.deepEqual(f.prepare({ ...f.source, reviewedFor: () => sign({ ...f.candidate, binding: { ...f.candidate.binding, reportId: otherId } }) }),
     { status: 'unavailable', reason: 'binding_mismatch' });
-  for (const candidate of [
-    { ...f.candidate, binding: { ...f.candidate.binding, reportFingerprint: 'c'.repeat(64) } },
-    { ...f.candidate, binding: { ...f.candidate.binding, investigation: { ...f.candidate.binding.investigation, investigationScopeId: 'other-scope' } } },
-    { ...f.candidate, recipientPolicy: { ...f.candidate.recipientPolicy, recipientId: 'other-recipient' } },
-  ]) assert.deepEqual(f.prepare({ ...f.source, reviewedFor: () => sign(candidate) }), { status: 'unavailable', reason: 'review_unproved' });
-});
-
-test('changed facts or review identity cannot reuse an approved witness', t => {
-  const f = setup(t);
-  const changed = { ...f.approved, candidate: { ...f.candidate, payload: { ...f.candidate.payload,
+  const changedFacts = { ...f.approved, candidate: { ...f.candidate, payload: { ...f.candidate.payload,
     facts: [{ ...f.candidate.payload.facts[0]!, statement: 'Changed after review' }] } } };
-  assert.deepEqual(f.prepare({ ...f.source, reviewedFor: () => changed }), { status: 'unavailable', reason: 'evidence_invalid' });
-  assert.deepEqual(f.prepare({ ...f.source, reviewedFor: () => ({ ...f.approved, review: { ...f.approved.review, reviewId: 'forged-review' } }) }),
-    { status: 'unavailable', reason: 'review_unproved' });
+  assert.deepEqual(f.prepare({ ...f.source, reviewedFor: () => changedFacts }), { status: 'unavailable', reason: 'evidence_invalid' });
+  for (const reviewed of [
+    sign({ ...f.candidate, binding: { ...f.candidate.binding, reportFingerprint: 'c'.repeat(64) } }),
+    sign({ ...f.candidate, binding: { ...f.candidate.binding, investigation: { ...f.candidate.binding.investigation, investigationScopeId: 'other-scope' } } }),
+    sign({ ...f.candidate, recipientPolicy: { ...f.candidate.recipientPolicy, recipientId: 'other-recipient' } }),
+    { ...f.approved, review: { ...f.approved.review, reviewId: 'forged-review' } },
+  ]) assert.deepEqual(f.prepare({ ...f.source, reviewedFor: () => reviewed }), { status: 'unavailable', reason: 'review_unproved' });
 });
 
 test('strict fields, UTF-16 bounds, evidence revisions, distinct ids and total byte bounds are enforced', t => {

@@ -48,21 +48,15 @@ test('unresolved backend result preserves the original prepared command and targ
   assert.equal((await consumer.run()).status,'complete');assert.deepEqual(h.backend,[saved.intent,saved.intent]);
   assert.equal(h.events.filter(e=>e==='capture').length,1);assert.equal(h.events.filter(e=>e==='quiesce').length,1);
 });
-test('unknown prepare CAS reconciles both applied and known no effect without recapture',async()=>{
-  for(const applied of [true,false]){
+test('unknown prepare, confirmation, and complete CAS transitions reconcile applied or unchanged state without duplicate effects',async()=>{
+  for(const phase of ['prepared','backend_confirmed','complete'])for(const applied of [true,false]){
     const h=fixture(),cas=h.options.journal.compareAndSwap;let first=true;
-    h.options.journal.compareAndSwap=async(...args)=>{if(first&&args[1].phase==='prepared'){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);};
-    const consumer=h.create();assert.equal((await consumer.run()).status,'unknown');assert.equal(h.backend.length,0);
+    h.options.journal.compareAndSwap=async(...args)=>{if(first&&args[1].phase===phase){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);};
+    const consumer=h.create();assert.equal((await consumer.run()).status,'unknown');
+    if(phase==='prepared')assert.equal(h.backend.length,0);
+    if(phase!=='complete')assert.equal(h.native.length,0);
     assert.equal((await consumer.run()).status,'complete');assert.equal(h.backend.length,1);assert.equal(h.native.length,1);
     assert.equal(h.events.filter(e=>e==='capture').length,1);assert.equal(h.events.filter(e=>e==='quiesce').length,1);
-  }
-});
-test('unknown confirmation CAS readback preserves the authoritative receipt without backend retry',async()=>{
-  for(const applied of [true,false]){
-    const h=fixture(),cas=h.options.journal.compareAndSwap;let first=true;
-    h.options.journal.compareAndSwap=async(...args)=>{if(first&&args[1].phase==='backend_confirmed'){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);};
-    const consumer=h.create();assert.equal((await consumer.run()).status,'unknown');assert.equal(h.native.length,0);
-    assert.equal((await consumer.run()).status,'complete');assert.equal(h.backend.length,1);assert.equal(h.native.length,1);
   }
 });
 test('thrown journal response is reconciled by authoritative readback before subsequent effects',async()=>{
@@ -98,13 +92,6 @@ test('native serial mismatch never refreshes the saved serial or journal identit
   assert.equal((await h.create().run()).status,'unknown');
   h.options.captureNativeTarget=async()=>{throw Error('must_not_recapture');};
   assert.equal((await h.create().run()).status,'unknown');assert.deepEqual(h.native[0],h.native[1]);assert.equal(h.native[1][2],12);assert.equal(h.backend.length,1);
-});
-test('unknown complete CAS readback avoids a second native effect in the live consumer',async()=>{
-  for(const applied of [true,false]){
-    const h=fixture(),cas=h.options.journal.compareAndSwap;let first=true;
-    h.options.journal.compareAndSwap=async(...args)=>{if(first&&args[1].phase==='complete'){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);};
-    const consumer=h.create();assert.equal((await consumer.run()).status,'unknown');assert.equal((await consumer.run()).status,'complete');assert.equal(h.native.length,1);
-  }
 });
 test('completed restart returns the original receipt without native setup backend dispatch or writes',async()=>{
   const h=fixture();await h.create().run();const saved=h.snapshot(),before=h.events.length;

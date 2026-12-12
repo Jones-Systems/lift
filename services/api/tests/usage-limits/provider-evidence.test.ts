@@ -28,7 +28,7 @@ function assertUnqualified(result: StandardUsageEvidence, kind: 'unknown' | 'inv
   assert.equal(result.actualBilledCost, false);
 }
 
-test('complete consistent completion counts become disjoint provider-reported units under explicit bindings', () => {
+test('complete consistent and explicit zero completion counts become disjoint provider-reported units under explicit bindings', () => {
   const result = normalizeStandardUsageMetadata(metadata(), context());
   assert.equal(result.kind, 'qualified');
   if (result.kind !== 'qualified') return;
@@ -45,14 +45,11 @@ test('complete consistent completion counts become disjoint provider-reported un
   assert.deepEqual(result.issues, []);
   assert.equal(result.pricingState, 'unconfigured'); assert.equal(result.actualBilledCost, false);
   assert.equal(Object.hasOwn(result, 'cost'), false);
-});
-
-test('explicit complete zero counters qualify without treating absence as zero', () => {
-  const result = evaluate(telemetry({ promptTokens: 0, cachedPromptTokens: 0, completionTokens: 0, totalTokens: 0 }));
-  assert.equal(result.kind, 'qualified');
-  if (result.kind !== 'qualified') return;
-  assert.deepEqual(result.units.map(unit => unit.quantity), [0, 0, 0]);
-  assert.equal(result.reported.telemetry?.cachedPromptTokens, 0);
+  const zero = evaluate(telemetry({ promptTokens: 0, cachedPromptTokens: 0, completionTokens: 0, totalTokens: 0 }));
+  assert.equal(zero.kind, 'qualified');
+  if (zero.kind !== 'qualified') return;
+  assert.deepEqual(zero.units.map(unit => unit.quantity), [0, 0, 0]);
+  assert.equal(zero.reported.telemetry?.cachedPromptTokens, 0);
 });
 
 test('absent metadata and unavailable telemetry remain unknown with no inferred quantities', () => {
@@ -88,7 +85,7 @@ test('producer invalid-field evidence is retained and unsafe supplied counters a
   }
 });
 
-test('gross total mismatch and safe individual counts whose sum overflows cannot qualify', () => {
+test('gross total mismatch, sum overflow, and cached exceeding inclusive prompt tokens cannot qualify', () => {
   const inconsistent = evaluate(telemetry({ totalTokens: 1099 }));
   assertUnqualified(inconsistent, 'invalid', 'token_total_mismatch');
   assert.equal(inconsistent.reported?.telemetry?.totalTokens, 1099);
@@ -98,9 +95,6 @@ test('gross total mismatch and safe individual counts whose sum overflows cannot
   const boundary = evaluate(telemetry({ promptTokens: Number.MAX_SAFE_INTEGER, cachedPromptTokens: 0, completionTokens: 0,
     totalTokens: Number.MAX_SAFE_INTEGER }));
   assert.equal(boundary.kind, 'qualified');
-});
-
-test('cached input must be contained in inclusive prompt tokens', () => {
   const excess = evaluate(telemetry({ cachedPromptTokens: 1001 }));
   assertUnqualified(excess, 'invalid', 'cached_exceeds_prompt');
   assert.equal(excess.reported?.telemetry?.cachedPromptTokens, 1001);

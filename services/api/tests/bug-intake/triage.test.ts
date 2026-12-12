@@ -96,26 +96,20 @@ test('another account cannot probe a report or invoke any trusted triage callbac
   assert.throws(() => f.A.triage(id), errorCode('account_disabled')); assert.equal(callbacks, 0);
 });
 
-test('account suppression during every callback prevents any packet return', t => {
-  for (const stage of ['binding', 'initial-current', 'snapshot', 'final-current'] as const) {
+test('account and local suppression during every callback prevent any packet return', t => {
+  for (const stage of ['binding', 'initial-current', 'snapshot', 'final-current', 'local-snapshot'] as const) {
     let disable = () => {}, currentCalls = 0;
     const f = fixture({ triage: {
       bindingFor() { if (stage === 'binding') disable(); return investigationBinding; },
-      snapshotFor(_context, request) { if (stage === 'snapshot') disable(); return retained(request); },
+      snapshotFor(_context, request) { if (stage === 'snapshot' || stage === 'local-snapshot') disable(); return retained(request); },
       assertCurrent() { currentCalls++; if (stage === 'initial-current' && currentCalls === 1 || stage === 'final-current' && currentCalls === 2) disable(); },
     } }); t.after(f.close);
-    disable = () => { f.disabled.set(f.contexts.A.accountId, 1); };
+    disable = stage === 'local-snapshot'
+      ? () => { f.db.prepare('INSERT INTO bug_intake_suppression VALUES (?,1)').run(f.contexts.A.accountId); }
+      : () => { f.disabled.set(f.contexts.A.accountId, 1); };
     const id = f.A.submit(input, 'request-key-A').report.id;
     assert.throws(() => f.A.triage(id), errorCode('account_disabled'));
   }
-});
-
-test('local suppression also fences callback results even when the canonical test session stays active', t => {
-  let suppress = () => {};
-  const f = fixture({ triage: source((_context, request) => { suppress(); return retained(request); }) }); t.after(f.close);
-  suppress = () => { f.db.prepare('INSERT INTO bug_intake_suppression VALUES (?,1)').run(f.contexts.A.accountId); };
-  const id = f.A.submit(input, 'request-key-A').report.id;
-  assert.throws(() => f.A.triage(id), errorCode('account_disabled'));
 });
 
 test('source currentness is checked before investigation and against the final retained snapshot', t => {
