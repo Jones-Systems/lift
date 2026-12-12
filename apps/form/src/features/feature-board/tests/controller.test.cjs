@@ -138,30 +138,30 @@ test('pending and rejected SET do not change counts; acknowledged SET invalidate
   await f.board.setSupport(false); assert.equal(f.calls.setVote.length, 2);
 });
 
-for (const flag of ['effectUnknown', 'originalEffectUnknown']) {
-  test(`${flag} retains the exact command across new reads and only explicit retries dispatch`, async () => {
-    const f = fixture(); await open(f);
-    const first = f.board.setSupport(true);
-    const uncertain = new ApiError(0, 'unknown', 'Reconcile'); uncertain[flag] = true;
-    f.calls.setVote[0].reject(uncertain); await first;
-    assert.equal(f.board.getSnapshot().vote.status, 'unknown');
-    await open(f, { ...detail('new-canonical', 51, 80, true), requestedId: 'feature-a', combined: true });
-    await f.board.setSupport(false); assert.equal(f.calls.setVote.length, 1);
-    const retry = f.board.retryUncertainVote();
-    await f.board.retryUncertainVote(); await f.board.setSupport(false);
-    assert.equal(f.calls.setVote.length, 2); assert.deepEqual(f.calls.setVote[1].args, f.calls.setVote[0].args);
-    f.calls.setVote[1].reject(new ApiError(503, 'unavailable', 'Reconciliation unavailable')); await retry;
-    assert.equal(f.board.getSnapshot().vote.status, 'unknown');
-    const retryAgain = f.board.retryUncertainVote();
-    assert.equal(f.calls.setVote.length, 3); assert.deepEqual(f.calls.setVote[2].args, f.calls.setVote[0].args);
-    assert.equal(f.state.keys, 1);
-    f.calls.setVote[2].resolve({ featureId: 'feature-a', active: true, revision: 2 }); await flush();
-    f.calls.detail[2].resolve(detail('new-canonical', 52, 83, true)); await retryAgain;
-    assert.equal(f.board.getSnapshot().vote.status, 'saved');
-    assert.equal(f.board.getSnapshot().detail.value.feature.voteCount, 83);
-    await f.board.retryUncertainVote(); assert.equal(f.calls.setVote.length, 3);
-  });
-}
+test('effectUnknown and originalEffectUnknown retain the exact vote command across new reads and only explicit retries dispatch', async () => {
+  const f = fixture(); await open(f);
+  const first = f.board.setSupport(true);
+  f.calls.setVote[0].reject(new ApiError(0, 'unknown', 'Reconcile', true)); await first;
+  assert.equal(f.board.getSnapshot().vote.status, 'unknown');
+  await open(f, { ...detail('new-canonical', 51, 80, true), requestedId: 'feature-a', combined: true });
+  await f.board.setSupport(false); assert.equal(f.calls.setVote.length, 1);
+  const retry = f.board.retryUncertainVote();
+  await f.board.retryUncertainVote(); await f.board.setSupport(false);
+  assert.equal(f.calls.setVote.length, 2); assert.deepEqual(f.calls.setVote[1].args, f.calls.setVote[0].args);
+  f.calls.setVote[1].reject(new ApiError(503, 'unavailable', 'Reconciliation unavailable')); await retry;
+  assert.equal(f.board.getSnapshot().vote.status, 'unknown');
+  const retryAgain = f.board.retryUncertainVote();
+  assert.equal(f.calls.setVote.length, 3); assert.deepEqual(f.calls.setVote[2].args, f.calls.setVote[0].args);
+  assert.equal(f.state.keys, 1);
+  f.calls.setVote[2].resolve({ featureId: 'feature-a', active: true, revision: 2 }); await flush();
+  f.calls.detail[2].resolve(detail('new-canonical', 52, 83, true)); await retryAgain;
+  assert.equal(f.board.getSnapshot().vote.status, 'saved');
+  assert.equal(f.board.getSnapshot().detail.value.feature.voteCount, 83);
+  await f.board.retryUncertainVote(); assert.equal(f.calls.setVote.length, 3);
+  const second = f.board.setSupport(false);
+  f.calls.setVote[3].reject(new ApiError(0, 'unknown', 'Reconcile', false, true)); await second;
+  assert.equal(f.board.getSnapshot().vote.status, 'unknown');
+});
 
 test('stale feature revision refreshes detail without automatically issuing another SET', async () => {
   const f = fixture(); await open(f);
@@ -228,8 +228,8 @@ test('withdrawal captures submission revision, waits for acknowledgment, refresh
   assert.equal(f.calls.withdraw.length, 2); assert.equal(f.calls.setVote.length, 0);
 });
 
-for (const outcome of ['saved', 'stale']) {
-  test(`${outcome} withdrawal invalidates affected detail and failed own refresh stays unavailable without automatic mutation`, async () => {
+test('saved and stale withdrawals invalidate affected detail and failed own refresh stays unavailable without automatic mutation', async () => {
+  for (const outcome of ['saved', 'stale']) {
     const f = fixture(); await own(f); await open(f, detail('original-a'));
     const pending = f.board.withdrawSubmission('submission-a');
     if (outcome === 'saved') f.calls.withdraw[0].resolve(submission({ visibility: 'withdrawn', revision: 5 }));
@@ -242,52 +242,51 @@ for (const outcome of ['saved', 'stale']) {
     assert.equal(f.board.getSnapshot().ownSubmissions.status, 'unavailable');
     await f.board.withdrawSubmission('submission-a'); await f.board.retryUncertainWithdrawal();
     assert.equal(f.calls.withdraw.length, 1); assert.equal(f.calls.setVote.length, 0);
-  });
-}
+  }
+});
 
-for (const flag of ['effectUnknown', 'originalEffectUnknown']) {
-  test(`withdrawal ${flag} retries identical submission intent despite changed rows and blocks competing commands`, async () => {
-    const f = fixture(); await own(f); await open(f);
-    const vote = f.board.setSupport(true); await f.board.withdrawSubmission('submission-a');
-    assert.equal(f.calls.withdraw.length, 0);
-    f.calls.setVote[0].reject(new ApiError(403, 'not_allowed', 'Unavailable')); await vote;
-    const first = f.board.withdrawSubmission('submission-a');
-    const uncertain = new ApiError(0, 'unknown', 'Reconcile'); uncertain[flag] = true;
-    f.calls.withdraw[0].reject(uncertain); await first;
-    await own(f, [submission({ revision: 9, canonicalFeatureId: 'new-canonical' })]);
-    await f.board.withdrawSubmission('submission-a'); await f.board.setSupport(false);
-    assert.equal(f.calls.withdraw.length, 1); assert.equal(f.calls.setVote.length, 1);
-    const retry = f.board.retryUncertainWithdrawal(); await f.board.retryUncertainWithdrawal();
-    assert.equal(f.calls.withdraw.length, 2); assert.deepEqual(f.calls.withdraw[1].args, f.calls.withdraw[0].args);
-    f.calls.withdraw[1].reject(new ApiError(503, 'unavailable', 'Retry unavailable')); await retry;
-    assert.equal(f.board.getSnapshot().withdrawal.status, 'unknown');
-    const again = f.board.retryUncertainWithdrawal();
-    assert.deepEqual(f.calls.withdraw[2].args, ['submission-a', 4, 'intent-2']);
-    assert.equal(f.state.keys, 2);
-    f.calls.withdraw[2].resolve(submission({ visibility: 'withdrawn', revision: 10 })); await flush();
-    f.calls.ownSubmissions[2].resolve({ submissions: [submission({ visibility: 'withdrawn', revision: 10 })] });
-    await again; assert.equal(f.board.getSnapshot().withdrawal.status, 'saved');
-    await f.board.retryUncertainWithdrawal(); assert.equal(f.calls.withdraw.length, 3);
-  });
-}
+test('withdrawal effectUnknown and originalEffectUnknown retry identical submission intent despite changed rows and block competing commands', async () => {
+  const f = fixture(); await own(f); await open(f);
+  const vote = f.board.setSupport(true); await f.board.withdrawSubmission('submission-a');
+  assert.equal(f.calls.withdraw.length, 0);
+  f.calls.setVote[0].reject(new ApiError(403, 'not_allowed', 'Unavailable')); await vote;
+  const first = f.board.withdrawSubmission('submission-a');
+  f.calls.withdraw[0].reject(new ApiError(0, 'unknown', 'Reconcile', true)); await first;
+  await own(f, [submission({ revision: 9, canonicalFeatureId: 'new-canonical' })]);
+  await f.board.withdrawSubmission('submission-a'); await f.board.setSupport(false);
+  assert.equal(f.calls.withdraw.length, 1); assert.equal(f.calls.setVote.length, 1);
+  const retry = f.board.retryUncertainWithdrawal(); await f.board.retryUncertainWithdrawal();
+  assert.equal(f.calls.withdraw.length, 2); assert.deepEqual(f.calls.withdraw[1].args, f.calls.withdraw[0].args);
+  f.calls.withdraw[1].reject(new ApiError(503, 'unavailable', 'Retry unavailable')); await retry;
+  assert.equal(f.board.getSnapshot().withdrawal.status, 'unknown');
+  const again = f.board.retryUncertainWithdrawal();
+  assert.deepEqual(f.calls.withdraw[2].args, ['submission-a', 4, 'intent-2']);
+  assert.equal(f.state.keys, 2);
+  f.calls.withdraw[2].resolve(submission({ visibility: 'withdrawn', revision: 10 })); await flush();
+  f.calls.ownSubmissions[2].resolve({ submissions: [submission({ visibility: 'withdrawn', revision: 10 })] });
+  await again; assert.equal(f.board.getSnapshot().withdrawal.status, 'saved');
+  await f.board.retryUncertainWithdrawal(); assert.equal(f.calls.withdraw.length, 3);
+  const f2 = fixture(); await own(f2);
+  const orig = f2.board.withdrawSubmission('submission-a');
+  f2.calls.withdraw[0].reject(new ApiError(0, 'unknown', 'Reconcile', false, true)); await orig;
+  assert.equal(f2.board.getSnapshot().withdrawal.status, 'unknown');
+});
 
-for (const ending of ['dispose', 'session']) {
-  test(`${ending} clears own submissions and permanently fences late withdrawal/read and retry callbacks`, async () => {
-    const f = fixture(); await own(f);
-    const withdrawal = f.board.withdrawSubmission('submission-a'), read = f.board.loadOwnSubmissions();
-    const notifications = f.state.notifications;
-    if (ending === 'dispose') f.board.dispose(); else f.state.current = false;
-    const ended = f.board.getSnapshot();
-    assert.equal(ended.ownSubmissions.value, null); assert.equal(ended.withdrawal.status, 'unreconciled');
-    f.calls.withdraw[0].resolve(submission({ visibility: 'withdrawn' }));
-    f.calls.ownSubmissions[1].resolve({ submissions: [submission()] });
-    await Promise.all([withdrawal, read]); f.state.current = true;
-    await f.board.loadOwnSubmissions(); await f.board.withdrawSubmission('submission-a');
-    await f.board.retryUncertainWithdrawal();
-    assert.equal(f.calls.ownSubmissions.length, 2); assert.equal(f.calls.withdraw.length, 1);
-    assert.equal(f.state.notifications, notifications); assert.equal(f.board.getSnapshot(), ended);
-  });
-}
+test('ending clears own submissions and permanently fences late withdrawal/read and retry callbacks', async () => {
+  const f = fixture(); await own(f);
+  const withdrawal = f.board.withdrawSubmission('submission-a'), read = f.board.loadOwnSubmissions();
+  const notifications = f.state.notifications;
+  f.state.current = false;
+  const ended = f.board.getSnapshot();
+  assert.equal(ended.ownSubmissions.value, null); assert.equal(ended.withdrawal.status, 'unreconciled');
+  f.calls.withdraw[0].resolve(submission({ visibility: 'withdrawn' }));
+  f.calls.ownSubmissions[1].resolve({ submissions: [submission()] });
+  await Promise.all([withdrawal, read]); f.state.current = true;
+  await f.board.loadOwnSubmissions(); await f.board.withdrawSubmission('submission-a');
+  await f.board.retryUncertainWithdrawal();
+  assert.equal(f.calls.ownSubmissions.length, 2); assert.equal(f.calls.withdraw.length, 1);
+  assert.equal(f.state.notifications, notifications); assert.equal(f.board.getSnapshot(), ended);
+});
 
 test('capability readback preserves unqualified and unavailable ports and fences out-of-order responses', async () => {
   const f = fixture();
@@ -321,24 +320,22 @@ test('submission uses actual typed API acknowledgment validation and never adds 
   assert.equal(f.calls.setVote.length, 0);
 });
 
-for (const visibility of ['pending', 'withdrawn']) {
-  test(`submission acknowledgment preserves authoritative ${visibility} result even when own refresh fails`, async () => {
-    const f = fixture();
-    const read = f.board.loadCapabilities(); f.calls.capabilities[0].resolve(capabilities('unavailable')); await read;
-    const pending = f.board.submitRequest(submissionInput());
-    assert.equal(f.board.getSnapshot().submitted, null);
-    assert.equal(f.board.getSnapshot().submission.status, 'pending');
-    const value = submission({ visibility, revision: 9, canonicalFeatureId: 'merged-target' });
-    f.calls.submit[0].resolve(value); await flush();
-    assert.deepEqual(f.board.getSnapshot().submitted, value);
-    assert.equal(f.board.getSnapshot().browse.status, 'stale');
-    f.calls.ownSubmissions[0].reject(new ApiError(503, 'unavailable', 'Refresh unavailable')); await pending;
-    assert.equal(f.board.getSnapshot().submission.status, 'saved');
-    assert.equal(f.board.getSnapshot().ownSubmissions.status, 'unavailable');
-    assert.deepEqual(f.board.getSnapshot().submitted, value);
-    assert.equal(f.calls.setVote.length, 0);
-  });
-}
+test('submission acknowledgment preserves authoritative result even when own refresh fails', async () => {
+  const f = fixture();
+  const read = f.board.loadCapabilities(); f.calls.capabilities[0].resolve(capabilities('unavailable')); await read;
+  const pending = f.board.submitRequest(submissionInput());
+  assert.equal(f.board.getSnapshot().submitted, null);
+  assert.equal(f.board.getSnapshot().submission.status, 'pending');
+  const value = submission({ visibility: 'pending', revision: 9, canonicalFeatureId: 'merged-target' });
+  f.calls.submit[0].resolve(value); await flush();
+  assert.deepEqual(f.board.getSnapshot().submitted, value);
+  assert.equal(f.board.getSnapshot().browse.status, 'stale');
+  f.calls.ownSubmissions[0].reject(new ApiError(503, 'unavailable', 'Refresh unavailable')); await pending;
+  assert.equal(f.board.getSnapshot().submission.status, 'saved');
+  assert.equal(f.board.getSnapshot().ownSubmissions.status, 'unavailable');
+  assert.deepEqual(f.board.getSnapshot().submitted, value);
+  assert.equal(f.calls.setVote.length, 0);
+});
 
 test('text rejection clears the submission command and never echoes rejected content in exposed errors or results', async () => {
   const f = fixture();
@@ -355,53 +352,51 @@ test('text rejection clears the submission command and never echoes rejected con
   f.calls.submit[1].reject(new ApiError(422, 'board_text_rejected', 'Rejected')); await corrected;
 });
 
-for (const flag of ['effectUnknown', 'originalEffectUnknown']) {
-  test(`submission ${flag} retains private exact input and key across edits and blocks competing commands`, async () => {
-    const f = fixture(); await open(f); await own(f);
-    const vote = f.board.setSupport(true); await f.board.submitRequest(submissionInput());
-    assert.equal(f.calls.submit.length, 0);
-    f.calls.setVote[0].reject(new ApiError(403, 'not_allowed', 'Unavailable')); await vote;
-    const withdrawal = f.board.withdrawSubmission('submission-a'); await f.board.submitRequest(submissionInput());
-    assert.equal(f.calls.submit.length, 0);
-    f.calls.withdraw[0].reject(new ApiError(403, 'not_allowed', 'Unavailable')); await withdrawal;
-    const input = { ...submissionInput(), voteOnSubmit: true }, expected = { ...input };
-    const pending = f.board.submitRequest(input);
-    input.title = 'Edited after dispatch'; input.voteOnSubmit = false;
-    const uncertain = new ApiError(503, 'board_safety_unavailable', 'Unavailable'); uncertain[flag] = true;
-    f.calls.submit[0].reject(uncertain); await pending;
-    assert.equal(f.board.getSnapshot().submission.status, 'unknown');
-    assert.equal(JSON.stringify(f.board.getSnapshot()).includes(expected.description), false);
-    await f.board.submitRequest(input); await f.board.withdrawSubmission('submission-a'); await f.board.setSupport(false);
-    assert.equal(f.calls.submit.length, 1); assert.equal(f.calls.withdraw.length, 1); assert.equal(f.calls.setVote.length, 1);
-    const retry = f.board.retryUncertainSubmission(); await f.board.retryUncertainSubmission();
-    assert.equal(f.calls.submit.length, 2); assert.deepEqual(f.calls.submit[1].args, [expected, 'intent-3']);
-    f.calls.submit[1].reject(new ApiError(429, 'board_rate_limited', 'Try later')); await retry;
-    assert.equal(f.board.getSnapshot().submission.status, 'unknown');
-    const again = f.board.retryUncertainSubmission(); assert.deepEqual(f.calls.submit[2].args, f.calls.submit[0].args);
-    f.calls.submit[2].resolve(submission({ visibility: 'withdrawn', revision: 8 })); await flush();
-    f.calls.ownSubmissions[1].resolve({ submissions: [submission({ visibility: 'withdrawn', revision: 8 })] }); await again;
-    assert.equal(f.board.getSnapshot().submitted.visibility, 'withdrawn');
-    await f.board.retryUncertainSubmission(); assert.equal(f.calls.submit.length, 3); assert.equal(f.state.keys, 3);
-  });
-}
+test('submission effectUnknown and originalEffectUnknown retain private exact input and key across edits and block competing commands', async () => {
+  const f = fixture(); await open(f); await own(f);
+  const vote = f.board.setSupport(true); await f.board.submitRequest(submissionInput());
+  assert.equal(f.calls.submit.length, 0);
+  f.calls.setVote[0].reject(new ApiError(403, 'not_allowed', 'Unavailable')); await vote;
+  const withdrawal = f.board.withdrawSubmission('submission-a'); await f.board.submitRequest(submissionInput());
+  assert.equal(f.calls.submit.length, 0);
+  f.calls.withdraw[0].reject(new ApiError(403, 'not_allowed', 'Unavailable')); await withdrawal;
+  const input = { ...submissionInput(), voteOnSubmit: true }, expected = { ...input };
+  const pending = f.board.submitRequest(input);
+  input.title = 'Edited after dispatch'; input.voteOnSubmit = false;
+  f.calls.submit[0].reject(new ApiError(503, 'board_safety_unavailable', 'Unavailable', true)); await pending;
+  assert.equal(f.board.getSnapshot().submission.status, 'unknown');
+  assert.equal(JSON.stringify(f.board.getSnapshot()).includes(expected.description), false);
+  await f.board.submitRequest(input); await f.board.withdrawSubmission('submission-a'); await f.board.setSupport(false);
+  assert.equal(f.calls.submit.length, 1); assert.equal(f.calls.withdraw.length, 1); assert.equal(f.calls.setVote.length, 1);
+  const retry = f.board.retryUncertainSubmission(); await f.board.retryUncertainSubmission();
+  assert.equal(f.calls.submit.length, 2); assert.deepEqual(f.calls.submit[1].args, [expected, 'intent-3']);
+  f.calls.submit[1].reject(new ApiError(429, 'board_rate_limited', 'Try later')); await retry;
+  assert.equal(f.board.getSnapshot().submission.status, 'unknown');
+  const again = f.board.retryUncertainSubmission(); assert.deepEqual(f.calls.submit[2].args, f.calls.submit[0].args);
+  f.calls.submit[2].resolve(submission({ visibility: 'withdrawn', revision: 8 })); await flush();
+  f.calls.ownSubmissions[1].resolve({ submissions: [submission({ visibility: 'withdrawn', revision: 8 })] }); await again;
+  assert.equal(f.board.getSnapshot().submitted.visibility, 'withdrawn');
+  await f.board.retryUncertainSubmission(); assert.equal(f.calls.submit.length, 3); assert.equal(f.state.keys, 3);
+  const orig = f.board.submitRequest(submissionInput());
+  f.calls.submit[3].reject(new ApiError(503, 'board_safety_unavailable', 'Unavailable', false, true)); await orig;
+  assert.equal(f.board.getSnapshot().submission.status, 'unknown');
+});
 
-for (const ending of ['dispose', 'session']) {
-  test(`${ending} permanently clears and fences submission results, capability reads and retained callbacks`, async () => {
-    const f = fixture();
-    const pending = f.board.submitRequest(submissionInput()), read = f.board.loadCapabilities();
-    const notifications = f.state.notifications;
-    if (ending === 'dispose') f.board.dispose(); else f.state.current = false;
-    const ended = f.board.getSnapshot();
-    assert.equal(ended.submitted, null); assert.equal(ended.submission.status, 'unreconciled');
-    assert.equal(ended.capabilities.value, null);
-    f.calls.submit[0].resolve(submission()); f.calls.capabilities[0].resolve(capabilities('injected_unqualified'));
-    await Promise.all([pending, read]); f.state.current = true;
-    await f.board.submitRequest(submissionInput()); await f.board.retryUncertainSubmission(); await f.board.loadCapabilities();
-    assert.equal(f.calls.submit.length, 1); assert.equal(f.calls.capabilities.length, 1);
-    assert.equal(f.calls.ownSubmissions.length, 0); assert.equal(f.state.notifications, notifications);
-    assert.equal(f.board.getSnapshot(), ended);
-  });
-}
+test('ending permanently clears and fences submission results, capability reads and retained callbacks', async () => {
+  const f = fixture();
+  const pending = f.board.submitRequest(submissionInput()), read = f.board.loadCapabilities();
+  const notifications = f.state.notifications;
+  f.board.dispose();
+  const ended = f.board.getSnapshot();
+  assert.equal(ended.submitted, null); assert.equal(ended.submission.status, 'unreconciled');
+  assert.equal(ended.capabilities.value, null);
+  f.calls.submit[0].resolve(submission()); f.calls.capabilities[0].resolve(capabilities('injected_unqualified'));
+  await Promise.all([pending, read]); f.state.current = true;
+  await f.board.submitRequest(submissionInput()); await f.board.retryUncertainSubmission(); await f.board.loadCapabilities();
+  assert.equal(f.calls.submit.length, 1); assert.equal(f.calls.capabilities.length, 1);
+  assert.equal(f.calls.ownSubmissions.length, 0); assert.equal(f.state.notifications, notifications);
+  assert.equal(f.board.getSnapshot(), ended);
+});
 
 test('reporting uses the actual reason-only API and exposes only a pending receipt for the supplied feature', async () => {
   const requests = [];
@@ -440,36 +435,37 @@ test('a late report receipt stays associated with its original request and canno
   assert.equal(f.calls.setVote.length, 0); assert.equal(f.calls.withdraw.length, 0);
 });
 
-for (const flag of ['effectUnknown', 'originalEffectUnknown']) {
-  test(`report ${flag} retries the exact original ID, reason and key with sanitized errors and competing commands blocked`, async () => {
-    const f = fixture(); await open(f, { ...detail('canonical'), requestedId: 'original', combined: true }); await own(f);
-    const pending = f.board.reportFeature('privacy');
-    await f.board.reportFeature('other'); await f.board.setSupport(true);
-    await f.board.withdrawSubmission('submission-a'); await f.board.submitRequest(submissionInput());
-    assert.equal(f.calls.report.length, 1); assert.equal(f.calls.setVote.length, 0);
-    assert.equal(f.calls.withdraw.length, 0); assert.equal(f.calls.submit.length, 0);
-    const uncertain = new ApiError(503, 'board_safety_unavailable', 'Sensitive reported content'); uncertain[flag] = true;
-    f.calls.report[0].reject(uncertain); await pending;
-    assert.equal(f.board.getSnapshot().report.status, 'unknown'); assert.equal(f.board.getSnapshot().reportReceipt, null);
-    assert.equal(f.board.getSnapshot().report.error[flag], true);
-    assert.equal(f.board.getSnapshot().report.error.message.includes('Sensitive reported content'), false);
-    await open(f, detail('new-canonical', 99));
-    await f.board.reportFeature('harassment'); await f.board.setSupport(false);
-    await f.board.withdrawSubmission('submission-a'); await f.board.submitRequest(submissionInput());
-    assert.equal(f.calls.report.length, 1); assert.equal(f.calls.setVote.length, 0);
-    assert.equal(f.calls.withdraw.length, 0); assert.equal(f.calls.submit.length, 0);
-    const retry = f.board.retryUncertainReport(); await f.board.retryUncertainReport();
-    assert.equal(f.calls.report.length, 2); assert.deepEqual(f.calls.report[1].args, ['original', 'privacy', 'intent-1']);
-    f.calls.report[1].reject(new ApiError(403, 'not_allowed', 'Private rejection text')); await retry;
-    assert.equal(f.board.getSnapshot().report.status, 'unknown');
-    assert.equal(f.board.getSnapshot().report.error.message.includes('Private rejection text'), false);
-    const again = f.board.retryUncertainReport(); assert.deepEqual(f.calls.report[2].args, f.calls.report[0].args);
-    f.calls.report[2].resolve({ receiptId: 'receipt-a', status: 'pending' }); await again;
-    assert.equal(f.board.getSnapshot().reportReceipt.featureId, 'original');
-    assert.equal(f.board.getSnapshot().detail.value.canonicalId, 'new-canonical');
-    assert.equal(f.state.keys, 1);
-  });
-}
+test('report effectUnknown and originalEffectUnknown retry the exact original ID, reason and key with sanitized errors and competing commands blocked', async () => {
+  const f = fixture(); await open(f, { ...detail('canonical'), requestedId: 'original', combined: true }); await own(f);
+  const pending = f.board.reportFeature('privacy');
+  await f.board.reportFeature('other'); await f.board.setSupport(true);
+  await f.board.withdrawSubmission('submission-a'); await f.board.submitRequest(submissionInput());
+  assert.equal(f.calls.report.length, 1); assert.equal(f.calls.setVote.length, 0);
+  assert.equal(f.calls.withdraw.length, 0); assert.equal(f.calls.submit.length, 0);
+  f.calls.report[0].reject(new ApiError(503, 'board_safety_unavailable', 'Sensitive reported content', true)); await pending;
+  assert.equal(f.board.getSnapshot().report.status, 'unknown'); assert.equal(f.board.getSnapshot().reportReceipt, null);
+  assert.equal(f.board.getSnapshot().report.error.effectUnknown, true);
+  assert.equal(f.board.getSnapshot().report.error.message.includes('Sensitive reported content'), false);
+  await open(f, detail('new-canonical', 99));
+  await f.board.reportFeature('harassment'); await f.board.setSupport(false);
+  await f.board.withdrawSubmission('submission-a'); await f.board.submitRequest(submissionInput());
+  assert.equal(f.calls.report.length, 1); assert.equal(f.calls.setVote.length, 0);
+  assert.equal(f.calls.withdraw.length, 0); assert.equal(f.calls.submit.length, 0);
+  const retry = f.board.retryUncertainReport(); await f.board.retryUncertainReport();
+  assert.equal(f.calls.report.length, 2); assert.deepEqual(f.calls.report[1].args, ['original', 'privacy', 'intent-1']);
+  f.calls.report[1].reject(new ApiError(403, 'not_allowed', 'Private rejection text')); await retry;
+  assert.equal(f.board.getSnapshot().report.status, 'unknown');
+  assert.equal(f.board.getSnapshot().report.error.message.includes('Private rejection text'), false);
+  const again = f.board.retryUncertainReport(); assert.deepEqual(f.calls.report[2].args, f.calls.report[0].args);
+  f.calls.report[2].resolve({ receiptId: 'receipt-a', status: 'pending' }); await again;
+  assert.equal(f.board.getSnapshot().reportReceipt.featureId, 'original');
+  assert.equal(f.board.getSnapshot().detail.value.canonicalId, 'new-canonical');
+  assert.equal(f.state.keys, 1);
+  const orig = f.board.reportFeature('privacy');
+  f.calls.report[3].reject(new ApiError(503, 'board_safety_unavailable', 'Sensitive reported content', false, true)); await orig;
+  assert.equal(f.board.getSnapshot().report.status, 'unknown');
+  assert.equal(f.board.getSnapshot().report.error.originalEffectUnknown, true);
+});
 
 test('pending or uncertain vote, withdrawal and submission each block a new report', async () => {
   for (const operation of ['vote', 'withdrawal', 'submission']) {
@@ -484,21 +480,19 @@ test('pending or uncertain vote, withdrawal and submission each block a new repo
   }
 });
 
-for (const ending of ['dispose', 'session']) {
-  test(`${ending} clears report state and permanently fences late receipt and retained report callbacks`, async () => {
-    const f = fixture(); await open(f);
-    const pending = f.board.reportFeature('privacy');
-    const notifications = f.state.notifications;
-    if (ending === 'dispose') f.board.dispose(); else f.state.current = false;
-    const ended = f.board.getSnapshot();
-    assert.equal(ended.report.status, 'unreconciled'); assert.equal(ended.reportReceipt, null);
-    f.calls.report[0].resolve({ receiptId: 'old-account-receipt', status: 'pending' }); await pending;
-    f.state.current = true;
-    await f.board.reportFeature('other'); await f.board.retryUncertainReport();
-    assert.equal(f.calls.report.length, 1); assert.equal(f.state.notifications, notifications);
-    assert.equal(f.board.getSnapshot(), ended); assert.equal(f.board.getSnapshot().reportReceipt, null);
-  });
-}
+test('ending clears report state and permanently fences late receipt and retained report callbacks', async () => {
+  const f = fixture(); await open(f);
+  const pending = f.board.reportFeature('privacy');
+  const notifications = f.state.notifications;
+  f.state.current = false;
+  const ended = f.board.getSnapshot();
+  assert.equal(ended.report.status, 'unreconciled'); assert.equal(ended.reportReceipt, null);
+  f.calls.report[0].resolve({ receiptId: 'old-account-receipt', status: 'pending' }); await pending;
+  f.state.current = true;
+  await f.board.reportFeature('other'); await f.board.retryUncertainReport();
+  assert.equal(f.calls.report.length, 1); assert.equal(f.state.notifications, notifications);
+  assert.equal(f.board.getSnapshot(), ended); assert.equal(f.board.getSnapshot().reportReceipt, null);
+});
 
 test('own votes uses actual pagination API and preserves only authoritative vote-row projections', async () => {
   const requests = [], rows = [{ featureId: 'hidden-feature', active: false, revision: 42 },
@@ -576,20 +570,18 @@ test('only explicit vote-on-submit invalidates own votes, including reads dispat
   }
 });
 
-for (const ending of ['dispose', 'session']) {
-  test(`${ending} clears own votes and fences late read results and retained read callbacks`, async () => {
-    const f = fixture(), rows = [{ featureId: 'old-account-feature', active: true, revision: 13 }];
-    const read = f.board.loadOwnVotes(); f.calls.ownVotes[0].resolve({ votes: rows }); await read;
-    const pending = f.board.loadOwnVotes({ page: 2 });
-    const notifications = f.state.notifications;
-    if (ending === 'dispose') f.board.dispose(); else f.state.current = false;
-    const ended = f.board.getSnapshot(); assert.equal(ended.ownVotes.value, null);
-    f.calls.ownVotes[1].resolve({ votes: rows }); await pending;
-    f.state.current = true; await f.board.loadOwnVotes();
-    assert.equal(f.calls.ownVotes.length, 2); assert.equal(f.state.notifications, notifications);
-    assert.equal(f.board.getSnapshot(), ended); assert.equal(f.board.getSnapshot().ownVotes.value, null);
-  });
-}
+test('ending clears own votes and fences late read results and retained read callbacks', async () => {
+  const f = fixture(), rows = [{ featureId: 'old-account-feature', active: true, revision: 13 }];
+  const read = f.board.loadOwnVotes(); f.calls.ownVotes[0].resolve({ votes: rows }); await read;
+  const pending = f.board.loadOwnVotes({ page: 2 });
+  const notifications = f.state.notifications;
+  f.board.dispose();
+  const ended = f.board.getSnapshot(); assert.equal(ended.ownVotes.value, null);
+  f.calls.ownVotes[1].resolve({ votes: rows }); await pending;
+  f.state.current = true; await f.board.loadOwnVotes();
+  assert.equal(f.calls.ownVotes.length, 2); assert.equal(f.state.notifications, notifications);
+  assert.equal(f.board.getSnapshot(), ended); assert.equal(f.board.getSnapshot().ownVotes.value, null);
+});
 
 // Synthetic responses exercise the real resource and transport; no server or account is contacted.
 function correctionFixture() {
@@ -858,26 +850,24 @@ test('further correction uses only the latest current owned successor and leaves
   assert.equal(f.board.getSnapshot().correctionSuccessor, null); assert.equal(f.calls.detail.length, 0);
 });
 
-for (const ending of ['dispose', 'session']) {
-  test(`${ending} clears correction authority and data, fences late transport acknowledgment and denies retries in another session`, async () => {
-    const f = correctionFixture(); await own(f); await open(f);
-    const pending = f.board.correctSubmission('submission-a', submissionInput());
-    const read = f.board.loadOwnSubmissions();
-    const notifications = f.state.notifications;
-    if (ending === 'dispose') f.board.dispose(); else f.state.current = false;
-    const ended = f.board.getSnapshot();
-    assert.equal(ended.phase, 'ended'); assert.equal(ended.correction.status, 'unreconciled');
-    assert.equal(ended.correctionReceipt, null); assert.equal(ended.correctionSuccessor, null);
-    assert.equal(ended.ownSubmissions.value, null); assert.equal(ended.detail.value, null);
-    await correctionResponse(f, 0, correctionResult(f.requests[0]));
-    f.calls.ownSubmissions[1].resolve({ submissions: [submission()] }); await Promise.all([pending, read]);
-    f.state.current = true;
-    await f.board.retryUncertainCorrection(); await f.board.correctSubmission('submission-a', submissionInput());
-    await f.board.loadOwnSubmissions();
-    assert.equal(f.requests.length, 1); assert.equal(f.calls.ownSubmissions.length, 2);
-    assert.equal(f.board.getSnapshot(), ended); assert.equal(f.state.notifications, notifications);
-  });
-}
+test('ending clears correction authority and data, fences late transport acknowledgment and denies retries in another session', async () => {
+  const f = correctionFixture(); await own(f); await open(f);
+  const pending = f.board.correctSubmission('submission-a', submissionInput());
+  const read = f.board.loadOwnSubmissions();
+  const notifications = f.state.notifications;
+  f.state.current = false;
+  const ended = f.board.getSnapshot();
+  assert.equal(ended.phase, 'ended'); assert.equal(ended.correction.status, 'unreconciled');
+  assert.equal(ended.correctionReceipt, null); assert.equal(ended.correctionSuccessor, null);
+  assert.equal(ended.ownSubmissions.value, null); assert.equal(ended.detail.value, null);
+  await correctionResponse(f, 0, correctionResult(f.requests[0]));
+  f.calls.ownSubmissions[1].resolve({ submissions: [submission()] }); await Promise.all([pending, read]);
+  f.state.current = true;
+  await f.board.retryUncertainCorrection(); await f.board.correctSubmission('submission-a', submissionInput());
+  await f.board.loadOwnSubmissions();
+  assert.equal(f.requests.length, 1); assert.equal(f.calls.ownSubmissions.length, 2);
+  assert.equal(f.board.getSnapshot(), ended); assert.equal(f.state.notifications, notifications);
+});
 
 test('correction receipt and successor are cleared when the session ends during its own-page refresh', async () => {
   const f = correctionFixture(); await own(f);

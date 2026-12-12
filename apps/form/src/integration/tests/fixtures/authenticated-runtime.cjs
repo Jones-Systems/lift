@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./transpile-cache.cjs');
 const root = path.resolve(__dirname, '../../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 const origin = 'https://form.example.invalid';
 const noop = () => {};
 const jsx = (type, props, key) => ({ type, props, key });
@@ -22,9 +24,7 @@ function loader(mocks = {}) {
     if (relative === 'features/index.ts') return load('features/shell/FormAccountApp.tsx');
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);

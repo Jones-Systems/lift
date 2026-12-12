@@ -17,17 +17,25 @@ on:
       - 'apps/form/app.json'
       - 'apps/form/app.config.ts'
       - 'apps/form/modules/**'
+      - '!apps/form/modules/**/*.md'
       - 'apps/form/scripts/ci-ios-simulator.py'
       - '.github/workflows/form-ios-simulator.yml'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - 'apps/form/**'
+      - '!apps/form/tests/**'
+      - '!apps/form/jest.config.cjs'
+      - '!apps/form/src/**/__tests__/**'
+      - '!apps/form/src/**/tests/**'
+      - '!apps/form/scripts/*.test.cjs'
+      - '!apps/form/scripts/*.test.py'
+      - '!apps/form/e2e/**'
+      - '!apps/form/**/*.md'
       - '.gitattributes'
       - '.github/workflows/form-ios-simulator.yml'
       - 'scripts/native-impact.py'
       - 'scripts/native-impact.test.py'
-      - 'scripts/ci-placement.test.py'
 
 permissions:
   contents: read
