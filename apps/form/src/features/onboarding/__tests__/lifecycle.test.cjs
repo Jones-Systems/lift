@@ -6,8 +6,9 @@ const ts = require('typescript');
 
 // Execute the actual component callbacks and effects with controlled promises, without a native renderer or scratch.
 function harness(file) {
-  const slots = []; let cursor = 0; let effects = []; let props; let tree; let commandKeys = 0;
+  const slots = []; let cursor = 0; let effects = []; let props; let tree; let commandKeys = 0; const announcements = [];
   const react = {
+    Fragment: 'Fragment',
     useState(initial) {
       const i = cursor++;
       if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial;
@@ -30,6 +31,8 @@ function harness(file) {
   const jsx = (type, props) => ({ type, props: props ?? {} });
   let ApiError;
   const names = new Proxy({}, { get: (_, key) => key });
+  // Components resolve to their names; hooks and helpers to no-ops.
+  const motionless = new Proxy({}, { get: (_, key) => (typeof key === 'string' && /^[A-Z]/.test(key) ? key : () => undefined) });
   const tokens = new Proxy(() => {}, { get: () => tokens });
   const cache = new Map();
   function load(path) {
@@ -42,10 +45,16 @@ function harness(file) {
     const localRequire = name => {
       if (name === 'react') return react;
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
-      if (name === 'react-native') return { View: 'View', TextInput: 'TextInput', StyleSheet: { create: value => value } };
+      if (name === 'react-native') return { View: 'View', TextInput: 'TextInput', Pressable: 'Pressable', ScrollView: 'ScrollView',
+        Modal: 'Modal', KeyboardAvoidingView: 'KeyboardAvoidingView', StyleSheet: { create: value => value }, Platform: { OS: 'ios' },
+        AccessibilityInfo: { announceForAccessibility: text => announcements.push(text) },
+        Keyboard: { isVisible: () => false, addListener: () => ({ remove() {} }) } };
       if (name === 'react-native-svg') return { default: 'Svg', Circle: 'Circle', Path: 'Path' };
       if (name === 'react-native-reanimated') return { default: { createAnimatedComponent: value => value }, Easing: {},
         useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn(), useAnimatedProps: fn => fn() };
+      if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) };
+      // Motion, light and reader modules only run inside child components, which this harness never renders.
+      if (/\/shared\/(flowStep|light|motion|motionPrimitives|motionProvider|useScreenReader)$/.test(name)) return motionless;
       if (name.endsWith('/shared/ui')) return names;
       if (name.endsWith('/shared/icons')) return names;
       if (name.endsWith('/shared/tokens')) return { t: tokens, L: tokens };
@@ -80,7 +89,7 @@ function harness(file) {
     }
     return null;
   }
-  return { render, find, ApiError, loadModule: name => load(resolve(__dirname, '../../..', name)),
+  return { render, find, ApiError, announcements, loadModule: name => load(resolve(__dirname, '../../..', name)),
     dispose: () => { for (const slot of slots) slot?.cleanup?.(); }, id: id => find(node => node.props?.testID === id || node.props?.captureId === id) };
 }
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
@@ -125,7 +134,7 @@ test('stale start rejection cannot replace the new presentation state', async ()
   const props = { visible: true, speech, onUse() {}, onClose() {} };
   h.render(props); await settle(); h.render({ ...props, visible: false }); h.render(props);
   start.reject(new Error('old start')); await settle(); h.render();
-  assert.equal(h.find(node => node.type === 'Sheet').props.title, 'Answer with your voice');
+  assert.equal(h.id('a-voice-sheet').props.title, 'Answer with your voice');
 });
 
 test('only the started capture session enters editable review and explicit Use this', async () => {
@@ -577,4 +586,215 @@ test('an unknown async retry remains single flight while its response is pending
   f.start(); await settle(); f.h.render(); const retry = f.h.id('a-onboarding-notice').props.action.onPress;
   retry(); retry(); await settle(); assert.equal(f.posts().length, 2);
   wait.resolve(f.receipt); await settle(); f.h.render(); assert.ok(f.h.id('screen-onboarding-ready'));
+});
+
+/* ---------------- FPL-07: typed numbers, anchored notice and retry, refused goals, anchored voice actions ---------------- */
+
+function numberStepFixture(step, answers = {}, preferences = { heightUnit: 'cm', loadUnit: 'kg' }) {
+  const h = harness('OnboardingFlow.tsx'), calls = [];
+  const props = onboardingProps({ onboarding: async (base, patch) => {
+    calls.push(patch);
+    return { ...base, ...patch, answers: { ...base.answers, ...patch.answers }, revision: base.revision + 1 };
+  } });
+  props.account.onboarding = { ...props.account.onboarding, step, answers: { name: 'Original', ...answers } };
+  props.account.preferences = preferences;
+  h.render(props);
+  const part = (field, key) => h.id(field).props.parts.find(p => key === undefined || p.key === key);
+  const type = (field, text, key) => { part(field, key).onChangeText(text); h.render(); };
+  const footer = () => h.find(node => node.type === 'StepFooter');
+  return { h, props, calls, part, type, footer, async press() { footer().props.onPress(); await settle(); h.render(); } };
+}
+
+test('model: typed numbers accept exactly what a stepper can show and classify every other entry', () => {
+  const h = harness('OnboardingFlow.tsx');
+  const m = h.loadModule('features/onboarding/model.ts');
+  assert.equal(m.readTypedNumber(''), null); assert.equal(m.readTypedNumber(' 42 '), 42);
+  assert.ok(Number.isNaN(m.readTypedNumber('4.2'))); assert.ok(Number.isNaN(m.readTypedNumber('-4')));
+  assert.equal(m.readTypedNumber('70,5', true), 70.5); assert.equal(m.readTypedNumber('70.', true), 70);
+  assert.ok(Number.isNaN(m.readTypedNumber('70.25', true)));
+  assert.deepEqual(m.typedAge(''), { value: null, problem: null });
+  assert.deepEqual(m.typedAge('7'), { value: null, problem: 'low' });
+  assert.deepEqual(m.typedAge('13'), { value: 13, problem: null });
+  assert.deepEqual(m.typedAge('120'), { value: 120, problem: null });
+  assert.deepEqual(m.typedAge('121'), { value: null, problem: 'high' });
+  assert.deepEqual(m.typedAge('4a'), { value: null, problem: 'format' });
+  assert.deepEqual(m.typedHeightCm('49'), { value: null, problem: 'low' });
+  assert.deepEqual(m.typedHeightCm('260'), { value: 260, problem: null });
+  assert.deepEqual(m.typedHeightFtIn('5', ''), { value: 152.4, problem: null });
+  assert.deepEqual(m.typedHeightFtIn('', ''), { value: null, problem: null });
+  assert.equal(m.typedHeightFtIn('5', '12').problem, 'format');
+  assert.equal(m.typedHeightFtIn('1', '7').problem, 'low');
+  assert.equal(m.typedHeightFtIn('8', '7').problem, 'high');
+  // The extremes the stepper shows (1′ 8″ and 8′ 6″, 33 and 1102 lb) are accepted and clamp to the stored limits.
+  assert.equal(Math.round(m.typedHeightFtIn('1', '8').value / m.CM_PER_IN), 20);
+  assert.equal(m.typedHeightFtIn('8', '6').value <= 260, true);
+  assert.deepEqual(m.typedWeight('33', 'lb'), { value: 15, problem: null });
+  assert.deepEqual(m.typedWeight('1102', 'lb'), { value: 1102 * m.KG_PER_LB, problem: null });
+  assert.equal(m.typedWeight('1103', 'lb').problem, 'high');
+  assert.deepEqual(m.typedWeight('70.5', 'kg'), { value: 70.5, problem: null });
+  assert.equal(m.typedWeight('14.9', 'kg').problem, 'low');
+  assert.match(m.typedNumberHint('age'), /13 to 120/);
+  assert.match(m.typedNumberHint('height', 'ft-in'), /1′ 8″ to 8′ 6″/);
+  assert.match(m.typedNumberHint('weight', 'lb'), /33 to 1102 lb/);
+});
+
+test('typed age saves the typed value; an unfinished or out-of-range entry holds Continue without changing the answer', async () => {
+  const f = numberStepFixture('measurements', { age: 40 });
+  assert.equal(f.part('a-age-field').value, '40');
+  f.type('a-age-field', '7');
+  assert.equal(f.h.id('a-age-field').props.problem, 'low'); assert.equal(f.footer().props.disabled, true);
+  f.type('a-age-field', '130');
+  assert.equal(f.h.id('a-age-field').props.problem, 'high'); assert.equal(f.footer().props.disabled, true);
+  await f.press(); assert.deepEqual(f.calls, []);
+  f.type('a-age-field', '');
+  assert.equal(f.h.id('a-age-field').props.problem, null); assert.equal(f.footer().props.disabled, true);
+  f.type('a-age-field', '42');
+  assert.equal(f.footer().props.disabled, false);
+  await f.press();
+  assert.deepEqual(f.calls, [{ step: 'measurements', answers: { age: 42 } }]);
+  assert.ok(f.h.id('screen-onboarding-body'));
+});
+
+test('a stepper tap continues from the typed number and clamps it into range', async () => {
+  const f = numberStepFixture('measurements', { age: 40 });
+  f.type('a-age-field', '7'); f.h.id('a-age-field').props.onStep(1); f.h.render();
+  assert.equal(f.part('a-age-field').value, '13'); assert.equal(f.h.id('a-age-field').props.problem, null);
+  f.type('a-age-field', '119'); f.h.id('a-age-field').props.onStep(1); f.h.render(); f.h.id('a-age-field').props.onStep(1); f.h.render();
+  assert.equal(f.part('a-age-field').value, '120');
+  await f.press(); assert.deepEqual(f.calls[0].answers, { age: 120 });
+});
+
+test('I’d rather not say sits with the age question and saves no age', async () => {
+  const f = numberStepFixture('measurements', { age: 40 });
+  f.type('a-age-field', '7');
+  f.h.id('a-age-skip').props.onPress(); await settle(); f.h.render();
+  assert.deepEqual(f.calls, [{ step: 'measurements', answers: { age: null } }]);
+  assert.ok(f.h.id('screen-onboarding-body'));
+});
+
+test('imperial typed height and weight save in centimetres and kilograms; a bad inches part holds Continue', async () => {
+  const f = numberStepFixture('measurements', {}, { heightUnit: 'ft-in', loadUnit: 'lb' });
+  f.h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); f.h.render();
+  f.calls.length = 0;
+  assert.ok(f.h.id('screen-onboarding-body'));
+  assert.deepEqual(f.h.id('a-height-field').props.parts.map(p => p.key), ['ft', 'in']);
+  f.type('a-height-field', '5', 'ft'); f.type('a-height-field', '13', 'in');
+  assert.equal(f.h.id('a-height-field').props.problem, 'format'); assert.equal(f.footer().props.disabled, true);
+  await f.press(); assert.deepEqual(f.calls, []);
+  f.type('a-height-field', '10', 'in');
+  f.type('a-weight-field', '154');
+  assert.equal(f.footer().props.disabled, false);
+  await f.press();
+  assert.deepEqual(f.calls, [{ step: 'measurements', answers: { heightCm: 177.8, weightKg: 69.9 }, preferences: { heightUnit: 'ft-in', loadUnit: 'lb' } }]);
+});
+
+test('switching units drops unsettled typed text and the field shows the saved value in the new unit', () => {
+  const f = numberStepFixture('measurements', { heightCm: 180, weightKg: 80 });
+  f.h.find(node => node.type === 'StepFooter').props.onPress();
+  return settle().then(() => {
+    f.h.render();
+    f.type('a-height-field', '4');
+    assert.equal(f.h.id('a-height-field').props.problem, 'low');
+    f.h.id('a-units').props.onSelect('imperial'); f.h.render();
+    assert.equal(f.h.id('a-height-field').props.problem, null);
+    assert.deepEqual(f.h.id('a-height-field').props.parts.map(p => p.value), ['5', '11']);
+    assert.equal(f.part('a-weight-field').value, '176');
+  });
+});
+
+test('an unconfirmed write anchors its notice above the resting primary action, and only its retry moves on', async () => {
+  const h = harness('OnboardingFlow.tsx'); const calls = [];
+  const props = onboardingProps({ onboarding: async (base, patch) => {
+    calls.push(patch.answers.name);
+    if (calls.length === 1) throw new h.ApiError(0, 'network', 'Unknown', true);
+    return { ...base, ...patch, revision: 5 };
+  } });
+  h.render(props); h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
+  const footer = h.find(node => node.props?.testID === 'screen-onboarding-name').props.footer;
+  assert.equal(footer.props.notice.props.captureId, 'a-onboarding-notice');
+  assert.equal(footer.props.children.type, 'StepFooter');
+  assert.equal(footer.props.children.props.disabled, true);
+  assert.equal(h.find(node => node.type === 'Nav').props.onBack, undefined);
+  footer.props.notice.props.action.onPress(); await settle(); h.render();
+  assert.deepEqual(calls, ['Original', 'Original']);
+  assert.ok(h.id('screen-onboarding-age'));
+  assert.equal(h.find(node => node.props?.testID === 'screen-onboarding-age').props.footer.props.notice, null);
+});
+
+test('the step stage, progress and focus target follow the screen; evidence screens hold the progress of the question before', async () => {
+  const f = numberStepFixture('goals', { goals: ['stronger'] });
+  const stage = () => f.h.find(node => node.type?.name === 'StepStage');
+  const progress = () => f.h.id('a-onboarding-progress');
+  assert.equal(stage().props.screen, 'goals'); assert.equal(progress().props.progress, 4 / 8);
+  await f.press();
+  assert.equal(stage().props.screen, 'outcome-plans'); assert.equal(progress().props.progress, 4 / 8);
+  f.h.find(node => node.type === 'Nav').props.onBack(); f.h.render();
+  assert.equal(stage().props.screen, 'goals');
+});
+
+test('a fourth goal is refused without changing the answer, and the limit is said and shown', () => {
+  const f = numberStepFixture('goals', { goals: ['less-pain', 'stronger', 'keep-up-family'] });
+  assert.ok(f.h.id('screen-onboarding-goals'));
+  assert.equal(f.h.id('a-goal-3').props.silent, true); assert.equal(f.h.id('a-goal-0').props.silent, false);
+  assert.equal(f.h.id('a-goal-limit').props.trigger, null);
+  f.h.id('a-goal-3').props.onPress(); f.h.render();
+  assert.equal(f.h.id('a-goal-limit').props.trigger, 1);
+  assert.deepEqual(f.h.announcements, ['That’s three. Unselect one to choose another.']);
+  assert.equal(f.h.id('a-goal-3').props.selected, false);
+  f.h.id('a-goal-0').props.onPress(); f.h.render();
+  assert.equal(f.h.id('a-goal-limit'), null);
+  f.h.id('a-goal-3').props.onPress(); f.h.render();
+  assert.equal(f.h.id('a-goal-3').props.selected, true);
+  assert.equal(f.h.id('a-goal-limit').props.trigger, null);
+});
+
+test('voice actions live in the anchored bar, never inside the scrolling transcript content', async () => {
+  const h = harness('VoiceSheet.tsx'); const speech = speechFixture();
+  h.render({ visible: true, speech, onUse() {}, onClose() {} }); await settle();
+  speech.emit(draft('current')); h.render();
+  const frame = h.id('a-voice-sheet');
+  const within = (node, id) => h.find(n => n.props?.testID === id || n.props?.captureId === id, node);
+  assert.ok(within(frame.props.children, 'a-voice-transcript'));
+  assert.equal(within(frame.props.children, 'a-voice-use'), null);
+  assert.ok(within(frame.props.actions, 'a-voice-use'));
+  assert.equal(frame.props.title, 'Check what we heard');
+});
+
+test('every voice recovery state keeps a typed way out in the anchored bar', async () => {
+  for (const [availability, kind] of [
+    [{ available: false, reason: 'permission_denied' }, 'denied'],
+    [{ available: false, reason: 'recognizer_unavailable' }, 'unavailable'],
+  ]) {
+    const h = harness('VoiceSheet.tsx');
+    h.render({ visible: true, speech: speechFixture({ availability: async () => availability }), onUse() {}, onClose() {} }); await settle(); h.render();
+    assert.ok(h.find(n => n.props?.captureId === 'a-voice-type', h.id('a-voice-sheet').props.actions), kind);
+  }
+  const h = harness('VoiceSheet.tsx'); const speech = speechFixture();
+  h.render({ visible: true, speech, onUse() {}, onClose() {} }); await settle();
+  speech.emit({ ...draft('current', 'recording'), error: { sessionId: 'current', code: 'recognition_failed', message: 'x' } }); h.render();
+  const actions = h.id('a-voice-sheet').props.actions;
+  assert.ok(h.find(n => n.props?.captureId === 'a-voice-retry', actions)); assert.ok(h.find(n => n.props?.captureId === 'a-voice-type', actions));
+});
+
+test('body steppers continue from typed feet and inches and from a typed kilogram decimal on the half-kilogram grid', async () => {
+  const imperial = numberStepFixture('measurements', {}, { heightUnit: 'ft-in', loadUnit: 'lb' });
+  imperial.h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); imperial.h.render();
+  imperial.type('a-height-field', '5', 'ft');
+  imperial.h.id('a-height-field').props.onStep(1); imperial.h.render();
+  assert.deepEqual(imperial.h.id('a-height-field').props.parts.map(p => p.value), ['5', '1']);
+  imperial.type('a-height-field', '11', 'in');
+  imperial.h.id('a-height-field').props.onStep(1); imperial.h.render();
+  assert.deepEqual(imperial.h.id('a-height-field').props.parts.map(p => p.value), ['6', '0']);
+
+  const metric = numberStepFixture('measurements');
+  metric.h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); metric.h.render();
+  metric.type('a-weight-field', '70.3');
+  metric.h.id('a-weight-field').props.onStep(1); metric.h.render();
+  assert.equal(metric.part('a-weight-field').value, '70.5');
+  metric.type('a-weight-field', '70.3');
+  metric.h.id('a-weight-field').props.onStep(-1); metric.h.render();
+  assert.equal(metric.part('a-weight-field').value, '70');
+  metric.type('a-weight-field', '70.3');
+  await metric.press();
+  assert.deepEqual(metric.calls.at(-1).answers, { weightKg: 70.3 });
 });
