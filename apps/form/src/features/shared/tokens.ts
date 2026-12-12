@@ -27,6 +27,13 @@ export const formLayout = {
 
 const openMatLayout = { ...openMat.layout, ...formLayout };
 
+/**
+ * Interaction-state values shared by the form controls. `pressWash` is the opacity of the surface wash that
+ * previews a press on an unselected segment (the Open Mat chrome-track opacity, so it reads on every track colour);
+ * `spinMs` is one turn of a button's loading glyph, matching `BusyIndicator`.
+ */
+export const controlState = { pressWash: openMat.opacity.chromeTrack, spinMs: 900 } as const;
+
 const INK_RGB = '25, 61, 56';
 
 /**

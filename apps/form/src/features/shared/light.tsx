@@ -1,9 +1,13 @@
 // Luminous Open Mat light layers built from `light` tokens: a page backdrop (warm sun + aqua mat-light over
 // paper), a raised surface with layered elevation and a top sheen, and a soft glow. Decorative layers are
 // hidden from assistive tech and never take touches. Text on these layers uses `lightTextPairs` colours.
+// Elevation is a hierarchy: grouped panels sit flat, cards rest at e2, floating toasts at e3; dark themes add a
+// faint top highlight inside each shadow so depth still reads where a drop shadow cannot. Under Reduce
+// Transparency the translucent glows and sheens drop away and the opaque paper and surfaces remain.
 import { useId, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { usePrefs } from '../../variants/a/theme';
 import { light, t, variantTheme, type GradientStop, type RadialLayer } from './tokens';
 
 function stops(list: readonly GradientStop[]) {
@@ -18,6 +22,7 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
  */
 export function LightBackdrop({ style, testID }: { style?: StyleProp<ViewStyle>; testID?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const glows = !usePrefs().reduceTransparency;
   const sun = light.gradient.pageSun;
   const aqua = light.gradient.pageAqua;
   const page = variantTheme?.layers.gradient.page;
@@ -35,8 +40,8 @@ export function LightBackdrop({ style, testID }: { style?: StyleProp<ViewStyle>;
           </RadialGradient>
         </Defs>
         {page ? <Rect width="100%" height="100%" fill={`url(#${id}-page)`} /> : null}
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-sun)`} />
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-aqua)`} />
+        {glows ? <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-sun)`} /> : null}
+        {glows ? <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-aqua)`} /> : null}
         {ledger ? <Rect x={ledger.inset} width={ledger.width} height="100%" fill={ledger.color} /> : null}
       </Svg>
     </View>
@@ -89,7 +94,10 @@ export function surfaceStyle(role: SurfaceRole): ViewStyle | undefined {
 
 export type Elevation = keyof typeof light.elevation;
 
-/** Style for a raised surface: luminous white, hairline edge, layered ink-tinted shadow. */
+/**
+ * Style for a raised surface at `level`: the theme's card (fill, edge, radius) with that level's shadow, or on Open
+ * Mat luminous white with a hairline edge, a layered ink-tinted shadow and the inset sheen.
+ */
 export function elevationStyle(level: Exclude<Elevation, 'sheenInset' | 'sheet'> = 'e1'): ViewStyle {
   const card = surfaceStyle('card');
   if (card) return { ...card, boxShadow: light.elevation[level] };
@@ -102,13 +110,14 @@ export function LightSurface({ children, level, glow, sheen = true, radius = lig
   radius?: number; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const card = surfaceStyle('card');
+  const showSheen = sheen && !usePrefs().reduceTransparency;
   const elevation = level ? light.elevation[level] : card?.boxShadow ?? light.elevation.e1;
   const shadow = glow ? `${light.glow[glow]}, ${elevation}` : elevation;
   // The shadow lives on the outer view; only the inner view clips, so the sheen follows the radius.
   return (
     <View testID={testID} style={[s.surface, card, { borderRadius: radius, boxShadow: shadow }, style]}>
       {variantTheme ? <SurfaceWash gradient={light.gradient.surface} radius={radius} /> : null}
-      <View style={[s.clip, { borderRadius: radius }]} {...hidden}>{sheen ? <Sheen /> : null}</View>
+      <View style={[s.clip, { borderRadius: radius }]} {...hidden}>{showSheen ? <Sheen /> : null}</View>
       {children}
     </View>
   );
