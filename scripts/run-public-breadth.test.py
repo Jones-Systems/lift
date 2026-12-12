@@ -296,6 +296,27 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
                                      text=True, capture_output=True)
         self.assertNotEqual(inside_jest.returncode, 0)
         self.assertIn("--jest-cache must be outside the source checkout", inside_jest.stderr)
+        inside_scratch = subprocess.run([sys.executable, "-B", str(ROOT / breadth.HELPER), "--scratch-parent", str(ROOT / "scripts")],
+                                        text=True, capture_output=True)
+        self.assertNotEqual(inside_scratch.returncode, 0)
+        self.assertIn("--scratch-parent must be an existing directory outside the source checkout", inside_scratch.stderr)
+
+    def test_scratch_parent_isolates_workspace_outside_root(self):
+        root = self.fixture()
+        external = self.parent / "external-scratch"
+        external.mkdir(mode=0o700)
+        jest_cache = self.parent / "jest-cache"
+        output = self.parent / "scratch-parent-evidence"
+        with patch.object(breadth.subprocess, "check_output", return_value="a" * 40), \
+             patch.object(breadth, "admit_storage", return_value={}):
+            status = breadth.execute(root, output, self.contract("print('ok')"),
+                                     jest_cache=jest_cache, scratch_parent=external)
+        self.assertEqual(status, 0)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual(Path(receipt["scratch_root"]), external / ".lift-breadth-run")
+        self.assertTrue(receipt["scratch_removed"])
+        self.assertFalse((external / ".lift-breadth-run").exists())
+        self.assertFalse((root / ".lift-breadth-run").exists())
 
 
 if __name__ == "__main__":

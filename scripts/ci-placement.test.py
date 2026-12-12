@@ -289,5 +289,23 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                   MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
 
 
+class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
+    def test_public_checks_and_breadth_use_distinct_jest_cache_prefixes_and_guarded_tmpfs(self):
+        breadth = (ROOT / ".github/workflows/public-breadth.yml").read_text()
+        self.assertIn("key: jest-checks-v1-${{ runner.os }}-node24-", PUBLIC)
+        self.assertIn("jest-checks-v1-${{ runner.os }}-node24-\n", PUBLIC)
+        self.assertNotIn("key: jest-v1-", PUBLIC)
+        self.assertIn("key: jest-breadth-v1-${{ runner.os }}-node24-", breadth)
+        self.assertIn("jest-breadth-v1-${{ runner.os }}-node24-\n", breadth)
+        self.assertNotIn("key: jest-v1-", breadth)
+        for name, workflow in (("public-checks", PUBLIC), ("public-breadth", breadth)):
+            with self.subTest(workflow=name):
+                self.assertIn("trap cleanup EXIT", workflow)
+                self.assertIn('avail_kb=$(df -Pk /dev/shm | awk \'NR==2 {print $4}\')', workflow)
+                self.assertIn('ci_tmp="/dev/shm/lift-ci-tmp-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"', workflow)
+                self.assertIn('export TMPDIR="$ci_tmp"', workflow)
+                self.assertIn("sudo -n mount -t tmpfs", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
