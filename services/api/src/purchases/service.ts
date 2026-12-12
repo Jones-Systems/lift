@@ -1,12 +1,15 @@
 import { consumeSourceStatusGracePermit, type SourceStatusGracePermit, type SourceStatusLedgerHooks } from './status-projection.js';
 import { DomainError } from '../errors.js';
 import type { AccountContext } from '../lifecycle/types.js';
-import { assertAccountActive, assertActive } from '../lifecycle/guards.js';
+import { assertAccountActive, assertActive, hasLifecycleSchema } from '../lifecycle/guards.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sqlite } from '../storage.js';
 import { accountUuid, appleTransactionId, parseAppleDeliveryRequest, validateAppleConfiguration } from './configuration.js';
+import { hasAppleRevocation, matchesPreOwnerRefund } from './notification.js';
+import { blockedByUnownedPeriod, conflictsWithUnownedTransaction, retainUnownedPeriod } from './period-evidence.js';
 import { AppleProofError, type AppleDeliveryDecision, type AppleDeliveryRequest, type AppleEntitlementGrant,
-  type AppleSandboxConfiguration, type AppleTransactionVerifier, type VerifiedAppleTransaction } from './types.js';
+  type AppleSandboxConfiguration, type AppleTransactionVerifier, type AppleUndeliveredExpiryHandler,
+  type AppleUndeliveredRevocationHandler, type VerifiedAppleTransaction } from './types.js';
 
 type TransactionRow = {
   transaction_id: string; original_transaction_id: string; account_id: string; product_id: string; product_type: string;
@@ -37,8 +40,12 @@ export class ApplePurchaseService {
     return { accountId: authenticatedAccountId, appAccountToken: authenticatedAccountId };
   }
 
-  async deliver(authenticatedAccountId: string, value: unknown, context?: AccountContext): Promise<AppleDeliveryDecision> {
-    const guard = () => context ? assertActive(this.db, context) : assertAccountActive(this.db, authenticatedAccountId);
+  async deliver(authenticatedAccountId: string, value: unknown, context?: AccountContext,
+    onUndeliveredExpiry?: AppleUndeliveredExpiryHandler,
+    onUndeliveredRevocation?: AppleUndeliveredRevocationHandler): Promise<AppleDeliveryDecision> {
+    if (context && context.accountId !== authenticatedAccountId) return reject('account_context_mismatch');
+    const actor = context && Object.freeze({ ...context });
+    const guard = () => actor ? assertActive(this.db, actor) : assertAccountActive(this.db, authenticatedAccountId);
     let account;
     try { guard(); account = this.accountBinding(authenticatedAccountId); }
     catch (error) { if (error instanceof DomainError && error.status !== 503) return reject('account_disabled'); return { status: 'unknown', code: 'purchase_storage_unavailable' }; }
@@ -58,13 +65,70 @@ export class ApplePurchaseService {
     try {
       // Verification is asynchronous; durable ownership, state, grant and exact-proof receipt commit together under a write lock.
       const effect = () => {
-        guard(); const decision = this.commitDelivery(authenticatedAccountId, request, proof);
-        this.sourceStatus?.afterLedgerMutation({accountId:authenticatedAccountId, originalTransactionId:proof.originalTransactionId,
-          transactionId:proof.transactionId,proofHash:sha256(request.jwsRepresentation),observationOnly:false,decision});
+        guard();
+        // Check for a racing refund and prior observations under the write lock.
+        // A notification veto must still prevent installation of an owner.
+        const reconcile = onUndeliveredRevocation && hasLifecycleSchema(this.db) ? onUndeliveredRevocation : undefined;
+        const priorRefund = !!reconcile && hasAppleRevocation(this.db, proof.bundleId, authenticatedAccountId, proof.transactionId);
+        const revocation = actor && reconcile && (priorRefund || proof.revocationDate !== undefined)
+          ? this.undeliveredRevocation(authenticatedAccountId, request, proof, priorRefund ? 'notification' : 'transaction')
+          : undefined;
+        const decision = priorRefund ? reject('apple_revoked') : this.commitDelivery(authenticatedAccountId, request, proof);
+        const proofHash = sha256(request.jwsRepresentation);
+        if (!priorRefund) this.sourceStatus?.afterLedgerMutation({ accountId: authenticatedAccountId,
+          originalTransactionId: proof.originalTransactionId, transactionId: proof.transactionId, proofHash, observationOnly: false, decision });
+        if (revocation && reconcile && decision.status === 'rejected' && decision.code === 'apple_revoked') {
+          guard();
+          const result: unknown = reconcile(revocation);
+          if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('apple_revocation_requires_synchronous_write');
+        }
+        if (actor && onUndeliveredExpiry && decision.status === 'rejected' && decision.code === 'apple_expired') {
+          guard();
+          this.reconcileExpiry(authenticatedAccountId, proof, proofHash, onUndeliveredExpiry);
+        }
         guard(); return decision;
       };
       return this.sourceStatus ? this.sourceStatus.withDeliveryWrite(effect) : this.db.transaction(effect).immediate();
     } catch { return { status: 'unknown', code: 'purchase_storage_effect_unknown' }; }
+  }
+
+  private undeliveredRevocation(accountId: string, request: AppleDeliveryRequest, proof: VerifiedAppleTransaction,
+    source: 'notification' | 'transaction'): Parameters<AppleUndeliveredRevocationHandler>[0] | undefined {
+    const now = this.clock();
+    if (!this.db.inTransaction || proof.type !== 'Auto-Renewable Subscription' || proof.expiresDate === undefined || proof.isUpgraded
+      || proof.purchaseDate > proof.signedDate || proof.signedDate > now
+      || this.db.prepare('SELECT 1 FROM main.apple_purchase_deliveries WHERE transaction_id=?').get(proof.transactionId)
+      || this.db.prepare('SELECT 1 FROM main.apple_purchase_commands WHERE account_id=? AND (transaction_id=? OR idempotency_key=?)')
+        .get(accountId, proof.transactionId, request.idempotencyKey)
+      || this.db.prepare(`SELECT 1 FROM main.apple_purchase_owners WHERE original_transaction_id=?
+        AND (account_id<>? OR bundle_id<>? OR environment<>'Sandbox')`).get(proof.originalTransactionId, accountId, proof.bundleId)
+      || this.db.prepare(`SELECT 1 FROM main.apple_purchase_transactions WHERE transaction_id=?
+        OR (original_transaction_id=? AND purchase_date_ms>=?)`).get(proof.transactionId, proof.originalTransactionId, proof.purchaseDate)) return;
+    if (source === 'notification') {
+      if (!matchesPreOwnerRefund(this.db, accountId, proof, now)) return;
+    } else if (proof.revocationDate === undefined || proof.revocationDate < proof.purchaseDate || proof.revocationDate > proof.signedDate
+      || conflictsWithUnownedTransaction(this.db, accountId, proof) || blockedByUnownedPeriod(this.db, accountId, proof)) return;
+    return Object.freeze({ accountId, transactionId: proof.transactionId, productId: proof.productId,
+      purchaseDateMs: proof.purchaseDate, expiresDateMs: proof.expiresDate, reason: 'apple_revoked' as const });
+  }
+
+  private reconcileExpiry(accountId: string, proof: VerifiedAppleTransaction, proofHash: string,
+    reconcile: AppleUndeliveredExpiryHandler): void {
+    const now = this.clock();
+    // The effective ledger state can reject a stale submission as expired. Only
+    // current, independently expired evidence can resolve a reservation.
+    if (!this.db.inTransaction || !hasLifecycleSchema(this.db) || proof.expiresDate === undefined || proof.expiresDate > now
+      || proof.purchaseDate > proof.signedDate || proof.signedDate > now || proof.revocationDate !== undefined || proof.isUpgraded
+      || this.db.prepare('SELECT 1 FROM apple_purchase_deliveries WHERE transaction_id=?').get(proof.transactionId)
+      || this.db.prepare('SELECT 1 FROM apple_purchase_commands WHERE account_id=? AND transaction_id=?').get(accountId, proof.transactionId)
+      || this.db.prepare('SELECT 1 FROM apple_purchase_transactions WHERE transaction_id=? AND proof_hash<>?')
+        .get(proof.transactionId, proofHash)) return;
+    if (proof.type === 'Auto-Renewable Subscription' && (blockedByUnownedPeriod(this.db, accountId, proof, proofHash)
+      || this.db.prepare(`SELECT 1 FROM apple_purchase_transactions WHERE original_transaction_id=?
+        AND transaction_id<>? AND purchase_date_ms>=?`).get(proof.originalTransactionId, proof.transactionId, proof.purchaseDate))) return;
+    const result: unknown = reconcile(Object.freeze({ accountId, transactionId: proof.transactionId, productId: proof.productId,
+      purchaseDateMs: proof.purchaseDate, expiresDateMs: proof.expiresDate }));
+    if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('apple_expiry_requires_synchronous_write');
   }
 
   private validateClaims(accountId: string, request: AppleDeliveryRequest, p: VerifiedAppleTransaction): string | null {
@@ -82,7 +146,8 @@ export class ApplePurchaseService {
       || p.purchaseDate > this.clock() + 60_000 || p.signedDate > this.clock() + 60_000 || p.purchaseDate > p.signedDate + 60_000)
       return 'apple_claims_invalid';
     if (p.isUpgraded !== undefined && typeof p.isUpgraded !== 'boolean') return 'apple_claims_invalid';
-    if (p.revocationDate !== undefined && !timestamp(p.revocationDate)) return 'apple_claims_invalid';
+    if (p.revocationDate !== undefined && (!timestamp(p.revocationDate) || p.revocationDate > p.signedDate + 60_000))
+      return 'apple_claims_invalid';
     if (p.revocationReason !== undefined && (!Number.isInteger(p.revocationReason) || p.revocationDate === undefined)) return 'apple_claims_invalid';
     if (p.expiresDate !== undefined && (!timestamp(p.expiresDate) || p.expiresDate <= p.purchaseDate)) return 'apple_claims_invalid';
     if (p.type !== 'Non-Consumable' && p.expiresDate === undefined) return 'apple_expiry_required';
@@ -125,6 +190,14 @@ export class ApplePurchaseService {
       || existing.original_transaction_id !== p.originalTransactionId || existing.app_account_token !== accountId
       || existing.purchase_date_ms !== p.purchaseDate)) return reject('apple_transaction_identity_mismatch');
 
+    if (!owner && p.expiresDate !== undefined && p.expiresDate <= now && p.revocationDate === undefined && !p.isUpgraded) {
+      if (hasLifecycleSchema(this.db)) retainUnownedPeriod(this.db, accountId, p, fingerprint, now);
+      return reject('apple_expired');
+    }
+    if (p.type === 'Auto-Renewable Subscription' && p.revocationDate === undefined && !p.isUpgraded
+      && p.expiresDate !== undefined && p.expiresDate > now && hasLifecycleSchema(this.db)
+      && conflictsWithUnownedTransaction(this.db, accountId, p))
+      return reject('apple_stale_proof');
     if (!owner) this.db.prepare('INSERT INTO apple_purchase_owners VALUES (?,?,?,?,?)').run(p.originalTransactionId, accountId, p.bundleId, p.environment, now);
     const newer = !existing || p.signedDate > existing.signed_date_ms;
     const revokedAt = existing?.revocation_date_ms ?? p.revocationDate ?? null;
@@ -141,9 +214,12 @@ export class ApplePurchaseService {
     }
     const claims = JSON.stringify({ purchaseDate: p.purchaseDate, expiresDate: p.expiresDate ?? null, signedDate: p.signedDate,
       revocationDate: p.revocationDate ?? null, isUpgraded: p.isUpgraded === true });
-    this.db.prepare('INSERT INTO apple_purchase_observations VALUES (?,?,?,?,?) ON CONFLICT(transaction_id,proof_hash) DO NOTHING')
+    const observation = this.db.prepare('INSERT INTO apple_purchase_observations VALUES (?,?,?,?,?) ON CONFLICT(transaction_id,proof_hash) DO NOTHING')
       .run(p.transactionId, fingerprint, claims, request.jwsRepresentation, now);
-    if (revokedAt !== null) return reject('apple_revoked');
+    if (revokedAt !== null) {
+      if (!existing && observation.changes !== 1) throw new Error('apple_revocation_observation_unknown');
+      return reject('apple_revoked');
+    }
     if (upgraded === 1) return reject('apple_upgraded');
     const expiry = newer || !existing ? p.expiresDate ?? null : existing.expires_date_ms;
     if (expiry !== null && expiry <= now) {
@@ -179,19 +255,35 @@ export class ApplePurchaseService {
   entitlements(authenticatedAccountId: string): { grants: AppleEntitlementGrant[]; active: string[] } {
     if (!this.accountBinding(authenticatedAccountId)) return { grants: [], active: [] };
     const now = this.clock();
-    const rows = this.db.prepare(`SELECT g.id,g.entitlement,g.transaction_id,g.granted_at_ms,t.expires_date_ms,
-      t.revocation_date_ms,t.is_upgraded,t.purchase_date_ms,t.original_transaction_id,t.product_type FROM apple_purchase_grants g
-      JOIN apple_purchase_transactions t ON t.transaction_id=g.transaction_id AND t.account_id=g.account_id WHERE g.account_id=?`)
-      .all(authenticatedAccountId) as { id: string; entitlement: string; transaction_id: string; granted_at_ms: number;
+    const lifecycle = hasLifecycleSchema(this.db);
+    // Rank every period, including denials without a grant. A tie at the latest purchase date is ambiguous.
+    const rows = this.db.prepare(`WITH periods AS (
+      SELECT transaction_id,account_id,original_transaction_id,product_id,product_type,expires_date_ms,revocation_date_ms,
+        is_upgraded,purchase_date_ms,signed_date_ms,COUNT(*) OVER (PARTITION BY original_transaction_id ORDER BY purchase_date_ms DESC
+          RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS newer_or_equal
+      FROM apple_purchase_transactions WHERE account_id=?
+    )
+    SELECT g.id,g.entitlement,g.transaction_id,g.granted_at_ms,t.expires_date_ms,t.revocation_date_ms,t.is_upgraded,
+      t.purchase_date_ms,t.signed_date_ms,t.original_transaction_id,t.product_type,t.product_id,t.newer_or_equal FROM apple_purchase_grants g
+      JOIN periods t ON t.transaction_id=g.transaction_id AND t.account_id=g.account_id
+      JOIN apple_purchase_owners o ON o.original_transaction_id=t.original_transaction_id AND o.account_id=t.account_id
+      WHERE o.bundle_id=? AND o.environment='Sandbox'`)
+      .all(authenticatedAccountId, this.config.bundleId) as { id: string; entitlement: string; transaction_id: string; granted_at_ms: number;
+        product_id: string; newer_or_equal: number; signed_date_ms: number;
         original_transaction_id: string; product_type: string; expires_date_ms: number | null; revocation_date_ms: number | null; is_upgraded: number; purchase_date_ms: number }[];
     const grants: AppleEntitlementGrant[] = rows.map(row => {
+      const eligible = (row.product_type !== 'Auto-Renewable Subscription' || row.newer_or_equal === 1 &&
+        (!lifecycle || !blockedByUnownedPeriod(this.db, authenticatedAccountId, { bundleId: this.config.bundleId,
+          originalTransactionId: row.original_transaction_id, transactionId: row.transaction_id, productId: row.product_id,
+          purchaseDate: row.purchase_date_ms, signedDate: row.signed_date_ms })))
+        && this.config.products.some(p => p.productId === row.product_id && p.type === row.product_type && p.entitlement === row.entitlement);
       const ordinaryActive = row.revocation_date_ms === null && row.is_upgraded === 0 && row.purchase_date_ms <= now &&
         (row.expires_date_ms === null || row.expires_date_ms > now);
       const decision = this.sourceStatus?.entitlement({accountId:authenticatedAccountId,transactionId:row.transaction_id,
         originalTransactionId:row.original_transaction_id,productType:row.product_type,ordinaryActive,ordinaryExpiresAtMs:row.expires_date_ms,nowMs:now});
       const cutoff = decision ? decision.effectiveExpiresAtMs : row.expires_date_ms;
       return { id:row.id,entitlement:row.entitlement,source:'apple',sourceId:row.transaction_id,grantedAt:new Date(row.granted_at_ms).toISOString(),
-        expiresAt:cutoff === null ? null : new Date(cutoff).toISOString(),environment:'Sandbox',active:decision ? decision.active : ordinaryActive };
+        expiresAt:cutoff === null ? null : new Date(cutoff).toISOString(),environment:'Sandbox',active:eligible && (decision ? decision.active : ordinaryActive) };
     });
     return { grants, active: [...new Set(grants.filter(x => x.active).map(x => x.entitlement))] };
   }

@@ -54,6 +54,7 @@ export function SettingsScreen(ctx: SettingsScreenProps) {
 function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const model = useSettingsScreenModel(ctx);
   const [page, setPage] = useState<'settings' | 'privacy'>('settings');
+  const [showClosure, setShowClosure] = useState(false);
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
   const [otherSessionsSaved, setOtherSessionsSaved] = useState(false);
   const { snapshot } = model;
@@ -85,9 +86,18 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   };
   const sessionState = confirmation && snapshot.session?.command === confirmation ? snapshot.session.state : null;
   const closeConfirmation = () => setConfirmation(null);
+  const closure = ctx.lifecycle?.accountClosureEnabled && ctx.lifecycle.context.isCurrent() ? ctx.lifecycle.context : null;
+  if (showClosure && closure) {
+    const { AccountLifecycleScreen } = require('../account-lifecycle/AccountLifecycleScreen') as typeof import('../account-lifecycle/AccountLifecycleScreen');
+    return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
+      onBack={() => setShowClosure(false)} />;
+  }
+  const deletion = closure ? <PlainAction label="Review account deletion" captureId="a-row-deletion" disabled={blocked}
+    onPress={() => { if (!blocked && closure.isCurrent()) setShowClosure(true); }} />
+    : <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" />;
 
   return <>
-    {page === 'privacy' ? <PrivacyScreen model={model} onBack={() => setPage('settings')} /> : (
+    {page === 'privacy' ? <PrivacyScreen model={model} deletion={deletion} onBack={() => setPage('settings')} /> : (
       <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
@@ -166,7 +176,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           </View>
         </SettingsGroup>
         <SettingsGroup heading="Form access">
-          <AccountRow label="Form access" detail={access} testID="a-row-access" onPress={() => model.onRow('access')} last />
+          <AccountRow label="Form access" detail={access} testID="a-row-access" onPress={() => model.onRow('access')} last={!ctx.openMembership} />
+          {ctx.openMembership ? <AccountRow label="Redeem a code" testID="a-row-promo" onPress={() => model.onRow('promo')} last /> : null}
         </SettingsGroup>
         <SettingsGroup heading="Sign-in & security">
           {snapshot.settings.status === 'loading' ? <>
@@ -202,7 +213,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         <SettingsGroup>
           <PlainAction label="Sign out" tone="ink" chevron={null} captureId="a-sign-out"
             disabled={blocked && snapshot.session?.command !== 'signOut'} onPress={() => openConfirmation('signOut')} />
-          <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" />
+          {deletion}
           <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} />
         </SettingsGroup>
       </Screen>
@@ -236,7 +247,7 @@ const sessionTitles: Record<SessionCommand, string> = {
   revokeAllSessions: 'Sign out of Form everywhere, including this iPhone?',
 };
 
-function PrivacyScreen({ model, onBack }: { model: SettingsViewModel; onBack: () => void }) {
+function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; onBack: () => void; deletion: ReactNode }) {
   const body = model.bodyPrivacy;
   return <Screen testID="screen-settings-privacy" nav={<Nav back="Settings" onBack={onBack} />}>
     <Gutter><Title text="Privacy & data" testID="a-privacy-title" /></Gutter>
@@ -257,7 +268,7 @@ function PrivacyScreen({ model, onBack }: { model: SettingsViewModel; onBack: ()
           : <StatusLine text={body?.reason ?? "Body assessment isn't available yet."} testID="a-body-status" />}
     </SettingsGroup>
     <SettingsGroup heading="Your account">
-      <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" />
+      {deletion}
     </SettingsGroup>
   </Screen>;
 }

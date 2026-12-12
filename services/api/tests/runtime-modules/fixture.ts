@@ -32,6 +32,9 @@ export async function deployment(t:TestContext,options:{openSeed?:boolean}={}):P
   const terminated=()=>{try{close();}finally{process.exitCode=143;}};
   process.once('SIGINT',interrupted);process.once('SIGTERM',terminated);
   t.after(()=>{process.off('SIGINT',interrupted);process.off('SIGTERM',terminated);});
+  // A copied seed skips the migrations that normally create this private directory.
+  // Runtime extensions may need it before they open storage for the first time.
+  mkdirSync(join(root,'backups'),{mode:0o700});
   const path=join(root,'main.sqlite');
   await copySeededStorageTemplate(path,'runtime-seed-7',async templatePath=>{
     const template=await createServer({dbPath:templatePath,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]}});

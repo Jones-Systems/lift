@@ -81,7 +81,7 @@ function account() {
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'direct',
       communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbell'], remindersEnabled: false } };
 }
-async function fixture() {
+async function fixture(accountClosure) {
   const dispatcher = hookDispatcher(), runtimeHooks = dispatcher.component(), shellHooks = dispatcher.component();
   const boundaries = [], listeners = new Set();
   const f = { events: [], calls: [], statusCalls: [], captures: [], hosts: [], consumers: [], speeches: [], keys: 0,
@@ -129,8 +129,8 @@ async function fixture() {
       AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove: noop }) },
       AppState: { addEventListener(_name, listener) { listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } },
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
-    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
-    'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
+    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
+    'account-lifecycle/AccountLifecycleScreen.tsx': names, 'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
     'features/cues/CuesScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
     'features/shared/tokens.ts': { t: tokens, L: tokens },
@@ -194,7 +194,7 @@ async function fixture() {
   const { FormAccountApp } = load('features/shell/FormAccountApp.tsx');
   mocks['features/index.ts'] = { FormAccountApp };
   const { FormRuntime } = load('FormRuntime.tsx');
-  const props = { resources, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
+  const props = { resources, accountClosure, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
     renderSettings: ctx => { f.settings = ctx; return 'Settings'; },
     renderCommunity: ctx => ctx, renderFeatureRequests: ctx => ctx, renderActivity: ctx => ctx,
     onBeforeVoiceExit(input) { f.events.push({ name: 'shell-exit-observer', scope: input.scope, current: current() }); } };
@@ -226,6 +226,12 @@ async function fixture() {
   f.originalScope = shell.voiceScope;
   const ctx = { account: f.home.account, appMode: 'basic', resources, sessionGeneration: shell.sessionKey,
     voiceScope: shell.voiceScope, isCurrentSession: shell.isCurrent, close: noop };
+  f.mountBody = () => {
+    const node = f.runtimeNode.props.renderBody(ctx), hooks = dispatcher.component();
+    boundaries.push(hooks);
+    hooks.render(node.type, node.props);
+    return { view: hooks.render(node.type, node.props), close: () => hooks.dispose() };
+  };
   f.community = mount(f.runtimeNode.props.renderCommunity, ctx);
   f.board = mount(f.runtimeNode.props.renderFeatureRequests, ctx);
   f.activity = mount(f.runtimeNode.props.renderActivity, ctx);
@@ -388,4 +394,49 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
     assert.equal(f.events.some(event => event.name === 'local-clear'), false);
     assert.equal(JSON.parse(f.storage.value).token, 'synthetic-original');
   } finally { controller?.dispose(); await f.dispose(); }
+});
+
+test('optional account closure retains read-only status after sign-out and retires it on dismissal', async () => {
+  const f = await fixture('source-only');
+  try {
+    assert.equal(f.host.accountClosureEnabled, true);
+    f.receipt = receipt;
+    const teardown = f.host.context.onAccessDisabled();
+    f.render();
+    await teardown;
+    const view = f.render();
+    assert.equal(view.type, 'AccountLifecycleScreen');
+    const selected = view.props.context;
+    assert.equal(selected.recoveryOnly, true);
+    assert.equal(selected.actionsQualified, false);
+    assert.equal(selected.isCurrent(), true);
+    assert.equal(selected.accountId, 'original');
+    assert.notEqual(selected.sessionKey, f.originalHome.sessionGeneration);
+    assert.equal(selected.createReceipt, undefined);
+    assert.deepEqual(await selected.receipts.load(), receipt);
+    view.props.onBack();
+    assert.equal(f.render().type, 'AuthFlow');
+    assert.equal(selected.isCurrent(), false);
+  } finally { await f.dispose(); }
+});
+
+test('Body holds original-session cleanup until release and blocks a second photo session while unresolved', async () => {
+  const f = await fixture();
+  try {
+    const visit = f.mountBody(), session = visit.view.props.photoSession;
+    assert.equal(session.isCurrentSession(), true);
+    const pending = deferred();
+    session.retainCleanup(pending.promise);
+    visit.close();
+    assert.equal(session.signal.aborted, true);
+    assert.equal(session.isCurrentSession(), false);
+    const next = f.mountBody();
+    assert.equal(next.view.props.photoSession, undefined);
+    const cleanup = f.host.context.onAccessDisabled();
+    await settle();
+    assert.equal(f.host.cleanupSnapshot().status, 'pending');
+    pending.resolve({ status: 'released', failedSteps: [] });
+    await cleanup;
+    assert.equal(f.host.cleanupSnapshot().status, 'complete');
+  } finally { await f.dispose(); }
 });

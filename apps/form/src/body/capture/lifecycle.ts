@@ -2,7 +2,7 @@ import { FormPhotoCaptureAdapter, PhotoCaptureError } from './adapter';
 import { composeCaptureChoice } from './choices';
 import type { CaptureChoice, CaptureChoiceSource, CaptureCleanup, CaptureCloseReason, CaptureFence,
   CaptureFrame, CaptureLease, CaptureReadiness, CaptureState, CaptureView, PhotoCapturePort,
-  CapturePermission, CapturePreview, CaptureRetakeResult, CaptureScope } from './types';
+  CapturePermission, CapturePreview, CaptureRetakeResult, CaptureScope, PhotoAnalysisConsent, PhotoAnalysisResult } from './types';
 
 export type PhotoCaptureLifecycleContext = Readonly<{
   shellSessionGeneration: string;
@@ -10,6 +10,8 @@ export type PhotoCaptureLifecycleContext = Readonly<{
   isCurrentAuth(): boolean;
   bodyFence: CaptureFence;
   isCurrentBodySession(): boolean;
+  /** The host must still hold an explicit decision for these exact views at dispatch and display. */
+  isAnalysisConsentCurrent?(consent: PhotoAnalysisConsent): boolean;
   signal: AbortSignal;
   createRequestId?(): string;
 }>;
@@ -24,6 +26,7 @@ export interface PhotoCaptureLifecycle {
   getScope(): CaptureScope | null;
   acquire(source: CaptureChoiceSource): Promise<CaptureLease>;
   capture(view: CaptureView): Promise<CaptureFrame>;
+  analyze(consent: PhotoAnalysisConsent): Promise<PhotoAnalysisResult>;
   getState(): CaptureState;
   getChoice(): CaptureChoice | null;
   close(reason: CaptureCloseReason): Promise<CaptureCleanup>;
@@ -52,7 +55,8 @@ export function createPhotoCaptureLifecycle(context: PhotoCaptureLifecycleContex
     catch { return false; }
   };
   const adapter = new FormPhotoCaptureAdapter({ ...identity.bodyFence,
-    signal: controller.signal, isCurrentSession: current, createRequestId }, port);
+    signal: controller.signal, isCurrentSession: current, createRequestId,
+    isAnalysisConsentCurrent: context.isAnalysisConsentCurrent?.bind(context) }, port);
   const abort = () => { void close('cancel'); };
 
   function close(reason: CaptureCloseReason): Promise<CaptureCleanup> {
@@ -67,6 +71,13 @@ export function createPhotoCaptureLifecycle(context: PhotoCaptureLifecycleContex
   }
   function assertCurrent(): void {
     if (!current()) { void close('account_change'); throw new PhotoCaptureError('stale_session'); }
+  }
+  function getState(): CaptureState {
+    if (!current()) void close('account_change');
+    const state = adapter.getState();
+    // A revoked decision or expired native pair can retire the adapter during this read.
+    if (!closed && ['closing', 'released', 'unknown'].includes(state.phase)) void close('revoke');
+    return state;
   }
   async function guarded<T>(operation: () => Promise<T>): Promise<T> {
     assertCurrent();
@@ -123,7 +134,13 @@ export function createPhotoCaptureLifecycle(context: PhotoCaptureLifecycleContex
       assertCurrent();
       return frame;
     },
-    getState: () => { if (!current()) void close('account_change'); return adapter.getState(); },
+    analyze: async (consent: PhotoAnalysisConsent) => {
+      const result = await guarded(() => adapter.analyze(consent));
+      assertCurrent();
+      if (getState().analysis !== result) throw new PhotoCaptureError('stale_session');
+      return result;
+    },
+    getState,
     getChoice: () => { if (!current()) void close('account_change'); return choice; },
     close,
   });
