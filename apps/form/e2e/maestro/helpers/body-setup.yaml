@@ -1,5 +1,6 @@
 appId: com.jonessystems.form.private
-# Centre the shared checklist rows clear of the sticky footer.
+# Guard every checklist tap above the sticky footer while batch-scrolling
+# across visible rows instead of centering all seven checkboxes individually.
 ---
 - extendedWaitUntil:
     visible:
@@ -19,54 +20,46 @@ appId: com.jonessystems.form.private
     visible:
       id: body-protocol
     timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: body-check-one_person
-    direction: DOWN
-    timeout: 20000
-    centerElement: true
 - tapOn:
     id: body-check-one_person
-- scrollUntilVisible:
-    element:
-      id: body-check-full_body
-    direction: DOWN
-    timeout: 20000
-    centerElement: true
+    above:
+      id: body-protocol-enter
 - tapOn:
     id: body-check-full_body
+    above:
+      id: body-protocol-enter
 - scrollUntilVisible:
     element:
-      id: body-check-camera_level
+      id: body-check-even_light
+      above:
+        id: body-protocol-enter
     direction: DOWN
     timeout: 20000
     centerElement: true
 - tapOn:
     id: body-check-camera_level
-- scrollUntilVisible:
-    element:
-      id: body-check-even_light
-    direction: DOWN
-    timeout: 20000
-    centerElement: true
+    above:
+      id: body-protocol-enter
 - tapOn:
     id: body-check-even_light
-- scrollUntilVisible:
-    element:
-      id: body-check-clothing
-    direction: DOWN
-    timeout: 20000
-    centerElement: true
+    above:
+      id: body-protocol-enter
 - tapOn:
     id: body-check-clothing
+    above:
+      id: body-protocol-enter
 - scrollUntilVisible:
     element:
       id: body-check-stance
+      above:
+        id: body-protocol-enter
     direction: DOWN
     timeout: 20000
-    centerElement: true
+    centerElement: false
 - tapOn:
     id: body-check-stance
+    above:
+      id: body-protocol-enter
 # Both final rows reach the scroll limit below centre. A tap through to
 # Enter can advance without checking the row, so prove each state change.
 - scrollUntilVisible:

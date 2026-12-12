@@ -13,7 +13,6 @@ appId: com.jonessystems.form.private
     centerElement: false
 - tapOn:
     id: a-email-field-input
-- eraseText
 - inputText: "${E2E_EMAIL}"
 - hideKeyboard
 - scrollUntilVisible:
@@ -24,7 +23,6 @@ appId: com.jonessystems.form.private
     centerElement: false
 - tapOn:
     id: a-password-field-input
-- eraseText
 - inputText: "${E2E_PASSWORD}"
 - hideKeyboard
 - scrollUntilVisible:

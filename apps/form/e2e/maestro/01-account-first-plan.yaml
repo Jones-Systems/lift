@@ -16,7 +16,6 @@ name: 01-account-first-plan
     centerElement: false
 - tapOn:
     id: a-email-field-input
-- eraseText
 - inputText: "${E2E_EMAIL}"
 - hideKeyboard
 - scrollUntilVisible:
@@ -27,7 +26,6 @@ name: 01-account-first-plan
     centerElement: false
 - tapOn:
     id: a-password-field-input
-- eraseText
 - inputText: "${E2E_PASSWORD}"
 - hideKeyboard
 - scrollUntilVisible:
@@ -61,7 +59,6 @@ name: 01-account-first-plan
     centerElement: false
 - tapOn:
     id: a-name-field-input
-- eraseText
 - inputText: "${E2E_NAME}"
 - hideKeyboard
 - scrollUntilVisible:
@@ -78,10 +75,6 @@ name: 01-account-first-plan
       id: screen-onboarding-name
     timeout: 30000
 - takeScreenshot: 01-auth-create
-- extendedWaitUntil:
-    visible:
-      id: screen-onboarding-name
-    timeout: 30000
 - scrollUntilVisible:
     element:
       id: a-name-field-input
@@ -90,7 +83,7 @@ name: 01-account-first-plan
     centerElement: false
 - tapOn:
     id: a-name-field-input
-- eraseText
+- eraseText: 15
 - inputText: "${E2E_NAME}"
 - hideKeyboard
 - tapOn:
