@@ -164,6 +164,65 @@ afterEach(async () => {
   await act(async () => { await Promise.all(pendingCleanup.splice(0).map(finish => finish())); });
 });
 
+test('a ledger-disabled account can reach signed-out closure status after a restart', async () => {
+  let saved: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-disabled' });
+  const calls: Array<[string, string | null]> = [];
+  const api = new FormTransport(origin, {
+    async load() { return saved; }, async save() { throw new Error('Unexpected sign-in'); },
+    async clear() { saved = null; },
+  }, async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    calls.push([path, new Headers(init?.headers).get('authorization')]);
+    if (path === '/v1/me') return json({ error: { code: 'account_disabled', message: 'Unavailable' } }, 403);
+    if (path === '/v1/capabilities') return denied();
+    throw new Error('Unexpected request');
+  });
+  await render(<FormRuntime resources={new FormResources(api)} accountClosure="source-only" renderSettings={() => null} />);
+  await fireEvent.press(await screen.findByText('Check an account closure request'));
+  expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
+  expect(saved).toBeNull();
+  expect(calls).toEqual([['/v1/me', 'Bearer synthetic-disabled'], ['/v1/capabilities', null]]);
+});
+
+test.each([
+  { status: 403, code: 'feature_unavailable' },
+  { status: 503, code: 'account_disabled' },
+  { status: 403, code: ['account_disabled'] },
+])('unrelated or malformed restore denial retains custody ($status, $code)', async ({ status, code }) => {
+  const original = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-still-active' });
+  let saved: string | null = original;
+  const api = new FormTransport(origin, {
+    async load() { return saved; }, async save() { throw new Error('Unexpected sign-in'); },
+    async clear() { saved = null; },
+  }, async () => json({ error: { code, message: 'Unavailable' } }, status));
+  await expect(api.restore()).rejects.toMatchObject({ status });
+  expect(saved).toBe(original);
+});
+
+test('a disabled response for a replaced login cannot clear the newer session', async () => {
+  const pending = deferred<Response>();
+  const requested = deferred<void>();
+  let saved: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-older' });
+  const api = new FormTransport(origin, {
+    async load() { return saved; }, async save(value) { saved = value; },
+    async clear() { saved = null; },
+  }, async (url, init) => {
+    if (new Headers(init?.headers).get('authorization') === 'Bearer synthetic-older') {
+      requested.resolve();
+      return pending.promise;
+    }
+    return json({ accountId: 'newer' });
+  });
+  const old = api.restore();
+  await requested.promise;
+  const next = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-newer' });
+  saved = next;
+  expect(await api.restore()).toBe(true);
+  pending.resolve(json({ error: { code: 'account_disabled', message: 'Unavailable' } }, 403));
+  await expect(old).rejects.toMatchObject({ code: 'session_changed' });
+  expect(saved).toBe(next);
+});
+
 test('only explicit source-only closure exposes a cold-start status lookup without signing in', async () => {
   const calls: string[] = [];
   const storage: SessionStorage = {

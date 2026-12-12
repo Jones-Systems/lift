@@ -151,6 +151,46 @@ test('apply requires an exact, current, qualified selection under the bound writ
   assert.deepEqual(receipts(), []);
 });
 
+test('Apply and Undo return the planner safety pause without writing or consuming either key', t => {
+  const { actor, host, input, changes, changeId, undo, undoKey, state, evidence, plan, current, receipts, invalidations } = fixture(t);
+  const { r1 } = evidence;
+  const { preflight } = r1.snapshot;
+  const apply = () => changes.apply(actor, input, changeId);
+  const restore = () => changes.undo(actor, undo, undoKey);
+  const empty = { ...input, request: { ...input.request, turns: [] } };
+  assert.throws(() => changes.apply(actor, empty, changeId), { status: 409, code: 'adaptive_selection_unavailable' });
+  const uncertain = { ...input, request: { ...input.request, turns: [{ ...input.request.turns[0]!,
+    facts: [{ id: 'unsure', kind: 'symptoms', value: 'uncertain' }] }] } };
+  const reported = changes.apply(actor, uncertain, changeId);
+  assert.ok(reported.status === 'clarify' && reported.field === 'symptoms' && !reported.applied);
+  assert.deepEqual(reported.evidenceIds, ['unsure']);
+  const unknown: AdaptiveEvidence = { ...evidence, r1: { ...r1, snapshot: { ...r1.snapshot,
+    preflight: { ...preflight, trainingState: 'safety_unknown' } } } };
+  state.evidence = unknown;
+  const pause = host.decide(actor, input);
+  assert.ok(pause.status === 'clarify' && pause.field === 'symptoms' && !pause.applied);
+  assert.match(pause.message, /Pause training/);
+  assert.deepEqual(apply(), pause);
+  assert.deepEqual(current(), plan);
+  assert.deepEqual(receipts(), []);
+  assert.deepEqual(invalidations, []);
+
+  state.evidence = evidence;
+  assert.equal(apply().status, 'applied');
+  const changed = current(), stored = receipts();
+  state.evidence = { ...unknown, planRevision: changed.revision };
+  assert.deepEqual(restore(), pause);
+  state.evidence = { ...evidence, r1: { ...r1, snapshot: { ...r1.snapshot,
+    preflight: { ...preflight, regions: [{ region: 'knee', side: 'left', route: 'unknown' }] } } } };
+  assert.deepEqual(restore(), pause);
+  assert.deepEqual(current(), changed);
+  assert.deepEqual(receipts(), stored);
+  assert.deepEqual(invalidations, [2]);
+  state.evidence = evidence;
+  assert.equal(restore().status, 'undone');
+  assert.deepEqual(invalidations, [2, 3]);
+});
+
 test('active workouts anywhere on the account block new edits, and undo cannot overwrite a later edit', t => {
   const { actor, other, domain, changes, plan, input, changeId, undo, undoKey, current, invalidations } = fixture(t);
   const second = domain.createPlan(actor.accountId, usual.plan);

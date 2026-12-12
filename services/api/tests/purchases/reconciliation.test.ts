@@ -9,6 +9,7 @@ import { GetTransactionHistoryVersion, type HistoryResponse, type JWSRenewalInfo
   type ResponseBodyV2DecodedPayload } from '@apple/app-store-server-library';
 import { DomainError } from '../../src/errors.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
+import { appleChannel } from '../../src/integration/commerce/channels.js';
 import { bindSuppressionAuthority, suppressionAuthority } from '../../src/lifecycle/guards.js';
 import { lifecycleMigration } from '../../src/lifecycle/migration.js';
 import { migrations } from '../../src/storage.js';
@@ -686,6 +687,177 @@ test('verified failure and grace exit hold billing without access, independent o
   assert.equal(appleBillingPending(db, accountA), false);
   assert.equal(count(db, 'apple_purchase_deliveries'), 1);
   assert.equal(count(db, 'apple_purchase_grants'), 1);
+});
+
+test('renewal-only settings retain signed retry and grace without installing an owner, period or grant', async t => {
+  const open = refundStore(t);
+  const f = await lifecycleFixture(t, open(), false);
+  const authority = suppressionAuthority(f.db);
+  const end = now + 60_000;
+  t.mock.method(Date, 'now', () => end + 100);
+  const lifecycle = (db: Database.Database) => composeAppleLifecycle(db, config, createCanonicalAccountWriter(db),
+    { environment: 'Sandbox' }, f.verifier, Date.now);
+  const settings = (signedDate: number, changes: Partial<JWSRenewalInfoDecodedPayload>, status?: number) =>
+    f.notification(undefined, undefined, { signedDate, notificationType: status === undefined
+      ? 'DID_CHANGE_RENEWAL_STATUS' : 'DID_CHANGE_RENEWAL_PREF', data: {
+        bundleId: config.bundleId, environment: 'Sandbox', signedRenewalInfo: f.renewal({ signedDate, ...changes }),
+        ...(status === undefined ? {} : { status }),
+      } });
+  const retry = settings(end + 1, { isInBillingRetryPeriod: true });
+  const first = lifecycle(f.db);
+  assert.equal(await first.notification({ signedPayload: retry }), 400);
+  assert.equal(count(f.db, 'apple_purchase_owners'), 0);
+  assert.equal(count(f.db, 'command_receipts'), 0);
+  assert.equal((await f.ledger.deliver(accountA, f.initial, liveActor)).status, 'delivered');
+  for (const invalid of [{ originalTransactionId: '20000' }, { appAccountToken: accountB }, { environment: 'Production' },
+    { productId: 'unknown' }, { signedDate: -1 }, { gracePeriodExpiresDate: 1.5 },
+    { isInBillingRetryPeriod: 'true' as unknown as boolean }]) {
+    assert.equal(await first.notification({ signedPayload: settings(end + 1, { isInBillingRetryPeriod: true, ...invalid }) }), 400);
+  }
+  assert.equal(appleBillingPending(f.db, accountA), false);
+  f.db.exec(`CREATE TRIGGER ignore_settings BEFORE INSERT ON command_receipts WHEN NEW.operation='apple.subscription-billing.v1'
+    BEGIN SELECT RAISE(IGNORE); END`);
+  assert.equal(await first.notification({ signedPayload: retry }), 503);
+  assert.equal(count(f.db, 'command_receipts'), 0);
+  f.db.exec('DROP TRIGGER ignore_settings');
+  assert.equal(await first.notification({ signedPayload: retry }), 200);
+  assert.equal(appleBillingPending(f.db, accountA), true);
+  assert.equal(appleBillingPending(f.db, accountB), false);
+  f.db.close();
+
+  const db = open();
+  bindSuppressionAuthority(db, authority);
+  const restored = lifecycle(db);
+  const notify = (signedPayload: string) => restored.notification({ signedPayload });
+  const apple = createAppleSandboxPurchases(db, config);
+  const channel = () => appleChannel(db, apple, accountA);
+  assert.equal(channel(), 'unknown');
+  assert.equal(await notify(retry), 200);
+  assert.equal(count(db, 'command_receipts'), 2);
+  assert.equal(count(db, 'apple_purchase_owners'), 1);
+  assert.equal(count(db, 'apple_purchase_transactions'), 1);
+  assert.equal(count(db, 'apple_purchase_observations'), 1);
+  assert.equal(count(db, 'apple_purchase_grants'), 1);
+  assert.equal(count(db, 'apple_purchase_deliveries'), 1);
+  const expired = (signedDate: number) => f.notification(f.initial.jwsRepresentation, undefined,
+    { notificationType: 'EXPIRED', signedDate });
+  assert.equal(await notify(settings(end + 2, { autoRenewStatus: 0, isInBillingRetryPeriod: false })), 200);
+  assert.equal(await notify(expired(end + 1)), 200);
+  assert.equal(channel(), 'unknown');
+  assert.equal(await notify(expired(end + 3)), 200);
+  assert.equal(channel(), 'none');
+
+  // The grace date has already passed at ingestion. It was still pending at signing.
+  for (const [index, payload] of [settings(end + 4, { gracePeriodExpiresDate: end + 5 }),
+    settings(end + 6, {}, 3), settings(end + 8, {}, 4)].entries()) {
+    assert.equal(await notify(payload), 200);
+    assert.equal(channel(), 'unknown');
+    assert.equal(await notify(expired(end + 5 + index * 2)), 200);
+    assert.equal(channel(), 'none');
+  }
+  // A subsequently learned period cannot steal the earlier settings hold on replay.
+  assert.equal(await notify(f.notification(f.next({ purchaseDate: end, signedDate: end + 1, expiresDate: end + 2 }),
+    undefined, { notificationType: 'EXPIRED', signedDate: end + 2 })), 200);
+  const receipts = count(db, 'command_receipts');
+  assert.equal(await notify(retry), 200);
+  assert.equal(count(db, 'command_receipts'), receipts);
+  assert.equal(channel(), 'none');
+});
+
+test('only verified billing recovery followed by expiry of that successor releases checkout across restart and replay', async t => {
+  const open = refundStore(t);
+  const f = await lifecycleFixture(t, open());
+  const authority = suppressionAuthority(f.db);
+  const end = now + 60_000;
+  let clock = end + 10;
+  t.mock.method(Date, 'now', () => clock);
+  const lifecycle = (db: Database.Database) => composeAppleLifecycle(db, config, createCanonicalAccountWriter(db),
+    { environment: 'Sandbox' }, f.verifier, Date.now);
+  const old = f.notification(f.initial.jwsRepresentation, undefined,
+    { notificationType: 'DID_FAIL_TO_RENEW', signedDate: end + 1 });
+  const successor = f.next({ purchaseDate: end + 5, signedDate: end + 6, expiresDate: end + 20 });
+  const recovery = f.notification(successor, undefined, { subtype: 'BILLING_RECOVERY', signedDate: end + 7 });
+  const expired = f.notification(successor, undefined, { notificationType: 'EXPIRED', signedDate: end + 21 });
+  const first = lifecycle(f.db);
+  assert.equal(await first.notification({ signedPayload: old }), 200);
+  for (const invalid of [undefined, 'unknown.signature', f.next({ appAccountToken: accountB }), f.next({ quantity: 2 })]) {
+    const signedPayload = f.notification(invalid, f.renewal(), { subtype: 'BILLING_RECOVERY', signedDate: end + 7 });
+    assert.equal(await first.notification({ signedPayload }), 400);
+  }
+  assert.equal(appleBillingPending(f.db, accountA), true);
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 1);
+  assert.equal(await first.notification({ signedPayload: recovery }), 200);
+  assert.equal(await first.notification({ signedPayload: recovery }), 200);
+  assert.equal(appleChannel(f.db, createAppleSandboxPurchases(f.db, config), accountA), 'apple');
+  f.db.close();
+
+  clock = end + 30;
+  const db = open();
+  bindSuppressionAuthority(db, authority);
+  const restored = lifecycle(db);
+  const apple = createAppleSandboxPurchases(db, config);
+  assert.equal(appleChannel(db, apple, accountA), 'unknown');
+  assert.equal(await restored.notification({ signedPayload: expired }), 200);
+  assert.equal(appleChannel(db, apple, accountA), 'none');
+  const receipts = count(db, 'command_receipts');
+  for (const signedPayload of [expired, old, recovery]) assert.equal(await restored.notification({ signedPayload }), 200);
+  assert.equal(count(db, 'command_receipts'), receipts);
+  assert.equal(count(db, 'apple_purchase_deliveries'), 1);
+  assert.equal(count(db, 'apple_purchase_commands'), 1);
+  db.close();
+  const reopened = open();
+  bindSuppressionAuthority(reopened, authority);
+  assert.equal(appleBillingPending(reopened, accountA), false);
+  const recoveryId = f.notifications.get(recovery)!.notificationUUID!;
+  reopened.exec('SAVEPOINT missing_proof');
+  reopened.prepare("DELETE FROM command_receipts WHERE operation='apple.notification.v2' AND key=?").run(recoveryId);
+  assert.equal(appleBillingPending(reopened, accountA), true);
+  reopened.exec('ROLLBACK TO missing_proof; RELEASE missing_proof');
+  assert.equal(appleBillingPending(reopened, accountA), false);
+  const newer = f.notification(f.initial.jwsRepresentation, undefined,
+    { notificationType: 'DID_FAIL_TO_RENEW', signedDate: end + 8 });
+  assert.equal(await lifecycle(reopened).notification({ signedPayload: newer }), 200);
+  assert.equal(appleBillingPending(reopened, accountA), true);
+});
+
+test('a different period, missing recovery, ties, stale or contradictory proofs cannot retire a retry', async t => {
+  const end = now + 60_000;
+  for (const scenario of ['ordinary', 'stale', 'tied', 'same purchase', 'ambiguous purchase', 'ambiguous recovery', 'conflict',
+    'retry', 'foreign', 'wrong expiry', 'early expiry', 'reversed']) {
+    const f = await lifecycleFixture(t);
+    const lifecycle = composeAppleLifecycle(f.db, config, f.writer, { environment: 'Sandbox' }, f.verifier, () => end + 100);
+    const notify = (signedPayload: string) => lifecycle.notification({ signedPayload });
+    const prior = f.notification(f.initial.jwsRepresentation, undefined, { notificationType: 'DID_FAIL_TO_RENEW', signedDate: end + 10 });
+    assert.equal(await notify(prior), 200);
+    const originalTransactionId = scenario === 'foreign' ? '20000' : owner.originalTransactionId;
+    if (scenario === 'foreign') {
+      const jwsRepresentation = f.transaction(proof({ originalTransactionId, transactionId: '20001' }));
+      assert.equal((await f.ledger.deliver(accountA, { ...f.initial, transactionId: '20001', jwsRepresentation,
+        idempotencyKey: 'another-lineage' }, liveActor)).status, 'delivered');
+    }
+    const signedDate = scenario === 'stale' ? end + 9 : scenario === 'tied' ? end + 10 : end + 15;
+    const period = { originalTransactionId, purchaseDate: scenario === 'same purchase' ? now - 1000 : signedDate - 2,
+      signedDate: signedDate - 1, expiresDate: end + 30 };
+    const successor = f.next(period);
+    const recovery = f.notification(successor, scenario === 'retry' ? f.renewal({ signedDate, isInBillingRetryPeriod: true }) : undefined,
+      { signedDate, ...(scenario === 'ordinary' ? {} : { subtype: 'BILLING_RECOVERY' }) });
+    const terminalTx = scenario === 'conflict' ? f.next({ ...period, expiresDate: end + 29 })
+      : scenario === 'wrong expiry' ? f.next({ transactionId: '10003', purchaseDate: end + 30,
+        signedDate: end + 31, expiresDate: end + 32 }) : successor;
+    const terminal = f.notification(terminalTx, undefined,
+      { notificationType: 'EXPIRED', signedDate: scenario === 'early expiry' ? signedDate : end + 33 });
+    if (scenario === 'ambiguous purchase')
+      assert.equal(await notify(f.notification(f.next({ ...period, transactionId: '10003' }), undefined,
+        { notificationType: 'EXPIRED', signedDate: end + 31 })), 200);
+    if (scenario === 'ambiguous recovery')
+      assert.equal(await notify(f.notification(f.next({ ...period, transactionId: '10003', purchaseDate: signedDate - 1 }),
+        undefined, { subtype: 'BILLING_RECOVERY', signedDate })), 200);
+    const reversed = scenario === 'reversed';
+    assert.equal(await notify(reversed ? terminal : recovery), 200, scenario);
+    assert.equal(appleBillingPending(f.db, accountA), true, scenario);
+    assert.equal(await notify(reversed ? recovery : terminal), 200, scenario);
+    assert.equal(appleBillingPending(f.db, accountA), !reversed, scenario);
+  }
 });
 
 test('a pre-owner refund correlates only a verified matching delivery, once across restart, without ownership or finish', async t => {

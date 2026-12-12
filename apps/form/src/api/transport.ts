@@ -316,12 +316,19 @@ export class FormTransport {
     });
     if (!current()) throw this.changed();
     if (!restored) return false;
+    const generation = this.sessionGeneration;
     try {
       await this.request('/v1/me');
       if (!current()) throw this.changed();
       return true;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return false;
+      // Suppression can commit before the main database removes the session.
+      // Release only the bearer checked by this restore so receipt lookup is reachable.
+      if (error instanceof ApiError && error.status === 403 && error.code === 'account_disabled') {
+        await this.clearSession(generation, auth);
+        return false;
+      }
       throw error;
     }
   }
@@ -645,7 +652,7 @@ export class FormTransport {
       }
       const error = data?.error && typeof data.error === 'object'
         ? data.error as { code?: unknown; message?: unknown } : data;
-      const code = String(error?.code ?? 'request_failed');
+      const code = typeof error?.code === 'string' ? error.code : 'request_failed';
       throw new ApiError(response.status, code,
         typeof error?.message === 'string' ? error.message : 'Form could not save this change.',
         method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500));

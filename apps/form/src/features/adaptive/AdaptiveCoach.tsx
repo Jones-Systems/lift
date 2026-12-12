@@ -7,7 +7,7 @@ import { loadLabel, plural, repsRange } from '../training/model';
 import { CheckIn, Summary, WarningChoices } from './CheckIn';
 import { ChangeConfirmation, ReviewChanges } from './PlanChange';
 import { readReply, type ChangeCommand, type Choice, type Offer, type Reply, type Selection } from './replies';
-import { localStop, safeCheckIn, type Warning } from './safety';
+import { mergeHolds, safeCheckIn, stopGuidance, type SafetyHold, type Warning } from './safety';
 import { answers, confirm, efforts, validId } from './updates';
 import { usePlanChange } from './usePlanChange';
 
@@ -57,55 +57,47 @@ function Unavailable({ text }: { text: string }) {
 export function AdaptiveCoach(props: AdaptiveCoachProps) {
   const { account, sessionGeneration } = props;
   const identity = JSON.stringify([account.accountId, sessionGeneration]);
-  const active = useRef<string | null>(null);
-  active.current = account.accountId && sessionGeneration && props.isCurrentSession() === true ? identity : null;
+  const active = useRef<{ identity: string; api: AdaptiveCoachProps['api'] } | null>(null);
+  active.current = account.accountId && sessionGeneration && props.isCurrentSession() === true
+    ? { identity, api: props.api } : null;
   if (!active.current) return null;
   return <CoachSession key={identity} {...props}
-    isCurrentSession={() => active.current === identity && props.isCurrentSession()} />;
+    isCurrentSession={() => active.current?.identity === identity && active.current.api === props.api && props.isCurrentSession()} />;
 }
 
 type Interrupt = Extract<Reply, { status: 'interrupt' }>;
-type Stop = Interrupt | { status: 'local'; reports: ReadonlySet<Warning> };
 
 // The check-in is disposable. Stops and submitted commands belong to the signed-in session.
 function CoachSession(props: AdaptiveCoachProps) {
   const { account, plan, workoutState, api, isCurrentSession } = props;
   const [session] = useState(() => ({ api, auth: api.captureAuthContext(), isCurrentSession }));
-  const [stop, setStop] = useState<Stop | null>(null);
+  const [reports, setReports] = useState<ReadonlySet<Warning>>(() => new Set());
+  const [hold, setHold] = useState<SafetyHold | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const current = () => session.api === api && session.auth.isCurrent() === true &&
     session.isCurrentSession() === true && isCurrentSession() === true;
-  const interrupt = (reply: Interrupt) => setStop(previous => previous ?? reply);
+  const interrupt = (reply: SafetyHold) => setHold(previous => mergeHolds(previous, reply));
   const changes = usePlanChange(props, current, interrupt);
   if (!current() || props.visible === false) return null;
   const report = (value: Warning) => {
     if (!current()) return;
     changes.stop();
-    setStop(previous => {
-      if (previous?.status === 'interrupt') return previous;
-      return { status: 'local', reports: new Set(previous?.reports).add(value) };
-    });
+    setReports(previous => new Set(previous).add(value));
   };
-  if (stop?.status === 'local') {
-    const { message, emergency } = localStop(stop.reports);
+  const stop = stopGuidance(reports, hold);
+  if (stop) {
+    const route = stop.status === 'clarify' ? stop.status : stop.route;
     return (
-      <Screen key={stop.reports.size} testID="screen-coach" nav={nav}>
-        <Section tight>
-          <Notice kind="error" announce text={message} />
-          <Txt role="bodyStrong">Don’t wait for Form. You don’t need to finish this check-in.</Txt>
-        </Section>
-        {!emergency && <WarningChoices reports={stop.reports} onWarning={report} />}
-      </Screen>
-    );
-  }
-  if (stop?.status === 'interrupt') {
-    return (
-      <Screen testID="screen-coach" nav={nav}>
-        <Section>
+      <Screen key={`${route}:${reports.size}`} testID="screen-coach" nav={nav}>
+        <Section tight={stop.status === 'local'}>
           <Notice kind="error" announce text={stop.message} />
-          {stop.question && <Txt>{stop.question}</Txt>}
-          {stop.references.map(link => <Txt key={link} role="meta" tone="secondary" selectable>{link}</Txt>)}
+          {stop.status === 'local'
+            ? <Txt role="bodyStrong">Don’t wait for Form. You don’t need to finish this check-in.</Txt>
+            : stop.question && <Txt>{stop.question}</Txt>}
+          {stop.status === 'interrupt' && stop.references.map(link =>
+            <Txt key={link} role="meta" tone="secondary" selectable>{link}</Txt>)}
         </Section>
+        {reports.size > 0 && route !== 'emergency' && <WarningChoices reports={reports} onWarning={report} />}
       </Screen>
     );
   }

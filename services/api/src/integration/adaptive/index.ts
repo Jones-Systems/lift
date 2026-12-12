@@ -15,7 +15,7 @@ import { createCanonicalAccountWriter, type CanonicalAccountWriter } from '../ac
 import { hasRetainedFeedbackWithinWrite } from '../account-modules/index.js';
 import { captureCurrentAnalysisWithinWrite, type CurrentAnalysisAssociation } from '../training-feedback/context-association.js';
 import { adultForCapture, prepareAdaptiveEvidence, type AdaptivePort } from './evidence.js';
-import { bindAdaptiveHost } from './changes.js';
+import { bindAdaptiveHost, isSafetyPause } from './changes.js';
 
 export type { AdaptiveEvidence, AdaptivePort, AdaptivePreflight } from './evidence.js';
 export { adaptiveApplyRequestSchema, adaptiveUndoRequestSchema, createAdaptiveChanges } from './changes.js';
@@ -32,10 +32,22 @@ function readFeedback(domain: Domain, writer: CanonicalAccountWriter, actor: Acc
   // The training service enforces retention and replays live sources, but even read() updates
   // projections. Discard that refresh in a savepoint so planning has no persistent effects.
   const rollback = Symbol();
+  const read = () => {
+    try { return training.read(actor); }
+    catch (error) {
+      // Discard any partial refresh and leave feedback unavailable for planning.
+      // Writer, identity and changed-source errors still fail the request.
+      if (error instanceof DomainError && error.status === 503 &&
+          (error.code === 'training_feedback_retention_unavailable' ||
+           error.code === 'training_feedback_registration_unavailable' ||
+           error.code === 'training_feedback_schema_unavailable')) throw rollback;
+      throw error;
+    }
+  };
   let feedback: AdaptiveSnapshot['feedback'] | undefined;
   try {
     db.transaction(() => {
-      const { result, analysis: basis } = training.read(actor);
+      const { result, analysis: basis } = read();
       if (basis.basis !== analysis.basis || basis.contextId !== analysis.contextId ||
           basis.profileRevision !== analysis.profile.revision || basis.preferencesRevision !== analysis.preferences.revision)
         throw new DomainError(409, 'adaptive_feedback_changed');
@@ -46,13 +58,9 @@ function readFeedback(domain: Domain, writer: CanonicalAccountWriter, actor: Acc
   } catch (error) {
     if (error !== rollback) throw error;
   }
+  writer.lifecycleStoreOptions.assertRootWriter(db);
+  writer.assertWithinWrite(actor);
   return feedback;
-}
-
-function blocked(request: AdaptiveRequest, snapshot: AdaptiveSnapshot, gap: string): AdaptiveHold {
-  const response = proposeAdaptivePlan(request, snapshot);
-  if (response.status === 'clarify' && response.field === 'context') return unavailable(gap, response.evidenceIds);
-  return response.status === 'proposed' ? unavailable(gap) : response;
 }
 
 export function createAdaptiveHost(domain: Domain, port: AdaptivePort = {}) {
@@ -86,7 +94,7 @@ export function createAdaptiveHost(domain: Domain, port: AdaptivePort = {}) {
   function run<T, R>(input: AccountContext, schema: z.ZodType<T>, raw: unknown,
     requestFor: (value: T) => AdaptiveRequest,
     finish: (value: T, snapshot: AdaptiveSnapshot, proposal: Extract<AdaptiveProposal, { status: 'proposed' }>,
-      proposalId: string, pin: CapturePin) => R): AdaptiveHold | R {
+      proposalId: string, pin: CapturePin) => R) {
     const actor = Object.freeze({ ...input });
     assertActive(db, actor);
     const parsed = schema.safeParse(raw);
@@ -97,28 +105,35 @@ export function createAdaptiveHost(domain: Domain, port: AdaptivePort = {}) {
       writer.assertWithinWrite(actor);
       const plan = freeze(domain.plan(actor.accountId, request.planId));
       const { base, analysis } = initialWithinWrite(actor, plan);
+      const evaluated = (reply: AdaptiveHold | R, snapshot: AdaptiveSnapshot) => ({ reply, snapshot, request });
+      const block = (snapshot: AdaptiveSnapshot, gap: string) => {
+        const response = proposeAdaptivePlan(request, snapshot);
+        if (response.status === 'clarify' && response.field === 'context')
+          return evaluated(unavailable(gap, response.evidenceIds), snapshot);
+        return evaluated(response.status === 'proposed' ? unavailable(gap) : response, snapshot);
+      };
       // A reported emergency does not depend on availability of the evidence providers.
       const direct = resolveConversation(request, base);
-      if (direct.status === 'interrupt' && direct.route === 'emergency') return direct;
+      if (direct.status === 'interrupt' && direct.route === 'emergency') return evaluated(direct, base);
       const feedback = readFeedback(domain, writer, actor, analysis, port);
       const initial = { ...base, feedback: feedback ?? null };
       if ('schema' in plan || plan.archived || plan.revision !== request.expectedRevision || base.activeWorkout)
-        return blocked(request, initial, 'plan_not_current_or_busy');
+        return block(initial, 'plan_not_current_or_busy');
       const { createdAt, updatedAt, ...expected } = plan;
       if (!isDeepStrictEqual(domain.planRevision(actor.accountId, plan.id, plan.revision), expected))
-        return blocked(request, initial, 'plan_revision_mismatch');
+        return block(initial, 'plan_revision_mismatch');
       const prepared = prepare(actor, initial, plan);
       if (feedback === undefined)
-        return blocked(request, { ...prepared.snapshot, confirmation: null }, 'adaptive_feedback_unavailable');
-      if ('gap' in prepared) return blocked(request, prepared.snapshot, prepared.gap);
+        return block({ ...prepared.snapshot, confirmation: null }, 'adaptive_feedback_unavailable');
+      if ('gap' in prepared) return block(prepared.snapshot, prepared.gap);
       const { snapshot, pin } = prepared;
       if (!adultForCapture(writer, actor, pin))
-        return blocked(request, { ...snapshot, confirmation: null }, 'adaptive_adult_eligibility_unavailable');
+        return block({ ...snapshot, confirmation: null }, 'adaptive_adult_eligibility_unavailable');
       const proposal = proposeAdaptivePlan(request, snapshot);
-      if (proposal.status !== 'proposed') return proposal;
+      if (proposal.status !== 'proposed') return evaluated(proposal, snapshot);
       // Bind the public decision to this exact confirmation, including its original session.
       const proposalId = key('form-adaptive-host-v1', { pin, proposalId: proposal.proposalId });
-      return finish(parsed.data, snapshot, proposal, proposalId, pin);
+      return evaluated(finish(parsed.data, snapshot, proposal, proposalId, pin), snapshot);
     });
   }
   function decide<R>(actor: AccountContext, input: unknown,
@@ -134,26 +149,33 @@ export function createAdaptiveHost(domain: Domain, port: AdaptivePort = {}) {
   const host = Object.freeze({
     propose(actor: AccountContext, request: unknown): AdaptiveProposal {
       return run(actor, adaptiveRequestSchema, request, input => input,
-        (_, _snapshot, proposal, proposalId) => ({ ...proposal, proposalId }));
+        (_, _snapshot, proposal, proposalId) => ({ ...proposal, proposalId })).reply;
     },
     decide(actor: AccountContext, input: unknown): AdaptiveDecisionResult {
-      return decide(actor, input, result => result);
+      return decide(actor, input, result => result).reply;
     },
   });
   return bindAdaptiveHost(host, {
     domain, writer,
     selectWithinWrite(actor, input) {
       writer.assertWithinWrite(actor);
-      const selection = decide(actor, input, (result, snapshot, pin) => ({ ...result, snapshot, pin }));
-      if (selection.status === 'interrupt') return selection;
+      const { reply: selection, snapshot, request } = decide(actor, input,
+        (result, snapshot, pin) => ({ ...result, snapshot, pin }));
+      if (selection.status === 'interrupt' ||
+          (selection.status === 'clarify' && isSafetyPause(selection, snapshot, request.turns))) return selection;
       if (selection.status !== 'selected') throw new DomainError(409, 'adaptive_selection_unavailable');
       return selection;
     },
-    reviewWithinWrite(actor, plan) {
-      const { base, analysis } = initialWithinWrite(actor, plan);
+    reviewWithinWrite(actor, before, current) {
+      const { base, analysis } = initialWithinWrite(actor, before);
       const feedback = readFeedback(domain, writer, actor, analysis, port);
       if (base.activeWorkout) throw new DomainError(409, 'adaptive_context_changed');
-      const prepared = prepare(actor, { ...base, feedback: feedback ?? null }, plan);
+      // A current-revision reviewer may reject the old baseline. Keep the same
+      // feedback result across both lookups so a denial cannot be retried away.
+      const initial = { ...base, feedback: feedback ?? null };
+      let prepared = prepare(actor, initial, before);
+      if ('gap' in prepared && (prepared.gap === 'adaptive_preflight_required' || prepared.gap === 'adaptive_evidence_mismatch'))
+        prepared = prepare(actor, { ...initial, plan: current }, current);
       if (feedback === undefined && !('gap' in prepared))
         return { gap: 'adaptive_feedback_unavailable', snapshot: prepared.snapshot };
       return prepared;
