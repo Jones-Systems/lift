@@ -1,19 +1,27 @@
 // Choose a movement from the catalogue for a plan: Add (a new movement) or Swap (replace one). A sheet with a search box,
 // three honest filters and the list; the info button on a row opens an About page (demo and cues) inside the same sheet,
 // never a second modal. Choosing a movement reports it and leaves everything else to the caller.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+//
+// The sheet reports no scroll offset, so the list is drawn in batches: a screenful at once, then a batch per frame, with a
+// spacer holding the rest of the list's height. A keystroke restarts from the top, so typing never waits on the whole
+// catalogue, and the field updates at once while the list follows as a deferred render.
+import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { AppMode, Exercise } from '../../api/domain';
 import { FlowStep, type FlowDirection } from '../shared/flowStep';
 import { Icon } from '../shared/icons';
 import { PressFeedback } from '../shared/motionPrimitives';
 import { L, t } from '../shared/tokens';
-import { MetaLine, PlainAction, PrimaryAction, Sheet, TextAnswer, Txt } from '../shared/ui';
+import { MetaLine, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
 import { useTextScale } from '../../variants/a/theme';
 import { MC } from './copy';
 import { libraryEmpty, libraryRows, type LibraryFilter, type LibraryRow } from './library';
 import { MovementDetailBody, type CueLoader } from './MovementDetail';
-import { demoFor, MovementEmpty, MovementFilters, rowMeta } from './MovementList';
+import { demoFor, MovementCount, MovementEmpty, MovementFilters, MovementSearch, rowMeta, sameRow } from './MovementList';
+import { useProgressiveCount } from './useWindowedRows';
+
+/** Rows drawn beyond the first screenful in the first batch, so the first scroll never meets the spacer. */
+const FIRST_BATCH_EXTRA = 4;
 
 export function MovementPicker({
   visible, mode, exercises, planExerciseIds, currentExerciseId, swapName, loadCues, appMode, catalogError, onRetryCatalog,
@@ -38,8 +46,10 @@ export function MovementPicker({
   /** After the sheet has finished leaving (iOS). The caller opens whatever comes next from here. */
   onDismissed?: () => void;
 }) {
-  const { large } = useTextScale();
+  const { large, fontScale } = useTextScale();
+  const { height: viewport } = useWindowDimensions();
   const [query, setQuery] = useState('');
+  const listQuery = useDeferredValue(query);
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [aboutId, setAboutId] = useState<string | null>(null);
   const [aboutSeq, setAboutSeq] = useState(0);
@@ -54,16 +64,25 @@ export function MovementPicker({
   }, [visible]);
 
   const rows = useMemo(() => libraryRows({
-    exercises, query, filter, planExerciseIds, currentExerciseId, demoFor, order: 'alphabetical',
-  }), [exercises, query, filter, planExerciseIds, currentExerciseId]);
+    exercises, query: listQuery, filter, planExerciseIds, currentExerciseId, demoFor, order: 'alphabetical',
+  }), [exercises, listQuery, filter, planExerciseIds, currentExerciseId]);
   const catalogCount = useMemo(() => exercises.filter((exercise) => !exercise.retired).length, [exercises]);
-  const empty = libraryEmpty(rows.length, catalogCount, query, filter);
+  const empty = libraryEmpty(rows.length, catalogCount, listQuery, filter);
+  // A row's height before it is drawn: the row's minimum, grown with the text size.
+  const estimate = L.movementRow.minHeight * Math.max(1, fontScale);
+  const batch = Math.ceil(viewport / estimate) + FIRST_BATCH_EXTRA;
+  // Batches run only while the list is on screen; a new search, filter or opening starts again from the top.
+  const listKey = useMemo(() => ({ rows, visible }), [rows, visible]);
+  const drawn = useProgressiveCount(visible && !aboutId ? rows.length : 0, listKey, batch, batch);
 
   const about = aboutId ? exercises.find((exercise) => exercise.id === aboutId) ?? null : null;
   const aboutCurrent = !!about && about.id === currentExerciseId;
   const title = mode === 'swap' ? MC.pickerSwap(swapName ?? '') : MC.pickerAdd;
-  const openAbout = (exercise: Exercise) => { direction.current = 'forward'; setAboutSeq((n) => n + 1); setAboutId(exercise.id); };
+  const openAbout = useCallback((exercise: Exercise) => { direction.current = 'forward'; setAboutSeq((n) => n + 1); setAboutId(exercise.id); }, []);
   const closeAbout = () => { direction.current = 'back'; setAboutId(null); };
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  const choose = useCallback((exercise: Exercise) => pick.current(exercise), []);
 
   return (
     <Sheet visible={visible} large title={title} onClose={onClose} onDismissed={onDismissed} closeTestID="a-pick-close" testID="a-pick-sheet"
@@ -80,18 +99,22 @@ export function MovementPicker({
           </View>
         ) : (
           <View style={s.page}>
-            <TextAnswer value={query} onChangeText={setQuery} placeholder={MC.search} testID="a-pick-search"
-              autoCapitalize="none" autoComplete="off" />
+            <MovementSearch idPrefix="a-pick" value={query} onChange={setQuery} />
             <MovementFilters idPrefix="a-pick" value={filter} onChange={setFilter} large={large} planLabel={MC.filterPlan} />
             {empty === 'none' ? (
-              <View accessibilityRole="list">
-                {rows.map((row) => (
-                  <PickRow key={row.exercise.id} row={row} mode={mode} onPick={() => onPick(row.exercise)} onAbout={() => openAbout(row.exercise)} />
-                ))}
+              <View style={s.listBlock}>
+                <MovementCount idPrefix="a-pick" count={rows.length} />
+                <View accessibilityRole="list" testID="a-pick-list">
+                  {rows.slice(0, drawn).map((row) => (
+                    <PickRow key={row.exercise.id} row={row} mode={mode} onPick={choose} onAbout={openAbout} />
+                  ))}
+                  {drawn < rows.length ? <View style={{ height: (rows.length - drawn) * estimate }} /> : null}
+                </View>
               </View>
             ) : (
-              <MovementEmpty idPrefix="a-pick" kind={empty} query={query} filter={filter} planEmpty={MC.filterEmptyPlan}
-                catalogError={catalogError} onRetryCatalog={onRetryCatalog} onClearSearch={() => setQuery('')} onShowAll={() => setFilter('all')} />
+              <MovementEmpty idPrefix="a-pick" kind={empty} query={listQuery} filter={filter} planLabel={MC.filterPlan}
+                planEmpty={MC.filterEmptyPlan} catalogError={catalogError} onRetryCatalog={onRetryCatalog}
+                onClearSearch={() => setQuery('')} onShowAll={() => setFilter('all')} />
             )}
           </View>
         )}
@@ -100,37 +123,40 @@ export function MovementPicker({
   );
 }
 
-function PickRow({ row, mode, onPick, onAbout }: { row: LibraryRow; mode: 'add' | 'swap'; onPick: () => void; onAbout: () => void }) {
+const PickRow = memo(function PickRow({ row, mode, onPick, onAbout }: {
+  row: LibraryRow; mode: 'add' | 'swap'; onPick: (exercise: Exercise) => void; onAbout: (exercise: Exercise) => void;
+}) {
   const { exercise } = row;
   const meta = rowMeta(row, MC.inPlan);
   const disabled = row.current;
   const name = exercise.name;
   return (
     <View style={s.row}>
-      <PressFeedback kind="row" haptic="selection" testID={`a-pick-${exercise.id}`} disabled={disabled} onPress={onPick}
+      <PressFeedback kind="row" haptic="selection" testID={`a-pick-${exercise.id}`} disabled={disabled} onPress={() => onPick(exercise)}
         accessibilityLabel={`${name}, ${meta.join(', ')}`} accessibilityHint={mode === 'swap' ? MC.rowHintSwap : MC.rowHintAdd}
         accessibilityActions={[{ name: 'about', label: MC.about(name) }]}
-        onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'about') onAbout(); }}
-        style={[s.rowMain, disabled && s.rowDisabled]}>
+        onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'about') onAbout(exercise); }}
+        style={s.rowMain}>
+        {/* Current: the name in the secondary colour and the meta's "Current" say it; the row is not faded, so it stays legible. */}
         <Txt role="bodyStrong" tone={disabled ? 'secondary' : 'ink'}>{name}</Txt>
         <MetaLine items={meta} />
       </PressFeedback>
       <Pressable testID={`a-pick-about-${exercise.id}`} accessibilityRole="button" accessibilityLabel={MC.about(name)}
-        importantForAccessibility="no" accessibilityElementsHidden onPress={onAbout}
+        importantForAccessibility="no" accessibilityElementsHidden onPress={() => onAbout(exercise)}
         style={({ pressed }) => [s.info, pressed && s.pressed]}>
         <Icon name="info" size={L.icon.standard} color={t.color.secondary} />
       </Pressable>
     </View>
   );
-}
+}, (a, b) => sameRow(a.row, b.row) && a.mode === b.mode && a.onPick === b.onPick && a.onAbout === b.onAbout);
 
 const s = StyleSheet.create({
   // A step inside a scrolling sheet takes its height from its content; flex 1 would collapse it.
   step: { flex: 0 },
   page: { gap: t.space.s16 },
+  listBlock: { gap: t.space.s8 },
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line },
   rowMain: { flex: 1, minWidth: t.space.s0, minHeight: L.movementRow.minHeight, paddingVertical: L.movementRow.paddingY, gap: L.movementRow.detailGap, justifyContent: 'center' },
-  rowDisabled: { opacity: 0.6 },
   info: { width: L.frame.minimumTarget, height: L.frame.minimumTarget, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.small },
   pressed: { backgroundColor: t.color.selection },
 });
