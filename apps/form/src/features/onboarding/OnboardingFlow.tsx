@@ -27,6 +27,7 @@ import { VoiceSheet } from './VoiceSheet';
 
 type Answers = Partial<Omit<Profile, 'revision'>>;
 type Prefs = Partial<Omit<Preferences, 'revision'>>;
+type DraftFields = Pick<Onboarding, 'answers' | 'preferences'>;
 type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'preferences'>>;
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
 const NO_PLAN = {
@@ -73,6 +74,8 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
   };
   const planSettled = useRef(false);
   const [current, setCurrent] = useState<Onboarding>(account.onboarding);
+  // Reloads advance the write revision, but only an exact save or explicit review approves changed fields.
+  const [reviewed, setReviewed] = useState<DraftFields>(account.onboarding);
   const [answers, setAnswers] = useState<Answers>(() => ({ name: account.profile.name || undefined, ...account.onboarding.answers }));
   const [prefs, setPrefs] = useState<Prefs>(() => ({ ...account.preferences, ...account.onboarding.preferences }));
   const [injury, setInjury] = useState<InjuryAnswer>(() => parseInjury(account.onboarding.answers.injuryHistory));
@@ -142,12 +145,26 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
     return fresh.onboarding;
   };
 
+  const draftConflict = (latest: Onboarding) => {
+    unresolved.current = null;
+    if (latest.status === 'draft') {
+      setCurrent(latest);
+      setBanner({ kind: 'info', text: 'Your saved draft changed. We kept your edits here. Check them and save again.' });
+    } else {
+      setBanner({ kind: 'info', text: 'Setup is already complete. Reopen Form to review your saved answers in Settings.' });
+    }
+  };
+
   /** Revision-guarded draft save; stale reloads and keeps local edits for the user to confirm again. */
   const saveDraft = async (patch: Patch, next: OnboardingScreen | 'complete') => {
     const edits = localDraft.current;
     const result = await guardedSave(() => resources.onboarding(current, patch), reloadOnboarding);
     if (!isCurrent()) return;
     const confirmed = async (value: Onboarding, retried = false) => {
+      if (journey) {
+        if (!matchesDraftPatch(value, current, patch)) return draftConflict(value);
+        setReviewed(previous => patchedFields(previous, patch));
+      }
       unresolved.current = null;
       setBanner(null);
       setCurrent(value);
@@ -164,6 +181,7 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
     switch (result.status) {
       case 'saved': return confirmed(result.value);
       case 'stale':
+        if (journey) return draftConflict(result.latest);
         unresolved.current = null;
         if (isOnboarding(result.latest)) setCurrent(result.latest);
         setBanner({ kind: 'info', text: COPY.stale });
@@ -174,18 +192,7 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
           const retry = await result.retry();
           if (!isCurrent()) return;
           if (retry.status === 'saved') return confirmed(retry.value, true);
-          if (journey && retry.status === 'stale') {
-            const { latest } = retry;
-            if (matchesDraftPatch(latest, current.revision, patch)) return confirmed(latest, true);
-            unresolved.current = null;
-            if (latest.status === 'draft') {
-              setCurrent(latest);
-              setBanner({ kind: 'info', text: 'Your saved draft changed. We kept your edits here. Check them and save again.' });
-            } else {
-              setBanner({ kind: 'info', text: 'Setup is already complete. Reopen Form to review your saved answers in Settings.' });
-            }
-            return;
-          }
+          if (journey && retry.status === 'stale') return confirmed(retry.latest, true);
           retainUnknown(message, retryOriginal);
         };
         retainUnknown(message, retryOriginal);
@@ -212,9 +219,28 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
 
   /* ---------------- completion: review PATCH → keyed complete → optional first plan ---------------- */
 
+  // The last step displays and resubmits the schedule. Every other field survives that PATCH.
+  const schedule = pick(prefs, ['trainingDaysPerWeek', 'sessionMinutes', 'equipment']);
+  const reviewing = journey && screen === 'plan';
+  const changedAnswers = reviewing ? changedKeys(reviewed.answers, current.answers) : [];
+  const changedPrefs = reviewing ? changedKeys(reviewed.preferences, current.preferences)
+    .filter(key => !Object.hasOwn(schedule, key)) : [];
+  const needsReview = changedAnswers.length > 0 || changedPrefs.length > 0;
+  const acceptSavedChanges = () => {
+    if (blocked() || !needsReview) return;
+    const saved = { ...account.profile, ...current.answers };
+    setAnswers(local => ({ ...local, ...pick(saved, changedAnswers) }));
+    if (changedAnswers.includes('trainingContext')) setExperienceNote(saved.trainingContext ?? '');
+    if (changedAnswers.includes('injuryHistory')) setInjury(parseInjury(saved.injuryHistory));
+    setPrefs(local => ({ ...local, ...pick({ ...account.preferences, ...current.preferences }, changedPrefs) }));
+    setReviewed(current);
+    setBanner(null);
+  };
+
   const finish = () => run(async () => {
+    if (needsReview) return;
     if (current.step !== 'review' || !sameAnswers(current, prefs)) {
-      const patch: Patch = { step: 'review', preferences: pick(prefs, ['trainingDaysPerWeek', 'sessionMinutes', 'equipment']) };
+      const patch: Patch = { step: 'review', preferences: schedule };
       return saveDraft(patch, 'complete');
     }
     await completeAndPlan(current);
@@ -248,6 +274,7 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
         if (error instanceof ApiError && error.code === 'stale_revision') {
           const latest = await reloadOnboarding().catch(() => draft);
           if (!isCurrent()) return;
+          if (journey) return draftConflict(latest);
           setCurrent(latest);
           setBanner({ kind: 'info', text: COPY.stale });
           return;
@@ -597,7 +624,7 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
         <StepFooter label="Continue" disabled={!answers.trainingBackground || experienceNote.length > TEXT_LIMITS.trainingContext} loading={busy}
           {...guidance(!answers.trainingBackground ? 'Choose your experience level.' : 'Shorten your note to continue.')}
           onPress={() => void save({ step: 'background', answers: {
-            trainingBackground: answers.trainingBackground ?? null, trainingContext: experienceNote,
+            trainingBackground: answers.trainingBackground ?? null, trainingContext: journey ? experienceNote.trim() : experienceNote,
           } }, 'injury')} />
       );
       break;
@@ -732,6 +759,7 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
       const days = prefs.trainingDaysPerWeek;
       const minutes = prefs.sessionMinutes;
       const equipment = prefs.equipment ?? [];
+      const savedFields = { ...current.answers, ...current.preferences };
       const singleChoice = journey ? { single: true, disabled: locked } : {};
       body = (
         <>
@@ -739,6 +767,16 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
           <Gutter><StepMeta n={8} /><Title text="How should your plan fit your week?" /></Gutter>
           <Section style={s.gap24Inner}>
             {notice}
+            {needsReview && (
+              <View style={s.group}>
+                <Txt role="bodyStrong">Changes to your saved answers</Txt>
+                {[...changedAnswers, ...changedPrefs].map(key => (
+                  <Txt key={key} role="body">{draftChangeLabel(key, savedFields)}</Txt>
+                ))}
+                <Txt role="body">Use these changes or review your answers from the start to edit them. We’ll keep your schedule and equipment choices.</Txt>
+                <PlainAction label="Use these saved changes" captureId="intake-accept-changes" disabled={locked} onPress={acceptSavedChanges} />
+              </View>
+            )}
             <View style={s.group}>
               <Txt role="bodyStrong">Days a week</Txt>
               <ChipSet>{DAYS.map((d) => <ChipChoice key={d} label={String(d)} selected={days === d} testID={`a-days-${d}`}
@@ -775,8 +813,8 @@ export function OnboardingFlow({ journey, resources, account, speech, firstPlan,
       );
       footer = (
         <StepFooter label={journey && onReviewPlan ? 'Save and review' : journey && !firstPlan && !firstPlanCommand ? 'Save my answers' : 'Build my plan'}
-          testID="a-build" loading={busy} {...guidance('Choose training days and a session length.')}
-          disabled={!!unresolved.current || !DAYS.includes(days as never) || !MINUTES.includes(minutes as never)} onPress={() => void finish()} />
+          testID="a-build" loading={busy} {...guidance(needsReview ? 'Review the changes to your saved draft first.' : 'Choose training days and a session length.')}
+          disabled={needsReview || !!unresolved.current || !DAYS.includes(days as never) || !MINUTES.includes(minutes as never)} onPress={() => void finish()} />
       );
       break;
     }
@@ -935,10 +973,41 @@ function suppliedMatches(supplied: object, saved: object): boolean {
     value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
 }
 
-function matchesDraftPatch(latest: Onboarding, revision: number, patch: Patch): boolean {
-  return latest.status === 'draft' && Number.isSafeInteger(latest.revision) && latest.revision > revision &&
-    latest.step === patch.step && suppliedMatches(patch.answers ?? {}, latest.answers) &&
-    suppliedMatches(patch.preferences ?? {}, latest.preferences);
+function patchedFields(base: DraftFields, patch: Patch): DraftFields {
+  return {
+    answers: { ...base.answers, ...patch.answers },
+    preferences: { ...base.preferences, ...patch.preferences },
+  };
+}
+
+function matchesDraftPatch(latest: Onboarding, base: Onboarding, patch: Patch): boolean {
+  return latest.status === 'draft' && Number.isSafeInteger(latest.revision) &&
+    equal(latest, { ...base, ...patchedFields(base, patch), step: patch.step, revision: base.revision + 1 });
+}
+
+function changedKeys<T extends object>(before: T, after: T): (keyof T)[] {
+  const keys = Object.keys({ ...before, ...after }) as (keyof T)[];
+  return keys.filter(key => !equal(before[key], after[key]));
+}
+
+function draftChangeLabel(key: keyof Answers | keyof Prefs, fields: Answers & Prefs): string {
+  const labels = {
+    name: 'Name', age: 'Age', heightCm: 'Height (cm)', weightKg: 'Weight (kg)', goals: 'Goals',
+    trainingBackground: 'Experience', trainingContext: 'Training notes', injuryHistory: 'Things to work around',
+    appMode: 'App mode', mascot: 'Mascot', animationStyle: 'Animations', loadUnit: 'Weight unit', heightUnit: 'Height unit',
+    coachVoice: 'Coach voice', communication: 'Coaching detail', remindersEnabled: 'Workout reminders',
+    trainingDaysPerWeek: 'Days a week', sessionMinutes: 'Minutes per session', equipment: 'Equipment',
+  };
+  const value = fields[key];
+  let text = String(value ?? '');
+  if (value === undefined) text = 'Removed from draft';
+  else if (typeof value === 'boolean') text = value ? 'On' : 'Off';
+  else if (Array.isArray(value)) text = value.map(item => GOALS.find(goal => goal.key === item)?.title ?? item).join(', ');
+  else if (key === 'injuryHistory' && fields.injuryHistory) {
+    const saved = parseInjury(fields.injuryHistory);
+    text = [areasPhrase(saved.areas), saved.note, saved.worsening && `New, severe or worsening? ${saved.worsening}`].filter(Boolean).join(' · ');
+  }
+  return `${labels[key]} · ${text || 'None'}`;
 }
 
 function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding): boolean {

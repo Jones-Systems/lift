@@ -115,6 +115,9 @@ function PlanReview({ variant, ctx }: { variant: Direction; ctx: ContextConfirma
 
   const ready = !waiting && !!review && snapshot.status === 'ready';
   const title = plan ? 'Your plan is saved.' : unknown ? 'Let’s check that save.' : 'Your first plan';
+  const unavailableMessage = result?.firstPlanUnavailable
+    ? 'Plan creation is unavailable right now. No plan was saved. To build your own, go to Today and open the Plan tab. Choose Manage plans, then Create a plan.'
+    : 'Plan creation is unavailable right now. You can return to Today and try later.';
   return (
     <Screen testID="intake-plan-review" nav={<Nav />}>
       <Gutter style={s.block}>
@@ -150,7 +153,7 @@ function PlanReview({ variant, ctx }: { variant: Direction; ctx: ContextConfirma
         ) : (
           <>
             <Text style={s.body} accessibilityLiveRegion="polite">{snapshot.status === 'unavailable'
-              ? 'Plan creation is unavailable right now. You can return to Today and try later.'
+              ? unavailableMessage
               : 'Form couldn’t confirm a matching plan. Check your saved answers or continue to Today.'}</Text>
             <PlainAction label="Review saved answers" onPress={() => void run(confirmation.capture)} disabled={busy} />
           </>

@@ -3,6 +3,7 @@ import type { FirstPlanConfirmation, StoredFirstPlanReceipt } from '../api/first
 import type { FormResources } from '../api/resources';
 import { ApiError, type AuthAttemptGuard } from '../api/transport';
 import type { SettingsEditTarget } from '../features/contract';
+import { firstPlanGap } from '../features/onboarding/firstPlanRecovery';
 
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 export type ContextConfirmationStatus = 'idle' | 'loading' | 'ready' | 'pending' | 'stale' | 'unknown' | 'unavailable' | 'cancelled' | 'saved';
@@ -34,6 +35,7 @@ export type ContextConfirmationResult = Readonly<{
   snapshot: ContextConfirmationSnapshot;
   review?: ContextReview;
   receipt?: DeepReadonly<StoredFirstPlanReceipt>;
+  firstPlanUnavailable?: true;
 }>;
 export type ContextConfirmationOptions = Readonly<{
   resources: FormResources;
@@ -93,6 +95,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   let review: ContextReview | undefined, receipt: DeepReadonly<StoredFirstPlanReceipt> | undefined;
   let command: Readonly<{ confirmation: FirstPlanConfirmation; key: string }> | undefined;
   let stickyUnknown = false;
+  let firstPlanUnavailable = false;
   let pending: Promise<ContextConfirmationResult> | undefined;
 
   function current(): boolean {
@@ -112,6 +115,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   function result(): ContextConfirmationResult {
     const state = snapshot();
     return Object.freeze({ snapshot: state, ...(state.status === 'ready' && review ? { review } : {}),
+      ...(state.status === 'unavailable' && firstPlanUnavailable ? { firstPlanUnavailable: true as const } : {}),
       ...(state.status === 'saved' && receipt ? { receipt } : {}) });
   }
   function obsolete(): ContextConfirmationResult {
@@ -142,12 +146,12 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
         receipt = freeze(delivered);
         effect = 'confirmed'; status = 'saved'; review = undefined;
       } catch (error) {
-        const unavailable = error instanceof ApiError && error.status === 501 && error.code === 'first_plan_unavailable';
+        const unavailable = error instanceof ApiError && firstPlanGap(error) === 'unavailable';
         if (!current() || !(error instanceof ApiError) || error.originalEffectUnknown ||
           !unavailable && (error.effectUnknown || error.status >= 500)) stickyUnknown = true;
         effect = stickyUnknown ? 'unknown' : 'none';
-        status = stickyUnknown ? 'unknown' : error instanceof ApiError && error.status === 501 && error.code === 'first_plan_unavailable'
-          ? 'unavailable' : 'stale';
+        firstPlanUnavailable = !stickyUnknown && unavailable;
+        status = stickyUnknown ? 'unknown' : unavailable ? 'unavailable' : 'stale';
       }
       return result();
     });
@@ -173,7 +177,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   function capture(): Promise<ContextConfirmationResult> {
     if (!current() || blocked()) return Promise.resolve(result());
     const capturedVersion = ++version;
-    review = undefined; receipt = undefined; command = undefined; status = 'loading';
+    review = undefined; receipt = undefined; command = undefined; firstPlanUnavailable = false; status = 'loading';
     const task = Promise.resolve().then(async () => {
       if (!current() || version !== capturedVersion) return;
       try {

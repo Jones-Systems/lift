@@ -56,8 +56,8 @@ function json(value: unknown, status = 200) {
   return response;
 }
 
-async function mount(variant: Direction, scenario: 'review' | 'legacy' | 'expired' | 'unfinished') {
-  const review = scenario === 'review';
+async function mount(variant: Direction, scenario: 'review' | 'unavailable' | 'legacy' | 'expired' | 'unfinished') {
+  const review = scenario === 'review' || scenario === 'unavailable';
   const schedule = { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: ['dumbbells'] };
   const answers = { name: 'Avery', trainingBackground: 'returning' as const, injuryHistory: '', goals: ['stronger'] };
   const account: Account = {
@@ -69,7 +69,7 @@ async function mount(variant: Direction, scenario: 'review' | 'legacy' | 'expire
       coachVoice: 'direct', communication: 'concise', ...schedule, remindersEnabled: false },
   };
   const resumed = scenario === 'unfinished';
-  const plans: StoredPlan[] = resumed ? [legacy, source] : [legacy];
+  const plans: StoredPlan[] = scenario === 'unavailable' ? [] : resumed ? [legacy, source] : [legacy];
   const empty = { ...workout(legacy), id: 'unfinished-row' };
   const exercises = [
     { id: 'standing-reach', name: 'Standing reach', loadLabel: 'No load' },
@@ -77,6 +77,7 @@ async function mount(variant: Direction, scenario: 'review' | 'legacy' | 'expire
   ].map(item => ({ ...item, retired: false, provenance: {}, cues: [],
     requiredConstraints: [{ id: 'required', text: 'Stop if this hurts.', required: true }] }));
   const starts: { authorization: string | null; key: string | null; body: unknown }[] = [];
+  const firstPlans: (string | null)[] = [];
   const unexpected: string[] = [];
   const clear = jest.fn(async () => {});
   const api = new FormTransport(origin, {
@@ -105,11 +106,13 @@ async function mount(variant: Direction, scenario: 'review' | 'legacy' | 'expire
       case 'GET /v1/history': return json({ items: resumed ? [empty] : [], nextBefore: null });
       case 'GET /v1/workout-sessions/unfinished-row': return json(empty);
       case 'GET /v1/schedule': return json({ revision: 1, zone: 'UTC', today: '2026-12-01', derived: false,
-        template: [], changes: [], days: [{ date: '2026-12-01', status: 'planned', planId: legacy.id, planName: legacy.name }] });
+        template: [], changes: [], days: plans.length ? [{ date: '2026-12-01', status: 'planned', planId: legacy.id, planName: legacy.name }] : [] });
       case 'POST /v1/me/onboarding/complete':
         account.onboarding = { ...account.onboarding, revision: 3, status: 'completed', completedAt: at };
         return json(account.onboarding);
       case 'POST /v1/plans/first':
+        firstPlans.push(new Headers(init?.headers).get('Idempotency-Key'));
+        if (scenario === 'unavailable') return json({ error: { code: 'first_plan_preparation_unavailable' } }, 503);
         plans.push(source);
         return json({ plan: source, provenance: { schema: 'form.first-plan-provenance/v1', contextKey: 'context:v1',
           profileRevision: 3, preferencesRevision: 4, selectedCandidateId: 'match', sources: [{ id: 'recipe', revision: '1' }],
@@ -133,11 +136,29 @@ async function mount(variant: Direction, scenario: 'review' | 'legacy' | 'expire
   const view = await render(<AccountHome variant={variant} />);
   if (review) await screen.findByTestId('a-build');
   else await screen.findByText(legacy.name);
-  return { view, starts, clear, auth: api.captureAuthContext(), unexpected };
+  return { view, starts, firstPlans, clear, auth: api.captureAuthContext(), unexpected };
 }
 
 const press = async (name: string | RegExp) => fireEvent.press(await screen.findByRole('button', { name, disabled: false }));
 const pressId = async (id: string) => fireEvent.press(await screen.findByTestId(id));
+
+test('initial preparation unavailability lets the user reach the manual editor without another write', async () => {
+  const f = await mount('harbor', 'unavailable');
+  await pressId('a-build');
+  await pressId('intake-create');
+  expect(await screen.findByText(/No plan was saved.*Plan tab.*Manage plans.*Create a plan/)).toBeTruthy();
+  expect(screen.queryByTestId('intake-retry')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Review saved answers', disabled: false })).toBeTruthy();
+  await press('Go to Today');
+  expect(await screen.findByTestId('harbor-today')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Plan' }));
+  await press(/Manage plans/);
+  await pressId('a-plan-create');
+  expect(await screen.findByTestId('a-pick-sheet')).toBeTruthy();
+  expect(f.firstPlans).toEqual([expect.any(String)]);
+  expect(f.starts).toHaveLength(0);
+  expect(f.unexpected).toEqual([]);
+});
 
 test('selecting the verified source plan overrides today’s scheduled plan without starting or losing the account session', async () => {
   const f = await mount('harbor', 'review');

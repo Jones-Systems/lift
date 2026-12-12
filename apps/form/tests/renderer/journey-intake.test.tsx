@@ -39,7 +39,8 @@ const source: SourcePlan = {
       registration: { id: 'registration', revision: '1', digest: 'c'.repeat(64), bytes: 1 } } }],
 };
 
-async function mount(journey?: 'harbor' | 'tempo', step?: Onboarding['step'], scenario?: 'unavailable' | 'changed' | 'commit_then_lose') {
+async function mount(journey?: 'harbor' | 'tempo', step?: Onboarding['step'],
+  scenario?: 'unavailable' | 'changed' | 'commit_then_lose' | 'lose_before_save') {
   const answers: Onboarding['answers'] = {
     name: 'Sam', age: 40, trainingBackground: 'returning', injuryHistory: '', goals: ['stronger'],
   };
@@ -79,11 +80,13 @@ async function mount(journey?: 'harbor' | 'tempo', step?: Onboarding['step'], sc
       case '/v1/exercises': return json({ items: [] });
       case '/v1/me/onboarding':
         if (body.expectedRevision !== draft.revision) return json({ error: { code: 'stale_revision' } }, 409);
+        if (scenario === 'lose_before_save' && requests(path).length === 1) throw new Error('Lost PATCH request');
         account.onboarding = { ...draft, step: body.step, revision: draft.revision + 1,
           answers: { ...draft.answers, ...body.answers }, preferences: { ...draft.preferences, ...body.preferences } };
         if (scenario === 'commit_then_lose' && requests(path).length === 1) throw new Error('Lost PATCH response');
         return json(account.onboarding);
       case '/v1/me/onboarding/complete':
+        if (body.expectedRevision !== draft.revision) return json({ error: { code: 'stale_revision' } }, 409);
         account.onboarding = { ...draft, status: 'completed', completedAt: at, revision: draft.revision + 1 };
         account.profile = { ...account.profile, ...draft.answers, revision: account.profile.revision + 1 };
         account.preferences = { ...account.preferences, ...draft.preferences, revision: account.preferences.revision + 1 };
@@ -198,7 +201,7 @@ test.each(['step', 'missing age'] as const)('a conflicting %s unlocks the draft 
   expect(f.requests('/v1/me/onboarding')[2].body).toEqual({ step: 'measurements', expectedRevision: 6, answers: { age: null } });
 });
 
-test('a lost review PATCH continues to keyed completion once when all preferences match', async () => {
+test('a lost review PATCH continues to keyed completion once when the whole draft matches', async () => {
   const f = await mount('tempo', 'review', 'commit_then_lose');
   await press('a-days-2');
   await press('a-build');
@@ -209,6 +212,99 @@ test('a lost review PATCH continues to keyed completion once when all preference
   expect(f.requests('/v1/me/onboarding').map(call => call.body)).toEqual([patch, patch]);
   expect(f.requests('/v1/me/onboarding/complete')).toMatchObject([{ key: expect.any(String), body: { expectedRevision: 5 } }]);
   expect(f.plans()).toHaveLength(0);
+});
+
+test('a matching schedule cannot complete another client’s answers after a lost review PATCH', async () => {
+  const f = await mount('tempo', 'review', 'commit_then_lose');
+  await press('a-days-2');
+  await press('a-build');
+  const draft = f.account.onboarding;
+  expect(draft).toMatchObject({ revision: 5, step: 'review', preferences: { trainingDaysPerWeek: 2 } });
+  draft.revision++;
+  draft.answers.goals = ['independent'];
+  await retrySave();
+
+  expect(screen.getByText(/Your saved draft changed/)).toBeTruthy();
+  expect(screen.getByText('Goals · Stay independent as I age')).toBeTruthy();
+  expect(screen.queryByText('Try again')).toBeNull();
+  expect(screen.getByTestId('a-build').props.accessibilityState.disabled).toBe(true);
+  await press('a-build');
+  expect(f.requests('/v1/me/onboarding/complete')).toHaveLength(0);
+  const [original, retry] = f.requests('/v1/me/onboarding');
+  expect(retry).toEqual(original);
+  expect(f.account.onboarding.status).toBe('draft');
+
+  await press('intake-edit');
+  await press('a-continue');
+  await press('a-continue');
+  await press('a-skip');
+  expect(screen.getByTestId('a-goal-1').props.accessibilityState.checked).toBe(true);
+  expect(screen.getByTestId('a-goal-3').props.accessibilityState.checked).toBe(false);
+  await press('a-continue');
+  await press('a-continue');
+  await press('a-skip');
+  await press('a-continue');
+  expect(screen.getByTestId('a-days-2').props.accessibilityState.checked).toBe(true);
+  expect(screen.queryByTestId('intake-accept-changes')).toBeNull();
+  expect(f.requests('/v1/me/onboarding/complete')).toHaveLength(0);
+  await press('a-build');
+  expect(await screen.findByTestId('intake-create')).toBeTruthy();
+  expect(f.account.profile.goals).toEqual(['stronger']);
+  expect(f.account.preferences.trainingDaysPerWeek).toBe(2);
+  expect(f.requests('/v1/me/onboarding/complete')).toMatchObject([{ key: expect.any(String), body: { expectedRevision: 13 } }]);
+  expect(f.plans()).toHaveLength(0);
+});
+
+test('a competing save at the expected next revision still requires explicit review of unpatched fields', async () => {
+  const f = await mount('harbor', 'review', 'lose_before_save');
+  await press('a-days-2');
+  await press('a-build');
+  const draft = f.account.onboarding;
+  draft.revision++;
+  draft.preferences.trainingDaysPerWeek = 2;
+  draft.answers.name = 'Alex';
+  draft.preferences.remindersEnabled = true;
+  await retrySave();
+  expect(screen.getByText('Name · Alex')).toBeTruthy();
+  expect(screen.getByText('Workout reminders · On')).toBeTruthy();
+  await press('a-minutes-45');
+  await press('a-build');
+  expect(f.requests('/v1/me/onboarding')).toHaveLength(2);
+  expect(f.requests('/v1/me/onboarding/complete')).toHaveLength(0);
+  await press('intake-accept-changes');
+  expect(screen.queryByTestId('intake-accept-changes')).toBeNull();
+  expect(screen.getByTestId('a-minutes-45').props.accessibilityState.checked).toBe(true);
+  expect(f.requests('/v1/me/onboarding/complete')).toHaveLength(0);
+  await press('a-build');
+  expect(await screen.findByTestId('intake-create')).toBeTruthy();
+  expect(f.account.profile.name).toBe('Alex');
+  expect(f.account.preferences).toMatchObject({ trainingDaysPerWeek: 2, sessionMinutes: 45, remindersEnabled: true });
+  expect(f.requests('/v1/me/onboarding/complete')).toMatchObject([{ key: expect.any(String), body: { expectedRevision: 6 } }]);
+  expect(f.plans()).toHaveLength(0);
+});
+
+test('a later identical draft needs confirmation and a change during completion reopens review', async () => {
+  const f = await mount('harbor', 'review', 'commit_then_lose');
+  await press('a-days-2');
+  await press('a-build');
+  const draft = f.account.onboarding;
+  draft.revision++;
+  await retrySave();
+  expect(screen.getByText(/Your saved draft changed/)).toBeTruthy();
+  expect(f.requests('/v1/me/onboarding/complete')).toHaveLength(0);
+  draft.revision++;
+  draft.preferences.loadUnit = 'lb';
+  await press('a-build');
+  expect(screen.getByText('Weight unit · lb')).toBeTruthy();
+  expect(screen.getByTestId('a-build').props.accessibilityState.disabled).toBe(true);
+  expect(f.account.onboarding.status).toBe('draft');
+  await press('intake-accept-changes');
+  await press('a-build');
+  expect(await screen.findByTestId('intake-create')).toBeTruthy();
+  const completions = f.requests('/v1/me/onboarding/complete');
+  expect(completions.map(call => call.body)).toEqual([{ expectedRevision: 6 }, { expectedRevision: 7 }]);
+  expect(completions[1].key).not.toBe(completions[0].key);
+  expect(f.account.preferences.loadUnit).toBe('lb');
 });
 
 test('a conflicting equipment list stops review completion and keeps the local selection', async () => {
