@@ -1,4 +1,4 @@
-// From apps/form, run node scripts/package-journeys.cjs dist new-output.html
+// Export with EXPO_NO_BUNDLE_SPLITTING=1 first. See “Review Harbor and Tempo” in BUILD.md.
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -125,7 +125,7 @@ function readExport(directory) {
   if (/(?:\.\/assets\/|assets\/assets\/|_expo\/static\/(?:js|css)\/[^"'\s]+\.(?:js|css)\b)/.test(script) ||
       /["'](?:https?:\/\/|\/|assets\/)[^"'\s]+\.(?:ttf|woff2?|otf|png|jpe?g|webp|gif|css)(?:[?#][^"']*)?["']/i.test(script) ||
       /assets\/assets\/|url\((?!"(?:#|data:|__FORM_ASSET_))/i.test(style)) {
-    throw Error('Unresolved Expo resource or split bundle');
+    throw Error('Unresolved Expo resource or split bundle. Export with EXPO_NO_BUNDLE_SPLITTING=1.');
   }
   return { script, style, ...finish() };
 }
