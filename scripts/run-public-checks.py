@@ -336,19 +336,27 @@ def command_dependencies(commands):
 
 
 def command_priority(index, command):
-    """Critical-path scheduling priority so installs, api-compile and lifecycle shards start earliest."""
+    """Critical-path scheduling priority so installs, compile, typecheck and heavy suites start earliest."""
     group, cwd = command["group"], command["cwd"]
     if group == "install":
         return (0 if cwd == API else 1, index)
     if group == "api-compile":
         return (2, index)
-    if group == "lifecycle-runtime":
-        return (3, index)
-    if group in ("plan-revision", "native-e2e-app", "native-e2e-backend"):
-        return (4, index)
     if group == "app-static" and command["argv"] == ["npm", "run", "typecheck"]:
+        return (3, index)
+    if group == "lifecycle-runtime":
+        return (4, index)
+    if group == "native-e2e-app" and command.get("runner") == "jest":
         return (5, index)
-    return (6, index)
+    if group in ("plan-revision", "native-e2e-app", "native-e2e-backend"):
+        return (6, index)
+    if group == "runner-contract":
+        return (7, index)
+    if group == "static-ratchet":
+        return (8, index)
+    if group == "simulator-portable" and command["argv"][-1].endswith("ios_e2e.test.py"):
+        return (9, index)
+    return (10, index)
 
 
 @contextmanager

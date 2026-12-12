@@ -296,9 +296,10 @@ def _populate_workspace(root, workspace, install):
 
 
 @contextmanager
-def owned_workspace(root, install, stable_name=None):
+def owned_workspace(root, install, stable_name=None, scratch_parent=None):
+    parent = scratch_parent or root
     if stable_name:
-        candidate = root / stable_name
+        candidate = parent / stable_name
         try:
             os.mkdir(candidate, 0o700)
         except FileExistsError:
@@ -310,7 +311,7 @@ def owned_workspace(root, install, stable_name=None):
             finally:
                 shutil.rmtree(candidate)
             return
-    with tempfile.TemporaryDirectory(prefix=".lift-breadth-", dir=root) as temporary:
+    with tempfile.TemporaryDirectory(prefix=".lift-breadth-", dir=parent) as temporary:
         workspace = Path(temporary)
         _populate_workspace(root, workspace, install)
         yield workspace
@@ -403,7 +404,7 @@ def admit_storage(root):
             "estimated_additional_peak_bytes": ADDITIONAL_PEAK_BYTES}
 
 
-def execute(root, output, contract, install=False, npm_cache=None, jest_cache=None, workers=None):
+def execute(root, output, contract, install=False, npm_cache=None, jest_cache=None, workers=None, scratch_parent=None):
     public = load_public(root)
     output.mkdir(parents=True, exist_ok=False)
     max_workers = max(1, workers if workers is not None else min(4, os.cpu_count() or 1))
@@ -415,13 +416,16 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
     status = 0
     pool = CommandPool()
     results_by_index = {}
+    storage_root = scratch_parent or root
     try:
-        receipt["storage_admission"] = admit_storage(root)
+        receipt["storage_admission"] = admit_storage(storage_root)
+        if scratch_parent is not None:
+            admit_storage(root)
         # jest-expo embeds the absolute workspace path in its babel-jest transformer config;
         # a deterministic owned directory name lets sequential runs hit --jest-cache while
         # concurrent runs atomically fall back to TemporaryDirectory.
         stable_name = ".lift-breadth-run" if jest_cache else None
-        with public.cancellation_handlers(), owned_workspace(root, install, stable_name=stable_name) as workspace:
+        with public.cancellation_handlers(), owned_workspace(root, install, stable_name=stable_name, scratch_parent=scratch_parent) as workspace:
             receipt["scratch_root"] = str(workspace)
             environment = {**os.environ, "TMPDIR": str(workspace), "TMP": str(workspace), "TEMP": str(workspace),
                            "PYTHONDONTWRITEBYTECODE": "1", "CI": "1", "EXPO_NO_TELEMETRY": "1", "EXPO_NO_DOTENV": "1",
@@ -449,7 +453,7 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         ready = [idx for idx in pending if deps[idx] <= completed_indices]
                         if not ready:
                             break
-                        admit_storage(root)
+                        admit_storage(storage_root)
                         index = min(ready, key=lambda idx: command_priority(idx, commands[idx]))
                         pending.remove(index)
                         command = commands[index]
@@ -515,6 +519,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("public-breadth-evidence"))
     parser.add_argument("--npm-cache", type=Path, help="Caller-owned npm cache for --install (for example a lockfile-keyed CI cache)")
     parser.add_argument("--jest-cache", type=Path, help="Caller-owned Jest transform cache outside the source checkout")
+    parser.add_argument("--scratch-parent", type=Path, help="Caller-owned scratch parent directory outside the source checkout")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1),
                         help="Maximum concurrent command workers (default: min(4, CPU count))")
     args = parser.parse_args()
@@ -535,7 +540,10 @@ def main():
     jest_cache = args.jest_cache.resolve() if args.jest_cache else None
     if jest_cache and jest_cache.is_relative_to(ROOT):
         parser.error("--jest-cache must be outside the source checkout")
-    return execute(ROOT, output, contract, args.install, npm_cache, jest_cache, args.workers)
+    scratch_parent = args.scratch_parent.resolve() if args.scratch_parent else None
+    if scratch_parent and (not scratch_parent.is_dir() or scratch_parent.is_relative_to(ROOT)):
+        parser.error("--scratch-parent must be an existing directory outside the source checkout")
+    return execute(ROOT, output, contract, args.install, npm_cache, jest_cache, args.workers, scratch_parent)
 
 
 if __name__ == "__main__":

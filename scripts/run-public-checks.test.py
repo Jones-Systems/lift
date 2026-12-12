@@ -863,6 +863,42 @@ raise SystemExit(status)
         self.assertNotEqual(inside.returncode, 0)
         self.assertIn("--jest-cache must be outside the source checkout", inside.stderr)
 
+    def test_command_priority_schedules_critical_path_and_longest_first(self):
+        contract = checks.selection(ROOT, [])
+        installs = [{"group": "install", "cwd": d, "argv": ["npm", "ci"], "test_sources": []}
+                    for d in (checks.API, checks.APP)]
+        commands = installs + contract["commands"]
+        deps = checks.command_dependencies(commands)
+
+        def find(predicate):
+            return next(i for i, cmd in enumerate(commands) if predicate(cmd))
+
+        api_install = find(lambda c: c["group"] == "install" and c["cwd"] == checks.API)
+        app_install = find(lambda c: c["group"] == "install" and c["cwd"] == checks.APP)
+        api_compile = find(lambda c: c["group"] == "api-compile")
+        typecheck = find(lambda c: c["group"] == "app-static" and c["argv"] == ["npm", "run", "typecheck"])
+        lifecycle = find(lambda c: c["group"] == "lifecycle-runtime")
+        jest_cmd = find(lambda c: c["group"] == "native-e2e-app" and c.get("runner") == "jest")
+        plan_rev = find(lambda c: c["group"] == "plan-revision")
+        runner_contract = find(lambda c: c["group"] == "runner-contract")
+        ratchet_test = find(lambda c: c["group"] == "static-ratchet" and c["argv"][-1].endswith(".test.py"))
+        ratchet_check = find(lambda c: c["group"] == "static-ratchet" and not c["argv"][-1].endswith(".test.py"))
+        ios_e2e = find(lambda c: c["group"] == "simulator-portable" and c["argv"][-1].endswith("ios_e2e.test.py"))
+        sim_driver = find(lambda c: c["group"] == "simulator-portable" and c["argv"][-1].endswith("ci-ios-simulator.test.py"))
+
+        # Pure-Python groups start immediately without waiting for npm ci.
+        for idx in (runner_contract, ratchet_test, ios_e2e, sim_driver):
+            self.assertEqual(deps[idx], frozenset())
+        self.assertEqual(deps[ratchet_check], frozenset({ratchet_test}))
+        # Typecheck and Jest start once installs finish without waiting for api-compile.
+        self.assertEqual(deps[typecheck], frozenset({api_install, app_install}))
+        self.assertEqual(deps[jest_cmd], frozenset({app_install}))
+
+        ordered = [api_install, app_install, api_compile, typecheck, lifecycle, jest_cmd, plan_rev,
+                   runner_contract, ratchet_test, ios_e2e, sim_driver]
+        priorities = [checks.command_priority(i, commands[i]) for i in ordered]
+        self.assertEqual(priorities, sorted(priorities))
+
 
 if __name__ == "__main__":
     unittest.main()
