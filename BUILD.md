@@ -107,6 +107,37 @@ Screenshot capture permits two 60-second attempts with a five-second gap and
 separate output paths/logs. A successful PNG capture is still required. Inspect
 the resulting `launch.png` before claiming that the initial screen rendered.
 
+## Local shipping hooks
+
+`apps/form/ship.profile.json` supplies the app directory, Node version and
+commands for `ios-ship`. Install locked dependencies with `npm ci` in both
+`apps/form` and `services/api`. Run `npm run preflight:fast` and `npm run web`
+from `apps/form`. The web command writes the public preview to `dist/` when
+run with the default config.
+
+`FORM_PRIVATE_OVERLAY_FILE` accepts an absolute path to a JSON file outside
+the checkout. Its allowed fields are `name`, `scheme`, `ios.bundleIdentifier`,
+`ios.buildNumber`, `ios.infoPlist` encryption and transport security settings,
+and `extra.apiBaseUrl`, `extra.slotId`, `extra.experimentKey`, `extra.buildSha`.
+An overlay API origin is embedded in the built app. Keep that overlay on the
+private build host and omit it from public web exports and simulator jobs.
+
+The ship caller supplies `FORM_IOS_BUILD_NUMBER`, `FORM_IOS_BUNDLE_ID`,
+`FORM_IOS_APP_NAME`, `FORM_IOS_URL_SCHEME`, `FORM_SLOT_ID`,
+`FORM_EXPERIMENT_KEY` and `FORM_BUILD_SHA` to override overlay values. The
+same inputs must reach Expo prebuild and the archive's JavaScript bundle step.
+The ship caller owns monotonic build numbering and slot assignment for `main`
+and `exp-01` through `exp-10`. Xcode `Release` selects the native build
+configuration. The external overlay selects internal distribution identity.
+If prebuild changes the Xcode project name, resolve the scheme from the
+generated workspace basename.
+
+Run `node scripts/native-fingerprint.mjs` in `apps/form` to print the native
+fingerprint and its input labels. Build number, slot, experiment, commit stamp
+and API origin can change without invalidating that fingerprint. Native identity
+and transport security settings do invalidate it. Settings and the offline
+sign-in screen expose the build stamp and a training service diagnostic.
+
 ## Synthetic installed-app journeys
 
 `Lift native E2E` (`lift-ios-e2e.yml`) is advisory and runs nightly at

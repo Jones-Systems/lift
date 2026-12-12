@@ -4,6 +4,7 @@ import type { SettingsSlotContext } from '../features/contract';
 import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
+import { BuildInfo } from '../features/shared/BuildInfo';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction,
@@ -213,6 +214,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           <PlainAction label="Sign out" tone="ink" chevron={null} captureId="a-sign-out"
             disabled={blocked && snapshot.session?.command !== 'signOut'} onPress={() => openConfirmation('signOut')} />
           {deletion}
+          <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} />
         </SettingsGroup>
       </Screen>
     )}

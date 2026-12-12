@@ -10,6 +10,7 @@
         "apps/form/scripts/check-token-styles.test.cjs",
         "apps/form/scripts/ci-ios-simulator.test.py",
         "apps/form/scripts/ios_e2e.test.py",
+        "apps/form/scripts/ship-config.test.cjs",
         "apps/form/src/account-lifecycle/__tests__/contracts-v2.test.cjs",
         "apps/form/src/account-lifecycle/__tests__/lifecycle.test.cjs",
         "apps/form/src/api/tests/community-group-role-controller.test.cjs",

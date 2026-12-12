@@ -138,7 +138,7 @@ export class FormTransport {
       throw new Error('Form API configuration must be an exact origin.');
     }
     const privateHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1' ||
-      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname) || url.hostname.endsWith('.ts.net');
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname) || /\.ts\.net$/.test(url.hostname);
     if (url.protocol !== 'https:' && !(url.protocol === 'http:' && privateHost)) {
       throw new Error('Form requires HTTPS or its private Tailscale development endpoint.');
     }

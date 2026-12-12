@@ -12,6 +12,7 @@ import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
 import { useCommandKey } from '../shared/commands';
 import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
+import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
 import {
   Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
@@ -61,7 +62,7 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
       onMode={(mode) => navigate({ name: 'email', mode })} onBack={() => navigate({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
   ) : !showPhone ? (
     <SignInScreen available={available} capabilitiesLoaded={!!capabilities} notice={notice} invalidate={auth.invalidate}
-      backgroundEpoch={backgroundEpoch}
+      backgroundEpoch={backgroundEpoch} apiBaseUrl={resources.api.baseURL}
       onEmail={() => navigate({ name: 'email', mode: 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
       onIdentity={async (p) => { await auth.identity(p); onAuthenticated(); }} onRetryCapabilities={onRetryCapabilities} />
   ) : null;
@@ -79,8 +80,8 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
 
 /* ---------------- sign-in (entry root) ---------------- */
 
-function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backgroundEpoch, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
-  available: Record<Provider, boolean>; capabilitiesLoaded: boolean; notice: string | null;
+function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backgroundEpoch, apiBaseUrl, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
+  available: Record<Provider, boolean>; capabilitiesLoaded: boolean; notice: string | null; apiBaseUrl: string;
   invalidate: () => void; backgroundEpoch: RefObject<number>;
   onEmail: () => void; onPhone: () => void; onIdentity: (p: 'apple' | 'google') => Promise<void>; onRetryCapabilities: () => void;
 }) {
@@ -138,7 +139,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
         <Stack gap="s16">
           {notice ? <Notice kind="info" text={notice} captureId="a-signin-notice" announce /> : null}
           {error ? <Notice kind="error" text={error} captureId="a-signin-error" announce /> : null}
-          {!capabilitiesLoaded ? (
+          {!capabilitiesLoaded && !isDisabledApiBase(apiBaseUrl) ? (
             <Notice kind="error" text={COPY.network} captureId="a-signin-error"
               action={{ label: 'Try again', onPress: onRetryCapabilities }} />
           ) : null}
@@ -161,6 +162,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
         </Stack>
         {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
+        {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
     </Screen>
   );
