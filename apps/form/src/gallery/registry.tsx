@@ -9,6 +9,7 @@ import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
+import { framedGalleryPage } from './FramedGalleryPage';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -22,18 +23,26 @@ export const galleryPages: readonly GalleryPage[] = [
     id: 'foundation',
     title: 'Foundation',
     description: 'Motion, toasts, inline errors, light layers, icons and a still paper figure.',
-    Component: FoundationGallery,
+    Component: framedGalleryPage({
+      id: 'foundation', title: 'Foundation preview', subtitle: 'Shared motion, feedback, light and icons · synthetic copy',
+      captionLead: 'Foundation', Page: FoundationGallery,
+      limits: 'Synthetic copy and inert actions. Toasts sit in the device column. This page doesn’t prove haptics, VoiceOver or native Dynamic Type.',
+    }),
   },
   {
     id: 'figure',
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
-    Component: FigureGallery,
+    Component: framedGalleryPage({
+      id: 'figure', title: 'Paper figure preview', subtitle: 'Authored loops, key poses and the finish moment',
+      captionLead: 'Paper figure', Page: FigureGallery,
+      limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
+    }),
   },
   {
     id: 'shell-schedule',
     title: 'Shell and schedule',
-    description: 'Shell layers, schedule-driven Today and week, the Reschedule sheet, edit sheets, Coach and Progress.',
+    description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
   },
   {

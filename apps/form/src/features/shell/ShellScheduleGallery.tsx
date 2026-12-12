@@ -1,6 +1,7 @@
 // Gallery page for the shell and schedule work (web: ?gallery=1&page=shell-schedule). Synthetic data only: every state of
-// the Today card, the week strip, Resume feedback, the schedule toasts, the Reschedule sheet and the edit sheets, driven
-// by an in-memory schedule so nothing here reaches a server.
+// the Today card (the first-plan card included), the week strip, Resume feedback, the schedule toasts, the Reschedule
+// sheet and the edit sheets, driven by an in-memory schedule so nothing here reaches a server. Full-screen sections show
+// the tab bar over a live push/pop stack (the shell's own layers), Coach (scheduled, and with no plan yet) and Progress.
 //
 // The page sits inside the shared preview column (`gallery/GalleryPreview`): a stand-in iPhone 17 or 17 Pro Max at
 // Standard, AX2 or Large text, with Reduce Motion left to the system or forced on or off. Each choice is also a web
@@ -9,12 +10,14 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Account, Plan, Schedule, ScheduleChange, ScheduleDay, WorkoutSession } from '../../api/domain';
+import type { Account, Exercise, History, Plan, Schedule, ScheduleChange, ScheduleDay, Stats, WorkoutSession } from '../../api/domain';
 import {
   PreviewChips, PreviewCommonChips, PreviewPage, previewReduceMotion, usePreviewParams,
   type PreviewDevice, type PreviewMotion, type PreviewText,
 } from '../../gallery/GalleryPreview';
+import { TabBar } from '../../variants/a/frame';
 import { PlainAction, Txt } from '../../variants/a/primitives';
+import type { ScreenId } from '../../types';
 import { ShellEditSheets, type ShellEditTarget } from '../account/EditSheets';
 import { createScheduleController, type AcknowledgedChange } from '../schedule/controller';
 import { RescheduleSheet } from '../schedule/RescheduleSheet';
@@ -22,12 +25,19 @@ import { describeChange, weekStrip, type TodayCard as TodayCardState } from '../
 import { showScheduleOutcome, showScheduleReceipt, showScheduleUnknown } from '../schedule/toasts';
 import { FoundationProvider } from '../shared/foundation';
 import { LightBackdrop } from '../shared/light';
+import { TabTransition } from '../shared/motionTransitions';
+import { createFocusReturn, FocusReturnProvider } from '../shared/shellChrome';
 import { useToast } from '../shared/toast';
 import { t } from '../shared/tokens';
+import { AccountRow, Gutter, Nav, RowGroup, Screen, Title } from '../shared/ui';
+import { CoachHub } from '../training/CoachHub';
+import type { Remote } from '../training/model';
 import { IDLE } from '../training/ResumeFeedback';
 import { ResumeFeedback } from '../training/ResumeFeedback';
+import { StatsScreen } from '../training/screens';
 import { TodayCard } from '../training/TodayCard';
 import { WeekStrip } from '../training/WeekStrip';
+import { HomeLayer, RouteLayer } from './ShellLayers';
 
 // Wednesday 9 December 2026 is the schedule's today.
 const TODAY = '2026-12-09';
@@ -68,9 +78,37 @@ const CARDS: { label: string; card: TodayCardState }[] = [
   { label: 'Rest day', card: { kind: 'rest', next: NEXT, templateEmpty: false } },
   { label: 'No week yet', card: { kind: 'rest', next: null, templateEmpty: true } },
   { label: 'No plan', card: { kind: 'noPlan' } },
+  { label: 'First plan not built', card: { kind: 'firstPlan' } },
   { label: 'Schedule unavailable', card: { kind: 'fallback', plan: PLANS[0], error: { status: 503, code: 'unavailable', message: 'Unavailable', effectUnknown: false } } },
   { label: 'Another day', card: { kind: 'preview', date: '2026-12-11', day: NEXT, plan: PLANS[2], isPast: false, reschedulable: true } },
 ];
+const EXERCISES: Record<string, Exercise> = Object.fromEntries(['exercise-0', 'exercise-1', 'exercise-2', 'exercise-3', 'exercise-4'].map((id, index) => [id, {
+  id, name: ['Goblet squat', 'Dumbbell press', 'One-arm row', 'Romanian deadlift', 'Split squat'][index], loadLabel: 'kg', retired: false,
+  provenance: {}, requiredConstraints: [], cues: [],
+}]));
+const ready = <T,>(value: T): Remote<T> => ({ status: 'ready', value, refreshing: false, refreshError: null });
+const finished = (id: string, day: string, planIndex: number): WorkoutSession => {
+  const source = PLANS[planIndex];
+  return {
+    id, planId: source.id, planRevision: 1, revision: 2, status: 'completed', startedAt: `${day}T22:05:00.000Z`, completedAt: `${day}T22:48:00.000Z`,
+    planSnapshot: { name: source.name, minutes: source.minutes, items: source.items },
+    occurrences: source.items.map((item, position) => ({ id: `${id}-o${position}`, itemId: item.id, exerciseId: item.exerciseId, position, target: item })),
+    sets: source.items.flatMap((item, position) => [1, 2, 3].map(setNumber => ({
+      id: `${id}-o${position}-s${setNumber}`, occurrenceId: `${id}-o${position}`, setNumber, reps: 8, weightKg: 16 + 2 * position, status: 'confirmed' as const,
+      createdAt: stamp, updatedAt: stamp, revision: 1,
+    }))),
+  };
+};
+const RECENT = [finished('w3', '2026-12-07', 0), finished('w2', '2026-12-04', 2), finished('w1', '2026-12-02', 1)];
+const HISTORY: Remote<History> = ready({ items: RECENT, nextBefore: null });
+const STATS: Remote<Stats> = ready({
+  completedSessions: 3, confirmedSets: 39, repetitions: 312, volumeKg: 6240, includesActiveConfirmedSets: false,
+  units: { load: 'kg', volume: 'kg-repetitions' },
+  byExercise: Object.keys(EXERCISES).map((exerciseId, index) => ({ exerciseId, confirmedSets: 9 - index, repetitions: 72 - 8 * index,
+    volumeKg: 1400 - 120 * index, maxWeightKg: 16 + 2 * index })),
+});
+const COACH_TODAY = CARDS[0].card;
+
 const GALLERY_EDITS: { target: ShellEditTarget; label: string }[] = [
   { target: 'name', label: 'Name' }, { target: 'age', label: 'Age' }, { target: 'goals', label: 'Goals' },
   { target: 'equipment', label: 'Equipment' }, { target: 'schedule', label: 'Weekly schedule' }, { target: 'coach', label: 'Coach style' },
@@ -94,10 +132,15 @@ function fixtureController() {
 
 /* ---------------- the page's choices ---------------- */
 
-type SectionId = 'all' | 'today' | 'week' | 'resume' | 'toasts' | 'sheets';
+type SectionId = 'all' | 'today' | 'week' | 'resume' | 'toasts' | 'sheets' | 'shell' | 'coach' | 'coach-empty' | 'progress';
+/** Sections that are one whole screen each, shown instead of the scrolling list of cards. */
+type ScreenSection = Extract<SectionId, 'shell' | 'coach' | 'coach-empty' | 'progress'>;
+const SCREEN_SECTIONS: readonly SectionId[] = ['shell', 'coach', 'coach-empty', 'progress'];
 const SECTIONS: readonly { value: SectionId; label: string }[] = [
   { value: 'all', label: 'All sections' }, { value: 'today', label: 'Today card' }, { value: 'week', label: 'Week strip' },
   { value: 'resume', label: 'Resume feedback' }, { value: 'toasts', label: 'Schedule toasts' }, { value: 'sheets', label: 'Sheets' },
+  { value: 'shell', label: 'Tab bar and stack' }, { value: 'coach', label: 'Coach' }, { value: 'coach-empty', label: 'Coach, no plan yet' },
+  { value: 'progress', label: 'Progress' },
 ];
 type Params = { section: SectionId; text: PreviewText; motion: PreviewMotion; device: PreviewDevice; chrome: '1' | '0' };
 const DEFAULTS: Params = { section: 'all', text: 'standard', motion: 'system', device: '17', chrome: '1' };
@@ -105,7 +148,11 @@ const ALLOWED: { [K in keyof Params]: readonly string[] } = {
   section: SECTIONS.map(item => item.value), text: ['standard', 'ax2', 'large'], motion: ['system', 'reduced', 'full'],
   device: ['17', '17-pro-max'], chrome: ['1', '0'],
 };
-const LIMITS_NOTE = 'Synthetic schedule and inert handlers. Sheets open over the whole window, not the device. This page doesn’t prove haptics, VoiceOver or native Dynamic Type.';
+const LIMITS_NOTE = 'Synthetic schedule and inert handlers. Sheets open over the whole window, not the device. This page doesn’t prove haptics, VoiceOver focus, native spring feel or native Dynamic Type.';
+const SECTION_NOTES: Partial<Record<SectionId, string>> = {
+  shell: 'Tap a tab to slide the indicator; Open Settings pushes over Today and Back pops. Settings keeps its scroll under Account. At AX sizes, long-press a tab for its large-content view.',
+  'coach-empty': 'In the app, Create a plan and Plans here open the first-plan flow (the same one as Today’s Build my plan), not an empty Plans list.',
+};
 
 export function ShellScheduleGallery() {
   const [params, setParams] = usePreviewParams(DEFAULTS, ALLOWED);
@@ -116,6 +163,7 @@ export function ShellScheduleGallery() {
     <PreviewPage id="shell-schedule" title="Shell and schedule" subtitle="Synthetic schedule · nothing is saved or sent" params={params}
       action={<PlainAction label="Restart" captureId="shell-schedule-gallery-restart" chevron={null} onPress={() => setRun(n => n + 1)} />}
       captionLead={label} limits={LIMITS_NOTE}
+      notes={SECTION_NOTES[params.section] ? <Txt role="meta" tone="secondary" testID="shell-schedule-gallery-note">{SECTION_NOTES[params.section]}</Txt> : undefined}
       controls={(
         <>
           <PreviewChips label="Section" value={params.section} options={SECTIONS} testIDPrefix="shell-schedule-gallery-section"
@@ -132,6 +180,94 @@ export function ShellScheduleGallery() {
 }
 
 function ShellScheduleFixture({ section }: { section: SectionId }) {
+  if ((SCREEN_SECTIONS as readonly string[]).includes(section)) return <ScreenFixture section={section as ScreenSection} />;
+  return <CardsFixture section={section} />;
+}
+
+function ScreenFixture({ section }: { section: ScreenSection }) {
+  switch (section) {
+    case 'shell': return <StackFixture />;
+    case 'coach':
+    case 'coach-empty': {
+      const empty = section === 'coach-empty';
+      return (
+        <View style={s.fill} testID={`shell-schedule-gallery-${section}`}>
+          <CoachHub today={empty ? { kind: 'noPlan' } : COACH_TODAY} exercises={EXERCISES} planForCues={empty ? null : PLANS[1]}
+            weekSummary={empty ? '3 days' : 'Mon, Wed, Fri'} planCount={empty ? 0 : PLANS.length} equipmentSummary="Dumbbells"
+            coachStyle="Direct" activePlan={empty ? null : PLANS[0]} onOpenToday={noop} onResume={noop} onReschedule={empty ? undefined : noop}
+            onOpenCues={noop} onOpenCuesIndex={noop} onOpenWeekly={noop} onOpenPlans={noop} onEditPlan={noop}
+            onOpenEquipment={noop} onOpenCoachStyle={noop} onCreatePlan={noop} />
+        </View>
+      );
+    }
+    case 'progress':
+      return (
+        <View style={s.fill} testID="shell-schedule-gallery-progress">
+          <StatsScreen appMode="basic" stats={STATS} history={HISTORY} active={null} exercises={EXERCISES} loadUnit="kg" range="all"
+            rangePages={0} more={{ state: 'idle', error: null }} now={new Date(`${TODAY}T18:00:00.000Z`)} onRange={noop}
+            onRetryStats={noop} onRetryHistory={noop} onLoadMore={noop} onOpenHistory={noop} onOpenSession={noop}
+            onOpenMovement={noop} onStartWorkout={noop} />
+        </View>
+      );
+  }
+}
+
+/* ---------------- the tab bar over a live stack (the shell's own layers) ---------------- */
+
+type DemoRoute = 'settings' | 'account';
+const DEMO_TITLES: Record<DemoRoute, string> = { settings: 'Settings', account: 'Account' };
+const TAB_TITLES: Record<ScreenId, string> = { today: 'Today', plan: 'Plan', workout: 'Workout', coach: 'Coach', progress: 'Progress' };
+
+function StackFixture() {
+  const insets = useSafeAreaInsets();
+  const focusReturn = useMemo(createFocusReturn, []);
+  const [tab, setTab] = useState<ScreenId>('today');
+  const [routes, setRoutes] = useState<DemoRoute[]>([]);
+  const top = routes[routes.length - 1];
+  const covered = top !== undefined;
+  const routeKey = `${top ?? 'home'}:${routes.length + 1}`;
+  const push = (route: DemoRoute) => setRoutes(current => [...current, route]);
+  const pop = () => setRoutes(current => current.slice(0, -1));
+  return (
+    <FocusReturnProvider value={focusReturn}>
+      <View style={s.fill} testID="shell-schedule-gallery-shell">
+        <HomeLayer covered={covered} testID="gallery-stack-home">
+          <View style={s.fill}>
+            <TabTransition activeKey={tab} style={s.fill}>
+              <Screen testID={`gallery-stack-tab-${tab}`} footerInset="none" nav={<Nav leading={<Txt role="bodyStrong">{TAB_TITLES[tab]}</Txt>} />}>
+                <Gutter><Title text={TAB_TITLES[tab]} /></Gutter>
+                <RowGroup heading="Navigation">
+                  <AccountRow label="Open Settings" testID="gallery-stack-open-settings" onPress={() => push('settings')} last />
+                </RowGroup>
+              </Screen>
+            </TabTransition>
+            <TabBar current={tab} bottomInset={insets.bottom} onSelect={setTab} register={false} haptics />
+          </View>
+        </HomeLayer>
+        <RouteLayer covered={covered} routeKey={routeKey} depth={routes.length + 1} retain={top === 'settings'}>
+          {top ? (
+            <View key={routeKey} style={s.fill}>
+              <Screen testID={`gallery-stack-${top}`} nav={<Nav back={routes.length > 1 ? DEMO_TITLES[routes[routes.length - 2]] : TAB_TITLES[tab]} onBack={pop} />}>
+                <Gutter><Title text={DEMO_TITLES[top]} /></Gutter>
+                <RowGroup heading="Rows">
+                  {Array.from({ length: 12 }, (_, index) => (
+                    <AccountRow key={index} label={top === 'settings' && index === 0 ? 'Account' : `Row ${index + 1}`}
+                      testID={top === 'settings' && index === 0 ? 'gallery-stack-open-account' : undefined}
+                      onPress={top === 'settings' && index === 0 ? () => push('account') : undefined} last={index === 11} />
+                  ))}
+                </RowGroup>
+              </Screen>
+            </View>
+          ) : null}
+        </RouteLayer>
+      </View>
+    </FocusReturnProvider>
+  );
+}
+
+/* ---------------- the scrolling list of cards ---------------- */
+
+function CardsFixture({ section }: { section: SectionId }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const controller = useMemo(() => {
@@ -146,7 +282,7 @@ function ShellScheduleFixture({ section }: { section: SectionId }) {
     kind: 'change', revision: 4, change: { kind: 'skip', fromDate: TODAY, id: 'change-4', createdAt: stamp },
     summary: describeChange(WEEK, { scope: 'once', change: { kind: 'skip', fromDate: TODAY } }, []),
   }), []);
-  const shows = (id: Exclude<SectionId, 'all'>) => section === 'all' || section === id;
+  const shows = (id: Exclude<SectionId, 'all' | ScreenSection>) => section === 'all' || section === id;
   return (
     <View style={s.fill} testID="shell-schedule-gallery-content">
       <LightBackdrop />
@@ -158,7 +294,7 @@ function ShellScheduleFixture({ section }: { section: SectionId }) {
                 <Txt role="meta" tone="secondary">{label}</Txt>
                 <TodayCard card={card} start={null} resume={IDLE} canReschedule onStart={noop} onRetryStart={noop} onResume={noop}
                   onGoToWorkout={noop} onReschedule={day => setSource(day)} onDoToday={noop} onRestore={noop} onOpenWeek={noop}
-                  onOpenWeekly={noop} onChoosePlan={noop} onCreatePlan={noop} onRetrySchedule={noop} />
+                  onOpenWeekly={noop} onChoosePlan={noop} onCreatePlan={noop} onBuildFirstPlan={noop} onRetrySchedule={noop} />
               </View>
             ))}
           </Section>

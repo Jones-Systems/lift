@@ -1,0 +1,171 @@
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Platform, StyleSheet, Text } from 'react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { useReduceMotion } from '../../src/features/shared/motionProvider';
+import { L } from '../../src/features/shared/tokens';
+import { framedGalleryPage } from '../../src/gallery/FramedGalleryPage';
+import { GalleryPageView } from '../../src/gallery/registry';
+
+// FPL-01: the gallery root. Foundation and Paper figure share the lane pages' preview chrome; the Shell and schedule
+// page gains the first-plan Today card, the tab bar over a live stack, Coach (with and without a plan) and Progress; the
+// web app gives gallery routes the whole window and keeps the phone frame for the app and direction previews.
+
+const os = Platform.OS;
+const originalWindow = (globalThis as { window?: unknown }).window;
+afterEach(async () => {
+  await cleanup();
+  Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: originalWindow, configurable: true, writable: true });
+});
+
+const settle = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
+const caption = (id: string) => {
+  const children = screen.getByTestId(`${id}-gallery-caption`).props.children;
+  return Array.isArray(children) ? children.join('') : String(children);
+};
+const checked = (testID: string) => (screen.getByTestId(testID).props.accessibilityState as { checked?: boolean }).checked;
+
+describe('Foundation and Paper figure on the shared preview chrome', () => {
+  test.each([
+    { id: 'foundation', lead: 'Foundation' },
+    { id: 'figure', lead: 'Paper figure' },
+  ])('$id offers the shared Text size, Motion and Device choices, caption, limits and device column', async ({ id, lead }) => {
+    await render(<GalleryPageView id={id} onOpen={() => undefined} />);
+    await settle();
+    expect(screen.getByTestId(`${id}-gallery`)).toBeTruthy();
+    for (const value of ['standard', 'ax2', 'large']) expect(screen.getByTestId(`${id}-gallery-text-${value}`)).toBeTruthy();
+    for (const value of ['system', 'reduced', 'full']) expect(screen.getByTestId(`${id}-gallery-motion-${value}`)).toBeTruthy();
+    for (const value of ['17', '17-pro-max']) expect(screen.getByTestId(`${id}-gallery-device-${value}`)).toBeTruthy();
+    expect(screen.getByTestId(`${id}-gallery-device-column`)).toBeTruthy();
+    expect(screen.getByTestId(`${id}-gallery-limits`)).toBeTruthy();
+    expect(caption(id)).toBe(`${lead} · Standard · System motion · iPhone 17`);
+    await fireEvent.press(screen.getByTestId(`${id}-gallery-text-ax2`));
+    await fireEvent.press(screen.getByTestId(`${id}-gallery-motion-reduced`));
+    expect(checked(`${id}-gallery-text-ax2`)).toBe(true);
+    expect(caption(id)).toContain('AX2 ×1.94 · Reduced');
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('the Motion chip drives the page inside the frame', async () => {
+    function Probe() {
+      return <Text testID="probe-motion">{useReduceMotion() ? 'reduced' : 'full'}</Text>;
+    }
+    const Framed = framedGalleryPage({ id: 'probe', title: 'Probe preview', subtitle: 'Synthetic', captionLead: 'Probe', limits: 'None', Page: Probe });
+    await render(<Framed />);
+    await fireEvent.press(screen.getByTestId('probe-gallery-motion-reduced'));
+    expect(screen.getByTestId('probe-motion').props.children).toBe('reduced');
+    await fireEvent.press(screen.getByTestId('probe-gallery-motion-full'));
+    expect(screen.getByTestId('probe-motion').props.children).toBe('full');
+  });
+});
+
+describe('the Shell and schedule fixtures', () => {
+  const section = async (value: string) => {
+    await render(<GalleryPageView id="shell-schedule" onOpen={() => undefined} />);
+    await settle();
+    await fireEvent.press(screen.getByTestId(`shell-schedule-gallery-section-${value}`));
+    await settle();
+  };
+
+  test('Today shows the first-plan card beside the scheduled states', async () => {
+    await section('today');
+    expect(screen.getByTestId('gallery-today-first-plan-not-built')).toBeTruthy();
+    expect(screen.getByTestId('a-today-first-plan')).toBeTruthy();
+  });
+
+  test('Tab bar and stack: tabs switch, Settings pushes over Today and Back pops', async () => {
+    await section('shell');
+    expect(caption('shell-schedule').startsWith('Tab bar and stack · ')).toBe(true);
+    expect(screen.getByTestId('shell-schedule-gallery-note')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Plan' }));
+    expect(screen.getByTestId('gallery-stack-tab-plan')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('gallery-stack-open-settings'));
+    expect(screen.getByTestId('gallery-stack-settings')).toBeTruthy();
+    // Home is covered: still mounted, hidden from assistive technology.
+    expect(screen.queryByTestId('gallery-stack-tab-plan')).toBeNull();
+    await fireEvent.press(screen.getByTestId('gallery-stack-open-account'));
+    expect(screen.getByTestId('gallery-stack-account')).toBeTruthy();
+    expect(screen.getAllByTestId('a-back')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('a-back'));
+    expect(screen.getByTestId('gallery-stack-settings')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('a-back'));
+    expect(screen.getByTestId('gallery-stack-tab-plan')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-stack-settings', { includeHiddenElements: true })).toBeNull();
+  });
+
+  test('Coach with no plan offers Create a plan; Coach with a plan and Progress render', async () => {
+    await section('coach-empty');
+    expect(screen.getByTestId('shell-schedule-gallery-coach-empty')).toBeTruthy();
+    expect(screen.getByTestId('a-coach-create-plan')).toBeTruthy();
+    expect(screen.getByTestId('shell-schedule-gallery-note')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('shell-schedule-gallery-section-coach'));
+    await settle();
+    expect(screen.getByTestId('shell-schedule-gallery-coach')).toBeTruthy();
+    expect(screen.queryByTestId('a-coach-create-plan')).toBeNull();
+    await fireEvent.press(screen.getByTestId('shell-schedule-gallery-section-progress'));
+    await settle();
+    expect(screen.getByTestId('shell-schedule-gallery-progress')).toBeTruthy();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the web viewport', () => {
+  test('gallery routes get the whole window; the app keeps the reference phone frame', () => {
+    const app = readFileSync(join(__dirname, '../../App.tsx'), 'utf8');
+    expect(app).toMatch(/Platform\.OS === 'web' && \(gallery \? styles\.webFull : styles\.webPhone\)/);
+    expect(app).toMatch(/webPhone: \{ width: '100%', maxWidth: L\.viewport\.width, maxHeight: L\.viewport\.height \}/);
+    expect(app).not.toMatch(/webFull: \{[^}]*maxWidth/);
+  });
+
+  const loadWebShell = (search: string) => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    const replaceState = jest.fn();
+    const browser = {
+      location: { search, pathname: '/', href: `http://localhost/${search}` },
+      history: { replaceState, pushState: jest.fn() },
+      addEventListener: jest.fn(), removeEventListener: jest.fn(),
+    };
+    Object.defineProperty(globalThis, 'window', { value: browser, configurable: true, writable: true });
+    let shell: typeof import('../../src/GalleryShell') | undefined;
+    // IS_WEB is read when the module loads, so load a fresh copy. It shares this file's React (so its hooks run in this
+    // renderer); its own react-native copy is told it runs on the web.
+    const shared = { react: jest.requireActual<object>('react'), jsx: jest.requireActual<object>('react/jsx-runtime') };
+    jest.isolateModules(() => {
+      jest.doMock('react', () => shared.react);
+      jest.doMock('react/jsx-runtime', () => shared.jsx);
+      const native: typeof import('react-native') = require('react-native');
+      Object.defineProperty(native.Platform, 'OS', { value: 'web', configurable: true });
+      shell = require('../../src/GalleryShell');
+    });
+    if (!shell) throw new Error('GalleryShell did not load');
+    return { GalleryShell: shell.GalleryShell, replaceState };
+  };
+
+  test('a direction preview draws the phone frame inside the full-width gallery', async () => {
+    const { GalleryShell } = loadWebShell('?gallery=1&direction=a');
+    await render(<GalleryShell />);
+    await settle();
+    const frame = StyleSheet.flatten(screen.getByTestId('gallery-direction-frame').props.style) as Record<string, unknown>;
+    expect(frame).toMatchObject({ maxWidth: L.viewport.width, maxHeight: L.viewport.height, overflow: 'hidden' });
+  });
+
+  test('the foundation=1 alias opens on the canonical page address, keeping the preview choices', async () => {
+    const { GalleryShell, replaceState } = loadWebShell('?gallery=1&foundation=1&text=ax2');
+    await render(<GalleryShell />);
+    await settle();
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/?gallery=1&page=foundation&text=ax2');
+    expect(screen.getByTestId('foundation-gallery')).toBeTruthy();
+  });
+
+  test('a canonical page address is left alone', async () => {
+    const { GalleryShell, replaceState } = loadWebShell('?gallery=1&page=figure');
+    await render(<GalleryShell />);
+    await settle();
+    expect(replaceState).not.toHaveBeenCalledWith(null, '', expect.stringContaining('foundation'));
+    expect(screen.getByTestId('figure-gallery')).toBeTruthy();
+  });
+});

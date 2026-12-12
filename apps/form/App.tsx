@@ -6,7 +6,7 @@ import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
 import { SettingsSlot } from './src/settings';
 import { TrainingSlot } from './src/features/training';
-import { variantTheme } from './src/features/shared/tokens';
+import { L, variantTheme } from './src/features/shared/tokens';
 
 const rootFill = variantTheme?.surfaces.root.fill ?? '#FFFFFF';
 
@@ -18,9 +18,11 @@ export default function App() {
   const gallery = query?.get('gallery') === '1';
   const capture = query?.get('capture') === '3';
   const large = query?.get('device') === 'iphone-17-pro-max';
+  // Web: the app previews inside the reference phone frame; gallery routes get the whole window, so PreviewPage can put
+  // its controls beside the device and a direction preview draws its own phone frame (GalleryShell).
   const frame = (
     <SafeAreaProvider testID="form2-root-frame" style={[styles.fill,
-      Platform.OS === 'web' && styles.webPhone,
+      Platform.OS === 'web' && (gallery ? styles.webFull : styles.webPhone),
       capture && {
         flex: 0,
         width: large ? 440 : 402,
@@ -49,5 +51,6 @@ export default function App() {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: rootFill },
   webStage: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: rootFill },
-  webPhone: { width: '100%', maxWidth: 402, maxHeight: 874 },
+  webPhone: { width: '100%', maxWidth: L.viewport.width, maxHeight: L.viewport.height },
+  webFull: { width: '100%', alignSelf: 'stretch' },
 });
