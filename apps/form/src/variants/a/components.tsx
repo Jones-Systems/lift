@@ -157,8 +157,8 @@ function Stepper({ icon, label, captureId, onPress, disabled }: { icon: 'minus' 
   const ref = useCapture(captureId);
   return (
     <Pressable ref={ref} testID={captureId} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled} onPress={onPress} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
-      <Icon name={icon} size={L.icon.standard} color={t.color.ink} />
+      disabled={disabled} onPress={onPress} style={({ pressed }) => [s.step, disabled && s.stepDisabled, pressed && !disabled && s.stepPressed]}>
+      <Icon name={icon} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} />
     </Pressable>
   );
 }
@@ -330,7 +330,8 @@ export function Composer({ value, onChange, onSend, focused, editable = true, on
         style={[typeStyles.body, s.composerInput]}
       />
       <Pressable ref={sendCapture} testID={register ? 'a-coach-send' : undefined} accessibilityRole="button" accessibilityLabel="Send message"
-        accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onSend} style={[s.send, blocked && s.sendDisabled]}>
+        accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onSend}
+        style={({ pressed }) => [s.send, blocked && s.sendDisabled, pressed && !blocked && s.sendPressed]}>
         <Icon name="send" size={L.icon.standard} color={blocked ? t.color.secondary : t.color.onAction} />
       </Pressable>
     </View>
@@ -534,6 +535,7 @@ const s = StyleSheet.create({
     backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   stepPressed: { backgroundColor: t.color.line },
+  stepDisabled: { backgroundColor: t.color.disabledSurface },
   fieldErrorRow: { marginTop: L.field.errorGap, flexDirection: 'row', gap: t.space.s8, alignItems: 'flex-start' },
   fieldErrorIcon: { marginTop: t.space.s2 },
   setchips: { flexDirection: 'row', alignItems: 'center', gap: L.setChips.labelGap, minHeight: L.setChips.height },
@@ -583,6 +585,7 @@ const s = StyleSheet.create({
     backgroundColor: t.color.action, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   sendDisabled: { backgroundColor: t.color.disabledSurface },
+  sendPressed: { backgroundColor: t.color.actionPressed },
   chart: { height: L.chart.height, flexDirection: 'row', alignItems: 'flex-end', gap: L.chart.columnGap },
   chartAuto: { height: 'auto' },
   chartLarge: { minHeight: L.chart.height },

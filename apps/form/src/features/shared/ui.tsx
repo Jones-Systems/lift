@@ -1,19 +1,22 @@
 // form-onboarding v1 components OB-01…OB-12 on Open Mat primitives. Values come from tokens only.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View,
-  type KeyboardTypeOptions, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextInputProps, type ViewStyle,
+  Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions,
+  type KeyboardTypeOptions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextInputProps,
+  type ViewStyle,
 } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
 import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
 import { Icon, type IconName } from './icons';
-import { FieldError } from './inline';
+import { BusyIndicator, FieldError } from './inline';
+import { motionDuration, motionEasing, motionScale, springConfig, timingConfig } from './motion';
 import { PressFeedback } from './motionPrimitives';
 import { useReduceMotion } from './motionProvider';
-import { actionText, L, t, variantTheme } from './tokens';
+import { actionText, controlState, L, light, t, variantTheme } from './tokens';
 import { LightBackdrop, surfaceStyle } from './light';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
@@ -169,19 +172,29 @@ export function StepFooter({ label, onPress, disabled, loading, testID = 'a-cont
 
 /* ---------------- OB-01 OutlineAction ---------------- */
 
+/**
+ * Secondary full-width action. Press scales it slightly (an opacity dip under Reduce Motion) and fills it with the
+ * selection tint; loading swaps the icon for a spinner (still under Reduce Motion) and blocks presses; keyboard focus
+ * draws the focus ring outside the border.
+ */
 export function OutlineAction({ label, onPress, disabled, loading, testID, icon }: {
   label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName;
 }) {
   const outline = useEssentialOutline();
+  const [down, setDown] = useState(false);
+  const [focused, setFocused] = useState(false);
   const inactive = !!disabled || !!loading;
-  const glyph: IconName | undefined = loading ? 'loader-circle' : icon;
+  const ink = disabled ? t.color.secondary : t.color.ink;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: inactive, busy: !!loading }}
-      disabled={inactive} onPress={onPress}
-      style={({ pressed }) => [s.outline, outline, disabled && s.outlineDisabled, pressed && s.pressed]}>
-      {glyph ? <Icon name={glyph} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} /> : null}
+    <PressFeedback kind="button" testID={testID} accessibilityRole="button" accessibilityState={{ disabled: inactive, busy: !!loading }}
+      disabled={inactive} onPress={onPress} onPressIn={() => setDown(true)} onPressOut={() => setDown(false)}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      style={[s.outline, outline, disabled && s.outlineDisabled, down && !inactive && s.pressed]}>
+      {loading ? <BusyIndicator decorative size={L.icon.standard} color={ink} />
+        : icon ? <Icon name={icon} size={L.icon.standard} color={ink} /> : null}
       <Txt role="button" tone={disabled ? 'secondary' : 'ink'}>{label}</Txt>
-    </Pressable>
+      {focused ? <View pointerEvents="none" style={s.focusRing} /> : null}
+    </PressFeedback>
   );
 }
 
@@ -262,23 +275,25 @@ export function ChoiceRow({ title, detail, selected, onPress, multi, testID, dis
   silent?: boolean;
 }) {
   const outline = useEssentialOutline();
+  const [down, setDown] = useState(false);
   const pending = state === 'pending';
   const inactive = !!disabled || pending;
   return (
-    <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
+    <PressFeedback kind="row" testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected, disabled: inactive, busy: pending }} disabled={inactive}
       onPress={() => { if (inactive) return; if (!silent) selectionHaptic(); onPress(); }}
-      style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected, pressed && !selected && s.pressed]}>
+      onPressIn={() => setDown(true)} onPressOut={() => setDown(false)}
+      style={[s.choice, outline, selected && s.choiceSelected, disabled && !selected && s.choiceDisabled, down && !selected && s.pressed]}>
       <View style={s.choiceText}>
-        <Txt role="bodyStrong">{title}</Txt>
+        <Txt role="bodyStrong" tone={disabled ? 'secondary' : 'ink'}>{title}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
         {state === 'unknown' ? <Txt role="caption" tone="warning">Not confirmed</Txt> : null}
       </View>
       <View style={[s.indicator, selected && s.indicatorSelected, pending && s.indicatorPending]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {pending ? <Icon name="loader-circle" size={L.icon.standard} color={t.color.ink} />
+        {pending ? <BusyIndicator decorative size={L.icon.standard} color={t.color.ink} />
           : selected ? <Icon name="check" size={L.icon.inline} color={t.color.surface} /> : null}
       </View>
-    </Pressable>
+    </PressFeedback>
   );
 }
 
@@ -288,15 +303,20 @@ export function Choices({ children, multi }: { children: ReactNode; multi?: bool
 
 /* ---------------- OB-04 ChipChoice ---------------- */
 
-export function ChipChoice({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID?: string }) {
+/** Multi-select chip: check glyph plus ink edge when selected (never colour alone); `disabled` keeps it readable but inert. */
+export function ChipChoice({ label, selected, onPress, testID, disabled }: {
+  label: string; selected: boolean; onPress: () => void; testID?: string; disabled?: boolean;
+}) {
   const outline = useEssentialOutline();
+  const [down, setDown] = useState(false);
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
-      onPress={() => { selectionHaptic(); onPress(); }}
-      style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
-      {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
-      <Txt role="bodyStrong">{label}</Txt>
-    </Pressable>
+    <PressFeedback kind="button" testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: !!disabled }}
+      disabled={disabled} onPress={() => { if (disabled) return; selectionHaptic(); onPress(); }}
+      onPressIn={() => setDown(true)} onPressOut={() => setDown(false)}
+      style={[s.chip, outline, selected && s.chipSelected, disabled && s.chipDisabled, down && !disabled && s.pressed]}>
+      {selected ? <Icon name="check" size={L.icon.inline} color={disabled ? t.color.secondary : t.color.ink} /> : null}
+      <Txt role="bodyStrong" tone={disabled ? 'secondary' : 'ink'}>{label}</Txt>
+    </PressFeedback>
   );
 }
 
@@ -304,25 +324,122 @@ export function ChipSet({ children }: { children: ReactNode }) {
   return <View style={s.chipSet}>{children}</View>;
 }
 
-/* ---------------- unit toggle ---------------- */
+/* ---------------- segmented control ---------------- */
 
-export function Segmented<T extends string>({ items, selected, onSelect, testID }: {
-  /** `selected` null leaves every segment unselected (a value that is none of the segments, such as an exact time). */
-  items: readonly { value: T; label: string }[]; selected: T | null; onSelect: (value: T) => void; testID?: string;
+export type SegmentedItem<T extends string> = {
+  value: T;
+  label: string;
+  /** This segment alone is unavailable. It stays in place, readable, and announced as dimmed. */
+  disabled?: boolean;
+  /** Spoken name when the visible label needs more context. Defaults to the label. */
+  accessibilityLabel?: string;
+};
+
+type SegmentRect = { x: number; y: number; width: number; height: number };
+
+const sameRect = (a: SegmentRect | undefined, b: SegmentRect) =>
+  !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+/** Thumb tone: a raised fill that reads above the track in both appearances (dark tracks lift to `surfaceRaised`). */
+const thumbFill = variantTheme?.appearance === 'dark' ? variantTheme.color.surfaceRaised : t.color.surface;
+const pressWash = controlState.pressWash;
+
+/**
+ * Segmented control. A raised thumb marks the selected segment and slides to a new one on the `snappy` spring; under
+ * Reduce Motion it moves at once. Segments wrap onto further rows when they do not fit and stack one per row at large
+ * text, so labels never truncate. Pressing an unselected segment previews the thumb with a surface wash; pressing the
+ * selected one presses the thumb in. `disabled` (or an item's own `disabled`) keeps the control visible and readable
+ * but inert, with `disabledReason` read as each unavailable segment's hint. `selected` null leaves every segment
+ * unselected (a value that is none of the segments, such as an exact time). `onSelect` runs on every press, as before;
+ * the selection haptic fires only when the value changes.
+ */
+export function Segmented<T extends string>({ items, selected, onSelect, testID, disabled, disabledReason, accessibilityLabel }: {
+  items: readonly SegmentedItem<T>[]; selected: T | null; onSelect: (value: T) => void; testID?: string;
+  disabled?: boolean; disabledReason?: string; accessibilityLabel?: string;
 }) {
+  const reduce = useReduceMotion();
+  const { large } = useTextScale();
+  const outline = useEssentialOutline();
+  const [rects, setRects] = useState<Readonly<Record<string, SegmentRect>>>({});
+  const [placed, setPlaced] = useState(false);
+  const squeeze = useSharedValue(1);
+  const target = selected === null ? undefined : rects[selected];
+  const rows = new Set(items.flatMap((item) => {
+    const rect = rects[item.value];
+    return rect ? [rect.y] : [];
+  }));
+  const block = large || rows.size > 1;
+
+  // The first placement jumps into position; later changes animate from wherever the thumb is.
+  useEffect(() => { if (target && !placed) setPlaced(true); }, [target, placed]);
+
+  const spring = springConfig('snappy', reduce);
+  const fadeMs = reduce ? motionDuration.reduced : motionDuration.quick;
+  const tx = target?.x ?? 0;
+  const ty = target?.y ?? 0;
+  const tw = target?.width ?? 0;
+  const th = target?.height ?? 0;
+  const shown = target ? 1 : 0;
+  const thumbMotion = useAnimatedStyle(() => ({
+    opacity: placed ? withTiming(shown, { duration: fadeMs }) : shown,
+    width: placed ? withSpring(tw, spring) : tw,
+    height: placed ? withSpring(th, spring) : th,
+    transform: [
+      { translateX: placed ? withSpring(tx, spring) : tx },
+      { translateY: placed ? withSpring(ty, spring) : ty },
+      { scale: squeeze.value },
+    ],
+  }));
+
+  const measure = (value: T, { nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const rect = { x: layout.x, y: layout.y, width: layout.width, height: layout.height };
+    setRects((prev) => (sameRect(prev[value], rect) ? prev : { ...prev, [value]: rect }));
+  };
+  const press = (value: T) => {
+    if (value !== selected) selectionHaptic();
+    onSelect(value);
+  };
+  const pressThumb = (down: boolean) => {
+    squeeze.value = down
+      ? withTiming(reduce ? 1 : motionScale.button, timingConfig(motionDuration.press, reduce))
+      : withSpring(1, springConfig('instant', reduce));
+  };
+
   return (
-    <View testID={testID} accessibilityRole="radiogroup" style={s.segmented}>
-      {items.map((item) => {
-        const on = item.value === selected;
-        return (
-          <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined}
-            accessibilityRole="radio" accessibilityState={{ checked: on }}
-            onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, on && s.segmentSelected]}>
-            <Txt role="bodyStrong">{item.label}</Txt>
-          </Pressable>
-        );
-      })}
+    <View testID={testID} accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel}
+      accessibilityState={disabled ? { disabled: true } : undefined}
+      style={[s.segmented, block && s.segmentedBlock, large && s.segmentedStacked, disabled && s.segmentedDisabled]}>
+      <Reanimated.View testID={testID ? `${testID}-thumb` : undefined} pointerEvents="none"
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={[s.thumb, block && s.segmentShapeBlock, disabled ? s.thumbDisabled : [s.thumbRaised, outline], thumbMotion]} />
+      {items.map((item) => (
+        <Segment key={item.value} item={item} on={item.value === selected} inactive={!!disabled || !!item.disabled} block={block}
+          reduce={reduce} testID={testID ? `${testID}-${item.value}` : undefined} hint={disabledReason}
+          onLayout={(event) => measure(item.value, event)} onPress={() => press(item.value)} onPressThumb={pressThumb} />
+      ))}
     </View>
+  );
+}
+
+function Segment<T extends string>({ item, on, inactive, block, reduce, testID, hint, onLayout, onPress, onPressThumb }: {
+  item: SegmentedItem<T>; on: boolean; inactive: boolean; block: boolean; reduce: boolean; testID?: string; hint?: string;
+  onLayout: (event: LayoutChangeEvent) => void; onPress: () => void; onPressThumb: (down: boolean) => void;
+}) {
+  const wash = useSharedValue(0);
+  const washStyle = useAnimatedStyle(() => ({ opacity: wash.value * pressWash }));
+  return (
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={item.accessibilityLabel}
+      accessibilityState={{ checked: on, disabled: inactive }} accessibilityHint={inactive ? hint : undefined}
+      disabled={inactive} onLayout={onLayout} onPress={inactive ? undefined : onPress}
+      onPressIn={() => { if (on) onPressThumb(true); else wash.value = 1; }}
+      onPressOut={() => {
+        if (on) onPressThumb(false);
+        wash.value = withTiming(0, timingConfig(motionDuration.press, reduce, motionEasing.out, true));
+      }}
+      style={[s.segment, block && s.segmentShapeBlock]}>
+      {on ? null : <Reanimated.View pointerEvents="none" style={[s.segmentWash, block && s.segmentShapeBlock, washStyle]} />}
+      <Txt role="bodyStrong" tone={inactive ? 'secondary' : 'ink'} style={s.segmentLabel}>{item.label}</Txt>
+    </Pressable>
   );
 }
 
@@ -359,10 +476,12 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
 }
 
 function StepButton({ icon, label, onPress }: { icon: 'minus' | 'plus'; label: string; onPress: () => void }) {
+  const [down, setDown] = useState(false);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
+    <PressFeedback kind="button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      onPressIn={() => setDown(true)} onPressOut={() => setDown(false)} style={[s.step, down && s.stepPressed]}>
       <Icon name={icon} size={L.icon.standard} color={t.color.ink} />
-    </Pressable>
+    </PressFeedback>
   );
 }
 
@@ -412,10 +531,11 @@ export function AccountRow({ label, value, detail, onPress, danger, testID, last
   );
 }
 
+/** A titled group of rows. The heading is a VoiceOver header, so the rotor can jump between groups. */
 export function RowGroup({ heading, children }: { heading?: string; children: ReactNode }) {
   return (
     <Section tight>
-      {heading ? <Txt role="meta" tone="secondary">{heading}</Txt> : null}
+      {heading ? <Txt role="meta" tone="secondary" accessibilityRole="header">{heading}</Txt> : null}
       <View>{children}</View>
     </Section>
   );
@@ -438,29 +558,135 @@ export function Panel({ children, testID, style }: { children: ReactNode; testID
 
 /* ---------------- system sheet ---------------- */
 
-export function Sheet({ visible, title, onClose, children, actions, closeTestID, testID, large, onDismissed }: {
-  visible: boolean; title: string; onClose: () => void; children: ReactNode; actions?: ReactNode;
+export type SheetActionsPlacement = 'auto' | 'anchored' | 'inline';
+
+export type SheetProps = {
+  visible: boolean; title: string; onClose: () => void; children: ReactNode;
+  /** The sheet's save/confirm actions. Pinned below the content by default (see `actionsPlacement`). */
+  actions?: ReactNode;
   closeTestID?: string; testID?: string; large?: boolean;
   /** Called after the sheet has finished dismissing (the Modal's `onDismiss`; iOS only). */
   onDismissed?: () => void;
+  /** Always pinned below the scrolling content, under the actions: a short note that must stay with them. */
+  footer?: ReactNode;
+  /**
+   * `auto` (default) pins `actions` above the keyboard and home indicator at standard text sizes and lets them scroll
+   * with the content at accessibility text sizes, where a pinned stack would crowd the content out. `anchored` always
+   * pins them; `inline` always scrolls them.
+   */
+  actionsPlacement?: SheetActionsPlacement;
+};
+
+/**
+ * The system sheet (iOS page or form sheet). It slides up, or crossfades when Reduce Motion is on. The handle, title
+ * and Close stay at the top; the content scrolls between them and the pinned actions, with a hairline edge appearing
+ * wherever content runs under either bar. The keyboard lifts the pinned actions instead of covering them, the
+ * accessibility escape gesture closes it, and on web it opens over the theme's scrim (tap outside to close).
+ */
+export function Sheet({ visible, title, onClose, children, actions, closeTestID, testID, large, onDismissed, footer, actionsPlacement = 'auto' }: SheetProps) {
+  const reduceMotion = useReduceMotion();
+  if (Platform.OS === 'web') {
+    return (
+      <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismissed}>
+        <View style={s.webBackdrop}>
+          <Pressable testID={testID ? `${testID}-scrim` : undefined} onPress={onClose} focusable={false}
+            accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.webScrim} />
+          <SheetBody title={title} onClose={onClose} actions={actions} closeTestID={closeTestID} testID={testID} footer={footer}
+            actionsPlacement={actionsPlacement} web>{children}</SheetBody>
+        </View>
+      </Modal>
+    );
+  }
+  return (
+    <Modal visible={visible} animationType={reduceMotion ? 'fade' : 'slide'} presentationStyle={large ? 'pageSheet' : 'formSheet'}
+      onRequestClose={onClose} onDismiss={onDismissed}>
+      <SheetBody title={title} onClose={onClose} actions={actions} closeTestID={closeTestID} testID={testID} footer={footer}
+        actionsPlacement={actionsPlacement}>{children}</SheetBody>
+    </Modal>
+  );
+}
+
+/** True while the software keyboard is up (iOS reports it as it starts to move, Android once it has). */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const subscriptions = [
+      Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setShown(true)),
+      Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setShown(false)),
+    ];
+    return () => { for (const subscription of subscriptions) subscription.remove(); };
+  }, []);
+  return shown;
+}
+
+type ScrollEdges = { top: boolean; bottom: boolean };
+
+/** Mounted only while the sheet is presented, so a closed sheet keeps no keyboard or dimension subscriptions. */
+function SheetBody({ title, onClose, children, actions, closeTestID, testID, footer, actionsPlacement, web }: {
+  title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; closeTestID?: string; testID?: string;
+  footer?: ReactNode; actionsPlacement: SheetActionsPlacement; web?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { large: largeText } = useTextScale();
+  const { height: windowHeight } = useWindowDimensions();
+  const keyboardShown = useKeyboardShown();
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const [edges, setEdges] = useState<ScrollEdges>({ top: false, bottom: false });
+  const metrics = useRef({ offset: 0, viewport: 0, content: 0 });
+  const pinActions = !!actions && (actionsPlacement === 'anchored' || (actionsPlacement === 'auto' && !largeText));
+  const pinned = pinActions || !!footer;
+
+  const updateEdges = () => {
+    const { offset, viewport, content } = metrics.current;
+    const next = { top: offset > t.stroke.divider, bottom: offset + viewport < content - t.stroke.divider };
+    setEdges((prev) => (prev.top === next.top && prev.bottom === next.bottom ? prev : next));
+  };
+  // The sheet's frame is local to the presented sheet, which ends at the bottom of the screen; the distance from the
+  // top of the window to the sheet is what the keyboard's screen position must be measured against.
+  const keyboardOffset = sheetHeight > 0 ? Math.max(0, windowHeight - sheetHeight) : 0;
+  const contentBottom = pinned || keyboardShown ? L.sheet.sectionGap : insets.bottom + L.sheet.paddingBottom;
+  const footerBottom = keyboardShown ? L.footer.paddingTop : insets.bottom + L.footer.paddingBottom;
+
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle={large ? 'pageSheet' : 'formSheet'} onRequestClose={onClose}
-      onDismiss={onDismissed}>
-      <ScrollView testID={testID} style={[s.sheet, surfaceStyle('sheet')]} contentContainerStyle={[s.sheetContent, { paddingBottom: insets.bottom + L.sheet.paddingBottom }]}
-        accessibilityViewIsModal keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView testID={testID} accessibilityViewIsModal onAccessibilityEscape={onClose}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={keyboardOffset}
+      onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
+      style={[s.sheet, surfaceStyle('sheet'), web && [s.webSheet, { maxHeight: windowHeight - L.sheet.largeTop }]]}>
+      <View testID={testID ? `${testID}-header` : undefined} style={[s.sheetTop, edges.top && s.sheetEdgeVisible]}>
         <View style={s.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <View style={s.sheetHead}>
           <Txt role="sectionTitle" accessibilityRole="header" style={s.sheetTitle}>{title}</Txt>
-          <Pressable testID={closeTestID} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={s.close}>
-            <Icon name="x" size={L.icon.standard} color={t.color.ink} />
-          </Pressable>
+          <SheetClose testID={closeTestID} onPress={onClose} />
         </View>
+      </View>
+      <ScrollView testID={testID ? `${testID}-scroll` : undefined} style={[s.sheetScroll, web && s.sheetScrollWeb]} contentContainerStyle={[s.sheetContent, { paddingBottom: contentBottom }]}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={16}
+        onScroll={(event) => { metrics.current.offset = event.nativeEvent.contentOffset.y; updateEdges(); }}
+        onLayout={(event) => { metrics.current.viewport = event.nativeEvent.layout.height; updateEdges(); }}
+        onContentSizeChange={(_, height) => { metrics.current.content = height; updateEdges(); }}>
         <View style={s.sheetSection}>{children}</View>
-        {actions ? <View style={s.sheetActions}>{actions}</View> : null}
+        {actions && !pinActions ? <View style={s.sheetActions}>{actions}</View> : null}
       </ScrollView>
-    </Modal>
+      {pinned ? (
+        <View testID={testID ? `${testID}-footer` : undefined}
+          style={[s.sheetFooter, edges.bottom && s.sheetEdgeVisible, { paddingBottom: footerBottom }]}>
+          {pinActions ? actions : null}
+          {footer ?? null}
+        </View>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Close: a 44 pt round target that presses in like the other buttons. */
+function SheetClose({ testID, onPress }: { testID?: string; onPress: () => void }) {
+  const [down, setDown] = useState(false);
+  return (
+    <PressFeedback kind="button" testID={testID} accessibilityRole="button" accessibilityLabel="Close" onPress={onPress}
+      onPressIn={() => setDown(true)} onPressOut={() => setDown(false)} style={[s.close, down && s.closePressed]}>
+      <Icon name="x" size={L.icon.standard} color={t.color.ink} />
+    </PressFeedback>
   );
 }
 
@@ -491,6 +717,9 @@ export function Footnote({ text, testID }: { text: string; testID?: string }) {
 export function Spinner() {
   return <Icon name="loader-circle" size={L.icon.standard} color={t.color.secondary} />;
 }
+
+const ring = L.button.focusOffset + L.button.focusWidth;
+const sheetFill = variantTheme?.surfaces.sheet.fill ?? t.color.surface;
 
 const s = StyleSheet.create({
   topInset: { position: 'absolute', top: 0, left: 0, right: 0 },
@@ -530,6 +759,10 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, alignSelf: 'stretch',
   },
   outlineDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
+  focusRing: {
+    position: 'absolute', top: -ring, right: -ring, bottom: -ring, left: -ring,
+    borderWidth: L.button.focusWidth, borderColor: light.color.focus, borderRadius: t.radius.button + ring, borderCurve: 'continuous',
+  },
   answer: {
     minHeight: L.textAnswer.minHeight, borderRadius: t.radius.button, borderCurve: 'continuous',
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
@@ -563,6 +796,7 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.selection, borderColor: t.color.ink, backgroundColor: t.color.selection,
     paddingVertical: L.choice.paddingY - t.stroke.control, paddingHorizontal: L.choice.paddingX - t.stroke.control,
   },
+  choiceDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
   choiceText: { flex: 1, gap: t.space.s2 },
   indicator: {
     width: L.choice.indicator, height: L.choice.indicator, borderRadius: t.radius.capsule,
@@ -581,12 +815,28 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.selection, borderColor: t.color.ink, backgroundColor: t.color.selection,
     paddingVertical: t.space.s12, paddingHorizontal: t.space.s16,
   },
+  chipDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
   segmented: {
-    height: L.segmented.height, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
-    padding: L.segmented.padding, flexDirection: 'row', alignSelf: 'flex-start',
+    minHeight: L.segmented.height, borderRadius: t.radius.capsule, borderCurve: 'continuous', backgroundColor: t.color.selection,
+    padding: L.segmented.padding, flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start',
   },
-  segment: { minWidth: L.segmented.segmentMinWidth, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.space.s16 },
-  segmentSelected: { backgroundColor: t.color.surface, borderWidth: t.stroke.selection, borderColor: t.color.ink },
+  segmentedBlock: { borderRadius: t.radius.field },
+  segmentedStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignSelf: 'stretch' },
+  segmentedDisabled: { backgroundColor: t.color.disabledSurface },
+  segment: {
+    flexGrow: 1, minWidth: L.segmented.segmentMinWidth, minHeight: L.segmented.height - 2 * L.segmented.padding,
+    borderRadius: t.radius.capsule, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: t.space.s16, paddingVertical: t.space.s4,
+  },
+  segmentShapeBlock: { borderRadius: Math.max(0, t.radius.field - L.segmented.padding) },
+  segmentWash: { ...StyleSheet.absoluteFill, borderRadius: t.radius.capsule, borderCurve: 'continuous', backgroundColor: t.color.surface },
+  segmentLabel: { textAlign: 'center' },
+  thumb: {
+    position: 'absolute', left: 0, top: 0, borderRadius: t.radius.capsule, borderCurve: 'continuous',
+    backgroundColor: thumbFill, borderWidth: t.stroke.selection, borderColor: t.color.ink,
+  },
+  thumbRaised: { boxShadow: light.elevation.e1 },
+  thumbDisabled: { borderColor: t.color.controlBorder },
   fields: { flexDirection: 'row', gap: L.field.pairGap },
   fieldsLarge: { flexDirection: 'column' },
   field: {
@@ -623,10 +873,21 @@ const s = StyleSheet.create({
     gap: t.space.s8,
   },
   sheet: { flex: 1, backgroundColor: t.color.surface },
-  sheetContent: { paddingTop: L.sheet.paddingTop, paddingHorizontal: L.sheet.paddingX },
+  sheetTop: {
+    paddingTop: L.sheet.paddingTop, paddingHorizontal: L.sheet.paddingX, paddingBottom: t.space.s12,
+    borderBottomWidth: t.stroke.divider, borderColor: t.color.transparent,
+  },
+  sheetEdgeVisible: { borderColor: t.color.line },
+  sheetScroll: { flex: 1 },
+  sheetContent: { paddingTop: L.sheet.sectionGap - t.space.s12, paddingHorizontal: L.sheet.paddingX },
+  sheetFooter: {
+    paddingTop: L.footer.paddingTop, paddingHorizontal: L.sheet.paddingX, gap: L.sheet.actionGap, backgroundColor: sheetFill,
+    borderTopWidth: t.stroke.divider, borderColor: t.color.transparent,
+  },
+  // A grabber that reads on light and dark sheets alike: the control border at the chrome-track opacity.
   handle: {
     width: L.sheet.handleWidth, height: L.sheet.handleHeight, borderRadius: t.radius.capsule,
-    backgroundColor: t.color.line, alignSelf: 'center',
+    backgroundColor: t.color.controlBorder, opacity: t.opacity.chromeTrack, alignSelf: 'center',
   },
   sheetHead: { marginTop: L.sheet.handleGap, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: t.space.s12 },
   sheetTitle: { flex: 1, paddingTop: t.space.s8 },
@@ -634,8 +895,16 @@ const s = StyleSheet.create({
     width: L.sheet.closeTarget, height: L.sheet.closeTarget, borderRadius: t.radius.capsule,
     backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center',
   },
-  sheetSection: { marginTop: L.sheet.sectionGap, gap: t.space.s12 },
+  closePressed: { backgroundColor: t.color.line },
+  sheetSection: { gap: t.space.s12 },
   sheetActions: { marginTop: L.sheet.sectionGap, gap: L.sheet.actionGap },
+  webBackdrop: { flex: 1, justifyContent: 'flex-end' },
+  webScrim: { ...StyleSheet.absoluteFill, backgroundColor: t.color.scrim },
+  webSheet: {
+    flex: 0, overflow: 'hidden', boxShadow: light.elevation.sheet,
+    borderTopLeftRadius: L.sheet.topRadius, borderTopRightRadius: L.sheet.topRadius, borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
+  },
+  sheetScrollWeb: { flexGrow: 0, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   statusLine: {
     flexDirection: 'row', alignItems: 'flex-start', gap: L.statusLine.iconGap, minHeight: L.statusLine.minHeight,

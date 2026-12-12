@@ -15,7 +15,8 @@ Motion and works without a network.
 | `toast.tsx`, `toastModel.ts` | `ToastProvider`, `useToast`; queue, timing and swipe rules |
 | `inline.tsx` | `FieldError`, `InlineStatus`, `StatusBadge`, `BusyIndicator`, `useInlineTask` |
 | `foundation.tsx` | `FoundationProvider`, `ShellStack` |
-| `tokens.ts`, `contrast.ts`, `light.tsx` | `light` tokens and `lightTextPairs`; WCAG helpers; `LightBackdrop`, `LightSurface`, `Sheen`, `elevationStyle` |
+| `tokens.ts`, `contrast.ts`, `light.tsx` | `light` tokens, `lightTextPairs`, `controlState`; WCAG and ΔE helpers; `LightBackdrop`, `LightSurface`, `Sheen`, `elevationStyle` |
+| `ui.tsx` | Shared controls (`Segmented`, `Sheet`, `ChoiceRow`, `ChipChoice`, `OutlineAction`, fields and rows) and the re-exports above |
 | `icons.tsx`, `lucideIcons.ts` | `Icon`, `iconSize`, `semanticIcon`, `hasIcon`, `iconNames`; Lucide path data |
 | `illustration.tsx` | `PaperFigure` (alias `PoseFigure`), `IllustrationRenderer`, `IllustrationProvider`, `paperRigRenderer`, `figureMovementFor` |
 | `figure/` | The paper rig (`rig.ts`), clip format and sampler (`clip.ts`), authored exercise files (`exercises/*.json`), default SVG renderer and the figure gallery page |
@@ -169,6 +170,44 @@ Text colours on these layers come from `lightTextPairs`; the renderer test check
 Use `contrastRatio(text, background)` or `meetsAA(text, background, { large })` when adding a pair, and
 add the pair to `lightTextPairs` so the test covers it.
 
+### Numbered variants
+
+`variant-themes.json` holds the ten build-time themes (`EXPO_PUBLIC_FORM_VARIANT=01`…`10`); with none set the app
+is Open Mat, unchanged. When editing a theme, keep these rules (each is tested in `fpl02-theme-tokens.test.tsx`
+and `light-contrast.test.tsx`):
+
+- **Semantic roles stay apart.** `success`, `warning` and `error` differ from each other and from `ink` by at
+  least ΔE 20 (`colorDifference`, CIE76), and their `*Surface` tints differ from each other, from `selection` and
+  from `surface` by at least ΔE 6, so a status banner never reads as a selected row.
+- **Legibility.** Status text meets AA on its own surface and on canvas, paper and every surface level; ink and
+  secondary meet AA on every status surface. Dark themes (02, 10) are measured over their own canvas.
+- **Elevation.** `e1` < `e2` < `e3` in reach. Panels lie flat or at `e1`, cards at `e2` or below, toasts at `e3`,
+  sheets on `sheet`. Dark themes lift each level with an inset top-edge highlight; 05 and 08 use hard offsets;
+  06 is flat by design and lets borders carry depth.
+- **Pressed glows** (`glow.actionPressed`) are tighter than resting ones, so a press reads as the button settling.
+
+`LightBackdrop` drops its sun and aqua radials and `LightSurface` its sheen under Reduce Transparency.
+`controlState.pressWash` is the surface veil on a pressed, unselected segment; `controlState.spinMs` is the shared
+busy-spinner period.
+
+## Controls
+
+- **`Segmented`** takes `{ value, label, disabled?, accessibilityLabel? }` items. A raised thumb sits on the
+  selected segment and slides on the `snappy` spring (instant under Reduce Motion); pressing the selected segment
+  presses the thumb in. Segments wrap onto further rows when they do not fit (the control turns into a rounded
+  block) and stack one per row at accessibility text sizes. `disabled` (or an item's own `disabled`) keeps the
+  control readable and inert, with `disabledReason` read as each unavailable segment's hint. `onSelect` runs on
+  every press; the selection haptic only when the value changes.
+- **`Sheet`** slides up, or crossfades under the app's Reduce Motion. The header and Close stay at the top, the
+  content scrolls, and `actions` are pinned below it (`actionsPlacement`: `auto` pins them except at accessibility
+  text sizes, `anchored` always, `inline` never). `footer` is always pinned under the actions. The keyboard lifts
+  the pinned bar instead of covering it; hairlines appear where content runs under either bar. The accessibility
+  escape gesture closes it; on web it opens over the theme scrim, which closes it on tap. Test IDs:
+  `<testID>` (the whole body), `-header`, `-scroll`, `-footer`, `-scrim` (web).
+- **Buttons, chips and rows** press in through `PressFeedback` and keep disabled controls readable on
+  `disabledSurface`. `PrimaryAction` and `OutlineAction` draw the theme focus ring (`light.color.focus`) and turn
+  while loading (`OutlineAction` and pending `ChoiceRow` use `BusyIndicator`).
+
 ## Icons
 
 ```tsx
@@ -227,6 +266,10 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
 
 - Renderer tests (`npm run test:renderer`) render these modules with the Reanimated Jest mock, where
   animations jump to their end value. Use `MotionProvider reduceMotion` to pin the preference.
+- The mock rebuilds shared values on every render, so observe a press animation through a spy on
+  `withTiming`/`withSpring` rather than a re-rendered style. The test renderer drops every event, `layout`
+  included, on a disabled `Pressable`: lay a control out before disabling it. Jest's window reports text scale 2;
+  wrap in `TextScaleOverride fontScale={1}` for the standard layout.
 - The integration harness replaces `../shared/ui` with a names proxy, so components imported from `ui`
   become host elements there. Hooks are not proxied: a component that the harness executes directly and that
   starts calling a foundation hook needs its harness updated in the same change.

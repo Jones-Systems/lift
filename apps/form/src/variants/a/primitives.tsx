@@ -3,9 +3,13 @@
 // Every visual value comes from the generated tokens (./tokens.ts via ./theme).
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
-import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, {
+  cancelAnimation, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming,
+} from 'react-native-reanimated';
 import { SurfaceWash } from '../../features/shared/light';
-import { actionText, light, variantTheme, type ActionColors } from '../../features/shared/tokens';
+import { motionDuration, motionEasing, motionScale, springConfig, timingConfig } from '../../features/shared/motion';
+import { useReduceMotion } from '../../features/shared/motionProvider';
+import { actionText, controlState, light, variantTheme, type ActionColors } from '../../features/shared/tokens';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
@@ -82,10 +86,20 @@ export type PrimaryProps = {
   colors?: ActionColors;
 };
 
-/** Filled action-green button, min 56, radius 28. Pressed is instant; it returns over motion.press. */
+/**
+ * Filled action-green button, min 56, radius 28. The pressed colour is instant and returns over motion.press; the
+ * button also presses in to motionScale.button (no scale under Reduce Motion) and its glow tightens to the theme's
+ * pressed glow. Loading shows a turning spinner (still under Reduce Motion) and blocks presses.
+ */
 export function PrimaryAction({ label, captureId, onPress, disabled, loading, icon, forced, accessibilityLabel, style, colors }: PrimaryProps) {
   const ref = useCapture(captureId);
+  const reduce = useReduceMotion();
   const pressed = useSharedValue<number>(forced === 'pressed' ? 1 : 0);
+  const squeeze = useSharedValue<number>(forced === 'pressed' && !reduce ? motionScale.button : 1);
+  const [held, setHeld] = useState(forced === 'pressed');
+  // The scale is only part of the style while a press (or its release spring) is live, so a resting button renders
+  // exactly the tree it always has; the release spring hands the scale back once it has settled on 1.
+  const [scaling, setScaling] = useState(forced === 'pressed' && !reduce);
   const [focused, setFocused] = useState(forced === 'focused');
   const inactive = !!disabled || !!loading;
   const outline = useEssentialOutline();
@@ -95,11 +109,26 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
   const fill = useAnimatedStyle(() => {
     if (inactive) return {};
     const color = interpolateColor(pressed.value, [0, 1], [base, down]);
-    return { backgroundColor: color, borderColor: border ?? color };
+    const colours = { backgroundColor: color, borderColor: border ?? color };
+    return scaling ? { ...colours, transform: [{ scale: squeeze.value }] } : colours;
   });
   const wash = useAnimatedStyle(() => ({ opacity: 1 - pressed.value }));
-  const iconName: IconName | undefined = loading ? 'loader-circle' : icon;
   const fg = inactive ? t.color.secondary : colors?.ink ?? t.color.onAction;
+  const pressIn = () => {
+    if (forced) return;
+    pressed.value = 1;
+    if (!reduce) {
+      setScaling(true);
+      squeeze.value = withTiming(motionScale.button, timingConfig(motionDuration.press, reduce));
+    }
+    setHeld(true);
+  };
+  const pressOut = () => {
+    if (forced) return;
+    pressed.value = withTiming(0, { duration: t.motion.press });
+    squeeze.value = withSpring(1, springConfig('instant', reduce), (finished) => { if (finished) runOnJS(setScaling)(false); });
+    setHeld(false);
+  };
   return (
     <Pressable
       ref={ref}
@@ -109,23 +138,45 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
       accessibilityState={{ disabled: inactive, busy: !!loading }}
       disabled={inactive}
       onPress={inactive ? undefined : onPress}
-      onPressIn={() => { if (!forced) pressed.value = 1; }}
-      onPressOut={() => { if (!forced) pressed.value = withTiming(0, { duration: t.motion.press }); }}
+      onPressIn={pressIn}
+      onPressOut={pressOut}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(forced === 'focused')}
       style={[s.primaryHost, style]}
     >
-      <Reanimated.View style={[s.primary, inactive ? s.primaryDisabled : !!variantTheme && s.variantAction, inactive && outline, fill]}>
+      <Reanimated.View style={[s.primary, inactive ? s.primaryDisabled : !!variantTheme && (held ? s.variantActionPressed : s.variantAction),
+        inactive && outline, fill]}>
         {variantTheme && !inactive && !colors ? (
           <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}>
             <SurfaceWash gradient={light.gradient.action} radius={Math.max(0, t.radius.button - variantTheme.native.buttonBorderWidth)} />
           </Reanimated.View>
         ) : null}
-        {iconName ? <Icon name={iconName} size={L.icon.standard} color={fg} /> : null}
+        {loading ? <Spinner color={fg} /> : icon ? <Icon name={icon} size={L.icon.standard} color={fg} /> : null}
         <Txt role="button" style={[s.primaryLabel, { color: fg }]}>{label}</Txt>
       </Reanimated.View>
       {focused ? <View pointerEvents="none" style={s.focusRing} /> : null}
     </Pressable>
+  );
+}
+
+/** The loading glyph, turning at the shared busy pace; it holds still under Reduce Motion. Decorative: the button reports busy. */
+function Spinner({ color }: { color: string }) {
+  const reduce = useReduceMotion();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) {
+      cancelAnimation(turn);
+      turn.value = 0;
+      return undefined;
+    }
+    turn.value = withRepeat(withTiming(360, timingConfig(controlState.spinMs, false, motionEasing.linear)), -1, false);
+    return () => cancelAnimation(turn);
+  }, [reduce, turn]);
+  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
+  return (
+    <Reanimated.View style={spin} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon name="loader-circle" size={L.icon.standard} color={color} />
+    </Reanimated.View>
   );
 }
 
@@ -260,11 +311,12 @@ const s = StyleSheet.create({
     backgroundColor: t.color.action, borderColor: t.color.action,
   },
   variantAction: variantTheme ? { boxShadow: light.glow.action } : {},
+  variantActionPressed: variantTheme ? { boxShadow: light.glow.actionPressed } : {},
   primaryDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.controlBorder },
   primaryLabel: { textAlign: 'center', flexShrink: 1 },
   focusRing: {
     position: 'absolute', top: -ring, right: -ring, bottom: -ring, left: -ring,
-    borderWidth: L.button.focusWidth, borderColor: t.color.ink, borderRadius: t.radius.button + ring, borderCurve: 'continuous',
+    borderWidth: L.button.focusWidth, borderColor: light.color.focus, borderRadius: t.radius.button + ring, borderCurve: 'continuous',
   },
   plain: {
     flexDirection: 'row', alignItems: 'center', gap: L.plainAction.iconGap, minHeight: L.plainAction.minHeight,
