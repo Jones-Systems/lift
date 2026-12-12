@@ -129,18 +129,17 @@ export function integrity(db: Sqlite): void {
 }
 
 const MAX_SERIALIZED_BACKUP_BYTES = 64 * 1024 * 1024;
-const migrationHashCache = new WeakMap<Migration, string>();
+const migrationHashCache = new WeakMap<Migration, { sql: string; digest: string }>();
 const catalogSeedRows = Object.freeze(catalogSeed.map(entry => Object.freeze([entry.id, JSON.stringify(entry)] as const)));
 const catalogSeedCheckSql = `SELECT count(*) AS n FROM exercises WHERE id IN (${catalogSeed.map(() => '?').join(',')})`;
 const catalogSeedIds = Object.freeze(catalogSeed.map(entry => entry.id));
 
-function migrationHash(migration: Migration): string {
-  let cached = migrationHashCache.get(migration);
-  if (cached === undefined) {
-    cached = hash(migration.sql);
-    migrationHashCache.set(migration, cached);
-  }
-  return cached;
+function migrationHash(migration: Migration, sql: string = migration.sql): string {
+  const cached = migrationHashCache.get(migration);
+  if (cached !== undefined && cached.sql === sql) return cached.digest;
+  const digest = hash(sql);
+  migrationHashCache.set(migration, { sql, digest });
+  return digest;
 }
 
 function verifySerializedBackup(verifyBuf: Buffer): void {
@@ -261,15 +260,16 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
       await backupAndVerify(db, path); backups.push(path);
     }
     if (migration.version === 27) statusValidation.assertSubscriptionStatusPreflight(db, true);
+    const sql = migration.sql;
     db.transaction(() => {
       if (migration.version === 27) statusValidation.assertSubscriptionStatusPreflight(db, true);
     if (migration.version === 26) actionValidation.assertActionReauthenticationPreflight(db, true);
       db.exec('CREATE TABLE IF NOT EXISTS form_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)');
-      db.exec(migration.sql);
+      db.exec(sql);
       if (migration.version === 24) evidenceSchemaValidation!.assertLifecycleEvidenceSchema(db, true);
       if (migration.version === 25) providerSchemaValidation!.assertProviderRevocationSchema(db, true);
       if (migration.version === 26) actionSchemaValidation.assertActionReauthenticationSchema(db, true);
-      prepareCached(db, 'INSERT INTO form_migrations VALUES (?,?,?)').run(migration.version, migrationHash(migration), new Date().toISOString());
+      prepareCached(db, 'INSERT INTO form_migrations VALUES (?,?,?)').run(migration.version, migrationHash(migration, sql), new Date().toISOString());
       if (migration.version === 27) {
         statusValidation.assertSourceSubscriptionStatusHistory(prepareCached(db, 'SELECT version,checksum FROM form_migrations ORDER BY version').all() as {version:number;checksum:string}[], true);
         statusValidation.assertSubscriptionStatusPreflight(db, true);

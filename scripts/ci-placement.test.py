@@ -172,6 +172,19 @@ process.stdout.write(JSON.stringify(results));
         patterns = re.findall(r"      - '([^']+)'", simulator_pr)
 
         exts = (".ts", ".tsx", ".js", ".jsx", ".cjs", ".mjs")
+        allowed_dynamic_imports = {
+            ("apps/form/scripts/ship-config.cjs", "require(storeConfigPath)"),
+            (
+                "apps/form/scripts/capture-native-frames.cjs",
+                "require(require.resolve('ws', { paths: [path.resolve(__dirname, '..')] }))",
+            ),
+        }
+        path_bearing_keys = {
+            "icon", "splash", "image", "backgroundImage", "foregroundImage", "monochromeImage",
+            "favicon", "googleServicesFile", "entitlements", "fonts", "assets",
+            "sounds", "sound", "assetBundlePatterns",
+        }
+        static_str_re = re.compile(r"^(?:'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\")$")
 
         def resolve_import_targets(target):
             candidates = [target]
@@ -188,6 +201,27 @@ process.stdout.write(JSON.stringify(results));
                         return [f"{stem}{ext}"]
             return candidates
 
+        def is_covered_path(raw_path, base_dir, *, is_dir=False, allow_glob=False, resolve_code=False):
+            if not isinstance(raw_path, str) or not raw_path:
+                return False, str(raw_path)
+            if raw_path.startswith("/") or raw_path.startswith("~"):
+                return False, raw_path
+            concrete = raw_path.replace("*", "__probe__") if allow_glob else raw_path
+            target = posixpath.normpath(posixpath.join(base_dir, concrete))
+            if target == ".." or target.startswith("../") or target.startswith("/"):
+                return False, target
+            if resolve_code:
+                failing = [c for c in resolve_import_targets(target)
+                           if not self._matches_github_paths(c, patterns)]
+                return (not failing), (failing[0] if failing else target)
+            if is_dir:
+                probe = "__probe__.ts" if target == "." else posixpath.join(target, "__probe__.ts")
+                return self._matches_github_paths(probe, patterns), target
+            if target == base_dir and allow_glob:
+                probe = posixpath.join(target, "__probe__")
+                return self._matches_github_paths(probe, patterns), target
+            return self._matches_github_paths(target, patterns), target
+
         def escaped_runtime_imports(rel_path, text):
             hits = []
             for module_spec in impact.runtime_relative_imports(text):
@@ -196,6 +230,423 @@ process.stdout.write(JSON.stringify(results));
                            if not self._matches_github_paths(candidate, patterns)]
                 if failing:
                     hits.append(f"{rel_path} -> {failing[0]} ({module_spec})")
+            return hits
+
+        def dynamic_runtime_imports(rel_path, text):
+            hits = []
+            n = len(text)
+            i = 0
+            prev_non_ws = ""
+            prev_word = ""
+
+            def skip_quoted(pos, quote):
+                pos += 1
+                while pos < n:
+                    ch = text[pos]
+                    if ch == "\\" and pos + 1 < n:
+                        pos += 2
+                        continue
+                    if ch == quote:
+                        return pos + 1
+                    pos += 1
+                return n
+
+            def read_balanced_call(open_paren):
+                pos = open_paren + 1
+                depth = 1
+                while pos < n and depth > 0:
+                    ch = text[pos]
+                    if ch in ("'", '"'):
+                        pos = skip_quoted(pos, ch)
+                    elif ch == "`":
+                        pos += 1
+                        while pos < n:
+                            c = text[pos]
+                            if c == "\\" and pos + 1 < n:
+                                pos += 2
+                            elif c == "`":
+                                pos += 1
+                                break
+                            else:
+                                pos += 1
+                    elif ch == "/" and pos + 1 < n and text[pos + 1] == "/":
+                        pos += 2
+                        while pos < n and text[pos] != "\n":
+                            pos += 1
+                    elif ch == "/" and pos + 1 < n and text[pos + 1] == "*":
+                        pos += 2
+                        while pos + 1 < n and not (text[pos] == "*" and text[pos + 1] == "/"):
+                            pos += 1
+                        pos = min(n, pos + 2)
+                    elif ch == "(":
+                        depth += 1
+                        pos += 1
+                    elif ch == ")":
+                        depth -= 1
+                        pos += 1
+                    else:
+                        pos += 1
+                return text[open_paren + 1:pos - 1], pos
+
+            def scan_range(start, end):
+                nonlocal prev_non_ws, prev_word
+                pos = start
+                while pos < end:
+                    ch = text[pos]
+                    if ch in (" ", "\t", "\r", "\n"):
+                        pos += 1
+                    elif ch == "/" and pos + 1 < end and text[pos + 1] == "/":
+                        pos += 2
+                        while pos < end and text[pos] != "\n":
+                            pos += 1
+                    elif ch == "/" and pos + 1 < end and text[pos + 1] == "*":
+                        pos += 2
+                        while pos + 1 < end and not (text[pos] == "*" and text[pos + 1] == "/"):
+                            pos += 1
+                        pos = min(end, pos + 2)
+                    elif ch in ("'", '"'):
+                        pos = skip_quoted(pos, ch)
+                        prev_non_ws = ch
+                        prev_word = ""
+                    elif ch == "`":
+                        pos += 1
+                        while pos < end:
+                            c = text[pos]
+                            if c == "\\" and pos + 1 < end:
+                                pos += 2
+                            elif c == "$" and pos + 1 < end and text[pos + 1] == "{":
+                                expr_start = pos + 2
+                                brace = 1
+                                scan_pos = expr_start
+                                while scan_pos < end and brace > 0:
+                                    ec = text[scan_pos]
+                                    if ec in ("'", '"'):
+                                        scan_pos = skip_quoted(scan_pos, ec)
+                                    elif ec == "{":
+                                        brace += 1
+                                        scan_pos += 1
+                                    elif ec == "}":
+                                        brace -= 1
+                                        scan_pos += 1
+                                    else:
+                                        scan_pos += 1
+                                saved_prev, saved_word = prev_non_ws, prev_word
+                                prev_non_ws, prev_word = "", ""
+                                scan_range(expr_start, max(expr_start, scan_pos - 1))
+                                prev_non_ws, prev_word = saved_prev, saved_word
+                                pos = scan_pos
+                            elif c == "`":
+                                pos += 1
+                                break
+                            else:
+                                pos += 1
+                        prev_non_ws = "`"
+                        prev_word = ""
+                    elif ch.isalpha() or ch in ("_", "$"):
+                        word_start = pos
+                        pos += 1
+                        while pos < end and (text[pos].isalnum() or text[pos] in ("_", "$")):
+                            pos += 1
+                        word = text[word_start:pos]
+                        if word in ("require", "import") and prev_non_ws != "." and prev_word != "function":
+                            look = pos
+                            while look < end and text[look] in (" ", "\t", "\r", "\n"):
+                                look += 1
+                            if look < end and text[look] == "(":
+                                inner, after_call = read_balanced_call(look)
+                                arg = impact.strip_js_comments(inner).strip()
+                                if not static_str_re.fullmatch(arg):
+                                    normalized = re.sub(r"\s+", " ", f"{word}({arg})")
+                                    if (rel_path, normalized) not in allowed_dynamic_imports:
+                                        hits.append(f"{rel_path} -> dynamic {normalized}")
+                                pos = after_call
+                                prev_non_ws = ")"
+                                prev_word = ""
+                                continue
+                        prev_non_ws = word[-1]
+                        prev_word = word
+                    else:
+                        prev_non_ws = ch
+                        prev_word = ""
+                        pos += 1
+
+            scan_range(i, n)
+            return hits
+
+        def escaped_package_dependencies(pkg_rel_path, text):
+            hits = []
+            try:
+                manifest = json.loads(text)
+            except json.JSONDecodeError as exc:
+                return [f"{pkg_rel_path} -> invalid JSON ({exc.msg})"]
+            if not isinstance(manifest, dict):
+                return [f"{pkg_rel_path} -> manifest must be a JSON object"]
+            if "workspaces" in manifest:
+                hits.append(f"{pkg_rel_path} -> workspaces field is not allowed")
+            base_dir = posixpath.dirname(pkg_rel_path)
+
+            def inspect_specs(group_name, mapping):
+                if not isinstance(mapping, dict):
+                    return
+                for dep, spec_val in mapping.items():
+                    if isinstance(spec_val, dict):
+                        inspect_specs(f"{group_name}.{dep}", spec_val)
+                        continue
+                    if not isinstance(spec_val, str):
+                        continue
+                    spec_str = spec_val.strip()
+                    if spec_str.startswith(("workspace:", "portal:")):
+                        hits.append(f"{pkg_rel_path} -> {group_name}.{dep} ({spec_str})")
+                        continue
+                    raw_path = None
+                    if spec_str.startswith("file:"):
+                        raw_path = spec_str[len("file:"):]
+                    elif spec_str.startswith("link:"):
+                        raw_path = spec_str[len("link:"):]
+                    elif spec_str.startswith(("./", "../", "/")) or spec_str in (".", ".."):
+                        raw_path = spec_str
+                    if raw_path is not None:
+                        ok_dir, target = is_covered_path(raw_path, base_dir, is_dir=True)
+                        ok_file, _ = is_covered_path(raw_path, base_dir, is_dir=False)
+                        if not (ok_dir or (raw_path.endswith((".tgz", ".tar.gz")) and ok_file)):
+                            hits.append(f"{pkg_rel_path} -> {group_name}.{dep} -> {target} ({spec_str})")
+
+            for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides"):
+                inspect_specs(group, manifest.get(group))
+            return hits
+
+        def escaped_tsconfig_aliases(tsconfig_rel_path, text):
+            hits = []
+            cleaned = re.sub(r",(\s*[}\]])", r"\1", impact.strip_js_comments(text))
+            try:
+                data = json.loads(cleaned)
+            except json.JSONDecodeError as exc:
+                return [f"{tsconfig_rel_path} -> invalid JSONC ({exc.msg})"]
+            if not isinstance(data, dict):
+                return [f"{tsconfig_rel_path} -> tsconfig must be a JSON object"]
+            cfg_dir = posixpath.dirname(tsconfig_rel_path)
+            extends = data.get("extends")
+            ext_entries = [extends] if isinstance(extends, str) else (extends if isinstance(extends, list) else [])
+            for ext_entry in ext_entries:
+                if isinstance(ext_entry, str) and (ext_entry.startswith(("./", "../", "/")) or ext_entry in (".", "..")):
+                    ok, target = is_covered_path(ext_entry, cfg_dir, is_dir=False)
+                    if not ok:
+                        hits.append(f"{tsconfig_rel_path} -> extends {target} ({ext_entry})")
+            compiler_options = data.get("compilerOptions") or {}
+            if not isinstance(compiler_options, dict):
+                return [f"{tsconfig_rel_path} -> compilerOptions must be an object"]
+            anchor = cfg_dir
+            base_url = compiler_options.get("baseUrl")
+            if base_url is not None:
+                ok, anchor_target = is_covered_path(base_url, cfg_dir, is_dir=True)
+                if not ok:
+                    hits.append(f"{tsconfig_rel_path} -> baseUrl {anchor_target} ({base_url})")
+                else:
+                    anchor = anchor_target
+            ts_paths = compiler_options.get("paths")
+            if ts_paths is not None:
+                if not isinstance(ts_paths, dict):
+                    hits.append(f"{tsconfig_rel_path} -> compilerOptions.paths must be an object")
+                else:
+                    for alias, targets in ts_paths.items():
+                        if not isinstance(targets, list) or not all(isinstance(t, str) for t in targets):
+                            hits.append(f"{tsconfig_rel_path} -> paths[{alias!r}] must be a string array")
+                            continue
+                        for raw_target in targets:
+                            ok, resolved = is_covered_path(raw_target, anchor, allow_glob=True, resolve_code=True)
+                            if not ok:
+                                hits.append(f"{tsconfig_rel_path} -> paths[{alias!r}] -> {resolved} ({raw_target})")
+            return hits
+
+        def escaped_babel_aliases(babel_rel_path, text):
+            hits = []
+            cfg_dir = posixpath.dirname(babel_rel_path)
+
+            def check_alias_target(label, raw_target, roots):
+                if not isinstance(raw_target, str):
+                    hits.append(f"{babel_rel_path} -> {label} non-string target")
+                    return
+                if raw_target.startswith(("./", "../", "/")) or raw_target in (".", ".."):
+                    ok, resolved = is_covered_path(raw_target, cfg_dir, allow_glob=True, resolve_code=True)
+                    if not ok:
+                        hits.append(f"{babel_rel_path} -> {label} -> {resolved} ({raw_target})")
+                    return
+                for root_dir in roots:
+                    candidate = posixpath.normpath(posixpath.join(root_dir, raw_target))
+                    if (ROOT / candidate).exists() or (ROOT / f"{candidate}.ts").exists() or (ROOT / f"{candidate}.js").exists():
+                        ok, resolved = is_covered_path(raw_target, root_dir, allow_glob=True, resolve_code=True)
+                        if not ok:
+                            hits.append(f"{babel_rel_path} -> {label} -> {resolved} ({raw_target})")
+
+            if babel_rel_path.endswith(".json") or posixpath.basename(babel_rel_path) == ".babelrc":
+                try:
+                    data = json.loads(impact.strip_js_comments(text))
+                except json.JSONDecodeError as exc:
+                    return [f"{babel_rel_path} -> invalid JSON ({exc.msg})"]
+                plugin_lists = []
+                if isinstance(data, dict):
+                    if isinstance(data.get("plugins"), list):
+                        plugin_lists.append(data["plugins"])
+                    for env_cfg in (data.get("env") or {}).values():
+                        if isinstance(env_cfg, dict) and isinstance(env_cfg.get("plugins"), list):
+                            plugin_lists.append(env_cfg["plugins"])
+                for plugins in plugin_lists:
+                    for item in plugins:
+                        if (isinstance(item, list) and len(item) >= 2 and isinstance(item[0], str)
+                                and "module-resolver" in item[0]):
+                            opts = item[1]
+                            if not isinstance(opts, dict):
+                                hits.append(f"{babel_rel_path} -> module-resolver options must be an object")
+                                continue
+                            roots = [cfg_dir]
+                            if "root" in opts:
+                                raw_roots = opts["root"]
+                                if isinstance(raw_roots, str):
+                                    raw_roots = [raw_roots]
+                                if not isinstance(raw_roots, list) or not all(isinstance(r, str) for r in raw_roots):
+                                    hits.append(f"{babel_rel_path} -> module-resolver root must be string(s)")
+                                else:
+                                    roots = []
+                                    for r in raw_roots:
+                                        ok, resolved = is_covered_path(r, cfg_dir, is_dir=True)
+                                        if not ok:
+                                            hits.append(f"{babel_rel_path} -> module-resolver root -> {resolved} ({r})")
+                                        else:
+                                            roots.append(resolved)
+                            if "alias" in opts:
+                                alias_map = opts["alias"]
+                                if not isinstance(alias_map, dict):
+                                    hits.append(f"{babel_rel_path} -> module-resolver alias must be an object")
+                                else:
+                                    for k, v in alias_map.items():
+                                        check_alias_target(f"alias[{k!r}]", v, roots or [cfg_dir])
+                return hits
+
+            cleaned = impact.strip_js_comments(text)
+            if "module-resolver" not in cleaned:
+                return hits
+            roots = [cfg_dir]
+            for root_match in re.finditer(r"\broot\s*:\s*([^,}\n]+|\[[^\]]*\])", cleaned):
+                rhs = root_match.group(1).strip()
+                if rhs.startswith("[") and rhs.endswith("]"):
+                    inner = rhs[1:-1].strip()
+                    entries = [e.strip() for e in inner.split(",") if e.strip()] if inner else []
+                    for entry in entries:
+                        if not static_str_re.fullmatch(entry):
+                            hits.append(f"{babel_rel_path} -> non-literal module-resolver root ({entry})")
+                            continue
+                        raw_root = entry[1:-1]
+                        ok, resolved = is_covered_path(raw_root, cfg_dir, is_dir=True)
+                        if not ok:
+                            hits.append(f"{babel_rel_path} -> module-resolver root -> {resolved} ({raw_root})")
+                        else:
+                            roots.append(resolved)
+                elif static_str_re.fullmatch(rhs):
+                    raw_root = rhs[1:-1]
+                    ok, resolved = is_covered_path(raw_root, cfg_dir, is_dir=True)
+                    if not ok:
+                        hits.append(f"{babel_rel_path} -> module-resolver root -> {resolved} ({raw_root})")
+                    else:
+                        roots.append(resolved)
+                else:
+                    hits.append(f"{babel_rel_path} -> non-literal module-resolver root ({rhs})")
+            for alias_match in re.finditer(r"\balias\s*:\s*", cleaned):
+                pos = alias_match.end()
+                if pos >= len(cleaned) or cleaned[pos] != "{":
+                    hits.append(f"{babel_rel_path} -> non-literal module-resolver alias")
+                    continue
+                end_brace = cleaned.find("}", pos + 1)
+                if end_brace < 0:
+                    hits.append(f"{babel_rel_path} -> unterminated module-resolver alias object")
+                    continue
+                body = cleaned[pos + 1:end_brace]
+                for entry in [part.strip() for part in body.split(",") if part.strip()]:
+                    kv = re.match(r"^(?:['\"]([^'\"]+)['\"]|([A-Za-z_$][\w$]*))\s*:\s*(.+)$", entry)
+                    if not kv:
+                        hits.append(f"{babel_rel_path} -> non-static module-resolver alias entry ({entry})")
+                        continue
+                    key = kv.group(1) or kv.group(2)
+                    val = kv.group(3).strip()
+                    if not static_str_re.fullmatch(val):
+                        hits.append(f"{babel_rel_path} -> non-literal alias[{key!r}] ({val})")
+                        continue
+                    check_alias_target(f"alias[{key!r}]", val[1:-1], roots)
+            return hits
+
+        def escaped_native_config_paths(rel_path, text):
+            hits = []
+            base_dir = posixpath.dirname(rel_path)
+
+            def check_resource_str(label, value, *, allow_glob=False, resolve_code=False):
+                if not isinstance(value, str) or not value:
+                    return
+                if value.startswith(("http://", "https://", "data:")):
+                    return
+                ok, resolved = is_covered_path(value, base_dir, allow_glob=allow_glob, resolve_code=resolve_code)
+                if not ok:
+                    hits.append(f"{rel_path} -> {label} -> {resolved} ({value})")
+
+            if rel_path.endswith(".json"):
+                try:
+                    data = json.loads(text)
+                except json.JSONDecodeError as exc:
+                    return [f"{rel_path} -> invalid JSON ({exc.msg})"]
+
+                def walk(node, key_path):
+                    if isinstance(node, dict):
+                        for k, v in node.items():
+                            next_path = (*key_path, k)
+                            if k == "plugins" and isinstance(v, list):
+                                for idx, plugin in enumerate(v):
+                                    plugin_ref = plugin[0] if isinstance(plugin, list) and plugin else plugin
+                                    if isinstance(plugin_ref, str) and (
+                                        plugin_ref.startswith(("./", "../", "/")) or ".." in plugin_ref.split("/")
+                                    ):
+                                        check_resource_str(f"plugins[{idx}]", plugin_ref, resolve_code=True)
+                                    if isinstance(plugin, list) and len(plugin) > 1:
+                                        walk(plugin[1], (*next_path, str(idx)))
+                                continue
+                            if k == "assetBundlePatterns" and isinstance(v, list):
+                                for idx, pat in enumerate(v):
+                                    check_resource_str(f"{'.'.join(next_path)}[{idx}]", pat, allow_glob=True)
+                                continue
+                            if k in path_bearing_keys:
+                                if isinstance(v, str):
+                                    check_resource_str(".".join(next_path), v)
+                                elif isinstance(v, list):
+                                    for idx, item in enumerate(v):
+                                        if isinstance(item, str):
+                                            check_resource_str(f"{'.'.join(next_path)}[{idx}]", item)
+                                        else:
+                                            walk(item, (*next_path, str(idx)))
+                                else:
+                                    walk(v, next_path)
+                                continue
+                            walk(v, next_path)
+                    elif isinstance(node, list):
+                        for idx, item in enumerate(node):
+                            walk(item, (*key_path, str(idx)))
+                    elif isinstance(node, str):
+                        if key_path in (("expo", "experiments", "baseUrl"), ("experiments", "baseUrl")):
+                            return
+                        if node.startswith(("./", "../", "/")):
+                            check_resource_str(".".join(key_path), node)
+
+                walk(data, ())
+                return hits
+
+            cleaned = impact.strip_js_comments(text)
+            for match in re.finditer(r"(['\"])((?:\.\.?/|/)[^'\"\n]*)\1", cleaned):
+                literal = match.group(2)
+                if literal.startswith("//"):
+                    continue
+                check_resource_str("config-path", literal, allow_glob="*" in literal, resolve_code=True)
+            for key in path_bearing_keys:
+                for match in re.finditer(rf"\b{key}\s*:\s*(['\"])([^'\"\n]+)\1", cleaned):
+                    val = match.group(2)
+                    if val.startswith(("#", "http://", "https://", "data:")) or val in ("contain", "cover", "light", "dark"):
+                        continue
+                    check_resource_str(key, val, allow_glob=(key == "assetBundlePatterns" or "*" in val))
             return hits
 
         # Self-check: the guard must reject escaping or excluded runtime imports and allow type-only or covered imports.
@@ -228,10 +679,110 @@ process.stdout.write(JSON.stringify(results));
             with self.subTest(allows=(rel_path, snippet)):
                 self.assertEqual(escaped_runtime_imports(rel_path, snippet), [])
 
+        # Self-check: local/workspace package dependencies pointing outside covered simulator PR paths.
+        for pkg_json in (
+            '{"dependencies": {"shared": "file:../../packages/shared"}}',
+            '{"dependencies": {"shared": "workspace:*"}}',
+            '{"devDependencies": {"shared": "link:../../services/api"}}',
+            '{"dependencies": {"shared": "../../packages/shared"}}',
+            '{"dependencies": {"test-helper": "file:./tests/helper"}}',
+            '{"overrides": {"shared": "file:../../packages/shared"}}',
+            '{"workspaces": ["../../packages/*"]}',
+        ):
+            with self.subTest(rejects_pkg=pkg_json):
+                self.assertTrue(escaped_package_dependencies("apps/form/package.json", pkg_json))
+        for pkg_json in (
+            '{"dependencies": {"expo": "57.0.26", "form-health": "file:./modules/form-health"}}',
+            '{"devDependencies": {"form-typecheck-typescript": "npm:typescript@7.0.2"}}',
+        ):
+            with self.subTest(allows_pkg=pkg_json):
+                self.assertEqual(escaped_package_dependencies("apps/form/package.json", pkg_json), [])
+
+        # Self-check: TypeScript and Babel path aliases resolving outside covered simulator PR paths.
+        for ts_json in (
+            '{"compilerOptions": {"paths": {"@api/*": ["../../services/api/*"]}}}',
+            '{"compilerOptions": {"baseUrl": "../..", "paths": {"@pkg/*": ["packages/*"]}}}',
+            '{"compilerOptions": {"baseUrl": ".."}}',
+            '{"compilerOptions": {"paths": {"@tests/*": ["./tests/*"]}}}',
+            '{"extends": "../../tsconfig.base.json"}',
+        ):
+            with self.subTest(rejects_tsconfig=ts_json):
+                self.assertTrue(escaped_tsconfig_aliases("apps/form/tsconfig.json", ts_json))
+        for ts_json in (
+            '{"extends": "expo/tsconfig.base", "compilerOptions": {"strict": true}}',
+            '{"compilerOptions": {"baseUrl": ".", "paths": {"@src/*": ["src/*"]}}}',
+        ):
+            with self.subTest(allows_tsconfig=ts_json):
+                self.assertEqual(escaped_tsconfig_aliases("apps/form/tsconfig.json", ts_json), [])
+
+        for babel_cfg in (
+            "module.exports = { plugins: [['module-resolver', { alias: { '@api': '../../services/api' } }]] };",
+            "module.exports = { plugins: [['module-resolver', { root: ['../..'] }]] };",
+            "module.exports = { plugins: [['module-resolver', { alias: { '@tests': './tests' } }]] };",
+            "module.exports = { plugins: [['module-resolver', { alias: buildAliases() }]] };",
+        ):
+            with self.subTest(rejects_babel=babel_cfg):
+                self.assertTrue(escaped_babel_aliases("apps/form/babel.config.js", babel_cfg))
+        self.assertEqual(
+            escaped_babel_aliases(
+                "apps/form/babel.config.js",
+                "module.exports = { plugins: [['module-resolver', { root: ['./src'], alias: { '@ui': './src/ui' } }]] };",
+            ),
+            [],
+        )
+
+        # Self-check: dynamic/computed require(...) and import(...) expressions in live runtime files.
+        for dyn_snippet in (
+            "const mod = require(targetPath);",
+            "const mod = require('./' + name);",
+            "const mod = require(`./modules/${name}`);",
+            "const mod = await import(specifier);",
+            "const mod = await import(`./features/${feature}`);",
+            "const mod = await import(flag ? './a' : './b');",
+            "const s = `${require(dynamicName)}`;",
+        ):
+            with self.subTest(rejects_dynamic=dyn_snippet):
+                self.assertTrue(dynamic_runtime_imports("apps/form/src/sample.ts", dyn_snippet))
+        for static_snippet in (
+            "const font = require('../assets/fonts/Bricolage700.ttf');",
+            "const mod = await import('./schedule');",
+            "type Cfg = import('expo/config').ConfigContext;",
+            "const msg = 'require(dynamicName) and import(foo)';",
+            "// require(commentedOut)\n/* import(alsoCommented) */\nexport const ok = 1;",
+            "const res = loader.require(dynamicName);",
+        ):
+            with self.subTest(allows_static=static_snippet):
+                self.assertEqual(dynamic_runtime_imports("apps/form/src/sample.ts", static_snippet), [])
+
+        # Self-check: uncovered native resource roots in app.json / app.config.*.
+        for rel_cfg, cfg_text in (
+            ("apps/form/app.json", '{"expo": {"icon": "../../packages/assets/icon.png"}}'),
+            ("apps/form/app.json", '{"expo": {"splash": {"image": "../shared/splash.png"}}}'),
+            ("apps/form/app.json", '{"expo": {"plugins": ["../../tools/native-plugin"]}}'),
+            ("apps/form/app.json", '{"expo": {"ios": {"googleServicesFile": "../secrets/GoogleService-Info.plist"}}}'),
+            ("apps/form/app.json", '{"expo": {"icon": "./tests/fixture-icon.png"}}'),
+            ("apps/form/app.json", '{"expo": {"assetBundlePatterns": ["../shared-assets/**"]}}'),
+            ("apps/form/app.config.ts", "export default { icon: '../../packages/assets/icon.png' };"),
+            ("apps/form/app.config.ts", "export default { ios: { googleServicesFile: '../shared/plist' } };"),
+            ("apps/form/app.config.ts", "export default { plugins: ['./tests/fake-plugin'] };"),
+        ):
+            with self.subTest(rejects_native_cfg=(rel_cfg, cfg_text)):
+                self.assertTrue(escaped_native_config_paths(rel_cfg, cfg_text))
+        for rel_cfg, cfg_text in (
+            ("apps/form/app.json", '{"expo": {"icon": "./assets/icon.png", "splash": {"image": "./assets/splash.png"}, "plugins": ["expo-font", ["expo-build-properties", {"ios": {"enableSceneSupport": true}}]], "experiments": {"baseUrl": "."}}}'),
+            ("apps/form/app.config.ts", "const { formShipConfig } = require('./scripts/ship-config.cjs');\nmodule.exports = ({ config }: import('expo/config').ConfigContext) => formShipConfig(config);"),
+        ):
+            with self.subTest(allows_native_cfg=(rel_cfg, cfg_text)):
+                self.assertEqual(escaped_native_config_paths(rel_cfg, cfg_text), [])
+
         violations = []
+        root_pkg = ROOT / "package.json"
+        if root_pkg.is_file():
+            violations.extend(escaped_package_dependencies("package.json", root_pkg.read_text(encoding="utf-8", errors="replace")))
+
         app_root = ROOT / "apps/form"
         for path in sorted(app_root.rglob("*")):
-            if not path.is_file() or path.suffix not in exts:
+            if not path.is_file():
                 continue
             rel_parts = path.relative_to(app_root).parts
             if any(part in ("node_modules", "dist", "Pods") for part in rel_parts):
@@ -239,11 +790,26 @@ process.stdout.write(JSON.stringify(results));
             rel = path.relative_to(ROOT).as_posix()
             if not self._matches_github_paths(rel, patterns):
                 continue
-            violations.extend(escaped_runtime_imports(rel, path.read_text(encoding="utf-8", errors="replace")))
+            name = path.name
+            if name == "package.json":
+                violations.extend(escaped_package_dependencies(rel, path.read_text(encoding="utf-8", errors="replace")))
+            elif name == "tsconfig.json" or (name.startswith("tsconfig.") and name.endswith(".json")):
+                violations.extend(escaped_tsconfig_aliases(rel, path.read_text(encoding="utf-8", errors="replace")))
+            elif name.startswith("babel.config.") or name in (".babelrc", ".babelrc.json"):
+                violations.extend(escaped_babel_aliases(rel, path.read_text(encoding="utf-8", errors="replace")))
+            elif name == "app.json":
+                violations.extend(escaped_native_config_paths(rel, path.read_text(encoding="utf-8", errors="replace")))
+            if path.suffix in exts:
+                text = path.read_text(encoding="utf-8", errors="replace")
+                violations.extend(escaped_runtime_imports(rel, text))
+                violations.extend(dynamic_runtime_imports(rel, text))
+                if name.startswith("app.config."):
+                    violations.extend(escaped_native_config_paths(rel, text))
         self.assertEqual(
             violations,
             [],
-            "Runtime imports from included apps/form sources must stay covered by form-ios-simulator.yml pull_request.paths:\n"
+            "Runtime imports, dependencies, aliases, dynamic imports, and native config paths from included apps/form "
+            "sources must stay covered by form-ios-simulator.yml pull_request.paths:\n"
             + "\n".join(violations),
         )
 
