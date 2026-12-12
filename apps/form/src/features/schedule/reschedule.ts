@@ -25,7 +25,8 @@ export type RescheduleDraft = Readonly<{
   /** Default source.time ?? any. */
   time: ScheduleTime;
 }>;
-export type SheetNotice = { tone: 'info' | 'warning' | 'error'; text: string; action?: 'weekly' };
+/** `weekly` opens the weekly schedule; `keepTime` puts the draft back on the time it started from. */
+export type SheetNotice = { tone: 'info' | 'warning' | 'error'; text: string; action?: 'weekly' | 'keepTime' };
 export type RescheduleState =
   | { step: 'edit'; draft: RescheduleDraft; notice: SheetNotice | null; blocked: boolean }
   | { step: 'review'; draft: RescheduleDraft; occupant: ScheduleDay; choices: readonly ScheduleConflictChoice[];
@@ -137,8 +138,14 @@ export function collisionFor(draft: RescheduleDraft, view: Schedule): { occupant
 
 /** Definite server codes with fixed sheet copy (§2.5); anything else uses the caller's `fallback`. */
 export function failureNotice(error: ServerError, fallback: (error: ServerError) => string): SheetNotice {
-  return { tone: 'error', text: FAILURE_COPY[error.code] ?? fallback(error),
-    ...(error.code === 'schedule_change_limit' ? { action: 'weekly' as const } : {}) };
+  const action = error.code === 'schedule_change_limit' ? 'weekly' as const
+    : error.code === 'schedule_time_unsupported' ? 'keepTime' as const : null;
+  return { tone: 'error', text: FAILURE_COPY[error.code] ?? fallback(error), ...(action ? { action } : {}) };
+}
+
+/** The time the draft started from: the weekly entry's for the weekly scope, else the session's (any time when unset). */
+export function keptTime(draft: RescheduleDraft): ScheduleTime {
+  return (draft.scope === 'weekly' ? draft.templateEntry?.time : draft.source.time) ?? ANY;
 }
 
 /* ---------------- the reducer ---------------- */

@@ -4,6 +4,7 @@
 import type { FormResources } from '../../api/resources';
 import type { Schedule, ScheduleChange, ScheduleChangeInput, ScheduleDay, ScheduleTemplateEntry } from '../../api/domain';
 import type { Remote, ServerError } from '../training/model';
+import { changeCarriesTime, isShapeRejection, SCHEDULE_TIME_UNSUPPORTED_CODE, templateCarriesTime } from './compat';
 import { addDays, mondayOf, type CivilDate } from './dates';
 import { applyPreview, dayKey, movedSessions, occupantOn } from './preview';
 import { describeChange, type ChangeSummary } from './today';
@@ -71,6 +72,9 @@ function toServerError(error: unknown): ServerError {
 /** A write that may have applied: the transport lost it, or the server failed. Retry resends the same payload. */
 const isUncertain = (e: ServerError) => e.effectUnknown || e.status === 0 || e.status >= 500;
 const isOccupied = (e: ServerError) => e.status === 409 && e.code === 'schedule_date_occupied';
+/** A write that sets a time of day, which a server from before time-of-day changes refuses as `invalid_request`. */
+const carriesTime = (op: ScheduleOperation) => op.scope === 'once' ? changeCarriesTime(op.change)
+  : op.scope === 'weekly' ? templateCarriesTime(op.template, op.previous) : false;
 const templateKey = (template: readonly ScheduleTemplateEntry[]) => JSON.stringify([...template]
   .sort((a, b) => a.weekday - b.weekday)
   .map(entry => [entry.weekday, entry.planId, entry.time?.kind ?? 'any', entry.time?.kind === 'exact' ? entry.time.at : null]));
@@ -192,6 +196,11 @@ export function createScheduleController(deps: ScheduleControllerDeps): Schedule
     const settle = () => { retained = null; busy = false; command = null; };
     if (e.code === 'session_changed') { dispose(); return { status: 'failed', error: e }; }
     if (e.status === 401) { settle(); emit(); deps.onUnauthenticated(); return { status: 'failed', error: e }; }
+    // An older server: nothing was written, so this is a definite failure with its own copy, never a retry.
+    if (isShapeRejection(e) && carriesTime(op)) {
+      settle(); emit();
+      return { status: 'failed', error: { ...e, code: SCHEDULE_TIME_UNSUPPORTED_CODE, message: 'This server can’t change the time of day yet.' } };
+    }
 
     if (op.scope === 'once' && op.change.kind === 'move' && isOccupied(e)) {
       settle(); emit(); await refresh();

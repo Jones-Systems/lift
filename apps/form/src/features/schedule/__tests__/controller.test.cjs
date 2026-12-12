@@ -18,7 +18,8 @@ const dates = load(own('dates.ts'), none);
 const { SC } = load(own('copy.ts'), none);
 const preview = load(own('preview.ts'), name => { assert.equal(name, './dates'); return dates; });
 const today = load(own('today.ts'), name => ({ './dates': dates, './copy': { SC } })[name] ?? none(name));
-const controllerModule = load(own('controller.ts'), name => ({ './dates': dates, './preview': preview, './today': today })[name] ?? none(name));
+const compat = load(own('compat.ts'), none);
+const controllerModule = load(own('controller.ts'), name => ({ './compat': compat, './dates': dates, './preview': preview, './today': today })[name] ?? none(name));
 const resolver = load(resolvePath(__dirname, '../../../../../../services/api/src/schedule/resolve.ts'),
   name => { assert.equal(name, '../activity/calendar.js'); return { assertCivilDate: value => value }; });
 
@@ -550,4 +551,44 @@ test('an account-session error from any request retires the controller', async (
   const result = await second.controller.submit(move('2026-12-09', '2026-12-10'));
   assert.equal(result.error.code, 'session_changed');
   assert.deepEqual(await second.controller.submit(move('2026-12-09', '2026-12-10')), { status: 'failed', error: controllerModule.SESSION_CHANGED });
+});
+
+test('an older server that refuses a time of day is a definite failure with its own code; nothing is held and other refusals keep theirs', async () => {
+  const { controller, server, loaded } = setup();
+  await loaded();
+  // The time kind itself.
+  server.failNext('changeSchedule', failure(422, 'invalid_request'));
+  const timed = await controller.submit({ scope: 'once', change: { kind: 'time', fromDate: '2026-12-09', time: { kind: 'exact', at: '07:15' } } });
+  assert.equal(timed.status, 'failed');
+  assert.equal(timed.error.code, compat.SCHEDULE_TIME_UNSUPPORTED_CODE);
+  assert.equal(timed.error.status, 422);
+  assert.equal(timed.error.effectUnknown, false);
+  assert.deepEqual({ command: controller.snapshot().command, busy: controller.snapshot().busy }, { command: null, busy: false });
+  // A move that also sets the time, refused as a 400.
+  server.failNext('changeSchedule', failure(400, 'invalid_request'));
+  const moved = await controller.submit(move('2026-12-09', '2026-12-10', { time: { kind: 'morning' } }));
+  assert.equal(moved.error.code, compat.SCHEDULE_TIME_UNSUPPORTED_CODE);
+  // The same refusal of a write without a time keeps the server's code (the caller's copy explains it).
+  server.failNext('changeSchedule', failure(422, 'invalid_request'));
+  const plain = await controller.submit(move('2026-12-09', '2026-12-10'));
+  assert.equal(plain.error.code, 'invalid_request');
+  // An unconfirmed write that carried a time is still unconfirmed, never relabelled.
+  server.failNext('changeSchedule', failure(0, 'network_error', true));
+  const lost = await controller.submit({ scope: 'once', change: { kind: 'time', fromDate: '2026-12-09', time: { kind: 'evening' } } });
+  assert.equal(lost.status, 'unknown');
+  controller.discard();
+});
+
+test('a weekly template that newly adds a time of day is recognised when an older server refuses it', async () => {
+  const bare = [{ weekday: 1, planId: 'pa' }, { weekday: 3, planId: 'pb' }, { weekday: 5, planId: 'pc' }];
+  const { controller, server, loaded } = setup({ template: bare });
+  await loaded();
+  server.failNext('saveScheduleTemplate', failure(422, 'invalid_request'));
+  const timed = bare.map(entry => (entry.weekday === 3 ? { ...entry, time: { kind: 'evening' } } : entry));
+  const result = await controller.submit({ scope: 'weekly', template: timed, previous: bare });
+  assert.equal(result.error.code, compat.SCHEDULE_TIME_UNSUPPORTED_CODE);
+  assert.equal(compat.templateCarriesTime(timed, bare), true);
+  assert.equal(compat.templateCarriesTime(TEMPLATE, TEMPLATE), false, 'a week that already had times came from a server that knows them');
+  assert.equal(compat.changeCarriesTime({ kind: 'skip', fromDate: '2026-12-09' }), false);
+  assert.equal(compat.isShapeRejection({ status: 422, code: 'invalid_request', effectUnknown: true }), false);
 });

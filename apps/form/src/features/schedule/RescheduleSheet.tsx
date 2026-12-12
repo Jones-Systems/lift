@@ -1,19 +1,24 @@
 // The Reschedule sheet (D2 §2.5, §4.4): day, time and repeat in one native sheet, a collision review in the same
 // sheet, and honest in-sheet outcomes. The state machine is `reschedule.ts`; this file renders it and drives the
 // controller. Closing never cancels a write: the result still reaches the parent (receipt toast or unconfirmed toast).
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useTextScale, useEssentialOutline } from '../../variants/a/theme';
-import { Choices, ChoiceRow, Notice, Panel, PlainAction, PrimaryAction, Segmented, Sheet, Txt, useToast } from '../shared/ui';
+import { Icon, type IconName } from '../shared/icons';
+import { fadeTiming, motionDistance, motionDuration, springConfig, timingConfig } from '../shared/motion';
+import { useReduceMotion } from '../shared/motionProvider';
+import { Entrance } from '../shared/motionPrimitives';
+import { Choices, ChoiceRow, Notice, Panel, PlainAction, PressFeedback, PrimaryAction, Segmented, Sheet, Txt, selectionHaptic, useToast } from '../shared/ui';
 import { focusAccessibility } from '../shared/shellChrome';
 import { L, t } from '../shared/tokens';
-import type { Schedule, ScheduleDay } from '../../api/domain';
+import type { Schedule, ScheduleConflictChoice, ScheduleDay } from '../../api/domain';
 import type { ServerError } from '../training/model';
 import type { AcknowledgedChange, ScheduleController } from './controller';
 import { SC } from './copy';
 import { addDays, formatDay } from './dates';
 import {
-  bandOf, dayList, dayRows, exactDefault, failureNotice, openReschedule, primaryLabel, reduceReschedule, reviewCompare, summaryLine,
+  bandOf, dayList, dayRows, exactDefault, failureNotice, keptTime, openReschedule, primaryLabel, reduceReschedule, reviewCompare, summaryLine,
   TIME_BANDS, weekdayChips, type DayChip, type RescheduleEvent, type RescheduleState, type WeekdayChip,
 } from './reschedule';
 import { TimeField } from './TimeField';
@@ -107,26 +112,66 @@ export function RescheduleSheet({ controller, source, onClose, onAcknowledged, o
     latest.current.onClose();
   };
 
+  // A conflict resolution that is saving keeps the review on screen (its confirm button busy) instead of swapping back
+  // to the edit body; an unconfirmed or failed result returns to the edit body, where its notice and Try again live.
+  const lastReview = useRef<ReviewState | null>(null);
+  if (state?.step === 'review') lastReview.current = state;
+  else if (state?.step !== 'saving') lastReview.current = null;
+  const held = state?.step === 'saving' && state.choice !== null ? lastReview.current : null;
+  const review = state?.step === 'review' ? state : held;
+
   // VoiceOver: after a step swap or a new notice, focus the review heading, the Day header or the notice.
   const dayHeader = useRef<View>(null), reviewHeading = useRef<View>(null), noticeRef = useRef<View>(null);
   const notice = state && (state.step === 'edit' ? state.notice?.text : state.step === 'unknown' ? SC.unknown
     : state.step === 'failed' ? failureNotice(state.error, errorCopy).text : undefined);
-  const focusKey = `${state?.step ?? ''}|${notice ?? ''}`;
-  const focusTarget = state?.step === 'review' ? reviewHeading : notice ? noticeRef : dayHeader;
+  const focusKey = `${review ? 'review' : state?.step ?? ''}|${notice ?? ''}`;
+  const focusTarget = review ? reviewHeading : notice ? noticeRef : dayHeader;
   useMoveFocus(focusKey, focusTarget);
 
   const title = SC.sheetTitle(state && 'draft' in state ? state.draft.source.planName : source?.planName ?? '');
   const visible = source !== null && state !== null && view !== null && state.step !== 'saved';
+  const body = !state || !view || state.step === 'saved' ? null
+    : review ? <ReviewBody state={review} view={view} dispatch={dispatch} headingRef={reviewHeading} locked={held !== null} />
+      : state.step === 'review' ? null
+        : <EditBody state={state} view={view} large={large} dispatch={dispatch} dayHeaderRef={dayHeader} noticeRef={noticeRef}
+          errorCopy={errorCopy} onOpenWeekly={() => { handleClose(); onOpenWeekly(); }} />;
   return (
     <Sheet visible={visible} large title={title} onClose={handleClose} closeTestID="a-reschedule-close" testID={testID}
-      onDismissed={onDismissed} actions={state && view ? <Actions state={state} view={view} dispatch={dispatch} onClose={handleClose} /> : null}>
-      {state && view ? (state.step === 'review'
-        ? <ReviewBody state={state} view={view} dispatch={dispatch} headingRef={reviewHeading} />
-        : state.step === 'saved' ? null
-          : <EditBody state={state} view={view} large={large} dispatch={dispatch} dayHeaderRef={dayHeader} noticeRef={noticeRef}
-            errorCopy={errorCopy} onOpenWeekly={() => { handleClose(); onOpenWeekly(); }} />) : null}
+      onDismissed={onDismissed} actions={state && view ? <Actions state={state} held={held} view={view} dispatch={dispatch} onClose={handleClose} /> : null}>
+      {body ? <StepSwap key={openedFor ? `${openedFor.date}|${openedFor.planId}` : 'none'} step={review ? 'review' : 'edit'}>{body}</StepSwap> : null}
     </Sheet>
   );
+}
+
+/**
+ * The edit ⇄ review step change inside the sheet: the incoming body slides in from a quarter of the sheet's width
+ * (from the right into the review, from the left back to the edit) with the `page` spring and a quick fade.
+ * Reduce Motion: a short crossfade. Only the incoming body animates; nothing blocks input.
+ */
+function StepSwap({ step, children }: { step: 'edit' | 'review'; children: ReactNode }) {
+  const reduce = useReduceMotion();
+  const window = useWindowDimensions();
+  const width = useRef(0);
+  const offset = useSharedValue(0);
+  const opacity = useSharedValue<number>(t.opacity.visible);
+  const previous = useRef(step);
+  useLayoutEffect(() => {
+    if (previous.current === step) return;
+    previous.current = step;
+    opacity.value = t.opacity.hidden;
+    if (reduce) {
+      offset.value = 0;
+      opacity.value = withTiming(t.opacity.visible, fadeTiming(reduce));
+      return;
+    }
+    const span = (width.current || window.width) * motionDistance.pushUnder;
+    offset.value = step === 'review' ? span : -span;
+    offset.value = withSpring(0, springConfig('page', reduce));
+    opacity.value = withTiming(t.opacity.visible, timingConfig(motionDuration.quick, reduce));
+  }, [step]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateX: offset.value }] }));
+  const onLayout = (event: LayoutChangeEvent) => { width.current = event.nativeEvent.layout.width; };
+  return <Reanimated.View testID="a-reschedule-step" onLayout={onLayout} style={style}>{children}</Reanimated.View>;
 }
 
 function useMoveFocus(key: string, targetRef: RefObject<View | null>) {
@@ -140,6 +185,7 @@ function useMoveFocus(key: string, targetRef: RefObject<View | null>) {
 }
 
 type Dispatch = (event: RescheduleEvent) => void;
+type ReviewState = Extract<RescheduleState, { step: 'review' }>;
 
 /* ---------------- edit step ---------------- */
 
@@ -162,7 +208,9 @@ function EditBody({ state, view, large, dispatch, dayHeaderRef, noticeRef, error
       {notice ? (
         <View ref={noticeRef} collapsable={false}>
           <Notice kind={notice.tone} text={notice.text} captureId="a-reschedule-notice" announce
-            action={notice.action === 'weekly' ? { label: SC.weeklyAction, captureId: 'a-reschedule-weekly', onPress: onOpenWeekly } : null} />
+            action={notice.action === 'weekly' ? { label: SC.weeklyAction, captureId: 'a-reschedule-weekly', onPress: onOpenWeekly }
+              : notice.action === 'keepTime' ? { label: SC.keepTime, captureId: 'a-reschedule-keep-time',
+                onPress: () => dispatch({ type: 'pickTime', time: keptTime(draft) }) } : null} />
         </View>
       ) : null}
       {state.step === 'unknown' ? <PlainAction label={SC.tryAgain} captureId="a-reschedule-retry" chevron={null} onPress={() => dispatch({ type: 'retry' })} /> : null}
@@ -256,35 +304,69 @@ function WeekdayRow({ chips, locked, onPick }: { chips: WeekdayChip[]; locked: b
 
 /* ---------------- review step ---------------- */
 
-function ReviewBody({ state, view, dispatch, headingRef }: {
-  state: Extract<RescheduleState, { step: 'review' }>; view: Schedule; dispatch: Dispatch; headingRef: RefObject<View | null>;
+function ReviewBody({ state, view, dispatch, headingRef, locked }: {
+  state: ReviewState; view: Schedule; dispatch: Dispatch; headingRef: RefObject<View | null>;
+  /** The chosen resolution is being saved: the cards hold still. */
+  locked: boolean;
 }) {
   const { draft, occupant } = state;
   const weekly = draft.scope === 'weekly';
   const compare = reviewCompare(draft, view, state.choice);
   const heading = weekly ? SC.reviewHeadingWeekly(weekdayLong(draft.weekday), occupant.planName) : SC.reviewHeading(formatDay(draft.date, 'short'), occupant.planName);
   const sourceLabel = weekly ? weekdayLong(draft.sourceWeekday) : formatDay(draft.source.date, 'short');
+  const choose = (choice: ScheduleConflictChoice) => dispatch({ type: 'choose', choice });
   return (
     <View testID="a-reschedule-review" style={s.stack}>
       <View ref={headingRef} collapsable={false}>
         <Txt role="sectionTitle" accessibilityRole="header">{heading}</Txt>
       </View>
-      <Choices>
-        <ChoiceRow testID="a-reschedule-choice-swap" title={SC.swapDays} detail={SC.swapDetail(occupant.planName, sourceLabel)}
-          selected={state.choice === 'swap'} onPress={() => dispatch({ type: 'choose', choice: 'swap' })} />
+      <View accessibilityRole="radiogroup" style={s.options}>
+        <ConflictCard testID="a-reschedule-choice-swap" icon="chevrons-left-right" title={SC.swapDays}
+          detail={SC.swapDetail(occupant.planName, sourceLabel)} selected={state.choice === 'swap'} disabled={locked}
+          onPress={() => choose('swap')} />
         {state.choices.includes('shift') ? (
-          <ChoiceRow testID="a-reschedule-choice-shift" title={SC.pushBack}
+          <ConflictCard testID="a-reschedule-choice-shift" icon="arrow-right" title={SC.pushBack}
             detail={SC.pushBackDetail(occupant.planName, formatDay(addDays(draft.date, 1), 'short'))}
-            selected={state.choice === 'shift'} onPress={() => dispatch({ type: 'choose', choice: 'shift' })} />
+            selected={state.choice === 'shift'} disabled={locked} onPress={() => choose('shift')} />
         ) : null}
-      </Choices>
+      </View>
       {state.choice ? (
-        <Panel testID="a-reschedule-compare" style={s.compare}>
-          <CompareColumn title={SC.before} rows={compare.before} />
-          <CompareColumn title={SC.after} rows={compare.after} note={compare.more ? SC.andEveryLater : undefined} />
-        </Panel>
+        // A new choice re-plays the comparison's entrance so the change of plan is seen, not just swapped.
+        <Entrance key={state.choice} from="up">
+          <Panel testID="a-reschedule-compare" style={s.compare}>
+            <CompareColumn title={SC.before} rows={compare.before} />
+            <Icon name="arrow-right" size={L.icon.inline} color={t.color.secondary} />
+            <CompareColumn title={SC.after} rows={compare.after} note={compare.more ? SC.andEveryLater : undefined} />
+          </Panel>
+          {/* Undo is only offered once the server has the change: the receipt toast carries it. */}
+          <Txt role="meta" tone="secondary" style={s.undoHint} testID="a-reschedule-undo-hint">{SC.undoHint}</Txt>
+        </Entrance>
       ) : null}
     </View>
+  );
+}
+
+/** One way to resolve the collision, as a card: what happens in a line, with a radio mark. One selection tick per change. */
+function ConflictCard({ testID, icon, title, detail, selected, disabled, onPress }: {
+  testID: string; icon: IconName; title: string; detail: string; selected: boolean; disabled: boolean; onPress: () => void;
+}) {
+  const outline = useEssentialOutline();
+  return (
+    <PressFeedback kind="card" testID={testID} accessibilityRole="radio" accessibilityLabel={`${title}. ${detail}`}
+      accessibilityState={{ checked: selected }} disabled={disabled}
+      onPress={() => { if (selected) return; selectionHaptic(); onPress(); }}
+      style={[s.option, outline, selected && s.optionSelected]}>
+      <View style={[s.optionIcon, selected && s.optionIconSelected]}>
+        <Icon name={icon} size={L.icon.inline} color={selected ? t.color.onAction : t.color.action} />
+      </View>
+      <View style={s.optionText}>
+        <Txt role="bodyStrong">{title}</Txt>
+        <Txt role="meta" tone="secondary">{detail}</Txt>
+      </View>
+      <View style={[s.radio, selected && s.radioOn]}>
+        {selected ? <Icon name="check" size={L.icon.status} color={t.color.onAction} /> : null}
+      </View>
+    </PressFeedback>
   );
 }
 
@@ -305,8 +387,19 @@ function CompareColumn({ title, rows, note }: { title: string; rows: { label: st
 
 /* ---------------- actions ---------------- */
 
-function Actions({ state, view, dispatch, onClose }: { state: RescheduleState; view: Schedule; dispatch: Dispatch; onClose: () => void }) {
+function Actions({ state, held, view, dispatch, onClose }: {
+  state: RescheduleState; held: ReviewState | null; view: Schedule; dispatch: Dispatch; onClose: () => void;
+}) {
   if (state.step === 'saved') return null;
+  if (held) {
+    return (
+      <>
+        <PrimaryAction label={held.choice === 'shift' ? SC.pushAndMove : SC.swapAndMove} captureId="a-reschedule-confirm" loading
+          onPress={() => undefined} />
+        <PlainAction label={SC.back} captureId="a-reschedule-back" placement="centered" chevron={null} disabled onPress={() => undefined} />
+      </>
+    );
+  }
   if (state.step === 'review') {
     return (
       <>
@@ -354,6 +447,19 @@ const s = StyleSheet.create({
   dot: { width: t.space.s8, height: t.space.s8, borderRadius: t.radius.capsule, backgroundColor: t.color.transparent },
   dotOccupied: { backgroundColor: t.color.secondary },
   dotOnAction: { backgroundColor: t.color.onAction },
-  compare: { flexDirection: 'row', gap: t.space.s16 },
+  options: { gap: t.space.s12 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12, minHeight: L.choice.minHeight, paddingVertical: L.choice.paddingY,
+    paddingHorizontal: t.space.s16, borderRadius: t.radius.field, borderCurve: 'continuous', backgroundColor: t.color.surface,
+    borderWidth: t.stroke.control, borderColor: t.color.controlBorder },
+  optionSelected: { backgroundColor: t.color.selection, borderWidth: t.stroke.selection, borderColor: t.color.action },
+  optionIcon: { width: L.dayPicker.targetWidth, height: L.dayPicker.targetWidth, borderRadius: t.radius.capsule, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: t.color.selection },
+  optionIconSelected: { backgroundColor: t.color.action },
+  optionText: { flex: 1, gap: t.space.s4 },
+  radio: { width: L.choice.indicator, height: L.choice.indicator, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center',
+    borderWidth: t.stroke.control, borderColor: t.color.controlBorder },
+  radioOn: { backgroundColor: t.color.action, borderColor: t.color.action },
+  compare: { flexDirection: 'row', alignItems: 'center', gap: t.space.s16 },
+  undoHint: { paddingTop: t.space.s8 },
   compareColumn: { flex: 1, gap: t.space.s8 },
 });

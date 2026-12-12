@@ -14,6 +14,7 @@ import { resolveToday, restoreReceipt } from '../schedule/today';
 import { MovementDetailSheet } from '../movements/MovementDetail';
 import { RescheduleSheet } from '../schedule/RescheduleSheet';
 import type { AcknowledgedChange } from '../schedule/controller';
+import { landingFor, ScheduleLandingProvider } from '../schedule/landing';
 import { showScheduleOutcome, showScheduleReceipt, showScheduleUnknown } from '../schedule/toasts';
 import { useReceiptAfterDismiss, useSchedule } from '../schedule/useSchedule';
 import { useCommandKey } from '../shared/commands';
@@ -434,6 +435,8 @@ function TrainingHome(ctx: HomeSlotContext) {
     || (detail.status === 'ready' && isSourceSession(detail.value));
   const goToWorkout = () => { if (isCurrent()) { setResume(IDLE); setTab('workout'); } };
   const todayCard = resolveToday({ view: scheduleSnapshot.view, legacyPlans: ctx.plans, activePlan: ctx.activePlan, active: activeSession });
+  // A one-off move being sent: Today, the strip and the Plan tab mark the day it lands on until the server answers.
+  const landing = landingFor(scheduleSnapshot);
   const recapShown = tab === 'progress' && !needsSource && route.name === 'recap' && legacySession.status === 'ready';
   let screen;
   if (tab === 'coach') {
@@ -577,7 +580,7 @@ function TrainingHome(ctx: HomeSlotContext) {
       </View>
     </TabTransition> : null}
     <TabTransition activeKey={tab} style={workoutShown ? s.hidden : undefined} testID="training-tab-content">
-      {workoutShown ? null : screen}
+      {workoutShown ? null : <ScheduleLandingProvider value={landing}>{screen}</ScheduleLandingProvider>}
     </TabTransition>
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
     {movementSheet.exercise ? (

@@ -7,6 +7,7 @@ import { LoadingSkeleton } from '../../variants/a/components';
 import { useTextScale } from '../../variants/a/theme';
 import { formatDay, formatTime } from '../schedule/dates';
 import { SC } from '../schedule/copy';
+import { LandingNote } from '../schedule/LandingNote';
 import { weekSections, type WeekRow } from '../schedule/today';
 import { ReturnAnchor } from '../shared/shellChrome';
 import { L, t } from '../shared/tokens';
@@ -25,8 +26,8 @@ function rowDetail(day: ScheduleDay | null): string | null {
   return parts.length ? parts.join(' · ') : null;
 }
 
-function DayRow({ row, large, onReschedule, testID }: {
-  row: WeekRow; large: boolean; onReschedule(day: ScheduleDay, opener?: RefObject<View | null>): void; testID: string;
+function DayRow({ row, large, first, onReschedule, testID }: {
+  row: WeekRow; large: boolean; first: boolean; onReschedule(day: ScheduleDay, opener?: RefObject<View | null>): void; testID: string;
 }) {
   const anchor = useRef<View>(null);
   const { day } = row;
@@ -42,6 +43,8 @@ function DayRow({ row, large, onReschedule, testID }: {
       <View style={s.text}>
         <Txt role="bodyStrong" tone={day ? 'ink' : 'secondary'}>{day ? day.planName : HC.rest}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
+        {/* A move being sent: the day it lands on (and the day it leaves) say so until the server answers. */}
+        {first ? <LandingNote date={row.date} testID={`${testID}-landing`} /> : null}
       </View>
       {/* At Large text the status wraps under the title instead of being truncated. */}
       {status ? <Txt role="meta" tone={row.isToday ? 'action' : 'secondary'} style={large ? s.statusLarge : s.status}>{status}</Txt> : null}
@@ -81,7 +84,7 @@ export function WeekScreen({ schedule, weeklySummary, planCount, onReschedule, o
               const first = !seen.has(row.date);
               seen.add(row.date);
               const id = `a-week-row-${row.date}${first || !row.day ? '' : `-${row.day.planId}`}`;
-              return <DayRow key={id} row={row} large={large} onReschedule={onReschedule} testID={id} />;
+              return <DayRow key={id} row={row} large={large} first={first} onReschedule={onReschedule} testID={id} />;
             })}
           </View>
         </Section>
