@@ -54,7 +54,7 @@ class PublicChecksTests(unittest.TestCase):
         self.assertEqual(contract["commands"][0]["argv"],
                          ["node", "node_modules/typescript/bin/tsc", "-p", "tsconfig.json"])
         command = contract["commands"][1]
-        self.assertEqual(command["argv"], ["node", "--test", "--test-concurrency=1",
+        self.assertEqual(command["argv"], ["node", "--test", "--test-isolation=none", "--test-concurrency=1",
                                           "dist/tests/planning/plan-revision-port.test.js",
                                           "dist/tests/backend.test.js"])
         self.assertEqual(command["test_sources"], ["services/api/" + source for source in sources])
@@ -101,19 +101,19 @@ class PublicChecksTests(unittest.TestCase):
                          [f"{index}/{checks.LIFECYCLE_RUNTIME_SHARDS}" for index in range(1, checks.LIFECYCLE_RUNTIME_SHARDS + 1)])
         self.assertTrue(all(shard["group"] == "lifecycle-runtime" and shard["background"] for shard in shards))
         # One merged view of the whole-file shards: every manifest file exactly once, each shard serial.
-        command = {"argv": ["node", "--test", "--test-concurrency=1"] + [file for shard in shards for file in shard["argv"][3:]],
+        command = {"argv": ["node", "--test", "--test-isolation=none", "--test-concurrency=1"] + [file for shard in shards for file in shard["argv"][4:]],
                    "test_sources": [source for shard in shards for source in shard["test_sources"]
                                     if not source.endswith("-fixture.ts")] + list(shards[0]["test_sources"][-3:])}
         for shard in shards:
-            self.assertEqual(shard["argv"][:3], ["node", "--test", "--test-concurrency=1"])
-            files = [file[len("dist/"):].removesuffix(".js") + ".ts" for file in shard["argv"][3:]]
+            self.assertEqual(shard["argv"][:4], ["node", "--test", "--test-isolation=none", "--test-concurrency=1"])
+            files = [file[len("dist/"):].removesuffix(".js") + ".ts" for file in shard["argv"][4:]]
             self.assertEqual(files, [source for source in checks.API_TESTS["lifecycle-runtime"] if source in files])
             self.assertEqual(shard["test_sources"][-3:], ["services/api/tests/runtime-modules/restore-drill-fixture.ts",
                                                           "services/api/tests/lifecycle-reauthentication-fixture.ts",
                                                           "services/api/tests/purchases/status-source-fixture.ts"])
-        self.assertIn("dist/tests/purchases/status-source.test.js", shards[0]["argv"][3:])
+        self.assertIn("dist/tests/purchases/status-source.test.js", shards[0]["argv"][4:])
         loads = [sum(checks.LIFECYCLE_RUNTIME_SECONDS.get(file[len("dist/"):].removesuffix(".js") + ".ts", 1)
-                     for file in shard["argv"][3:]) for shard in shards]
+                     for file in shard["argv"][4:]) for shard in shards]
         self.assertLessEqual(max(loads) - min(loads), 2)
         evidence_sources = ("tests/lifecycle-completion.test.ts",
                             "tests/lifecycle-coverage.test.ts",
@@ -146,7 +146,7 @@ class PublicChecksTests(unittest.TestCase):
             self.assertNotIn("dist/" + helper.removesuffix(".ts") + ".js", command["argv"])
             self.assertFalse(any(helper in files for files in discovery["groups"].values()))
         self.assertEqual(contract["commands"][0]["group"], "api-compile")
-        self.assertEqual(sorted(command["argv"][3:]),
+        self.assertEqual(sorted(command["argv"][4:]),
                          sorted("dist/" + source.removesuffix(".ts") + ".js"
                                 for source in checks.API_TESTS["lifecycle-runtime"]))
         for source in ("tests/lifecycle-purge-executor.test.ts",
@@ -307,7 +307,8 @@ class PublicChecksTests(unittest.TestCase):
         contract = checks.selection(ROOT, ["native-e2e-backend", "native-e2e-app"])
         self.assertEqual(contract["groups"], ["api-compile", "native-e2e-backend", "native-e2e-app"])
         self.assertEqual(contract["commands"][1]["argv"], ["node", "--test", "--test-concurrency=1", "dist/tests/e2e/native-backend.test.js"])
-        self.assertEqual(contract["commands"][2]["argv"][3:], list(checks.APP_TESTS["native-e2e-app"]))
+        self.assertEqual(contract["commands"][2]["argv"][:4], ["node", "--test", "--test-isolation=none", "--test-concurrency=1"])
+        self.assertEqual(contract["commands"][2]["argv"][4:], list(checks.APP_TESTS["native-e2e-app"]))
         required = contract["commands"][1]["test_sources"]
         self.assertIn("services/api/tests/e2e/native-backend.ts", required)
         self.assertIn(f"services/api/{checks.SOURCE_HOOK}", required)

@@ -29,70 +29,79 @@ ADDITIONAL_PEAK_BYTES = 6 * 1024 ** 3
 RESERVE_BYTES = 2 * 1024 ** 3
 APPLE_SKIP = "real Apple-signed Sandbox positive-proof gate"
 APPLE_REASON = "No licensed, provisioned Form Sandbox signed JWS is supplied. Synthetic claims do not prove successful cryptographic verification or native activation."
-# Observed hosted-runner weights (tenths of a second, including per-file process-isolation floor)
-# to balance file-isolated shards across the 4-worker DAG without stranding a tail.
+# Observed VPS Node 24 weights (tenths of a second, under --test-isolation=none)
+# to balance whole-file shards across the 4-worker DAG without stranding a tail.
 API_BREADTH_SHARDS = 3
-API_BREADTH_DEFAULT_WEIGHT = 5
+API_BREADTH_DEFAULT_WEIGHT = 1
 API_BREADTH_WEIGHTS = {
-    "services/api/tests/credentials/credentials.test.ts": 158,
-    "services/api/tests/integration/training-feedback/account-modules.test.ts": 94,
-    "services/api/tests/native-settings-smoke.test.mjs": 65,
-    "services/api/tests/training-feedback/http.test.mjs": 50,
-    "services/api/tests/body/manual-retention.test.ts": 50,
-    "services/api/tests/integration/training-feedback/context-association.test.ts": 49,
-    "services/api/tests/integration/credential-server.test.ts": 37,
-    "services/api/tests/community/community.test.ts": 32,
-    "services/api/tests/integration/body-numbered-composition.test.ts": 26,
-    "services/api/tests/integration/first-plan/server.test.ts": 22,
-    "services/api/tests/integration/body-server.test.ts": 21,
-    "services/api/tests/integration/first-plan/confirmed-capture.test.ts": 21,
-    "services/api/tests/training-feedback/comparison.test.mjs": 20,
-    "services/api/tests/training-feedback/ledger.test.mjs": 18,
-    "services/api/tests/activity/domain.test.ts": 17,
-    "services/api/tests/community/b4-governance.test.ts": 16,
-    "services/api/tests/source-prescription-domain.test.ts": 15,
-    "services/api/tests/community/completion.test.ts": 14,
-    "services/api/tests/phone/phone.test.ts": 14,
-    "services/api/tests/integration/manual-retention-source.test.ts": 14,
-    "services/api/tests/community/b4-privacy.test.ts": 13,
-    "services/api/tests/schedule/http.test.ts": 13,
-    "services/api/tests/community/b4-matching.test.ts": 13,
-    "services/api/tests/progress-comparison/persistence.test.mjs": 12,
-    "services/api/tests/progress-comparison/comparison.test.mjs": 12,
-    "services/api/tests/activity/integration/legacy-reader.test.ts": 12,
-    "services/api/tests/integration/community-migrations.test.ts": 12,
-    "services/api/tests/purchases/notification-inbox.test.ts": 11,
-    "services/api/tests/community/request-scope.test.ts": 11,
-    "services/api/tests/source-prescription-migration.test.ts": 11,
-    "services/api/tests/usage-limits/scratch.test.ts": 11,
-    "services/api/tests/integration/first-plan/host.test.ts": 10,
-    "services/api/tests/activity/lifecycle-community.test.ts": 10,
-    "services/api/tests/schedule/changes.test.ts": 10,
-    "services/api/tests/source-reported-load-migration.test.ts": 10,
-    "services/api/tests/community/integration.test.ts": 10,
+    "services/api/tests/credentials/credentials.test.ts": 137,
+    "services/api/tests/integration/training-feedback/account-modules.test.ts": 43,
+    "services/api/tests/native-settings-smoke.test.mjs": 40,
+    "services/api/tests/training-feedback/http.test.mjs": 26,
+    "services/api/tests/integration/credential-server.test.ts": 23,
+    "services/api/tests/body/manual-retention.test.ts": 21,
+    "services/api/tests/integration/body-numbered-composition.test.ts": 19,
+    "services/api/tests/integration/training-feedback/context-association.test.ts": 19,
+    "services/api/tests/integration/first-plan/server.test.ts": 11,
+    "services/api/tests/community/community.test.ts": 10,
+    "services/api/tests/training-feedback/comparison.test.mjs": 10,
+    "services/api/tests/integration/body-server.test.ts": 9,
+    "services/api/tests/integration/first-plan/confirmed-capture.test.ts": 9,
+    "services/api/tests/community/completion.test.ts": 8,
+    "services/api/tests/training-feedback/ledger.test.mjs": 8,
+    "services/api/tests/activity/domain.test.ts": 7,
+    "services/api/tests/community/b4-governance.test.ts": 7,
+    "services/api/tests/integration/community-migrations.test.ts": 7,
+    "services/api/tests/integration/manual-retention-source.test.ts": 7,
+    "services/api/tests/phone/phone.test.ts": 7,
+    "services/api/tests/purchases/notification-inbox.test.ts": 7,
+    "services/api/tests/source-prescription-domain.test.ts": 7,
+    "services/api/tests/community/b4-privacy.test.ts": 6,
+    "services/api/tests/progress-comparison/persistence.test.mjs": 5,
+    "services/api/tests/schedule/http.test.ts": 5,
+    "services/api/tests/source-prescription-migration.test.ts": 5,
+    "services/api/tests/source-reported-load-migration.test.ts": 5,
+    "services/api/tests/activity/integration/legacy-reader.test.ts": 4,
+    "services/api/tests/community/b4-matching.test.ts": 4,
+    "services/api/tests/community/persistence.test.ts": 4,
+    "services/api/tests/progress-comparison/comparison.test.mjs": 4,
+    "services/api/tests/usage-limits/scratch.test.ts": 4,
+    "services/api/tests/activity/lifecycle-community.test.ts": 3,
+    "services/api/tests/community/request-scope.test.ts": 3,
+    "services/api/tests/integration/first-plan/host.test.ts": 3,
+    "services/api/tests/schedule/changes.test.ts": 3,
+    "services/api/tests/activity/integration/composition.test.ts": 2,
+    "services/api/tests/activity/integration/request-channel.test.ts": 2,
+    "services/api/tests/activity/storage.test.ts": 2,
+    "services/api/tests/community/b4-posts.test.ts": 2,
+    "services/api/tests/community/integration.test.ts": 2,
+    "services/api/tests/community/today-activity.test.ts": 2,
+    "services/api/tests/integration/nutrition-conversation/controller.test.ts": 2,
+    "services/api/tests/integration/source-resolution.test.mjs": 2,
+    "services/api/tests/schedule/item-moves.test.ts": 2,
+    "services/api/tests/source-reported-load.test.ts": 2,
+    "services/api/tests/usage-limits/ledger.test.ts": 2,
 }
-APP_BREADTH_SHARDS = 5
-APP_BREADTH_DEFAULT_WEIGHT = 6
+APP_BREADTH_SHARDS = 4
+APP_BREADTH_DEFAULT_WEIGHT = 1
 APP_BREADTH_WEIGHTS = {
-    "apps/form/src/api/tests/session-lifetime.test.cjs": 90,
-    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 66,
-    "apps/form/src/integration/tests/authenticated-401-runtime.test.cjs": 41,
-    "apps/form/src/api/tests/source-reported-load.test.cjs": 25,
-    "apps/form/src/features/training/__tests__/source-training-mount.test.cjs": 14,
-    "apps/form/src/integration/tests/account-security-session.test.cjs": 14,
-    "apps/form/src/features/training/__tests__/source-model.test.cjs": 14,
-    "apps/form/scripts/run-app-tests.test.cjs": 12,
-    "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs": 12,
-    "apps/form/src/api/tests/community.test.cjs": 11,
-    "apps/form/src/integration/tests/source-plan-host.test.cjs": 11,
-    "apps/form/src/integration/tests/command-owner-session.test.cjs": 11,
-    "apps/form/src/integration/tests/standard-coaching-session.test.cjs": 11,
-    "apps/form/src/integration/tests/context-confirmation-mount.test.cjs": 11,
-    "apps/form/src/integration/tests/saved-first-plan-destination.test.cjs": 10,
-    "apps/form/src/account-lifecycle/__tests__/native-custody.test.cjs": 10,
-    "apps/form/src/activity/drafts/tests/activity.test.cjs": 10,
-    "apps/form/src/integration/tests/account-email-session.test.cjs": 9,
-    "apps/form/src/features/training/__tests__/start-write.test.cjs": 9,
+    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 59,
+    "apps/form/src/api/tests/session-lifetime.test.cjs": 37,
+    "apps/form/src/integration/tests/authenticated-401-runtime.test.cjs": 15,
+    "apps/form/scripts/run-app-tests.test.cjs": 7,
+    "apps/form/src/api/tests/source-reported-load.test.cjs": 7,
+    "apps/form/src/features/training/__tests__/source-training-mount.test.cjs": 5,
+    "apps/form/src/api/tests/community.test.cjs": 4,
+    "apps/form/src/features/training/__tests__/source-model.test.cjs": 4,
+    "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs": 3,
+    "apps/form/src/integration/tests/account-security-session.test.cjs": 3,
+    "apps/form/src/integration/tests/command-owner-session.test.cjs": 3,
+    "apps/form/src/integration/tests/source-plan-host.test.cjs": 3,
+    "apps/form/src/integration/tests/standard-coaching-session.test.cjs": 3,
+    "apps/form/src/activity/drafts/tests/activity.test.cjs": 2,
+    "apps/form/src/integration/tests/account-email-session.test.cjs": 2,
+    "apps/form/src/integration/tests/context-confirmation-mount.test.cjs": 2,
+    "apps/form/src/integration/tests/saved-first-plan-destination.test.cjs": 2,
 }
 
 
@@ -186,7 +195,8 @@ def selection(root):
         emitted = ["dist/" + p[:-3] + ".js" if p.endswith(".ts") else p for p in modules]
         add("api-breadth", API, ["node", "--experimental-transform-types", "--import",
                                 "./scripts/integration/source-hook.mjs", "--test", "--test-reporter=tap",
-                                "--test-concurrency=1", *emitted], shard, "tap", shard=f"{index}/{len(api_shards)}")
+                                "--test-isolation=none", "--test-concurrency=1", *emitted], shard, "tap",
+            shard=f"{index}/{len(api_shards)}")
     add("app-transport-compile", APP, ["node", "node_modules/typescript/bin/tsc", "src/api/transport.ts",
                                      "--target", "ES2022", "--module", "commonjs", "--strict", "--skipLibCheck",
                                      "--lib", "ES2022,DOM", "--outDir", ".scratch/api-tests"])
@@ -195,8 +205,8 @@ def selection(root):
         raise ValueError("App breadth must retain the embedded standalone transport suite")
     app_shards = balanced_shards(app, APP_BREADTH_WEIGHTS, APP_BREADTH_SHARDS, APP_BREADTH_DEFAULT_WEIGHT)
     for index, shard in enumerate(app_shards, 1):
-        add("app-breadth", APP, ["node", "--test", "--test-reporter=tap", "--test-concurrency=1",
-                                *[p.removeprefix(APP + "/") for p in shard]], shard, "tap",
+        add("app-breadth", APP, ["node", "--test", "--test-reporter=tap", "--test-isolation=none",
+                                "--test-concurrency=1", *[p.removeprefix(APP + "/") for p in shard]], shard, "tap",
             shard=f"{index}/{len(app_shards)}")
     renderer = groups["app-renderer"]["files"]
     renderer_workers = ["--runInBand=false", "--maxWorkers=2"] if len(renderer) > 1 else []
