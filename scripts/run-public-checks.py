@@ -226,7 +226,8 @@ def selection(root, requested):
             test = "scripts/ship-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.json", "app.config.ts", "scripts/ship-config.cjs", "scripts/native-fingerprint.mjs",
-                 "scripts/public-leak-guard.mjs", "package-lock.json"])
+                 "scripts/public-leak-guard.mjs", "modules/form-google-sign-in/app.plugin.js",
+                 "src/features/shared/variant-themes.json", "package-lock.json"])
             add(group, APP, ["npm", "run", "typecheck"])
             add(group, APP, ["npm", "run", "check:tokens"])
             tokens = "scripts/check-token-styles.test.cjs"
