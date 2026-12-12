@@ -424,6 +424,7 @@ with ci.owned_scratch(parent, {}) as scratch:
                      patch.object(ci.urllib.request, 'urlretrieve'), patch.object(ci, 'sha256', side_effect=digest), \
                      patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch') as launch, \
                      patch.object(ci, 'write_simulator_disabled_jobs') as write_disabled, \
+                     patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
                      patch.object(ci.e2e, 'execute') as journeys, redirect_stdout(io.StringIO()):
                     if verify_failure:
                         with self.assertRaises(subprocess.CalledProcessError) as error:
@@ -768,11 +769,63 @@ class SimulatorCleanupTests(unittest.TestCase):
             self.assertEqual(manifest['cleanup_errors'], ['shutdown: shutdown refused'])
 
     def test_cancelled_cleanup_is_brief_and_reports_timeouts(self):
-        manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [False], cancelled=True)
+        with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs:
+            manifest, calls, sleep = self.cleanup({'delete': 'timeout'}, [False], cancelled=True)
         self.assertEqual([(c[0][2], c[1]) for c in calls], [('shutdown', 1), ('delete', 1)])
         sleep.assert_not_called()
         self.assertNotIn('simulator_removed', manifest)
+        self.assertFalse(manifest['simulator_state_dirs_cleaned'])
+        clean_dirs.assert_not_called()
         self.assertTrue(manifest['cleanup_errors'][0].startswith('delete: '))
+
+    def test_cleanup_removes_state_dirs_only_after_positive_udid_absence(self):
+        with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs:
+            manifest, _, _ = self.cleanup({}, [False])
+            self.assertTrue(manifest['simulator_state_dirs_cleaned'])
+            clean_dirs.assert_called_once_with('owned-device')
+        with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs:
+            calls = []
+            def already_down(command, **kwargs):
+                calls.append(command[2])
+                if command[2] == 'shutdown':
+                    return subprocess.CompletedProcess(
+                        command, 149, '',
+                        'Unable to shutdown device in current state: Shutdown',
+                    )
+                if command[2] == 'list':
+                    return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
+                return subprocess.CompletedProcess(command, 0, '', '')
+            manifest = {}
+            with patch.object(ci.subprocess, 'run', side_effect=already_down):
+                ci.cleanup_simulator('owned-device', manifest, cancelled=False)
+            self.assertEqual(calls, ['shutdown', 'delete', 'list'])
+            self.assertTrue(manifest['simulator_removed'])
+            self.assertNotIn('cleanup_errors', manifest)
+            clean_dirs.assert_called_once_with('owned-device')
+        with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs:
+            calls = []
+            def delete_only(command, **kwargs):
+                calls.append(command[2])
+                if command[2] == 'list':
+                    return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
+                return subprocess.CompletedProcess(command, 0, '', '')
+            manifest = {}
+            with patch.object(ci.subprocess, 'run', side_effect=delete_only):
+                ci.cleanup_simulator('owned-device', manifest, cancelled=False, already_shutdown=True)
+            self.assertEqual(calls, ['delete', 'list'])
+            self.assertTrue(manifest['simulator_removed'])
+            self.assertNotIn('cleanup_errors', manifest)
+            clean_dirs.assert_called_once_with('owned-device')
+        with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs, \
+             patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+            manifest, _, _ = self.cleanup({}, [True])
+            self.assertFalse(manifest['simulator_state_dirs_cleaned'])
+            clean_dirs.assert_not_called()
+        with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs, \
+             patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
+            manifest, _, _ = self.cleanup({}, [None])
+            self.assertFalse(manifest['simulator_state_dirs_cleaned'])
+            clean_dirs.assert_not_called()
 
 
 class CacheTests(unittest.TestCase):
@@ -865,6 +918,7 @@ class CacheTests(unittest.TestCase):
              patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
              patch.object(ci, 'sha256', side_effect=digest), patch.object(ci, 'owned_scratch', side_effect=scratch), \
              patch.object(ci, 'write_simulator_disabled_jobs'), \
+             patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
              patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
              patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch'), \
              patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md'))}), \
@@ -951,14 +1005,20 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(cached_template.read_bytes(), b'pinned template')
         summary = (self.parent / 'cold-summary.md').read_text()
         self.assertIn('"xcodebuild_jobs": 2', summary)
-        # A second run reuses the byte-verified template without downloading and restores warm Metro cache.
-        (cache / 'metro-cache/ab').mkdir(parents=True)
-        (cache / 'metro-cache/ab/entry1').write_bytes(b'cached-transform')
+        # A second run reuses the byte-verified template without downloading and restores warm namespaced Metro cache.
+        metro_ns = manifest['cache']['metro_cache_namespace']
+        self.assertRegex(metro_ns, r'^[0-9a-f]{16}$')
+        (cache / 'metro-cache' / metro_ns / 'ab').mkdir(parents=True)
+        (cache / 'metro-cache' / metro_ns / 'ab/entry1').write_bytes(b'cached-transform')
+        (cache / 'metro-cache' / 'stale-ns').mkdir(parents=True)
+        (cache / 'metro-cache' / 'stale-ns/old').write_bytes(b'stale')
         manifest, seen = self.launch('warm', cache=cache, jobs=2)
         self.assertEqual(manifest['cache']['expo_template'], 'hit')
         self.assertEqual(seen['downloads'], 0)
         self.assertEqual(manifest['cache']['metro_cache'], 'warm')
+        self.assertEqual(manifest['cache']['metro_cache_namespace'], metro_ns)
         self.assertEqual(manifest['cache']['metro_cache_restored_files'], 1)
+        self.assertFalse((cache / 'metro-cache' / 'stale-ns').exists())
         self.assertIn('node-metro-shim', seen['xcode_env_local'])
         # A tampered cached template is rejected and replaced by a verified download.
         cached_template.write_bytes(b'tampered')
@@ -1060,6 +1120,7 @@ class CacheTests(unittest.TestCase):
                      patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
                      patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
                      patch.object(ci, 'write_simulator_disabled_jobs', side_effect=lambda d: order.append('write-disabled-plist')), \
+                     patch.object(ci, 'verify_simulator_disabled_jobs', side_effect=lambda d, **kw: (order.append('verify-disabled'), 84)[1]), \
                      patch.object(ci, 'check_launch'), redirect_stdout(io.StringIO()):
                     if fail_at:
                         with self.assertRaises(subprocess.CalledProcessError):
@@ -1083,22 +1144,26 @@ class CacheTests(unittest.TestCase):
                     ])
                 else:
                     self.assertEqual(order, ['xcodebuild', 'ditto', 'simctl-create', 'write-disabled-plist',
-                                             'simctl-boot', 'simctl-bootstatus', 'simctl-install', 'simctl-launch'])
+                                             'simctl-boot', 'simctl-bootstatus', 'verify-disabled',
+                                             'simctl-install', 'simctl-launch'])
                     self.assertEqual(manifest['simulator_disabled_jobs_count'], len(ci.SLIM_SIMULATOR_DISABLED_JOBS))
 
     def test_slim_simulator_disabled_jobs_keep_core_daemons_enabled(self):
         jobs = ci.SLIM_SIMULATOR_DISABLED_JOBS
-        self.assertEqual(len(jobs), 86)
+        self.assertEqual(len(jobs), 84)
         self.assertEqual(len(set(jobs)), len(jobs))
         self.assertNotIn('com.apple.sleepd', jobs)
         self.assertNotIn('com.apple.nanoregistryd', jobs)
+        self.assertNotIn('com.apple.assistantd', jobs)
+        self.assertNotIn('com.apple.gamed', jobs)
         for label in jobs:
             self.assertTrue(label.startswith('com.apple.'), label)
         lower_jobs = {label.lower() for label in jobs}
         for core in ('springboard', 'backboardd', 'runningboardd', 'containermanagerd',
                      'mobile.installd', 'lsd', 'securityd', 'trustd', 'tccd',
                      'nsurlsessiond', 'akd', 'storekitd', 'healthd', 'usernotificationsd',
-                     'inputui', 'accessibilityuiserver', 'splashboard', 'purplebuddy.budd'):
+                     'inputui', 'accessibilityuiserver', 'splashboard', 'purplebuddy.budd',
+                     'assistantd', 'gamed'):
             self.assertFalse(any(item == 'com.apple.' + core or item.endswith('.' + core) for item in lower_jobs), core)
         cmd = ci.simulator_boot_command('dev-123')
         self.assertEqual(cmd[:4], ['xcrun', 'simctl', 'boot', 'dev-123'])
@@ -1134,6 +1199,12 @@ class CacheTests(unittest.TestCase):
         self.assertEqual((cache_rn / 'hermes-ios-0.86.3-release.tar.gz').read_bytes(), b'hermes-tarball')
         self.assertEqual(ci.sync_react_native_tarballs(host_rn, cache_rn), 0)
 
+    def _arm64_sim_macho(self, *, cputype=0x0100000c, platform=7):
+        # Minimal thin 64-bit Mach-O with one LC_BUILD_VERSION load command (24 bytes).
+        lc_build = struct.pack('<6I', 0x32, 24, platform, 0x001b0000, 0x001b0000, 0)
+        header = struct.pack('<8I', 0xfeedfacf, cputype, 0, 6, 1, len(lc_build), 0, 0)
+        return header + lc_build
+
     def test_expo_modules_jsi_patch_and_hash_verified_cache(self):
         app = self.parent / 'jsi-app'
         pkg = app / 'node_modules/expo-modules-jsi/apple'
@@ -1147,6 +1218,8 @@ class CacheTests(unittest.TestCase):
         script = pkg / 'scripts/build-xcframework.sh'
         script.write_text(
             '#!/bin/bash\n'
+            '  RN_ROOT="$(node -p "..." 2>/dev/null \\\n'
+            '    || echo "${PODS_ROOT}/../../node_modules/react-native")"\n'
             '  xcodebuild \\\n'
             '    SKIP_INSTALL=NO \\\n'
             '    DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \\\n'
@@ -1159,6 +1232,7 @@ class CacheTests(unittest.TestCase):
         self.assertIn('    ARCHS=arm64 \\\n', patched)
         self.assertIn('    ONLY_ACTIVE_ARCH=YES \\\n', patched)
         self.assertIn('    DEBUG_INFORMATION_FORMAT=dwarf \\\n', patched)
+        self.assertIn('(cd "${PODS_ROOT}/../../node_modules/react-native" && pwd)', patched)
         self.assertNotIn('dwarf-with-dsym', patched)
         # Second call gracefully returns False (already patched / no matching line).
         self.assertFalse(ci.patch_expo_modules_jsi_script(app, jobs=2))
@@ -1167,7 +1241,16 @@ class CacheTests(unittest.TestCase):
         (cache / 'expo-modules-jsi').mkdir(parents=True)
         output = self.parent / 'jsi-out'
         output.mkdir()
-        with patch.object(ci, 'capture', return_value='Apple Swift version 6.3'):
+        arm64_sim = self._arm64_sim_macho()
+        device_ios = self._arm64_sim_macho(platform=2)
+        x86_64_sim = self._arm64_sim_macho(cputype=0x01000007, platform=7)
+
+        def fake_capture(cmd, **kwargs):
+            if cmd[:2] == ['xcrun', 'lipo']:
+                return 'arm64'
+            return 'Apple Swift version 6.3'
+
+        with patch.object(ci, 'capture', side_effect=fake_capture):
             expected = ci.compute_expo_modules_jsi_hash(app=app, env={}, output=output)
             self.assertRegex(expected, r'^[0-9a-f]{64}$')
             manifest = {}
@@ -1175,21 +1258,63 @@ class CacheTests(unittest.TestCase):
                 app=app, cache=cache, env={}, output=output, manifest=manifest))
             self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'miss')
 
-            # Simulate a completed ExpoModulesJSI build and save to cache.
             built_slice = pkg / 'Products/ExpoModulesJSI.xcframework' / ci.EXPO_MODULES_JSI_SLICE_ID
             (built_slice / 'ExpoModulesJSI.framework').mkdir(parents=True)
-            (built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(b'macho-arm64')
             (built_slice / '.build-hash').write_text(expected + '\n')
-            self.assertTrue(ci.save_expo_modules_jsi_cache(app=app, cache=cache))
 
-            # Replace built slice with a stub and verify exact-hash restore hits.
+            # Reject non-arm64 or device-platform slices before saving.
+            for bad_bin in (b'not-macho', device_ios, x86_64_sim):
+                (built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(bad_bin)
+                self.assertFalse(ci.save_expo_modules_jsi_cache(app=app, cache=cache, env={}))
+
+            # Save valid arm64 simulator slice with full regular-file manifest.
+            (built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(arm64_sim)
+            (built_slice / 'ExpoModulesJSI.framework/Info.plist').write_text('<plist/>')
+            self.assertTrue(ci.save_expo_modules_jsi_cache(app=app, cache=cache, env={}))
+            cached_entry = cache / 'expo-modules-jsi' / ci.EXPO_MODULES_JSI_SLICE_ID
+            cached_meta = json.loads((cached_entry / 'manifest.json').read_text())
+            self.assertEqual(cached_meta['schema'], ci.EXPO_MODULES_JSI_MANIFEST_SCHEMA)
+            self.assertEqual(cached_meta['build_hash'], expected)
+            self.assertEqual({f['path'] for f in cached_meta['files']}, {
+                '.build-hash', 'ExpoModulesJSI.framework/ExpoModulesJSI', 'ExpoModulesJSI.framework/Info.plist'
+            })
+
+            # Second save with identical hash and valid manifest skips cleanly.
+            self.assertFalse(ci.save_expo_modules_jsi_cache(app=app, cache=cache, env={}))
+
+            # Replace built slice with a stub and verify exact-hash + manifest restore hits.
             (built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(b'stub')
             (built_slice / '.build-hash').write_text('')
             manifest = {}
             self.assertTrue(ci.restore_expo_modules_jsi_cache(
                 app=app, cache=cache, env={}, output=output, manifest=manifest))
             self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'hit')
-            self.assertEqual((built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').read_bytes(), b'macho-arm64')
+            self.assertEqual((built_slice / 'ExpoModulesJSI.framework/ExpoModulesJSI').read_bytes(), arm64_sim)
+
+            # Explicit replace_regular_tree failure (False or OSError) falls back to cold compile ('miss').
+            for failure in (False, OSError('disk full')):
+                manifest = {}
+                with patch.object(ci, 'replace_regular_tree',
+                                  side_effect=failure if isinstance(failure, Exception) else None,
+                                  return_value=failure if not isinstance(failure, Exception) else None), \
+                     redirect_stdout(io.StringIO()):
+                    self.assertFalse(ci.restore_expo_modules_jsi_cache(
+                        app=app, cache=cache, env={}, output=output, manifest=manifest))
+                self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'miss')
+
+            # Tampering a cached file or adding an unexpected file invalidates the manifest and misses.
+            (cached_entry / 'slice/ExpoModulesJSI.framework/Info.plist').write_text('<tampered/>')
+            manifest = {}
+            self.assertFalse(ci.restore_expo_modules_jsi_cache(
+                app=app, cache=cache, env={}, output=output, manifest=manifest))
+            self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'miss')
+            (cached_entry / 'slice/ExpoModulesJSI.framework/Info.plist').write_text('<plist/>')
+            (cached_entry / 'slice/extra.txt').write_text('injected')
+            manifest = {}
+            self.assertFalse(ci.restore_expo_modules_jsi_cache(
+                app=app, cache=cache, env={}, output=output, manifest=manifest))
+            self.assertEqual(manifest['cache']['expo_modules_jsi_cache'], 'miss')
+            (cached_entry / 'slice/extra.txt').unlink()
 
             # Mutating a source file changes the hash and forces a clean miss without restoring.
             (pkg / 'Sources/ExpoModulesJSI/A.swift').write_text('public struct A { let x = 1 }\n')
@@ -1247,6 +1372,25 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(manifest_guard['cache']['metro_cache'], 'disabled')
         self.assertNotIn('node-metro-shim', seen_guard['xcode_env_local'])
 
+        # Metro namespace changes on lockfile, app.json, app.config.*, babel.config.*, and metro.config.* edits.
+        ns_app = self.parent / 'metro-ns-app'
+        ns_app.mkdir()
+        (ns_app / 'package-lock.json').write_text('{"lock":1}')
+        (ns_app / 'app.json').write_text('{"expo":{}}')
+        ns0 = ci.compute_metro_cache_namespace(ns_app)
+        self.assertRegex(ns0, r'^[0-9a-f]{16}$')
+        for rel, body in (
+            ('babel.config.js', 'module.exports = { plugins: ["a"] };\n'),
+            ('metro.config.js', 'module.exports = { resolver: {} };\n'),
+            ('app.config.ts', 'export default {};\n'),
+            ('app.json', '{"expo":{"name":"Changed"}}'),
+            ('package-lock.json', '{"lock":2}'),
+        ):
+            (ns_app / rel).write_text(body)
+            ns_next = ci.compute_metro_cache_namespace(ns_app)
+            self.assertNotEqual(ns_next, ns0, rel)
+            ns0 = ns_next
+
     def test_invalid_jobs_fail_before_native_work(self):
         from types import SimpleNamespace
         output = self.parent / 'jobs-evidence'
@@ -1289,13 +1433,45 @@ class CacheTests(unittest.TestCase):
 
         plist_path = ci.write_simulator_disabled_jobs(udid, base_dir=var_tmp)
         self.assertEqual(plist_path, var_tmp / ('com.apple.CoreSimulator.SimDevice.' + udid) / 'disabled.plist')
-        self.assertEqual(plist_path.stat().st_mode & 0o777, 0o644)
-        self.assertEqual(plist_path.parent.stat().st_mode & 0o777, 0o755)
+        self.assertEqual(plist_path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(plist_path.parent.stat().st_mode & 0o777, 0o700)
         parsed = plistlib.loads(plist_path.read_bytes())
-        self.assertEqual(len(parsed), 86)
+        self.assertEqual(len(parsed), 84)
         self.assertTrue(all(value is True for value in parsed.values()))
         self.assertNotIn('com.apple.sleepd', parsed)
         self.assertNotIn('com.apple.nanoregistryd', parsed)
+        self.assertNotIn('com.apple.assistantd', parsed)
+        self.assertNotIn('com.apple.gamed', parsed)
+
+        # Pre-existing entries in disabled.plist are merged instead of clobbered.
+        plist_path.write_bytes(plistlib.dumps({'com.apple.existing.custom': False, 'com.apple.other': True}))
+        ci.write_simulator_disabled_jobs(udid, base_dir=var_tmp)
+        merged = plistlib.loads(plist_path.read_bytes())
+        self.assertEqual(merged['com.apple.existing.custom'], False)
+        self.assertEqual(merged['com.apple.other'], True)
+        self.assertEqual(len(merged), 86)
+
+        # verify_simulator_disabled_jobs confirms launchctl print-disabled system output.
+        out_dir = self.parent / 'disabled-verify-out'
+        out_dir.mkdir()
+        verify_manifest = {}
+        fake_out = 'disabled services = {\n\t"com.apple.searchd" => disabled\n\t"com.apple.triald" => true\n\t"com.apple.other" => enabled\n}\n'
+        with patch.object(ci.subprocess, 'run',
+                          return_value=subprocess.CompletedProcess(['xcrun'], 0, fake_out, '')):
+            verified = ci.verify_simulator_disabled_jobs(
+                udid, cwd=self.parent, env={}, output=out_dir, manifest=verify_manifest)
+        self.assertEqual(verified, 2)
+        self.assertEqual(verify_manifest['simulator_disabled_jobs_verified'], 2)
+        with patch.object(ci.subprocess, 'run',
+                          return_value=subprocess.CompletedProcess(['xcrun'], 0, 'disabled services = {}\n', '')):
+            with self.assertRaisesRegex(RuntimeError, 'did not confirm'):
+                ci.verify_simulator_disabled_jobs(
+                    udid, cwd=self.parent, env={}, output=out_dir, manifest={})
+        with patch.object(ci.subprocess, 'run',
+                          return_value=subprocess.CompletedProcess(['xcrun'], 1, '', 'spawn error')):
+            with self.assertRaisesRegex(RuntimeError, 'print-disabled system failed'):
+                ci.verify_simulator_disabled_jobs(
+                    udid, cwd=self.parent, env={}, output=out_dir, manifest={})
 
         # Reject invalid UDIDs and symlinks.
         for bad_udid in ('owned-device', '../escape', udid + '/extra', ''):
@@ -1329,13 +1505,32 @@ class CacheTests(unittest.TestCase):
         src_data = devices_dir / src_udid / 'data'
         (src_data / 'Library/Preferences').mkdir(parents=True)
         (src_data / 'Library/Preferences/com.apple.springboard.plist').write_bytes(b'migrated-state')
+        (src_data / 'Library/Keychains').mkdir(parents=True)
+        (src_data / 'Library/Keychains/keychain-2.db').write_bytes(b'secret-keychain')
+        (src_data / 'Library/TCC').mkdir(parents=True)
+        (src_data / 'Library/TCC/TCC.db').write_bytes(b'secret-tcc')
         (src_data / 'Library/Caches/locationd').mkdir(parents=True)
         (src_data / 'Library/Caches/locationd/stale.db').write_bytes(b'exclude-me')
+        (src_data / 'Library/ephemeral.pid').write_text('999')
+        (src_data / 'Library/ephemeral.lock').write_text('locked')
         (src_data / 'var/run').mkdir(parents=True)
         (src_data / 'var/run/daemon.pid').write_text('123')
         (src_data / 'tmp').mkdir(parents=True)
         (src_data / 'tmp/ephemeral').write_text('tmp')
         (src_data / 'Containers/Bundle/Application').mkdir(parents=True)
+        # Legitimate Apple system app data container with an ephemeral Safari leak that gets stripped cleanly.
+        apple_container = src_data / 'Containers/Data/Application/APPLE-UUID-1'
+        (apple_container / 'Library/Preferences').mkdir(parents=True)
+        (apple_container / '.com.apple.mobile_container_manager.metadata.plist').write_bytes(
+            plistlib.dumps({'MCMMetadataIdentifier': 'com.apple.mobilesafari'})
+        )
+        (apple_container / 'Library/Preferences/com.apple.mobilesafari.plist').write_bytes(
+            plistlib.dumps({'HomePath': '/Users/runner/Devices/' + src_udid})
+        )
+        # Hardlinked files in source data must be serialized as REGTYPE (zero LNKTYPE members).
+        (src_data / 'Library/Hardlinks').mkdir(parents=True)
+        (src_data / 'Library/Hardlinks/a.dat').write_bytes(b'shared-inode-bytes')
+        os.link(src_data / 'Library/Hardlinks/a.dat', src_data / 'Library/Hardlinks/b.dat')
         # Absolute internal symlink should be normalized to relative; external Logs symlink excluded.
         (src_data / 'Library/Shortcuts').mkdir(parents=True)
         (src_data / 'Library/Shortcuts/target.db').write_bytes(b'db')
@@ -1349,6 +1544,20 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(meta['schema'], ci.SIM_IMAGE_SCHEMA)
         self.assertEqual(meta['disabled_jobs_sha256'], ci.disabled_jobs_sha256())
         self.assertEqual((sim_cache / ci.SIM_IMAGE_SHA).read_text().strip(), meta['tar_sha256'])
+        self.assertGreaterEqual(meta['excluded_ephemeral_leaks'], 1)
+
+        # Verify zero hardlinks (LNKTYPE), zero Keychains/TCC/pid/lock, and stripped ephemeral leak in tar.
+        with tarfile.open(sim_cache / ci.SIM_IMAGE_TAR, 'r:gz') as archive:
+            members = archive.getmembers()
+            self.assertFalse(any(m.islnk() for m in members), 'tar must never emit LNKTYPE hardlinks')
+            names = {m.name for m in members}
+            for forbidden in ('Library/Keychains', 'Library/Keychains/keychain-2.db',
+                              'Library/TCC', 'Library/TCC/TCC.db',
+                              'Library/ephemeral.pid', 'Library/ephemeral.lock',
+                              'Containers/Data/Application/APPLE-UUID-1/Library/Preferences/com.apple.mobilesafari.plist'):
+                self.assertNotIn(forbidden, names)
+            self.assertIn('Library/Hardlinks/a.dat', names)
+            self.assertIn('Library/Hardlinks/b.dat', names)
 
         # Prepare a fresh destination simulator and verify warm restore succeeds.
         dst_data = devices_dir / dst_udid / 'data'
@@ -1364,6 +1573,12 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(dst_data.stat().st_mode & 0o777, 0o755)
         self.assertTrue((dst_data / 'var/run/memory_warning_simulation').is_file())
         self.assertEqual((dst_data / 'Library/Preferences/com.apple.springboard.plist').read_bytes(), b'migrated-state')
+        self.assertEqual((dst_data / 'Library/Hardlinks/a.dat').read_bytes(), b'shared-inode-bytes')
+        self.assertEqual((dst_data / 'Library/Hardlinks/b.dat').read_bytes(), b'shared-inode-bytes')
+        self.assertFalse((dst_data / 'Library/Keychains').exists())
+        self.assertFalse((dst_data / 'Library/TCC').exists())
+        self.assertFalse((dst_data / 'Library/ephemeral.pid').exists())
+        self.assertFalse((dst_data / 'Library/ephemeral.lock').exists())
         self.assertFalse((dst_data / 'var/run/daemon.pid').exists())
         self.assertFalse((dst_data / 'tmp/ephemeral').exists())
         self.assertFalse((dst_data / 'Library/Caches/locationd/stale.db').exists())
@@ -1372,12 +1587,83 @@ class CacheTests(unittest.TestCase):
         self.assertTrue((dst_data / 'Library/Logs').is_symlink())
         self.assertEqual(os.readlink(dst_data / 'Library/Logs'), str(dst_logs))
 
+        # Essential plist or SQLite leaking source UDID or /Users/runner/ refuses publish!
+        (src_data / 'Library/Preferences/com.apple.springboard.plist').write_bytes(
+            plistlib.dumps({'Leaked': '/Users/runner/work/' + src_udid})
+        )
+        with self.assertRaisesRegex(RuntimeError, 'forbidden host/UDID reference'):
+            ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
+        (src_data / 'Library/Preferences/com.apple.springboard.plist').write_bytes(b'migrated-state')
+
+        # Refuses to snapshot a simulator containing a third-party app data container.
+        third_party = src_data / 'Containers/Data/Application/THIRD-PARTY-UUID'
+        third_party.mkdir(parents=True)
+        (third_party / '.com.apple.mobile_container_manager.metadata.plist').write_bytes(
+            plistlib.dumps({'MCMMetadataIdentifier': 'com.jonessystems.form.private'})
+        )
+        with self.assertRaisesRegex(RuntimeError, 'third-party app data container'):
+            ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
+        import shutil
+        shutil.rmtree(third_party)
+
         # Refuses to snapshot a simulator that has an installed app bundle.
         (src_data / 'Containers/Bundle/Application/UUID-APP').mkdir(parents=True)
         with self.assertRaisesRegex(RuntimeError, 'installed apps'):
             ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
+        shutil.rmtree(src_data / 'Containers/Bundle/Application/UUID-APP')
 
-        # Tampered archive or metadata falls back cleanly without replacing dst_data.
+        # Fail-closed on os.walk traversal errors during save.
+        def broken_walk(*args, onerror=None, **kwargs):
+            if onerror is not None:
+                onerror(PermissionError('unreadable dir'))
+            return iter(())
+        with patch.object(ci.os, 'walk', side_effect=broken_walk):
+            with self.assertRaises(PermissionError):
+                ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
+
+        # Helper to craft signed bad archives and verify restore rejects every single one.
+        def write_signed_archive(builder):
+            bad_tar = sim_cache / ci.SIM_IMAGE_TAR
+            with tarfile.open(bad_tar, 'w:gz') as archive:
+                builder(archive)
+            bad_hash = ci.sha256(bad_tar)
+            (sim_cache / ci.SIM_IMAGE_SHA).write_text(bad_hash + '\n')
+            bad_meta = dict(meta, tar_sha256=bad_hash)
+            (sim_cache / ci.SIM_IMAGE_META).write_text(json.dumps(bad_meta))
+
+        payload = self.parent / 'evil.txt'
+        payload.write_text('payload')
+        leak_plist = self.parent / 'leak.plist'
+        leak_plist.write_bytes(plistlib.dumps({'Host': '/Users/runner/secret'}))
+        third_party_meta = self.parent / 'tp-meta.plist'
+        third_party_meta.write_bytes(plistlib.dumps({'MCMMetadataIdentifier': 'com.example.evil'}))
+
+        def add_lnk(archive):
+            archive.add(payload, arcname='Library/a.txt')
+            info = tarfile.TarInfo('Library/b.txt')
+            info.type = tarfile.LNKTYPE
+            info.linkname = 'Library/a.txt'
+            archive.addfile(info)
+
+        bad_cases = [
+            ('installed-app', lambda a: a.add(payload, arcname='Containers/Bundle/Application/APP-1/Form.app')),
+            ('keychain', lambda a: a.add(payload, arcname='Library/Keychains/keychain-2.db')),
+            ('tcc', lambda a: a.add(payload, arcname='Library/TCC/TCC.db')),
+            ('pid-file', lambda a: a.add(payload, arcname='Library/foo.pid')),
+            ('hardlink', add_lnk),
+            ('leaked-host-path', lambda a: a.add(leak_plist, arcname='Library/Preferences/com.apple.test.plist')),
+            ('third-party-data', lambda a: a.add(
+                third_party_meta,
+                arcname='Containers/Data/Application/EVIL-1/.com.apple.mobile_container_manager.metadata.plist')),
+        ]
+        for label, builder in bad_cases:
+            with self.subTest(rejected_archive=label):
+                write_signed_archive(builder)
+                with redirect_stdout(io.StringIO()):
+                    self.assertFalse(ci.restore_simulator_image(
+                        device=dst_udid, cache_dir=sim_cache, devices_dir=devices_dir))
+
+        # Tampered metadata or corrupted bytes fall back cleanly.
         with redirect_stdout(io.StringIO()):
             self.assertFalse(ci.restore_simulator_image(
                 device=dst_udid, cache_dir=sim_cache,
@@ -1385,19 +1671,6 @@ class CacheTests(unittest.TestCase):
             self.assertFalse(ci.restore_simulator_image(
                 device=dst_udid, cache_dir=sim_cache, jobs=('com.apple.other',), devices_dir=devices_dir))
         (sim_cache / ci.SIM_IMAGE_TAR).write_bytes(b'corrupted')
-        with redirect_stdout(io.StringIO()):
-            self.assertFalse(ci.restore_simulator_image(device=dst_udid, cache_dir=sim_cache, devices_dir=devices_dir))
-
-        # Archive containing Containers/Bundle/Application/<app> is rejected even with valid hash!
-        bad_tar = sim_cache / ci.SIM_IMAGE_TAR
-        with tarfile.open(bad_tar, 'w:gz') as archive:
-            payload = self.parent / 'evil.txt'
-            payload.write_text('app')
-            archive.add(payload, arcname='Containers/Bundle/Application/APP-1/Form.app')
-        bad_hash = ci.sha256(bad_tar)
-        (sim_cache / ci.SIM_IMAGE_SHA).write_text(bad_hash + '\n')
-        meta['tar_sha256'] = bad_hash
-        (sim_cache / ci.SIM_IMAGE_META).write_text(json.dumps(meta))
         with redirect_stdout(io.StringIO()):
             self.assertFalse(ci.restore_simulator_image(device=dst_udid, cache_dir=sim_cache, devices_dir=devices_dir))
 
@@ -1484,61 +1757,193 @@ class CacheTests(unittest.TestCase):
         pods = app / 'ios/Pods'
         (pods / 'Pods.xcodeproj').mkdir(parents=True)
         (app / 'ios/Podfile.lock').write_text('PODS:\n  - RNReanimated (4.5.1)\n')
+        (app / 'ios/Podfile').write_text('platform :ios, "15.1"\n')
+        (app / 'ios/Podfile.properties.json').write_text('{"expo.jsEngine":"hermes"}\n')
+        (app / 'app.json').write_text('{"expo":{"name":"Form"}}\n')
+        (app / 'app.config.ts').write_text('export default {};\n')
+        (app / 'modules/form-speech').mkdir(parents=True)
+        (app / 'modules/form-speech/app.plugin.js').write_text('module.exports = c => c;\n')
         (pods / 'React-Core-prebuilt').mkdir(parents=True)
         (pods / 'React-Core-prebuilt/React-VFS.yaml').write_text('version: 0\n')
+        (pods / 'Headers/Public/React-Core').mkdir(parents=True)
+        real_hdr = app / 'node_modules/react-native/ReactCommon/Shared.h'
+        real_hdr.parent.mkdir(parents=True)
+        real_hdr.write_text('#define SHARED 1\n')
+        (pods / 'Headers/Public/React-Core/Shared.h').symlink_to(
+            os.path.relpath(real_hdr, pods / 'Headers/Public/React-Core')
+        )
         for pod in ci.PREBUILT_PODS:
             (pods / 'Target Support Files' / pod).mkdir(parents=True)
             (pods / 'Target Support Files' / pod / f'{pod}.release.xcconfig').write_text(f'POD={pod}\n')
+            (pods / 'Target Support Files' / pod / f'{pod}.modulemap').write_text(f'module {pod.replace("-", "_")} {{}}\n')
             src_dir = app / ci.PREBUILT_POD_SOURCE_DIRS[pod]
             src_dir.mkdir(parents=True)
             (src_dir / 'native.cpp').write_text(f'int f_{pod.replace("-", "_")}() {{ return 1; }}\n')
+        (app / ci.PREBUILT_POD_SOURCE_DIRS['ReactCodegen'] / 'Props.h').write_text('struct Props { int a; };\n')
+        (app / ci.PREBUILT_POD_SOURCE_DIRS['RNWorklets'] / 'StableApi.h').write_text('struct StableApi { int v; };\n')
 
-        pbxproj_lines = ['// !$*UTF8*$!\n{\nobjects = {\n', '/* Begin PBXNativeTarget section */\n']
-        cfg_lists = ['/* Begin XCConfigurationList section */\n']
-        cfgs = ['/* Begin XCBuildConfiguration section */\n']
-        for idx, pod in enumerate(ci.PREBUILT_PODS):
-            tid = f'AA00000000000000000000{idx:02d}'
-            cid = f'BB00000000000000000000{idx:02d}'
-            rid = f'CC00000000000000000000{idx:02d}'
-            pbxproj_lines.append(
-                f'\t\t{tid} /* {pod} */ = {{\n'
-                f'\t\t\tisa = PBXNativeTarget;\n'
-                f'\t\t\tbuildConfigurationList = {cid} /* Build configuration list */;\n'
-                f'\t\t\tname = "{pod}";\n'
-                f'\t\t\tproductType = "com.apple.product-type.library.static";\n'
-                f'\t\t}};\n'
-            )
-            cfg_lists.append(
-                f'\t\t{cid} = {{\n'
-                f'\t\t\tisa = XCConfigurationList;\n'
-                f'\t\t\tbuildConfigurations = (\n\t\t\t\t{rid} /* Release */,\n\t\t\t);\n'
-                f'\t\t}};\n'
-            )
-            cfgs.append(
-                f'\t\t{rid} = {{\n'
-                f'\t\t\tisa = XCBuildConfiguration;\n'
-                f'\t\t\tbuildSettings = {{ ARCHS = arm64; }};\n'
-                f'\t\t\tname = Release;\n'
-                f'\t\t}};\n'
-            )
-        pbxproj_lines.append('/* End PBXNativeTarget section */\n')
-        cfg_lists.append('/* End XCConfigurationList section */\n')
-        cfgs.append('/* End XCBuildConfiguration section */\n};\n}\n')
-        (pods / 'Pods.xcodeproj/project.pbxproj').write_text(''.join(pbxproj_lines + cfg_lists + cfgs))
+        def render_pbxproj(*, proj_setting='ENABLE_BITCODE = NO;', compiler_flags='-DFOO=1',
+                           extra_source=False, swift_target=None):
+            lines = ['// !$*UTF8*$!\n{\nobjects = {\n']
+            build_files = ['/* Begin PBXBuildFile section */\n']
+            file_refs = ['/* Begin PBXFileReference section */\n']
+            targets = ['/* Begin PBXNativeTarget section */\n']
+            proj = [
+                '/* Begin PBXProject section */\n'
+                '\t\tPP0000000000000000000000 /* Project object */ = {\n'
+                '\t\t\tisa = PBXProject;\n'
+                '\t\t\tbuildConfigurationList = PL0000000000000000000000 /* Project cfg list */;\n'
+                '\t\t};\n'
+                '/* End PBXProject section */\n'
+            ]
+            sources = ['/* Begin PBXSourcesBuildPhase section */\n']
+            cfg_lists = [
+                '/* Begin XCConfigurationList section */\n'
+                '\t\tPL0000000000000000000000 = {\n'
+                '\t\t\tisa = XCConfigurationList;\n'
+                '\t\t\tbuildConfigurations = (\n\t\t\t\tPC0000000000000000000000 /* Release */,\n\t\t\t);\n'
+                '\t\t};\n'
+            ]
+            cfgs = [
+                '/* Begin XCBuildConfiguration section */\n'
+                '\t\tPC0000000000000000000000 = {\n'
+                '\t\t\tisa = XCBuildConfiguration;\n'
+                f'\t\t\tbuildSettings = {{ {proj_setting} }};\n'
+                '\t\t\tname = Release;\n'
+                '\t\t};\n'
+            ]
+            for idx, pod in enumerate(ci.PREBUILT_PODS):
+                tid = f'AA00000000000000000000{idx:02d}'
+                cid = f'BB00000000000000000000{idx:02d}'
+                rid = f'CC00000000000000000000{idx:02d}'
+                sid = f'DD00000000000000000000{idx:02d}'
+                bfid = f'EE00000000000000000000{idx:02d}'
+                frid = f'FF00000000000000000000{idx:02d}'
+                xcid = f'AB00000000000000000000{idx:02d}'
+                is_swift = (pod == swift_target)
+                fname = 'File.swift' if is_swift else 'native.cpp'
+                ftype = 'sourcecode.swift' if is_swift else 'sourcecode.cpp.cpp'
+                file_refs.append(
+                    f'\t\t{frid} /* {fname} */ = {{isa = PBXFileReference; lastKnownFileType = {ftype}; '
+                    f'name = {fname}; path = {fname}; sourceTree = "<group>"; }};\n'
+                )
+                file_refs.append(
+                    f'\t\t{xcid} /* {pod}.release.xcconfig */ = {{isa = PBXFileReference; '
+                    f'path = "Target Support Files/{pod}/{pod}.release.xcconfig"; sourceTree = "<group>"; }};\n'
+                )
+                build_files.append(
+                    f'\t\t{bfid} /* {fname} in Sources */ = {{isa = PBXBuildFile; fileRef = {frid} /* {fname} */; '
+                    f'settings = {{COMPILER_FLAGS = "{compiler_flags}"; }}; }};\n'
+                )
+                src_files = [f'\t\t\t\t{bfid} /* {fname} in Sources */,']
+                if extra_source and pod == 'RNReanimated':
+                    bf2, fr2 = 'EE9999999999999999999999', 'FF9999999999999999999999'
+                    file_refs.append(
+                        f'\t\t{fr2} /* extra.cpp */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; '
+                        f'path = extra.cpp; sourceTree = "<group>"; }};\n'
+                    )
+                    build_files.append(
+                        f'\t\t{bf2} /* extra.cpp in Sources */ = {{isa = PBXBuildFile; fileRef = {fr2} /* extra.cpp */; }};\n'
+                    )
+                    src_files.append(f'\t\t\t\t{bf2} /* extra.cpp in Sources */,')
+                sources.append(
+                    f'\t\t{sid} /* Sources */ = {{\n'
+                    f'\t\t\tisa = PBXSourcesBuildPhase;\n'
+                    f'\t\t\tfiles = (\n' + '\n'.join(src_files) + '\n\t\t\t);\n'
+                    f'\t\t}};\n'
+                )
+                targets.append(
+                    f'\t\t{tid} /* {pod} */ = {{\n'
+                    f'\t\t\tisa = PBXNativeTarget;\n'
+                    f'\t\t\tbuildConfigurationList = {cid} /* Build configuration list */;\n'
+                    f'\t\t\tbuildPhases = (\n\t\t\t\t{sid} /* Sources */,\n\t\t\t);\n'
+                    f'\t\t\tname = "{pod}";\n'
+                    f'\t\t\tproductType = "com.apple.product-type.library.static";\n'
+                    f'\t\t}};\n'
+                )
+                cfg_lists.append(
+                    f'\t\t{cid} = {{\n'
+                    f'\t\t\tisa = XCConfigurationList;\n'
+                    f'\t\t\tbuildConfigurations = (\n\t\t\t\t{rid} /* Release */,\n\t\t\t);\n'
+                    f'\t\t}};\n'
+                )
+                cfgs.append(
+                    f'\t\t{rid} = {{\n'
+                    f'\t\t\tisa = XCBuildConfiguration;\n'
+                    f'\t\t\tbaseConfigurationReference = {xcid} /* {pod}.release.xcconfig */;\n'
+                    f'\t\t\tbuildSettings = {{ ARCHS = arm64; }};\n'
+                    f'\t\t\tname = Release;\n'
+                    f'\t\t}};\n'
+                )
+            build_files.append('/* End PBXBuildFile section */\n')
+            file_refs.append('/* End PBXFileReference section */\n')
+            targets.append('/* End PBXNativeTarget section */\n')
+            sources.append('/* End PBXSourcesBuildPhase section */\n')
+            cfg_lists.append('/* End XCConfigurationList section */\n')
+            cfgs.append('/* End XCBuildConfiguration section */\n};\n}\n')
+            return ''.join(lines + build_files + file_refs + targets + proj + sources + cfg_lists + cfgs)
+
+        pbx_path = pods / 'Pods.xcodeproj/project.pbxproj'
+        pbx_path.write_text(render_pbxproj())
 
         cache = self.parent / 'prebuilt-cache'
         (cache / 'prebuilt-pods').mkdir(parents=True)
         output = self.parent / 'prebuilt-out'
         output.mkdir()
 
-        with patch.object(ci, 'capture', return_value='Apple clang version 17.0.0'):
-            h1 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
-            self.assertRegex(h1, r'^[0-9a-f]{64}$')
-            self.assertEqual(h1, ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'))
-            # Source change invalidates hash.
-            (app / ci.PREBUILT_POD_SOURCE_DIRS['RNReanimated'] / 'native.cpp').write_text('int changed() { return 2; }\n')
-            h2 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
-            self.assertNotEqual(h1, h2)
+        def fake_capture(cmd, **kwargs):
+            if cmd[:2] == ['xcrun', 'clang']:
+                return 'Apple clang version 17.0.0'
+            if cmd[:2] == ['xcrun', 'swiftc']:
+                return 'Apple Swift version 6.3'
+            return 'Xcode 27.0\nBuild version 27A266a'
+
+        with patch.object(ci, 'capture', side_effect=fake_capture):
+            h_svg_0 = ci.compute_prebuilt_pod_hash('RNSVG', app=app, env={}, sdk_version='27.0')
+            h_rea_0 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            self.assertRegex(h_svg_0, r'^[0-9a-f]{64}$')
+            self.assertEqual(h_rea_0, ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'))
+
+            # Cross-pod headers: ReactCodegen Props.h invalidates RNSVG; RNWorklets StableApi.h invalidates RNReanimated.
+            (app / ci.PREBUILT_POD_SOURCE_DIRS['ReactCodegen'] / 'Props.h').write_text('struct Props { int a; int b; };\n')
+            self.assertNotEqual(ci.compute_prebuilt_pod_hash('RNSVG', app=app, env={}, sdk_version='27.0'), h_svg_0)
+            (app / ci.PREBUILT_POD_SOURCE_DIRS['RNWorklets'] / 'StableApi.h').write_text('struct StableApi { int v2; };\n')
+            h_rea_1 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            self.assertNotEqual(h_rea_1, h_rea_0)
+
+            # Symlinked CocoaPods header content change invalidates hash.
+            real_hdr.write_text('#define SHARED 2\n')
+            h_rea_2 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            self.assertNotEqual(h_rea_2, h_rea_1)
+
+            # Per-file COMPILER_FLAGS, project-level build settings, and source-phase membership invalidate hash.
+            pbx_path.write_text(render_pbxproj(compiler_flags='-DFOO=2'))
+            h_rea_flags = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            self.assertNotEqual(h_rea_flags, h_rea_2)
+            pbx_path.write_text(render_pbxproj(proj_setting='ENABLE_BITCODE = YES;'))
+            h_rea_proj = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            self.assertNotEqual(h_rea_proj, h_rea_2)
+            pbx_path.write_text(render_pbxproj(extra_source=True))
+            h_rea_src = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            self.assertNotEqual(h_rea_src, h_rea_2)
+
+            # A pod target containing a .swift source fails closed (returns None).
+            pbx_path.write_text(render_pbxproj(swift_target='RNReanimated'))
+            self.assertIsNone(ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'))
+            pbx_path.write_text(render_pbxproj())
+
+            # App config, Podfile, and driver content all participate in the shared digest.
+            base_h = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            (app / 'ios/Podfile').write_text('platform :ios, "16.0"\n')
+            self.assertNotEqual(ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'), base_h)
+            (app / 'app.json').write_text('{"expo":{"name":"Form2"}}\n')
+            base_h2 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
+            fake_driver = self.parent / 'driver-v2.py'
+            fake_driver.write_text('# changed driver\n')
+            self.assertNotEqual(
+                ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0', driver_path=fake_driver),
+                base_h2,
+            )
 
             # Cold restore reports 0 hits, 6 misses.
             manifest = {}
@@ -1548,7 +1953,12 @@ class CacheTests(unittest.TestCase):
             self.assertEqual(manifest['cache']['prebuilt_pods_hits'], 0)
             self.assertEqual(manifest['cache']['prebuilt_pods_misses'], 6)
 
-            # Save freshly compiled archives with strip -S.
+            # Seed an older generation dir to prove atomic publication prunes stale generations.
+            old_gen = cache / 'prebuilt-pods/RNReanimated' / ('0' * 64)
+            old_gen.mkdir(parents=True)
+            (old_gen / 'libRNReanimated.a').write_bytes(ci.BSD_ARCHIVE_MAGIC + b'stale')
+
+            # Save freshly compiled archives into immutable prebuilt-pods/<Pod>/<build-hash>/ generations.
             derived = self.parent / 'DerivedData'
             for pod in ci.PREBUILT_PODS:
                 built = derived / 'Build/Products/Release-iphonesimulator' / pod / f'lib{pod}.a'
@@ -1560,7 +1970,7 @@ class CacheTests(unittest.TestCase):
                 self.assertEqual(command[:3], ['xcrun', 'strip', '-S'])
                 staged = Path(command[3])
                 stripped_calls.append(staged.name)
-                staged.write_bytes(ci.BSD_ARCHIVE_MAGIC + b'stripped')
+                staged.write_bytes(ci.BSD_ARCHIVE_MAGIC + b'stripped-' + staged.name.encode())
                 return 0
 
             with patch.object(ci, 'run', side_effect=fake_strip):
@@ -1570,9 +1980,28 @@ class CacheTests(unittest.TestCase):
             self.assertEqual(saved, 6)
             self.assertEqual(len(stripped_calls), 6)
             self.assertEqual(manifest['cache']['prebuilt_pods_saved'], 6)
+            self.assertFalse(old_gen.exists(), 'older generation dir must be pruned after atomic commit')
+            for pod in ci.PREBUILT_PODS:
+                gen_dir = cache / 'prebuilt-pods' / pod / pod_hashes[pod]
+                self.assertTrue((gen_dir / f'lib{pod}.a').is_file())
+                gen_meta = json.loads((gen_dir / 'manifest.json').read_text())
+                self.assertEqual(gen_meta['schema'], ci.PREBUILT_POD_MANIFEST_SCHEMA)
+                self.assertEqual(gen_meta['pod'], pod)
+                self.assertEqual(gen_meta['build_hash'], pod_hashes[pod])
+                self.assertTrue(gen_meta['stripped'])
+                self.assertEqual(gen_meta['size_bytes'], (gen_dir / f'lib{pod}.a').stat().st_size)
+
+            # Re-saving identical valid generation skips cleanly without re-stripping.
+            stripped_calls.clear()
+            with patch.object(ci, 'run', side_effect=fake_strip):
+                saved_again = ci.save_prebuilt_pods_cache(
+                    derived=derived, cache=cache, pod_hashes=pod_hashes, hit_pods=set(),
+                    cwd=app, env={}, output=output, manifest=manifest)
+            self.assertEqual(saved_again, 0)
+            self.assertEqual(stripped_calls, [])
 
             # Tamper one pod archive and verify the other 5 still hit independently!
-            (cache / 'prebuilt-pods/RNSVG/libRNSVG.a').write_bytes(b'not-an-archive')
+            (cache / 'prebuilt-pods/RNSVG' / pod_hashes['RNSVG'] / 'libRNSVG.a').write_bytes(b'not-an-archive')
             patched = {}
             def fake_patch(*, app, hit_archives, env, output):
                 patched.update(hit_archives)
@@ -1586,7 +2015,7 @@ class CacheTests(unittest.TestCase):
             self.assertNotIn('RNSVG', warm_hits)
             self.assertEqual(set(patched), set(ci.PREBUILT_PODS) - {'RNSVG'})
 
-        # Verify PREBUILT_PODS_PATCH_SCRIPT clears PBXSourcesBuildPhase and preserves other phases.
+        # Verify PREBUILT_PODS_PATCH_SCRIPT writes temp, reparses, validates semantic graph, and atomically replaces.
         fake_xcode_app = self.parent / 'fake-xcode-app'
         module = fake_xcode_app / 'node_modules/xcode'
         module.mkdir(parents=True)
@@ -1595,7 +2024,11 @@ const fs = require('fs');
 exports.project = path => {
     let data, nextId = 1;
     return {
-        parseSync: () => { data = JSON.parse(fs.readFileSync(path, 'utf8')); },
+        parseSync: () => {
+            const raw = fs.readFileSync(path, 'utf8');
+            if (raw.includes('CORRUPT_REPARSE')) throw new Error('corrupt pbxproj');
+            data = JSON.parse(raw);
+        },
         get hash() { return { project: { objects: data } }; },
         pbxNativeTargetSection: () => data.PBXNativeTarget,
         generateUuid: () => 'NEWUUID' + String(nextId++),
@@ -1611,6 +2044,7 @@ exports.project = path => {
                     'isa': 'PBXNativeTarget',
                     'name': 'ReactCodegen',
                     'productType': '"com.apple.product-type.library.static"',
+                    'productReference': 'prod1',
                     'buildPhases': [
                         {'value': 'hdr1', 'comment': 'Headers'},
                         {'value': 'sh1', 'comment': 'Codegen'},
@@ -1618,6 +2052,11 @@ exports.project = path => {
                         {'value': 'fw1', 'comment': 'Frameworks'},
                     ],
                 },
+            },
+            'PBXBuildFile': {'f1': {'isa': 'PBXBuildFile', 'fileRef': 'fr1'}},
+            'PBXFileReference': {
+                'fr1': {'isa': 'PBXFileReference', 'path': 'Gen.mm', 'lastKnownFileType': 'sourcecode.cpp.objcpp'},
+                'prod1': {'isa': 'PBXFileReference', 'path': 'libReactCodegen.a'},
             },
             'PBXSourcesBuildPhase': {'src1': {'isa': 'PBXSourcesBuildPhase', 'files': [{'value': 'f1'}]}},
             'PBXHeadersBuildPhase': {'hdr1': {'isa': 'PBXHeadersBuildPhase', 'files': [{'value': 'h1'}]}},
@@ -1627,7 +2066,7 @@ exports.project = path => {
         fake_pbx.write_text(json.dumps(initial))
         ci.patch_pods_xcodeproj_for_prebuilt(
             app=fake_xcode_app,
-            hit_archives={'ReactCodegen': Path('/cache/prebuilt-pods/ReactCodegen/libReactCodegen.a')},
+            hit_archives={'ReactCodegen': Path('/cache/prebuilt-pods/ReactCodegen/hash/libReactCodegen.a')},
             env=os.environ.copy(),
             output=output,
         )
@@ -1641,11 +2080,45 @@ exports.project = path => {
         self.assertEqual(new_phase['outputPaths'], ['"$(BUILT_PRODUCTS_DIR)/$(EXECUTABLE_PATH)"'])
         self.assertIn('cp -c', json.loads(new_phase['shellScript']))
         self.assertEqual(updated['PBXNativeTarget']['t1']['buildPhases'][-1]['value'], 'NEWUUID1')
+        # Zero leftover temp files in Pods.xcodeproj.
+        self.assertEqual([p.name for p in fake_pbx.parent.iterdir()], ['project.pbxproj'])
 
-    def test_build_sim_image_cold_seed_pr_miss_and_warm_hit_order(self):
+        # Reject target with Swift source or mismatched productReference without altering project.pbxproj.
+        swift_pbx = json.loads(json.dumps(initial))
+        swift_pbx['PBXFileReference']['fr1'] = {'isa': 'PBXFileReference', 'path': 'Foo.swift', 'lastKnownFileType': 'sourcecode.swift'}
+        raw_swift = json.dumps(swift_pbx)
+        fake_pbx.write_text(raw_swift)
+        with redirect_stdout(io.StringIO()), self.assertRaises(subprocess.CalledProcessError):
+            ci.patch_pods_xcodeproj_for_prebuilt(
+                app=fake_xcode_app,
+                hit_archives={'ReactCodegen': Path('/cache/prebuilt-pods/ReactCodegen/hash/libReactCodegen.a')},
+                env=os.environ.copy(),
+                output=output,
+            )
+        self.assertEqual(fake_pbx.read_text(), raw_swift)
+
+        bad_prod = json.loads(json.dumps(initial))
+        bad_prod['PBXFileReference']['prod1'] = {'isa': 'PBXFileReference', 'path': 'libOther.a'}
+        raw_bad_prod = json.dumps(bad_prod)
+        fake_pbx.write_text(raw_bad_prod)
+        with redirect_stdout(io.StringIO()), self.assertRaises(subprocess.CalledProcessError):
+            ci.patch_pods_xcodeproj_for_prebuilt(
+                app=fake_xcode_app,
+                hit_archives={'ReactCodegen': Path('/cache/prebuilt-pods/ReactCodegen/hash/libReactCodegen.a')},
+                env=os.environ.copy(),
+                output=output,
+            )
+        self.assertEqual(fake_pbx.read_text(), raw_bad_prod)
+
+    def test_build_sim_image_cold_seed_pr_miss_warm_hit_and_fallback_order(self):
         from types import SimpleNamespace
         import tarfile
-        for scenario in ('pr-miss', 'seed-miss', 'warm-hit'):
+        udids = [
+            'A1B2C3D4-E5F6-4789-ABCD-EF0123456781',
+            'A1B2C3D4-E5F6-4789-ABCD-EF0123456782',
+            'A1B2C3D4-E5F6-4789-ABCD-EF0123456783',
+        ]
+        for scenario in ('pr-miss', 'seed-miss', 'seed-proof-fail', 'warm-hit', 'warm-preaccept-fallback', 'warm-launch-no-fallback'):
             with self.subTest(scenario=scenario):
                 source = self.parent / (scenario + '-source')
                 app = source / 'apps/form'
@@ -1655,12 +2128,15 @@ exports.project = path => {
                 (app / 'ios/Podfile.lock').write_text('locked')
                 output = self.parent / (scenario + '-evidence')
                 sim_cache = self.parent / (scenario + '-sim-cache')
+                sim_cache.mkdir()
                 args = SimpleNamespace(
                     source=str(source), output=str(output), scratch_parent=str(self.parent),
                     sha='e' * 40, jobs=2, sim_image_cache=str(sim_cache),
-                    save_sim_image=(scenario == 'seed-miss'),
+                    save_sim_image=scenario in ('seed-miss', 'seed-proof-fail'),
                 )
                 events = []
+                created = []
+                timeouts_seen = []
 
                 def capture(command, **kwargs):
                     if command[:2] == ['git', 'rev-parse']: return args.sha
@@ -1668,9 +2144,13 @@ exports.project = path => {
                     if command == ['uname', '-m']: return 'arm64'
                     if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
                     if command[:3] == ['xcrun', 'simctl', 'create']:
-                        events.append('create')
-                        return 'A1B2C3D4-E5F6-4789-ABCD-EF0123456789'
-                    if command[:3] == ['xcrun', 'simctl', 'launch']: return 'com.jonessystems.form.private: 123'
+                        uid = udids[len(created)]
+                        created.append(uid)
+                        events.append(('create', uid))
+                        return uid
+                    if command[:3] == ['xcrun', 'simctl', 'launch']:
+                        events.append(('launch', command[3]))
+                        return 'com.jonessystems.form.private: 123'
                     if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
                     return 'version'
 
@@ -1680,9 +2160,11 @@ exports.project = path => {
                             archive.add(source / 'apps', arcname='apps')
                     if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
                         return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
+                    if command[:3] == ['xcrun', 'simctl', 'delete']:
+                        events.append(('delete', command[3]))
                     return subprocess.CompletedProcess(command, 0, '', '')
 
-                def run(command, *, cwd, env, log, **kwargs):
+                def run(command, *, cwd, env, log, timeout=None, **kwargs):
                     if command[0] == 'xcodebuild':
                         built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
                         built.mkdir(parents=True)
@@ -1691,14 +2173,39 @@ exports.project = path => {
                     elif command[0] == 'ditto':
                         Path(command[-1]).write_text('archive fixture')
                     elif command[:3] == ['xcrun', 'simctl', 'boot']:
-                        events.append('boot')
+                        events.append(('boot', command[3]))
+                        timeouts_seen.append(('boot', command[3], timeout))
+                        if scenario == 'warm-preaccept-fallback' and command[3] == udids[0]:
+                            raise subprocess.TimeoutExpired(command, timeout or 120)
                     elif command[:3] == ['xcrun', 'simctl', 'bootstatus']:
-                        events.append('bootstatus')
+                        events.append(('bootstatus', command[3]))
+                        timeouts_seen.append(('bootstatus', command[3], timeout))
                     elif command[:3] == ['xcrun', 'simctl', 'shutdown']:
-                        events.append('shutdown')
+                        events.append(('shutdown', command[3]))
                     elif command[:3] == ['xcrun', 'simctl', 'install']:
-                        events.append('install')
+                        events.append(('install', command[3]))
                     return 0
+
+                def fake_restore(*, device, **kw):
+                    events.append(('restore', device))
+                    if scenario in ('warm-hit', 'warm-preaccept-fallback', 'warm-launch-no-fallback'):
+                        return True
+                    if scenario == 'seed-miss' and device == udids[1]:
+                        return True
+                    if scenario == 'seed-proof-fail' and device == udids[1]:
+                        return False
+                    return False
+
+                def fake_save(*, device, cache_dir, **kw):
+                    events.append(('save', device))
+                    (Path(cache_dir) / ci.SIM_IMAGE_TAR).write_bytes(b'tar')
+                    (Path(cache_dir) / ci.SIM_IMAGE_SHA).write_text('0' * 64 + '\n')
+                    (Path(cache_dir) / ci.SIM_IMAGE_META).write_text('{}\n')
+
+                def fake_check_launch(**kw):
+                    events.append(('check_launch', kw['device']))
+                    if scenario == 'warm-launch-no-fallback':
+                        raise RuntimeError('app crashed after install')
 
                 actual_hash = ci.sha256
                 def digest(path):
@@ -1709,24 +2216,66 @@ exports.project = path => {
                      patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
                      patch.object(ci.urllib.request, 'urlretrieve', side_effect=lambda u, p: Path(p).write_bytes(b'pinned template')), \
                      patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
-                     patch.object(ci, 'write_simulator_disabled_jobs', side_effect=lambda d: events.append('disabled')), \
-                     patch.object(ci, 'restore_simulator_image', side_effect=lambda **kw: (events.append('restore'), scenario == 'warm-hit')[1]), \
-                     patch.object(ci, 'save_simulator_image', side_effect=lambda **kw: events.append('save')), \
-                     patch.object(ci, 'check_launch'), redirect_stdout(io.StringIO()):
-                    ci.build(args)
+                     patch.object(ci, 'write_simulator_disabled_jobs', side_effect=lambda d: events.append(('disabled', d))), \
+                     patch.object(ci, 'verify_simulator_disabled_jobs', side_effect=lambda d, **kw: (events.append(('verify-disabled', d)), 84)[1]), \
+                     patch.object(ci, 'restore_simulator_image', side_effect=fake_restore), \
+                     patch.object(ci, 'save_simulator_image', side_effect=fake_save), \
+                     patch.object(ci, 'check_launch', side_effect=fake_check_launch), redirect_stdout(io.StringIO()):
+                    if scenario in ('seed-proof-fail', 'warm-launch-no-fallback'):
+                        with self.assertRaises(RuntimeError):
+                            ci.build(args)
+                    else:
+                        ci.build(args)
 
                 manifest = json.loads((output / 'manifest.json').read_text())
                 self.assertIn('sim_image_restore_seconds', manifest['cache'])
                 if scenario == 'seed-miss':
                     self.assertEqual(manifest['cache']['sim_image_cache'], 'saved')
-                    self.assertEqual(events, ['create', 'restore', 'disabled', 'boot', 'bootstatus',
-                                              'shutdown', 'save', 'disabled', 'boot', 'bootstatus', 'install'])
+                    self.assertEqual(manifest['cache']['sim_image_seed_proof'], 'restored')
+                    self.assertTrue(manifest['cache']['sim_image_seed_source_removed'])
+                    self.assertEqual(manifest['simulator_udid'], udids[1])
+                    self.assertEqual(events, [
+                        ('create', udids[0]), ('restore', udids[0]),
+                        ('disabled', udids[0]), ('boot', udids[0]), ('bootstatus', udids[0]), ('verify-disabled', udids[0]),
+                        ('shutdown', udids[0]), ('save', udids[0]), ('delete', udids[0]),
+                        ('create', udids[1]), ('restore', udids[1]),
+                        ('disabled', udids[1]), ('boot', udids[1]), ('bootstatus', udids[1]), ('verify-disabled', udids[1]),
+                        ('install', udids[1]), ('launch', udids[1]), ('check_launch', udids[1]), ('delete', udids[1]),
+                    ])
+                    self.assertTrue((sim_cache / ci.SIM_IMAGE_TAR).is_file())
+                elif scenario == 'seed-proof-fail':
+                    self.assertEqual(manifest['cache']['sim_image_cache'], 'aborted')
+                    # Broken image files MUST be deleted so actions/cache/save never publishes them.
+                    self.assertFalse((sim_cache / ci.SIM_IMAGE_TAR).exists())
+                    self.assertFalse((sim_cache / ci.SIM_IMAGE_META).exists())
                 elif scenario == 'pr-miss':
                     self.assertEqual(manifest['cache']['sim_image_cache'], 'miss')
-                    self.assertEqual(events, ['create', 'restore', 'disabled', 'boot', 'bootstatus', 'install'])
-                else:
+                    self.assertEqual(created, [udids[0]])
+                elif scenario == 'warm-hit':
                     self.assertEqual(manifest['cache']['sim_image_cache'], 'hit')
-                    self.assertEqual(events, ['create', 'restore', 'disabled', 'boot', 'bootstatus', 'install'])
+                    self.assertEqual(timeouts_seen, [
+                        ('boot', udids[0], ci.SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS),
+                        ('bootstatus', udids[0], ci.SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS),
+                    ])
+                elif scenario == 'warm-preaccept-fallback':
+                    self.assertEqual(manifest['status'], 'passed')
+                    self.assertEqual(manifest['cache']['sim_image_cache'], 'fallback')
+                    self.assertTrue(manifest['cache']['sim_image_fallback'])
+                    self.assertIn('timed out', manifest['cache']['sim_image_fallback_reason'])
+                    self.assertEqual(manifest['simulator_udid'], udids[1])
+                    self.assertEqual(created, [udids[0], udids[1]])
+                    self.assertEqual(events, [
+                        ('create', udids[0]), ('restore', udids[0]), ('disabled', udids[0]),
+                        ('boot', udids[0]), ('delete', udids[0]),
+                        ('create', udids[1]), ('disabled', udids[1]), ('boot', udids[1]),
+                        ('bootstatus', udids[1]), ('verify-disabled', udids[1]),
+                        ('install', udids[1]), ('launch', udids[1]), ('check_launch', udids[1]), ('delete', udids[1]),
+                    ])
+                elif scenario == 'warm-launch-no-fallback':
+                    # Post-install app launch failures MUST NEVER trigger cold fallback retries.
+                    self.assertEqual(manifest['status'], 'failed')
+                    self.assertEqual(created, [udids[0]])
+                    self.assertNotIn('sim_image_fallback', manifest['cache'])
 
 
 if __name__ == '__main__':

@@ -56,14 +56,19 @@ and base retargeting do not queue either workflow.
 
 Shared simulator caches (`lift-ios-deps-v3-*` for `npm`, `cocoapods`,
 `react-native` Maven tarballs synced with `~/Library/Caches/ReactNative`, and
-the hash-pinned `expo-template`, `lift-ios-xcas-v4-*` for content-addressed
-Swift/Clang compilation CAS, `.build-hash`-verified `expo-modules-jsi` simulator
-slice, launch-only `metro-cache`, and `.build-hash` + `.archive-sha256`-verified
-`strip -S` static-library `prebuilt-pods`, plus exact-key `lift-ios-simimg-v1-*`
-for a pre-migrated shut-down simulator data container with zero installed apps)
-are read-only on PR and manual dispatch runs (with toolchain-scoped
-`restore-keys:` fallback for download and compiler caches, and no
-`restore-keys:` for `lift-ios-simimg-v1-*`) and are seeded only by
+the hash-pinned `expo-template`; `lift-ios-xcas-v5-*` for content-addressed
+Swift/Clang compilation CAS and config-namespaced launch-only `metro-cache`;
+exact-key `lift-ios-pods-v1-*` with no `restore-keys:` fallback for immutable
+atomic-generation `prebuilt-pods/<Pod>/<build-hash>/` `strip -S` archives and
+full-manifest + `arm64`-verified `expo-modules-jsi`; exact-key
+`lift-ios-simimg-v2-*` for a pre-migrated shut-down simulator data container
+with zero installed apps, zero `Library/Keychains`/`Library/TCC` state, and
+zero source-UDID/host-path references; plus exact-key `lift-maestro-v1-*`
+seeded only by `form-ios-simulator.yml`'s `seed` job)
+are read-only on PR, manual dispatch and E2E runs (with toolchain-scoped
+`restore-keys:` fallback only for download and compiler CAS caches, and no
+`restore-keys:` for `lift-ios-pods-v1-*`, `lift-ios-simimg-v2-*`, or
+`lift-maestro-v1-*`) and are seeded only by
 verified `build/lift` builds — automatically on `push` to `build/lift` for
 cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
 `apps/form/app.config.ts`, `apps/form/modules/**`,
@@ -77,15 +82,21 @@ with `-jobs 2`, `-showBuildTimingSummary`,
 `SWIFT_COMPILATION_MODE=wholemodule`), `DEBUG_INFORMATION_FORMAT=dwarf` /
 `DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO`, `--prefer-offline` on cached
 `npm ci`, patches the scratch `ExpoModulesJSI` nested `xcodebuild` to
-single-arch `arm64` `dwarf` `-jobs 2`, enables warm Metro transforms only in
-default `launch` mode when no extra `EXPO_PUBLIC_*` variables are set, writes
-the 86-job slim `disabled.plist` into
-`/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`
-before booting a slim simulator (`--disabledJob=...` retained as
-defense-in-depth) strictly sequentially after `xcodebuild` finishes, guards
+single-arch `arm64` `dwarf` `-jobs 2`, reparses and validates patched
+`Pods.xcodeproj/project.pbxproj` before atomic replacement, enables warm
+config-namespaced Metro transforms only in default `launch` mode when no extra
+`EXPO_PUBLIC_*` variables are set, merges and atomically writes the 84-job slim
+`disabled.plist` inside a `0o700`
+`/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>` directory before
+booting a slim simulator (`--disabledJob=...` retained as defense-in-depth)
+strictly sequentially after `xcodebuild` finishes, verifies disabled jobs via
+`launchctl print-disabled system`, proves new simulator-image seeds on a fresh
+second UDID after deleting the source UDID (with one bounded consumer cold
+slim-boot fallback on pre-acceptance warm-hit failures), guards
 `simctl bootstatus -b` with one bounded retry on the `SimDeviceSet`
-`devicePair` `SIGABRT` race, and overlaps owned scratch and simulator cleanup
-on every exit path.
+`devicePair` `SIGABRT` race, confirms positive UDID absence before removing
+per-UDID temp state dirs, and overlaps owned scratch and simulator cleanup on
+every exit path.
 
 ## 3-Lane + Asynchronous Trunk-Sync
 
@@ -202,13 +213,14 @@ SQLite, and deterministic first-plan preparation with existing catalog IDs.
 It installs API dependencies once in the archived scratch tree (in parallel with
 app dependencies) and runs the TypeScript fixture directly; it does not build
 private research projections. On trusted `build/lift` and `build/lift`-targeted
-PR runs, the workflow restores read-only `lift-ios-deps-v3-*`,
-`lift-ios-xcas-v4-*` (including `prebuilt-pods`), and exact-key
-`lift-ios-simimg-v1-*` caches seeded by `form-ios-simulator.yml`, builds with
+PR runs, the workflow operates strictly read-only (`cache-mode: read`, zero
+cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v5-*`, exact-key
+`lift-ios-pods-v1-*` (verified `prebuilt-pods` and `expo-modules-jsi`),
+exact-key `lift-ios-simimg-v2-*`, and exact-key `lift-maestro-v1-*` caches
+seeded exclusively by `form-ios-simulator.yml`'s `seed` job, builds with
 `--jobs 2` (keeping `e2e` Metro transforms fresh with `--reset-cache`), and
-restores a SHA-256-verified Maestro archive cache via
-`LIFT_MAESTRO_CACHE_DIR` (saved only on successful `build/lift` schedule or tip
-runs); `Form.app` is always rebuilt from scratch.
+re-verifies the cached Maestro archive against its pinned SHA-256 via
+`LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch.
 
 ```sh
 gh workflow run lift-ios-e2e.yml --repo Jones-Systems/lift \

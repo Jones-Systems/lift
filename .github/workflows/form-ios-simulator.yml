@@ -121,10 +121,13 @@ jobs:
         if: ${{ steps.native_identity.outputs.input_digest != '' && (github.job == 'seed' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'build/lift')) }}
         env:
           LOCK: ${{ hashFiles('source/apps/form/package-lock.json') }}
+          APP_JSON: ${{ hashFiles('source/apps/form/app.json') }}
+          APP_CONFIG: ${{ hashFiles('source/apps/form/app.config.ts', 'source/apps/form/scripts/ship-config.cjs') }}
+          MODULES_NATIVE: ${{ hashFiles('source/apps/form/modules/**/*.podspec', 'source/apps/form/modules/**/app.plugin.*', 'source/apps/form/modules/**/expo-module.config.json') }}
           DRIVER: ${{ hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py') }}
         shell: bash
         run: |
-          [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ && "$APP_JSON" =~ ^[0-9a-f]{64}$ && "$APP_CONFIG" =~ ^[0-9a-f]{64}$ && "$MODULES_NATIVE" =~ ^[0-9a-f]{64}$ ]] || exit 0
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           xcodebuild -version > "$tmp/xcode" & p_xcode=$!
@@ -146,11 +149,13 @@ jobs:
           done
           toolchain="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$pods" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$DRIVER" | shasum -a 256 | cut -c1-16)"
+          [[ "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
           sim_driver="${SIM_DRIVER:-tooling/apps/form/scripts/ci-ios-simulator.py}"
           sim_spec="$(python3 -B -c 'import ast, pathlib, sys; t = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")); v = {n.targets[0].id: ast.literal_eval(n.value) for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("SIMULATOR_RUNTIME", "SIMULATOR_DEVICE_TYPE", "SLIM_SIMULATOR_DISABLED_JOBS")}; assert len(v) == 3; print("\n".join([v["SIMULATOR_RUNTIME"], v["SIMULATOR_DEVICE_TYPE"], *v["SLIM_SIMULATOR_DISABLED_JOBS"]]))' "$sim_driver")" || exit 0
           sim_image="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$sim_spec" | shasum -a 256 | cut -c1-16)"
           [[ "$sim_image" =~ ^[0-9a-f]{16}$ ]] || exit 0
-          printf 'toolchain=%s\nlock=%s\ndriver=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$sim_image" >> "$GITHUB_OUTPUT"
+          printf 'toolchain=%s\nlock=%s\ndriver=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
       - name: Restore verified download caches
         id: downloads
         if: steps.cache_keys.outputs.toolchain != ''
@@ -174,12 +179,20 @@ jobs:
         with:
           path: &compiler_path |
             ~/.lift-ios-cache/xcode-cas
-            ~/.lift-ios-cache/expo-modules-jsi
             ~/.lift-ios-cache/metro-cache
-            ~/.lift-ios-cache/prebuilt-pods
-          key: &compiler_key lift-ios-xcas-v4-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
+          key: &compiler_key lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
           restore-keys: |
-            lift-ios-xcas-v4-${{ steps.cache_keys.outputs.toolchain }}-
+            lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-
+      # Exact-key prebuilt pod static archives and ExpoModulesJSI slice (no restore-keys fallback).
+      - name: Restore verified prebuilt pod archives
+        id: prebuilt_pods
+        if: steps.cache_keys.outputs.prebuilt_pods != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &prebuilt_pods_path |
+            ~/.lift-ios-cache/prebuilt-pods
+            ~/.lift-ios-cache/expo-modules-jsi
+          key: &prebuilt_pods_key lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}
       # Pre-migrated shut-down simulator container with zero installed apps.
       # Exact-key only (no restore-keys); SHA-256 and metadata verified before restore.
       - name: Restore pre-migrated simulator container
@@ -188,7 +201,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: &sim_image_path ~/.lift-ios-cache/sim-image
-          key: &sim_image_key lift-ios-simimg-v1-${{ steps.cache_keys.outputs.sim_image }}
+          key: &sim_image_key lift-ios-simimg-v2-${{ steps.cache_keys.outputs.sim_image }}
+      # Trusted build/lift seed job owns Maestro CLI cache publication; E2E is strictly read-only.
+      - name: Check verified Maestro CLI cache
+        id: maestro_cache
+        if: ${{ github.job == 'seed' && steps.cache_keys.outputs.toolchain != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &maestro_cache_path ~/.lift-maestro-cache
+          key: &maestro_cache_key lift-maestro-v1-2.11.0-5384593cb4e7a106
       - name: Build and launch exact source
         id: native_build
         timeout-minutes: 55
@@ -198,6 +219,7 @@ jobs:
           JOB_NAME: ${{ github.job }}
           DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
+          PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
           SIM_IMAGE_MATCHED: ${{ steps.sim_image.outputs.cache-matched-key }}
         shell: bash
         run: |
@@ -214,9 +236,9 @@ jobs:
              cache_dir_ready react-native "$DOWNLOAD_MATCHED" &&
              cache_dir_ready expo-template "$DOWNLOAD_MATCHED" &&
              cache_dir_ready xcode-cas "$COMPILER_MATCHED" &&
-             cache_dir_ready expo-modules-jsi "$COMPILER_MATCHED" &&
              cache_dir_ready metro-cache "$COMPILER_MATCHED" &&
-             cache_dir_ready prebuilt-pods "$COMPILER_MATCHED"; then
+             cache_dir_ready prebuilt-pods "$PREBUILT_PODS_MATCHED" &&
+             cache_dir_ready expo-modules-jsi "$PREBUILT_PODS_MATCHED"; then
             cache_args=(--cache-root "$root")
             echo 'cache_usable=true' >> "$GITHUB_OUTPUT"
           fi
@@ -236,6 +258,8 @@ jobs:
           DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
           COMPILER_HIT: ${{ steps.compiler.outputs.cache-hit }}
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
+          PREBUILT_PODS_HIT: ${{ steps.prebuilt_pods.outputs.cache-hit }}
+          PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
           SIM_IMAGE_HIT: ${{ steps.sim_image.outputs.cache-hit }}
           SIM_IMAGE_MATCHED: ${{ steps.sim_image.outputs.cache-matched-key }}
           CACHE_USABLE: ${{ steps.native_build.outputs.cache_usable }}
@@ -243,8 +267,9 @@ jobs:
         shell: bash
         run: |
           {
-            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) sim_image=%s (matched=%s) cache_root_enabled=%s sim_image_enabled=%s\n' \
+            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) prebuilt_pods=%s (matched=%s) sim_image=%s (matched=%s) cache_root_enabled=%s sim_image_enabled=%s\n' \
               "${DOWNLOAD_HIT:-false}" "${DOWNLOAD_MATCHED:-none}" "${COMPILER_HIT:-false}" "${COMPILER_MATCHED:-none}" \
+              "${PREBUILT_PODS_HIT:-false}" "${PREBUILT_PODS_MATCHED:-none}" \
               "${SIM_IMAGE_HIT:-false}" "${SIM_IMAGE_MATCHED:-none}" "${CACHE_USABLE:-false}" "${SIM_IMAGE_USABLE:-false}"
             # Xcode can print both an LLVM CAS diagnostic and a bare hit/miss for one key.
             if [[ -f evidence/xcodebuild.log ]]; then
@@ -291,12 +316,43 @@ jobs:
         with:
           path: *compiler_path
           key: *compiler_key
+      - name: Seed verified prebuilt pod archives
+        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.prebuilt_pods.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *prebuilt_pods_path
+          key: *prebuilt_pods_key
       - name: Seed pre-migrated simulator container
         if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.sim_image_usable == 'true' && steps.sim_image.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *sim_image_path
           key: *sim_image_key
+      - name: Prepare verified Maestro CLI cache
+        id: maestro_prepare
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.toolchain != '' && steps.maestro_cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          maestro_root="$HOME/.lift-maestro-cache"
+          [[ ! -L "$maestro_root" && ( ! -e "$maestro_root" || -d "$maestro_root" ) ]] || exit 0
+          python3 -B -c '
+          import importlib.util, pathlib, sys, tempfile
+          spec = importlib.util.spec_from_file_location("ios_e2e", pathlib.Path(sys.argv[1]))
+          e2e = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(e2e)
+          cache_dir = pathlib.Path(sys.argv[2])
+          with tempfile.TemporaryDirectory(prefix="maestro-seed-") as tmp:
+              e2e.install_maestro(pathlib.Path(tmp), cache_dir=cache_dir)
+          cached = cache_dir / f"maestro-{e2e.MAESTRO_VERSION}.zip"
+          assert cached.is_file() and not cached.is_symlink() and e2e.sha256(cached) == e2e.MAESTRO_SHA256
+          ' tooling/apps/form/scripts/ios_e2e.py "$maestro_root"
+          echo 'maestro_ready=true' >> "$GITHUB_OUTPUT"
+      - name: Seed verified Maestro CLI cache
+        if: ${{ success() && github.job == 'seed' && steps.maestro_prepare.outputs.maestro_ready == 'true' && steps.maestro_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *maestro_cache_path
+          key: *maestro_cache_key
       - name: native executed ${{ steps.native_identity.outputs.input_digest }}
         if: ${{ success() && steps.native_build.outcome == 'success' && steps.native_identity.outputs.input_digest != '' }}
         env:
