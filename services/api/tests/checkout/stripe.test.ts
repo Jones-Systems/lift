@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -32,26 +32,50 @@ const completed = 'checkout.session.completed';
 const updated = 'customer.subscription.updated';
 type Json = Record<string, unknown>;
 
+let stripeTemplatePath: string | null = null;
+function copyStripeTemplate(targetPath: string): void {
+  if (!stripeTemplatePath) {
+    const dir = mkdtempSync(join(tmpdir(), 'form-checkout-template-'));
+    chmodSync(dir, 0o700);
+    process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+    const templatePath = join(dir, 'template.sqlite');
+    const seed = new Database(templatePath);
+    try {
+      seed.pragma('foreign_keys=ON');
+      seed.pragma('journal_mode=DELETE');
+      seed.exec(`
+        CREATE TABLE form_accounts(id TEXT PRIMARY KEY,auth_user_id TEXT);
+        CREATE TABLE session(id TEXT PRIMARY KEY,userId TEXT,expiresAt INTEGER);
+        CREATE TABLE account_lifecycle(account_id TEXT PRIMARY KEY,state TEXT,epoch INTEGER);
+      `);
+      for (const user of [actor, other]) {
+        seed.prepare('INSERT INTO form_accounts VALUES(?,?)').run(user.accountId, user.authUserId);
+        seed.prepare('INSERT INTO session VALUES(?,?,?)').run(user.sessionId, user.authUserId, 0);
+        seed.prepare("INSERT INTO account_lifecycle VALUES(?,'active',0)").run(user.accountId);
+      }
+      applyStripeWebMigration(seed);
+    } finally { seed.close(); }
+    chmodSync(templatePath, 0o600);
+    stripeTemplatePath = templatePath;
+  }
+  copyFileSync(stripeTemplatePath, targetPath);
+  chmodSync(targetPath, 0o600);
+}
+
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'form-checkout-'));
+  chmodSync(root, 0o700);
   let close: (() => void) | undefined;
   t.after(() => {
-    try { close?.(); } finally { rmSync(root, { recursive: true }); }
+    try { close?.(); } finally { rmSync(root, { recursive: true, force: true }); }
   });
-  const db = new Database(join(root, 'synthetic.sqlite'));
+  const dbPath = join(root, 'synthetic.sqlite');
+  copyStripeTemplate(dbPath);
+  const db = new Database(dbPath);
   close = () => db.close();
   db.pragma('foreign_keys=ON');
   db.pragma('synchronous=FULL');
-  db.exec(`
-    CREATE TABLE form_accounts(id TEXT PRIMARY KEY,auth_user_id TEXT);
-    CREATE TABLE session(id TEXT PRIMARY KEY,userId TEXT,expiresAt INTEGER);
-    CREATE TABLE account_lifecycle(account_id TEXT PRIMARY KEY,state TEXT,epoch INTEGER);
-  `);
-  for (const user of [actor, other]) {
-    db.prepare('INSERT INTO form_accounts VALUES(?,?)').run(user.accountId, user.authUserId);
-    db.prepare('INSERT INTO session VALUES(?,?,?)').run(user.sessionId, user.authUserId, Date.now() + 86_400_000);
-    db.prepare("INSERT INTO account_lifecycle VALUES(?,'active',0)").run(user.accountId);
-  }
+  db.prepare('UPDATE session SET expiresAt=?').run(Date.now() + 86_400_000);
   const disabled = new Map<string, DisableRecord>();
   bindSuppressionAuthority(db, {
     lookup: id => disabled.get(id) ?? null, currentSequence: () => disabled.size,
@@ -62,7 +86,6 @@ function fixture(t: TestContext) {
     },
     reconcileRestore: apply => { disabled.forEach(apply); return disabled.size; },
   });
-  applyStripeWebMigration(db);
   const secret = 'whsec_' + randomBytes(32).toString('hex');
   const key = 'sk_test_' + randomBytes(24).toString('hex');
   const price = { id: 'price_month', object: 'price', livemode: false, active: true, currency: 'usd', unit_amount: 2000,

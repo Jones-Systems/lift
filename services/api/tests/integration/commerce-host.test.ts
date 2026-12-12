@@ -1,18 +1,31 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import Database from 'better-sqlite3';
 import { applyStripeWebMigration, stripeApiVersion } from '../../src/checkout/index.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
+import { createSourceAccountModules } from '../../src/integration/account-modules/index.js';
 import { createCommerceHost, validateCommerceConfiguration, type CommerceBindings,
   type CommerceConfiguration } from '../../src/integration/commerce/index.js';
 import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
+import { createRuntimeRequestFactories } from '../../src/lifecycle/request-factories.js';
+import { AccountLifecycle } from '../../src/lifecycle/service.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
 import { runtimeRevocationGuard } from '../../src/purchases/notification.js';
 import { recoverAppleReceipt } from '../../src/purchases/recover-receipt.js';
 import { ApplePurchaseService } from '../../src/purchases/service.js';
-import type { Sqlite } from '../../src/storage.js';
-import { deployment, provision, start } from '../runtime-modules/fixture.js';
+import { admissionSchema, initializeAuthority, prepareRelocatedAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
+import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
+import { ledgerSchemaDigest } from '../../src/runtime-modules/currentness.js';
+import { fileDigest } from '../../src/runtime-modules/files.js';
+import { runtimeMigrations } from '../../src/runtime-modules/migrations.js';
+import { createServer, createSubjectEligibilityProvider } from '../../src/server.js';
+import { backupAndVerify, openStorage, type Sqlite } from '../../src/storage.js';
+import { deployment, emails, origin, provision, secret } from '../runtime-modules/fixture.js';
+import { copySeededStorageTemplate } from '../template-db.js';
 
 const config: CommerceConfiguration = {
   apple: { bundleId: 'org.example.form', environment: 'Sandbox',
@@ -109,15 +122,116 @@ function stripeFixture() {
   return { ports, calls, posts, sign, event, complete, subscription, session, price };
 }
 
-async function fixture(t: TestContext) {
-  const d = await deployment(t);
-  await provision(d);
-  const { server: { db }, owner } = await start(d);
+type RelocatableRuntime = {
+  root: string;
+  configuration: RuntimeModulesConfiguration;
+  currentPath: string;
+  backupPath: string;
+  backupDigest: string;
+  runIndex: number;
+};
+
+let sharedRuntime: Promise<RelocatableRuntime> | null = null;
+
+async function openRuntimeStorage(configuration: RuntimeModulesConfiguration, dbPath: string) {
+  const owner = new RuntimeOwner(configuration, dbPath);
+  try {
+    owner.beforeOpen(dbPath);
+    const storage = await openStorage(dbPath, runtimeMigrations);
+    try {
+      const { db } = storage;
+      owner.attachMain(db);
+      bindSuppressionAuthority(db, owner.ledger);
+      const writer = createCanonicalAccountWriter(db);
+      const factories = createRuntimeRequestFactories({ owner, db, lifecycle: writer.lifecycle, purgeReadiness: writer.purgeReadiness,
+        subjectEligibilityFor: current => createSubjectEligibilityProvider(db, current) });
+      const modules = createSourceAccountModules(db, writer.lifecycle);
+      owner.admit(() => new AccountLifecycle(db, [...factories.adapters, ...modules.adapters], owner.ledger), factories.reconcileRestore);
+      return { owner, db, writer };
+    } catch (error) {
+      if (storage.db.open) storage.db.close();
+      throw error;
+    }
+  } catch (error) {
+    owner.close(false);
+    throw error;
+  }
+}
+
+function getSharedRuntime(): Promise<RelocatableRuntime> {
+  return sharedRuntime ??= (async () => {
+    const root = mkdtempSync(join(homedir(), '.form-commerce-host-shared-'));
+    chmodSync(root, 0o700);
+    process.on('exit', () => { rmSync(root, { recursive: true, force: true }); });
+    mkdirSync(join(root, 'backups'), { mode: 0o700 });
+    const initialPath = join(root, 'main.sqlite');
+    await copySeededStorageTemplate(initialPath, 'runtime-seed-7', async templatePath => {
+      const template = await createServer({ dbPath: templatePath, baseURL: origin, secret,
+        registration: { mode: 'allowlist', emails: [...emails] } });
+      await template.close();
+    });
+    const configuration: RuntimeModulesConfiguration = {
+      version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
+      authorityId: randomUUID(), ownerUid: process.getuid!(), publicLifecycle: 'disabled',
+      communityLimiter: 'bounded-single-process-v1',
+    };
+    initializeAuthority({
+      configuration, mainPath: initialPath, expectedMainDigest: fileDigest(initialPath, configuration.ownerUid),
+      operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest,
+    });
+    const { owner, db } = await openRuntimeStorage(configuration, initialPath);
+    const backupPath = join(root, 'backups', 'clean-runtime16-stripe.sqlite');
+    try {
+      applyStripeWebMigration(db);
+      await backupAndVerify(db, backupPath);
+      owner.close(true);
+    } finally {
+      if (db.open) db.close();
+    }
+    const backupDigest = fileDigest(backupPath, configuration.ownerUid);
+    return { root, configuration, currentPath: initialPath, backupPath, backupDigest, runIndex: 0 };
+  })();
+}
+
+async function fixture(t: TestContext, options: { isolated?: boolean } = {}) {
+  let db: Sqlite;
+  let owner: RuntimeOwner;
+  let writer: ReturnType<typeof createCanonicalAccountWriter>;
+  if (options.isolated) {
+    const d = await deployment(t);
+    await provision(d);
+    const opened = await openRuntimeStorage(d.configuration, d.path);
+    ({ db, owner, writer } = opened);
+    t.after(() => {
+      try { owner.close(false); } finally { if (db.open) db.close(); }
+    });
+  } else {
+    const shared = await getSharedRuntime();
+    const previousPath = shared.currentPath;
+    const previous = admissionSchema.parse(JSON.parse(readFileSync(join(shared.configuration.authorityDirectory, 'admission.json'), 'utf8')));
+    const destination = join(shared.root, `run-${++shared.runIndex}.sqlite`);
+    prepareRelocatedAdmission({
+      configuration: shared.configuration, mainPath: previousPath, expectedMain: previous.main,
+      expectedGeneration: previous.databaseGeneration, expectedRevision: previous.revision,
+      expectedPredecessorDigest: previous.closedDigest, backupPath: shared.backupPath,
+      expectedBackupDigest: shared.backupDigest, destination, operationId: randomUUID(),
+      provenance: 'synthetic commerce host clean reset', oldWriterStopped: true,
+    });
+    shared.currentPath = destination;
+    rmSync(previousPath, { force: true });
+    const opened = await openRuntimeStorage(shared.configuration, destination);
+    ({ db, owner, writer } = opened);
+    t.after(() => {
+      try { owner.close(true); } finally { if (db.open) db.close(); }
+    });
+  }
   const stripe = stripeFixture();
-  const bindings: CommerceBindings = { owner, writer: createCanonicalAccountWriter(db), stripe: stripe.ports };
+  const bindings: CommerceBindings = { owner, writer, stripe: stripe.ports };
   const compose = () => createCommerceHost(db, config, bindings)!;
-  assert.throws(compose, /stripe_schema_held/);
-  applyStripeWebMigration(db);
+  if (options.isolated) {
+    assert.throws(compose, /stripe_schema_held/);
+    applyStripeWebMigration(db);
+  }
   return { db, owner, stripe, bindings, compose, host: compose(), first: actor(db), second: actor(db) };
 }
 
@@ -128,7 +242,7 @@ test('commerce needs explicit test selection, durable ownership and the original
   assert.throws(() => validateCommerceConfiguration({ ...config, apple: { ...config.apple, environment: 'Production' } }));
   assert.throws(() => validateCommerceConfiguration({ ...config, stripe: { ...config.stripe, livemode: true } }));
   assert.throws(() => validateCommerceConfiguration({ ...config, activeOtherChannel: 'none' }));
-  const { db, host, first, second, bindings, stripe } = await fixture(t);
+  const { db, host, first, second, bindings, stripe } = await fixture(t, { isolated: true });
   assert.throws(() => createCommerceHost(memory, config, bindings), /commerce_bindings_required/);
   assert.throws(() => createCommerceHost(db, config, { ...bindings, writer: createCanonicalAccountWriter(memory) }),
     /commerce_bindings_required/);
@@ -194,7 +308,7 @@ test('authenticated catalog, same-key recovery, signed fulfillment and conflicti
 });
 
 test('Apple verification and reconciliation enforce proof and ownership, including a late dual payment', async t => {
-  const { db, host, first, second, stripe, bindings, owner } = await fixture(t);
+  const { db, host, first, second, stripe, bindings, owner } = await fixture(t, { isolated: true });
   const original = { originalTransactionId: '10000' };
   await assert.rejects(host.appleVerify(first, request, 'mismatch'), { code: 'idempotency_mismatch' });
   assert.deepEqual(await host.appleVerify(first, request), { status: 'rejected', code: 'apple_jws_invalid' });

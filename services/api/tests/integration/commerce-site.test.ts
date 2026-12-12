@@ -130,8 +130,7 @@ test('built checkout respects Apple holds, resumes only for its buyer and confir
     runtimeOwner: new RuntimeOwner(d.configuration, d.path), testCommerce: stripe.testCommerce,
     registration: { mode: 'allowlist', emails: [...emails] } });
   try {
-    const buyerCookie = await signupCookie(server, emails[0]);
-    const otherCookie = await signupCookie(server, emails[1]);
+    const [buyerCookie, otherCookie] = await Promise.all([signupCookie(server, emails[0]), signupCookie(server, emails[1])]);
     const native = await login(server, emails[0]);
     const { accountId } = native.actor;
     let cookie: string | undefined;
@@ -187,13 +186,11 @@ test('built checkout respects Apple holds, resumes only for its buyer and confir
       assert.equal(stripe.creates[0]?.get('line_items[0][price]'), 'price_month');
       const blocked = await request(server, apple + 'reserve', native, 'POST', { ...attempt, requestId: randomUUID() });
       await expectError(blocked, 409, 'apple_purchase_blocked');
-    });
 
-    await withCheckoutTestSite({ fetchImpl }, async (site: Site) => {
-      const { root, adapter, opened } = await site.openAccount();
-      const resume = monthly(root, 'Resume Monthly');
+      const reloaded = await site.openAccount();
+      const resume = monthly(reloaded.root, 'Resume Monthly');
       assert.equal(posts.length, 1);
-      assert.equal(opened.length, 0);
+      assert.equal(reloaded.opened.length, 0);
       await resume.click();
       assert.equal(posts.length, 2);
       const replay = posts[1]!;
@@ -202,8 +199,8 @@ test('built checkout respects Apple holds, resumes only for its buyer and confir
       assert.deepEqual(resumed, { plan: 'monthly', resume: true, intent: resumed.intent });
       assert.notEqual(resumed.intent, (await posts[0]!.json() as { intent: string }).intent);
       assert.notEqual(replay.headers.get('idempotency-key'), posts[0]!.headers.get('idempotency-key'));
-      assert.deepEqual(opened, [hosted]);
-      assert.deepEqual(adapter.snapshot().entitlements?.active, []);
+      assert.deepEqual(reloaded.opened, [hosted]);
+      assert.deepEqual(reloaded.adapter.snapshot().entitlements?.active, []);
 
       replay.headers.set('cookie', otherCookie);
       const denied = await server.handleRequest(replay, '127.0.0.1');
@@ -214,22 +211,22 @@ test('built checkout respects Apple holds, resumes only for its buyer and confir
         method: 'POST', body, headers: { 'content-type': 'application/json', 'stripe-signature': signature },
       }), '127.0.0.1');
       assert.equal((await deliver(raw + ' ')).status, 400);
-      await find(root, '[data-refresh]').click();
-      assert.deepEqual(adapter.snapshot().entitlements?.active, []);
+      await find(reloaded.root, '[data-refresh]').click();
+      assert.deepEqual(reloaded.adapter.snapshot().entitlements?.active, []);
       assert.equal((await deliver(raw)).status, 200);
-      assert.deepEqual(adapter.snapshot().entitlements?.active, []);
-      await find(root, '[data-refresh]').click();
-      assert.equal(adapter.snapshot().account?.accountId, accountId);
-      assert.deepEqual(adapter.snapshot().entitlements?.active, ['form_plus']);
-      assert.match(find(root, '[data-member]').textContent, /Form Plus entitlement confirmed/);
-      assert.equal(find(root, '[data-checkout]').hidden, true);
+      assert.deepEqual(reloaded.adapter.snapshot().entitlements?.active, []);
+      await find(reloaded.root, '[data-refresh]').click();
+      assert.equal(reloaded.adapter.snapshot().account?.accountId, accountId);
+      assert.deepEqual(reloaded.adapter.snapshot().entitlements?.active, ['form_plus']);
+      assert.match(find(reloaded.root, '[data-member]').textContent, /Form Plus entitlement confirmed/);
+      assert.equal(find(reloaded.root, '[data-checkout]').hidden, true);
 
       cookie = otherCookie;
-      await find(root, '[data-refresh]').click();
-      assert.notEqual(adapter.snapshot().account?.accountId, accountId);
-      assert.deepEqual(adapter.snapshot().entitlements?.active, []);
-      assert.match(find(root, '[data-member]').textContent, /No active Form Plus entitlement/);
-      monthly(root, 'Monthly');
+      await find(reloaded.root, '[data-refresh]').click();
+      assert.notEqual(reloaded.adapter.snapshot().account?.accountId, accountId);
+      assert.deepEqual(reloaded.adapter.snapshot().entitlements?.active, []);
+      assert.match(find(reloaded.root, '[data-member]').textContent, /No active Form Plus entitlement/);
+      monthly(reloaded.root, 'Monthly');
       assert.equal(catalogErrors.length, 1);
       assert.equal(posts.length, 2);
       assert.equal(stripe.creates.length, 1);

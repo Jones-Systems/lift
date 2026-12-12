@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import Database from 'better-sqlite3';
 import { catalogSeed } from '../../src/catalog.js';
@@ -16,16 +17,16 @@ import { prescriptionKey } from '../../src/planning/first-plan/index.js';
 import type { SavedPlan } from '../../src/schemas.js';
 import { createServer, type FormServer, type ServerConfig } from '../../src/server.js';
 import { migrations } from '../../src/storage.js';
-import { emails, login, origin, request, secret } from '../runtime-modules/fixture.js';
+import { emails, login, origin, request, secret, type User } from '../runtime-modules/fixture.js';
+import { copySeededStorageTemplateWithState } from '../template-db.js';
 import { install } from './account-modules/fixture.js';
 
 type Failure = { error: { code: string } };
 type Session = ReturnType<Domain['session']>;
 
 async function fixture(t: TestContext, config: Pick<ServerConfig, 'starterFirstPlan' | 'sourceAdaptive' | 'adaptiveChanges'> = {}) {
-  const parent = resolve('.scratch');
-  mkdirSync(parent, { recursive: true });
-  const root = mkdtempSync(join(parent, 'coaching-http-'));
+  const root = mkdtempSync(join(tmpdir(), 'coaching-http-'));
+  chmodSync(root, 0o700);
   let server: FormServer;
   const cleanup = () => {
     try { server?.close(); } finally { rmSync(root, { recursive: true, force: true }); }
@@ -40,11 +41,16 @@ async function fixture(t: TestContext, config: Pick<ServerConfig, 'starterFirstP
     cleanup();
   });
   const dbPath = join(root, 'synthetic.sqlite');
-  const seed = new Database(dbPath);
-  try { install(seed, migrations); } finally { seed.close(); }
+  const user = await copySeededStorageTemplateWithState<User>(dbPath, 'coaching-http-user0', async templatePath => {
+    const seed = new Database(templatePath);
+    try { install(seed, migrations); } finally { seed.close(); }
+    const seedServer = await createServer({ dbPath: templatePath, baseURL: origin, secret,
+      registration: { mode: 'allowlist', emails: [emails[0]] } });
+    try { return await login(seedServer, emails[0], true); }
+    finally { await seedServer.close(); }
+  });
   server = await createServer({ dbPath, baseURL: origin, secret,
     registration: { mode: 'allowlist', emails: [emails[0]] }, ...config });
-  const user = await login(server, emails[0], true);
   async function send<T = unknown>(method: string, path: string, status: number, body?: unknown, key?: string) {
     const response = await request(server, path, user, method, body, key);
     assert.equal(response.status, status, `${method} ${path}`);
