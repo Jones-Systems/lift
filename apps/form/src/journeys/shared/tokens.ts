@@ -72,6 +72,8 @@ export const s = StyleSheet.create({
   search: { paddingLeft: 42, paddingRight: 42 },
   searchIcon: { position: 'absolute', left: 13 }, clear: { position: 'absolute', right: 0 },
   notice: { padding: 14, borderRadius: 18, shadowRadius: 16, shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.12, elevation: 4 },
+  alertDock: { flexGrow: 0, flexShrink: 1, maxHeight: '35%' },
+  alertInset: { paddingHorizontal: 16, paddingTop: 6 },
   toast: { position: 'absolute', bottom: 0, left: 16, right: 16, zIndex: 50, gap: 8 },
   handle: { alignSelf: 'center', width: 38, height: 4, borderRadius: 2 },
   floating: { position: 'absolute', zIndex: 20, right: 10, top: 8 },

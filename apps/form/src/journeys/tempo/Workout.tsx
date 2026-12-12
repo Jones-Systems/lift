@@ -17,7 +17,7 @@ import { Action, Brand, CircleButton, Page, pending, T, useLayout } from './ui';
 
 function performance(entry: Draft, move: Move, unit: Unit) {
   if (move.kind.startsWith('source-')) {
-    return entry.id === undefined ? move.name : entryText({ ...entry, id: entry.id }, unit);
+    return entryText(entry, unit);
   }
   const reps = entry.reps === null ? 'Reps not set' : count(entry.reps, 'rep');
   if (move.kind === 'unloaded') return reps;

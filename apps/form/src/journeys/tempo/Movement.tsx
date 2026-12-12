@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Athlete } from '../athlete/Athlete';
 import type { Journey } from '../model';
 import type { Move, Unit } from '../port';
+import { setFieldLabels } from '../weight';
 import { Quantity } from '../wheel';
 import { displayNumber } from '../wheel/model';
 import { Icon } from './Icon';
@@ -61,23 +62,24 @@ type FieldsProps = {
 export function Fields({ move, unit, weight, reps, changeLoad, changeReps, reason }: FieldsProps) {
   const { large, width } = useLayout();
   const loaded = move.kind === 'weighted';
-  const stack = large || width < 385 || move.loadLabel.length > 18 || (loaded && displayNumber(weight ?? 0).length > 3);
+  const { weightLabel, repLabel } = setFieldLabels(move.loadLabel);
+  const stack = large || width < 385 || weightLabel.length > 18 || (loaded && displayNumber(weight ?? 0).length > 3);
   const common = {
     variant: 'tempo', unit, disabled: !!reason, disabledReason: reason,
     surface: color.field, accent: color.action, ink: color.ink,
   } as const;
   return <View style={[w.fields, stack ? s.stack : s.pair]}>
     {loaded && <View style={[!stack && s.expand, s.gap8]}>
-      <T kind="small" style={[s.centered, s.muted]}>{move.loadLabel} ({unit})</T>
+      <T kind="small" style={[s.centered, s.muted]}>{weightLabel} ({unit})</T>
       <View testID="load" style={w.well}>
-        <Quantity {...common} kind="load" label={`Weight · ${move.loadLabel}`} value={weight ?? 0} onChange={changeLoad} />
+        <Quantity {...common} kind="load" label={`Weight · ${weightLabel}`} value={weight ?? 0} onChange={changeLoad} />
       </View>
       {weight == null && <Action label={`Use 0 ${unit}`} kind="link" reason={reason} onPress={() => changeLoad(0)} />}
     </View>}
     <View style={[!stack && s.expand, s.gap8]}>
-      <T kind="small" style={[s.centered, s.muted]}>{loaded ? 'Reps' : 'Reps · ' + move.loadLabel}</T>
+      <T kind="small" style={[s.centered, s.muted]}>{loaded ? repLabel : repLabel + ' · ' + weightLabel}</T>
       <View testID="reps" style={w.well}>
-        <Quantity {...common} kind="reps" value={reps} onChange={changeReps} />
+        <Quantity {...common} kind="reps" label={repLabel} value={reps} onChange={changeReps} />
       </View>
     </View>
   </View>;

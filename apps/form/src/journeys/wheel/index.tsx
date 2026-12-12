@@ -206,7 +206,11 @@ function QuantitySheet({ initial, range, label, variant, onClose, onCommit }: Sh
       }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={!web}
         style={[s.overlay, { paddingTop: insets.top }]}>
-        <Pressable testID="quantity-backdrop" accessible={false} tabIndex={-1} onPress={cancel} style={StyleSheet.absoluteFill} />
+        {/* The web modal focuses its first focusable child even when tabIndex is -1. */}
+        {web
+          ? <View aria-hidden style={StyleSheet.absoluteFill}
+              onStartShouldSetResponder={() => true} onResponderRelease={cancel} />
+          : <Pressable testID="quantity-backdrop" accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />}
         <View accessibilityViewIsModal onAccessibilityEscape={cancel} style={[s.panel, {
           paddingLeft: wheel.gutter + insets.left, paddingRight: wheel.gutter + insets.right,
           paddingBottom: Math.max(wheel.inset, insets.bottom),

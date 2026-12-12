@@ -3,28 +3,31 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const ts = require('typescript');
+const { registerHooks } = require('node:module');
+const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '../src/journeys/athlete');
 const target = path.resolve(__dirname, '../assets/journeys');
-const cache = new Map();
-function load(file) {
-  if (!file.startsWith(root + path.sep)) throw new Error('Unexpected module');
-  const source = fs.existsSync(file + '.ts') ? file + '.ts' : path.join(file, 'index.ts');
-  if (cache.has(source)) return cache.get(source);
-  const js = ts.transpileModule(fs.readFileSync(source, 'utf8'), { compilerOptions: {
-    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
-  } }).outputText;
-  const exports = {};
-  cache.set(source, exports);
-  new Function('exports', 'require', js)(exports, id => load(path.resolve(path.dirname(source), id)));
-  return exports;
-}
-const { clips } = load(path.join(root, 'poses'));
-const { buildMesh } = load(path.join(root, 'render/body'));
-const { camera } = load(path.join(root, 'render/space'));
-const { still } = load(path.join(root, 'render/still'));
-const { pngUri } = load(path.join(root, 'render/png'));
+
+// Node 24 loads the TypeScript directly. Metro's local imports omit the
+// extension, so finish those paths only while loading the trainer modules.
+const athlete = pathToFileURL(root + path.sep).href;
+const hook = registerHooks({
+  resolve(id, context, next) {
+    if (context.parentURL?.startsWith(athlete) && /^\.\.?\/[a-z/-]+$/.test(id)) {
+      const url = new URL(id + '.ts', context.parentURL);
+      if (!url.href.startsWith(athlete)) throw Error('Unexpected trainer import');
+      return next(url.href, context);
+    }
+    return next(id, context);
+  },
+});
+const { clips } = require('../src/journeys/athlete/poses/index.ts');
+const { buildMesh } = require('../src/journeys/athlete/render/body.ts');
+const { camera } = require('../src/journeys/athlete/render/space.ts');
+const { still } = require('../src/journeys/athlete/render/still.ts');
+const { pngUri } = require('../src/journeys/athlete/render/png.ts');
+hook.deregister();
 
 // Use zlib offline. The portable fallback writes a single IDAT containing uncompressed blocks.
 function encode(pixels, n) {

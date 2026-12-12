@@ -4,7 +4,8 @@ import { dayText } from '../dates';
 import type { Day, Journey } from '../model';
 import { count } from '../progress/records';
 import { Thumbnail } from '../shared/Library';
-import { targetText } from '../shared/Workout';
+import { entryText, targetText } from '../shared/Workout';
+import { nextDraft } from '../training/progress';
 import { Bands } from './Bands';
 import { Icon } from './Icon';
 import { color, s, todayStyle as t } from './tokens';
@@ -78,6 +79,10 @@ export function Today({ j }: { j: Journey }) {
   const earlier = day?.sessions[0];
   const next = plan?.moves.find(move =>
     !session || session.sets.filter(set => set.key === move.key).length < move.sets);
+  const resume = next && session?.sets.some(set => set.key === next.key) ? nextDraft(session, next) : null;
+  const nextDetail = next && (resume
+    ? `Set ${resume.number} of ${next.sets} · ${entryText(resume.draft, data.prefs.unit)}`
+    : targetText(next, data.prefs.unit));
   const reason = pending(data);
   const short = (data.sample || j.beginBlock) && plan && !session && plan.minutes > 5;
   const undo = data.sample?.undoToday;
@@ -117,13 +122,13 @@ export function Today({ j }: { j: Journey }) {
           reason={reason} onPress={undo} />
       </>}
       {next && <Pressable accessibilityRole="button" accessibilityLabel={'Review ' + next.name}
-        accessibilityHint="Open movement guide" onPress={() => j.go('guide', { guide: next })}
+        accessibilityHint={nextDetail + '. Open movement guide'} onPress={() => j.go('guide', { guide: next })}
         style={({ pressed }) => [t.first, pressed && s.pressed]}>
         <Thumbnail guide={next} />
         <View style={[s.fill, s.gap4]}>
           <T kind="small" style={s.accent}>{session ? 'Coming up' : 'First movement'}</T>
           <T kind="label">{next.name}</T>
-          <T kind="small" style={s.muted}>{targetText(next, data.prefs.unit)}</T>
+          <T kind="small" style={s.muted}>{nextDetail}</T>
         </View>
         <Icon name="next" size={18} tint={color.muted} />
       </Pressable>}

@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Platform, View } from 'react-native';
+import { Animated, Easing, PanResponder, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HomeSlotContext } from '../features/contract';
 import { MotionProvider } from '../features/shared/motionProvider';
@@ -86,7 +86,10 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false }:
             <Panel j={j} ctx={ctx} feedback={feedback} temporary={temporary} search={search} set={setSearch} />
           </Presentation>
         </Animated.View>
-        {data.problem ? <View style={[s.toast, { bottom: inset.bottom + d.space }]}><Notice issue={data.problem} /></View>
+        {data.problem ? <ScrollView style={s.alertDock} keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[s.alertInset, { paddingBottom: inset.bottom + d.short }]}>
+          <Notice issue={data.problem} />
+        </ScrollView>
           : !!message && <View pointerEvents="none" style={[s.toast, { bottom: inset.bottom + d.short }]}>
             <View style={[s.notice, { backgroundColor: p.ink, shadowColor: p.shadow }]}>
               <Copy variant="label" color={p.white} center live>{message}</Copy>

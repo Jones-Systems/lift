@@ -9,7 +9,7 @@ import { Action, CircleButton, Copy, Link, Row, Screen, useColors, Well } from '
 import { Icon } from './Icon';
 import { s } from './tokens';
 
-export function entryText(set: Entry, unit: Unit): string {
+export function entryText(set: Pick<Entry, 'reps' | 'kg' | 'reported'>, unit: Unit): string {
   const pieces = [set.reps === null ? 'Practice' : set.reps + (set.reps === 1 ? ' rep' : ' reps')];
   const report = set.reported;
   if (report?.state === 'knownValue') {

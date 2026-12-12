@@ -124,7 +124,7 @@ function Working({ j, run }: Live) {
         {cue ? <Copy style={[s.muted, s.shortcut]}>{cue}</Copy> : null}
       </View>
       {move.movement
-        ? <Stage move={move} playback={playback} onGuide={onGuide} onCues={onCues} />
+        ? <Stage move={move} compact={!!j.block} playback={playback} onGuide={onGuide} onCues={onCues} />
         : <View style={[s.inset, s.group, s.block]}>
           <Copy face="small" style={s.muted}>No demonstration available for this movement.</Copy>
           {move.steps.filter(step => step !== cue).map((step, n) => <Copy key={n}>{step}</Copy>)}

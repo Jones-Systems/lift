@@ -26,7 +26,12 @@ function readText(root, file) {
 
 function collectAssets(dist) {
   const fonts = JSON.parse(readText(app, 'assets/fonts/manifest.json'));
-  const portraits = readText(app, 'src/journeys/portraits.ts');
+  const registry = readText(app, 'src/journeys/portraits.ts');
+  const portraits = new Set(Array.from(
+    registry.matchAll(/^\s*'[a-z-]+': require\('\.\.\/\.\.\/assets\/(journeys\/[a-z-]+\.png)'\),$/gm),
+    match => match[1],
+  ));
+  if (!portraits.size) throw Error('Missing exercise portrait registry');
   const { faces: sampleFaces } = JSON.parse(readText(app, 'src/journeys/sample/fonts.json'));
   const licenses = new Set();
   const assets = new Map();
@@ -38,8 +43,7 @@ function collectAssets(dist) {
     const source = `${folder}/${name}.${ext}`;
     const font = folder === 'fonts' && ext === 'ttf' && fonts.find(entry => entry.file === name + '.ttf');
     const photo = /^journeys\/(dawn|day)\.jpg$/.test(source);
-    const portrait = /^journeys\/[a-z-]+\.png$/.test(source) &&
-      portraits.includes(`require('../../assets/${source}')`);
+    const portrait = portraits.has(source);
     if (!font && !photo && !portrait) throw Error(`Unexpected app asset: ${source}`);
 
     const bytes = read(dist, file.replace(/^\.?\//, ''));
@@ -66,6 +70,9 @@ function collectAssets(dist) {
     for (const alias of sampleFaces) {
       const font = fonts.find(entry => entry.alias === alias);
       if (!font || !assets.has('fonts/' + font.file)) throw Error('Missing sample typeface: ' + alias);
+    }
+    for (const portrait of portraits) {
+      if (!assets.has(portrait)) throw Error('Missing exercise portrait: ' + portrait);
     }
     if (!licenses.size || !assets.has('journeys/dawn.jpg') || !assets.has('journeys/day.jpg')) {
       throw Error('Expected the Form fonts and both journey photos in this export');
@@ -283,8 +290,8 @@ const chrome = `
       padding: 6px max(7px, env(safe-area-inset-right)) 6px max(7px, env(safe-area-inset-left));
     }
     h1, [data-view="split"], button:is([data-view])::before { display: none }
-    [role="group"] { flex: 1 }
-    button { flex: 1 0 auto; padding: 5px 7px; min-height: 38px }
+    [role="group"] { flex: 1 1 auto; min-width: 0; max-width: 100% }
+    button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 5px 7px; min-height: 38px }
     main, figure, .screen, iframe { width: 100%; height: 100%; margin: 0; min-width: 0; min-height: 0 }
     .screen { border-radius: 0; box-shadow: none }
     iframe { transform: none }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { shownLoad } from '../weight';
+import { setFieldLabels, shownLoad } from '../weight';
 import type { Move, Unit } from '../port';
 import { Quantity } from '../wheel';
 import { displayNumber } from '../wheel/model';
@@ -30,8 +30,7 @@ type Values = {
 export function Fields({ move, load, reps, unit, reason, changeLoad, changeReps }: Values) {
   const { large, contentWidth, fontScale } = useHarbor();
   const weight = move.kind === 'weighted';
-  const perSide = /reps per side/i.test(move.loadLabel);
-  const basis = move.loadLabel.replace(/\s*·\s*reps per side$/i, '') || 'Weight';
+  const { weightLabel, repLabel } = setFieldLabels(move.loadLabel);
   const stack = large || contentWidth < size.fieldWidth || fontScale > size.scaleUp ||
     (weight && displayNumber(load).length > 3);
   const alongside = large && contentWidth >= size.fieldWidth && fontScale < size.largeScale;
@@ -46,7 +45,7 @@ export function Fields({ move, load, reps, unit, reason, changeLoad, changeReps 
     </View>;
   }
   return <View style={[s.editors, stack && s.editorsStack]}>
-    {weight && field('load', basis, load, changeLoad)}
-    {field('reps', perSide ? 'Reps per side' : 'Reps', reps, changeReps)}
+    {weight && field('load', weightLabel, load, changeLoad)}
+    {field('reps', repLabel, reps, changeReps)}
   </View>;
 }

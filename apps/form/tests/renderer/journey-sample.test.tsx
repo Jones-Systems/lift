@@ -129,12 +129,11 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await press(harbor ? 'Open Harbor' : 'Open Tempo');
     await press(harbor ? 'Preview my plan' : 'Quick plan');
     await press('Start now');
-    if (harbor) {
-      await press('One dumbbell');
-      await fireEvent.press(screen.getByRole('button', { name: 'Enter exact value' }));
-      await fireEvent.changeText(screen.getByLabelText('Exact One dumbbell, lb'), '50');
-      await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-    }
+    const loadLabel = harbor ? 'One dumbbell' : 'Weight · One dumbbell';
+    await press(loadLabel);
+    await fireEvent.press(screen.getByRole('button', { name: 'Enter exact value' }));
+    await fireEvent.changeText(screen.getByLabelText('Exact ' + loadLabel + ', lb'), '50');
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     await press(log);
     if (harbor) expect(await screen.findByText('8 reps with 50 lb')).toBeTruthy();
     await press('Pause rest');
@@ -144,12 +143,14 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await press('Skip rest');
     await press(harbor ? 'Leave and resume later' : 'Return to Today and keep workout');
     expect(await screen.findByLabelText('Resume workout')).toBeTruthy();
+    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
     const paused = await read(key);
     expect(paused.open?.sets).toHaveLength(1);
     expect(paused.history).toHaveLength(0);
     await view.unmount();
 
     await render(local(variant));
+    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
     await press('Resume workout');
     await press(harbor ? 'Review & finish' : 'Finish');
     await press('Finish workout');
