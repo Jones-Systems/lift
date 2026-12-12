@@ -53,11 +53,23 @@ def load_contract(path):
     return data
 
 
-def install_maestro(scratch, download=urllib.request.urlretrieve):
+def install_maestro(scratch, download=urllib.request.urlretrieve, cache_dir=None):
     archive = scratch / 'maestro.zip'
-    download(MAESTRO_URL, archive)
-    if sha256(archive) != MAESTRO_SHA256:
-        raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
+    cached = Path(cache_dir) / f'maestro-{MAESTRO_VERSION}.zip' if cache_dir else None
+    if cached is not None and cached.is_file() and sha256(cached) == MAESTRO_SHA256:
+        archive = cached
+    else:
+        download(MAESTRO_URL, archive)
+        if sha256(archive) != MAESTRO_SHA256:
+            raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
+        if cached is not None:
+            try:
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                staged = cached.with_name(f'.{cached.name}.{os.getpid()}.tmp')
+                staged.write_bytes(archive.read_bytes())
+                os.replace(staged, cached)
+            except OSError:
+                pass
     destination = scratch / 'maestro-cli'
     destination.mkdir()
     with zipfile.ZipFile(archive) as package:
@@ -198,8 +210,10 @@ def cleanup_signals(cancelled):
                 signal.signal(sig, handler)
 
 
-HOST_SETTLE_SECONDS = 240
-HOST_SETTLE_INTERVAL = 5
+HOST_SETTLE_SECONDS = 30
+HOST_SETTLE_INTERVAL = 2
+HOST_SETTLE_PROBE_THRESHOLD_MS = 2000
+HOST_SETTLE_CONSECUTIVE_FAST = 2
 
 
 def sample_load():
@@ -209,28 +223,61 @@ def sample_load():
         return None
 
 
-def settle_host(sleep=time.sleep, clock=time.monotonic):
-    """Bounded wait for fresh-simulator background work to stop oversubscribing the host.
+def _default_host_probe(device=None, timeout=5.0):
+    command = ['xcrun', 'simctl', 'spawn', device, '/usr/bin/true'] if device else ['/usr/bin/true']
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=timeout, check=False)
+        elapsed_ms = round((time.monotonic() - started) * 1000, 1)
+        return elapsed_ms if completed.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
 
-    Hosted runs showed trivial JVM starts taking 18s and local API calls exceeding
-    the app's 15s request limit right after the new device booted. This never
-    fails the run; it records the samples so the effect stays measurable.
+
+def settle_host(sleep=time.sleep, clock=time.monotonic, probe=None, device=None):
+    """Bounded wait for fresh-simulator responsiveness using a real probe.
+
+    Virtualized macOS simulator runners report persistently high load averages
+    even when responsive. Probe real host/simulator scheduling latency instead
+    of waiting on loadavg <= cpus, while still recording load-average samples
+    and probe durations so the effect stays measurable. Never fails the run.
     """
     cpus = os.cpu_count() or 1
-    start, samples, settled = clock(), [], False
+    start, samples, probe_samples, consecutive_fast, settled = clock(), [], [], 0, False
     while True:
-        load, elapsed = sample_load(), round(clock() - start, 1)
+        elapsed = round(clock() - start, 1)
+        load = sample_load()
+        remaining_before = max(1.0, HOST_SETTLE_SECONDS - (clock() - start))
+        try:
+            probe_ms = probe() if probe is not None else _default_host_probe(
+                device=device, timeout=min(5.0, remaining_before))
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except Exception:
+            probe_ms = None
         samples.append([elapsed, load])
-        if load is None:
+        probe_samples.append(probe_ms)
+        if probe_ms is not None and probe_ms < HOST_SETTLE_PROBE_THRESHOLD_MS:
+            consecutive_fast += 1
+            if consecutive_fast >= HOST_SETTLE_CONSECUTIVE_FAST:
+                settled = True
+                break
+        else:
+            consecutive_fast = 0
+        now_elapsed = clock() - start
+        if now_elapsed >= HOST_SETTLE_SECONDS:
             break
-        if load <= cpus:
-            settled = True
-            break
-        if elapsed >= HOST_SETTLE_SECONDS:
-            break
-        sleep(HOST_SETTLE_INTERVAL)
-    return {'cpu_count': cpus, 'threshold_load': cpus, 'settled': settled,
-            'seconds': samples[-1][0], 'samples': samples[-60:]}
+        sleep(min(HOST_SETTLE_INTERVAL, HOST_SETTLE_SECONDS - now_elapsed))
+    return {
+        'cpu_count': cpus,
+        'threshold_ms': HOST_SETTLE_PROBE_THRESHOLD_MS,
+        'settled': settled,
+        'seconds': round(clock() - start, 1),
+        'probe_ms': probe_samples[-1] if probe_samples else None,
+        'load_average': [sample[1] for sample in samples[-60:]],
+        'samples': samples[-60:],
+    }
 
 
 def signal_group(process, signum):
@@ -476,7 +523,7 @@ def execute(*, tree, scratch, output, device, env, manifest):
     child_env = dict(env, E2E_CONTROL_TOKEN=token, MAESTRO_CLI_NO_ANALYTICS='1',
                      MAESTRO_DISABLE_UPDATE_CHECK='true', MAESTRO_API_URL='http://127.0.0.1:9',
                      XDG_STATE_HOME=str(scratch / 'maestro-state'),
-                     JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=' + str(scratch))
+                     JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=' + str(scratch) + ' -XX:TieredStopAtLevel=1')
     children = Children(tree / 'services/api', child_env, output)
     manifest['startup_seconds'] = children.durations
     manifest.update(journeys_contract_sha256=sha256(contract_path), maestro_version=MAESTRO_VERSION,
@@ -484,13 +531,13 @@ def execute(*, tree, scratch, output, device, env, manifest):
     original_error = None
     database = scratch / 'backend-data'
     try:
-        manifest['host_settle'] = settle_host()
+        manifest['host_settle'] = settle_host(device=device)
         java = children.command('java-version', ['java', '-version'])
         match = re.search(r'version "(\d+)', java)
         if not match or int(match.group(1)) < 17:
             raise RuntimeError('Java 17 or newer is required')
         manifest['java'] = java.strip()
-        binary = install_maestro(scratch)
+        binary = install_maestro(scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'))
         version = children.command('maestro-version', [str(binary), '--version'])
         if MAESTRO_VERSION not in version.splitlines():
             raise RuntimeError('unexpected Maestro version')
