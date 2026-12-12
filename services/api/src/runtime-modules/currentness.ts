@@ -70,9 +70,16 @@ export class CurrentSuppressionAuthority implements SuppressionLedger {
   currentSequence(): number {
     return this.readCurrentWitness().sequence;
   }
-  lookup(accountId: string): DisableRecord | null { this.currentSequence(); return this.ledger.lookup(accountId); }
+  lookup(accountId: string): DisableRecord | null {
+    this.readCurrentWitness();
+    return this.ledger.lookupVerified(accountId);
+  }
+  lookupWithCheckpoint(accountId: string): { checkpoint: Witness; record: DisableRecord | null } {
+    const { witness } = this.readCurrentWitness();
+    return { checkpoint: witness, record: this.ledger.lookupVerified(accountId) };
+  }
   recordDisable(input: Omit<DisableRecord, 'sequence'>): DisableRecord {
-    const before = this.readCurrentWitness().witness; const prior = this.ledger.lookup(input.accountId);
+    const before = this.readCurrentWitness().witness; const prior = this.ledger.lookupVerified(input.accountId);
     if (prior) {
       if (canonicalDisable(prior) !== canonicalDisable({ ...input, sequence: prior.sequence })) throw new Error('Suppression evidence conflict');
       return prior;
@@ -92,7 +99,10 @@ export class CurrentSuppressionAuthority implements SuppressionLedger {
     } catch (error) { this.unusable = true; throw error; }
   }
   reconcileRestoreWithWitness(apply: (record: DisableRecord) => void): Witness {
-    const before = this.checkpoint(); this.ledger.forEachRecord(apply, 100000, true);
+    const before = this.checkpoint();
+    let count = 0;
+    this.ledger.forEachRecord(record => { count++; apply(record); }, 100000, true);
+    if (before.committedSequence === 0 && count === 0) return before;
     const after = this.checkpoint();
     if (before.revision !== after.revision || before.committedHeadDigest !== after.committedHeadDigest) throw new Error('Suppression changed during admission');
     return after;

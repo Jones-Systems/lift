@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, relative } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import type { Sqlite } from '../storage.js';
 import { hash } from '../storage.js';
 import { DomainError } from '../errors.js';
 import { phoneEmail } from '../phone/challenges.js';
-import { assertActive } from './guards.js';
+import { assertActive, prepareCached } from './guards.js';
 import { evidenceCanonical, evidenceDigest } from './evidence-codec.js';
 import { bindSourceSubscriptionStatusStoreCurrentness, readSourceSubscriptionStatusStoreCurrentness,
   readSourceSubscriptionStatusStoreCurrentnessWithRecord,
@@ -67,12 +67,15 @@ type ContinuityState = { db: Sqlite; path: string; identity: string; generation:
 const continuity = new WeakMap<SourceActionContinuityWitness, ContinuityState>();
 const continuityByDatabase = new WeakMap<Sqlite, ContinuityState>();
 // Independent of main handles; only the root custodian writes the native record.
-const continuityHighWater = new Map<string, { identity: string; revision: number; observed: number; bytes: string; record: ContinuityRecord }>();
+const continuityHighWater = new Map<string, {
+  identity: string; revision: number; observed: number; bytes: string; buffer: Buffer; record: ContinuityRecord;
+  aboveHome: readonly (readonly [string, bigint, bigint])[];
+}>();
 function sameGeneration(a: SourceLifecycleEvidenceGeneration, b: SourceLifecycleEvidenceGeneration): boolean {
   return a.mainStoreId === b.mainStoreId && a.databaseGeneration === b.databaseGeneration && a.witnessRevision === b.witnessRevision;
 }
 function nativeContinuity(path: string): { record: ContinuityRecord; identity: string; bytes: string } {
-  if (!isAbsolute(path) || path.length > 4096 || realpathSync(path) !== path || !process.getuid) actionHeld();
+  if (!isAbsolute(path) || path.length > 4096 || resolve(path) !== path || path.includes('\0') || !process.getuid) actionHeld();
   const uid = process.getuid(), parents: unknown[] = [];
   let parent = dirname(path);
   const home = homedir();
@@ -80,17 +83,41 @@ function nativeContinuity(path: string): { record: ContinuityRecord; identity: s
   if (!rel || rel.startsWith('..')) actionHeld();
   for (;;) {
     const stat = lstatSync(parent, { bigint: true });
-    if (!stat.isDirectory() || Number(stat.uid) !== uid || (stat.mode & 0o7777n) !== 0o700n) actionHeld();
+    if (stat.isSymbolicLink() || !stat.isDirectory() || Number(stat.uid) !== uid || (stat.mode & 0o7777n) !== 0o700n) actionHeld();
     parents.push([parent, String(stat.dev), String(stat.ino)]);
     if (parent === home) break;
     parent = dirname(parent);
   }
   const before = lstatSync(path, { bigint: true });
-  const valid = (stat: typeof before) => stat.isFile() && stat.nlink === 1n && Number(stat.uid) === uid &&
+  const valid = (stat: typeof before) => !stat.isSymbolicLink() && stat.isFile() && stat.nlink === 1n && Number(stat.uid) === uid &&
     (stat.mode & 0o7777n) === 0o600n && stat.size > 0n && stat.size <= 2048n;
   if (!valid(before)) actionHeld();
+  const id = evidenceCanonical([path, String(before.dev), String(before.ino), parents]);
+  const prior = continuityHighWater.get(path);
+  let aboveHome: readonly (readonly [string, bigint, bigint])[];
+  if (prior && id === prior.identity) {
+    for (let i = 0; i < prior.aboveHome.length; i++) {
+      const [ancPath, ancDev, ancIno] = prior.aboveHome[i]!;
+      const st = lstatSync(ancPath, { bigint: true });
+      if (st.isSymbolicLink() || !st.isDirectory() || st.dev !== ancDev || st.ino !== ancIno) actionHeld();
+    }
+    aboveHome = prior.aboveHome;
+  } else {
+    if (realpathSync(path) !== path) actionHeld();
+    const collected: (readonly [string, bigint, bigint])[] = [];
+    let cursor = dirname(home);
+    if (cursor !== home) {
+      for (;;) {
+        const st = lstatSync(cursor, { bigint: true });
+        if (st.isSymbolicLink() || !st.isDirectory()) actionHeld();
+        collected.push([cursor, st.dev, st.ino]);
+        const next = dirname(cursor); if (cursor === next) break; cursor = next;
+      }
+    }
+    aboveHome = collected;
+  }
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-  let bytes: string;
+  let slice: Buffer;
   try {
     const opened = fstatSync(fd, { bigint: true });
     if (!valid(opened) || opened.dev !== before.dev || opened.ino !== before.ino) actionHeld();
@@ -100,13 +127,12 @@ function nativeContinuity(path: string): { record: ContinuityRecord; identity: s
     if (count !== Number(before.size) || count > 2048 || !valid(after) || !valid(named) ||
       after.dev !== before.dev || after.ino !== before.ino || named.dev !== before.dev || named.ino !== before.ino ||
       after.mtimeNs !== before.mtimeNs || after.ctimeNs !== before.ctimeNs) actionHeld();
-    bytes = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, count));
+    slice = buffer.subarray(0, count);
   } finally { closeSync(fd); }
-  const id = evidenceCanonical([path, String(before.dev), String(before.ino), parents]);
-  const prior = continuityHighWater.get(path);
-  if (prior && id === prior.identity && bytes === prior.bytes) {
-    return { record: prior.record, identity: id, bytes };
+  if (prior && id === prior.identity && slice.equals(prior.buffer)) {
+    return { record: prior.record, identity: id, bytes: prior.bytes };
   }
+  const bytes = new TextDecoder('utf-8', { fatal: true }).decode(slice);
   const input: unknown = JSON.parse(bytes);
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).sort().join(',') !==
     'databaseGeneration,mainStoreId,observedAtMs,restoreBoundaryMs,revision,schema,witnessRevision') actionHeld();
@@ -119,7 +145,7 @@ function nativeContinuity(path: string): { record: ContinuityRecord; identity: s
   if (prior && (id !== prior.identity || r.revision < prior.revision || r.observedAtMs < prior.observed ||
     (r.revision === prior.revision && bytes !== prior.bytes))) actionHeld();
   const record = Object.freeze({ ...r });
-  continuityHighWater.set(path, { identity: id, revision: r.revision, observed: r.observedAtMs, bytes, record });
+  continuityHighWater.set(path, { identity: id, revision: r.revision, observed: r.observedAtMs, bytes, buffer: Buffer.from(slice), record, aboveHome });
   return { record, identity: id, bytes };
 }
 function recordGeneration(r: ContinuityRecord): SourceLifecycleEvidenceGeneration {
@@ -166,7 +192,7 @@ export function assertSourceActionContext(db: Sqlite, context: AccountContext, n
   if (!context || Object.keys(context).sort().join(',') !== 'accountId,authUserId,epoch,sessionId' ||
     ![context.accountId, context.authUserId, context.sessionId].every(actionId) || !actionInteger(context.epoch)) actionUnavailable();
   assertActive(db, context);
-  const row = db.prepare('SELECT expiresAt FROM session WHERE id=? AND userId=?').get(context.sessionId, context.authUserId) as { expiresAt: number } | undefined;
+  const row = prepareCached(db, 'SELECT expiresAt FROM session WHERE id=? AND userId=?').get(context.sessionId, context.authUserId) as { expiresAt: number } | undefined;
   if (!row || !actionInteger(row.expiresAt) || row.expiresAt <= now) actionUnavailable();
   return row.expiresAt;
 }
@@ -200,7 +226,7 @@ export function assertSourceActionChallengeCurrent(db: Sqlite, c: ActionChalleng
   assertSourceActionContext(db, context, now);
   const current = readSourceActionContinuity(db, witness, now), key = actionKey(keys, c.key_id);
   const subject = readSourceActionSubject(db, context, c.method, key, now);
-  const budget = db.prepare('SELECT binding_revision FROM account_action_challenge_budgets WHERE account_id=? AND auth_user_id=?')
+  const budget = prepareCached(db, 'SELECT binding_revision FROM account_action_challenge_budgets WHERE account_id=? AND auth_user_id=?')
     .get(context.accountId, context.authUserId) as { binding_revision: number } | undefined;
   if (c.account_id !== context.accountId || c.auth_user_id !== context.authUserId || c.session_id !== context.sessionId || c.lifecycle_epoch !== context.epoch ||
     c.expires_at_ms <= now || c.issued_at_ms > now || c.generation_digest !== evidenceDigest(current.generation) || c.continuity_digest !== current.continuityDigest ||
@@ -209,6 +235,8 @@ export function assertSourceActionChallengeCurrent(db: Sqlite, c: ActionChalleng
     c.binding_revision !== budget?.binding_revision || c.subject_kind !== subject.kind || c.provenance_id !== subject.provenanceId ||
     !equalActionMac(c.subject_digest, subject.subjectDigest) || !equalActionMac(c.provenance_digest, subject.provenanceDigest)) actionUnavailable();
   // The actual authority validates the captured checkpoint as a prefix, including its head.
+  if (c.checkpoint_sequence === current.checkpoint.committedSequence && c.checkpoint_head === current.checkpoint.committedHeadDigest &&
+    actionInteger(c.checkpoint_revision) && actionInteger(c.checkpoint_sequence)) return;
   const state = continuity.get(witness)!;
   readSourceLifecycleStoreCurrentness(state.port, { authorityId: c.authority_id, ledgerSchemaDigest: c.authority_schema_digest,
     revision: c.checkpoint_revision, committedSequence: c.checkpoint_sequence, committedHeadDigest: c.checkpoint_head });
@@ -322,9 +350,9 @@ export function bindSourceSubscriptionStatusContinuityWitness(db:Sqlite, evidenc
     return actionHeld();
   }
 }
-export function assertSourceSubscriptionStatusContinuityRecord(db:Sqlite, generation:SourceLifecycleEvidenceGeneration):SourceSubscriptionStatusNativeRecord {
+export function assertSourceSubscriptionStatusContinuityRecord(db:Sqlite, generation:SourceLifecycleEvidenceGeneration, verifiedFile?:string):SourceSubscriptionStatusNativeRecord {
   try {
-    const state = statusContinuityByDatabase.get(db); if (!state || statusFile(db) !== state.file) actionHeld();
+    const state = statusContinuityByDatabase.get(db); if (!state || (verifiedFile ?? statusFile(db)) !== state.file) actionHeld();
     const read = nativeContinuity(state.path); statusDate(read.record.observedAtMs);
     if (read.identity !== state.identity || !sameGeneration(read.record, generation) ||
       !sameGeneration(generation, state.generation) || statusContinuityDigest(read.record) !== state.digest) actionHeld();

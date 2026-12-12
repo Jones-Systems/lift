@@ -36,7 +36,7 @@ export function assertChildIdentity(path: string, parentDirectory: string, uid: 
   lexicalPath(path);
   const stat = lstatSync(path, { bigint: true });
   if (stat.isSymbolicLink()) throw new Error('Symlink component');
-  if (realpathSync(path) !== path || !stat.isFile() || stat.nlink !== 1n || Number(stat.uid) !== uid || (Number(stat.mode) & 0o7777) !== 0o600)
+  if (!stat.isFile() || stat.nlink !== 1n || Number(stat.uid) !== uid || (Number(stat.mode) & 0o7777) !== 0o600)
     throw new Error('File custody mismatch');
   if (String(stat.dev) !== expected.device || String(stat.ino) !== expected.inode || Number(stat.uid) !== expected.uid)
     throw new Error('File identity changed');
@@ -63,7 +63,7 @@ function assertCanonicalFileWithAncestors(path: string, uid: number, expected: F
     }
   }
   if (matchedAncestors !== ancestors.size) throw new Error('File identity changed');
-  if (realpathSync(path) !== path || !targetStat.isFile() || targetStat.nlink !== 1n || Number(targetStat.uid) !== uid || (Number(targetStat.mode) & 0o7777) !== 0o600)
+  if (!targetStat.isFile() || targetStat.nlink !== 1n || Number(targetStat.uid) !== uid || (Number(targetStat.mode) & 0o7777) !== 0o600)
     throw new Error('File custody mismatch');
   if (String(targetStat.dev) !== expected.device || String(targetStat.ino) !== expected.inode || Number(targetStat.uid) !== expected.uid)
     throw new Error('File identity changed');
@@ -100,14 +100,23 @@ export function syncFile(path: string, uid: number): void {
   finally { closeSync(fd); }
   assertIdentity(path, uid, expected); syncDirectory(dirname(path));
 }
+function cloneJsonValue<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(item => cloneJsonValue(item)) as unknown as T;
+  const copy: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) copy[k] = cloneJsonValue(v);
+  return copy as T;
+}
 export class JsonFile<T> {
   private identity: FileIdentity;
   private digest: string;
+  private expectedBuffer: Buffer | null = null;
+  private cachedValue: T | undefined;
   private failed = false;
   constructor(readonly path: string, private readonly uid: number, private readonly schema: z.ZodType<T>, private readonly fault: FaultPoint = noFault) {
     this.identity = canonicalPath(path, uid); this.digest = fileDigest(path, uid, 65536); this.read();
   }
-  private bytes(verifiedParent?: string, ancestors?: ReadonlyMap<string, FileIdentity>): string {
+  private readRaw(verifiedParent?: string, ancestors?: ReadonlyMap<string, FileIdentity>): { buffer: Buffer; matched: boolean; text?: string } {
     if (this.failed) throw new Error('Authority file latched');
     if (ancestors) assertCanonicalFileWithAncestors(this.path, this.uid, this.identity, ancestors);
     else if (verifiedParent !== undefined) assertChildIdentity(this.path, verifiedParent, this.uid, this.identity);
@@ -119,29 +128,55 @@ export class JsonFile<T> {
         String(stat.ino) !== this.identity.inode || String(stat.dev) !== this.identity.device || stat.size > 65536n) throw new Error('Authority record custody/bounds');
       const buffer = Buffer.alloc(Number(stat.size)); let offset = 0;
       while (offset < buffer.length) { const read = readSync(fd, buffer, offset, buffer.length - offset, offset); if (!read) throw new Error('Short authority read'); offset += read; }
-      const bytes = new TextDecoder('utf-8',{fatal:true}).decode(buffer); if (createHash('sha256').update(bytes).digest('hex') !== this.digest) throw new Error('Authority record externally changed');
+      const matched = this.expectedBuffer !== null && buffer.equals(this.expectedBuffer);
+      let text: string | undefined;
+      if (!matched) {
+        text = new TextDecoder('utf-8',{fatal:true}).decode(buffer);
+        if (createHash('sha256').update(text).digest('hex') !== this.digest) throw new Error('Authority record externally changed');
+      }
       const after = lstatSync(this.path, { bigint: true });
       if (after.isSymbolicLink() || !after.isFile() || after.nlink !== 1n || Number(after.uid) !== this.uid || (Number(after.mode) & 0o7777) !== 0o600 ||
         String(after.ino) !== this.identity.inode || String(after.dev) !== this.identity.device) throw new Error('File identity changed');
-      return bytes;
+      return text !== undefined ? { buffer, matched, text } : { buffer, matched };
     } catch (error) { this.failed = true; throw error; } finally { closeSync(fd); }
   }
-  read(): T { try { return this.schema.parse(strictJson(this.bytes())); } catch (error) { this.failed = true; throw error; } }
+  private readCached(verifiedParent?: string, ancestors?: ReadonlyMap<string, FileIdentity>, clone = true): T {
+    try {
+      const { buffer, matched, text } = this.readRaw(verifiedParent, ancestors);
+      if (matched && this.cachedValue !== undefined) return clone ? cloneJsonValue(this.cachedValue) : this.cachedValue;
+      const decoded = text ?? new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      const parsed = this.schema.parse(strictJson(decoded));
+      this.expectedBuffer = buffer;
+      this.cachedValue = cloneJsonValue(parsed);
+      return parsed;
+    } catch (error) { this.failed = true; throw error; }
+  }
+  read(): T { return this.readCached(); }
   readWithinVerifiedDirectory(directory: string): T {
-    try { return this.schema.parse(strictJson(this.bytes(directory))); } catch (error) { this.failed = true; throw error; }
+    return this.readCached(directory);
   }
   readWithAncestors(ancestors: ReadonlyMap<string, FileIdentity>): T {
-    try { return this.schema.parse(strictJson(this.bytes(undefined, ancestors))); } catch (error) { this.failed = true; throw error; }
+    return this.readCached(undefined, ancestors);
+  }
+  readWithAncestorsReadonly(ancestors: ReadonlyMap<string, FileIdentity>): T {
+    return this.readCached(undefined, ancestors, false);
   }
   replace(value: T, label: string): void {
-    this.read(); const bytes = JSON.stringify(this.schema.parse(value)) + '\n'; if (Buffer.byteLength(bytes) > 65536) throw new Error('Authority record bounds');
+    this.read(); const parsed = this.schema.parse(value);
+    const bytes = JSON.stringify(parsed) + '\n';
+    const expectedBuf = Buffer.from(bytes, 'utf8');
+    if (expectedBuf.length > 65536) throw new Error('Authority record bounds');
     const temporary = join(dirname(this.path), `.replace-${randomUUID()}`); let fd: number | undefined;
     try {
       this.fault(`${label}:before-write`); fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-      writeFileSync(fd, bytes); this.fault(`${label}:before-fsync`); fsyncSync(fd); this.fault(`${label}:after-fsync`); closeSync(fd); fd = undefined;
+      writeFileSync(fd, expectedBuf); this.fault(`${label}:before-fsync`); fsyncSync(fd); this.fault(`${label}:after-fsync`); closeSync(fd); fd = undefined;
       this.read(); renameSync(temporary, this.path); this.fault(`${label}:after-rename`); syncDirectory(dirname(this.path)); this.fault(`${label}:after-directory-fsync`);
-      this.identity = canonicalPath(this.path, this.uid); this.digest = createHash('sha256').update(bytes).digest('hex');
-      if (this.bytes() !== bytes) throw new Error('Authority replace readback');
+      this.identity = canonicalPath(this.path, this.uid); this.digest = createHash('sha256').update(expectedBuf).digest('hex');
+      this.expectedBuffer = null; this.cachedValue = undefined;
+      const readback = this.readRaw();
+      if (!readback.buffer.equals(expectedBuf)) throw new Error('Authority replace readback');
+      this.expectedBuffer = expectedBuf;
+      this.cachedValue = cloneJsonValue(this.schema.parse(strictJson(bytes)));
     } catch (error) { this.failed = true; throw error; } finally { if (fd !== undefined) closeSync(fd); }
   }
   static create<T>(path: string, uid: number, schema: z.ZodType<T>, value: T, fault: FaultPoint = noFault): JsonFile<T> {
@@ -169,7 +204,7 @@ export class AuthorityLock {
   }
   assert(): void {
     if (this.released) throw new Error('Authority owner closed');
-    if (this.record.readWithAncestors(this.ancestorIdentities).nonce !== this.nonce) throw new Error('Authority lock ownership lost');
+    if (this.record.readWithAncestorsReadonly(this.ancestorIdentities).nonce !== this.nonce) throw new Error('Authority lock ownership lost');
   }
   release(): void {
     if (this.released) return; this.assert(); unlinkSync(join(this.lockPath, 'owner.json')); syncDirectory(this.lockPath);

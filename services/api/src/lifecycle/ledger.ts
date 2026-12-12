@@ -56,6 +56,18 @@ function matchTableColumns(
   return true;
 }
 
+type ValidatedSchemaState = {
+  schemaVersion: number;
+  dataVersion: number;
+  totalChanges: number;
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+};
+const validatedLedgerSchemas = new WeakMap<ExistingSuppressionLedger, ValidatedSchemaState>();
+
 // Custody/provisioning is root-owned. This opens only an explicitly bound existing authority; it never creates one.
 export class ExistingSuppressionLedger implements SuppressionLedger {
   private readonly db: Database.Database;
@@ -72,6 +84,7 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
   private readonly stmtTableInfoAuthority: Database.Statement;
   private readonly stmtTableInfoRecords: Database.Statement;
   private readonly stmtForEachRecord: Database.Statement;
+  private readonly stmtVersions: Database.Statement;
   constructor(private readonly path: string, private readonly identity: string, minimumSequence: number) {
     const resolvedPath = resolve(path), parentDir = dirname(path);
     if (!isAbsolute(path) || !identity || !Number.isSafeInteger(minimumSequence) || minimumSequence < 0 ||
@@ -95,6 +108,7 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
         CASE WHEN length(CAST(auth_user_id AS BLOB)) BETWEEN 1 AND 256 THEN auth_user_id ELSE NULL END auth_user_id,
         CASE WHEN length(CAST(request_id AS BLOB)) BETWEEN 1 AND 256 THEN request_id ELSE NULL END request_id
         FROM suppression_records ORDER BY sequence`);
+      this.stmtVersions = this.db.prepare('SELECT (SELECT * FROM pragma_schema_version) AS sv, (SELECT * FROM pragma_data_version) AS dv, total_changes() AS tc');
       this.currentSequence();
     }
     catch (error) { this.db.close(); throw error; }
@@ -114,16 +128,19 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
       throw new Error('Suppression authority binding lost');
     return this.currentSequenceVerified();
   }
-  lookup(accountId: string): DisableRecord | null {
-    this.currentSequence();
+  lookupVerified(accountId: string): DisableRecord | null {
     const row = this.stmtLookup.get(accountId) as Row | undefined;
     return row ? record(row) : null;
+  }
+  lookup(accountId: string): DisableRecord | null {
+    this.currentSequence();
+    return this.lookupVerified(accountId);
   }
   recordDisable(input: Omit<DisableRecord, 'sequence'>): DisableRecord {
     if (!input.accountId || !input.authUserId || !input.requestId || !Number.isSafeInteger(input.epoch) || input.epoch < 1 ||
       !Number.isSafeInteger(input.disabledAtMs) || input.disabledAtMs < 0) throw new Error('Invalid suppression evidence');
     return this.db.transaction(() => {
-      const sequence = this.currentSequence(); const prior = this.lookup(input.accountId);
+      const sequence = this.currentSequence(); const prior = this.lookupVerified(input.accountId);
       if (prior) {
         if (prior.authUserId !== input.authUserId || prior.epoch !== input.epoch || prior.requestId !== input.requestId)
           throw new Error('Suppression evidence conflict');
@@ -143,6 +160,15 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
     return after;
   }
   validateSchema(): void {
+    const stat = statSync(this.path, { bigint: true });
+    const versions = this.stmtVersions.get() as { sv: number; dv: number; tc: number };
+    const cached = validatedLedgerSchemas.get(this);
+    if (cached && cached.schemaVersion === versions.sv && cached.dataVersion === versions.dv &&
+      cached.totalChanges === versions.tc && cached.dev === stat.dev && cached.ino === stat.ino &&
+      cached.size === stat.size && cached.mtimeNs === stat.mtimeNs && cached.ctimeNs === stat.ctimeNs) {
+      return;
+    }
+    validatedLedgerSchemas.delete(this);
     const inventory = this.stmtInventory.get() as { n: number; bytes: number };
     if (inventory.n !== 10 || inventory.bytes > 65536) throw new Error('Suppression schema bounds');
     const actual = this.stmtSchema.all() as { type: string; name: string; sql: string | null }[];
@@ -165,6 +191,16 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
     const recCols = this.stmtTableInfoRecords.all() as { name: string; type: string; notnull: number; pk: number; dflt_value: unknown }[];
     if (!matchTableColumns(authCols, expectedAuthorityColumns) || !matchTableColumns(recCols, expectedRecordsColumns))
       throw new Error('Suppression columns mismatch');
+    validatedLedgerSchemas.set(this, {
+      schemaVersion: versions.sv,
+      dataVersion: versions.dv,
+      totalChanges: versions.tc,
+      dev: stat.dev,
+      ino: stat.ino,
+      size: stat.size,
+      mtimeNs: stat.mtimeNs,
+      ctimeNs: stat.ctimeNs,
+    });
   }
   forEachRecord(apply: (entry: DisableRecord) => void, maximum = 100000, verified = false): void {
     this.validateSchema(); const sequence = verified ? this.currentSequenceVerified() : this.currentSequence();

@@ -35,8 +35,11 @@ export async function upgrade27(db:Sqlite,path:string) {
 export async function source27Fixture(t:TestContext,upgrade=true) {
   const baseCleanup:(()=>unknown)[]=[];let cleanupExtra=async()=>{};
   t.after(async()=>{try {await cleanupExtra();} finally {for(const cleanup of baseCleanup)await cleanup();}});
-  const base=source26Fixture({after:(callback:()=>unknown)=>baseCleanup.push(callback),diagnostic:t.diagnostic.bind(t)} as unknown as TestContext); configure(base.db);
-  if (upgrade) {base.barrier();await upgrade27(base.db,base.path);}
+  const base = upgrade
+    ? source26Fixture({after:(callback:()=>unknown)=>baseCleanup.push(callback),diagnostic:t.diagnostic.bind(t)} as unknown as TestContext, 27, undefined, undefined, selectSourceSubscriptionStatusMigrations())
+    : source26Fixture({after:(callback:()=>unknown)=>baseCleanup.push(callback),diagnostic:t.diagnostic.bind(t)} as unknown as TestContext);
+  configure(base.db);
+  if (upgrade) base.barrier();
   let calls=0,lost=false,captureMissing=false,throwStart:SourceStatusProducerKind|null=null;
   type Producer={kind:SourceStatusProducerKind;done:ReturnType<typeof deferred<void>>;handle:SourceStatusOriginalProducer;completed:boolean;resourcesEnded:boolean;
     outcome:'success'|'rejection'|'cancelled';cancelRequested:boolean;cancelComplete:boolean;cancel:ReturnType<typeof deferred<void>>;finishResources:()=>void;stop:()=>void};
