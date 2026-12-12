@@ -100,15 +100,18 @@ API_TESTS = {
 # file-isolated shards below; every file still runs exactly once, serially inside its own shard process.
 LIFECYCLE_RUNTIME_SHARDS = 4
 LIFECYCLE_RUNTIME_SECONDS = {
-    "tests/purchases/status-projection.test.ts": 140, "tests/purchases/status-source.test.ts": 54,
-    "tests/lifecycle-evidence.test.ts": 44, "tests/lifecycle-provider-revocation.test.ts": 33,
-    "tests/lifecycle-reauthentication.test.ts": 24, "tests/integration/account-modules/server.test.ts": 14,
-    "tests/lifecycle-reauthentication-source.test.ts": 13, "tests/runtime-modules/late-boundary-regression.test.ts": 12,
-    "tests/runtime-modules/restore-admission.test.ts": 10, "tests/integration/request-factories.test.ts": 9,
-    "tests/runtime-modules/relocated-admission.test.ts": 7, "tests/runtime-modules/capability-and-denial.test.ts": 6,
-    "tests/runtime-modules/export-http.test.ts": 6, "tests/runtime-modules/composition-http.test.ts": 5,
-    "tests/runtime-modules/restore-drill.test.ts": 5, "tests/runtime-modules/closed-read-admission.test.ts": 5,
-    "tests/runtime-modules/configuration-and-lifetime.test.ts": 4, "tests/lifecycle.test.ts": 3,
+    "tests/purchases/status-source.test.ts": 18, "tests/purchases/status-projection.test.ts": 13,
+    "tests/lifecycle-evidence.test.ts": 10, "tests/runtime-modules/late-boundary-regression.test.ts": 10,
+    "tests/runtime-modules/restore-admission.test.ts": 10, "tests/integration/account-modules/server.test.ts": 9,
+    "tests/integration/request-factories.test.ts": 8, "tests/runtime-modules/relocated-admission.test.ts": 7,
+    "tests/runtime-modules/export-http.test.ts": 6, "tests/lifecycle-provider-revocation.test.ts": 5,
+    "tests/runtime-modules/capability-and-denial.test.ts": 5, "tests/runtime-modules/composition-http.test.ts": 5,
+    "tests/runtime-modules/configuration-and-lifetime.test.ts": 5, "tests/runtime-modules/restore-drill.test.ts": 5,
+    "tests/runtime-modules/closed-read-admission.test.ts": 4, "tests/lifecycle-reauthentication-source.test.ts": 3,
+    "tests/lifecycle-reauthentication.test.ts": 3, "tests/purchases/status-codec.test.ts": 3,
+    "tests/runtime-modules/migrations-and-restart.test.ts": 3, "tests/lifecycle-export.test.ts": 2,
+    "tests/lifecycle-http.test.ts": 2, "tests/lifecycle.test.ts": 2,
+    "tests/runtime-modules/authority-currentness.test.ts": 2, "tests/runtime-modules/closed-read-storage.test.ts": 2,
 }
 NODE_TEST_COUNT = re.compile(r"^\u2139 (tests|suites|pass|fail|cancelled|skipped|todo) (\d+)$", re.M)
 # Final summaries of each test runner. A runner that exits 0 without one, or with zero executed cases, proves nothing.
