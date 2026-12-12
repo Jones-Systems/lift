@@ -98,7 +98,9 @@ API_TESTS = {
 }
 # Observed hosted-runner seconds per lifecycle-runtime file (other files weigh 1). They only balance the
 # file-isolated shards below; every file still runs exactly once, serially inside its own shard process.
-LIFECYCLE_RUNTIME_SHARDS = 4
+# 7 equal-weight shards (~20-25s each on hosted runners, 0s weight spread) prevent any single
+# lifecycle-runtime shard from being stranded at the tail after typecheck or a cold Jest run.
+LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
     "tests/purchases/status-source.test.ts": 18, "tests/purchases/status-projection.test.ts": 13,
     "tests/lifecycle-evidence.test.ts": 10, "tests/runtime-modules/late-boundary-regression.test.ts": 10,
@@ -544,7 +546,7 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         pool.start(index, command, exec_argv, workspace, child_environment, output / result["log"], result)
                         launched = True
                     if pool.running and not launched:
-                        time.sleep(0.05)
+                        time.sleep(0.02)
                 receipt["status"] = "passed"
                 return 0
             except InterruptedError:
