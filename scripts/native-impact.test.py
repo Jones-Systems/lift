@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -41,56 +42,71 @@ def git(repo, *args, data=None):
 
 
 class Fixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Build the same synthetic history once per class. Only the per-test
+        # copies are ever passed to the observer or changed by a test.
+        temp = tempfile.TemporaryDirectory(prefix="native-impact-seed-", dir=ROOT / "scripts")
+        FIXTURES.callback(temp.cleanup)
+        cls.addClassCleanup(temp.cleanup)
+        cls.seed = Path(temp.name)
+        source = cls.seed / "source"
+        source.mkdir()
+        git(source, "init", "--quiet", "--template=", "--initial-branch=fixture")
+        git(source, "config", "user.email", "fixture@example.invalid")
+        git(source, "config", "user.name", "Native fixture")
+        cls.write(source, "apps/form/index.ts", "export const value = 1;\n")
+        cls.write(source, "apps/form/package.json", '{"dependencies":{}}\n')
+        cls.write(source, "apps/form/scripts/driver.py", "raise AssertionError('do not execute')\n")
+        cls.write(source, "services/api/index.ts", "export {};\n")
+        cls.write(source, ".gitattributes", "* text=auto\n")
+        cls.write(source, impact.WORKFLOW, WORKFLOW)
+        cls.write(source, impact.HELPER, (ROOT / impact.HELPER).read_text())
+        cls.write(source, impact.TEST, "# fixture self-test\n")
+        cls.base = cls.commit(source)
+        cls.write(source, "head-only.txt", "head\n")
+        cls.head = cls.commit(source)
+        tooling = shutil.copytree(source, cls.seed / "tooling")
+        cls.initial_merge = cls.commit_merge(tooling, cls.base, cls.head)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="native-impact-", dir=ROOT / "scripts")
         FIXTURES.callback(self.temp.cleanup)
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
-        self.source = self.parent / "source"
-        self.source.mkdir()
-        git(self.source, "init", "--quiet", "--template=", "--initial-branch=fixture")
-        git(self.source, "config", "user.email", "fixture@example.invalid")
-        git(self.source, "config", "user.name", "Native fixture")
-        self.write(self.source, "apps/form/index.ts", "export const value = 1;\n")
-        self.write(self.source, "apps/form/package.json", '{"dependencies":{}}\n')
-        self.write(self.source, "apps/form/scripts/driver.py", "raise AssertionError('do not execute')\n")
-        self.write(self.source, "services/api/index.ts", "export {};\n")
-        self.write(self.source, ".gitattributes", "* text=auto\n")
-        self.write(self.source, impact.WORKFLOW, WORKFLOW)
-        self.write(self.source, impact.HELPER, (ROOT / impact.HELPER).read_text())
-        self.write(self.source, impact.TEST, "# fixture self-test\n")
-        self.base = self.commit(self.source)
-        self.write(self.source, "head-only.txt", "head\n")
-        head = self.commit(self.source)
-        self.tooling = self.parent / "tooling"
-        git(self.parent, "clone", "--quiet", "--no-hardlinks", str(self.source), str(self.tooling))
-        git(self.tooling, "config", "user.email", "fixture@example.invalid")
-        git(self.tooling, "config", "user.name", "Native fixture")
-        self.env = {"SOURCE_SHA": head, "GITHUB_REPOSITORY": "Jones-Systems/lift",
+        self.source = shutil.copytree(self.seed / "source", self.parent / "source")
+        self.tooling = shutil.copytree(self.seed / "tooling", self.parent / "tooling")
+        self.env = {"SOURCE_SHA": self.head, "GITHUB_REPOSITORY": "Jones-Systems/lift",
+                    "GITHUB_SHA": self.initial_merge, "GITHUB_WORKFLOW_SHA": self.initial_merge,
                     "GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/42/merge",
                     "GITHUB_WORKFLOW_REF": "Jones-Systems/lift/" + impact.WORKFLOW + "@refs/pull/42/merge"}
         self.event = {"number": 42, "action": "synchronize", "pull_request": {
-            "head": {"sha": head, "repo": {"full_name": "Jones-Systems/lift"}},
+            "head": {"sha": self.head, "repo": {"full_name": "Jones-Systems/lift"}},
             "base": {"sha": self.base, "ref": "build/lift", "repo": {"full_name": "Jones-Systems/lift"}}}}
-        self.merge()
 
-    def write(self, repo, path, text):
+    @staticmethod
+    def write(repo, path, text):
         target = repo / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
 
-    def commit(self, repo):
+    @staticmethod
+    def commit(repo):
         git(repo, "add", "--all")
         git(repo, "commit", "--quiet", "--allow-empty", "-m", "fixture", "--no-gpg-sign")
         return git(repo, "rev-parse", "HEAD")
 
+    @staticmethod
+    def commit_merge(tooling, base, head):
+        git(tooling, "add", "--all")
+        tree = git(tooling, "write-tree")
+        sha = git(tooling, "commit-tree", tree, "-p", base, "-p", head, data="fixture merge\n")
+        git(tooling, "update-ref", "HEAD", sha)
+        return sha
+
     def merge(self):
         git(self.tooling, "fetch", "--quiet", str(self.source), self.env["SOURCE_SHA"])
-        git(self.tooling, "add", "--all")
-        tree = git(self.tooling, "write-tree")
-        sha = git(self.tooling, "commit-tree", tree, "-p", self.base,
-                  "-p", self.env["SOURCE_SHA"], data="fixture merge\n")
-        git(self.tooling, "update-ref", "HEAD", sha)
+        sha = self.commit_merge(self.tooling, self.base, self.env["SOURCE_SHA"])
         self.env.update(GITHUB_SHA=sha, GITHUB_WORKFLOW_SHA=sha)
 
     def source_changed(self):
