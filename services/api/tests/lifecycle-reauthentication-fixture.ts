@@ -139,7 +139,9 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
   const open = (): Sqlite => {
     assert.ok(handles.filter(h => h.open).length < 2, 'fixture permits at most two main handles');
     const handle: Sqlite = new Database(path); track(handle);
-    chmodSync(path, 0o600); handle.pragma('foreign_keys=ON'); return handle;
+    chmodSync(path, 0o600); handle.pragma('foreign_keys=ON');
+    if (prefix >= 26) { handle.pragma('journal_mode=WAL'); handle.pragma('synchronous=FULL'); }
+    return handle;
   };
   db = open(); install(db, selected.slice(0, prefix));
   const ledgerPath = join(independent, 'ledger.sqlite'), authorityId = randomUUID(), uid = process.getuid!();
@@ -235,7 +237,9 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
   const unavailable = () => { continuityHeld = true; writeFileSync(recordPath, '{"held":true}', { mode: 0o600 }); };
   const closeMain = () => { for (const handle of handles) if (handle.open) handle.close(); };
   const copyMain = (snapshot: string) => {
-    closeMain(); copyFileSync(snapshot, path); db = open();
+    closeMain();
+    for (const suffix of ['-wal', '-shm', '-journal']) rmSync(path + suffix, { force: true });
+    copyFileSync(snapshot, path); db = open();
     const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
     assert.ok(digest(path) === digest(snapshot), 'exact main-copy readback');
   };

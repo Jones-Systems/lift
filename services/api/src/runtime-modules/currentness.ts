@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { hash } from '../storage.js';
 import { ExistingSuppressionLedger, suppressionLedgerSchema } from '../lifecycle/ledger.js';
 import type { DisableRecord, SuppressionLedger } from '../lifecycle/types.js';
-import { AuthorityLock, JsonFile, assertIdentity, canonicalPath, identitySchema, type FaultPoint, noFault } from './files.js';
+import { AuthorityLock, JsonFile, assertChildIdentity, canonicalPath, identitySchema, sameIdentity, type FaultPoint, noFault } from './files.js';
 export const ledgerSchemaDigest = hash(suppressionLedgerSchema);
 const counter = z.number().int().nonnegative().safe();
 export const digestSchema = z.string().regex(/^[a-f0-9]{64}$/);
@@ -42,31 +42,37 @@ export class CurrentSuppressionAuthority implements SuppressionLedger {
       this.currentSequence();
     } catch (error) { this.ledger.close(); this.unusable = true; throw error; }
   }
-  private bind(value: Witness): void {
-    this.lock.assert();
+  private bind(value: Witness, lockVerified = false): void {
+    if (!lockVerified) this.lock.assert();
     if (value.authorityId !== this.authorityId || value.ledgerSchemaDigest !== ledgerSchemaDigest ||
       !Number.isSafeInteger(value.revision + 1)) throw new Error('Witness identity/schema/revision mismatch');
-    assertIdentity(this.lock.directory, this.lock.uid, value.directory, true); assertIdentity(this.ledgerPath, this.lock.uid, value.ledger);
+    if (!sameIdentity(this.lock.directoryIdentity, value.directory)) throw new Error('File identity changed');
+    assertChildIdentity(this.ledgerPath, this.lock.directory, this.lock.uid, value.ledger);
   }
   private chain(): { sequence: number; head: string; prior: string; last: DisableRecord | null } {
     let head = genesisHead(this.authorityId), prior = head, last: DisableRecord | null = null, sequence = 0;
     this.ledger.forEachRecord(record => { prior = head; head = advanceHead(head, record); last = record; sequence++; });
     return { sequence, head, prior, last };
   }
-  checkpoint(): Witness {
-    this.currentSequence(); return this.witness.read();
-  }
-  currentSequence(): number {
+  private readCurrentWitness(): { sequence: number; witness: Witness } {
     if (this.unusable || this.closed) throw new Error('Suppression owner unavailable');
     try {
-      const value = this.witness.read(); this.bind(value);
-      if (value.pending || this.ledger.currentSequence() !== value.committedSequence) throw new Error('Suppression currentness unresolved');
-      return value.committedSequence;
+      this.lock.assert();
+      const value = this.witness.readWithinVerifiedDirectory(this.lock.directory);
+      this.bind(value, true);
+      if (value.pending || this.ledger.currentSequenceVerified() !== value.committedSequence) throw new Error('Suppression currentness unresolved');
+      return { sequence: value.committedSequence, witness: value };
     } catch (error) { this.unusable = true; throw error; }
+  }
+  checkpoint(): Witness {
+    return this.readCurrentWitness().witness;
+  }
+  currentSequence(): number {
+    return this.readCurrentWitness().sequence;
   }
   lookup(accountId: string): DisableRecord | null { this.currentSequence(); return this.ledger.lookup(accountId); }
   recordDisable(input: Omit<DisableRecord, 'sequence'>): DisableRecord {
-    this.currentSequence(); const before = this.witness.read(); const prior = this.ledger.lookup(input.accountId);
+    const before = this.readCurrentWitness().witness; const prior = this.ledger.lookup(input.accountId);
     if (prior) {
       if (canonicalDisable(prior) !== canonicalDisable({ ...input, sequence: prior.sequence })) throw new Error('Suppression evidence conflict');
       return prior;
@@ -85,11 +91,14 @@ export class CurrentSuppressionAuthority implements SuppressionLedger {
       return record;
     } catch (error) { this.unusable = true; throw error; }
   }
-  reconcileRestore(apply: (record: DisableRecord) => void): number {
-    const before = this.checkpoint(); this.ledger.forEachRecord(apply);
+  reconcileRestoreWithWitness(apply: (record: DisableRecord) => void): Witness {
+    const before = this.checkpoint(); this.ledger.forEachRecord(apply, 100000, true);
     const after = this.checkpoint();
     if (before.revision !== after.revision || before.committedHeadDigest !== after.committedHeadDigest) throw new Error('Suppression changed during admission');
-    return after.committedSequence;
+    return after;
+  }
+  reconcileRestore(apply: (record: DisableRecord) => void): number {
+    return this.reconcileRestoreWithWitness(apply).committedSequence;
   }
   close(): void { if (this.closed) return; this.closed = true; this.ledger.close(); }
 }

@@ -175,16 +175,35 @@ export const actionReauthenticationSchemaObjects = Object.freeze([
   Object.freeze({ type: 'trigger', name: 'action_proof_retained', sql: actionReauthenticationMigrationSql.slice(16300, 16442) }),
 ]);
 const normalize = (sql: string) => sql.trim().replace(/;$/, '').replace(/\s+/g, ' ');
-export function assertActionReauthenticationSchema(db: Sqlite, installed: boolean): void {
-  const rows = db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
+const actionReauthenticationOwnedTables: ReadonlySet<string> = new Set(actionReauthenticationTables);
+const actionReauthenticationExpectedByName: ReadonlyMap<string, Readonly<{ type: string; rawSql: string; sql: string }>> = new Map(
+  actionReauthenticationSchemaObjects.map(object => [object.name, Object.freeze({
+    type: object.type, rawSql: object.sql.trim().replace(/;$/, ''), sql: normalize(object.sql),
+  })]),
+);
+export function assertActionReauthenticationSchema(db: Sqlite, installed: boolean,
+  prefetchedRows?: readonly Readonly<{ type: string; name: string; tbl_name: string; sql: string | null }>[]): void {
+  const rows = prefetchedRows ?? db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
     { type: string; name: string; tbl_name: string; sql: string | null }[];
-  const related = rows.filter(row => actionReauthenticationSchemaObjects.some(object => object.name === row.name) ||
-    actionReauthenticationTables.includes(row.tbl_name));
   if (!installed) {
-    if (related.length) throw new DomainError(503, 'action_reauthentication_schema_held');
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      if (actionReauthenticationExpectedByName.has(row.name) || actionReauthenticationOwnedTables.has(row.tbl_name))
+        throw new DomainError(503, 'action_reauthentication_schema_held');
+    }
     return;
   }
-  if (related.length !== actionReauthenticationSchemaObjects.length || actionReauthenticationSchemaObjects.some(object =>
-    !related.some(row => row.name === object.name && row.type === object.type && row.sql !== null && normalize(row.sql) === normalize(object.sql))))
-    throw new DomainError(503, 'action_reauthentication_schema_held');
+  let matched = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    const expected = actionReauthenticationExpectedByName.get(row.name);
+    if (!expected) {
+      if (actionReauthenticationOwnedTables.has(row.tbl_name)) throw new DomainError(503, 'action_reauthentication_schema_held');
+      continue;
+    }
+    if (row.type !== expected.type || row.sql === null || (row.sql !== expected.rawSql && normalize(row.sql) !== expected.sql))
+      throw new DomainError(503, 'action_reauthentication_schema_held');
+    matched++;
+  }
+  if (matched !== actionReauthenticationExpectedByName.size) throw new DomainError(503, 'action_reauthentication_schema_held');
 }
