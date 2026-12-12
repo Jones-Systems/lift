@@ -28,7 +28,7 @@ export function ReadyScreen({ view, name, titleRef, onToday }: {
       <View testID="a-ready">
         <ScreenHead display title={COPY.ready.title(name)} titleRef={titleRef} titleTestID="a-ready-title" />
         <ScreenBody>
-          <ReadyCard summary={view.summary} unfold={view.unfold} />
+          <ReadyCard summary={view.summary} unfold={view.unfold} settled={view.start?.status === 'pending'} />
           {view.start ? <StartStatus start={view.start} /> : null}
         </ScreenBody>
       </View>

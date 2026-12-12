@@ -213,3 +213,20 @@ test('blankDraft opens at Welcome with nothing answered', () => {
   assert.deepEqual(draft.answers, {});
   assert.deepEqual(draft.preferences, {});
 });
+
+test('blockedReason names what a dimmed Continue is waiting for, and nothing once the screen can continue', () => {
+  const empty = state();
+  const cases = [
+    ['name', 'name'], ['goals', 'goals'], ['experience', 'experience'], ['equipment', 'equipment'],
+    ['days', 'days'], ['length', 'length'], ['work-around-check', 'check'], ['week', 'week'],
+  ];
+  for (const [screen, reason] of cases) assert.equal(route.blockedReason(screen, empty), reason, screen);
+  assert.equal(route.blockedReason('name', state({ answers: { name: '   ' } })), 'name', 'a blank name still waits');
+  const done = answered({ answers: { injury: { areas: ['knee'], worsening: 'no', skipped: false } } });
+  for (const [screen] of cases) assert.equal(route.blockedReason(screen, done), null, screen);
+  // Screens without a completion rule (or with optional answers) never report a reason.
+  for (const screen of ['welcome', 'try', 'body', 'work-around', 'work-around-pause', 'commit', 'building', 'ready']) {
+    assert.equal(route.blockedReason(screen, empty), null, screen);
+  }
+  assert.equal(route.blockedReason('week', answered({ draft: { weekdays: [3, 5] } })), 'week', 'two of three workouts placed');
+});

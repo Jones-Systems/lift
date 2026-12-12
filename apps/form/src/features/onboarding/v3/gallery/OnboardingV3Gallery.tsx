@@ -2,13 +2,13 @@
 // in-memory synthetic server and in-memory device stores, and the real `AuthFlow` for Save over a transport whose
 // `fetch` always throws. Nothing is sent, nothing is stored on the device, and no real account is involved.
 //
-// Text size and motion change live, without a remount. Screen, Restart and Continue remount the flow; the plan
-// result and the build pace are read when the flow next mounts. The page mounts the foundation provider locally,
+// Text size, motion and the device draft's storage change live, without a remount. Screen, Restart and Continue
+// remount the flow; the plan result and the build pace are read when the flow next mounts. The page mounts the foundation provider locally,
 // as the other gallery pages do; product screens never mount the text-size override or the motion override.
 //
 // What this does not prove: haptics (web is a no-op), VoiceOver, spring feel and frame time, native Dynamic Type,
 // real sign-in and real server behavior. The device pass owns those.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthFlow } from '../../../auth/AuthFlow';
@@ -24,17 +24,19 @@ import type { OnboardingScreenV2 } from '../../flow';
 import { OnboardingV3, type OnboardingDone } from '../OnboardingV3';
 import {
   GALLERY_CAPABILITIES, GALLERY_EXERCISES, GALLERY_NOW, GALLERY_SCREENS, createGalleryServer, galleryAuthResources, galleryDraftAt,
-  galleryMountFor, galleryStores, type GalleryMount, type GalleryOutcome, type GalleryPace, type GalleryScreen, type GalleryStart,
-  type GalleryStores,
+  galleryMountFor, galleryStores, unsavableDrafts, type GalleryMount, type GalleryOutcome, type GalleryPace, type GalleryScreen,
+  type GalleryStart, type GalleryStorage, type GalleryStores,
 } from './galleryFixtures';
 
 /* ---------------- the page's choices ---------------- */
 
 type Params = {
   screen: GalleryScreen; text: PreviewText; motion: PreviewMotion; device: PreviewDevice;
-  plan: GalleryOutcome; pace: GalleryPace; start: GalleryStart; chrome: '1' | '0';
+  plan: GalleryOutcome; pace: GalleryPace; start: GalleryStart; storage: GalleryStorage; chrome: '1' | '0';
 };
-const DEFAULTS: Params = { screen: 'welcome', text: 'standard', motion: 'system', device: '17', plan: 'plan', pace: 'staged', start: 'ok', chrome: '1' };
+const DEFAULTS: Params = {
+  screen: 'welcome', text: 'standard', motion: 'system', device: '17', plan: 'plan', pace: 'staged', start: 'ok', storage: 'ok', chrome: '1',
+};
 const ALLOWED: { [K in keyof Params]: readonly string[] } = {
   screen: GALLERY_SCREENS.map(screen => screen.id),
   text: ['standard', 'ax2', 'large'],
@@ -43,6 +45,7 @@ const ALLOWED: { [K in keyof Params]: readonly string[] } = {
   plan: ['plan', 'source', 'unavailable', 'unknown', 'existing'],
   pace: ['staged', 'instant'],
   start: ['ok', 'unknown', 'failed', 'conflict', 'off'],
+  storage: ['ok', 'fails'],
   chrome: ['1', '0'],
 };
 
@@ -60,6 +63,11 @@ const START_OPTIONS: readonly { value: GalleryStart; label: string }[] = [
   { value: 'failed', label: 'Fails' },
   { value: 'conflict', label: 'Plan archived' },
   { value: 'off', label: 'Not offered' },
+];
+
+const STORAGE_OPTIONS: readonly { value: GalleryStorage; label: string }[] = [
+  { value: 'ok', label: 'Saves' },
+  { value: 'fails', label: 'Can’t save' },
 ];
 
 const MAX_EVENTS = 6;
@@ -144,6 +152,8 @@ function Page({ params, setParams }: { params: Params; setParams: (patch: Partia
             onChange={pace => setParams({ pace })} />
           <PreviewChips label="Start" value={params.start} options={START_OPTIONS} testIDPrefix="onboarding-v3-gallery-start"
             onChange={start => setParams({ start })} />
+          <PreviewChips label="Device draft" value={params.storage} options={STORAGE_OPTIONS} testIDPrefix="onboarding-v3-gallery-storage"
+            onChange={storage => setParams({ storage })} />
           <View style={s.divider} />
           <View style={s.events}>
             <Txt role="meta" tone="secondary">Events</Txt>
@@ -157,7 +167,8 @@ function Page({ params, setParams }: { params: Params; setParams: (patch: Partia
       )}>
       {standIn
         ? <GalleryWorkoutStandIn stand={standIn} onBack={() => remount('ready')} />
-        : <FlowHost key={mount.id} mount={mount} authResources={authResources} onLive={setLive} log={log} onStartedWorkout={setStandIn}
+        : <FlowHost key={mount.id} mount={mount} storage={params.storage} authResources={authResources} onLive={setLive} log={log}
+            onStartedWorkout={setStandIn}
             onSignInInstead={() => { log('onSignInInstead'); chooseScreen('welcome'); }} />}
     </PreviewPage>
   );
@@ -166,8 +177,10 @@ function Page({ params, setParams }: { params: Params; setParams: (patch: Partia
 /* ---------------- the flow ---------------- */
 
 /** The real flow for one mount: its own synthetic server, and the device stores the page gave it. */
-function FlowHost({ mount, authResources, onLive, log, onSignInInstead, onStartedWorkout }: {
+function FlowHost({ mount, storage, authResources, onLive, log, onSignInInstead, onStartedWorkout }: {
   mount: Mount;
+  /** Read on every save, so the choice applies at once. */
+  storage: GalleryStorage;
   authResources: ReturnType<typeof galleryAuthResources>;
   onLive: (screen: OnboardingScreenV2) => void;
   log: (text: string) => void;
@@ -175,6 +188,7 @@ function FlowHost({ mount, authResources, onLive, log, onSignInInstead, onStarte
   onStartedWorkout: (stand: StandIn) => void;
 }) {
   const { plan, stores } = mount;
+  const drafts = useMemo(() => (storage === 'fails' ? unsavableDrafts(stores.drafts) : stores.drafts), [storage, stores.drafts]);
   const [server] = useState(() => createGalleryServer({ outcome: plan.outcome, pace: plan.pace, start: mount.start }));
   useEffect(() => () => server.dispose(), [server]);
   const signedIn = plan.identity === 'signed-in';
@@ -187,7 +201,7 @@ function FlowHost({ mount, authResources, onLive, log, onSignInInstead, onStarte
   });
   return (
     <OnboardingV3 mode={signedIn ? 'signed-in-resume' : 'fresh'} account={account} resources={signedIn ? server.resources : null}
-      isCurrentSession={() => true} drafts={stores.drafts} commitments={stores.commitments} handoffs={stores.handoffs}
+      isCurrentSession={() => true} drafts={drafts} commitments={stores.commitments} handoffs={stores.handoffs}
       storedFirstPlanCommand={signedIn ? server.storedFirstPlanCommand : undefined} schedule={signedIn ? server.schedule : undefined}
       firstWorkout={signedIn ? server.firstWorkout : undefined}
       exercises={GALLERY_EXERCISES} metrics={recorder} now={() => GALLERY_NOW} locale="en-US" newKey={newKey}

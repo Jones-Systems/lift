@@ -99,6 +99,14 @@ export async function standInDigest(text: string): Promise<string> {
 
 export type GalleryStores = { port: SecureItemPort & { items: Map<string, string> }; drafts: DraftStore; commitments: CommitmentStore; handoffs: HandoffStore };
 
+/** Whether the device draft can be written: `fails` shows the flow's "progress not saved" line. */
+export type GalleryStorage = 'ok' | 'fails';
+
+/** The same draft store, except every save is refused (as a full or locked keychain would). Loads still work. */
+export function unsavableDrafts(drafts: DraftStore): DraftStore {
+  return { ...drafts, save: async () => { throw new Error('gallery_storage_unavailable'); } };
+}
+
 /** In-memory device stores on the gallery clock. They live only as long as the gallery page. */
 export function galleryStores(): GalleryStores {
   const port = memoryPort();

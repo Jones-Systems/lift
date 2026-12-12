@@ -32,6 +32,22 @@ export function isQuestionComplete(screen: OnboardingScreenV2, state: RouteState
   }
 }
 
+/** What is still missing on a screen whose Continue is unavailable; a key of `COPY.blocked`. */
+export type BlockedReason = 'name' | 'goals' | 'experience' | 'equipment' | 'days' | 'length' | 'check' | 'week';
+
+/**
+ * Why Continue is unavailable on `screen`, or null when it can continue (or the screen has no such rule). The
+ * footer says it next to the dimmed pill, so a disabled Continue is never silent.
+ */
+export function blockedReason(screen: OnboardingScreenV2, state: RouteState): BlockedReason | null {
+  if (isQuestionComplete(screen, state)) return null;
+  switch (screen) {
+    case 'name': case 'goals': case 'experience': case 'equipment': case 'days': case 'length': case 'week': return screen;
+    case 'work-around-check': return 'check';
+    default: return null;
+  }
+}
+
 /** The earliest required question that is not answered, or null. */
 export function firstIncompleteQuestion(state: RouteState): OnboardingScreenV2 | null {
   return REQUIRED.find(screen => !isQuestionComplete(screen, state)) ?? null;

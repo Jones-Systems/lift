@@ -2,7 +2,11 @@
 // It never takes part in the step transition. The figure is driven five ways: held still, played once, looped
 // (Building), driven by practice reps (Try) or nodding on an answer. Reduce Motion forces a still figure (PaperFigure does it) and
 // every flag falls back to a still figure too. Only one animated figure is ever on screen.
-import { useEffect, useState } from 'react';
+//
+// The stage makes room (`stageRoom.ts`): on a short window it draws at its compact sizes, and while the keyboard is
+// up it tucks away (the band closes on `smooth`, the figure fades and pauses) so the question and the footer keep
+// their space. It opens again when the keyboard goes.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import Animated, {
@@ -18,7 +22,8 @@ import { light, variantTheme } from '../../shared/tokens';
 import { LightBackdrop } from '../../shared/light';
 import type { Weekday } from '../flow';
 import { DEFAULT_FEATURES, type OnboardingFeatures } from './flags';
-import { CATCH_UP_SPEED, CLIP_HOLD, REP_MS } from './motionLocal';
+import { advanceRep, repDriverShouldRun } from './repDriver';
+import type { StageRoom } from './stageRoom';
 import { useAppActive } from './useAppActive';
 import { WeekRibbon } from './WeekRibbon';
 
@@ -70,24 +75,39 @@ export function PageLight() {
   );
 }
 
-/** One rep of the squat clip per practice rep, with a bounded catch-up when taps outrun the figure. */
+/**
+ * One rep of the squat clip per practice rep, with a bounded catch-up when taps outrun the figure (`repDriver.ts`).
+ * The frame callback runs only while the figure is behind: once it has caught up it stops itself, and the next
+ * logged rep starts it again. Nothing ticks while the figure is at rest.
+ */
 function useRepDriver(reps: number, enabled: boolean, onComplete: () => void) {
   const repPhase = useSharedValue(0);
   const target = useSharedValue(0);
   const progress = useSharedValue(0);
-  const frame = useFrame(info => {
+  const resting = useSharedValue(true);
+  const control = useRef<{ setActive(active: boolean): void } | null>(null);
+  // On the JS thread, after the figure caught up. A rep logged in between has already raised the target and kept
+  // the callback running, so this stops it only when there is truly nothing left to play.
+  const rest = useCallback(() => {
+    if (!repDriverShouldRun(true, target.value, repPhase.value)) control.current?.setActive(false);
+  }, []);
+  const step = useCallback((info: FrameInfo) => {
     'worklet';
-    const behind = target.value - repPhase.value;
-    if (behind <= 0) return;
-    const speed = behind > 1 ? CATCH_UP_SPEED : 1;
-    repPhase.value = Math.min(target.value, repPhase.value + ((info.timeSincePreviousFrame ?? 16) / REP_MS) * speed);
-    const fraction = repPhase.value % 1;
-    progress.value = fraction === 0 ? 0 : CLIP_HOLD + fraction * (1 - CLIP_HOLD);
-  }, false);
+    const next = advanceRep(repPhase.value, target.value, info.timeSincePreviousFrame);
+    if (next) { repPhase.value = next.phase; progress.value = next.progress; }
+    if ((!next || next.phase >= target.value) && !resting.value) {
+      resting.value = true;
+      scheduleOnRN(rest);
+    }
+  }, []);
+  const frame = useFrame(step, false);
+  control.current = frame;
   useEffect(() => {
     target.value = reps;
     if (reps === 0) { repPhase.value = 0; progress.value = 0; }
-    frame.setActive(enabled && reps > 0);
+    const run = repDriverShouldRun(enabled, reps, repPhase.value);
+    if (run) resting.value = false;
+    frame.setActive(run);
   }, [reps, enabled]);
   useAnimatedReaction(() => repPhase.value >= 3, (done, previous) => {
     if (done && !previous) scheduleOnRN(onComplete);
@@ -95,26 +115,33 @@ function useRepDriver(reps: number, enabled: boolean, onComplete: () => void) {
   return progress;
 }
 
-export function Stage({ size, movement, drive, sun = false, ribbon, paused = false, features = DEFAULT_FEATURES, nod = 0 }: {
+export function Stage({ size, movement, drive, sun = false, ribbon, paused = false, features = DEFAULT_FEATURES, nod = 0, room = 'full' }: {
   size: StageSize; movement: StageMovement; drive: StageDrive; sun?: boolean; ribbon?: StageRibbon | null; paused?: boolean;
   features?: OnboardingFeatures;
   /** Bumped by the flow when an answer lands; the figure nods once per change. */
   nod?: number;
+  /** How much room the page can give the stage (`stageRoom.ts`). */
+  room?: StageRoom;
 }) {
   const reduce = useReduceMotion();
   const { large } = useTextScale();
   const appActive = useAppActive();
-  const [figure, band] = SIZES[large ? 'large' : 'standard'][size];
-  const stopped = paused || !appActive;
+  const tucked = room === 'tucked';
+  // A short window draws the stage at the sizes Large text uses; tucked keeps the figure's size while the band closes.
+  const [figure, open] = SIZES[large || room !== 'full' ? 'large' : 'standard'][size];
+  const band = tucked ? 0 : open;
+  const stopped = paused || !appActive || tucked;
 
-  // Band height on `smooth`; the figure re-renders at its new size under a short crossfade (never scaled).
+  // Band height on `smooth`; the figure re-renders at its new size under a short crossfade (never scaled). Tucking
+  // fades the figure out as the band closes; untucking fades it back in as the band opens.
   const height = useSharedValue(band);
-  const fade = useSharedValue(1);
+  const fade = useSharedValue(tucked ? 0 : 1);
   useEffect(() => {
     height.value = withSpring(band, springConfig('smooth', reduce));
+    if (tucked) { fade.value = withTiming(0, fadeTiming(reduce)); return; }
     fade.value = 0;
     fade.value = withTiming(1, fadeTiming(reduce));
-  }, [band, reduce]);
+  }, [band, reduce, tucked]);
   const bandStyle = useAnimatedStyle(() => ({ height: height.value }));
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
 
@@ -153,14 +180,15 @@ export function Stage({ size, movement, drive, sun = false, ribbon, paused = fal
   if (size === 'hidden') return null;
   return (
     <View testID="a-stage">
-      <Animated.View style={[s.band, bandStyle]}>
+      <Animated.View testID="a-stage-band" style={[s.band, bandStyle]} accessibilityElementsHidden={tucked}
+        importantForAccessibility={tucked ? 'no-hide-descendants' : 'auto'}>
         <Animated.View style={[s.figure, fadeStyle]}>
           {sunOn ? <PaperSun size={figure} /> : null}
           <PaperFigure movement={movement} state={state} size={figure} progress={progress} paused={stopped} decorative testID="a-figure"
             reaction={features.figureNod && !reduce ? { kind: 'nod', key: nod } : undefined} />
         </Animated.View>
       </Animated.View>
-      {ribbon ? (
+      {ribbon && !tucked ? (
         <WeekRibbon weekdays={ribbon.weekdays} today={ribbon.today} days={ribbon.days} minutes={ribbon.minutes} play={ribbon.play} />
       ) : null}
     </View>
@@ -185,7 +213,7 @@ function PaperSun({ size }: { size: number }) {
 }
 
 const s = StyleSheet.create({
-  band: { alignItems: 'center', justifyContent: 'center' },
+  band: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   figure: { position: 'relative' },
   sun: { position: 'absolute', backgroundColor: light.color.glowWarm },
 });
