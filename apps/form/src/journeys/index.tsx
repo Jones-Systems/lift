@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useId, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { AccountHome } from './account';
 import { JourneyView } from './JourneyView';
 import type { Launch } from './launch';
@@ -31,7 +32,27 @@ function ProfileRecovery({ state, back, variant }: { state: Recovery; back?: () 
   </Appearance>;
 }
 
+function HarborCover() {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const mist = palettes.harbor.light;
+  return <>
+    <Image accessible={false} resizeMode="cover" style={s.horizon} source={require('../../assets/journeys/dawn.jpg')} />
+    <Svg width="100%" height="100%">
+      <Defs>
+        <LinearGradient id={id} x1="0" x2="1" y1="0" y2="0">
+          <Stop offset="0" stopColor={mist} stopOpacity={0.97} />
+          <Stop offset="0.34" stopColor={mist} stopOpacity={0.78} />
+          <Stop offset="0.72" stopColor={mist} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={'url(#' + id + ')'} />
+    </Svg>
+  </>;
+}
+
 function Option({ variant, choose }: { variant: Direction; choose(): void }) {
+  const { width, fontScale } = useWindowDimensions();
+  const fullText = width < 365 || fontScale > 1.15;
   const harbor = variant === 'harbor';
   const name = harbor ? 'Harbor' : 'Tempo';
   const description = harbor ? 'One guided session at a time.' : 'Build a rhythm for your week.';
@@ -39,13 +60,17 @@ function Option({ variant, choose }: { variant: Direction; choose(): void }) {
   return <Appearance value={{ variant, large: false }}>
     <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + name} accessibilityHint={description}
       onPress={choose} testID={'choose-' + variant} style={({ pressed }) => [s.option, pressed && s.pressed]}>
-      {harbor ? <Image accessible={false} resizeMode="cover" style={s.horizon}
-        source={require('../../assets/journeys/dawn.jpg')} /> : <View style={s.loop}><Bands days={3} quiet /></View>}
-      <View style={[s.chooserText, s.close]}>
-        <Copy variant="hero">{name}</Copy>
-        <Copy variant="label">{description}</Copy>
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={[s.shade, fullText && s.quietArt]}>
+        {harbor ? <HarborCover /> : <View style={s.loop}><Bands days={3} quiet /></View>}
       </View>
-      <View style={[s.icon, { backgroundColor: p.action }]}><Icon name="arrow" color={p.white} /></View>
+      <View style={s.optionContent}>
+        <View style={[!fullText && s.chooserText, s.close]}>
+          <Copy variant="hero">{name}</Copy>
+          <Copy variant="label">{description}</Copy>
+        </View>
+        <View style={[s.icon, { backgroundColor: p.action }]}><Icon name="arrow" color={p.white} /></View>
+      </View>
     </Pressable>
   </Appearance>;
 }
