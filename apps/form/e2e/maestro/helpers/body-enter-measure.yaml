@@ -1,0 +1,32 @@
+appId: com.jonessystems.form.private
+# Slim body entry for session-clear passes (passes 2-4): pass 1 already proves
+# the full 8-checkbox front/side protocol walkthrough. Verify the first
+# checklist row reset to unchecked before entering body-measure.
+---
+- extendedWaitUntil:
+    visible:
+      id: body-overview
+    timeout: 30000
+- tapOn:
+    id: body-continue
+- extendedWaitUntil:
+    visible:
+      id: body-purpose
+    timeout: 30000
+- tapOn:
+    id: body-session-only
+- tapOn:
+    id: body-purpose-continue
+- extendedWaitUntil:
+    visible:
+      id: body-protocol
+    timeout: 30000
+- assertVisible:
+    id: body-check-one_person
+    text: "checkbox, unchecked"
+- tapOn:
+    id: body-protocol-enter
+- extendedWaitUntil:
+    visible:
+      id: body-measure
+    timeout: 30000

@@ -182,6 +182,8 @@ class EvidenceTests(unittest.TestCase):
                             ('--debug-output', self.root / 'maestro-debug')]:
             self.assertEqual(command[command.index(flag) + 1], str(value))
         self.assertEqual(command[-1], '/owned/flows')
+        self.assertIn('--no-reinstall-driver', command)
+        self.assertGreater(command.index('--no-reinstall-driver'), command.index('test'))
         self.assertNotIn('--retry', command)
         self.assertIn('E2E_CONTROL_TOKEN=private-test-token', command)
 
@@ -426,6 +428,36 @@ with ci.owned_scratch(root, {}) as scratch:
             self.assertLess(time.monotonic() - start, 1.5)
         self.assertTrue(all(child.poll() is not None for child in processes))
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_default_host_probe_uses_launchctl_list_for_simulator_device(self):
+        from types import SimpleNamespace
+        calls = []
+        def fake_run(command, **kwargs):
+            calls.append((command, kwargs))
+            return SimpleNamespace(returncode=0)
+        with patch.object(e2e.subprocess, 'run', side_effect=fake_run):
+            elapsed = e2e._default_host_probe(device='owned-udid', timeout=3.5)
+        self.assertIsInstance(elapsed, float)
+        self.assertEqual(len(calls), 1)
+        cmd, kwargs = calls[0]
+        self.assertEqual(cmd, ['xcrun', 'simctl', 'spawn', 'owned-udid', 'launchctl', 'list'])
+        self.assertNotIn('/usr/bin/true', cmd)
+        self.assertEqual(kwargs['stdout'], subprocess.DEVNULL)
+        self.assertEqual(kwargs['stderr'], subprocess.DEVNULL)
+        self.assertEqual(kwargs['timeout'], 3.5)
+        self.assertIs(kwargs['check'], False)
+
+        calls.clear()
+        with patch.object(e2e.subprocess, 'run', side_effect=fake_run):
+            elapsed_host = e2e._default_host_probe(device=None, timeout=2.0)
+        self.assertIsInstance(elapsed_host, float)
+        self.assertEqual(calls[0][0], ['/usr/bin/true'])
+
+        with patch.object(e2e.subprocess, 'run', return_value=SimpleNamespace(returncode=1)):
+            self.assertIsNone(e2e._default_host_probe(device='owned-udid', timeout=1.0))
+
+        with patch.object(e2e.subprocess, 'run', side_effect=subprocess.TimeoutExpired('simctl', 1.0)):
+            self.assertIsNone(e2e._default_host_probe(device='owned-udid', timeout=1.0))
 
     def test_host_settle_is_bounded_records_samples_and_never_fails(self):
         self.assertEqual(e2e.HOST_SETTLE_SECONDS, 30)
@@ -929,6 +961,43 @@ class JourneyContractTests(unittest.TestCase):
         self.assertIn('text: "Native E2E plan,.*"', flows)
         self.assertRegex((source_root / 'body/BodyFlow.tsx').read_text(),
                          r"""<Segmented testID="body-view"[^>]*value: 'side'""")
+
+    def test_maestro_r3_speedup_contracts_preserve_assertions_and_guards(self):
+        maestro_root = REPO / 'apps/form/e2e/maestro'
+        # Every launchApp must pass permissions: {} to skip applesimutils/simctl privacy grants.
+        for path in sorted(maestro_root.rglob('*.yaml')):
+            lines = path.read_text().splitlines()
+            for index, line in enumerate(lines):
+                if re.match(r'^\s*- launchApp(?:\s*:)?\s*$', line):
+                    with self.subTest(flow=path.name, line=index + 1):
+                        self.assertTrue(line.rstrip().endswith('launchApp:'), 'bare launchApp skips permissions: {}')
+                        block = '\n'.join(lines[index + 1:index + 5])
+                        self.assertIn('permissions: {}', block)
+
+        onboarding = (maestro_root / '01-account-first-plan.yaml').read_text()
+        self.assertIn("E2E_SEQUENTIAL == 'true'", onboarding)
+        self.assertIn("E2E_SEQUENTIAL != 'true'", onboarding)
+        self.assertIn('clearState: true', onboarding)
+        self.assertRegex(onboarding, r'(?m)^- extendedWaitUntil:\n    visible:\n      id: a-email-error\n    timeout: 30000$')
+        self.assertRegex(onboarding, r'(?m)^- extendedWaitUntil:\n    visible:\n      id: a-ready-plan\n    timeout: 30000$')
+
+        session_only = (maestro_root / '07-body-session-only.yaml').read_text()
+        self.assertEqual(session_only.count('- runFlow: helpers/body-setup.yaml'), 1)
+        self.assertEqual(session_only.count('- runFlow: helpers/body-measurement.yaml'), 1)
+        self.assertEqual(session_only.count('- runFlow: helpers/body-enter-measure.yaml'), 3)
+        self.assertEqual(session_only.count('- runFlow: helpers/body-measurement-quick.yaml'), 2)
+
+        enter_measure = (maestro_root / 'helpers/body-enter-measure.yaml').read_text()
+        self.assertIn('id: body-check-one_person\n    text: "checkbox, unchecked"', enter_measure)
+        self.assertIn('id: body-protocol-enter', enter_measure)
+        self.assertIn('id: body-measure', enter_measure)
+
+        quick = (maestro_root / 'helpers/body-measurement-quick.yaml').read_text()
+        self.assertNotIn('body-tool-tape', quick)
+        self.assertIn("tapOn: 'Who measured\\?'", quick)
+        self.assertIn('notVisible: "Delete"', quick)
+        self.assertIn('id: body-measure-commit', quick)
+        self.assertIn("text: 'Standing height, .*, 170\\.0 cm'", quick)
 
 
 if __name__ == '__main__':

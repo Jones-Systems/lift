@@ -225,7 +225,7 @@ def sample_load():
 
 
 def _default_host_probe(device=None, timeout=5.0):
-    command = ['xcrun', 'simctl', 'spawn', device, '/usr/bin/true'] if device else ['/usr/bin/true']
+    command = ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'list'] if device else ['/usr/bin/true']
     started = time.monotonic()
     try:
         completed = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -500,6 +500,7 @@ class Children:
 
 def maestro_command(binary, device, flows, output, variables):
     command = [str(binary), '--device', device, '--platform', 'ios', 'test',
+               '--no-reinstall-driver',
                '--format', 'JUNIT', '--output', str(output / 'junit.xml'),
                '--test-output-dir', str(output / 'maestro-results'),
                '--debug-output', str(output / 'maestro-debug'), '--flatten-debug-output']
