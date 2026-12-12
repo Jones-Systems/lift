@@ -1,7 +1,7 @@
 import { currentLocalPurgeFrame, currentLocalPurgeCategory, withLocalPurgeCategory, type LocalPurgeFrame } from '../../lifecycle/purge-executor.js';
 import type { Sqlite } from '../../storage.js';
 import { DomainError } from '../../errors.js';
-import { assertActive, adultEligibility, prepareCached, suppressionAuthority } from '../../lifecycle/guards.js';
+import { assertActive, adultEligibility, boundSuppressionAuthority, prepareCached } from '../../lifecycle/guards.js';
 import type { AccountContext, ExportSnapshot, LifecycleAdapter, LifecycleBindings } from '../../lifecycle/types.js';
 import type { SqliteAuthStoreOptions } from '../../wearables/direct-provider-transport/sqlite-auth-store.js';
 
@@ -39,7 +39,10 @@ export function createCanonicalAccountWriter(db: Sqlite): CanonicalAccountWriter
   const suppressionProof = (accountId: string, epoch: number): number => {
     transaction();
     if (!Number.isSafeInteger(epoch) || epoch < 1) denied();
-    const record = suppressionAuthority(db).lookup(accountId);
+    const ledger = boundSuppressionAuthority(db);
+    let record;
+    try { record = ledger.lookup(accountId); }
+    catch (error) { if (error instanceof DomainError) throw error; throw new DomainError(503, 'suppression_authority_unavailable'); }
     const row = prepareCached(db, 'SELECT state,epoch,suppression_seq FROM account_lifecycle WHERE account_id=?')
       .get(accountId) as { state: string; epoch: number; suppression_seq: number } | undefined;
     if (!record || record.accountId !== accountId || record.epoch !== epoch || !Number.isSafeInteger(record.sequence) ||

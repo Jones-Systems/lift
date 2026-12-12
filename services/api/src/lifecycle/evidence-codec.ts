@@ -38,25 +38,28 @@ export function evidenceCanonical(value: unknown): string {
 }
 export const evidenceDigest = (value: unknown): string => createHash('sha256').update(evidenceCanonical(value)).digest('hex');
 function invalid(): never { throw new Error('lifecycle_evidence_codec_invalid'); }
+function parseAndEncodeDurableEvidence(input: unknown): { parsed: DurableEvidence; bytes: string } {
+  const parsed = envelope.parse(input);
+  if (parsed.fact.operationId !== parsed.evidenceId) invalid();
+  if (parsed.fact.status === 'qualifying' && (parsed.fact.witness.kind === 'local_purge_readback'
+    ? parsed.fact.witness.observedAtMs > parsed.observedAtMs
+    : parsed.fact.witness.observedAtMs !== parsed.observedAtMs)) invalid();
+  const validated = appendCompletionFact(createCompletionHistory(parsed.fact.binding), parsed.fact as CompletionFact).history.facts[0]!;
+  const bytes = evidenceCanonical({ ...parsed, fact: validated });
+  if (Buffer.byteLength(bytes) > 16384) invalid();
+  return { parsed, bytes };
+}
 export function encodeDurableEvidence(input: unknown): string {
   try {
-    const parsed = envelope.parse(input);
-    if (parsed.fact.operationId !== parsed.evidenceId) invalid();
-    if (parsed.fact.status === 'qualifying' && (parsed.fact.witness.kind === 'local_purge_readback'
-      ? parsed.fact.witness.observedAtMs > parsed.observedAtMs
-      : parsed.fact.witness.observedAtMs !== parsed.observedAtMs)) invalid();
-    const validated = appendCompletionFact(createCompletionHistory(parsed.fact.binding), parsed.fact as CompletionFact).history.facts[0]!;
-    const bytes = evidenceCanonical({ ...parsed, fact: validated });
-    if (Buffer.byteLength(bytes) > 16384) invalid();
-    return bytes;
+    return parseAndEncodeDurableEvidence(input).bytes;
   } catch { return invalid(); }
 }
 export function decodeDurableEvidence(bytes: unknown): DurableEvidence {
   try {
     if (typeof bytes !== 'string' || Buffer.byteLength(bytes) > 16384) invalid();
-    const parsed: unknown = strictJson(bytes);
-    if (encodeDurableEvidence(parsed) !== bytes) invalid();
-    return envelope.parse(parsed);
+    const { parsed, bytes: encoded } = parseAndEncodeDurableEvidence(strictJson(bytes));
+    if (encoded !== bytes) invalid();
+    return parsed;
   } catch { return invalid(); }
 }
 export function compareEvidenceReplay(previous: string, next: string): 'identical' | 'conflict' {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Migration, Sqlite } from '../storage.js';
 import { DomainError } from '../errors.js';
+import { prepareCached } from './guards.js';
 import { selectSourceProviderRevocationMigrations, assertSourceProviderRevocationSelection,
   sourceProviderRevocationExpectedHistory } from './providers/source-migrations.js';
 import { sourceActionReauthenticationMigration, assertActionReauthenticationSchema } from './reauthentication-migration.js';
@@ -40,17 +41,19 @@ export function assertSourceActionReauthenticationHistory(applied: readonly { ve
 }
 // Schema-bound Source25 intents cannot be adopted across the new all-schema digest.
 export function assertActionReauthenticationPreflight(db: Sqlite, selected: boolean): void {
-  const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
-  const history = exists ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as
-    { version: number; checksum: string }[] : [];
-  const installed = history.some(row => row.version === 26);
-  assertActionReauthenticationSchema(db, installed && selected);
+  const exists = !!prepareCached(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
   if (!selected) {
+    const installed = exists && !!prepareCached(db, 'SELECT 1 FROM form_migrations WHERE version=26 LIMIT 1').get();
+    assertActionReauthenticationSchema(db, false);
     if (installed) throw new DomainError(503, 'action_reauthentication_selection_required');
     return;
   }
+  const history = exists ? prepareCached(db, 'SELECT version,checksum FROM form_migrations ORDER BY version').all() as
+    { version: number; checksum: string }[] : [];
+  const installed = history.some(row => row.version === 26);
+  assertActionReauthenticationSchema(db, installed);
   assertSourceActionReauthenticationHistory(history);
-  if (!installed && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_provider_revocation_intents'").get() &&
-    db.prepare('SELECT 1 FROM account_provider_revocation_intents LIMIT 1').get())
+  if (!installed && prepareCached(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_provider_revocation_intents'").get() &&
+    prepareCached(db, 'SELECT 1 FROM account_provider_revocation_intents LIMIT 1').get())
     throw new DomainError(503, 'action_reauthentication_upgrade_held');
 }

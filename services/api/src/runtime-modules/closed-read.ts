@@ -45,7 +45,7 @@ class Snapshot {
   private scratchIdentity: FileIdentity | undefined;
   private mainIdentity: FileIdentity | undefined;
   private readonly sidecars = new Map<string, FileIdentity>();
-  private readonly buffer = Buffer.alloc(65536);
+  private readonly buffer = Buffer.allocUnsafe(65536);
   private readonly byteLimit: number;
   private readonly timeLimit: number;
   private readonly now: () => number;
@@ -113,7 +113,8 @@ class Snapshot {
     const parentStat = lstatSync(dirname(this.path), {bigint:true}); this.parentMode = Number(parentStat.mode & 0o7777n);
     this.parent = canonicalPath(dirname(this.path), this.lock.uid, true, this.parentMode);
     this.sourceFd = openSync(this.path, constants.O_RDONLY | constants.O_NOFOLLOW);
-    this.sourceStat = this.descriptor(this.sourceFd, this.expected); this.source(); this.fault('closed-read:source-held'); this.budget(); this.source();
+    this.sourceStat = this.descriptor(this.sourceFd, this.expected); this.source();
+    if (this.fault !== noFault) { this.fault('closed-read:source-held'); this.budget(); this.source(); } else this.budget();
     const prior = readdirSync(this.lock.lockPath).find(name => name.startsWith('.closed-read-'));
     if (prior) throw new Error(`Prior closed-read scratch retained: ${join(this.lock.lockPath, prior)}`);
     const scratch = join(this.lock.lockPath, `.closed-read-${randomUUID()}`);
@@ -135,7 +136,8 @@ class Snapshot {
     }
     if (readSync(this.sourceFd, this.buffer, 0, 1, size) !== 0 || hash.digest('hex') !== this.digest ||
       this.descriptor(this.snapshotFd, this.mainIdentity).size !== BigInt(size) || this.hash(this.snapshotFd, this.mainIdentity) !== this.digest) throw new Error('Closed read copy digest/size/growth mismatch');
-    this.source(); this.inventory(); this.fault('closed-read:before-open'); this.budget(); this.source(); this.inventory();
+    this.source(); this.inventory();
+    if (this.fault !== noFault) { this.fault('closed-read:before-open'); this.budget(); this.source(); this.inventory(); } else this.budget();
     this.db = new Database(main, {readonly:true, fileMustExist:true, timeout:0}); this.inventory(true); this.budget();
     this.db.pragma('temp_store = MEMORY'); this.db.pragma('cache_size = -2048'); this.db.pragma('mmap_size = 0');
     if (this.db.pragma('temp_store', {simple:true}) !== 2 || this.db.pragma('cache_size', {simple:true}) !== -2048 || this.db.pragma('mmap_size', {simple:true}) !== 0) throw new Error('Snapshot local resource settings mismatch');

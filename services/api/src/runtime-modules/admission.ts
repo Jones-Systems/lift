@@ -38,7 +38,7 @@ export function initializeAuthority(raw: InitializeAuthorityInput, fault: FaultP
   fault('init:directory');
   const appliedDigests = readClosedReceipts(lock, input.mainPath, main, input.expectedMainDigest, fault);
   if (appliedDigests.length !== 7) throw new Error('First use requires existing ordinary B1 schema7');
-  const fd = openSync(ledgerPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); closeSync(fd); syncDirectory(config.authorityDirectory);
+  const fd = openSync(ledgerPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); closeSync(fd);
   const db = new Database(ledgerPath, {fileMustExist:true});
   try { db.pragma('journal_mode = DELETE'); db.pragma('synchronous = FULL');
     db.transaction(() => { db.exec(suppressionLedgerSchema); db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(config.authorityId); }).immediate();
