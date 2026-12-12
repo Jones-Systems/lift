@@ -4,7 +4,7 @@
 // Everything is presentation. No value is stored or logged here; the ratio value only decides what a number shows.
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { AnimatedNumber } from '../features/shared/motionPrimitives';
 import { springConfig, staggerDelay } from '../features/shared/motion';
 import { useReduceMotion } from '../features/shared/motionProvider';
@@ -17,15 +17,22 @@ export { haptic } from '../features/shared/motion';
 
 /**
  * The fill of one ratio bar. With `animate` it grows from nothing to `fraction` on a gentle spring, each bar a little
- * after the one before it (`index`). Without it, or under Reduce Motion, it is at its full width from the first frame.
+ * after the one before it (`index`: the page numbers bars across cards, so the cards fill in reading order and the
+ * stagger is capped). Without it, or under Reduce Motion, it is at its full width from the first frame.
  * `animate` is read when the bar mounts: a bar already on its way keeps going if the page marks it seen meanwhile.
+ * Reduce Motion switched on mid-grow cancels the spring (and any delay still pending) and lands on the final width at
+ * once; a changed `fraction` retargets from wherever the bar is.
  */
 export function RatioFill({ fraction, color, animate, index }: { fraction: number; color: string; animate: boolean; index: number }) {
   const reduce = useReduceMotion();
   const grows = animate && !reduce;
   const grown = useSharedValue(grows ? 0 : fraction);
   useEffect(() => {
-    if (!grows) { grown.value = fraction; return; }
+    if (!grows) {
+      cancelAnimation(grown);
+      grown.value = fraction;
+      return;
+    }
     grown.value = withDelay(staggerDelay(index, false), withSpring(fraction, springConfig('gentle', false)));
   }, [grows, fraction, index, grown]);
   const style = useAnimatedStyle(() => ({ width: `${Math.min(1, Math.max(0, grown.value)) * 100}%` }));

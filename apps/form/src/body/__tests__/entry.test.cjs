@@ -27,10 +27,10 @@ const session = load('session.ts');
 const copy = load('copy.ts');
 const entry = load('entry.ts', { './session': session, './copy': copy });
 const {
-  FIELD_ORDER, bodyStepDirection, bodyStepIndex, computedCount, errorsByField, firstErrorField, isRatioGap, lengthEcho, lengthEchoA11y,
-  ratioCards,
+  FIELD_ORDER, bodyStepDirection, bodyStepIndex, commitIntent, computedCount, draftErrorSummary, errorsByField, firstErrorField, isRatioGap,
+  lengthEcho, lengthEchoA11y, measurementLabel, ratioCards,
 } = entry;
-const { BODY_COPY: C } = copy;
+const { BODY_COPY: C, DRAFT_ERROR_COPY } = copy;
 const { bodyReducer, computeRatios, createBodySession, emptyDraft, validateDraft } = session;
 
 function run(state, ...commands) {
@@ -239,6 +239,10 @@ test('the new copy and the ratio cards make no claims about what a measurement m
     m.echo('1780 mm'), m.echoA11y('1780 millimetres'), m.spoken.cm, m.spoken.mm,
     m.announceAdded('Arm span', '178.0 cm'), m.announceUpdated('Arm span', '178.0 cm'),
     m.ratioProgress(1), m.ratioProgress(2), m.fixAbove(1), m.fixAbove(3), C.results.add('Upper arm'),
+    m.update('Standing height'), m.replace('Upper arm · Left'), m.editSubtitle('Standing height', '170.0 cm'),
+    m.replaceNote('Upper arm · Left', '30.0 cm'), m.editingRow, m.editHint, m.change, m.changeA11y, m.valuePlaceholder('cm'),
+    m.attention(1, DRAFT_ERROR_COPY.side_missing), m.attention(3, DRAFT_ERROR_COPY.construct_missing),
+    m.removed('Forearm · Left', '26.5 cm'), m.undo, m.undoA11y('Forearm · Left'), m.announceRestored('Forearm · Left', '26.5 cm'),
     lengthEcho('178', 'cm'), lengthEcho('178', 'mm'), lengthEchoA11y('178', 'cm'), lengthEchoA11y('178', 'mm'),
   ];
   const state = withEntries([
@@ -248,7 +252,7 @@ test('the new copy and the ratio cards make no claims about what a measurement m
   ]);
   const cardStrings = strings([ratioCards(computeRatios(state.measurements)), ratioCards(computeRatios([]))]);
   for (const text of [...copyStrings, ...cardStrings]) assert.doesNotMatch(text, CLAIM_WORDS, text);
-  assert.ok(cardStrings.length > 20 && copyStrings.length > 20, 'the guard must actually cover strings');
+  assert.ok(cardStrings.length > 20 && copyStrings.length > 35, 'the guard must actually cover strings');
 });
 
 test('the new count copy is singular and plural', () => {
@@ -316,4 +320,50 @@ test('page direction comes from intent: a Back press goes back, everything else 
   assert.equal(bodyStepDirection('forward'), 'forward');
   assert.equal(bodyStepDirection('back'), 'back');
   assert.equal(bodyStepDirection('reset'), 'none');
+});
+
+/* ---------------- entry labels, add versus update, and the one error summary ---------------- */
+
+test('an entry label is the construct, with its side when it has one', () => {
+  assert.equal(measurementLabel({ construct: 'stature', side: null }), 'Standing height');
+  assert.equal(measurementLabel({ construct: 'upperArm', side: 'left' }), 'Upper arm · Left');
+});
+
+test('the commit intent says whether the button adds, updates the entry being edited, or replaces an existing one', () => {
+  const s = withEntries([
+    { construct: 'stature', valueText: '170', unit: 'cm' },
+    { construct: 'upperArm', side: 'left', valueText: '30', unit: 'cm' },
+  ]);
+  assert.deepEqual(commitIntent(s), { kind: 'add' }, 'an empty draft adds');
+  const editing = run(s, { type: 'edit_measurement', id: 'stature:none' });
+  assert.deepEqual(commitIntent(editing), { kind: 'update', id: 'stature:none', label: 'Standing height', text: '170.0 cm' });
+  // Even with the movement changed mid-edit, the button names the entry it will change.
+  assert.equal(commitIntent(run(editing, { type: 'edit_draft', patch: { construct: 'armSpan' } })).kind, 'update');
+  const again = run(s, { type: 'edit_draft', patch: { construct: 'stature' } });
+  assert.deepEqual(commitIntent(again), { kind: 'replace', id: 'stature:none', label: 'Standing height', text: '170.0 cm' });
+  const sideless = run(s, { type: 'edit_draft', patch: { construct: 'upperArm' } });
+  assert.deepEqual(commitIntent(sideless), { kind: 'add' }, 'a sided movement without a side is not yet a known entry');
+  assert.equal(commitIntent(run(sideless, { type: 'edit_draft', patch: { side: 'left' } })).kind, 'replace');
+  assert.deepEqual(commitIntent(run(sideless, { type: 'edit_draft', patch: { side: 'right' } })), { kind: 'add' });
+  assert.deepEqual(commitIntent({ ...editing, measurements: [] }), { kind: 'add' }, 'an edit whose entry is gone adds');
+  // The reducer agrees: committing a replace keeps one entry for that construct.
+  const replaced = run(again, { type: 'edit_draft', patch: { valueText: '171', measuredBy: 'self' } }, { type: 'commit_draft' });
+  assert.deepEqual(replaced.measurements.map((m) => [m.id, m.mm]), [['upperArm:left', 300], ['stature:none', 1710]]);
+});
+
+test('a rejected commit has one summary: the count, then the message of the highest answer on the page', () => {
+  assert.equal(draftErrorSummary([]), null);
+  const empty = run(createBodySession('acct-synthetic'), { type: 'choose_processing', choice: 'session_only' }, { type: 'commit_draft' });
+  assert.deepEqual(draftErrorSummary(empty.draftErrors), {
+    field: 'construct', count: 3, message: DRAFT_ERROR_COPY.construct_missing, text: `3 answers need attention. ${DRAFT_ERROR_COPY.construct_missing}`,
+  });
+  // The reducer reports the value before the side; the side sits higher on the page, so it leads.
+  const sided = validateDraft({ ...emptyDraft(), construct: 'upperArm', valueText: 'abc' });
+  assert.deepEqual(draftErrorSummary(sided.errors), {
+    field: 'side', count: 3, message: DRAFT_ERROR_COPY.side_missing, text: `3 answers need attention. ${DRAFT_ERROR_COPY.side_missing}`,
+  });
+  const one = draftErrorSummary(['measured_by_missing']);
+  assert.deepEqual(one, { field: 'measuredBy', count: 1, message: DRAFT_ERROR_COPY.measured_by_missing, text: DRAFT_ERROR_COPY.measured_by_missing });
+  // Two errors on one field count once and keep the first.
+  assert.equal(draftErrorSummary(['value_not_number', 'value_too_large']).text, DRAFT_ERROR_COPY.value_not_number);
 });

@@ -1,11 +1,12 @@
-// Presentational Body pieces: the session-only pill, the length field with its other-unit echo, the draft
-// pointer and the ratio cards. Everything here is driven by props; there is no storage, network or persistence.
+// Presentational Body pieces: the session-only pill, the grouped answer cards and their quiet field errors, the
+// length field with its other-unit echo, the draft pointer, the Undo bar, the result rows and the ratio cards.
+// Everything here is driven by props; there is no storage, network or persistence.
 // Motion comes only from ./bodyMotion (the leaf the integration harness replaces): a ratio card whose `animate` is set
 // grows its bars and rolls its number once; every other render is at rest.
-import { useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { L, t } from '../features/shared/tokens';
-import { Panel, PlainAction, Segmented, TextAnswer, Txt } from '../features/shared/ui';
+import { useRef, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { L, light, t, variantTheme } from '../features/shared/tokens';
+import { Panel, PlainAction, PressFeedback, Segmented, TextAnswer, Txt } from '../features/shared/ui';
 import { useTextScale } from '../variants/a/theme';
 import { RatioFill, RatioValue } from './bodyMotion';
 import { BODY_COPY as C, sideLabel } from './copy';
@@ -29,33 +30,77 @@ export function SessionOnlyPill({ onPress, placement = 'nav' }: { onPress: () =>
   );
 }
 
+/* ---------------- grouped answer cards ---------------- */
+
+/**
+ * `active` is the next answer to give (or, after a rejected commit, the first one that needs attention); `error` is
+ * any answer that needs attention; `idle` is everything else. Only the border changes, so nothing moves when it does.
+ */
+export type FieldCardState = 'idle' | 'active' | 'error';
+
+/**
+ * One answer on the Measure page as its own card: a heading that VoiceOver focus can be sent to (`headingId`, also its
+ * testID), and the controls. The outer view is a direct child of the page's scroll content, so the y its `onLayout`
+ * reports is the card's position on the page.
+ */
+export function FieldCard({ heading, headingId, state, onLayout, testID, children }: {
+  heading: string; headingId: string; state: FieldCardState; onLayout?: (event: LayoutChangeEvent) => void;
+  testID?: string; children: ReactNode;
+}) {
+  return (
+    <View onLayout={onLayout} style={s.fieldSlot}>
+      <View testID={testID} style={[s.fieldCard, state === 'active' && s.fieldCardActive, state === 'error' && s.fieldCardError]}>
+        <Txt role="bodyStrong" accessibilityRole="header" captureId={headingId}>{heading}</Txt>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A field's error under its controls. Deliberately quiet: not an alert and not a live region, so a rejected commit with
+ * several errors never has them all speak at once. The Measure page announces one summary and sends focus to the first
+ * answer that needs attention instead. The message is its own element (testID `testID`), so it is read in place.
+ */
+export function BodyFieldError({ message, testID }: { message: string | null; testID: string }) {
+  if (!message) return null;
+  return (
+    <View style={s.fieldError}>
+      <View style={s.fieldErrorMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+      <Txt role="meta" tone="error" captureId={testID} style={s.flex}>{message}</Txt>
+    </View>
+  );
+}
+
 /* ---------------- length field ---------------- */
 
 const UNIT_ITEMS: readonly { value: LengthUnit; label: string }[] = [{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }];
 
 /**
  * The length field and its unit switch. Changing the unit only relabels what was typed; the typed text is never
- * converted. The echo shows the same length in the other unit, so a wrong unit is easy to spot, and it is hidden while
- * the field shows an error.
+ * converted. The field's name carries the unit ("Length in cm"), and the echo shows the same length in the other unit,
+ * so a wrong unit is easy to spot; the echo is hidden while the field shows an error. The card around it is labelled
+ * "Length", so the field itself has no visible label line.
  */
 export function BodyLengthField({ text, unit, error, onText, onUnit }: {
   text: string; unit: LengthUnit; error: string | null; onText: (text: string) => void; onUnit: (unit: LengthUnit) => void;
 }) {
-  const { large, scaleFor } = useTextScale();
+  const { large } = useTextScale();
   const echo = error ? null : lengthEcho(text, unit);
-  // Lines the unit switch up with the field box itself: the label line and its gap sit above the box.
-  const unitOffset = t.type.meta.lineHeight * scaleFor('meta') + t.space.s8 + (L.textAnswer.minHeight - L.segmented.height) / 2;
+  // Centres the unit switch on the field box.
+  const unitOffset = (L.textAnswer.minHeight - L.segmented.height) / 2;
   return (
     <View>
       <View testID="body-value-row" style={large ? s.lengthStack : s.lengthRow}>
         <View style={s.lengthInput}>
-          <TextAnswer label={C.measure.value} testID="body-value" value={text} keyboardType="decimal-pad" autoComplete="off"
-            maxLength={8} errorMessage={error} onChangeText={onText} />
+          <TextAnswer testID="body-value" value={text} placeholder={C.measure.valuePlaceholder(unit)} keyboardType="decimal-pad"
+            autoComplete="off" maxLength={8} error={!!error} onChangeText={onText} />
         </View>
         <View style={large ? null : { marginTop: unitOffset }}>
           <Segmented<LengthUnit> testID="body-unit" items={UNIT_ITEMS} selected={unit} onSelect={onUnit} />
         </View>
       </View>
+      <BodyFieldError message={error} testID="body-value-error" />
       {echo ? (
         <Txt role="meta" tone="secondary" testID="body-value-echo" accessibilityLabel={lengthEchoA11y(text, unit) ?? undefined} style={s.echo}>
           {echo}
@@ -67,10 +112,54 @@ export function BodyLengthField({ text, unit, error, onText, onUnit }: {
 
 /* ---------------- draft pointer ---------------- */
 
-/** Sits above the commit button while answers above need attention. Not announced: each field error announces itself. */
+/**
+ * Sits above the commit button while answers above need attention. Not announced: the Measure page announces one
+ * summary for a rejected commit, and the field errors themselves stay quiet.
+ */
 export function DraftPointer({ count }: { count: number }) {
   if (count < 1) return null;
   return <Txt role="meta" tone="error" testID="body-draft-summary" style={s.pointer}>{C.measure.fixAbove(count)}</Txt>;
+}
+
+/* ---------------- undo ---------------- */
+
+/**
+ * The Undo offer after an entry is removed. It lives in the page, not in an app-wide toast, so it can't outlast the
+ * session: it shows only while the session holds the removed entry, and every clear takes it away with the session.
+ * The message is a focus target (`body-undo-message`), so VoiceOver can land on it when the Remove button goes away.
+ */
+export function UndoBar({ message, actionLabel, onUndo }: { message: string; actionLabel: string; onUndo: () => void }) {
+  const { large } = useTextScale();
+  return (
+    <View testID="body-undo-bar" style={[s.undo, large && s.undoStack]}>
+      <Txt role="meta" captureId="body-undo-message" style={large ? null : s.flex}>{message}</Txt>
+      <PlainAction label={C.measure.undo} captureId="body-undo" chevron={null} tone="ink" accessibilityLabel={actionLabel}
+        placement={large ? 'leading' : 'trailing'} onPress={onUndo} />
+    </View>
+  );
+}
+
+/* ---------------- result rows ---------------- */
+
+/**
+ * One entry on Results, measurements first: the length is the largest thing in the row, with the movement and how it
+ * was measured beside it. It reads as one element (label, detail, length) like the shared account rows, and opens the
+ * entry for editing. At large text the length moves under the label.
+ */
+export function MeasurementRow({ label, detail, value, onPress, testID, last }: {
+  label: string; detail: string; value: string; onPress: () => void; testID: string; last?: boolean;
+}) {
+  const { large } = useTextScale();
+  return (
+    <PressFeedback kind="row" testID={testID} onPress={onPress} accessibilityLabel={`${label}, ${detail}, ${value}`}
+      style={[s.result, large && s.resultStack, last && s.resultLast]}>
+      <View style={large ? null : s.flex}>
+        <Txt role="bodyStrong">{label}</Txt>
+        <Txt role="meta" tone="secondary">{detail}</Txt>
+      </View>
+      <Txt role="value" style={large ? null : s.resultValue}>{value}</Txt>
+    </PressFeedback>
+  );
 }
 
 /* ---------------- ratio cards ---------------- */
@@ -96,35 +185,41 @@ function BarRow({ label, text, fraction, fill, stacked, animate, index }: {
  * Bars show only what was entered; no reference marks, ranges or comparison wording.
  * `animate` is read once, when the card mounts: the page that shows it marks it seen straight after, which must not
  * stop a roll that has only just begun. Absent or false, the card is at rest from its first frame.
+ * `order` is the card's place among the computed cards: its bars start after the bars of the cards above it.
+ * A computed card is raised (the theme's panel, plus a soft lift on Open Mat); a gap card is recessed.
  */
-export function RatioCard({ card, advanced, animate = false }: { card: RatioBar; advanced: boolean; animate?: boolean }) {
+export function RatioCard({ card, advanced, animate = false, order = 0 }: { card: RatioBar; advanced: boolean; animate?: boolean; order?: number }) {
   const { large } = useTextScale();
   const plays = useRef(animate).current;
   const detail = advanced ? `${card.numerator.mm} mm ÷ ${card.denominator.mm} mm. ${C.results.ratioDetail}` : C.results.ratioDetail;
   const summary = `${card.label}, ${card.valueText}. ${card.numerator.label} ${card.numerator.text}, ${card.denominator.label} ${card.denominator.text}. ${detail}`;
   return (
-    <Panel testID={`body-ratio-${card.key}`}>
+    <Panel testID={`body-ratio-${card.key}`} style={s.raised}>
       <View accessible accessibilityLabel={summary} style={s.card}>
         <View style={large ? s.barLabelStack : s.cardHead}>
           <Txt role="bodyStrong" style={s.flex}>{card.label}</Txt>
           <RatioValue value={card.value} text={card.valueText} animate={plays} format={formatRatio} />
         </View>
         <BarRow label={card.numerator.label} text={card.numerator.text} fraction={card.numerator.fraction} fill={t.color.chart}
-          stacked={large} animate={plays} index={0} />
+          stacked={large} animate={plays} index={order * 2} />
         <BarRow label={card.denominator.label} text={card.denominator.text} fraction={card.denominator.fraction} fill={t.color.chartSelected}
-          stacked={large} animate={plays} index={1} />
+          stacked={large} animate={plays} index={order * 2 + 1} />
         <Txt role="meta" tone="secondary">{detail}</Txt>
       </View>
     </Panel>
   );
 }
 
-/** A ratio that can't be computed yet: says what is missing and offers one action per missing entry. */
+/**
+ * A ratio that can't be computed yet: says what is missing and offers one action per missing entry. Drawn as a recessed
+ * slot (the sunken surface, no lift) with a dashed control-weight border, so it reads as "still to fill" next to the
+ * raised computed cards in every theme; the border meets 3:1 against the slot and the page.
+ */
 export function RatioGapCard({ gap, onAdd }: { gap: RatioGap; onAdd: (construct: ConstructId, side: Side | null) => void }) {
   const { large } = useTextScale();
   const side = sideLabel(gap.side);
   return (
-    <Panel testID={`body-ratio-${gap.key}`} style={s.gap}>
+    <View testID={`body-ratio-${gap.key}`} style={s.gap}>
       <View style={large ? s.barLabelStack : s.cardHead}>
         <Txt role="bodyStrong" style={s.flex}>{gap.label}</Txt>
         <Txt role="value" tone="secondary">—</Txt>
@@ -140,25 +235,67 @@ export function RatioGapCard({ gap, onAdd }: { gap: RatioGap; onAdd: (construct:
             onPress={() => onAdd(need.construct, gap.side)} />
         );
       })}
-    </Panel>
+    </View>
   );
 }
+
+/** The panel's corner radius in the active theme, so the recessed gap card lines up with the raised cards beside it. */
+const panelRadius = variantTheme?.surfaces.panel.radius ?? t.radius.selectedPlan;
+/** Concentric with the controls inside a field card (their radius plus the card's padding); square themes stay square. */
+const fieldRadius = t.radius.message ? t.radius.message + t.space.s16 : t.radius.message;
 
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: t.space.s0 },
   pillFull: { alignSelf: 'stretch', marginTop: t.space.s8 },
   pillLarge: { minHeight: L.choice.minHeight },
+
+  fieldSlot: { paddingHorizontal: L.frame.gutter, marginTop: t.space.s16 },
+  fieldCard: {
+    gap: t.space.s12, padding: t.space.s16, borderRadius: fieldRadius, borderCurve: 'continuous',
+    backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line,
+  },
+  // The wider border eats into the padding, so the controls never shift when the state changes.
+  fieldCardActive: {
+    borderWidth: t.stroke.selection, borderColor: t.color.ink, padding: t.space.s16 - (t.stroke.selection - t.stroke.control),
+  },
+  fieldCardError: {
+    borderWidth: t.stroke.focus, borderColor: t.color.error, padding: t.space.s16 - (t.stroke.focus - t.stroke.control),
+  },
+  fieldError: { flexDirection: 'row', alignItems: 'stretch', gap: t.space.s8, marginTop: t.space.s4 },
+  fieldErrorMark: { width: t.stroke.focus * 2, borderRadius: t.radius.capsule, backgroundColor: t.color.error },
+
   lengthRow: { flexDirection: 'row', alignItems: 'flex-start', gap: t.space.s12 },
   lengthStack: { flexDirection: 'column', gap: t.space.s8 },
   lengthInput: { flex: 1, minWidth: t.space.s0 },
   echo: { marginTop: t.space.s8 },
   pointer: { textAlign: 'center', marginBottom: t.space.s8 },
+
+  undo: {
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s12, marginBottom: t.space.s8,
+    paddingLeft: L.notice.padding, paddingRight: t.space.s4, paddingVertical: t.space.s4,
+    borderRadius: t.radius.notice, borderCurve: 'continuous', backgroundColor: t.color.selection,
+  },
+  undoStack: { flexDirection: 'column', alignItems: 'stretch', paddingTop: L.notice.padding, paddingRight: L.notice.padding },
+
+  result: {
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s12, minHeight: L.choice.minHeight,
+    paddingVertical: t.space.s12, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
+  },
+  resultStack: { flexDirection: 'column', alignItems: 'flex-start', gap: t.space.s4 },
+  resultLast: { borderBottomWidth: t.space.s0 },
+  resultValue: { textAlign: 'right', fontVariant: ['tabular-nums'] },
+
+  raised: variantTheme ? {} : { boxShadow: light.elevation.e1 },
   card: { gap: t.space.s12 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.s12 },
   bar: { gap: t.space.s4 },
   barLabelRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.s12 },
   barLabelStack: { flexDirection: 'column', gap: t.space.s2 },
   track: { height: t.space.s8, borderRadius: t.radius.capsule, backgroundColor: t.color.line, overflow: 'hidden' },
-  gap: { borderWidth: t.stroke.control, borderStyle: 'dashed', borderColor: t.color.line, backgroundColor: t.color.transparent },
+  gap: {
+    gap: t.space.s8, borderRadius: panelRadius, borderCurve: 'continuous',
+    paddingTop: L.planPanel.paddingTop, paddingHorizontal: L.planPanel.paddingX, paddingBottom: L.planPanel.paddingBottom,
+    backgroundColor: light.color.surfaceSunken, borderWidth: t.stroke.control, borderStyle: 'dashed', borderColor: t.color.controlBorder,
+  },
   actionLarge: { minHeight: L.choice.minHeight },
 });

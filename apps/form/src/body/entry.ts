@@ -1,11 +1,46 @@
 // Body entry polish helpers: field-level error placement, the other-unit echo, step numbering and direction, and ratio cards.
 // Pure and memory-only. Runtime imports are limited to ./session (values) and ./copy (strings); nothing here
 // touches React, native modules, storage, network or telemetry, and no value is logged or kept.
-import { BODY_COPY as C, sideLabel } from './copy';
+import { BODY_COPY as C, DRAFT_ERROR_COPY, sideLabel } from './copy';
 import {
-  CONSTRUCTS, RATIOS, formatLength, formatRatio, parseLength,
-  type BodyRoute, type ConstructId, type DraftError, type LengthUnit, type RatioId, type RatioResult, type Side,
+  CONSTRUCTS, RATIOS, formatLength, formatRatio, measurementId, parseLength,
+  type BodyRoute, type BodySessionState, type ConstructId, type DraftError, type LengthUnit, type RatioId, type RatioResult,
+  type ReportedMeasurement, type Side,
 } from './session';
+
+/* ---------------- entry labels ---------------- */
+
+/** `Upper arm · Left`, or the construct alone when it has no side. */
+export function measurementLabel(m: Pick<ReportedMeasurement, 'construct' | 'side'>): string {
+  const side = sideLabel(m.side);
+  return side ? `${CONSTRUCTS[m.construct].label} · ${side}` : CONSTRUCTS[m.construct].label;
+}
+
+/* ---------------- add versus update ---------------- */
+
+/**
+ * What the commit button will do, so its wording can say so. `update` changes the entry being edited; `replace` is a new
+ * entry for a construct and side that already has one, which the reducer replaces rather than duplicates; `add` is
+ * everything else (including a draft that isn't complete enough to know which entry it is).
+ */
+export type CommitIntent =
+  | { kind: 'add' }
+  | { kind: 'update' | 'replace'; id: string; label: string; text: string };
+
+export function commitIntent(state: Pick<BodySessionState, 'draft' | 'editing' | 'measurements'>): CommitIntent {
+  const { draft, editing, measurements } = state;
+  const describe = (kind: 'update' | 'replace', m: ReportedMeasurement): CommitIntent =>
+    ({ kind, id: m.id, label: measurementLabel(m), text: formatLength(m) });
+  if (editing) {
+    const edited = measurements.find((m) => m.id === editing);
+    return edited ? describe('update', edited) : { kind: 'add' };
+  }
+  if (!draft.construct) return { kind: 'add' };
+  const sided = CONSTRUCTS[draft.construct].sided;
+  if (sided && !draft.side) return { kind: 'add' };
+  const existing = measurements.find((m) => m.id === measurementId(draft.construct!, sided ? draft.side : null));
+  return existing ? describe('replace', existing) : { kind: 'add' };
+}
 
 /* ---------------- unit echo ---------------- */
 
@@ -60,6 +95,30 @@ export function errorsByField(errors: readonly DraftError[]): Partial<Record<Fie
 export function firstErrorField(errors: readonly DraftError[]): FieldKey | null {
   const byField = errorsByField(errors);
   return FIELD_ORDER.find((field) => field in byField) ?? null;
+}
+
+export type DraftErrorSummary = {
+  /** The highest field on the page that needs attention: where the page sends focus. */
+  field: FieldKey;
+  /** How many fields need attention (not how many errors: a field shows one at a time). */
+  count: number;
+  /** That field's message, exactly as it shows under the field. */
+  message: string;
+  /** The one thing a screen reader hears for the rejected commit. */
+  text: string;
+};
+
+/**
+ * One prioritized summary for a rejected commit, in place of every field speaking at once: the count, then the message
+ * of the highest field on the page. Null when nothing needs attention.
+ */
+export function draftErrorSummary(errors: readonly DraftError[]): DraftErrorSummary | null {
+  const field = firstErrorField(errors);
+  if (!field) return null;
+  const byField = errorsByField(errors);
+  const message = DRAFT_ERROR_COPY[byField[field]!];
+  const count = Object.keys(byField).length;
+  return { field, count, message, text: C.measure.attention(count, message) };
 }
 
 /* ---------------- step numbering ---------------- */
