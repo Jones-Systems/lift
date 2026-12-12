@@ -37,7 +37,7 @@ function HarborCover() {
   const mist = palettes.harbor.light;
   return <>
     <Image accessible={false} resizeMode="cover" style={s.horizon} source={require('../../assets/journeys/dawn.jpg')} />
-    <Svg width="100%" height="100%">
+    <Svg width="100%" height="100%" style={s.shade}>
       <Defs>
         <LinearGradient id={id} x1="0" x2="1" y1="0" y2="0">
           <Stop offset="0" stopColor={mist} stopOpacity={0.97} />
