@@ -465,7 +465,9 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
         stable_name = ".lift-breadth-run" if jest_cache else None
         with public.cancellation_handlers(), owned_workspace(root, install, stable_name=stable_name, scratch_parent=scratch_parent) as workspace:
             receipt["scratch_root"] = str(workspace)
-            environment = {**os.environ, "TMPDIR": str(workspace), "TMP": str(workspace), "TEMP": str(workspace),
+            home = workspace / "home"
+            home.mkdir(mode=0o700)
+            environment = {**os.environ, "HOME": str(home), "TMPDIR": str(workspace), "TMP": str(workspace), "TEMP": str(workspace),
                            "PYTHONDONTWRITEBYTECODE": "1", "CI": "1", "EXPO_NO_TELEMETRY": "1", "EXPO_NO_DOTENV": "1",
                            "EXPO_PUBLIC_FORM_API_URL": "http://127.0.0.1:9", "npm_config_cache": str(workspace / "npm-cache"),
                            "FORM_BROWSER_VOICE_SESSION_MODULE": str(workspace / APP / "src/voice-coaching/session-controller.ts")}
