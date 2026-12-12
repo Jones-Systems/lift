@@ -123,7 +123,7 @@ async function fixture(options = {}) {
   const mocks = { react: r.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': platform, 'expo-crypto': {},
     'api/transport.ts': transport,
     'api/client.ts': { ...transport, formApi: null, commandKey: () => 'synthetic-command-' + (++keys) },
-    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false },
     'body/index.ts': { bodyPrivacySummary: () => ({ status: 'unavailable', reason: 'synthetic' }) },
     'native/runtime.ts': { FormNativeError, bindFormNativeModule: () => ({ module: speechNative }) },
     'account-lifecycle/native.ts': {},

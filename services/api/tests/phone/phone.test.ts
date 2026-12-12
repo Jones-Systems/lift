@@ -23,21 +23,47 @@ const binding = () => randomBytes(32).toString('base64url');
 const key = () => randomUUID();
 const sid = `VE${'4'.repeat(32)}`;
 const cleanup = new Set<() => void>();
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => {
-  for (const dispose of cleanup) dispose();
-  process.exit(signal === 'SIGINT' ? 130 : 143);
-});
+let signalsAttached = false;
+const detachSignalHandlers = () => {
+  if (!signalsAttached || cleanup.size > 0) return;
+  signalsAttached = false;
+  process.off('SIGINT', onSigint);
+  process.off('SIGTERM', onSigterm);
+};
+const handleSignal = (signal: NodeJS.Signals) => {
+  process.exitCode = signal === 'SIGINT' ? 130 : 143;
+  const active = [...cleanup];
+  cleanup.clear();
+  detachSignalHandlers();
+  for (const dispose of active) {
+    try { dispose(); } catch (error) { console.error('Phone fixture cleanup failed', error); }
+  }
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+};
+const onSigint = () => handleSignal('SIGINT');
+const onSigterm = () => handleSignal('SIGTERM');
+const attachSignalHandlers = () => {
+  if (signalsAttached) return;
+  signalsAttached = true;
+  process.once('SIGINT', onSigint);
+  process.once('SIGTERM', onSigterm);
+};
 async function fixture(run: (f: { db: Sqlite; restart: () => Sqlite }) => Promise<void>) {
   const parent = resolve('tests/phone/.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'phone-')), path = join(root, 'durable.sqlite');
   let db = new Database(path);
   const dispose = () => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); };
   cleanup.add(dispose);
+  attachSignalHandlers();
   try {
     db.pragma('foreign_keys=ON'); db.pragma('journal_mode=WAL'); db.pragma('synchronous=FULL');
     await migrate(db, path);
     await run({ db, restart: () => { db.close(); db = new Database(path); db.pragma('foreign_keys=ON'); return db; } });
-  } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+  } finally {
+    try { dispose(); }
+    finally { cleanup.delete(dispose); detachSignalHandlers(); }
+    assert.equal(existsSync(root), false);
+  }
 }
 const errorCode = (code: string) => (error: unknown) => error instanceof DomainError && error.code === code;
 

@@ -226,7 +226,7 @@ function runtimeHarness(extra = {}) {
   const resources = { api: { subscribeAuthChanges: () => ({ remove: noop }) } };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     './api/phoneSignIn': {}, './api/featureBoard': {}, './api/community': {}, './api/client': load('api/transport.ts'),
-    './api/resources': { formResources: {} }, './api/appleSignIn': {}, './body': { BodyFlow: 'BodyFlow', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
+    './api/resources': { formResources: {} }, './api/appleSignIn': {}, './api/googleSignIn': {}, './native/googleSignIn': { googleSignInAvailable: () => false }, './body': { BodyFlow: 'BodyFlow', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
     './native/runtime': { bindFormNativeModule: () => null }, './integration/sharedVoice': { createSharedVoice: () => voice },
     './account-lifecycle/native': { nativeReceiptCustody: {} }, './integration/lifecycleSession': { createLifecycleSession: options => options },
     './integration/activitySession': {}, './integration/presentationPolicy': { resolvePresentationPolicy: () => ({}) },

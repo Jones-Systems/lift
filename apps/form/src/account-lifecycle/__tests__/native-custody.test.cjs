@@ -35,6 +35,7 @@ function nativeFixture({ platform = 'ios', available = true, stored = new Map(),
       calls.push(['set', key, value, options]);
       if (faults.set) throw faults.set;
       if (!faults.dropWrite) stored.set(key, value);
+      if (faults.onSet) await faults.onSet(key, value);
       if (faults.afterSet) throw faults.afterSet;
     },
   };
@@ -193,4 +194,100 @@ test('silent native write loss is caught by controller readback before any delet
   const { c, calls } = controller(custody); await c.initialize(); await c.requestDeletion();
   assert.equal(c.snapshot().phase, 'error'); assert.deepEqual(calls, []);
   await c.requestDeletion(); assert.equal(requestCount(f), 1); assert.deepEqual(calls, []);
+});
+
+test('cold lookup requires the exact request and endpoint, verifies the original account, and never writes', async () => {
+  const f = nativeFixture();
+  const first = controller(await f.nativeReceiptCustody(accountId, baseURL));
+  await first.c.initialize(); await first.c.requestDeletion(); first.c.dispose();
+  const original = first.calls[0][1];
+  const locator = [...f.stored.keys()].find(key => key.startsWith('form.lifecycle.selection.'));
+  assert.ok(locator);
+  assert.deepEqual(JSON.parse(f.stored.get(locator)), { accountId, baseURL, requestId: original.requestId });
+  for (const call of f.calls.filter(c => c[1] === locator)) {
+    assert.deepEqual(call.at(-1), { keychainAccessible: 'synthetic-device-only' });
+  }
+  const cold = nativeFixture({ stored: f.stored });
+  assert.equal(await cold.readNativeRecoveryReceipt(baseURL, 'invalid'), null);
+  assert.deepEqual(cold.calls, []);
+  assert.equal(await cold.readNativeRecoveryReceipt(baseURL, uuid(9)), null);
+  assert.equal(await cold.readNativeRecoveryReceipt('https://other.invalid', original.requestId), null);
+  assert.deepEqual(await cold.readNativeRecoveryReceipt(baseURL + '/', original.requestId), original);
+  for (const change of [{ accountId: 'different' }, { baseURL: 'https://other.invalid' }, { requestId: uuid(2) }]) {
+    f.stored.set(locator, JSON.stringify({ accountId, baseURL, requestId: original.requestId, ...change }));
+    assert.equal(await cold.readNativeRecoveryReceipt(baseURL, original.requestId), null);
+  }
+  assert.equal(requestCount(cold), 0);
+});
+
+test('a lost device lookup prevents initiation and only an exact older receipt can gain a lookup', async () => {
+  const f = nativeFixture();
+  const custody = await f.nativeReceiptCustody(accountId, baseURL);
+  f.faults.onSet = key => {
+    if (key.startsWith('form.lifecycle.selection.')) f.stored.delete(key);
+  };
+  const first = controller(custody);
+  await first.c.initialize(); await first.c.requestDeletion();
+  assert.deepEqual(first.calls, []);
+  assert.equal((await custody.receipts.load()).dispatch, 'prepared');
+  first.c.dispose();
+
+  const legacy = nativeFixture();
+  const original = await legacy.nativeReceiptCustody(accountId, baseURL);
+  await original.receipts.save(receipt());
+  assert.equal(await legacy.readNativeRecoveryReceipt(baseURL, uuid(1)), null);
+  await assert.rejects(original.receipts.retainSelection(receipt(2)));
+  await original.receipts.retainSelection(receipt());
+  assert.deepEqual(await legacy.readNativeRecoveryReceipt(baseURL, uuid(1)), receipt());
+});
+
+test('leaving during either persistence write allows only explicit same-request initiation after reopening', async () => {
+  for (const during of ['prepared', 'committed']) {
+    const f = nativeFixture();
+    const first = controller(await f.nativeReceiptCustody(accountId, baseURL));
+    f.faults.onSet = (key, value) => {
+      if (key === keyFor(accountId, baseURL) && (JSON.parse(value).dispatch ?? 'committed') === during) first.c.dispose();
+    };
+    await first.c.initialize(); await first.c.requestDeletion();
+    assert.equal(first.c.snapshot().phase, 'disposed'); assert.deepEqual(first.calls, []);
+    const cold = nativeFixture({ stored: f.stored });
+    const custody = await cold.nativeReceiptCustody(accountId, baseURL);
+    const { dispatch, ...saved } = await custody.receipts.load();
+    assert.equal(dispatch, 'prepared');
+    assert.equal(await cold.readNativeRecoveryReceipt(baseURL, saved.requestId), null);
+    const second = controller(custody);
+    await second.c.initialize(); await second.c.checkStatus();
+    assert.match(second.c.snapshot().message, /not sent/);
+    assert.equal(second.c.snapshot().deletionAvailable, true);
+    assert.equal(second.c.snapshot().canConfirmDeletion, false);
+    assert.deepEqual(second.calls, []);
+    await second.c.requestDeletion();
+    assert.deepEqual(second.calls, [['initiate', saved]]);
+    assert.equal(cold.calls.some(c => c[0] === 'random'), false);
+    assert.deepEqual(await cold.readNativeRecoveryReceipt(baseURL, saved.requestId), saved);
+    second.c.dispose();
+  }
+});
+
+test('two reopened views can consume one prepared request only once, even when the response is lost', async () => {
+  const f = nativeFixture();
+  const custody = await f.nativeReceiptCustody(accountId, baseURL);
+  const canonical = contracts.recoveryReceipt(receipt(), accountId, baseURL);
+  await custody.receipts.save({ ...canonical, dispatch: 'prepared' });
+  let attempts = 0;
+  const lost = { initiate: async () => { attempts++; throw Error('lost response'); } };
+  const a = controller(custody, lost), b = controller(await f.nativeReceiptCustody(accountId, baseURL), lost);
+  await Promise.all([a.c.initialize(), b.c.initialize()]);
+  await Promise.all([a.c.requestDeletion(), b.c.requestDeletion()]);
+  assert.equal(attempts, 1);
+  a.c.dispose(); b.c.dispose();
+  const restarted = nativeFixture({ stored: f.stored });
+  const recovered = controller(await restarted.nativeReceiptCustody(accountId, baseURL), lost);
+  await recovered.c.initialize(); await recovered.c.requestDeletion();
+  assert.equal(recovered.c.snapshot().phase, 'unknown');
+  assert.equal(recovered.c.snapshot().canCheckStatus, true);
+  assert.equal(attempts, 1);
+  await recovered.c.checkStatus();
+  assert.deepEqual(recovered.calls, [['status', canonical]]);
+  recovered.c.dispose();
 });

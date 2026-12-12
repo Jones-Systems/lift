@@ -182,6 +182,8 @@ class EvidenceTests(unittest.TestCase):
                             ('--debug-output', self.root / 'maestro-debug')]:
             self.assertEqual(command[command.index(flag) + 1], str(value))
         self.assertEqual(command[-1], '/owned/flows')
+        self.assertIn('--no-reinstall-driver', command)
+        self.assertGreater(command.index('--no-reinstall-driver'), command.index('test'))
         self.assertNotIn('--retry', command)
         self.assertIn('E2E_CONTROL_TOKEN=private-test-token', command)
 
@@ -427,6 +429,36 @@ with ci.owned_scratch(root, {}) as scratch:
         self.assertTrue(all(child.poll() is not None for child in processes))
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_default_host_probe_uses_launchctl_list_for_simulator_device(self):
+        from types import SimpleNamespace
+        calls = []
+        def fake_run(command, **kwargs):
+            calls.append((command, kwargs))
+            return SimpleNamespace(returncode=0)
+        with patch.object(e2e.subprocess, 'run', side_effect=fake_run):
+            elapsed = e2e._default_host_probe(device='owned-udid', timeout=3.5)
+        self.assertIsInstance(elapsed, float)
+        self.assertEqual(len(calls), 1)
+        cmd, kwargs = calls[0]
+        self.assertEqual(cmd, ['xcrun', 'simctl', 'spawn', 'owned-udid', 'launchctl', 'list'])
+        self.assertNotIn('/usr/bin/true', cmd)
+        self.assertEqual(kwargs['stdout'], subprocess.DEVNULL)
+        self.assertEqual(kwargs['stderr'], subprocess.DEVNULL)
+        self.assertEqual(kwargs['timeout'], 3.5)
+        self.assertIs(kwargs['check'], False)
+
+        calls.clear()
+        with patch.object(e2e.subprocess, 'run', side_effect=fake_run):
+            elapsed_host = e2e._default_host_probe(device=None, timeout=2.0)
+        self.assertIsInstance(elapsed_host, float)
+        self.assertEqual(calls[0][0], ['/usr/bin/true'])
+
+        with patch.object(e2e.subprocess, 'run', return_value=SimpleNamespace(returncode=1)):
+            self.assertIsNone(e2e._default_host_probe(device='owned-udid', timeout=1.0))
+
+        with patch.object(e2e.subprocess, 'run', side_effect=subprocess.TimeoutExpired('simctl', 1.0)):
+            self.assertIsNone(e2e._default_host_probe(device='owned-udid', timeout=1.0))
+
     def test_host_settle_is_bounded_records_samples_and_never_fails(self):
         self.assertEqual(e2e.HOST_SETTLE_SECONDS, 30)
 
@@ -593,6 +625,7 @@ finally:
                         if name == 'java-version': return 'openjdk version "17.0.1"'
                         if name == 'maestro-version': return '2.11.0\n'
                         owner.assertIn('E2E_SEQUENTIAL=true', command)
+                        owner.assertIn('E2E_FRESH_SIMULATOR=false', command)
                         if outcome == 'failed': raise RuntimeError('journey failed')
                         if outcome == 'timeout': raise TimeoutError('journey timed out')
                         (output / 'junit.xml').write_text(owner.report())
@@ -646,6 +679,7 @@ finally:
                 self.assertEqual(manifest['startup_seconds'], {'java-version': 0.5})
                 self.assertEqual(events[:3], ['backend', ('settle', 'owned-device'), 'java-version'])
                 self.assertEqual(manifest['host_settle'], {'settled': True})
+                self.assertFalse(manifest['fresh_simulator'])
                 self.assertIn('load_at_finish', manifest)
                 if outcome == 'passed':
                     self.assertEqual(manifest['journeys_passed'], e2e.FLOW_NAMES)
@@ -707,6 +741,76 @@ finally:
                             env={}, manifest=manifest)
         self.assertEqual(cleaned, ['ValueError'])
         self.assertTrue(manifest['backend_root_removed'])
+
+    def test_execute_gates_fresh_simulator_env_on_explicit_flag_or_ci_manifest(self):
+        import io
+        import shutil
+        contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
+        tree = self.root / 'fresh-source'
+        (tree / 'apps/form/e2e').mkdir(parents=True)
+        (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'services/api').mkdir(parents=True)
+        ci_manifest = {
+            'schema': 'form-ios-simulator/v1',
+            'simulator_udid': 'owned-device',
+            'simulator_boot_seconds': 4.2,
+        }
+        cases = [
+            ('default_standalone', {}, None, False),
+            ('explicit_false_overrides_ci', dict(ci_manifest), False, False),
+            ('explicit_true_overrides_empty', {}, True, True),
+            ('ci_fresh_manifest', dict(ci_manifest), None, True),
+            ('mismatched_udid', dict(ci_manifest, simulator_udid='other-device'), None, False),
+            ('bool_boot_seconds', dict(ci_manifest, simulator_boot_seconds=True), None, False),
+            ('missing_boot_seconds', {'schema': 'form-ios-simulator/v1', 'simulator_udid': 'owned-device'}, None, False),
+        ]
+        for name, initial_manifest, flag, expected in cases:
+            with self.subTest(case=name):
+                scratch = self.root / (name + '-scratch')
+                output = self.root / (name + '-output')
+                scratch.mkdir(); output.mkdir()
+                captured = []
+                owner = self
+                class FakeChildren:
+                    def __init__(self, cwd, env, out):
+                        self.env = env
+                        self.durations = {}
+                    def start(self, proc_name, command):
+                        if proc_name == 'backend':
+                            (scratch / 'backend-data').mkdir()
+                            (scratch / 'backend-ready.json').write_text(json.dumps({
+                                'origin': contract['api_origin'], 'control_url': 'http://127.0.0.1:47622'}))
+                        else:
+                            (output / 'recorder.log').write_text('Recording started')
+                    def wait_ready(self, proc_name, predicate, timeout):
+                        owner.assertTrue(predicate())
+                    def command(self, proc_name, command, timeout=60):
+                        if proc_name == 'java-version': return 'openjdk version "17.0.1"'
+                        if proc_name == 'maestro-version': return '2.11.0\n'
+                        captured.append(list(command))
+                        (output / 'junit.xml').write_text(owner.report())
+                        for flow in e2e.FLOW_NAMES:
+                            images = output / 'maestro-debug' / flow / 'takeScreenshot'
+                            images.mkdir(parents=True)
+                            (images / (flow + '.png')).write_bytes(png_bytes())
+                    def cleanup(self, manifest, error):
+                        shutil.rmtree(scratch / 'backend-data')
+                        (output / 'journeys.mp4').write_bytes(atom(b'ftyp', b'isom') + atom(b'mdat', b'data') + atom(b'moov', b'meta'))
+                class Response(io.BytesIO):
+                    status = 200
+                manifest = dict(initial_manifest)
+                kwargs = {'fresh_simulator': flag} if flag is not None else {}
+                with patch.object(e2e, 'Children', FakeChildren), \
+                     patch.object(e2e, 'settle_host', return_value={'settled': True}), \
+                     patch.object(e2e, 'install_maestro', return_value=Path('/owned/maestro')), \
+                     patch.object(e2e.urllib.request, 'urlopen', return_value=Response(b'{"accepted":true}')):
+                    e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device',
+                                env={}, manifest=manifest, **kwargs)
+                self.assertEqual(len(captured), 1)
+                expected_value = 'true' if expected else 'false'
+                self.assertIn('E2E_FRESH_SIMULATOR=' + expected_value, captured[0])
+                self.assertIn('E2E_SEQUENTIAL=true', captured[0])
+                self.assertIs(manifest['fresh_simulator'], expected)
 
 
 class JourneyContractTests(unittest.TestCase):
@@ -929,6 +1033,76 @@ class JourneyContractTests(unittest.TestCase):
         self.assertIn('text: "Native E2E plan,.*"', flows)
         self.assertRegex((source_root / 'body/BodyFlow.tsx').read_text(),
                          r"""<Segmented testID="body-view"[^>]*value: 'side'""")
+
+    def test_maestro_r3_speedup_contracts_preserve_assertions_and_guards(self):
+        maestro_root = REPO / 'apps/form/e2e/maestro'
+        # Every launchApp must pass permissions: {} to skip applesimutils/simctl privacy grants.
+        for path in sorted(maestro_root.rglob('*.yaml')):
+            lines = path.read_text().splitlines()
+            for index, line in enumerate(lines):
+                if re.match(r'^\s*- launchApp(?:\s*:)?\s*$', line):
+                    with self.subTest(flow=path.name, line=index + 1):
+                        self.assertTrue(line.rstrip().endswith('launchApp:'), 'bare launchApp skips permissions: {}')
+                        block = '\n'.join(lines[index + 1:index + 5])
+                        self.assertIn('permissions: {}', block)
+
+        onboarding = (maestro_root / '01-account-first-plan.yaml').read_text()
+        self.assertIn("E2E_FRESH_SIMULATOR == 'true'", onboarding)
+        self.assertIn("E2E_FRESH_SIMULATOR != 'true'", onboarding)
+        self.assertNotIn('E2E_SEQUENTIAL', onboarding)
+        self.assertEqual(onboarding.count('clearState: true'), 1)
+        self.assertEqual(onboarding.count('clearKeychain: true'), 2)
+        onboarding_launches = [
+            '\n'.join(onboarding.splitlines()[i + 1:i + 6])
+            for i, line in enumerate(onboarding.splitlines())
+            if re.match(r'^\s*- launchApp:\s*$', line)
+        ]
+        self.assertEqual(len(onboarding_launches), 2)
+        self.assertIn('clearKeychain: true', onboarding_launches[0])
+        self.assertNotIn('clearState: true', onboarding_launches[0])
+        self.assertIn('clearKeychain: true', onboarding_launches[1])
+        self.assertIn('clearState: true', onboarding_launches[1])
+        for path in sorted(maestro_root.rglob('*.yaml')):
+            if path.name != '01-account-first-plan.yaml':
+                with self.subTest(keychain_preserved=path.name):
+                    self.assertNotIn('clearKeychain', path.read_text())
+        self.assertRegex(onboarding, r'(?m)^- extendedWaitUntil:\n    visible:\n      id: a-email-error\n    timeout: 30000$')
+        self.assertRegex(onboarding, r'(?m)^- extendedWaitUntil:\n    visible:\n      id: a-ready-plan\n    timeout: 30000$')
+
+        session_only = (maestro_root / '07-body-session-only.yaml').read_text()
+        self.assertEqual(session_only.count('- runFlow: helpers/body-setup.yaml'), 1)
+        self.assertEqual(session_only.count('- runFlow: helpers/body-measurement.yaml'), 1)
+        self.assertEqual(session_only.count('- runFlow: helpers/body-enter-measure.yaml'), 3)
+        self.assertEqual(session_only.count('- runFlow: helpers/body-measurement-quick.yaml'), 2)
+        self.assertEqual(session_only.count('id: "body-added-.+"'), 3)
+
+        enter_measure = (maestro_root / 'helpers/body-enter-measure.yaml').read_text()
+        body_copy = (REPO / 'apps/form/src/body/copy.ts').read_text()
+        self.assertIn("skip: 'Skip'", body_copy)
+        self.assertIn("skip: 'Skip for now'", body_copy)
+        self.assertIn(
+            '- assertVisible:\n    id: body-check-one_person\n    text: "checkbox, unchecked"\n'
+            '    above:\n      id: body-protocol-enter\n'
+            '- assertVisible:\n    id: a-footer-secondary\n    text: "Skip"\n'
+            '- tapOn:\n    id: body-check-one_person\n    text: "checkbox, unchecked"\n'
+            '    above:\n      id: body-protocol-enter\n'
+            '- assertVisible:\n    id: body-check-one_person\n    text: "checkbox, checked"\n'
+            '    above:\n      id: body-protocol-enter\n'
+            '- tapOn:\n    id: body-protocol-enter\n',
+            enter_measure,
+        )
+        self.assertIn(
+            '- extendedWaitUntil:\n    visible:\n      id: body-measure\n    timeout: 30000\n'
+            '- assertVisible:\n    id: a-footer-secondary\n    text: "Skip for now"',
+            enter_measure,
+        )
+
+        quick = (maestro_root / 'helpers/body-measurement-quick.yaml').read_text()
+        self.assertNotIn('body-tool-tape', quick)
+        self.assertIn("tapOn: 'Who measured\\?'", quick)
+        self.assertIn('notVisible: "Delete"', quick)
+        self.assertIn('id: body-measure-commit', quick)
+        self.assertIn("text: 'Standing height, .*, 170\\.0 cm'", quick)
 
 
 if __name__ == '__main__':

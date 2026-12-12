@@ -7,12 +7,34 @@ import type { Registration } from '../schemas.js';
 import { DomainError } from '../errors.js';
 import { assertPrincipalActive } from '../lifecycle/guards.js';
 import { isPhoneEmail } from '../phone/index.js';
+import { googleChallengePath, googleChallengeRequest, googleProof, takeGoogleSessionId } from './google.js';
 import { credentialMailFor, eligibleCredential } from './mail.js';
 
 const email = z.email().max(254), password = z.string().min(12).max(128), currentPassword = z.string().min(1).max(128);
 const otp = z.string().regex(/^[0-9]{8}$/), empty = z.object({}).strict();
 const signin = z.object({ email, password, callbackURL: z.string().max(300).optional(), rememberMe: z.boolean().optional() }).strict();
+const socialOptions = z.object({
+  callbackURL: z.string().max(300).optional(), errorCallbackURL: z.string().max(300).optional(),
+  newUserCallbackURL: z.string().max(300).optional(), disableRedirect: z.boolean().optional(),
+  scopes: z.array(z.string().max(100)).max(20).optional(), requestSignUp: z.boolean().optional(),
+  loginHint: z.string().max(254).optional(), additionalParams: z.record(z.string().max(100), z.string().max(2048)).optional(),
+  additionalData: z.record(z.string().max(100), z.unknown()).optional(),
+}).strict();
+const appleSignIn = socialOptions.extend({
+  provider: z.literal('apple'),
+  idToken: z.object({
+    token: z.string().max(16384), nonce: z.string().max(1024).optional(), accessToken: z.string().max(16384).optional(),
+    refreshToken: z.string().max(16384).optional(), expiresAt: z.number().optional(),
+    user: z.object({
+      name: z.object({ firstName: z.string().max(100).optional(), lastName: z.string().max(100).optional() }).strict().optional(),
+      email: email.optional(),
+    }).strict().optional(),
+  }).strict().optional(),
+});
+const googleRedirect = socialOptions.extend({ provider: z.literal('google'), callbackURL: z.string().min(1).max(300) });
 const schemas: Record<string, z.ZodType> = {
+  [googleChallengePath]: googleChallengeRequest,
+  '/sign-in/social': z.union([googleProof, googleRedirect, appleSignIn]),
   '/sign-in/email': signin, '/sign-up/email': signin.extend({ name: z.string().trim().min(1).max(100) }),
   '/sign-out': empty, '/revoke-sessions': empty, '/revoke-other-sessions': empty,
   '/revoke-session': z.object({ token: z.string().min(1).max(4096) }).strict(),
@@ -25,8 +47,9 @@ const schemas: Record<string, z.ZodType> = {
 const phonePaths = new Set(['/phone-number/challenge', '/phone-number/resend', '/phone-number/verify']);
 export function supportedAuthRoute(method: string, path: string, providers: readonly string[]): boolean {
   if (method === 'GET' && path === '/get-session') return true;
-  if (method === 'POST' && (schemas[path] || phonePaths.has(path))) return true;
+  if (method === 'POST' && path === googleChallengePath) return providers.includes('google');
   if (method === 'POST' && path === '/sign-in/social') return providers.length > 0;
+  if (method === 'POST' && (schemas[path] || phonePaths.has(path))) return true;
   const callback = /^\/callback\/([^/]+)$/.exec(path);
   return (method === 'GET' || method === 'POST') && !!callback && providers.includes(callback[1]!);
 }
@@ -40,10 +63,11 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
     if (path.startsWith('/email-otp/') && credentialMailFor(deps.db).status() === 'unconfigured')
       return result = json({ error: { code: 'password_recovery_unavailable' } }, 501);
     let input: Record<string, unknown> | undefined;
-    if (schemas[path] || path === '/sign-in/social') {
+    const schema = schemas[path];
+    if (schema) {
       if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') throw new DomainError(415, 'json_required');
       let raw: unknown; try { raw = await request.json(); } catch { throw new DomainError(400, 'invalid_json'); }
-      const parsed = (schemas[path] ?? z.object({ provider: z.enum(['apple', 'google']), callbackURL: z.string().max(300).optional(), errorCallbackURL: z.string().max(300).optional(), newUserCallbackURL: z.string().max(300).optional(), disableRedirect: z.boolean().optional(), idToken: z.object({ token: z.string().max(16384), nonce: z.string().max(1024).optional(), accessToken: z.string().max(16384).optional(), refreshToken: z.string().max(16384).optional(), expiresAt: z.number().optional(), user: z.object({ name: z.object({ firstName: z.string().max(100).optional(), lastName: z.string().max(100).optional() }).strict().optional(), email: email.optional() }).strict().optional() }).strict().optional(), scopes: z.array(z.string().max(100)).max(20).optional(), requestSignUp: z.boolean().optional(), loginHint: z.string().max(254).optional(), additionalParams: z.record(z.string().max(100), z.string().max(2048)).optional(), additionalData: z.record(z.string().max(100), z.unknown()).optional() }).strict()).safeParse(raw);
+      const parsed = schema.safeParse(raw);
       if (!parsed.success) throw new DomainError(422, 'invalid_request');
       input = parsed.data as Record<string, unknown>;
       if (path === '/sign-in/social' && !deps.providers.includes(input.provider as string)) return result = json({ error: { code: 'not_found' } }, 404);
@@ -76,8 +100,19 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         input = { newEmail: input!.newEmail };
       }
     }
-    result = await deps.auth.handler(input === undefined ? request : new Request(request, { body: JSON.stringify(input) }));
-    if (before) assertPrincipalActive(deps.db, before.user.id);
+    const forwarded = input === undefined ? request : new Request(request, { body: JSON.stringify(input) });
+    let issuedSessionId: string | undefined;
+    try {
+      const response = await deps.auth.handler(forwarded);
+      if (before) assertPrincipalActive(deps.db, before.user.id);
+      result = response;
+    } finally {
+      // Cancellation can arrive after the session hooks, while Better Auth signs the response.
+      issuedSessionId = takeGoogleSessionId(forwarded);
+      if (issuedSessionId && (!result || result.status >= 400 || request.signal.aborted))
+        deps.db.prepare('DELETE FROM session WHERE id=?').run(issuedSessionId);
+    }
+    if (issuedSessionId && request.signal.aborted) return result = json({ code: 'invalid_google_proof' }, 401);
     if (resetRequest && result.status !== 429) result = json({ success: true });
     return result;
   } finally {

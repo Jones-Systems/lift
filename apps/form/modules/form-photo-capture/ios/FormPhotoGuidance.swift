@@ -47,7 +47,7 @@ struct PhotoFrameReference: Equatable {
     self.leaseID = leaseID; self.frameID = frameID; self.view = view
   }
 }
-struct PhotoStoredFrame { let view: String; let data: Data }
+struct PhotoLeasedFrame { let view: String; let image: CGImage }
 
 // Token validity is independent of the serial camera queue. Main-queue image clearing may still be pending.
 final class PhotoPreviewTicket {
@@ -80,11 +80,18 @@ final class PhotoPreviewRegistry {
   private let lock = NSLock()
   private var lease: PhotoLease?
   private var scope: PhotoScope?
+  private var expires: DispatchTime = .now()
   private var tickets: [String: PhotoPreviewTicket] = [:]
   private var frames: [String: PhotoFrameReference] = [:]
-  func bind(_ lease: PhotoLease, scope: PhotoScope) {
+  func bind(_ lease: PhotoLease, scope: PhotoScope, expires: DispatchTime) {
     invalidateAll()
-    lock.lock(); self.lease = lease; self.scope = scope; lock.unlock()
+    lock.lock(); self.lease = lease; self.scope = scope; self.expires = expires; lock.unlock()
+  }
+  // The serial queue's deadline callback can be behind Vision work. Check the clock here too.
+  func contains(_ pair: PhotoAnalysisPair) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    return lease == pair.lease && scope == pair.scope && DispatchTime.now() < expires
+      && frames["front"]?.frameID == pair.front && frames["side"]?.frameID == pair.side
   }
   func register(_ frame: PhotoFrameReference, lease: PhotoLease, scope: PhotoScope) {
     lock.lock(); defer { lock.unlock() }

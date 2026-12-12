@@ -1,0 +1,51 @@
+appId: com.jonessystems.form.private
+# Slim measurement entry for session-clear passes (passes 2-3): skip optional
+# instrument selection and the pre-Review added-row scroll already proven on
+# pass 1, while still committing 170.0 cm and verifying it in body-results.
+---
+- extendedWaitUntil:
+    visible:
+      id: body-measure
+    timeout: 30000
+- tapOn:
+    id: body-construct-stature
+- scrollUntilVisible:
+    element:
+      id: body-value-input
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    id: body-value-input
+- inputText: "170"
+# Dismiss the decimal pad via a plain label tap.
+- tapOn: 'Who measured\?'
+- extendedWaitUntil:
+    notVisible: "Delete"
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: body-by-self
+      above:
+        id: body-measure-commit
+    direction: DOWN
+    timeout: 20000
+    centerElement: false
+- tapOn:
+    id: body-by-self
+    above:
+      id: body-measure-commit
+- tapOn:
+    id: body-measure-commit
+- assertVisible:
+    id: a-footer-secondary
+    text: "Review 1 measurement"
+- tapOn:
+    id: a-footer-secondary
+- extendedWaitUntil:
+    visible:
+      id: body-results
+    timeout: 30000
+- assertVisible:
+    id: "body-result-stature:none"
+    text: 'Standing height, .*, 170\.0 cm'

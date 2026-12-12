@@ -5,12 +5,6 @@ appId: com.jonessystems.form.private
       id: screen-sign-in
     timeout: 30000
 - runFlow: open-email.yaml
-- scrollUntilVisible:
-    element:
-      id: a-email-field-input
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
 - tapOn:
     id: a-email-field-input
 - inputText: "${E2E_EMAIL}"
@@ -25,12 +19,6 @@ appId: com.jonessystems.form.private
 - inputText: "${E2E_PASSWORD}"
 - tapOn:
     id: a-email-title
-- scrollUntilVisible:
-    element:
-      id: a-email-submit
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
 - tapOn:
     id: a-email-submit
 - runFlow: password-prompt.yaml

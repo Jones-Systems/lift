@@ -13,14 +13,17 @@ import { parseStatusEvidenceV1,parseStatusBindingV1,serializeStatusEvidenceV1,se
 const active=(f:Awaited<ReturnType<typeof source27Fixture>>)=>f.compose().source.forOwner(A);
 const rows=(f:Awaited<ReturnType<typeof source27Fixture>>,table:string)=>f.base.db.prepare(`SELECT * FROM ${table}`).all();
 
-test('real newest expired head suppresses older existing grant; source hook changes old per-grant behavior',async t=>{
+test('ordinary ledger and source projection both suppress an older grant after an expired successor',async t=>{
   const f=await source27Fixture(t),facade=active(f);await facade.refreshStatus('10000','first');assert.deepEqual(facade.entitlements().active,['form_plus']);
   const ordinary=new ApplePurchaseService(f.base.db,apple,f.verifier,f.base.now),writer=createCanonicalAccountWriter(f.base.db);
   const tx=f.tx({transactionId:'10002',purchaseDate:f.base.now()-1000,expiresDate:f.base.now()-1,signedDate:f.base.now()});
   const jws=f.signedTransaction(tx);
   const decision=writer.lifecycle.withActiveWrite(A,()=>ordinary.observeVerified(A.accountId,jws,tx,()=>writer.assertWithinWrite(A)));
   assert.deepEqual(decision,{status:'rejected',code:'apple_expired'});
-  assert.deepEqual(ordinary.entitlements(A.accountId).active,['form_plus'],'before-hook behavior: older grant survives separately inserted expired successor');
+  const readback=ordinary.entitlements(A.accountId);
+  assert.equal(readback.grants.length,1,'the original grant remains in the ledger for audit');
+  assert.equal(readback.grants[0]?.active,false,'the expired successor must suppress its older grant even without a projection');
+  assert.deepEqual(readback.active,[],'an older grant cannot independently restore access');
   assert.deepEqual(facade.entitlements().active,[],'source read rederives actual newest head, even outside hooks');
 });
 

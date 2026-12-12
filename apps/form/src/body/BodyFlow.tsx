@@ -1,6 +1,5 @@
-// Body proportions flow: explicit session choice, guided setup checklist, memory-only manual measurements and
-// descriptive ratios. Controlled by root through accountId/appMode/onClose only. No camera, file, storage, network,
-// telemetry or persistence callbacks exist here; capability statuses come from ./capabilities, never from props.
+// Manual measurements and optional guided photos have separate consent and lifetimes. Neither path persists
+// entries or sends them over the network. Only source qualification can enable the native camera.
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
@@ -15,6 +14,8 @@ import {
 import {
   BODY_COPY as C, CAPABILITY_TITLES, CHECKLIST_COPY, DRAFT_ERROR_COPY, INSTRUMENT_COPY, MEASURED_BY_COPY, UNAVAILABLE_COPY, sideLabel,
 } from './copy';
+import { useGuidedPhoto } from './GuidedPhotoSession';
+import type { PhotoSession } from './qualifiedCapture';
 import {
   CHECKLIST, CONSTRUCT_IDS, CONSTRUCTS, RATIOS, bodyReducer, computeRatios, createBodySession, formatLength, formatRatio, previousRoute,
   type BodyCommand, type BodyEntry, type BodyRoute, type BodySessionState, type ClearReason, type DraftError, type Instrument,
@@ -22,8 +23,10 @@ import {
 } from './session';
 
 export type BodyFlowProps = {
-  /** Authenticated Form account. Used only to isolate the session: a change clears everything. Never sent or stored. */
+  /** Authenticated Form account. Used only to isolate the session. A change clears everything. */
   accountId: string;
+  /** Optional original shell binding. Omit to keep the manual flow alone. */
+  photoSession?: PhotoSession;
   /** Account-wide presentation mode from Settings. Changes detail shown, never choices, limits or capabilities. */
   appMode: AppMode;
   /** Called after the session has been cleared. */
@@ -42,8 +45,10 @@ const STATUS_LABEL: Record<CapabilityStatus, string> = {
 
 const UNAVAILABLE_ROWS = ['cameraCapture', 'automaticEstimates', 'anatomicalAssessment', 'retainedMeasurements'] as const;
 
-export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: BodyFlowProps) {
+export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', photoSession }: BodyFlowProps) {
   const [state, dispatch] = useReducer(bodyReducer, undefined, () => createBodySession(accountId, entry));
+  const { screen: photoScreen, allowed: guided, start: startPhotos, finish: finishPhotos, message: photoMessage } =
+    useGuidedPhoto(photoSession, { accountId, generation: state.generation });
   const [covered, setCovered] = useState(false);
   const [clearedNotice, setClearedNotice] = useState(false);
   const latest = useRef(state);
@@ -64,6 +69,7 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       // Hide values whenever Form isn't in front; clear them once it reaches the background.
+      if (next !== 'active') finishPhotos('background');
       setCovered(next !== 'active');
       if (next === 'background') {
         const held = latest.current.measurements.length > 0 || latest.current.processing !== null;
@@ -72,9 +78,10 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
       }
     });
     return () => subscription.remove();
-  }, []);
+  }, [finishPhotos]);
 
   const back = () => {
+    if (photoScreen) { finishPhotos('cancel'); return; }
     const target = previousRoute(latest.current);
     if (target === 'close') close('cancel');
     else dispatch({ type: 'navigate', route: target, generation: latest.current.generation });
@@ -91,6 +98,7 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
   if (covered) {
     return <View testID="body-covered" style={s.cover}><Txt role="body" tone="secondary">{C.covered}</Txt></View>;
   }
+  if (photoScreen) return photoScreen;
 
   const advanced = appMode === 'advanced';
   const previous = previousRoute(state);
@@ -100,10 +108,10 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview' }: Bo
   const notice = clearedNotice
     ? <Section tight><Notice kind="info" captureId="body-cleared" text={C.cleared} /></Section>
     : null;
-  const props = { state, send, advanced, nav, notice, close };
+  const props = { state, send, advanced, nav, notice, close, guided };
 
   switch (state.route) {
-    case 'overview': return <Overview {...props} />;
+    case 'overview': return <Overview {...props} startPhotos={startPhotos} photoMessage={photoMessage} />;
     case 'purpose': return <Purpose {...props} />;
     case 'protocol': return <Protocol {...props} />;
     case 'measure': return <Measure {...props} />;
@@ -117,6 +125,7 @@ type PageProps = {
   state: BodySessionState;
   send: (command: BodyCommand) => void;
   advanced: boolean;
+  guided: boolean;
   nav: ReactNode;
   notice: ReactNode;
   close: (reason: ClearReason) => void;
@@ -142,25 +151,33 @@ function statusValue(advanced: boolean, capability: BodyCapability): string | nu
 
 /* ---------------- overview ---------------- */
 
-function Overview({ send, advanced, nav, notice, close }: PageProps) {
+function Overview({ send, advanced, nav, notice, close, guided, startPhotos, photoMessage }: PageProps & {
+  startPhotos?: () => void; photoMessage: string | null;
+}) {
   const manual = BODY_CAPABILITIES.manualSession;
+  const unavailable = UNAVAILABLE_ROWS.filter(id => !guided || (id !== 'cameraCapture' && id !== 'automaticEstimates'));
   return (
     <Screen testID="body-overview" nav={nav} footer={
-      <StepFooter label={C.overview.continue} testID="body-continue" disabled={!isUsable(manual)}
+      <StepFooter label={guided ? 'Enter measurements' : C.overview.continue} testID="body-continue" disabled={!isUsable(manual)}
         onPress={() => send({ type: 'navigate', route: 'purpose' })} secondary={C.overview.notNow} onSecondary={() => close('cancel')} />
     }>
       <Header title={C.overview.title} subtitle={C.overview.subtitle} />
       {notice}
       <RowGroup heading={C.overview.availableHeading}>
         <AccountRow label={C.overview.manual} detail={C.overview.manualDetail} value={statusValue(advanced, manual)} />
-        <AccountRow label={C.overview.checklist} detail={C.overview.checklistDetail} last />
+        <AccountRow label={C.overview.checklist} detail={C.overview.checklistDetail} last={!guided} />
+        {guided ? <AccountRow testID="body-guided-photos" label="Guided photos" onPress={startPhotos}
+          detail={startPhotos ? 'Review a front and side view, then choose whether to compare proportions on this device.' : photoMessage}
+          last /> : null}
       </RowGroup>
+      {photoMessage && (!guided || startPhotos)
+        ? <Section tight><Notice kind="info" text={photoMessage} captureId="body-photo-status" announce /></Section> : null}
       <RowGroup heading={C.overview.unavailableHeading}>
-        {UNAVAILABLE_ROWS.map((id, i) => {
+        {unavailable.map((id, i) => {
           const capability = BODY_CAPABILITIES[id];
           return (
             <AccountRow key={id} testID={`body-unavailable-${id}`} label={CAPABILITY_TITLES[id]} detail={capabilityDetail(capability)}
-              value={statusValue(advanced, capability)} last={i === UNAVAILABLE_ROWS.length - 1} />
+              value={statusValue(advanced, capability)} last={i === unavailable.length - 1} />
           );
         })}
       </RowGroup>
@@ -182,7 +199,7 @@ function UnavailableChoice({ id, label, advanced, last }: { id: BodyCapabilityId
   );
 }
 
-function Purpose({ state, send, advanced, nav }: PageProps) {
+function Purpose({ state, send, advanced, nav, guided }: PageProps) {
   const chosen = state.processing === 'session_only';
   return (
     <Screen testID="body-purpose" nav={nav} footer={
@@ -198,8 +215,7 @@ function Purpose({ state, send, advanced, nav }: PageProps) {
       </Section>
       <RowGroup heading={C.purpose.unavailableHeading}>
         <UnavailableChoice id="retainedMeasurements" label={C.purpose.saveMeasurements} advanced={advanced} />
-        {/* Keeping photos is blocked first by capture, then by storage; show the capture reason. */}
-        <UnavailableChoice id="cameraCapture" label={C.purpose.savePhotos} advanced={advanced} last />
+        <UnavailableChoice id={guided ? 'retainedPhotos' : 'cameraCapture'} label={C.purpose.savePhotos} advanced={advanced} last />
       </RowGroup>
       <RowGroup heading={C.purpose.separateHeading}>
         <UnavailableChoice id="externalProcessing" label={C.purpose.external} advanced={advanced} />
@@ -212,13 +228,13 @@ function Purpose({ state, send, advanced, nav }: PageProps) {
 
 /* ---------------- protocol: guided front/side checklist, no capture ---------------- */
 
-function Protocol({ state, send, nav, close }: PageProps) {
+function Protocol({ state, send, nav, close, guided }: PageProps) {
   return (
     <Screen testID="body-protocol" nav={nav} footer={
       <StepFooter label={C.protocol.enter} testID="body-protocol-enter" onPress={() => send({ type: 'navigate', route: 'measure' })}
         secondary={C.protocol.skip} onSecondary={() => close('cancel')} />
     }>
-      <Header title={C.protocol.title} subtitle={C.protocol.subtitle} />
+      <Header title={C.protocol.title} subtitle={guided ? 'This optional checklist is for your own reference. Manual entry doesn’t use the camera.' : C.protocol.subtitle} />
       <Section>
         <Segmented testID="body-view" items={[{ value: 'front', label: C.protocol.front }, { value: 'side', label: C.protocol.side }] as const}
           selected={state.view} onSelect={(view) => send({ type: 'set_view', view })} />
@@ -228,7 +244,7 @@ function Protocol({ state, send, nav, close }: PageProps) {
               onPress={() => send({ type: 'toggle_check', id })} />
           ))}
         </Choices>
-        <Txt role="meta" tone="secondary">{C.protocol.note}</Txt>
+        <Txt role="meta" tone="secondary">{guided ? 'For guided photos, return to Body.' : C.protocol.note}</Txt>
       </Section>
     </Screen>
   );

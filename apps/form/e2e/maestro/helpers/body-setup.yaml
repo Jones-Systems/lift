@@ -84,6 +84,7 @@ appId: com.jonessystems.form.private
     element:
       id: body-view
     direction: UP
+    speed: 85
     timeout: 20000
     centerElement: true
 - tapOn:

@@ -29,14 +29,15 @@ name: 07-body-session-only
     centerElement: false
 - tapOn:
     id: a-entry-body
-- runFlow: helpers/body-setup.yaml
+- runFlow: helpers/body-enter-measure.yaml
 - assertNotVisible:
     id: "body-added-.+"
 - assertNotVisible: '.*170\.0 cm.*'
-- runFlow: helpers/body-measurement.yaml
+- runFlow: helpers/body-measurement-quick.yaml
 - pressKey: Home
 - launchApp:
     stopApp: false
+    permissions: {}
 - extendedWaitUntil:
     visible:
       id: body-overview
@@ -49,11 +50,14 @@ name: 07-body-session-only
     id: "body-result-.+"
 - assertNotVisible: '.*170\.0 cm.*'
 - takeScreenshot: 07-body-session-only-background
-- runFlow: helpers/body-setup.yaml
-- runFlow: helpers/body-measurement.yaml
+- runFlow: helpers/body-enter-measure.yaml
+- assertNotVisible:
+    id: "body-added-.+"
+- runFlow: helpers/body-measurement-quick.yaml
 - stopApp
 - launchApp:
     clearState: false
+    permissions: {}
 - extendedWaitUntil:
     visible:
       id: screen-today
@@ -67,7 +71,7 @@ name: 07-body-session-only
     centerElement: false
 - tapOn:
     id: a-entry-body
-- runFlow: helpers/body-setup.yaml
+- runFlow: helpers/body-enter-measure.yaml
 - assertNotVisible:
     id: "body-added-.+"
 - assertNotVisible: '.*170\.0 cm.*'

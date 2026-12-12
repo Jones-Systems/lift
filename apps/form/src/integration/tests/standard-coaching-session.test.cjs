@@ -93,7 +93,7 @@ function fixture({ missingTurn = false, consumerFactory = createStandardVoiceCon
   const native = { AccessibilityInfo: {}, AppState: { addEventListener(_name, listener) { listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } };
   const mocks = { react: runtimeHooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     'api/client.ts': { ApiError, commandKey: () => 'synthetic-turn-' + (++f.keys) }, 'api/resources.ts': { formResources: null },
-    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'body/index.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': {},
     'native/runtime.ts': { bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) },
     'integration/sharedVoice.ts': { createSharedVoice(options) { f.hosts++; f.options.push(options); return voice; } },
     'account-lifecycle/native.ts': {}, 'integration/lifecycleSession.ts': { createLifecycleSession: options => options },

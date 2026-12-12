@@ -505,9 +505,43 @@ test('malformed async success is unknown and cannot rotate the original command'
 
 test('initial exact unavailable response permits setup completion without inventing a plan', async () => {
   const f = persistedPlanFixture({ send: (_receipt, _attempt, h) => { throw new h.ApiError(501, 'first_plan_unavailable', 'Unavailable'); } });
-  f.start(); await settle(); f.h.render(); assert.ok(f.h.id('screen-onboarding-ready'));
-  assert.equal(f.h.id('a-onboarding-notice').props.text, 'Unavailable');
+  f.h.render(f.props);
+  const build = f.h.id('a-build').props.onPress;
+  build(); await settle(); f.h.render(); assert.ok(f.h.id('screen-onboarding-ready'));
+  assert.equal(f.h.id('a-onboarding-notice').props.kind, 'info');
+  assert.equal(f.h.id('a-onboarding-notice').props.text, 'Starter plans are unavailable right now. No plan was created.');
+  build(); await settle();
+  assert.deepEqual(f.calls.map(c => c.path), ['/v1/me/onboarding/complete', '/v1/me', '/v1/plans/first']);
+  assert.deepEqual(f.delivered, [f.fresh]);
   f.h.id('a-go-today').props.onPress(); assert.deepEqual(f.done, [null]); assert.equal(f.posts().length, 1);
+});
+
+for (const [status, code, originalUnknown] of [
+  [501, 'first_plan_unavailable', true],
+  [503, 'first_plan_receipt_invalid', false],
+  [422, 'first_plan_blocked', false],
+]) {
+  test(`uncertain ${code} cannot offer a second plan`, async () => {
+    const f = persistedPlanFixture({ send: (receipt, attempt, h) => {
+      if (attempt === 1) throw new h.ApiError(status, code, 'Unconfirmed', true, originalUnknown);
+      return receipt;
+    } });
+    f.start(); await settle(); f.h.render();
+    assert.equal(f.h.id('screen-onboarding-ready'), null);
+    assert.deepEqual(f.delivered, []);
+    f.retry(); await settle(); f.h.render();
+    assert.deepEqual(f.posts()[1], f.posts()[0]);
+    assert.ok(f.h.id('screen-onboarding-ready'));
+  });
+}
+
+test('an unauthenticated confirmation read cannot offer manual creation or start a plan', async () => {
+  const f = persistedPlanFixture({ read: () => { throw new f.h.ApiError(401, 'unauthenticated', 'Sign in'); } });
+  f.start(); await settle(); f.h.render();
+  assert.equal(f.unauthorized(), 1);
+  assert.deepEqual(f.delivered, []);
+  assert.equal(f.h.id('screen-onboarding-ready'), null);
+  assert.equal(f.posts().length, 0);
 });
 
 test('original currentness blocks late fresh-read and receipt delivery', async () => {

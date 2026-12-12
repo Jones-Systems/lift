@@ -13,7 +13,7 @@ function load(file) {
   }).outputText;
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', code)((name) => {
-    if (!/^\.\/(native|types|adapter|choices|lifecycle)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    if (!/^\.\/(native|types|adapter|choices|lifecycle|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
     return load(name.slice(2));
   }, mod, mod.exports);
   modules.set(file, mod.exports); return mod.exports;

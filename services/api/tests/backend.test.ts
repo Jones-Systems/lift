@@ -5,10 +5,10 @@ import { serve } from '@hono/node-server';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { request as httpRequest } from 'node:http';
+import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
 import { createServer, type ServerConfig } from '../src/server.js';
-import { backupAndVerify, integrity, migrate, migrations, command } from '../src/storage.js';
+import { backupAndVerify, integrity, migrate, migrations, command, hash, type Migration } from '../src/storage.js';
 import { Domain } from '../src/domain.js';
 import { DomainError } from '../src/errors.js';
 import { ApplePurchaseService } from '../src/purchases/service.js';
@@ -557,6 +557,45 @@ test('populated additive migration backs up, isolated restore works, checksums s
   } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
 });
 
+test('migration checksum cache detects same-object sql mutation and hashes the exact executed snapshot', async () => {
+  mkdirSync(scratchParent, { recursive: true });
+  const root = mkdtempSync(join(scratchParent, 'migration-hash-')), path = join(root, 'mutable.sqlite');
+  const db = new Database(path);
+  const dispose = () => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); };
+  cleanup.add(dispose);
+  try {
+    db.pragma('foreign_keys = ON'); db.pragma('journal_mode = WAL'); db.pragma('synchronous = FULL');
+    const originalSql = 'CREATE TABLE synthetic_mutable_one (id INTEGER PRIMARY KEY);';
+    const mutable: Migration = { version: 1, sql: originalSql };
+    await migrate(db, path, [mutable]);
+    const recorded1 = db.prepare('SELECT checksum FROM form_migrations WHERE version = 1').get() as { checksum: string };
+    assert.equal(recorded1.checksum, hash(originalSql));
+
+    // Mutating .sql on the same Migration object reference must invalidate the cached digest.
+    mutable.sql = 'CREATE TABLE synthetic_mutable_changed (id INTEGER PRIMARY KEY);';
+    await assert.rejects(migrate(db, path, [mutable]), /Unknown or modified migration history/);
+
+    // Restore v1 and add a v2 getter-backed Migration to prove migrate() snapshots .sql once per step.
+    mutable.sql = originalSql;
+    const secondSql = 'CREATE TABLE synthetic_snapshot_two (id INTEGER PRIMARY KEY);';
+    let reads = 0;
+    const getterMigration: Migration = {
+      version: 2,
+      get sql() {
+        reads++;
+        return reads === 1 ? secondSql : 'CREATE TABLE synthetic_drift (id INTEGER PRIMARY KEY);';
+      },
+    };
+    await migrate(db, path, [mutable, getterMigration]);
+    assert.equal(reads, 1, 'pending migration must read migration.sql once per step');
+    const recorded2 = db.prepare('SELECT checksum FROM form_migrations WHERE version = 2').get() as { checksum: string };
+    assert.equal(recorded2.checksum, hash(secondSql));
+    assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='synthetic_snapshot_two'").get());
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='synthetic_drift'").get(), undefined);
+    integrity(db);
+  } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+});
+
 test('idempotency keys are exact and a command replays regardless of object key order', async () => {
   mkdirSync(scratchParent, { recursive: true }); const root = mkdtempSync(join(scratchParent, 'command-')), path = join(root, 'commands.sqlite');
   const db = new Database(path);
@@ -583,6 +622,53 @@ test('idempotency keys are exact and a command replays regardless of object key 
     assert.equal(effects, 1);
     assert.equal((db.prepare('SELECT count(*) AS n FROM command_receipts').get() as { n: number }).n, 1);
   } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+});
+
+test('HTTP fixture: setup rejection and combined callback/cleanup failures retain ownership', async t => {
+  const cases = [
+    { name: 'listener constructor', mode: 'listen-throw' as const },
+    { name: 'listener readiness', mode: 'listen-error' as const },
+    { name: 'backend rejection', mode: 'backend-reject' as const },
+    { name: 'cleanup failure alone', mode: 'close-fail' as const, callbackFails: false },
+    { name: 'callback + cleanup failure', mode: 'close-fail' as const, callbackFails: true },
+  ];
+  for (const c of cases) {
+    const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
+    let root = '', closed = false;
+    const originalClose = HttpServer.prototype.close;
+    try {
+      if (c.mode === 'listen-throw' || c.mode === 'listen-error') {
+        const err = new Error(`deliberate ${c.name} failure`);
+        t.mock.method(HttpServer.prototype, 'listen', function (this: HttpServer) {
+          if (c.mode === 'listen-throw') throw err;
+          this.once('close', () => { closed = true; });
+          queueMicrotask(() => this.emit('error', err));
+          return this;
+        });
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }), e => e === err);
+        if (c.mode === 'listen-error') assert.equal(closed, true);
+      } else if (c.mode === 'backend-reject') {
+        t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
+          return originalClose.call(this, e => { closed = true; cb?.(e); });
+        });
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }), /exact HTTPS browser origin/);
+        assert.equal(closed, true);
+      } else {
+        const cbErr = new Error('deliberate callback failure'), closeErr = new Error('deliberate close failure');
+        t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
+          return originalClose.call(this, () => cb?.(closeErr));
+        });
+        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }), e => {
+          assert.ok(e instanceof AggregateError);
+          if (c.callbackFails) { assert.equal(e.cause, cbErr); assert.equal(e.errors[0], cbErr); assert.deepEqual(e.errors[1].errors, [closeErr]); }
+          else assert.deepEqual(e.errors, [closeErr]);
+          return true;
+        });
+        assert.equal(existsSync(root), false);
+      }
+      assert.deepEqual(new Set(readdirSync(scratchParent)), before, c.name);
+    } finally { t.mock.restoreAll(); }
+  }
 });
 
 test('account-wide mode: revision, restart, isolation and retained workout data', async () => fixture(async f => {

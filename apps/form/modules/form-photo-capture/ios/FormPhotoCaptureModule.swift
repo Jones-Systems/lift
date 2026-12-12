@@ -17,6 +17,14 @@ public final class FormPhotoCaptureModule: Module {
       self.engine.capture(lease, view: view, scope: scope, promise: promise)
     }.runOnQueue(engine.queue)
 
+    AsyncFunction("analyze") { (lease: [String: Any], consent: [String: Any], scope: [String: Any]) -> [String: Any] in
+      try self.engine.analyze(lease, consent: consent, scope: scope)
+    }.runOnQueue(engine.queue)
+
+    Function("isAnalysisCurrent") { (lease: [String: Any], consent: [String: Any], scope: [String: Any]) -> Bool in
+      self.engine.isAnalysisCurrent(lease, consent: consent, scope: scope)
+    }
+
     AsyncFunction("cancel") { (lease: [String: Any], scope: [String: Any]?) -> [String: String] in
       self.engine.cancel(lease, scope: scope)
     }.runOnQueue(engine.queue)

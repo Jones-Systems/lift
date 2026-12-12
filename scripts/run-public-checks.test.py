@@ -115,7 +115,8 @@ class PublicChecksTests(unittest.TestCase):
         loads = [sum(checks.LIFECYCLE_RUNTIME_SECONDS.get(file[len("dist/"):].removesuffix(".js") + ".ts", 1)
                      for file in shard["argv"][4:]) for shard in shards]
         self.assertLessEqual(max(loads) - min(loads), 2)
-        evidence_sources = ("tests/lifecycle-completion.test.ts",
+        evidence_sources = ("tests/lifecycle/account-closure.test.ts",
+                            "tests/lifecycle-completion.test.ts",
                             "tests/lifecycle-coverage.test.ts",
                             "tests/lifecycle-evidence-codec.test.ts",
                             "tests/lifecycle-evidence.test.ts",
@@ -125,12 +126,13 @@ class PublicChecksTests(unittest.TestCase):
                             "tests/lifecycle-reauthentication.test.ts",
                             "tests/purchases/status-codec.test.ts",
                             "tests/purchases/purchases.test.ts",
+                            "tests/purchases/receipt-recovery.test.ts",
                             "tests/purchases/reconciliation.test.ts",
                             "tests/purchases/status.test.ts",
                             "tests/purchases/status-projection.test.ts",
                             "tests/purchases/status-source.test.ts")
-        self.assertEqual(len(checks.API_TESTS["lifecycle-runtime"]), 36)
-        self.assertEqual(len(set(checks.API_TESTS["lifecycle-runtime"])), 36)
+        self.assertEqual(len(checks.API_TESTS["lifecycle-runtime"]), 38)
+        self.assertEqual(len(set(checks.API_TESTS["lifecycle-runtime"])), 38)
         discovery = json.loads((ROOT / "services/api/scripts/integration/test-modules.json").read_text())
         for source in evidence_sources:
             with self.subTest(source=source):

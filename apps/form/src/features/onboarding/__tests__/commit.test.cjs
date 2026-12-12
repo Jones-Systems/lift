@@ -302,6 +302,39 @@ test('first_plan_unavailable finishes the plan stage with no plan and skips the 
   assert.equal(h.drafts.cleared, 1);
 });
 
+test('blocked preparation keeps the completed account and never schedules or generates a substitute', async () => {
+  const srv = server();
+  srv.faults.first = [{ error: new ApiError(422, 'first_plan_blocked', 'No qualified plan was saved.') }];
+  const h = harness(srv, { firstPlan: () => assert.fail('Unexpected generator') });
+  const { plan, account } = await h.pending;
+  assert.equal(plan, null);
+  assert.equal(account.onboarding.status, 'completed');
+  assert.deepEqual(account.profile.goals, draft().answers.goals);
+  assert.deepEqual(srv.state.plans, []);
+  assert.deepEqual(h.statuses().slice(-3), ['plan:running', 'plan:done', 'schedule:skipped']);
+  assert.equal(srv.calls.at(-1)[0], 'POST /v1/plans/first');
+  assert.equal(h.drafts.cleared, 1);
+});
+
+test('a later preparation gap cannot resolve a lost first-plan receipt or rotate the key', async () => {
+  const srv = server();
+  srv.faults.first = [{ error: unknownError(), applied: true },
+    { error: new ApiError(422, 'first_plan_infeasible', 'No qualified plan was saved.') }];
+  const h = harness(srv);
+  await until(h, () => h.last()?.status === 'unknown');
+  const first = h.last();
+  first.retry();
+  await until(h, () => h.last() !== first && h.last()?.status === 'unknown');
+  assert.equal(h.drafts.cleared, 0);
+  assert.equal(srv.calls.some(c => c[0].includes('schedule')), false);
+  h.last().retry();
+  const { plan } = await h.pending;
+  assert.deepEqual(plan, srv.state.plans[0]);
+  assert.equal(srv.state.plans.length, 1);
+  const posts = srv.calls.filter(c => c[0] === 'POST /v1/plans/first');
+  assert.deepEqual(posts, [posts[0], posts[0], posts[0]]);
+});
+
 test('a session change between steps sends nothing further', async () => {
   const srv = server();
   const original = srv.resources.completeOnboarding;

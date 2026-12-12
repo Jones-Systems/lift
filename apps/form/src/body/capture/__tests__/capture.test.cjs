@@ -13,7 +13,7 @@ function load(file) {
   }).outputText;
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
-    if (!/^\.\/(native|types|adapter|choices)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    if (!/^\.\/(native|types|adapter|choices|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
     return load(name.slice(2));
   }, mod, mod.exports);
   modules.set(file, mod.exports);
@@ -194,7 +194,7 @@ test('unknown, thrown or mismatched cleanup retains lease and never retries or c
 
 test('bridge refuses URI, bytes, wrong-view and mismatched-lease results and closes original lease', async () => {
   for (const patch of [{ uri: 'synthetic://forbidden' }, { bytes: 'synthetic-bytes' },
-    { view: 'side' }, { leaseId: 'wrong' }, { frameId: '' }]) {
+    { view: 'side' }, { leaseId: 'wrong' }, { frameId: '' }, { frameId: 'synthetic://forbidden' }]) {
     const f = fixture({ capture: async (lease, view) =>
       ({ leaseId: lease.leaseId, frameId: 'synthetic-frame', view, ...patch }) });
     const lease = await f.adapter.acquire(choice);
