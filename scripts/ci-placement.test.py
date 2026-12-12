@@ -195,5 +195,99 @@ process.stdout.write(JSON.stringify(results));
         )
 
 
+class E2EWorkflowCacheContractTests(unittest.TestCase):
+    def step_shell(self, name):
+        step = E2E.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
+        return "\n".join(line[10:] for line in step.split("\n        run: |\n", 1)[1].splitlines())
+
+    def test_e2e_shares_v2_simulator_caches_readonly_and_pins_maestro_cache(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("ios_e2e", ROOT / "apps/form/scripts/ios_e2e.py")
+        e2e = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(e2e)
+
+        self.assertNotIn("uses: actions/cache@", E2E)
+        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 3)
+        self.assertEqual(E2E.count("uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 1)
+        keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
+        expected_maestro_key = f"lift-maestro-v1-{e2e.MAESTRO_VERSION}-{e2e.MAESTRO_SHA256[:16]}"
+        self.assertEqual(keys, [
+            "lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"
+            "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}",
+            expected_maestro_key,
+        ])
+        for key in keys[:2]:
+            self.assertIn(key, SIMULATOR)
+        self.assertEqual(
+            re.findall(r"^            (lift-ios-[^\n]+)$", E2E, re.M),
+            ["lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-",
+             "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"],
+        )
+        save_step = next(step for step in E2E.split("\n      - ") if "actions/cache/save@" in step)
+        self.assertIn("path: *maestro_cache_path", save_step)
+        self.assertIn("key: *maestro_cache_key", save_step)
+        self.assertIn("github.event_name != 'pull_request'", save_step)
+        self.assertIn("github.ref == 'refs/heads/build/lift'", save_step)
+        self.assertLess(E2E.index("actions/upload-artifact@"), E2E.index(save_step))
+
+    def test_e2e_cache_key_inputs_match_simulator_toolchain_hash(self):
+        import os
+
+        script = """
+          xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
+          xcrun() { echo 27.0; }
+          node() { echo v24.22.3; }
+          pod() { echo 1.17.0; }
+        """ + self.step_shell("Cache key inputs")
+        env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
+               "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "DRIVER": "2" * 64, "API_LOCK": "3" * 64}
+        output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script], env=env, text=True)
+        self.assertEqual(
+            output,
+            f"toolchain=17eb4e8b71489787\nlock={env['LOCK']}\ndriver={env['DRIVER']}\napi_lock={env['API_LOCK']}\n",
+        )
+        for field in ("LOCK", "DRIVER", "API_LOCK", "ImageOS", "ImageVersion"):
+            empty = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                                            env={**env, field: ""}, text=True)
+            self.assertEqual(empty, "", field)
+
+    def test_e2e_build_step_guards_partial_restores_and_passes_jobs_3(self):
+        import tempfile
+
+        script = """python3() { printf '%s\\n' "MAESTRO_DIR=${LIFT_MAESTRO_CACHE_DIR:-}" "$@"; }\n""" + self.step_shell("Build once and run native journeys")
+        with tempfile.TemporaryDirectory(prefix="e2e-wf-", dir=Path(__file__).parent) as folder:
+            root = Path(folder) / ".lift-ios-cache"
+            maestro_root = Path(folder) / ".lift-maestro-cache"
+            env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
+                   "TOOLCHAIN": "known", "GITHUB_OUTPUT": "/dev/null"}
+
+            def check(cache_enabled, maestro_enabled, **changes):
+                lines = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                                                env={**env, **changes}, text=True).splitlines()
+                expected_maestro = f"MAESTRO_DIR={maestro_root}" if maestro_enabled else "MAESTRO_DIR="
+                expected_cmd = ["tooling/apps/form/scripts/ci-ios-simulator.py", "--mode", "e2e",
+                                "--source", "source", "--output", "evidence", "--scratch-parent", folder,
+                                "--sha", env["SOURCE_SHA"], "--jobs", "3"]
+                if cache_enabled:
+                    expected_cmd.extend(["--cache-root", str(root)])
+                self.assertEqual(lines, [expected_maestro, *expected_cmd])
+
+            check(True, True)
+            check(False, False, TOOLCHAIN="")
+            (root / "xcode-cas").mkdir(parents=True)
+            check(False, True, COMPILER_MATCHED="")
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev")
+            maestro_root.mkdir()
+            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", MAESTRO_MATCHED="")
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
+            for name in ("npm", "cocoapods", "cocoapods-repos", "expo-template"):
+                (root / name).mkdir()
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev",
+                  DOWNLOAD_MATCHED="lift-ios-deps-v2-known-prev",
+                  MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
+
+
 if __name__ == "__main__":
     unittest.main()

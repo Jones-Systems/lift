@@ -180,8 +180,14 @@ It builds the exact source SHA once, installs it on one owned iPhone 17
 simulator, and runs five ordered Maestro journeys against the real local API.
 The fixture uses deliberately public synthetic credentials, real HTTP auth and
 SQLite, and deterministic first-plan preparation with existing catalog IDs.
-It installs API dependencies once in the archived scratch tree and runs the
-TypeScript fixture directly; it does not build private research projections.
+It installs API dependencies once in the archived scratch tree (in parallel with
+app dependencies) and runs the TypeScript fixture directly; it does not build
+private research projections. On trusted `build/lift` and `build/lift`-targeted
+PR runs, the workflow restores read-only `lift-ios-deps-v2-*` and
+`lift-ios-xcas-v2-*` caches seeded by `form-ios-simulator.yml`, builds with
+`--jobs 3`, and restores a SHA-256-verified Maestro archive cache via
+`LIFT_MAESTRO_CACHE_DIR` (saved only on successful `build/lift` schedule or tip
+runs); `Form.app` is always rebuilt from scratch.
 
 ```sh
 gh workflow run lift-ios-e2e.yml --repo Jones-Systems/lift \
