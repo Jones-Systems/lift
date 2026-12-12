@@ -295,3 +295,75 @@ test('twelve weekly bars start at local Monday midnight even across a daylight-s
   assert.equal(week(10, 2).count, 1, 'the workout after midnight Monday is in the week that begins that Monday');
   assert.equal(week(9, 26).count, 1, 'the Sunday-night workout is in the week before');
 });
+
+test('rangePending is true only while a page is on its way, and heldCaption names the range still on screen', () => {
+  assert.deepEqual(['loading', 'partial-loading', 'ready', 'error', 'partial-failed', 'too-many'].map(p.rangePending),
+    [true, true, false, false, false, false]);
+  assert.equal(p.heldCaption('4w'), 'Showing last 4 weeks while this range loads.');
+  assert.equal(p.heldCaption('all'), 'Showing all time while this range loads.');
+});
+
+test('trendHeights scales to the tallest, keeps a small value visible, and draws nothing for zero', () => {
+  assert.deepEqual(p.trendHeights([40, 30, 20], 120, 4), [120, 90, 60]);
+  assert.deepEqual(p.trendHeights([100, 1, 0], 120, 4), [120, 4, 0]);
+  assert.deepEqual(p.trendHeights([0, 0], 120, 4), [0, 0]);
+  assert.deepEqual(p.trendHeights([], 120, 4), []);
+});
+
+test('setAtLoad finds the confirmed set at exactly that load, most reps then the latest, and claims nothing otherwise', () => {
+  const older = session({ id: 'old', startedAt: local(8, 1), sets: [{ reps: 5, kg: 40 }, { reps: 3, kg: 40 }, { reps: 9, kg: 40, status: 'voided' }] });
+  const newer = session({ id: 'new', startedAt: local(10, 5), sets: [{ reps: 5, kg: 40 }, { reps: 8, kg: 30 }] });
+  const other = session({ id: 'press', startedAt: local(11, 1), exercises: ['press'], sets: [{ reps: 12, kg: 40 }] });
+  // Five reps twice: the later workout wins the tie. The voided nine never counts, and another movement's set is not this one's.
+  assert.deepEqual(p.setAtLoad([older, newer, other], 'squat', 40), { reps: 5, weightKg: 40, sessionId: 'new', startedAt: newer.startedAt });
+  assert.equal(p.setAtLoad([older], 'squat', 40).reps, 5);
+  assert.equal(p.setAtLoad([older, newer], 'squat', 45), null);
+  assert.equal(p.setAtLoad([older, newer], 'squat', 0), null);
+  // A load that made a round trip through floating point still matches.
+  const fraction = session({ id: 'f', startedAt: local(9, 1), sets: [{ reps: 4, kg: 0.1 + 0.2 }] });
+  assert.equal(p.setAtLoad([fraction], 'squat', 0.3).reps, 4);
+});
+
+test('historyEntries flattens month groups into headers and rows with unique keys, marking each month\'s last row', () => {
+  const groups = p.monthGroups([
+    session({ id: 'd1', startedAt: local(12, 3) }), session({ id: 'd2', startedAt: local(12, 1) }), session({ id: 'n1', startedAt: local(11, 20) }),
+  ]);
+  const entries = p.historyEntries(groups);
+  assert.deepEqual(entries.map((entry) => [entry.kind, entry.key, entry.kind === 'row' ? entry.last : entry.month]), [
+    ['month', 'month-2026-12-0', '2026-12'], ['row', 'row-d1', false], ['row', 'row-d2', true],
+    ['month', 'month-2026-11-1', '2026-11'], ['row', 'row-n1', true],
+  ]);
+  assert.equal(entries[0].label, 'December 2026');
+  assert.deepEqual(p.historyEntries([]), []);
+});
+
+test('historyWindow draws the first entries, grows near the end, drops only far and measured entries, and restores them', () => {
+  const all = (count, height) => Array.from({ length: count }, () => height);
+  const W = p.HISTORY_WINDOW;
+  assert.deepEqual(W, { initial: 40, step: 30, overscan: 1.5 });
+  // Nothing measured yet: the current slice stands (it is the initial one), never shrinking below a step.
+  assert.deepEqual(p.historyWindow({ count: 200, heights: [], top: 0, bottom: 800, current: { start: 0, end: 40 } }), { start: 0, end: 40 });
+  // Forty measured at 50 each reach 2000; the screen plus 1.5 screens below reaches 2000 too: enough, nothing more to draw.
+  assert.deepEqual(p.historyWindow({ count: 200, heights: all(40, 50), top: 0, bottom: 800, current: { start: 0, end: 40 } }), { start: 0, end: 40 });
+  // Scrolled down 400: the measured part no longer reaches past the screen and its overscan, so a step more is drawn.
+  assert.deepEqual(p.historyWindow({ count: 200, heights: all(40, 50), top: 400, bottom: 1200, current: { start: 0, end: 40 } }), { start: 0, end: 70 });
+  // Never beyond the list.
+  assert.deepEqual(p.historyWindow({ count: 45, heights: all(40, 50), top: 400, bottom: 1200, current: { start: 0, end: 40 } }), { start: 0, end: 45 });
+  // Far down (all 200 measured, 10,000 tall; a screen is 800, an overscan 1,200): what ends more than two overscans above
+  // the screen (before 3,600) is dropped, and what starts more than two below it (from 9,200).
+  const at = (top, current) => p.historyWindow({ count: 200, heights: all(200, 50), top, bottom: top + 800, current });
+  const deep = at(6000, { start: 0, end: 200 });
+  assert.deepEqual(deep, { start: 72, end: 184 });
+  // Scrolling back and forth by a little settles at once: the second pass changes nothing, in either direction.
+  const back = at(5800, deep);
+  assert.deepEqual(back, { start: 72, end: 180 });
+  assert.deepEqual(at(6000, back), back);
+  assert.deepEqual(at(5800, at(6000, back)), back);
+  // Scrolling back to the top restores the dropped entries from their measured heights, and drops the far bottom.
+  assert.deepEqual(at(0, deep), { start: 0, end: 64 });
+  // Unmeasured entries are never dropped: only the measured prefix can be.
+  assert.deepEqual(p.historyWindow({ count: 200, heights: all(10, 50), top: 6000, bottom: 6800, current: { start: 0, end: 40 } }), { start: 10, end: 40 });
+  // A list that shrank (another range) clamps the slice; an empty list draws nothing.
+  assert.deepEqual(p.historyWindow({ count: 12, heights: [], top: 0, bottom: 800, current: { start: 30, end: 90 } }), { start: 0, end: 12 });
+  assert.deepEqual(p.historyWindow({ count: 0, heights: [], top: 0, bottom: 800, current: { start: 0, end: 40 } }), { start: 0, end: 0 });
+});

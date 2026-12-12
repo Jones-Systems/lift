@@ -66,6 +66,15 @@ export function wantsMorePages(
 
 export type RangeLoad = 'loading' | 'error' | 'partial-loading' | 'partial-failed' | 'too-many' | 'ready';
 
+/** Still on its way: the first page or an older one is loading. Every other state is an answer (or a reason there is none). */
+export const rangePending = (state: RangeLoad): state is 'loading' | 'partial-loading' => state === 'loading' || state === 'partial-loading';
+
+/**
+ * The line beside a previous range's figures kept on screen while the chosen range loads, so they are never read as the
+ * new range's: "Showing last 4 weeks while this range loads."
+ */
+export const heldCaption = (shown: RangeId): string => `Showing ${rangeHeading(shown).toLowerCase()} while this range loads.`;
+
 /**
  * What the loaded history can say about a ranged (not All time) selection: `ready` with the sessions that began in the
  * range, or why it cannot yet. A partial range is `partial-loading` until a page fails (`partial-failed`) or
@@ -219,6 +228,37 @@ export function movementSeries(sessions: readonly WorkoutSession[], exerciseId: 
   return limit > 0 ? points.slice(-limit) : [];
 }
 
+/**
+ * Bar heights for a trend, tallest at `maxHeight`: every positive value gets at least `stub` so a small one stays visible;
+ * zero (and anything when every value is zero) is no bar at all.
+ */
+export function trendHeights(values: readonly number[], maxHeight: number, stub: number): number[] {
+  const max = values.reduce((top, value) => Math.max(top, value), 0);
+  return values.map((value) => (value <= 0 || max <= 0 ? 0 : Math.max(stub, (value / max) * maxHeight)));
+}
+
+/** Loads are compared to this precision, so a value that made a round trip through the server still matches. */
+const LOAD_TOLERANCE_KG = 1e-6;
+
+/**
+ * The confirmed set of a movement at exactly `kg` (most reps, then the latest) among the given workouts, or null when
+ * none of them holds one. Server totals know the heaviest load but not its reps; when the loaded workouts contain a set at
+ * that load, this is the set to name. It says only what one real set did: with older pages unloaded, an unloaded set at
+ * the same load may have had more reps.
+ */
+export function setAtLoad(sessions: readonly WorkoutSession[], exerciseId: string, kg: number): BestSet | null {
+  if (!(kg > 0)) return null;
+  let found: Candidate | null = null;
+  for (const session of sessions) {
+    const at = Date.parse(session.startedAt);
+    for (const set of confirmedSetsOf(session, exerciseId)) {
+      if (Math.abs(set.weightKg - kg) > LOAD_TOLERANCE_KG) continue;
+      found = best(found, { reps: set.reps, weightKg: set.weightKg, sessionId: session.id, startedAt: session.startedAt, at, setNumber: set.setNumber }, moreReps);
+    }
+  }
+  return found ? publicSet(found) : null;
+}
+
 /** Workouts with at least one confirmed set of the movement, newest first. */
 export function movementSessions(sessions: readonly WorkoutSession[], exerciseId: string, since: Date | null): WorkoutSession[] {
   return sessions.filter((session) => startedAfter(session, since) && confirmedSetsOf(session, exerciseId).length > 0).sort(byNewest);
@@ -262,6 +302,68 @@ export function monthGroups(sessions: readonly WorkoutSession[]): MonthGroup[] {
     else groups.push({ key, label, items: [session] });
   }
   return groups;
+}
+
+/** One line of the History list: a month header or a workout row (`last` in its month, so it draws no divider). */
+export type HistoryEntry =
+  | { kind: 'month'; key: string; month: string; label: string }
+  | { kind: 'row'; key: string; session: WorkoutSession; last: boolean };
+
+/** The month groups as one flat list, the unit History renders a window of. Keys are unique even if a month repeats. */
+export function historyEntries(groups: readonly MonthGroup[]): HistoryEntry[] {
+  return groups.flatMap((group, index): HistoryEntry[] => [
+    { kind: 'month', key: `month-${group.key}-${index}`, month: group.key, label: group.label },
+    ...group.items.map((session, i): HistoryEntry => ({ kind: 'row', key: `row-${session.id}`, session, last: i === group.items.length - 1 })),
+  ]);
+}
+
+/**
+ * History renders `initial` entries first and at least `step` more each time the reader nears the end of what is drawn.
+ * Entries within `overscan` screen heights of the screen are always drawn; only those more than twice that far away are
+ * dropped, so a small scroll back and forth never adds and removes the same rows.
+ */
+export const HISTORY_WINDOW = { initial: 40, step: 30, overscan: 1.5 } as const;
+
+export type WindowSlice = { start: number; end: number };
+
+/**
+ * Which entries of a long list to draw: the slice `[start, end)`. Entries are measured as they draw, top to bottom, so
+ * `heights` is known for a prefix of the list. Only measured entries are ever dropped (the caller keeps their space with a
+ * spacer of exactly their height, so nothing on screen moves); unmeasured ones are drawn `step` at a time once the
+ * measured part no longer reaches past the screen. `top` and `bottom` are the visible span in the list's own coordinates.
+ */
+export function historyWindow({ count, heights, top, bottom, current, step = HISTORY_WINDOW.step, overscan = HISTORY_WINDOW.overscan }: {
+  count: number; heights: readonly (number | undefined)[]; top: number; bottom: number; current: WindowSlice;
+  step?: number; overscan?: number;
+}): WindowSlice {
+  if (count <= 0) return { start: 0, end: 0 };
+  const reach = Math.max(0, bottom - top) * overscan;
+  const offsets: number[] = [];
+  let measuredHeight = 0;
+  for (let i = 0; i < count; i++) {
+    const height = heights[i];
+    if (height === undefined) break;
+    offsets.push(measuredHeight);
+    measuredHeight += height;
+  }
+  const measured = offsets.length;
+  const endOf = (i: number) => (i + 1 < measured ? offsets[i + 1] : measuredHeight);
+  /** The first measured entry that ends below `y`, or the first unmeasured one. */
+  const firstEndingBelow = (y: number) => { let i = 0; while (i < measured && endOf(i) <= y) i++; return i; };
+  /** The first measured entry that starts at or below `y`, or null when every measured one starts above it. */
+  const firstStartingAtOrBelow = (y: number) => { for (let i = 0; i < measured; i++) if (offsets[i] >= y) return i; return null; };
+
+  const keepStart = firstEndingBelow(top - reach);
+  const dropStart = firstEndingBelow(top - 2 * reach);
+  const from = Math.min(Math.max(current.start, 0), count);
+  const start = from > keepStart ? keepStart : from < dropStart ? dropStart : from;
+
+  const beyondKeep = firstStartingAtOrBelow(bottom + reach);
+  const keepEnd = beyondKeep ?? (measuredHeight < bottom + reach ? Math.min(count, measured + step) : measured);
+  const dropEnd = firstStartingAtOrBelow(bottom + 2 * reach) ?? count;
+  const to = Math.min(Math.max(current.end, 0), count);
+  const end = to < keepEnd ? keepEnd : to > dropEnd ? dropEnd : to;
+  return { start: Math.min(start, end), end };
 }
 
 /** Sessions that began in the range (null: all of them). */
