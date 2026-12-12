@@ -23,7 +23,7 @@ import {
   areasPhrase, coachStyleOf, hasInjuryDetail, parseInjury, resumeScreen, serializeInjury,
   type InjuryAnswer, type InjuryArea, type OnboardingScreen,
 } from './model';
-import { firstPlanGap } from './firstPlanRecovery';
+import { firstPlanGap, isGenericStarter, STARTER_NOTICE } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 
 type Answers = Partial<Omit<Profile, 'revision'>>;
@@ -289,8 +289,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         setBanner({ kind: 'error', text: errorCopy(error) });
         return;
       }
-      const starter = receipt.provenance.sources.some(source => source.id === 'form-generic-starter');
-      settle(receipt, starter ? { kind: 'info', text: 'This starter uses editable defaults for sets, reps and weight. Review them before you start.' } : null);
+      settle(receipt, isGenericStarter(receipt.provenance) ? { kind: 'info', text: STARTER_NOTICE } : null);
     };
     await send();
   };
@@ -754,7 +753,7 @@ function Ready({ name, plan, areas, notice, showPlanPath }: {
     <>
       <Nav />
       <Gutter>
-        <Title display testID="a-ready-title" text={plan ? `Your first plan is ready, ${name}.` : `You’re set up, ${name}.`} />
+        <Title display testID="a-ready-title" text={plan ? `Your first plan is ready, ${name}.` : `Your answers are saved, ${name}.`} />
         <View style={s.gap32}><Art /></View>
         {notice ? <View style={s.gap16}>{notice}</View> : null}
         {plan === null && !notice ? <Subtitle text={NO_PLAN.unavailable} /> : null}

@@ -101,8 +101,46 @@ describe('movement illustrations', () => {
     expect(figureMovementFor('Romanian deadlift')).toBe('hinge');
     expect(figureMovementFor({ exerciseId: 'push-up' })).toBe('push');
     expect(figureMovementFor({ exerciseId: 'bench-press', name: 'Bench press' })).toBeNull();
-    expect(figureMovementFor('split squat')).toBeNull();
+    expect(figureMovementFor('split squat')).toBe('split');
     expect(figureMovementFor(null)).toBeNull();
+  });
+
+  test('cover the live catalog by id, the fallback plan where the rig can show it, and never guess from a bare pattern id', () => {
+    // API catalog seed (services/api/src/catalog.ts): every id has a demo.
+    expect(figureMovementFor({ exerciseId: 'goblet-squat', name: 'Goblet squat' })).toBe('squat');
+    expect(figureMovementFor({ exerciseId: 'floor-press', name: 'Dumbbell floor press' })).toBe('press');
+    expect(figureMovementFor({ exerciseId: 'supported-row', name: 'One-arm dumbbell row' })).toBe('row');
+    expect(figureMovementFor({ exerciseId: 'dumbbell-hinge' })).toBe('hinge');
+    expect(figureMovementFor({ exerciseId: 'calf-raise', name: 'Standing calf raise' })).toBe('calf');
+    // First-plan fallback recipe: the machine row needs a machine the rig cannot show.
+    expect(figureMovementFor({ exerciseId: 'bodyweight-squat' })).toBe('squat');
+    expect(figureMovementFor({ exerciseId: 'wall-push-up' })).toBe('wallpush');
+    expect(figureMovementFor({ exerciseId: 'dead-bug' })).toBe('deadbug');
+    expect(figureMovementFor({ exerciseId: 'chest-supported-machine-row' })).toBeNull();
+    // Native catalog aliases and plan fixtures.
+    expect(figureMovementFor({ exerciseId: 'one-arm-dumbbell-row' })).toBe('row');
+    expect(figureMovementFor({ exerciseId: 'dumbbell-floor-press' })).toBe('press');
+    expect(figureMovementFor({ exerciseId: 'db-row', name: 'Dumbbell row' })).toBe('row');
+    expect(figureMovementFor({ exerciseId: 'split-squat', name: 'Split squat' })).toBe('split');
+    // A bare pattern id is never trusted: the name decides.
+    expect(figureMovementFor({ exerciseId: 'press', name: 'Dumbbell floor press' })).toBe('press');
+    expect(figureMovementFor({ exerciseId: 'press', name: 'Overhead press' })).toBe('overhead');
+    // The four newer clips: found by catalog id or by display name.
+    expect(figureMovementFor('Glute bridge')).toBe('bridge');
+    expect(figureMovementFor('Plank')).toBe('plank');
+    expect(figureMovementFor({ exerciseId: 'forearm-plank' })).toBe('plank');
+    expect(figureMovementFor('Dumbbell biceps curl')).toBe('curl');
+    expect(figureMovementFor({ exerciseId: 'bicep-curl' })).toBe('curl');
+    expect(figureMovementFor({ exerciseId: 'dumbbell-overhead-press' })).toBe('overhead');
+    // The bare id 'curl' is a leg curl in some catalogs, so it never maps.
+    expect(figureMovementFor({ exerciseId: 'curl' })).toBeNull();
+    // Look-alikes the clips do not genuinely show.
+    for (const name of [
+      'Bulgarian split squat', 'Walking lunge', 'Seated calf raise', 'Incline push-up', 'Bird dog', 'Barbell row', 'Side plank', 'High plank',
+      'Single-leg glute bridge', 'Hip thrust', 'Hammer curl', 'Leg curl', 'Seated dumbbell shoulder press', 'Push press',
+    ]) {
+      expect(figureMovementFor(name)).toBeNull();
+    }
   });
 
   test('figures are decorative by default and excluded from accessibility queries', async () => {

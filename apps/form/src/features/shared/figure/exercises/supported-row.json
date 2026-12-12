@@ -1,0 +1,96 @@
+{
+  "id": "supported-row",
+  "version": 1,
+  "movement": "row",
+  "label": "One-arm dumbbell row",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearAnkle",
+    "at": [
+      76,
+      220
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel"
+  ],
+  "stillKey": "top",
+  "lag": {
+    "neck": 0.06,
+    "wristNear": 0.12
+  },
+  "keys": [
+    {
+      "id": "top",
+      "holdMs": 350,
+      "toNextMs": 1100,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": 48,
+        "spine": 0,
+        "neck": -12,
+        "shoulderNear": -32,
+        "elbowNear": 84,
+        "wristNear": 0,
+        "shoulderFar": 19.3,
+        "elbowFar": 30.8,
+        "wristFar": 22.8,
+        "hipNear": 33.2,
+        "kneeNear": 6,
+        "ankleNear": 20.8,
+        "hipFar": 73,
+        "kneeFar": 29,
+        "ankleFar": 4
+      }
+    },
+    {
+      "id": "hang",
+      "holdMs": 400,
+      "toNextMs": 350,
+      "ease": "in",
+      "angles": {
+        "pelvis": 48,
+        "spine": 0,
+        "neck": -14,
+        "shoulderNear": 50,
+        "elbowNear": 4,
+        "wristNear": 0,
+        "shoulderFar": 19.3,
+        "elbowFar": 30.8,
+        "wristFar": 22.8,
+        "hipNear": 33.2,
+        "kneeNear": 6,
+        "ankleNear": 20.8,
+        "hipFar": 73,
+        "kneeFar": 29,
+        "ankleFar": 4
+      }
+    },
+    {
+      "id": "pulling",
+      "holdMs": 0,
+      "toNextMs": 350,
+      "ease": "out",
+      "angles": {
+        "pelvis": 48,
+        "spine": 0,
+        "neck": -13,
+        "shoulderNear": 9,
+        "elbowNear": 44,
+        "wristNear": 0,
+        "shoulderFar": 19.3,
+        "elbowFar": 30.8,
+        "wristFar": 22.8,
+        "hipNear": 33.2,
+        "kneeNear": 6,
+        "ankleNear": 20.8,
+        "hipFar": 73,
+        "kneeFar": 29,
+        "ankleFar": 4
+      }
+    }
+  ]
+}

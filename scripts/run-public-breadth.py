@@ -85,7 +85,9 @@ API_BREADTH_WEIGHTS = {
 APP_BREADTH_SHARDS = 4
 APP_BREADTH_DEFAULT_WEIGHT = 1
 APP_BREADTH_WEIGHTS = {
-    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 59,
+    # Reserve the HTTP fixture's own shard. The observed weight was 59, but the
+    # expanded V3 suite now needs ceil(193 / 3) work units on the other shards.
+    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 65,
     "apps/form/src/api/tests/session-lifetime.test.cjs": 37,
     "apps/form/src/integration/tests/authenticated-401-runtime.test.cjs": 15,
     "apps/form/scripts/run-app-tests.test.cjs": 7,

@@ -448,3 +448,285 @@ test('a definite failure reports its error and Try again uses a fresh read and a
   assert.deepEqual(firsts.map(c => c[2]), ['key-2', 'key-3']);
   assert.deepEqual(srv.calls.slice(-4, -2).map(c => c[0]), ['GET /v1/me', 'POST /v1/plans/first']);
 });
+
+// ---- v3 handoff: stored plan command, markers, resume, plan-only retry -------------------------------------------
+const { runFirstPlanOnly } = load('commit.ts');
+const sourcePlan = (extra = {}) => ({ schema: 'form.source-prescription-plan/v1', id: 'plan-src', name: 'Source plan', revision: 0, archived: false,
+  createdAt: INSTANT, updatedAt: INSTANT, duration: { minMinutes: 30, maxMinutes: 40 }, items: [{ registeredDomain: { exerciseId: 'goblet-squat' } }], ...extra });
+const withoutReceiptDecode = srv => async (confirmation, key) => ({ plan: (await srv.firstPlanCommand(confirmation, key)).plan });
+
+/** Records every handoff hook call, in order, with the server calls made so far. */
+function hooks(srv, overrides = {}) {
+  const log = [];
+  const handoff = {
+    beforeComplete: async () => { log.push(['beforeComplete', srv.calls.length]); },
+    beforePlan: async command => { log.push(['beforePlan', srv.calls.length, command.key, { ...command.confirmation }]); },
+    planVerified: async plan => { log.push(['planVerified', srv.calls.length, plan.id]); },
+    ...overrides,
+  };
+  return { log, handoff };
+}
+
+test('a source plan from the stored command is carried through unchanged and scheduled by its id', async () => {
+  const srv = server();
+  let received = null;
+  const stored = async (confirmation, key) => { received = { confirmation: { ...confirmation }, key }; return { plan: sourcePlan() }; };
+  const h = harness(srv, { storedFirstPlanCommand: stored, firstPlanCommand: undefined });
+  const result = await h.pending;
+  assert.equal(result.plan.id, 'plan-src');
+  assert.equal(result.planOutcome, 'created');
+  assert.equal(result.schedule, 'done');
+  assert.deepEqual(received, { confirmation: { profileRevision: 2, preferencesRevision: 2 }, key: 'key-2' });
+  const template = srv.calls.find(c => c[0] === 'PUT /v1/schedule/template');
+  assert.deepEqual(template[2], [2, 4, 6].map(weekday => ({ weekday, planId: 'plan-src' })));
+});
+
+test('the stored command is preferred over the legacy command and the local generator', async () => {
+  const srv = server();
+  let storedCalls = 0, generated = 0;
+  const stored = async (confirmation, key) => { storedCalls += 1; return withoutReceiptDecode(srv)(confirmation, key); };
+  const h = harness(srv, { storedFirstPlanCommand: stored, firstPlan: () => { generated += 1; return null; } });
+  const result = await h.pending;
+  assert.equal(storedCalls, 1);
+  assert.equal(generated, 0);
+  assert.equal(srv.calls.filter(c => c[0] === 'POST /v1/plans/first').length, 1, 'the legacy command is the stored one’s backing fake, called once');
+  assert.equal(result.planOutcome, 'created');
+});
+
+test('the legacy command still decodes its receipt and reports a created plan', async () => {
+  const srv = server();
+  const result = await harness(srv).pending;
+  assert.equal(result.planOutcome, 'created');
+  assert.equal(result.plan.id, 'plan-first');
+});
+
+test('a 501 first_plan_unavailable finishes the plan stage with no plan, an Unavailable outcome and no schedule write', async () => {
+  const srv = server();
+  srv.faults.first = [{ error: new ApiError(501, 'first_plan_unavailable', 'Synthetic: no generator.') }];
+  const h = harness(srv);
+  const result = await h.pending;
+  assert.equal(result.plan, null);
+  assert.equal(result.planOutcome, 'unavailable');
+  assert.equal(result.schedule, 'skipped');
+  assert.deepEqual(h.statuses().slice(-3), ['plan:running', 'plan:done', 'schedule:skipped']);
+  assert.equal(srv.calls.some(c => c[0] === 'PUT /v1/schedule/template'), false);
+  assert.equal(h.drafts.cleared, 1, 'the account is set up, so the device draft is cleared');
+});
+
+test('a generator that returns nothing is an unavailable plan; no generator at all is "none"', async () => {
+  const srv = server();
+  const gen = harness(srv, { firstPlanCommand: undefined, firstPlan: () => null });
+  const generated = await gen.pending;
+  assert.equal(generated.planOutcome, 'unavailable');
+  assert.equal(generated.plan, null);
+  assert.equal(srv.calls.some(c => c[0] === 'POST /v1/plans'), false);
+  const none = await harness(server(), { firstPlanCommand: undefined }).pending;
+  assert.equal(none.planOutcome, 'none');
+  assert.equal(none.plan, null);
+});
+
+test('handoff hooks run in order: beforeComplete before the complete send, beforePlan before the plan send, planVerified after', async () => {
+  const srv = server();
+  const { log, handoff } = hooks(srv);
+  const result = await harness(srv, { handoff }).pending;
+  assert.deepEqual(log.map(entry => entry[0]), ['beforeComplete', 'beforePlan', 'planVerified']);
+  const names = srv.calls.map(c => c[0]);
+  const completeAt = names.indexOf('POST /v1/me/onboarding/complete'), planAt = names.indexOf('POST /v1/plans/first');
+  assert.equal(log[0][1], completeAt, 'beforeComplete saw every call before the complete request');
+  assert.equal(log[1][1], planAt, 'beforePlan saw every call before the plan request');
+  assert.equal(log[1][2], 'key-2', 'it carries the exact key that is then sent');
+  assert.deepEqual(log[1][3], { profileRevision: 2, preferencesRevision: 2 });
+  assert.equal(srv.calls[planAt][2], 'key-2');
+  assert.deepEqual(srv.calls[planAt][1], { profileRevision: 2, preferencesRevision: 2 });
+  assert.equal(log[2][1], planAt + 1);
+  assert.equal(log[2][2], result.plan.id);
+});
+
+test('beforeComplete is not awaited when the account had already finished', async () => {
+  const srv = server({ completed: true, plans: [{ id: 'plan-old', archived: true }] });
+  const { log, handoff } = hooks(srv);
+  await harness(srv, { handoff }).pending;
+  assert.deepEqual(log.map(entry => entry[0]), ['beforePlan', 'planVerified']);
+});
+
+test('an unknown plan result resends the same key and confirmation without capturing a second request', async () => {
+  const srv = server();
+  srv.faults.first = [{ error: unknownError(), applied: true }];
+  const { log, handoff } = hooks(srv);
+  const h = harness(srv, { handoff });
+  await until(h, () => h.last()?.status === 'unknown');
+  h.last().retry();
+  await h.pending;
+  const firsts = srv.calls.filter(c => c[0] === 'POST /v1/plans/first');
+  assert.equal(firsts.length, 2);
+  assert.deepEqual(firsts[0], firsts[1]);
+  assert.deepEqual(log.map(entry => entry[0]), ['beforeComplete', 'beforePlan', 'planVerified']);
+  assert.equal(srv.state.plans.length, 1);
+});
+
+test('a stale plan result reads again, takes a new key and writes the marker again for it', async () => {
+  const srv = server();
+  srv.faults.first = [{ error: new ApiError(409, 'stale_revision', 'Synthetic stale.') }];
+  const { log, handoff } = hooks(srv);
+  await harness(srv, { handoff }).pending;
+  const plansBefore = log.filter(entry => entry[0] === 'beforePlan');
+  assert.deepEqual(plansBefore.map(entry => entry[2]), ['key-2', 'key-3']);
+  const firsts = srv.calls.filter(c => c[0] === 'POST /v1/plans/first');
+  assert.deepEqual(firsts.map(c => c[2]), ['key-2', 'key-3']);
+});
+
+test('hooks that reject never block the commit', async () => {
+  const srv = server();
+  const boom = async () => { throw new Error('device storage is full'); };
+  const { handoff } = hooks(srv, { beforeComplete: boom, beforePlan: boom, planVerified: boom });
+  const h = harness(srv, { handoff });
+  const result = await h.pending;
+  assert.equal(result.planOutcome, 'created');
+  assert.deepEqual(h.statuses(), ALL_DONE);
+});
+
+test('a resume with the marker’s command resends that exact key and confirmation first, with no re-read and no marker write', async () => {
+  const srv = server({ completed: true });
+  const { log, handoff } = hooks(srv);
+  const resumePlan = { key: 'marker-key', confirmation: { profileRevision: 1, preferencesRevision: 1 } };
+  const h = harness(srv, { mode: 'resume', resumePlan, handoff });
+  const result = await h.pending;
+  assert.equal(result.planOutcome, 'created');
+  const names = srv.calls.map(c => c[0]);
+  assert.equal(names.includes('GET /v1/plans'), false, 'a resume does not refuse or re-read plans before the replay');
+  const first = srv.calls.find(c => c[0] === 'POST /v1/plans/first');
+  assert.deepEqual(first, ['POST /v1/plans/first', { profileRevision: 1, preferencesRevision: 1 }, 'marker-key']);
+  assert.deepEqual(log.map(entry => entry[0]), ['planVerified'], 'the marker already has this command');
+});
+
+test('a replay the server refuses with idempotency_mismatch falls back to a fresh read, plans check and new key', async () => {
+  const srv = server({ completed: true });
+  srv.faults.first = [{ error: new ApiError(409, 'idempotency_mismatch', 'Synthetic key reuse.') }];
+  const { log, handoff } = hooks(srv);
+  const resumePlan = { key: 'marker-key', confirmation: { profileRevision: 1, preferencesRevision: 1 } };
+  const result = await harness(srv, { mode: 'resume', resumePlan, handoff }).pending;
+  assert.equal(result.planOutcome, 'created');
+  const firsts = srv.calls.filter(c => c[0] === 'POST /v1/plans/first');
+  assert.deepEqual(firsts.map(c => c[2]), ['marker-key', 'key-2'], 'key-1 went to the skipped completion');
+  assert.deepEqual(log.filter(entry => entry[0] === 'beforePlan').map(entry => entry[2]), ['key-2'], 'the new command is written to the marker before it is sent');
+  assert.ok(srv.calls.some(c => c[0] === 'GET /v1/plans'));
+});
+
+test('an uncertain stale response cannot replace a saved plan key or confirm a later preparation gap', async () => {
+  const srv = server({ completed: true });
+  const resumePlan = { key: 'marker-key', confirmation: { profileRevision: 1, preferencesRevision: 1 } };
+  srv.faults.first = [
+    { error: new ApiError(409, 'first_plan_confirmation_stale', 'Synthetic uncertain response.', false, true), applied: true },
+    { error: new ApiError(503, 'first_plan_preparation_unavailable', 'Synthetic hold.', true) },
+  ];
+  const unconfirmed = [];
+  const { handoff } = hooks(srv, { planUnconfirmed: async command => { unconfirmed.push(command); } });
+  const h = harness(srv, { mode: 'resume', resumePlan, handoff });
+  await until(h, () => h.last()?.status === 'unknown');
+  const first = h.last();
+  first.retry();
+  await until(h, () => h.last() !== first && h.last()?.status === 'unknown');
+  assert.deepEqual(unconfirmed, [resumePlan]);
+  assert.equal(srv.calls.some(call => call[0].includes('schedule')), false);
+  h.last().retry();
+  const result = await h.pending;
+  assert.equal(result.schedule, 'done');
+  assert.deepEqual(result.plan, srv.state.plans[0]);
+  assert.deepEqual(srv.calls.filter(call => call[0] === 'POST /v1/plans/first'),
+    Array(3).fill(['POST /v1/plans/first', resumePlan.confirmation, resumePlan.key]));
+});
+
+test('a missing server command cannot replace a pending handoff with a local plan or manual recovery', async () => {
+  const srv = server({ completed: true });
+  const resumePlan = { key: 'pending-key', confirmation: { profileRevision: 1, preferencesRevision: 1 }, unconfirmed: true };
+  const h = harness(srv, { mode: 'resume', resumePlan, firstPlanCommand: undefined, firstPlan: () => assert.fail('Unexpected generator') });
+  await until(h, () => h.last()?.status === 'unknown');
+  assert.deepEqual(srv.calls, [['GET /v1/me']]);
+  assert.equal(h.drafts.cleared, 0);
+  h.session.current = false;
+  h.last().retry();
+  assert.equal((await h.settled).error.reason, 'session_changed');
+});
+
+test('a resume with no marker command adopts the one open plan instead of creating another', async () => {
+  const plan = { id: 'plan-lost', name: 'Lost response plan', minutes: 35, revision: 0, archived: false, createdAt: INSTANT, updatedAt: INSTANT, items: [] };
+  const srv = server({ completed: true, plans: [plan, { ...plan, id: 'plan-old', archived: true }] });
+  const { log, handoff } = hooks(srv);
+  const result = await harness(srv, { mode: 'resume', handoff }).pending;
+  assert.equal(result.plan.id, 'plan-lost');
+  assert.equal(result.planOutcome, 'created');
+  assert.equal(srv.calls.some(c => c[0] === 'POST /v1/plans/first'), false);
+  assert.deepEqual(log.map(entry => entry[0]), ['planVerified']);
+  assert.equal(srv.state.plans.length, 2);
+});
+
+test('a resume that finds more than one open plan stops and writes nothing', async () => {
+  const plan = id => ({ id, name: id, minutes: 35, revision: 0, archived: false, createdAt: INSTANT, updatedAt: INSTANT, items: [] });
+  const srv = server({ completed: true, plans: [plan('a'), plan('b')] });
+  const h = harness(srv, { mode: 'resume' });
+  const { error } = await h.settled;
+  assert.equal(error.reason, 'already_set_up');
+  assert.equal(srv.calls.some(c => c[0] === 'POST /v1/plans/first'), false);
+  assert.equal(h.drafts.cleared, 0);
+});
+
+test('a resume of an account that finished onboarding skips the "already set up" refusal in answers', async () => {
+  const plan = { id: 'plan-lost', name: 'Lost', minutes: 35, revision: 0, archived: false, createdAt: INSTANT, updatedAt: INSTANT, items: [] };
+  const srv = server({ completed: true, plans: [plan] });
+  const h = harness(srv, { mode: 'resume' });
+  await h.pending;
+  assert.deepEqual(h.statuses().slice(0, 4), ['answers:running', 'answers:skipped', 'complete:running', 'complete:skipped']);
+});
+
+test('the plan-only retry reads fresh, sends a new key and writes the template; nothing earlier is sent', async () => {
+  const srv = server({ completed: true });
+  const events = [];
+  const { log, handoff } = hooks(srv);
+  const result = await runFirstPlanOnly({
+    resources: srv.resources, isCurrent: () => true, newKey: () => 'retry-key', firstPlanCommand: srv.firstPlanCommand,
+    schedule: srv.schedule, weekdays: [2, 4], handoff,
+  }, event => events.push(`${event.stage}:${event.status}`));
+  assert.deepEqual(events, ['plan:running', 'plan:done', 'schedule:running', 'schedule:done']);
+  assert.deepEqual(srv.calls.map(c => c[0]), ['GET /v1/me', 'POST /v1/plans/first', 'GET /v1/schedule', 'PUT /v1/schedule/template']);
+  assert.equal(srv.calls[1][2], 'retry-key');
+  assert.equal(result.planOutcome, 'created');
+  assert.equal(result.schedule, 'done');
+  assert.deepEqual(log.map(entry => entry[0]), ['beforePlan', 'planVerified']);
+});
+
+test('the plan-only retry that is unavailable again reports it and leaves the schedule alone', async () => {
+  const srv = server({ completed: true });
+  srv.faults.first = [{ error: new ApiError(501, 'first_plan_unavailable', 'Synthetic.') }];
+  const result = await runFirstPlanOnly({
+    resources: srv.resources, isCurrent: () => true, newKey: () => 'k', firstPlanCommand: srv.firstPlanCommand, schedule: srv.schedule, weekdays: [3],
+  }, () => undefined);
+  assert.equal(result.planOutcome, 'unavailable');
+  assert.equal(result.schedule, 'skipped');
+  assert.equal(srv.calls.some(c => c[0] === 'PUT /v1/schedule/template'), false);
+});
+
+test('the plan-only retry honours a changed session before any request after it', async () => {
+  const srv = server({ completed: true });
+  let current = true;
+  const promise = runFirstPlanOnly({
+    resources: srv.resources, isCurrent: () => current, newKey: () => 'k', firstPlanCommand: async (c, k) => { current = false; return srv.firstPlanCommand(c, k); },
+    schedule: srv.schedule, weekdays: [3],
+  }, () => undefined);
+  await assert.rejects(promise, error => error.reason === 'session_changed');
+  assert.equal(srv.calls.some(c => c[0] === 'GET /v1/schedule'), false);
+});
+
+test('the schedule-only resume writes the template for a known plan and nothing else', async () => {
+  const srv = server({ completed: true });
+  const events = [];
+  const plan = { id: 'plan-marked', name: 'Marked', minutes: 35, revision: 0, archived: false, items: [] };
+  const { runScheduleOnly } = load('commit.ts');
+  const result = await runScheduleOnly({ resources: srv.resources, isCurrent: () => true, newKey: () => 'k', schedule: srv.schedule, plan, weekdays: [2, 4] },
+    event => events.push(`${event.stage}:${event.status}`));
+  assert.equal(result, 'done');
+  assert.deepEqual(events, ['schedule:running', 'schedule:done']);
+  assert.deepEqual(srv.calls.map(c => c[0]), ['GET /v1/schedule', 'PUT /v1/schedule/template']);
+  assert.deepEqual(srv.calls[1][2], [{ weekday: 2, planId: 'plan-marked' }, { weekday: 4, planId: 'plan-marked' }]);
+  const none = await runScheduleOnly({ resources: srv.resources, isCurrent: () => true, newKey: () => 'k', schedule: undefined, plan, weekdays: [2] }, () => undefined);
+  assert.equal(none, 'skipped');
+});

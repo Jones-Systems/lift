@@ -4,8 +4,16 @@ const fs = require('node:fs'), path = require('node:path'), ts = require('typesc
 const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
 const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
-const jsx = (type, props, key) => ({ type, props, key });
+// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
+// The shell's schedule and layer modules are mocked at their module boundary, like the other UI leaves.
+const shellMocks = names => ({
+  '../account/EditSheets': names, '../schedule/toasts': names,
+  '../schedule/controller': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+  '../shared/shellChrome': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+  './ShellLayers': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
+});
 const tokens = new Proxy({}, { get: () => tokens });
 const noop = () => {};
 const json = value => new Response(JSON.stringify(value));
@@ -48,6 +56,7 @@ function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
     const file = path.resolve(root, name); assert.ok(file.startsWith(root + path.sep));
+    if (path.extname(file) === '.json') return require(file);
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
     const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
@@ -56,7 +65,7 @@ function loader(mocks = {}) {
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
       if (name.endsWith('/client') || name === './client') return { ...load('api/transport.ts'), formApi: null, commandKey: () => 'synthetic-command' };
       const target = path.resolve(path.dirname(file), name);
-      const next = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
+      const next = path.extname(target) === '.json' ? target : fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
       return load(path.relative(root, next));
     }, module, module.exports);
     return module.exports;
@@ -87,10 +96,13 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {}, cancel: async () => {} }; } },
-    '../account/AccountScreens': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
-    '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names,
-    '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names,
-    '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) } };
+    '../account/AccountScreens': names, '../cues/CuesScreen': names, '../movements/MovementLibraryScreen': names, '../onboarding/OnboardingFlow': names,
+    '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, ...shellMocks(names),
+    '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names, '../features/shared/shellChrome': { ReturnAnchor: 'ReturnAnchor' },
+    '../features/schedule/useSchedule': { useSchedule: () => ({ view: { status: 'loading' }, command: null, busy: false }) },
+    '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) },
+    // AuthFlow runs for real here; its motion leaf is an explicit no-op object (a names-proxy function would be a string).
+    './authMotion': { FlowStep: 'FlowStep', StepTitle: 'StepTitle', CodeCells: 'CodeCells', haptic: () => {}, useFocusTitleOnChange: () => {} } };
   const load = loader(mocks), transport = load('api/transport.ts');
   // These exact exports are shared by every module; instanceof ApiError remains meaningful.
   const { FormTransport, ApiError } = transport, { FormResources } = load('api/resources.ts');
@@ -175,7 +187,7 @@ test('actual Settings cancel preserves A; confirmed sign-out clears caches and r
     byId(tree, 'a-sign-out').props.onPress(); tree = view.render();
     byId(tree, 'a-signout-confirm').props.onPress(); await settle(); f.render();
     assert.equal(f.calls.filter(c => c.path === '/api/auth/sign-out').length, 1); assert.equal(f.clears.length, 1);
-    assert.deepEqual(f.data(), { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null });
+    assert.deepEqual(f.data(), { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansLoaded: false });
     assert.deepEqual(f.routes(), [{ name: 'home' }]); assert.equal(oldHome.isCurrentSession(), false);
     view.dispose(); view = null;
     await f.signIn('B'); assert.equal(f.data().account.accountId, 'B'); assert.equal(f.home().account.accountId, 'B');

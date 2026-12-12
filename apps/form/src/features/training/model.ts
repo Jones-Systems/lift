@@ -320,12 +320,14 @@ export function completedPerWeek(sessions: readonly WorkoutSession[], now: Date,
 export function completedPerWeek(sessions: readonly StoredWorkoutSession[], now: Date, weeks: number): { start: Date; count: number }[];
 export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number): { start: Date; count: number }[];
 export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number) {
-  const thisWeek = weekStart(now).getTime();
+  const thisWeek = weekStart(now);
+  // Calendar arithmetic, so a week that holds a daylight-saving change still starts and ends at local Monday midnight.
+  const weekAt = (offset: number) => { const d = new Date(thisWeek); d.setDate(d.getDate() + 7 * offset); return d; };
   return Array.from({ length: weeks }, (_, i) => {
-    const start = thisWeek - (weeks - 1 - i) * WEEK_MS;
+    const start = weekAt(-(weeks - 1 - i)), end = weekAt(-(weeks - 2 - i)).getTime();
     const count = sessions.filter((s) => s.status === 'completed' && s.completedAt
-      && Date.parse(s.completedAt) >= start && Date.parse(s.completedAt) < start + WEEK_MS).length;
-    return { start: new Date(start), count };
+      && Date.parse(s.completedAt) >= start.getTime() && Date.parse(s.completedAt) < end).length;
+    return { start, count };
   });
 }
 

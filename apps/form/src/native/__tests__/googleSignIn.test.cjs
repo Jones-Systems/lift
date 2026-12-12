@@ -148,6 +148,8 @@ test('a lock releases the sign-in screen even if Google never completes, without
       else delete globalThis.IS_REACT_ACT_ENVIRONMENT;
     }
   });
+  const buttons = Promise.withResolvers();
+  let buttonLoads = 0;
   const { AuthFlow } = load(compile('../../features/auth/AuthFlow.tsx'), {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
     'react-native': { AppState: f.AppState, View: 'View' },
@@ -156,23 +158,47 @@ test('a lock releases the sign-in screen even if Google never completes, without
     '../shared/BuildInfo': { BuildInfo: () => null, isDisabledApiBase: () => false },
     '../shared/commands': {}, '../shared/tokens': { t: { space: {} } },
     '../shared/copy': load(compile('../../features/shared/copy.ts'), { '../../api/client': transport }),
+    '../shared/BuildInfo': { BuildInfo: () => null, isDisabledApiBase: () => false },
     '../shared/ui': new Proxy({}, { get: (_, name) => name }),
-    './NativeSignInButtons': { loadNativeSignInButtons: async () => 'NativeButtons' },
+    './authForm': load(compile('../../features/auth/authForm.ts'), {}),
+    './authMotion': {},
+    './NativeSignInButtons': { loadNativeSignInButtons: () => { buttonLoads++; return buttons.promise; } },
   });
   const apple = Promise.withResolvers();
   let authenticated = 0;
-  await React.act(async () => root.render(React.createElement(AuthFlow, {
-    resources: { api: f.formApi }, capabilities: { authentication },
+  const entry = {
+    resources: { api: f.formApi },
     identity: { google: f.signInWithGoogle, apple: () => apple.promise },
+    notice: 'You were signed out.',
     onAuthenticated: () => authenticated++,
-  })));
-  const props = type => root.container.queryAll(node => node.type === type)[0].props;
+  };
+  const show = authentication => React.act(async () => {
+    root.render(React.createElement(AuthFlow, { ...entry, capabilities: { authentication } }));
+  });
+  const nodes = type => root.container.queryAll(node => node.type === type);
+  const props = type => nodes(type)[0].props;
   const press = provider => React.act(async () => { void props('NativeButtons').onPress(provider); });
+  await show({ ...authentication, google: { status: authentication.google.status } });
+  assert.equal(buttonLoads, 0);
+  assert.equal(props('OutlineAction').testID, 'a-signin-apple');
+  await show(authentication);
+  assert.equal(buttonLoads, 1);
+  assert.equal(props('Title').text, 'Step onto the mat.');
+  assert.equal(props('Notice').captureId, 'a-signin-notice');
+  assert.equal(nodes('NativeButtons').length, 0);
+  assert.equal(nodes('OutlineAction').length, 1);
+  assert.equal(props('OutlineAction').testID, 'a-signin-apple');
+  assert.equal(props('PlainAction').captureId, 'a-signin-email-link');
+  await React.act(async () => { buttons.resolve('NativeButtons'); });
+  assert.equal(nodes('OutlineAction').length, 0);
   await press('google');
+  assert.equal(nodes('Notice').length, 0);
   assert.equal(props('NativeButtons').active, 'google');
   assert.equal(f.requests.length, 1);
   await React.act(async () => { f.AppState.change('background'); f.AppState.change('active'); });
   assert.equal(props('NativeButtons').active, null);
+  assert.equal(nodes('Notice').length, 1);
+  assert.equal(props('Notice').captureId, 'a-signin-error');
   assert.match(props('Notice').text, /interrupted.*email.*reopen/i);
   assert.equal(f.listeners.size, 1); // Only the root auth lifecycle remains.
   assert.equal(f.timers.size, 0);

@@ -1,5 +1,18 @@
 // Exact strings from settings-training v2 copy.md (#training, #errors). Keys follow that file.
+// The workout-delight strings (D3 §4.10) and the first-plan recovery strings (D5 §4.2) sit at the end of TC.
+// `resumeOther` and `goToWorkout` belong to lane I2 (hubCopy.ts) and are deliberately absent here.
 import type { ServerError } from './model';
+
+/** "1 minute 12 seconds", "45 seconds", "2 minutes". Local to the rest copy; not exported. */
+function spokenDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  const minutes = `${m} ${m === 1 ? 'minute' : 'minutes'}`;
+  const rest = `${s} ${s === 1 ? 'second' : 'seconds'}`;
+  if (m === 0) return rest;
+  return s === 0 ? minutes : `${minutes} ${rest}`;
+}
 
 export const TC = {
   confirm: 'Confirm set',
@@ -31,6 +44,96 @@ export const TC = {
   removeConflict: 'This set changed on another device. Check it and try again.',
   getUnavailable: 'Can’t reach Form. Check your connection and try again.',
   writeUnknown: 'The result couldn’t be confirmed. Try again; it won’t be applied twice.',
+
+  /* ---------------- workout delight (D3 §4.10) ---------------- */
+  continueWorkout: 'Continue workout',
+  finishing: 'Saving your workout…',
+  checkSaved: 'Check what saved',
+  entryInvalid: 'Enter a number.',
+  entryRepsRange: 'Enter 0 to 100 reps.',
+  entryLoadRange: (max: string, unit: string) => `Enter 0 to ${max} ${unit}.`,
+  entryFixFirst: 'Fix the highlighted value first.',
+  setSaved: (n: number) => `Set ${n} saved.`,
+  chipsOf: (k: number, m: number) => `Set ${k} of ${m}`,
+  chipsAll: (m: number, extra: number) => (extra > 0 ? `All ${m} sets confirmed, ${extra} extra` : `All ${m} sets confirmed`),
+  demoLabel: (name: string) => `${name} demonstration`,
+  demoReplay: 'Replay demo',
+  demoNone: 'No demo for this movement yet.',
+  rest: 'Rest',
+  restSaving: (n: number) => `Rest · Saving set ${n}…`,
+  restSaved: (n: number) => `Rest · Set ${n} saved`,
+  restNotConfirmed: (n: number) => `Rest · Set ${n} not confirmed`,
+  restDone: 'Rest done',
+  restReady: (n: number) => `Ready for set ${n}`,
+  restReadyNext: (name: string) => `Ready for ${name}`,
+  restReadyFinish: 'Ready to finish',
+  restStarted: (s: number) => `Rest started, ${spokenDuration(s)}.`,
+  restA11y: (s: number, status: string) => `Rest, ${spokenDuration(s)} left. ${status}`,
+  restSubtract: '−15s',
+  restAdd: '+15s',
+  restPause: 'Pause',
+  restResume: 'Resume',
+  restSkip: 'Skip',
+  restDismiss: 'Dismiss',
+  restSubtractA11y: 'Subtract 15 seconds',
+  restAddA11y: 'Add 15 seconds',
+  restPauseA11y: 'Pause rest',
+  restResumeA11y: 'Resume rest',
+  restSkipA11y: 'Skip rest',
+  restDismissA11y: 'Dismiss rest',
+  restPaused: 'Paused.',
+  valueTileHint: 'Double-tap to type a number.',
+  recapTitle: 'Workout saved.',
+  recapTitleEmpty: 'Workout finished.',
+  recapSets: (n: number) => (n === 1 ? 'set confirmed' : 'sets confirmed'),
+  recapOfPlanned: (planned: number) => `of ${planned} planned`,
+  recapMovements: (done: number, total: number) => `${done} of ${total} movements`,
+  recapTopSet: (name: string, load: string, reps: number) => `Top set · ${name} ${load} × ${reps}`,
+  recapAnnounce: (n: number) => `Workout saved. ${n} ${n === 1 ? 'set' : 'sets'} confirmed.`,
+  viewWorkout: 'View workout',
+  thisWeek: 'This week',
+
+  /* ---------------- first-plan recovery (D5 §4.2) ---------------- */
+  firstPlan: {
+    title: 'Your first plan isn’t built yet.',
+    body: 'Your answers are saved. Build it now, or make your own.',
+    build: 'Build my plan',
+    make: 'Make my own plan',
+  },
+
+  /* ---------------- Progress ranges and movement pages (D4 §4.3) ---------------- */
+  rangeOption: { '4w': '4 weeks', '12w': '12 weeks', all: 'All time' },
+  rangeRadioGroup: 'Time range',
+  rangeSince: (date: string) => `Since ${date}`,
+  rangeLoading: 'Loading older workouts…',
+  rangeLoadFailed: (heading: string) => `Couldn’t load all of the ${heading.toLowerCase()}, so totals for it aren’t shown.`,
+  rangeTooMany: 'There are too many workouts to total here. All time has your full totals.',
+  rangeEmpty: (heading: string) => `Nothing logged in the ${heading.toLowerCase()}.`,
+  showAllTime: 'Show all time',
+  historyLoadFailed: 'Couldn’t load your workouts.',
+  workoutsFinished: (n: number) => (n === 1 ? 'workout finished' : 'workouts finished'),
+  weeklyTitle: 'Workouts per week',
+  byMovement: 'By movement',
+  byMovementHint: 'Shows progress for this movement.',
+  heaviestSet: 'heaviest set',
+  mostReps: 'most reps in a set',
+  setsConfirmed: 'sets confirmed',
+  trendHeaviest: 'Heaviest set per workout',
+  trendReps: 'Reps per workout',
+  movementSessions: 'Workouts with this movement',
+  // Counts arrive already worded by `plural()` ("1 workout", "7 workouts"); no singular is hand-built here.
+  movementCoverage: (workouts: string, heading: string) => `${heading} · ${workouts}`,
+  movementCoveragePartial: (mostRecent: string) => `From your ${mostRecent} with this movement.`,
+  movementEmpty: (name: string, heading: string) => `No confirmed sets of ${name} in the ${heading.toLowerCase()}.`,
+  movementEmptyAll: (name: string) => `No confirmed sets of ${name} yet.`,
+  loadOlder: 'Load older workouts',
+  demoAndCues: 'Demo and cues',
+  detailRefreshFailed: 'Couldn’t refresh this workout. Showing what was loaded.',
+  historyRangeCount: (workouts: string, heading: string) => `${workouts} in the ${heading.toLowerCase()}`,
+  historyRangeEnd: (heading: string) => `That’s every workout from the ${heading.toLowerCase()}.`,
+  seeProgressFor: (name: string) => `See progress for ${name}`,
+  progressLink: 'Progress',
+  trendLabel: (title: string, points: string, best: string) => `${title}, oldest to newest: ${points}. ${best}`,
 } as const;
 
 /** Error copy keyed by server code (copy.md#errors); falls back to the server's own message. */

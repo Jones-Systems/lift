@@ -554,3 +554,187 @@ test('source execution preserves empty completion without declaring prescribed o
   assert.deepEqual(execution.occurrences[0].sets, []); assert.equal(Object.hasOwn(execution.occurrences[0], 'completed'), false);
   assert.equal(f.calls.complete.length, 1); f.unmount();
 });
+
+/* ---------------- acknowledgment signal (D3 §4.6): additive, never changes queue custody ---------------- */
+
+function acknowledgments(fixtureOptions = {}, initial = session(), source = false) {
+  const f = fixture(fixtureOptions, initial, source); const acks = [];
+  const onAcknowledged = ack => acks.push({ ...ack, heldIds: f.read({ onAcknowledged }).session.sets.map(s => s.id) });
+  return { ...f, read: () => f.read({ onAcknowledged }), acks };
+}
+const summary = ack => [ack.kind, ack.set.setNumber, ack.before?.revision ?? null, ack.via];
+
+test('an acknowledged add reports once, via the response, after the session holds the set', async () => {
+  const { read, acks } = acknowledgments();
+  read().logSet(draft(2)); await drain();
+  assert.equal(acks.length, 1);
+  assert.deepEqual(summary(acks[0]), ['add', 2, null, 'response']);
+  assert.equal(acks[0].set.id, 'set-2'); assert.equal(acks[0].before, null);
+  assert.ok(acks[0].heldIds.includes('set-2'), 'the callback runs after applySet');
+  assert.equal(read().commands.length, 0);
+});
+
+test('an acknowledged edit or void reports the set as it was before and as it is now', async () => {
+  const { read, acks } = acknowledgments();
+  read().editSet(performed, { reps: 9, weightKg: 20, status: 'confirmed' }); await drain();
+  assert.equal(acks.length, 1); assert.deepEqual(summary(acks[0]), ['edit', 1, 1, 'response']);
+  assert.equal(acks[0].set.reps, 9); assert.equal(acks[0].before.reps, 8);
+  read().voidSet(read().session.sets[0]); await drain();
+  assert.equal(acks.length, 2); assert.equal(acks[1].kind, 'void');
+  assert.equal(acks[1].set.status, 'voided'); assert.equal(acks[1].before.status, 'confirmed'); assert.equal(acks[1].before.reps, 9);
+});
+
+test('a draft set confirmed by an edit reports a draft-to-confirmed transition', async () => {
+  const draftSet = { ...performed, status: 'draft' };
+  const { read, acks } = acknowledgments({}, session({ sets: [draftSet] }));
+  read().editSet(draftSet, { reps: 8, weightKg: 20, status: 'confirmed' }); await drain();
+  assert.equal(acks.length, 1); assert.equal(acks[0].before.status, 'draft'); assert.equal(acks[0].set.status, 'confirmed');
+});
+
+test('definite rejections and unknown results never acknowledge', async () => {
+  for (const failure of [new ApiError(422, 'invalid_set', 'Rejected'), new ApiError(500, 'server_error', 'Failed'), unknown()]) {
+    const { read, acks } = acknowledgments({ addSet: async () => { throw failure; }, workout: async () => session({ revision: 4 }) });
+    read().logSet(draft(2)); await drain();
+    assert.deepEqual(acks, [], `${failure.status}/${failure.code}`);
+  }
+});
+
+test('a stale add is requeued with a new key and acknowledges once, only when the server accepts it', async () => {
+  let attempts = 0;
+  const { read, acks } = acknowledgments({ addSet: async (value, set) => {
+    if (++attempts === 1) throw stale();
+    return { set: { ...set, id: 'set-2', revision: 1 }, sessionRevision: value.revision + 1 };
+  }, workout: async () => session({ revision: 6 }) });
+  read().logSet(draft(2)); await drain();
+  assert.equal(attempts, 2); assert.equal(acks.length, 1); assert.deepEqual(summary(acks[0]), ['add', 2, null, 'response']);
+});
+
+test('an unknown add proven applied by its own readback acknowledges once, via the readback', async () => {
+  const applied = { ...draft(2), id: 'set-2', revision: 1 };
+  const { read, acks } = acknowledgments({ addSet: async () => { throw unknown(); },
+    workout: async () => session({ revision: 5, sets: [performed, applied] }) });
+  read().logSet(draft(2)); await drain();
+  assert.equal(read().commands[0].state.status, 'unknown'); assert.deepEqual(acks, []);
+  await read().reconcile();
+  assert.equal(read().commands.length, 0);
+  assert.equal(acks.length, 1); assert.deepEqual(summary(acks[0]), ['add', 2, null, 'readback']);
+  assert.equal(acks[0].set.id, 'set-2');
+  await read().reconcile(); assert.equal(acks.length, 1, 'a settled command is never acknowledged twice');
+});
+
+test('a readback that does not prove the command applied acknowledges nothing', async () => {
+  for (const readbackSets of [[performed], [performed, { ...draft(2), id: 'set-2', revision: 1, reps: 99 }],
+    [performed, { ...draft(2), id: 'set-2', revision: 1, status: 'draft' }]]) {
+    const { read, acks } = acknowledgments({ addSet: async () => { throw unknown(); },
+      workout: async () => session({ revision: 5, sets: readbackSets }) });
+    read().logSet(draft(2)); await drain(); await read().reconcile();
+    assert.deepEqual(acks, []); assert.equal(read().commands[0].state.status, 'unknown');
+  }
+});
+
+test('an unknown edit or void proven applied reports the first-sent set as before', async () => {
+  const edited = { ...performed, reps: 9, revision: 2 }, removed = { ...performed, status: 'voided', revision: 2 };
+  for (const [kind, readbackSet] of [['edit', edited], ['void', removed]]) {
+    const { read, acks } = acknowledgments({ [setMethod[kind]]: async () => { throw unknown(); },
+      workout: async () => session({ revision: 5, sets: [readbackSet] }) });
+    enqueueHead(read, kind); await drain(); await read().reconcile();
+    assert.equal(acks.length, 1, kind); assert.deepEqual(summary(acks[0]), [kind, 1, 1, 'readback']);
+    assert.equal(acks[0].before.status, 'confirmed'); assert.equal(acks[0].before.reps, 8);
+    assert.equal(acks[0].set.revision, 2);
+  }
+});
+
+test('a later rejection of an unknown add whose readback proves it applied acknowledges via the readback', async () => {
+  let attempts = 0; const applied = { ...draft(2), id: 'set-2', revision: 1 };
+  const { read, acks } = acknowledgments({ addSet: async () => { if (++attempts === 1) throw unknown(); throw new ApiError(409, 'set_number_exists', 'Exists'); },
+    workout: async () => session({ revision: 5, sets: [performed, applied] }) });
+  read().logSet(draft(2)); await drain();
+  read().retryCommand(read().commands[0].key); await drain();
+  assert.equal(read().commands.length, 0);
+  assert.equal(acks.length, 1); assert.deepEqual(summary(acks[0]), ['add', 2, null, 'readback']);
+});
+
+test('set_number_exists acknowledges only when the readback proves this command applied, never for another device', async () => {
+  const mine = { ...draft(2), id: 'set-2', revision: 1 }, theirs = { ...draft(2), id: 'set-x', revision: 1, reps: 5 };
+  const proven = acknowledgments({ addSet: async () => { throw new ApiError(409, 'set_number_exists', 'Exists'); },
+    workout: async () => session({ revision: 5, sets: [performed, mine] }) });
+  proven.read().logSet(draft(2)); await drain();
+  assert.equal(proven.acks.length, 1); assert.equal(proven.acks[0].via, 'readback'); assert.equal(proven.read().commands.length, 0);
+  const other = acknowledgments({ addSet: async () => { throw new ApiError(409, 'set_number_exists', 'Exists'); },
+    workout: async () => session({ revision: 5, sets: [performed, theirs] }) });
+  other.read().logSet(draft(2)); await drain();
+  assert.deepEqual(other.acks, [], 'another device\'s write is not an acknowledgment');
+  assert.equal(other.read().commands.length, 0); assert.equal(other.read().notice?.text, copy.TC.setExists);
+});
+
+test('queued sets acknowledge in queue order, one signal per command', async () => {
+  const { read, acks } = acknowledgments();
+  read().logSet(draft(2)); read().logSet(draft(3)); read().logSet(draft(4)); await drain();
+  assert.deepEqual(acks.map(ack => ack.set.setNumber), [2, 3, 4]);
+  assert.deepEqual(acks.map(ack => ack.via), ['response', 'response', 'response']);
+});
+
+test('a throwing listener cannot change queue custody or turn a saved set into a failed write', async () => {
+  const f = fixture(); const read = () => f.read({ onAcknowledged: () => { throw new Error('feedback failed'); } });
+  read().logSet(draft(2)); read().logSet(draft(3)); await drain();
+  assert.equal(f.calls.add.length, 2, 'the successor still dispatches'); assert.equal(read().commands.length, 0);
+  assert.equal(read().notice, null); assert.deepEqual(read().session.sets.map(s => s.setNumber), [1, 2, 3]);
+  assert.equal(f.calls.reads.length, 0, 'no readback was triggered by the listener error');
+});
+
+test('no listener is required, and a torn-down hook never acknowledges', async () => {
+  const quiet = fixture(); quiet.read().logSet(draft(2)); await drain(); assert.equal(quiet.read().commands.length, 0);
+  const pending = deferred(); const acks = [];
+  const f = fixture({ addSet: () => pending.promise });
+  const read = () => f.read({ onAcknowledged: ack => acks.push(ack) });
+  read().logSet(draft(2)); await drain(); f.unmount();
+  pending.resolve({ set: { ...draft(2), id: 'set-2', revision: 1 }, sessionRevision: 5 }); await drain();
+  assert.deepEqual(acks, []);
+});
+
+test('the source hook forwards the signal while current and drops a late acknowledgment after its owner is replaced', async () => {
+  const acks = []; const onAcknowledged = ack => acks.push(ack);
+  const accept = async (value, set) => ({ set: { ...set, id: `set-${set.setNumber}`, revision: 1 }, sessionRevision: value.revision + 1 });
+  const live = sourceFixture({ addSet: accept });
+  live.read({ onAcknowledged }).logSet(sourceDraft(2, 8)); await drain();
+  assert.equal(acks.length, 1); assert.deepEqual(summary(acks[0]), ['add', 2, null, 'response']);
+  const pending = deferred(); const replaced = sourceFixture({ addSet: () => pending.promise });
+  replaced.read({ onAcknowledged }).logSet(sourceDraft(2, 8)); await drain();
+  replaced.read({ onAcknowledged, resources: {} });
+  pending.resolve({ set: { ...sourceDraft(2, 8), id: 'set-2', revision: 1 }, sessionRevision: 5 }); await drain();
+  assert.equal(acks.length, 1, 'a replaced owner never reports an acknowledgment');
+});
+
+test('finish waits for a matching completed revision, preserving the request after an invalid success', async () => {
+  const invalid = [completed({ id: 'unrelated' }), completed({ planId: 'other' }), completed({ planRevision: 12 }),
+    session({ revision: 5 }), completed({ revision: 4 }), completed({ revision: NaN }), null];
+  for (const response of invalid) {
+    let attempt = 0;
+    const { read, calls } = fixture({ completeWorkout: async () => ++attempt === 1 ? response : completed() });
+    await read().finish();
+    assert.equal(calls.completed.length, 0);
+    assert.equal(read().session.status, 'active');
+    assert.equal(read().complete.state.status, 'unknown');
+    await read().finish();
+    assert.equal(calls.complete.length, 2);
+    assert.deepEqual(calls.complete[1], calls.complete[0]);
+    assert.equal(calls.completed.length, 1);
+  }
+});
+
+test('a terminal readback cannot regress the active revision or switch plans', async () => {
+  let next = completed({ revision: 4 });
+  const { read, calls } = fixture({ completeWorkout: async () => { throw unknown(); }, workout: async () => next });
+  await read().finish();
+  for (const unverified of [next, completed({ planId: 'other' }), completed({ planRevision: 3 }), session({ revision: 2 })]) {
+    next = unverified;
+    await read().reconcile();
+    assert.equal(read().session.status, 'active');
+    assert.equal(read().session.revision, 4);
+    assert.equal(read().complete.state.status, 'unknown');
+    assert.equal(calls.completed.length, 0);
+  }
+  next = completed();
+  await read().reconcile();
+  assert.equal(calls.completed.length, 1);
+});

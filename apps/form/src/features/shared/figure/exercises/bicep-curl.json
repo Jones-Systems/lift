@@ -1,0 +1,98 @@
+{
+  "id": "bicep-curl",
+  "version": 1,
+  "movement": "curl",
+  "label": "Dumbbell biceps curl",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearAnkle",
+    "at": [
+      108,
+      220
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel"
+  ],
+  "stillKey": "hang",
+  "keyPoseKey": "top",
+  "lag": {
+    "elbowFar": 0.06,
+    "wristNear": 0.1,
+    "wristFar": 0.12
+  },
+  "keys": [
+    {
+      "id": "hang",
+      "holdMs": 400,
+      "toNextMs": 450,
+      "ease": "in",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 4,
+        "elbowNear": 6,
+        "wristNear": 0,
+        "shoulderFar": -2,
+        "elbowFar": 2,
+        "wristFar": 0,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "curling",
+      "holdMs": 0,
+      "toNextMs": 400,
+      "ease": "out",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 6,
+        "elbowNear": 80,
+        "wristNear": 4,
+        "shoulderFar": 0,
+        "elbowFar": 76,
+        "wristFar": 4,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "top",
+      "holdMs": 300,
+      "toNextMs": 1150,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 12,
+        "elbowNear": 140,
+        "wristNear": 12,
+        "shoulderFar": 6,
+        "elbowFar": 136,
+        "wristFar": 12,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    }
+  ]
+}

@@ -29,14 +29,15 @@ name: 06-settings
 - assertVisible:
     id: a-row-name
     text: "Name, ${E2E_EXPECTED_NAME}"
+# Name opens an edit sheet over Settings (not the account screen); closing it leaves Settings as it was.
 - tapOn:
     id: a-row-name
 - extendedWaitUntil:
     visible:
-      id: screen-account
+      id: a-edit-name-sheet
     timeout: 30000
 - tapOn:
-    id: a-back
+    id: a-edit-name-close
 - extendedWaitUntil:
     visible:
       id: screen-settings

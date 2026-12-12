@@ -71,3 +71,71 @@ test('archived plans drop out and a change whose session disappeared has no effe
   assert.deepEqual(days.map(day => day.date), ['2027-03-01', '2027-03-05']);
   assert.equal(days.every(day => day.changeId === undefined), true);
 });
+
+test('a time change sets the time of that date only; later weeks keep the template time', () => {
+  const evening = { kind: 'evening' } as const;
+  const time = change({ kind: 'time', fromDate: '2027-03-01', time: evening });
+  const days = resolve([time]);
+  assert.deepEqual(days[0]!.time, evening, 'the changed Monday takes the new time');
+  assert.equal(days[0]!.changeId, time.id);
+  assert.equal(days[0]!.movedFrom, undefined, 'a time change does not move the session');
+  const nextMonday = resolve([time], new Set(), '2027-03-08', '2027-03-14')[0]!;
+  assert.equal(nextMonday.date, '2027-03-08');
+  assert.deepEqual(nextMonday.time, { kind: 'morning' }, 'the following Monday keeps the template time');
+  assert.equal(nextMonday.changeId, undefined);
+  assert.deepEqual(resolve([time]).slice(1), resolve().slice(1), 'every other session is untouched');
+});
+
+test('a time change can set an exact time, clear a template time to any, and add a time to a session without one', () => {
+  const exact = change({ kind: 'time', fromDate: '2027-03-03', time: { kind: 'exact', at: '18:30' } });
+  assert.deepEqual(resolve([exact])[1]!.time, { kind: 'exact', at: '18:30' });
+  const any = change({ kind: 'time', fromDate: '2027-03-01', time: { kind: 'any' } });
+  assert.deepEqual(resolve([any])[0]!.time, { kind: 'any' }, 'an explicit any replaces the template morning');
+});
+
+test('a move with time sets the time on the new date; a move without time keeps the original time', () => {
+  const withTime = change({ kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-02', time: { kind: 'evening' } });
+  assert.deepEqual(resolve([withTime])[0]!.time, { kind: 'evening' });
+  assert.equal(resolve([withTime])[0]!.movedFrom, '2027-03-01');
+  const without = change({ kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-02' });
+  assert.deepEqual(resolve([without])[0]!.time, { kind: 'morning' });
+  const swap = change({ kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-03', onConflict: 'swap', time: { kind: 'afternoon' } });
+  const swapped = resolve([swap]);
+  assert.deepEqual(brief(swapped).slice(0, 2), ['2027-03-01 plan-b planned from 2027-03-03', '2027-03-03 plan-a planned from 2027-03-01']);
+  assert.deepEqual(swapped[1]!.time, { kind: 'afternoon' }, 'only the moved session takes the time');
+  assert.equal(swapped[0]!.time, undefined, 'the swapped-in session keeps its own (absent) time');
+});
+
+test('a time change after a move changes only the time and change id of that one day', () => {
+  const move = change({ kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-02' });
+  const time = change({ kind: 'time', fromDate: '2027-03-02', time: { kind: 'exact', at: '07:15' } });
+  const before = resolve([move]), after = resolve([move, time]);
+  assert.equal(after.length, before.length);
+  assert.deepEqual(after[0], { ...before[0], time: { kind: 'exact', at: '07:15' }, changeId: time.id });
+  assert.deepEqual(after.slice(1), before.slice(1));
+  assert.equal(after[0]!.movedFrom, '2027-03-01', 'the time change keeps the session where the move put it');
+});
+
+test('a time change on a date with no planned session has no effect', () => {
+  const stray = change({ kind: 'time', fromDate: '2027-03-02', time: { kind: 'evening' } });
+  assert.deepEqual(resolve([stray]), resolve());
+});
+
+test('a stored document with no time change resolves exactly as before the time kind existed', () => {
+  // Golden output recorded from the resolver before `time` was added; legacy documents must not shift by a byte.
+  const legacy = [
+    change({ kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-02' }),
+    change({ kind: 'skip', fromDate: '2027-03-03' }),
+    change({ kind: 'shift', fromDate: '2027-03-08', days: 1 }),
+  ];
+  const resolved = resolve(legacy);
+  assert.equal(resolved.some(day => day.time !== undefined && day.planId !== 'plan-a'), false);
+  assert.deepEqual(resolved.map(day => ({ ...day, changeId: undefined })), [
+    { date: '2027-03-02', planId: 'plan-a', planName: 'Upper', status: 'planned', movedFrom: '2027-03-01', time: { kind: 'morning' }, changeId: undefined },
+    { date: '2027-03-03', planId: 'plan-b', planName: 'Lower', status: 'skipped', changeId: undefined },
+    { date: '2027-03-05', planId: 'plan-a', planName: 'Upper', status: 'planned', changeId: undefined },
+    { date: '2027-03-09', planId: 'plan-a', planName: 'Upper', status: 'planned', movedFrom: '2027-03-08', time: { kind: 'morning' }, changeId: undefined },
+    { date: '2027-03-11', planId: 'plan-b', planName: 'Lower', status: 'planned', movedFrom: '2027-03-10', changeId: undefined },
+    { date: '2027-03-13', planId: 'plan-a', planName: 'Upper', status: 'planned', movedFrom: '2027-03-12', changeId: undefined },
+  ].map(day => ({ ...day, changeId: undefined })));
+});

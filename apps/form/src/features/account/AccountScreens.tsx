@@ -25,7 +25,7 @@ type EditSheet = 'coach' | 'body' | 'injuries' | null;
 // 'settings' is kept for source compatibility; DGR-001 (v2) removed the Account → Settings row.
 export type AccountRowId = 'plans' | 'cues' | 'access' | 'settings' | 'body-assessment';
 
-export function AccountScreen({ account, settings, capabilities, entitlements, planCount, hasBodySeam, onBack, onRow,
+export function AccountScreen({ account, settings, capabilities, entitlements, planCount, hasBodySeam, backLabel, onBack, onRow,
   savePreferences, saveProfile, signOut }: {
   account: Account;
   settings: AccountSettings | null;
@@ -33,6 +33,8 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
   entitlements: Entitlements | null;
   planCount: number;
   hasBodySeam: boolean;
+  /** The screen this one returns to (the caller). */
+  backLabel: string;
   onBack: () => void;
   onRow: (row: AccountRowId) => void;
   savePreferences: (changes: Partial<Omit<Preferences, 'revision'>>) => Promise<SaveResult<Preferences>>;
@@ -61,7 +63,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
 
   return (
     <>
-      <Screen testID="screen-account" nav={<Nav back="Today" onBack={onBack} />}>
+      <Screen testID="screen-account" nav={<Nav back={backLabel} onBack={onBack} />}>
         <Gutter>
           <Title text="Account" testID="a-account-title" />
           <Subtitle text={[profile.name, email].filter(Boolean).join(', ')} />
@@ -70,7 +72,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
         <RowGroup heading="Your training">
           <AccountRow label="Plans" value={`${planCount} ${planCount === 1 ? 'plan' : 'plans'}`} testID="a-row-plans" onPress={() => onRow('plans')} />
           <AccountRow label="Coach style" value={style?.title ?? 'Not set'} testID="a-row-coach" onPress={() => setSheet('coach')} />
-          <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => onRow('cues')} />
+          <AccountRow label="Movements" value="Demos and cues" testID="a-row-cues" onPress={() => onRow('cues')} />
           <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => setSheet('body')} />
           <AccountRow label="Work around" value={injury.areas.length ? areasList(injury.areas) : injury.note ? 'Noted' : 'Nothing noted'}
             testID="a-row-injury" onPress={() => setSheet('injuries')} last={!hasBodySeam} />
@@ -235,8 +237,8 @@ export function InjurySheet({ visible, answer, onClose, save }: {
 
 /* ---------------- access ---------------- */
 
-export function AccessScreen({ resources, entitlements, onBack, onChanged, onMemberships, onUnauthenticated }: {
-  resources: FormResources; entitlements: Entitlements | null; onBack: () => void;
+export function AccessScreen({ resources, entitlements, backLabel, onBack, onChanged, onMemberships, onUnauthenticated }: {
+  resources: FormResources; entitlements: Entitlements | null; backLabel: string; onBack: () => void;
   onChanged: (entitlements: Entitlements) => void; onMemberships?: () => void; onUnauthenticated: () => void;
 }) {
   const [code, setCode] = useState('');
@@ -269,7 +271,7 @@ export function AccessScreen({ resources, entitlements, onBack, onChanged, onMem
   });
 
   return (
-    <Screen testID="screen-access" nav={<Nav back="Account" onBack={onBack} />}>
+    <Screen testID="screen-access" nav={<Nav back={backLabel} onBack={onBack} />}>
       <Gutter><Title text="Form access" testID="a-access-title" /></Gutter>
       {grant ? (
         <Section>

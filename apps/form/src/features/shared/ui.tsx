@@ -1,23 +1,31 @@
 // form-onboarding v1 components OB-01…OB-12 on Open Mat primitives. Values come from tokens only.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View,
-  type KeyboardTypeOptions, type StyleProp, type TextInputProps, type ViewStyle,
+  type KeyboardTypeOptions, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useLiveDesign } from '../../coreLab/live/context';
+import { webChoice } from './webChoice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
 import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
-import { L, t } from './tokens';
+import { PressFeedback } from './motionPrimitives';
+import { useReduceMotion } from './motionProvider';
+import { actionText, L, t, variantTheme } from './tokens';
+import { LightBackdrop, surfaceStyle } from './light';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
 export { FoundationProvider, ShellStack } from './foundation';
 export { PaperFigure, PoseFigure, figureMovementFor, type FigureMovement, type FigureState } from './illustration';
 export { FieldError, InlineStatus, StatusBadge, BusyIndicator, useInlineTask } from './inline';
 export { TabTransition } from './motionTransitions';
+export { PressFeedback, AnimatedNumber } from './motionPrimitives';
+export { Highlight, Shake } from './motionFeedback';
+export { ContinuitySource, ContinuityTarget, useContinuity } from './motionContinuity';
 export { useToast, type ToastApi, type ToastOptions } from './toast';
 
 export function selectionHaptic() {
@@ -27,31 +35,89 @@ export function selectionHaptic() {
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-export function Screen({ nav, children, footer, testID }: { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string }) {
+export function Screen({ nav, children, footer, testID, sticky, footerInset = 'safe-area', onScroll, scrollToTopKey, topInsetColor }: {
+  nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string;
+  /** Rendered as the child right after `nav` and pinned while the page scrolls. Omitted → no extra child. */
+  sticky?: ReactNode;
+  /** 'safe-area' (default) pads the footer by the bottom inset; 'none' when a TabBar below already owns it. */
+  footerInset?: 'safe-area' | 'none';
+  topInsetColor?: string;
+  /** Reports the vertical scroll offset. Wired (with a 64 ms event throttle) only when provided. */
+  onScroll?: (offsetY: number) => void;
+  /** When this value changes (not on first render) the page scrolls back to the top; animated unless Reduce Motion is on. */
+  scrollToTopKey?: string | number;
+}) {
   const insets = useSafeAreaInsets();
+  const scroller = useRef<ScrollView>(null);
+  const theme = useLiveDesign()?.theme;
+  const fill = theme ? [s.fill, { backgroundColor: theme.paper }] : s.fill;
+  const hasSticky = !!sticky;
+  // React.Children.toArray drops a null (or boolean) nav, which moves the sticky child up to index 0.
+  const stickyIndex = nav === null || typeof nav === 'boolean' ? 0 : 1;
   return (
-    <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
-        keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
+    <KeyboardAvoidingView testID={testID} style={fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {variantTheme ? <LightBackdrop /> : null}
+      <ScrollView ref={scroller} style={variantTheme ? s.scroll : fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+        keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never"
+        {...(hasSticky ? { stickyHeaderIndices: [stickyIndex] } : null)}
+        {...(onScroll ? {
+          onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => onScroll(event.nativeEvent.contentOffset.y),
+          scrollEventThrottle: 64,
+        } : null)}>
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
+        {hasSticky ? sticky : null}
         {children}
         <View style={s.scrollPad} />
       </ScrollView>
-      {footer ? <View style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View> : null}
+      {scrollToTopKey === undefined ? null : <ScrollToTopOnChange scroller={scroller} changeKey={scrollToTopKey} />}
+      {topInsetColor ? <View pointerEvents="none" style={[s.topInset, { height: insets.top, backgroundColor: topInsetColor }]} /> : null}
+      {footer ? <View style={[s.footer, theme && { backgroundColor: theme.paper }, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
 }
 
-/** OB-05 BackNav: chevron + previous title; with a trailing action, large text collapses Back to a 44 pt chevron. */
+/** Mounted only when `scrollToTopKey` is given, so screens that omit it add no hook or Reduce Motion subscription. */
+function ScrollToTopOnChange({ scroller, changeKey }: { scroller: { current: ScrollView | null }; changeKey: string | number }) {
+  const reduceMotion = useReduceMotion();
+  const seen = useRef(changeKey);
+  useEffect(() => {
+    if (seen.current === changeKey) return;
+    seen.current = changeKey;
+    scroller.current?.scrollTo({ y: 0, animated: !reduceMotion });
+  }, [changeKey, reduceMotion, scroller]);
+  return null;
+}
+
+/**
+ * The accessible name of a Back control. The visible `back` is either the destination's title ("Today",
+ * "Settings", "Sign in") or the generic word "Back" when the destination has no useful name (onboarding
+ * steps, AuthFlow's v3 variants). VoiceOver adds ", button" itself.
+ */
+export function backAccessibilityLabel(back: string): string {
+  const label = back.trim();
+  if (/^back$/i.test(label)) return 'Back';
+  if (/^back to\s/i.test(label)) return label;
+  return `Back to ${label}`;
+}
+
+/**
+ * OB-05 BackNav: chevron + previous title; with a trailing action, large text collapses Back to a 44 pt chevron.
+ * The contract for callers (the accessible name comes from `backAccessibilityLabel`):
+ *  1. Pass the destination's title when there is one. Its accessible name becomes "Back to {title}" and contains
+ *     the visible text (WCAG 2.5.3, Label in Name).
+ *  2. Pass "Back" when there is no meaningful destination. It reads "Back".
+ *  3. Never pass a sentence. "Back to …" is tolerated, but it is not the house style.
+ */
 export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack?: () => void; trailing?: ReactNode; leading?: ReactNode }) {
   const { large } = useTextScale();
   const collapse = large && !!trailing;
+  const theme = useLiveDesign()?.theme;
   return (
     <View style={[s.nav, collapse && s.navCollapsed]}>
       {back ? (
-        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={`Back to ${back}`} onPress={onBack}
+        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={backAccessibilityLabel(back)} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
-          <Icon name="chevron-left" size={L.icon.standard} color={t.color.action} />
+          <Icon name="chevron-left" size={L.icon.standard} color={theme?.action ?? actionText} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
         </Pressable>
       ) : leading ?? <View />}
@@ -176,7 +242,7 @@ export function TextAnswer(props: TextAnswerProps) {
           onSubmitEditing={props.onSubmitEditing}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          selectionColor={t.color.action}
+          selectionColor={actionText}
           style={[typeStyles.body, s.answerInput]}
         />
         {props.trailing ?? null}
@@ -194,17 +260,20 @@ export function TextAnswer(props: TextAnswerProps) {
 
 /* ---------------- OB-03 ChoiceRow ---------------- */
 
-export function ChoiceRow({ title, detail, selected, onPress, multi, testID, disabled, state }: {
+export function ChoiceRow({ title, detail, selected, onPress, multi, testID, disabled, state, silent }: {
   title: string; detail?: string | null; selected: boolean; onPress: () => void; multi?: boolean; testID?: string;
   disabled?: boolean; state?: 'pending' | 'unknown';
+  /** A tap that will be refused (for example a fourth goal): no selection haptic. */
+  silent?: boolean;
 }) {
   const outline = useEssentialOutline();
   const pending = state === 'pending';
   const inactive = !!disabled || pending;
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
+      {...webChoice(multi ? 'checkbox' : 'radio', { checked: selected, busy: pending })}
       accessibilityState={{ checked: selected, disabled: inactive, busy: pending }} disabled={inactive}
-      onPress={() => { if (inactive) return; selectionHaptic(); onPress(); }}
+      onPress={() => { if (inactive) return; if (!silent) selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected, pressed && !selected && s.pressed]}>
       <View style={s.choiceText}>
         <Txt role="bodyStrong">{title}</Txt>
@@ -228,7 +297,7 @@ export function Choices({ children, multi }: { children: ReactNode; multi?: bool
 export function ChipChoice({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID?: string }) {
   const outline = useEssentialOutline();
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} {...webChoice("checkbox", { checked: selected })}
       onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
@@ -244,7 +313,8 @@ export function ChipSet({ children }: { children: ReactNode }) {
 /* ---------------- unit toggle ---------------- */
 
 export function Segmented<T extends string>({ items, selected, onSelect, testID }: {
-  items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string;
+  /** `selected` null leaves every segment unselected (a value that is none of the segments, such as an exact time). */
+  items: readonly { value: T; label: string }[]; selected: T | null; onSelect: (value: T) => void; testID?: string;
 }) {
   return (
     <View testID={testID} accessibilityRole="radiogroup" style={s.segmented}>
@@ -252,7 +322,7 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID 
         const on = item.value === selected;
         return (
           <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined}
-            accessibilityRole="radio" accessibilityState={{ checked: on }}
+            accessibilityRole="radio" accessibilityState={{ checked: on }} {...webChoice("radio", { checked: on })}
             onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
           </Pressable>
@@ -318,7 +388,7 @@ export function ToggleRow({ label, detail, value, onValueChange, testID }: {
         <Txt role="bodyStrong">{label}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
+      <Switch accessibilityLabel={label} value={value} onValueChange={onValueChange} trackColor={{ true: actionText, false: variantTheme?.color.controlBorder ?? t.color.line }} />
     </View>
   );
 }
@@ -328,6 +398,7 @@ export function ToggleRow({ label, detail, value, onValueChange, testID }: {
 export function AccountRow({ label, value, detail, onPress, danger, testID, last }: {
   label: string; value?: string | null; detail?: string | null; onPress?: () => void; danger?: boolean; testID?: string; last?: boolean;
 }) {
+  const [down, setDown] = useState(false);
   const body = (
     <>
       <View style={s.rowText}>
@@ -340,9 +411,10 @@ export function AccountRow({ label, value, detail, onPress, danger, testID, last
   );
   if (!onPress) return <View testID={testID} style={[s.arow, last && s.arowLast]}>{body}</View>;
   return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.arow, last && s.arowLast, pressed && s.pressed]}>
+    <PressFeedback kind="row" testID={testID} onPress={onPress} onPressIn={() => setDown(true)} onPressOut={() => setDown(false)}
+      style={[s.arow, last && s.arowLast, down && s.pressed]}>
       {body}
-    </Pressable>
+    </PressFeedback>
   );
 }
 
@@ -367,19 +439,22 @@ export function SourceNote({ text, onSources }: { text: string; onSources: () =>
 }
 
 export function Panel({ children, testID, style }: { children: ReactNode; testID?: string; style?: StyleProp<ViewStyle> }) {
-  return <View testID={testID} style={[s.panel, style]}>{children}</View>;
+  return <View testID={testID} style={[s.panel, surfaceStyle('panel'), style]}>{children}</View>;
 }
 
 /* ---------------- system sheet ---------------- */
 
-export function Sheet({ visible, title, onClose, children, actions, closeTestID, testID, large }: {
+export function Sheet({ visible, title, onClose, children, actions, closeTestID, testID, large, onDismissed }: {
   visible: boolean; title: string; onClose: () => void; children: ReactNode; actions?: ReactNode;
   closeTestID?: string; testID?: string; large?: boolean;
+  /** Called after the sheet has finished dismissing (the Modal's `onDismiss`; iOS only). */
+  onDismissed?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle={large ? 'pageSheet' : 'formSheet'} onRequestClose={onClose}>
-      <ScrollView testID={testID} style={s.sheet} contentContainerStyle={[s.sheetContent, { paddingBottom: insets.bottom + L.sheet.paddingBottom }]}
+    <Modal visible={visible} animationType="slide" presentationStyle={large ? 'pageSheet' : 'formSheet'} onRequestClose={onClose}
+      onDismiss={onDismissed}>
+      <ScrollView testID={testID} style={[s.sheet, surfaceStyle('sheet')]} contentContainerStyle={[s.sheetContent, { paddingBottom: insets.bottom + L.sheet.paddingBottom }]}
         accessibilityViewIsModal keyboardShouldPersistTaps="handled">
         <View style={s.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <View style={s.sheetHead}>
@@ -424,12 +499,15 @@ export function Spinner() {
 }
 
 const s = StyleSheet.create({
+  topInset: { position: 'absolute', top: 0, left: 0, right: 0 },
+  scroll: { flex: 1 },
   fill: { flex: 1, backgroundColor: t.color.canvas },
   page: { flexGrow: 1 },
   navSpacer: { minHeight: L.frame.navHeight },
   scrollPad: { height: L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.color.canvas,
+    ...surfaceStyle('footer'),
     paddingTop: L.footer.paddingTop, paddingHorizontal: L.frame.gutter,
   },
   footerStack: { gap: L.footer.gap },

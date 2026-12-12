@@ -36,6 +36,19 @@ export type WorkoutNotice = { kind: 'info' | 'warning' | 'error'; text: string; 
 
 export type CompleteCommand = PendingCommand<{ expectedRevision: number }>;
 
+/**
+ * A set the server has acknowledged: returned by the write itself (`response`) or proven applied by a fresh
+ * readback of this client's own command (`readback`). Another device's write is never an acknowledgment.
+ */
+export type SetAck<T extends SavedSet = PerformedSet> = Readonly<{
+  kind: 'add' | 'edit' | 'void';
+  /** The acknowledged set as now held in session state. */
+  set: T;
+  /** The set before this acknowledgment (null for an add). */
+  before: T | null;
+  via: 'response' | 'readback';
+}>;
+
 const idle: CommandState = { status: 'idle' };
 
 type WorkoutOptions<S, R> = {
@@ -43,6 +56,8 @@ type WorkoutOptions<S, R> = {
   /** Confirmed completion of the original session only. */
   onCompleted: (session: S) => void;
   onChanged: () => void;
+  /** Called once per acknowledged command, after the session reflects it. Never for another device's write. */
+  onAcknowledged?: (ack: SetAck<any>) => void;
 };
 type QueueSession<T extends SavedSet> = Omit<WorkoutSession, 'sets' | 'occurrences' | 'planSnapshot'> & {
   sets: T[]; occurrences: WorkoutSession['occurrences'] | SourceWorkoutSession['occurrences'];
@@ -92,6 +107,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
     { ...options, resources: port,
       onCompleted: session => { rest.current?.dispose(); if (current()) options.onCompleted(session); },
       onChanged: () => { if (current()) options.onChanged(); },
+      onAcknowledged: ack => { if (current()) options.onAcknowledged?.(ack); },
       onUnauthenticated: () => { if (current()) options.onUnauthenticated(); },
     }, resources);
   const latestWorkout = useRef(workout); latestWorkout.current = workout;
@@ -121,13 +137,13 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
 }
 
 function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extends SetDraft, C extends SetChanges>(
-  { resources, initial, onUnauthenticated, onCompleted, onChanged }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
+  { resources, initial, onUnauthenticated, onCompleted, onChanged, onAcknowledged }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
   resourceOwner: object,
 ) {
   const [, render] = useReducer((n: number) => n + 1, 0);
   // Latest callbacks; queued work started in an earlier render must report through the current ones.
-  const cb = useRef({ onUnauthenticated, onCompleted, onChanged });
-  cb.current = { onUnauthenticated, onCompleted, onChanged };
+  const cb = useRef({ onUnauthenticated, onCompleted, onChanged, onAcknowledged });
+  cb.current = { onUnauthenticated, onCompleted, onChanged, onAcknowledged };
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const owner = useRef({ resources: resourceOwner, sessionId: initial.id, expired: false });
@@ -164,6 +180,13 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     cb.current.onChanged();
   };
 
+  // Completion advances an active workout. A 2xx response alone must never settle a
+  // different command or replace a more recent readback with an older receipt.
+  const matchesWorkout = (next: S | null | undefined, prior: S): next is S =>
+    !!next && next.id === prior.id && next.planId === prior.planId && next.planRevision === prior.planRevision &&
+    Number.isSafeInteger(next.revision) && next.revision >= prior.revision &&
+    (next.status === prior.status || (prior.status === 'active' && next.status === 'completed' && next.revision > prior.revision));
+
   /** GET the session. Returns null (and records the error) when it cannot be read. */
   const reload = async (): Promise<S | null> => {
     const requestedId = session.current.id;
@@ -171,7 +194,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     try {
       const fresh = await resources.workout(requestedId);
       if (!isCurrent()) return null;
-      if (fresh.id !== requestedId) throw new Error('The workout readback does not match the requested session.');
+      if (!matchesWorkout(fresh, session.current)) {
+        throw new ApiError(502, 'training_response_invalid', 'The workout readback could not be verified.');
+      }
       reloading.current = { state: 'idle', error: null };
       const wasCompleted = session.current.status === 'completed';
       if (fresh.status === 'completed') {
@@ -210,6 +235,24 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       && (!command.sentSet || found.revision > command.sentSet.revision);
   };
 
+  /** Feedback is a side effect: a throwing listener must never change queue custody or read as a failed write (I2). */
+  const acknowledged = (ack: SetAck<any>) => {
+    try { cb.current.onAcknowledged?.(ack); } catch { /* ignored: the command is already settled */ }
+  };
+  /** The set a command refers to in a readback: by number for an add, by id otherwise. */
+  const heldSet = (fresh: S, command: SetCommand<T, D, C>): T | null => {
+    const p = command.payload;
+    return (p.kind === 'add'
+      ? fresh.sets.find((s) => s.occurrenceId === p.set.occurrenceId && s.setNumber === p.set.setNumber)
+      : fresh.sets.find((s) => s.id === p.setId)) ?? null;
+  };
+  /** Readback proved this client's own command applied. Edit and void report the set as first sent as `before`. */
+  const acknowledgeReadback = (fresh: S, command: SetCommand<T, D, C>) => {
+    const set = heldSet(fresh, command);
+    if (!set) return;
+    acknowledged({ kind: command.payload.kind, set, before: command.payload.kind === 'add' ? null : command.sentSet, via: 'readback' });
+  };
+
   const send = async (command: SetCommand<T, D, C>) => {
     const current = session.current;
     const p = command.payload;
@@ -222,6 +265,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         if (!isCurrent()) return;
         drop(command.key);
         applySet(result.set, result.sessionRevision);
+        acknowledged({ kind: 'add', set: result.set, before: null, via: 'response' });
       } else {
         const base = command.sentSet ?? current.sets.find((s) => s.id === p.setId) ?? null;
         if (!base) { drop(command.key); setNotice({ kind: 'info', text: TC.removeConflict }); return; }
@@ -234,8 +278,10 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         if (!isCurrent()) return;
         if ('schema' in captured && result.sessionRevision <= revision) throw new ApiError(502,
           'training_response_invalid', 'The source set revision could not be verified.', true);
+        const prior = session.current.sets.find((s) => s.id === result.set.id) ?? null;
         drop(command.key);
         applySet(result.set, result.sessionRevision);
+        acknowledged({ kind: p.kind, set: result.set, before: prior, via: 'response' });
       }
     } catch (error) {
       if (!isCurrent()) return;
@@ -254,7 +300,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         const fresh = await reload();
         if (!isCurrent() || fresh?.status === 'completed') return;
         if (fresh && appliedIn(fresh, command)) {
-          drop(command.key); cb.current.onChanged(); setNotice(null); return;
+          drop(command.key); acknowledgeReadback(fresh, command); cb.current.onChanged(); setNotice(null); return;
         }
       }
       update(command.key, { state: { status: 'unknown', error: { ...error, effectUnknown: true } }, wasUnknown: true });
@@ -271,7 +317,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       const fresh = await reload();
       if (!fresh) { update(command.key, { state: { status: 'unknown', error } }); return; }
       const applied = appliedIn(fresh, command);
-      if (applied) { drop(command.key); cb.current.onChanged(); setNotice(null); return; }
+      if (applied) { drop(command.key); acknowledgeReadback(fresh, command); cb.current.onChanged(); setNotice(null); return; }
       drop(command.key); cb.current.onChanged(); setNotice({ kind: 'info', text: TC.setExists });
       return;
     }
@@ -334,7 +380,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const fresh = await reload();
     if (!fresh) return;
     for (const command of commands.current) {
-      if (command.state.status === 'unknown' && appliedIn(fresh, command)) drop(command.key);
+      if (command.state.status === 'unknown' && appliedIn(fresh, command)) { drop(command.key); acknowledgeReadback(fresh, command); }
     }
     if (!commands.current.some((c) => c.state.status === 'unknown')) setNotice(null);
     cb.current.onChanged();
@@ -355,6 +401,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     try {
       const done = await resources.completeWorkout({ ...current, revision: command.payload.expectedRevision }, command.key);
       if (!isCurrent()) return;
+      if (!matchesWorkout(done, current) || done.status !== 'completed') {
+        throw new ApiError(502, 'training_response_invalid', 'The workout could not be verified.', true);
+      }
       complete.current = null;
       setSession(done);
       cb.current.onChanged();

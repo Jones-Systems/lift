@@ -1,13 +1,14 @@
 import React, { useLayoutEffect } from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, View, type AppStateStatus } from 'react-native';
+import { AppState, BackHandler, View, type AppStateStatus } from 'react-native';
 import { BodyFlow } from '../../src/body/BodyFlow';
 import type {
   CaptureCleanup, CaptureLease, CapturePreview, CaptureScope, CaptureView, PhotoAnalysisConsent,
   PhotoCapturePort, PhotoCapturePreviewRenderer,
 } from '../../src/body/capture';
 import * as capture from '../../src/body/qualifiedCapture';
+import { MotionProvider } from '../../src/features/shared/motionProvider';
 import * as native from '../../src/native/runtime';
 
 afterEach(async () => { await cleanup(); });
@@ -39,6 +40,7 @@ const next = () => press('photo-next');
 
 function fixture() {
   const controller = new AbortController();
+  const onClose = jest.fn();
   const cleanups: Promise<CaptureCleanup>[] = [];
   const calls: string[] = [];
   const analyses: PhotoAnalysisConsent[] = [];
@@ -83,7 +85,9 @@ function fixture() {
     return <View testID="synthetic-preview" />;
   }
   const body = (host = session) => (
-    <BodyFlow appMode="basic" onClose={() => {}} accountId={host.accountId} photoSession={host} />
+    <MotionProvider reduceMotion>
+      <BodyFlow appMode="basic" onClose={onClose} accountId={host.accountId} photoSession={host} />
+    </MotionProvider>
   );
   const listeners = new Set<(value: AppStateStatus) => void>();
   async function open() {
@@ -96,7 +100,7 @@ function fixture() {
     await press('body-guided-photos');
     return rendered;
   }
-  return { port, renderer, session, controller, cleanups, calls, analyses, scopes, cancelled, shown, open, body,
+  return { port, renderer, session, controller, cleanups, calls, analyses, scopes, cancelled, shown, open, body, onClose,
     appState: (state: AppStateStatus) => act(async () => { listeners.forEach(listener => listener(state)); }) };
 }
 
@@ -122,6 +126,9 @@ test('a shell binding alone cannot probe the disabled camera or change manual en
   await render(fixture().body());
   expect(screen.queryByTestId('body-guided-photos')).toBeNull();
   expect(screen.getByTestId('body-unavailable-cameraCapture')).toBeTruthy();
+  expect(screen.getByTestId('body-unavailable-automaticEstimates')).toBeTruthy();
+  expect(screen.getByText(/Photo capture is off because Form hasn’t verified/)).toBeTruthy();
+  expect(screen.getByText(/Form hasn’t verified a method for estimating measurements/)).toBeTruthy();
   await press('body-continue');
   await press('body-session-only');
   await press('body-purpose-continue');
@@ -181,6 +188,25 @@ test('a declined permission never opens the camera and manual entry remains usab
   expect(f.calls).toEqual(['availability']);
   await press('body-continue');
   expect(screen.getByTestId('body-purpose')).toBeTruthy();
+  expect(screen.getByTestId('body-session-only').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByTestId('body-purpose-continue').props.accessibilityState.disabled).toBe(true);
+  expect(screen.getByTestId('body-choice-retainedPhotos')).toBeTruthy();
+  await press('body-session-only');
+  await press('body-purpose-continue');
+  expect(screen.getByText('Step 2 of 4')).toBeTruthy();
+  expect(screen.getByText(/Manual entry doesn’t use the camera/)).toBeTruthy();
+  await press('body-session-pill');
+  expect(screen.getByTestId('body-session-sheet')).toBeTruthy();
+  await press('body-session-close');
+  await press('body-protocol-enter');
+  await press('body-construct-stature');
+  await fireEvent.changeText(screen.getByTestId('body-value-input'), '170');
+  await press('body-by-self');
+  await press('body-measure-commit');
+  await press('a-footer-secondary');
+  expect(screen.getByTestId('body-result-stature:none')).toBeTruthy();
+  expect(f.calls).toEqual(['availability']);
+  expect(f.analyses).toEqual([]);
 });
 
 test('a mismatched preview cannot be confirmed and unknown cleanup blocks another camera attempt', async () => {
@@ -240,8 +266,9 @@ test('a failed retake drops the previous result and requires a new front view wi
   expect(f.analyses[1]).toMatchObject({ frontFrameId: 'front3', sideFrameId: 'side2' });
 });
 
-test.each(['back', 'background', 'abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
+test.each(['back', 'hardware-back', 'background', 'abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
   const f = fixture();
+  const back = jest.spyOn(BackHandler, 'addEventListener');
   let reply!: () => void;
   f.port.analyze = async (_, decision) => new Promise(resolve => { reply = () => resolve(pair(decision)); });
   const mounted = await f.open();
@@ -249,10 +276,15 @@ test.each(['back', 'background', 'abort', 'sign-in', 'unmount'])('late analysis 
   await next();
   expect(screen.getByText('Comparing the two views…')).toBeTruthy();
   if (action === 'back') await press('a-back');
+  if (action === 'hardware-back') {
+    const handler = back.mock.calls.find(([event]) => event === 'hardwareBackPress')?.[1];
+    await act(async () => { expect(handler?.({ type: 'hardwareBackPress', timeStamp: 1 })).toBe(true); });
+  }
   if (action === 'background') { await f.appState('background'); await f.appState('active'); }
   if (action === 'abort') await act(async () => { f.controller.abort(); });
   if (action === 'sign-in') await mounted.rerender(f.body({ ...f.session, sessionGeneration: 'another-sign-in' }));
   if (action === 'unmount') await mounted.unmount();
+  expect(f.onClose).not.toHaveBeenCalled();
   expect(f.cleanups).toHaveLength(1);
   await act(async () => { reply(); });
   expect(f.cancelled).toHaveLength(1);

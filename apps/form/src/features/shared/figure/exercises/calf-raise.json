@@ -1,0 +1,95 @@
+{
+  "id": "calf-raise",
+  "version": 1,
+  "movement": "calf",
+  "label": "Standing calf raise",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "nearToe",
+    "at": [
+      136,
+      226
+    ]
+  },
+  "planted": [
+    "nearToe",
+    "farToe"
+  ],
+  "stillKey": "top",
+  "lag": {
+    "neck": 0.06,
+    "shoulderNear": 0.08,
+    "shoulderFar": 0.1
+  },
+  "keys": [
+    {
+      "id": "top",
+      "holdMs": 600,
+      "toNextMs": 600,
+      "ease": "in",
+      "angles": {
+        "pelvis": 2,
+        "spine": 0,
+        "neck": -2,
+        "shoulderNear": 6,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": -1,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": -22,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": -22
+      }
+    },
+    {
+      "id": "lowering",
+      "holdMs": 0,
+      "toNextMs": 600,
+      "ease": "out",
+      "angles": {
+        "pelvis": 1,
+        "spine": 0,
+        "neck": -1,
+        "shoulderNear": 5,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": -2,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": -11,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": -11
+      }
+    },
+    {
+      "id": "heels-down",
+      "holdMs": 400,
+      "toNextMs": 650,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": 0,
+        "spine": 0,
+        "neck": 0,
+        "shoulderNear": 4,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": -3,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 0,
+        "kneeNear": 0,
+        "ankleNear": 0,
+        "hipFar": 0,
+        "kneeFar": 0,
+        "ankleFar": 0
+      }
+    }
+  ]
+}

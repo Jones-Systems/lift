@@ -3,18 +3,7 @@ name: 03-workout-log
 ---
 - runFlow: helpers/ensure-home.yaml
 - runFlow: helpers/today-settled.yaml
-- scrollUntilVisible:
-    element:
-      id: a-today-primary
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
-- tapOn:
-    id: a-today-primary
-- extendedWaitUntil:
-    visible:
-      id: screen-workout-start
-    timeout: 30000
+- runFlow: helpers/open-workout-start.yaml
 - assertVisible:
     id: "a-start-plan-.+"
     text: "Native E2E plan, 15 min"
@@ -105,6 +94,13 @@ name: 03-workout-log
     id: a-finish-confirm
 - extendedWaitUntil:
     visible:
+      id: screen-recap
+    timeout: 30000
+- assertVisible: "Workout saved."
+- tapOn:
+    id: a-recap-view
+- extendedWaitUntil:
+    visible:
       id: screen-session
     timeout: 30000
 - assertVisible: "Completed"
@@ -115,7 +111,7 @@ name: 03-workout-log
     visible:
       id: screen-stats
     timeout: 30000
-- assertVisible: "1 workouts finished"
+- assertVisible: "1 workout finished"
 - scrollUntilVisible:
     element:
       id: a-history-all

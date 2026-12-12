@@ -8,7 +8,7 @@ import { Icon, semanticIcon, type IconName, type IconSize } from './icons';
 import { fadeTiming, motionDuration, motionEasing, timingConfig } from './motion';
 import { Shake } from './motionFeedback';
 import { useReduceMotion } from './motionProvider';
-import { L, t } from './tokens';
+import { actionText, L, t } from './tokens';
 
 /* ---------------- busy ---------------- */
 
@@ -142,7 +142,7 @@ export function InlineStatus({ tone, message, onRetry, retryLabel = 'Retry', tes
         <Pressable testID={testID ? `${testID}-retry` : undefined} accessibilityRole="button" accessibilityLabel={retryLabel}
           accessibilityState={{ busy: retrying, disabled: retrying }} disabled={retrying} onPress={() => { void retry(); }}
           style={({ pressed }) => [s.retry, pressed && s.pressed]}>
-          {retrying ? <BusyIndicator size="inline" color={t.color.action} decorative /> : <Icon name={semanticIcon.retry} size="inline" color={t.color.action} />}
+          {retrying ? <BusyIndicator size="inline" color={actionText} decorative /> : <Icon name={semanticIcon.retry} size="inline" color={actionText} />}
           <Txt role="bodyStrong" tone="action">{retryLabel}</Txt>
         </Pressable>
       ) : null}

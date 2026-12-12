@@ -1,0 +1,176 @@
+import { tokens as v3 } from '../features/shared/editions.tokens';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MotionProvider, useReduceMotion } from '../features/shared/motionProvider';
+import { IllustrationProvider } from '../features/shared/illustration';
+import { haptic } from '../features/shared/motion';
+import { AthleteEdition, studioAthlete } from './athlete';
+import { dawn } from './dawn';
+import { pace } from './pace';
+import { grove } from './grove';
+import { Intake } from './intake';
+import { Progress } from './progress';
+import { Coach } from './coach';
+import { Groups } from './groups';
+import { Workout } from './training';
+import { Body } from './body';
+import { Tabs, type Tab } from './Tabs';
+import { Account, ProfilePage } from './Profile';
+import { Plan } from './Plan';
+import { Action, Type } from './kit';
+import type { Launch, Visit } from './launch';
+export { launchOptions, type Visit } from './launch';
+import type { IntakeProps, Profile, Session } from './contract';
+import { canResume, example, insightFor, makePlan, newWorkout, sameDay, sampleHistory, saveRecord, starter, weeklyTotal } from './demoStore';
+
+const directions = { dawn, pace, grove };
+const renderers = [studioAthlete];
+type Route = Tab | 'welcome' | 'intake' | 'recap' | 'groups' | 'profile' | 'account' | 'body' | 'conflict';
+
+export function CoreLab({ launch, leave }: { launch: Launch; leave?: () => void }) {
+  return (
+    <MotionProvider reduceMotion={launch.still ? true : undefined}>
+      <AthleteEdition.Provider value={launch.edition}>
+        <IllustrationProvider renderers={renderers}>
+          <Journey key={launch.edition + launch.at} {...launch} leave={leave} />
+        </IllustrationProvider>
+      </AthleteEdition.Provider>
+    </MotionProvider>
+  );
+}
+
+function entry(at: Visit) {
+  const now = Date.now();
+  const fresh = at === 'welcome' || at === 'quick' || at === 'practice';
+  const profile = fresh ? starter : { ...starter, name: 'Alex' };
+  const history = fresh ? [] : sampleHistory(now);
+  const saved = at === 'recap' || at === 'partial';
+  if (saved) history.unshift(example(profile, now, at === 'partial'));
+  const route: Route = at === 'practice' || at === 'quick' ? 'intake' : at === 'partial' ? 'recap' : at;
+  const path: Route[] = route === 'welcome' || route === 'today' ? [route]
+    : route === 'intake' ? ['welcome', route] : ['today', route];
+  return {
+    fresh, profile, path, history, active: at === 'workout' ? newWorkout(makePlan(profile), now) : null,
+    recap: saved ? history[0].id : undefined,
+  };
+}
+
+// The preview never contacts an account service. Only an explicit exit opens FormRuntime.
+function Journey({ edition, at, leave }: Launch & { leave?: () => void }) {
+  const design = directions[edition];
+  const { theme, Welcome, Today, Recap } = design;
+  const reduced = useReduceMotion();
+  const [initial] = useState(() => entry(at));
+  const [profile, update] = useState<Profile>(initial.profile);
+  const [path, navigate] = useState(initial.path);
+  const [intake, begin] = useState<IntakeProps['initialStep']>(at === 'quick' ? 'review' : 'practice');
+  const [active, change] = useState<Session | null>(initial.active);
+  const [history, setHistory] = useState(initial.history);
+  const [recap, setRecap] = useState(initial.recap);
+  const [sharing, share] = useState<string>();
+  const [fresh, setFresh] = useState(initial.fresh);
+  const [group, setGroup] = useState(() => initial.fresh
+    ? ['Groups', 'Find a group or start your own'] : ['Morning Crew', '4 of 5 group check-ins']);
+  const [groupsOpened, setOpened] = useState(at === 'groups');
+  const saved = useRef<string | null>(null);
+  const route = path[path.length - 1];
+  const push = (to: Route) => navigate(old => old.at(-1) === to ? old : [...old, to]);
+  const back = () => navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']);
+  const go = (to: Tab) => navigate(to === 'today' ? ['today'] : ['today', to]);
+  const plan = useMemo(() => makePlan(profile), [profile]);
+  const now = Date.now();
+  const week = weeklyTotal(history, now);
+  const latest = history.find(r => sameDay(r.savedAt!, now)) ?? null;
+  const record = history.find(r => r.id === recap);
+  const openRecap = (id: string) => { setRecap(id); push('recap'); };
+  const setup = (step: IntakeProps['initialStep']) => { begin(step); push('intake'); };
+  const groups = (id?: string) => { setOpened(true); share(id); push('groups'); };
+  const save = (session: Session) => {
+    if (session.id !== active?.id || saved.current === session.id) return;
+    const records = saveRecord(history, session, Date.now());
+    if (records === history) return;
+    saved.current = session.id;
+    setHistory(records);
+    change(null);
+    setRecap(session.id);
+    navigate(['today', 'recap']);
+    haptic('success');
+  };
+  const start = (resume?: Session) => {
+    if (active && resume && active.id !== resume.id) { push('conflict'); return; }
+    if (resume && !canResume(resume, profile)) return;
+    if (!active && !resume && !plan.total) { setup('profile'); return; }
+    saved.current = null;
+    change(active ?? resume ?? newWorkout(plan, Date.now()));
+    go('workout');
+  };
+  const tab = (to: Tab) => to === 'workout' ? start() : go(to);
+  const shared = { design, reduced, back };
+  const openAccount = () => push('account');
+  const edit = () => setup('profile');
+  const openBody = () => push('body');
+  const currentTab = route === 'today' || route === 'plan' || route === 'coach' || route === 'progress' ? route : null;
+  const workoutCoach = route === 'coach' && path.includes('workout');
+
+  return (
+    <SafeAreaView style={[s.page, { backgroundColor: theme.paper }]} testID={'studio-' + edition}>
+      {route === 'welcome' && <Welcome reduced={reduced} onSignIn={openAccount}
+        onStart={() => setup('practice')} onQuick={() => setup('review')} />}
+      {path.includes('intake') && <Layer visible={route === 'intake'}>
+        <Intake {...shared} profile={profile} update={update} plan={plan} initialStep={intake}
+          openBody={openBody} openAccount={openAccount} finish={train => train ? start() : go('today')} />
+      </Layer>}
+      {route === 'today' && <Today profile={profile} reduced={reduced} plan={plan} active={active} latest={latest}
+        week={week} groupTitle={group[0]} groupUpdate={group[1]} onStart={() => start()} onChange={edit}
+        onPlan={() => go('plan')} onGroups={() => groups()} onProgress={() => go('progress')}
+        onResumeSaved={!active && latest && canResume(latest, profile) ? () => start(latest) : undefined}
+        onProfile={() => push('profile')} onRecap={() => latest && openRecap(latest.id)} />}
+      {route === 'plan' && <Plan {...shared} profile={profile} plan={active?.plan ?? plan} active={!!active}
+        edit={edit} start={() => start()} setDuration={minutes => update({ ...profile, minutes })} />}
+      {active && path.includes('workout') && <Layer visible={route === 'workout'}>
+        <Workout {...shared} profile={profile} session={active} history={history} change={change} save={save}
+          setUnit={unit => update(current => ({ ...current, unit }))}
+          openCoach={() => push('coach')} />
+      </Layer>}
+      {route === 'recap' && record && <Recap profile={profile} reduced={reduced} session={record}
+        insight={insightFor(record, history, profile)} week={weeklyTotal(history, record.savedAt!)} onResume={canResume(record, profile) ? () => start(record) : undefined}
+        onShare={() => groups(record.id)} onDone={back} onProgress={() => go('progress')} />}
+      {route === 'progress' && <Progress {...shared} profile={profile} plan={plan} history={history}
+        start={() => start()} openRecap={openRecap} />}
+      {route === 'coach' && <Coach {...shared} profile={profile} update={update} plan={active?.plan ?? plan} active={!!active} />}
+      {groupsOpened && <Layer visible={route === 'groups'}>
+        <Groups {...shared} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing} onSummary={(name, note) => setGroup([name, note])}
+          back={() => { share(undefined); back(); }} />
+      </Layer>}
+      {route === 'profile' && <ProfilePage {...shared} profile={profile} groups={() => groups()} account={openAccount}
+        active={!!active} edit={edit} body={openBody} replay={() => setup('practice')} />}
+      {route === 'body' && <Body {...shared} done={back} />}
+      {route === 'account' && <Account {...shared} signIn={leave} visit={path.includes('welcome') && !path.includes('intake')
+        ? () => {
+          update({ ...starter, name: 'Alex' });
+          setHistory(sampleHistory(Date.now()));
+          setFresh(false);
+          setGroup(['Morning Crew', '4 of 5 group check-ins']);
+          go('today');
+        } : undefined} />}
+      {route === 'conflict' && <View style={s.dialog}>
+        <Type theme={theme} role="title">A workout is already open.</Type>
+        <Type theme={theme}>Finish your current workout before resuming an earlier one. Both are still here.</Type>
+        <Action theme={theme} label="Resume current workout" onPress={() => start()} />
+        <Action theme={theme} kind="quiet" label="Go back" onPress={back} />
+      </View>}
+      {currentTab && !workoutCoach && <Tabs current={currentTab} theme={theme} select={tab} />}
+    </SafeAreaView>
+  );
+}
+
+function Layer({ visible, children }: { visible: boolean; children: ReactNode }) {
+  return <View style={visible ? s.page : s.hidden} accessibilityElementsHidden={!visible}
+    importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>{children}</View>;
+}
+const s = StyleSheet.create({
+  page: { flex: 1, minHeight: 0, width: '100%' },
+  hidden: { display: 'none' },
+  dialog: { padding: v3.space.s24, gap: v3.space.s16, justifyContent: 'center', flex: 1 },
+});

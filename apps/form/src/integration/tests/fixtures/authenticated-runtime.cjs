@@ -5,7 +5,8 @@ const root = path.resolve(__dirname, '../../..');
 const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 const origin = 'https://form.example.invalid';
 const noop = () => {};
-const jsx = (type, props, key) => ({ type, props, key });
+// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
 const tokens = new Proxy({}, { get: () => tokens });
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
@@ -129,10 +130,14 @@ async function fixture(options = {}) {
     'account-lifecycle/native.ts': {},
     'integration/systemMotion.ts': { observeSystemMotion: () => noop },
     'features/account/AccountScreens.ts': names, 'features/auth/AuthFlow.ts': names,
-    'features/cues/CuesScreen.ts': names, 'features/onboarding/OnboardingFlow.ts': names,
+    'features/cues/CuesScreen.ts': names, 'features/movements/MovementLibraryScreen.ts': names, 'features/onboarding/OnboardingFlow.ts': names,
     'features/plans/PlansScreens.ts': names,
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
     'features/shared/tokens.ts': { t: tokens, L: tokens }, 'features/shared/ui.ts': names,
+    'features/account/EditSheets.ts': names, 'features/schedule/toasts.ts': names,
+    'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+    'features/shared/shellChrome.ts': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+    'features/shell/ShellLayers.ts': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
     // The host/controller remain actual. Only the unavailable native driver is replaced with bounded in-memory ports.
     'voice-coaching/native/driver.ts': { createFormVoiceDriver(options) {
       assert.equal(options.sharedOwnershipReady, false); assert.equal(options.nativeQualified, false);

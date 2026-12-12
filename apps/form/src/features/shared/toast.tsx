@@ -12,7 +12,8 @@ import {
   fadeTiming, haptic as fireHaptic, motionDistance, motionDuration, springConfig, timingConfig, type HapticIntent,
 } from './motion';
 import { useReduceMotion } from './motionProvider';
-import { L, t } from './tokens';
+import { actionText, L, t } from './tokens';
+import { surfaceStyle } from './light';
 import {
   findToastByKey, initialToastState, newlyDismissed, renderedToasts, resolveSwipe, toastReducer, TOAST_RESUME_MIN_MS,
   type SwipeResult, type ToastAction, type ToastDismissReason, type ToastEvent, type ToastInput, type ToastRecord, type ToastState,
@@ -195,7 +196,7 @@ function useToastTimer(record: ToastRecord, onElapsed: () => void) {
 /* ---------------- card ---------------- */
 
 const TONE: Record<ToastTone, { icon: IconName; color: string }> = {
-  info: { icon: semanticIcon.info, color: t.color.action },
+  info: { icon: semanticIcon.info, color: actionText },
   success: { icon: semanticIcon.success, color: t.color.success },
   warning: { icon: semanticIcon.warning, color: t.color.warning },
   error: { icon: semanticIcon.error, color: t.color.error },
@@ -280,7 +281,7 @@ const ToastCard = memo(function ToastCard({ record, placement, reduce, onRequest
         pointerEvents={leaving ? 'none' : 'auto'}
         accessibilityRole={interrupt ? 'alert' : undefined}
         accessibilityLiveRegion={interrupt ? 'assertive' : 'polite'}
-        style={[s.card, animated]}>
+        style={[s.card, surfaceStyle('toast'), animated]}>
         <View style={s.iconSlot}><Icon name={record.icon ?? tint.icon} size="notice" color={tint.color} /></View>
         <View style={s.content}>
           <View accessible accessibilityRole="text" accessibilityLabel={body ? `${title}. ${body}` : title} style={s.text}>
@@ -293,7 +294,7 @@ const ToastCard = memo(function ToastCard({ record, placement, reduce, onRequest
                 try { action.onPress(); } finally { onRequestDismiss(id, 'action'); }
               }}
               style={({ pressed }) => [s.action, pressed && s.pressed]}>
-              {action.icon ? <Icon name={action.icon} size="inline" color={t.color.action} /> : null}
+              {action.icon ? <Icon name={action.icon} size="inline" color={actionText} /> : null}
               <Txt role="bodyStrong" tone="action">{action.label}</Txt>
             </Pressable>
           ) : null}

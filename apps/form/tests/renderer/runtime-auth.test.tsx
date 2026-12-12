@@ -1,11 +1,13 @@
+import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, AppState, View } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { FormRuntime } from '../../src/FormRuntime';
-import { FormTransport, type SessionStorage } from '../../src/api/transport';
+import { FormTransport, type AuthAttemptGuard, type SessionStorage } from '../../src/api/transport';
 import { FormResources } from '../../src/api/resources';
-import type { Account } from '../../src/api/domain';
+import type { Account, Capabilities } from '../../src/api/domain';
+import { AuthFlow } from '../../src/features/auth/AuthFlow';
 import type { AccountSecuritySlotContext, SaveResult, SettingsSlotContext } from '../../src/features/contract';
 import { SettingsScreen } from '../../src/settings/SettingsScreen';
 import { BuildInfo, buildStamp } from '../../src/features/shared/BuildInfo';
@@ -39,6 +41,14 @@ test('build info distinguishes disabled configuration from an unreachable servic
   expect(await screen.findByText('Training service reachable.')).toBeTruthy();
   expect(buildStamp({ name: 'Form', slug: 'form', version: '1.2.3', ios: { buildNumber: '123' },
     extra: { buildSha: 'abcdef012345', slotId: 'exp-02', experimentKey: 'strength' } })).toBe('1.2.3 (123) · abcdef0 · exp-02 · strength');
+});
+
+test('build info appends the numbered variant and its optional name to the existing stamp', () => {
+  const config = { name: 'Form', slug: 'form', version: '1.2.3', ios: { buildNumber: '123' } };
+  expect(buildStamp({ ...config, extra: { buildSha: 'abcdef012345', slotId: 'exp-01',
+    formVariant: '01', formVariantName: 'Quiet Editorial' } }))
+    .toBe('1.2.3 (123) · abcdef0 · exp-01 · variant 01 (Quiet Editorial)');
+  expect(buildStamp({ ...config, extra: { formVariant: '10' } })).toBe('1.2.3 (123) · variant 10');
 });
 
 function account(id: string): Account {
@@ -164,6 +174,40 @@ afterEach(async () => {
   await act(async () => { await Promise.all(pendingCleanup.splice(0).map(finish => finish())); });
 });
 
+test('save-plan keeps Apple and email without Google nonce support, and email fences a late Apple result', async () => {
+  const capabilities: Capabilities = {
+    authentication: {
+      emailPassword: { status: 'configured', registration: 'allowlist', passwordRecovery: 'unconfigured' },
+      apple: { status: 'verified' }, google: { status: 'verified' }, phone: { status: 'unconfigured' },
+      session: { transport: 'bearer', expiresInSeconds: 3600 },
+    },
+    transcription: { grok: { status: 'unconfigured' }, appleOnDevice: { status: 'unconfigured' } },
+    purchases: { apple: { status: 'unconfigured' }, chargesEnabled: false },
+    promos: { status: 'unconfigured', chargesEnabled: false },
+  };
+  const resources = new FormResources(new FormTransport(origin, {
+    async load() { return null; }, async save() { throw new Error('Unexpected session save'); }, async clear() {},
+  }, async () => { throw new Error('No network request expected'); }));
+  const apple = deferred<void>();
+  pendingCleanup.push(async () => { apple.resolve(); });
+  let guard: AuthAttemptGuard | undefined;
+  const onAuthenticated = jest.fn();
+  await render(<AuthFlow resources={resources} capabilities={capabilities} variant="save-plan" prefillName="Rowan"
+    identity={{ apple: attempt => { guard = attempt; return apple.promise; }, google: async () => { throw new Error('Unexpected Google attempt'); } }}
+    notice="You were signed out." onAuthenticated={onAuthenticated} onRetryCapabilities={jest.fn()} />);
+  expect(screen.getByTestId('a-signin-notice')).toBeTruthy();
+  expect(screen.queryByTestId('a-signin-google')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-signin-apple'));
+  expect(guard?.isCurrent()).toBe(true);
+  expect(screen.queryByTestId('a-signin-notice')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-signin-email-link'));
+  expect(guard?.isCurrent()).toBe(false);
+  await act(async () => { apple.resolve(); });
+  expect(onAuthenticated).not.toHaveBeenCalled();
+  expect(screen.getByText('Create your account')).toBeTruthy();
+  expect(screen.getByTestId('a-name-field-input').props.value).toBe('Rowan');
+});
+
 test('a ledger-disabled account can reach signed-out closure status after a restart', async () => {
   let saved: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-disabled' });
   const calls: Array<[string, string | null]> = [];
@@ -243,7 +287,7 @@ test('only explicit source-only closure exposes a cold-start status lookup witho
   await runtime.rerender(<FormRuntime resources={resources} accountClosure="source-only" renderSettings={() => null} />);
   await fireEvent.press(await screen.findByText('Check an account closure request'));
   expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
-  expect(screen.getByLabelText('Request ID').props.value).toBe('');
+  expect(screen.getByTestId('lifecycle-request-id-input').props.value).toBe('');
   expect(calls).toEqual(['/v1/capabilities']);
 });
 
@@ -353,12 +397,7 @@ test('delayed old 401 cannot clear replacement custody or replace actual replace
   await fireEvent.press(screen.getByTestId('a-sign-out'));
   await fireEvent.press(screen.getByTestId('a-signout-confirm'));
   await screen.findByTestId('screen-sign-in');
-  await fireEvent.press(screen.getByTestId('a-signin-email'));
-  await fireEvent.changeText(screen.getByTestId('a-email-field'), 'replacement@example.invalid');
-  await fireEvent.changeText(screen.getByTestId('a-password-field'), 'synthetic-password');
-  await fireEvent.press(screen.getByTestId('a-email-submit'));
-  await screen.findByTestId('screen-today');
-  await fireEvent.press(screen.getByTestId('a-account-entry'));
+  await signInThroughScreen();
   expect(screen.getByText('replacement · replacement@example.invalid')).toBeTruthy();
   const stored = f.stored(), events = [...f.storageEvents];
   expect(stored).toContain('synthetic-replacement');
@@ -381,8 +420,8 @@ test('unmount removes Runtime and shell subscriptions and fences retained Settin
 
 async function signInThroughScreen() {
   await fireEvent.press(screen.getByTestId('a-signin-email'));
-  await fireEvent.changeText(screen.getByTestId('a-email-field'), 'replacement@example.invalid');
-  await fireEvent.changeText(screen.getByTestId('a-password-field'), 'synthetic-password');
+  await fireEvent.changeText(screen.getByTestId('a-email-field-input'), 'replacement@example.invalid');
+  await fireEvent.changeText(screen.getByTestId('a-password-field-input'), 'synthetic-password');
   await fireEvent.press(screen.getByTestId('a-email-submit'));
   await screen.findByTestId('screen-today');
   await fireEvent.press(screen.getByTestId('a-account-entry'));

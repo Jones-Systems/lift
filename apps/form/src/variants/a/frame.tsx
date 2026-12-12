@@ -2,7 +2,7 @@
 // Installed dependencies include no native tab bar, glass or sheet module (see DGR A-RN-01/02):
 // the tab bar is the package's opaque surface fallback (= Reduce Transparency appearance) and
 // sheets are an in-tree modal layer with grabber, Close, scrim tap and swipe-down dismissal.
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -11,6 +11,10 @@ import type { IconName } from './assets/generatedicons';
 import { focusElement, useCapture } from './capture';
 import { Txt } from './primitives';
 import { easeOut, L, t } from './theme';
+import type { Theme } from '../../coreLab/contract';
+import { useLiveDesign } from '../../coreLab/live/context';
+import { variantTheme } from '../../features/shared/tokens';
+import { webChoice } from '../../features/shared/webChoice';
 import type { ScreenId } from '../../types';
 
 /* ---------------- tab bar ---------------- */
@@ -22,30 +26,53 @@ const TABS: readonly { id: ScreenId; label: string; icon: IconName }[] = [
   { id: 'coach', label: 'Coach', icon: 'message-circle' },
   { id: 'progress', label: 'Progress', icon: 'chart-no-axes-combined' },
 ];
+const tabSurface = variantTheme?.surfaces.tabBar;
+const tabMarker = variantTheme?.native.tabMarker;
 
 export function TabBar({ current, bottomInset, onSelect, register = true }: {
   current: ScreenId; bottomInset: number; onSelect: (id: ScreenId) => void; register?: boolean;
 }) {
   const ref = useCapture(register ? 'a-tabbar' : undefined);
+  // Navigation may be deferred or guarded while a workout is active. Tab
+  // leaves the bar from the focused item even while selection stays put.
+  const [focused, setFocused] = useState<ScreenId | null>(null);
+  const theme = useLiveDesign()?.theme;
   return (
     <View ref={ref} testID={register ? 'a-tabbar' : undefined} accessibilityRole="tablist"
-      style={[s.tabbar, { height: L.frame.tabHeight + bottomInset, paddingBottom: bottomInset }]}>
-      {TABS.map((tab) => <TabItem key={tab.id} tab={tab} selected={tab.id === current} register={register} onPress={() => onSelect(tab.id)} />)}
+      style={[s.tabbar, { height: L.frame.tabHeight + bottomInset, paddingBottom: bottomInset },
+        theme && { backgroundColor: theme.card, borderTopColor: theme.line }]}>
+      {TABS.map((tab) => <TabItem key={tab.id} tab={tab} theme={theme} selected={tab.id === current}
+        tabStop={tab.id === (focused ?? current)} onFocusChange={setFocused}
+        register={register} onPress={() => onSelect(tab.id)} />)}
     </View>
   );
 }
 
-function TabItem({ tab, selected, onPress, register }: { tab: (typeof TABS)[number]; selected: boolean; onPress: () => void; register: boolean }) {
+function TabItem({ tab, theme, selected, onPress, register, tabStop, onFocusChange }: {
+  tabStop: boolean; onFocusChange: (tab: ScreenId | null) => void;
+  tab: (typeof TABS)[number]; theme?: Theme; selected: boolean; onPress: () => void; register: boolean;
+}) {
   const id = register ? `a-tab-${tab.id}` : undefined;
   const ref = useCapture(id);
-  const color = selected ? t.color.chrome.tabSelected : t.color.ink;
+  const color = selected ? theme?.action ?? t.color.chrome.tabSelected : theme?.muted ?? variantTheme?.color.chrome.tabUnselected ?? t.color.ink;
+  const labelColor = selected && !theme ? variantTheme?.color.chrome.tabSelectedLabel ?? color : color;
   return (
     <Pressable ref={ref} testID={id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
+      {...webChoice('tab', { selected })}
+      {...(theme && Platform.OS === 'web' ? {
+        tabIndex: tabStop ? 0 as const : -1 as const,
+        onFocus: () => onFocusChange(tab.id), onBlur: () => onFocusChange(null),
+      } : {})}
       onPress={onPress} style={s.tab}>
-      <View style={[s.tabPill, selected && s.tabPillSelected]}>
+      {selected && tabMarker?.top ? <View pointerEvents="none" style={[s.tabMarker, s.tabMarkerTop]} /> : null}
+      <View style={[s.tabPill, selected && s.tabPillSelected,
+        selected && theme && { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
         <Icon name={tab.icon} size={L.icon.nav} color={color} />
       </View>
-      <Txt role="tab" style={{ color }}>{tab.label}</Txt>
+      <Txt role="tab" style={[{ color: labelColor }, theme && s.liveLabel,
+        theme && { fontFamily: selected ? theme.bold : theme.body }]}>{tab.label}</Txt>
+      {selected && tabMarker && !tabMarker.top && tabMarker.height > 0
+        ? <View pointerEvents="none" style={[s.tabMarker, s.tabMarkerBottom]} /> : null}
     </Pressable>
   );
 }
@@ -229,8 +256,9 @@ const C = L.chrome;
 const s = StyleSheet.create({
   fill: { flex: 1 },
   tabbar: {
-    flexDirection: 'row', backgroundColor: t.color.chrome.tabBar,
-    borderTopWidth: t.stroke.divider, borderTopColor: t.color.line, overflow: 'visible',
+    flexDirection: 'row', backgroundColor: tabSurface?.fill ?? t.color.chrome.tabBar,
+    borderTopWidth: tabSurface?.borderWidth ?? t.stroke.divider, borderTopColor: tabSurface?.borderColor ?? t.color.line,
+    ...(tabSurface ? { borderRadius: tabSurface.radius, boxShadow: tabSurface.boxShadow } : null), overflow: 'visible',
   },
   tab: {
     flex: 1, height: L.frame.tabHeight, paddingTop: L.tab.paddingTop, alignItems: 'center',
@@ -241,6 +269,13 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   tabPillSelected: { backgroundColor: t.color.chrome.tabPill },
+  liveLabel: { fontSize: t.type.caption.fontSize, lineHeight: t.space.s16, textAlign: 'center' },
+  tabMarker: {
+    position: 'absolute', alignSelf: 'center', width: tabMarker?.width, height: tabMarker?.height,
+    backgroundColor: variantTheme?.color.chrome.tabMarker,
+  },
+  tabMarkerTop: { top: 0 },
+  tabMarkerBottom: { bottom: 0 },
   status: { position: 'absolute', top: 0, left: 0, right: 0, height: L.viewport.safeTop, backgroundColor: t.color.canvas },
   statusRow: {
     position: 'absolute', top: 0, left: 0, right: 0, height: C.statusBarHeight, flexDirection: 'row',

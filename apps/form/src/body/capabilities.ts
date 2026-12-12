@@ -81,8 +81,8 @@ export function retentionGate(
 }
 
 /**
- * Structural match for the Settings `BodyPrivacySummary` proposed in
- * continuation/mobile/design/settings-training/contracts.md (gap G-B1). Body supplies only these two variants.
+ * Structural match for the Settings `BodyPrivacySummary` that Settings reads from Body. Body supplies only these two
+ * variants.
  */
 export type BodyChoiceRow = { label: string; value: string };
 export type BodyPrivacySummary =

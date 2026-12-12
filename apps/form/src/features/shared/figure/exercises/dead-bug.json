@@ -1,0 +1,121 @@
+{
+  "id": "dead-bug",
+  "version": 1,
+  "movement": "deadbug",
+  "label": "Dead bug",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "sacrum",
+    "at": [
+      136,
+      226
+    ]
+  },
+  "planted": [
+    "sacrum",
+    "upperBack"
+  ],
+  "stillKey": "reach-near-arm",
+  "demoCycles": 2,
+  "lag": {
+    "neck": 0.05,
+    "elbowNear": 0.08,
+    "elbowFar": 0.08,
+    "ankleNear": 0.1,
+    "ankleFar": 0.1
+  },
+  "keys": [
+    {
+      "id": "reach-near-arm",
+      "holdMs": 400,
+      "toNextMs": 750,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": -90,
+        "spine": 0,
+        "neck": -10.5,
+        "shoulderNear": 165,
+        "elbowNear": 4,
+        "wristNear": 0,
+        "shoulderFar": 88,
+        "elbowFar": 6,
+        "wristFar": 0,
+        "hipNear": 90,
+        "kneeNear": 90,
+        "ankleNear": 0,
+        "hipFar": 18,
+        "kneeFar": 4,
+        "ankleFar": 10
+      }
+    },
+    {
+      "id": "tabletop",
+      "holdMs": 300,
+      "toNextMs": 850,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": -90,
+        "spine": 0,
+        "neck": -10.5,
+        "shoulderNear": 90,
+        "elbowNear": 4,
+        "wristNear": 0,
+        "shoulderFar": 88,
+        "elbowFar": 6,
+        "wristFar": 0,
+        "hipNear": 90,
+        "kneeNear": 90,
+        "ankleNear": 0,
+        "hipFar": 90,
+        "kneeFar": 90,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "reach-far-arm",
+      "holdMs": 400,
+      "toNextMs": 750,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": -90,
+        "spine": 0,
+        "neck": -10.5,
+        "shoulderNear": 90,
+        "elbowNear": 4,
+        "wristNear": 0,
+        "shoulderFar": 163,
+        "elbowFar": 6,
+        "wristFar": 0,
+        "hipNear": 18,
+        "kneeNear": 4,
+        "ankleNear": 10,
+        "hipFar": 90,
+        "kneeFar": 90,
+        "ankleFar": 0
+      }
+    },
+    {
+      "id": "tabletop-return",
+      "holdMs": 300,
+      "toNextMs": 850,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": -90,
+        "spine": 0,
+        "neck": -10.5,
+        "shoulderNear": 90,
+        "elbowNear": 4,
+        "wristNear": 0,
+        "shoulderFar": 88,
+        "elbowFar": 6,
+        "wristFar": 0,
+        "hipNear": 90,
+        "kneeNear": 90,
+        "ankleNear": 0,
+        "hipFar": 90,
+        "kneeFar": 90,
+        "ankleFar": 0
+      }
+    }
+  ]
+}

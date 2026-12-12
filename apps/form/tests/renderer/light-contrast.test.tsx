@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { contrastRatio, meetsAA, parseColor, relativeLuminance } from '../../src/features/shared/contrast';
-import { light, lightTextColor, lightTextPairs, t } from '../../src/features/shared/tokens';
+import { light, lightTextColor, lightTextPairs, resolveTheme, t } from '../../src/features/shared/tokens';
+import { tokens as openMat } from '../../src/variants/a/tokens';
 
 describe('contrast helpers', () => {
   test('match the WCAG reference values', () => {
@@ -49,5 +50,72 @@ describe('luminous light tokens', () => {
     // actionLight fails AA on warm glows, so it must never be offered as a text colour.
     expect(contrastRatio(light.color.actionLight, light.color.glowWarm)).toBeLessThan(4.5);
     expect(lightTextPairs.some((pair) => (pair.text as string) === 'actionLight')).toBe(false);
+  });
+});
+
+describe('numbered variant contrast', () => {
+  test('the unset and empty selectors retain the original Open Mat values by reference', () => {
+    const core = resolveTheme();
+    expect(core.variant).toBeNull();
+    expect(core.t).toBe(openMat);
+    expect(resolveTheme('')).toBe(core);
+    expect(resolveTheme('constructor')).toBe(core);
+  });
+
+  const ids = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'];
+  test.each(ids)('variant %s meets AA for text, controls and essential graphics', (id) => {
+    const { variant, lightTextPairs } = resolveTheme(id);
+    if (!variant) throw new Error(`Missing variant ${id}`);
+    const { color, layers, surfaces, native } = variant;
+    const { chrome } = color;
+    const bodyText: [label: string, foreground: string, background: string][] = lightTextPairs
+      .map(({ text, on, background }) => [`${text} on ${on}`, text === 'action' ? color.actionText : color[text], background]);
+    bodyText.push(
+      ['selected choice text', color.selectedInk, color.selectedFill],
+      ['unselected tab label', chrome.tabUnselected, surfaces.tabBar.fill],
+      ['selected tab label', chrome.tabSelectedLabel, surfaces.tabBar.fill],
+    );
+    for (const [surface, { fill }] of Object.entries(surfaces)) {
+      bodyText.push([`ink on ${surface}`, color.ink, fill], [`secondary on ${surface}`, color.secondary, fill]);
+    }
+    for (const [layer, stops] of Object.entries({ page: layers.gradient.page, card: layers.gradient.surface })) {
+      for (const [, background] of stops) bodyText.push([`secondary on ${layer} gradient`, color.secondary, background]);
+    }
+
+    const controls: typeof bodyText = [
+      ['selected tab icon', chrome.tabSelected, chrome.tabPill],
+      ['unselected tab icon', chrome.tabUnselected, surfaces.tabBar.fill],
+      ['selected choice check', color.selectedFill, color.selectedInk],
+      ['large values on raised surface', color.ink, color.surfaceRaised],
+    ];
+    for (const background of [color.canvas, color.surface, color.surfaceRaised, color.surfaceSunken, color.surfaceTint, color.selection]) {
+      controls.push([`control border on ${background}`, color.controlBorder, background]);
+      controls.push([`action border on ${background}`, color.actionBorder, background]);
+    }
+    if (native.tabMarker.height) controls.push(['selected tab marker', chrome.tabMarker, surfaces.tabBar.fill]);
+    if (native.hero) {
+      const { hero } = native;
+      bodyText.push(['Today hero copy', hero.ink, hero.fill], ['Today action', hero.action.ink, hero.action.fill],
+        ['Today action pressed', hero.action.ink, hero.action.pressed]);
+    }
+    if (native.workout) {
+      const { workout } = native;
+      bodyText.push(['workout heading', workout.ink, workout.fill], ['workout metadata', workout.secondary, workout.fill],
+        ['workout and pause numerals', workout.numeral, workout.fill], ['pressed workout numerals', workout.numeral, workout.topBar]);
+      controls.push(['workout control border', workout.controlBorder, workout.fill], ['status bar ink', workout.ink, workout.topBar],
+        ['workout error border', workout.error, workout.fill]);
+    }
+    if (native.forestAction) {
+      const { forestAction } = native;
+      bodyText.push(['forest action', forestAction.ink, forestAction.fill],
+        ['forest action pressed', forestAction.ink, forestAction.pressed]);
+    }
+
+    const failures = ([[4.5, bodyText], [3, controls]] as const).flatMap(([minimum, pairs]) =>
+      pairs.flatMap(([label, foreground, background]) => {
+        const ratio = contrastRatio(foreground, background, color.canvas);
+        return ratio < minimum ? [`${label}: ${ratio.toFixed(2)} < ${minimum}`] : [];
+      }));
+    expect(failures).toEqual([]);
   });
 });
