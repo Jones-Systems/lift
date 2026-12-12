@@ -56,27 +56,36 @@ and base retargeting do not queue either workflow.
 
 Shared simulator caches (`lift-ios-deps-v3-*` for `npm`, `cocoapods`,
 `react-native` Maven tarballs synced with `~/Library/Caches/ReactNative`, and
-the hash-pinned `expo-template`, plus `lift-ios-xcas-v3-*` for content-addressed
+the hash-pinned `expo-template`, `lift-ios-xcas-v4-*` for content-addressed
 Swift/Clang compilation CAS, `.build-hash`-verified `expo-modules-jsi` simulator
-slice, and launch-only `metro-cache`) are read-only on PR and manual dispatch
-runs (with toolchain-scoped `restore-keys:` fallback) and are seeded only by
+slice, launch-only `metro-cache`, and `.build-hash` + `.archive-sha256`-verified
+`strip -S` static-library `prebuilt-pods`, plus exact-key `lift-ios-simimg-v1-*`
+for a pre-migrated shut-down simulator data container with zero installed apps)
+are read-only on PR and manual dispatch runs (with toolchain-scoped
+`restore-keys:` fallback for download and compiler caches, and no
+`restore-keys:` for `lift-ios-simimg-v1-*`) and are seeded only by
 verified `build/lift` builds — automatically on `push` to `build/lift` for
 cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
 `apps/form/app.config.ts`, `apps/form/modules/**`,
 `apps/form/scripts/ci-ios-simulator.py`,
 `.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Built
 `DerivedData` and `Form.app` products are never restored from cache. The driver
-runs `xcodebuild` with `-jobs 2`, `-showBuildTimingSummary`,
+sets `EXPO_PRECOMPILED_FLAVOR=release` before `pod install`, runs `xcodebuild`
+with `-jobs 2`, `-showBuildTimingSummary`,
 `COMPILER_INDEX_STORE_ENABLE=NO`, Swift/Clang CAS (`SWIFT_ENABLE_COMPILE_CACHE`,
 `CLANG_ENABLE_COMPILE_CACHE`, `SWIFT_ENABLE_EXPLICIT_MODULES`,
 `SWIFT_COMPILATION_MODE=wholemodule`), `DEBUG_INFORMATION_FORMAT=dwarf` /
 `DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO`, `--prefer-offline` on cached
 `npm ci`, patches the scratch `ExpoModulesJSI` nested `xcodebuild` to
 single-arch `arm64` `dwarf` `-jobs 2`, enables warm Metro transforms only in
-default `launch` mode when no extra `EXPO_PUBLIC_*` variables are set, and boots
-a slim simulator (`--disabledJob=...` for non-essential leaf daemons) strictly
-sequentially after `xcodebuild` finishes while preserving owned simulator
-cleanup on every exit path.
+default `launch` mode when no extra `EXPO_PUBLIC_*` variables are set, writes
+the 86-job slim `disabled.plist` into
+`/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`
+before booting a slim simulator (`--disabledJob=...` retained as
+defense-in-depth) strictly sequentially after `xcodebuild` finishes, guards
+`simctl bootstatus -b` with one bounded retry on the `SimDeviceSet`
+`devicePair` `SIGABRT` race, and overlaps owned scratch and simulator cleanup
+on every exit path.
 
 ## 3-Lane + Asynchronous Trunk-Sync
 
@@ -193,8 +202,9 @@ SQLite, and deterministic first-plan preparation with existing catalog IDs.
 It installs API dependencies once in the archived scratch tree (in parallel with
 app dependencies) and runs the TypeScript fixture directly; it does not build
 private research projections. On trusted `build/lift` and `build/lift`-targeted
-PR runs, the workflow restores read-only `lift-ios-deps-v3-*` and
-`lift-ios-xcas-v3-*` caches seeded by `form-ios-simulator.yml`, builds with
+PR runs, the workflow restores read-only `lift-ios-deps-v3-*`,
+`lift-ios-xcas-v4-*` (including `prebuilt-pods`), and exact-key
+`lift-ios-simimg-v1-*` caches seeded by `form-ios-simulator.yml`, builds with
 `--jobs 2` (keeping `e2e` Metro transforms fresh with `--reset-cache`), and
 restores a SHA-256-verified Maestro archive cache via
 `LIFT_MAESTRO_CACHE_DIR` (saved only on successful `build/lift` schedule or tip

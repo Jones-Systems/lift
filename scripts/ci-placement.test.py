@@ -293,7 +293,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         step = E2E.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
         return "\n".join(line[10:] for line in step.split("\n        run: |\n", 1)[1].splitlines())
 
-    def test_e2e_shares_v3_simulator_caches_readonly_and_pins_maestro_cache(self):
+    def test_e2e_shares_v4_simulator_caches_readonly_and_pins_maestro_cache(self):
         import importlib.util
 
         spec = importlib.util.spec_from_file_location("ios_e2e", ROOT / "apps/form/scripts/ios_e2e.py")
@@ -301,27 +301,31 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         spec.loader.exec_module(e2e)
 
         self.assertNotIn("uses: actions/cache@", E2E)
-        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 3)
+        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 4)
         self.assertEqual(E2E.count("uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 1)
         keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
         expected_maestro_key = f"lift-maestro-v1-{e2e.MAESTRO_VERSION}-{e2e.MAESTRO_SHA256[:16]}"
         self.assertEqual(keys, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
-            "lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-"
+            "lift-ios-xcas-v4-${{ steps.cache_keys.outputs.toolchain }}-"
             "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-simimg-v1-${{ steps.cache_keys.outputs.sim_image }}",
             expected_maestro_key,
         ])
-        for key in keys[:2]:
+        for key in keys[:3]:
             self.assertIn(key, SIMULATOR)
-        for path in ("~/.lift-ios-cache/react-native", "~/.lift-ios-cache/expo-modules-jsi", "~/.lift-ios-cache/metro-cache"):
+        for path in ("~/.lift-ios-cache/react-native", "~/.lift-ios-cache/expo-modules-jsi",
+                     "~/.lift-ios-cache/metro-cache", "~/.lift-ios-cache/prebuilt-pods",
+                     "~/.lift-ios-cache/sim-image"):
             self.assertIn(path, E2E)
             self.assertIn(path, SIMULATOR)
         self.assertNotIn("cocoapods-repos", E2E)
         self.assertNotIn("cocoapods-repos", SIMULATOR)
+        self.assertNotIn("--save-sim-image", E2E)
         self.assertEqual(
             re.findall(r"^            (lift-ios-[^\n]+)$", E2E, re.M),
             ["lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
-             "lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-"],
+             "lift-ios-xcas-v4-${{ steps.cache_keys.outputs.toolchain }}-"],
         )
         save_step = next(step for step in E2E.split("\n      - ") if "actions/cache/save@" in step)
         self.assertIn("path: *maestro_cache_path", save_step)
@@ -339,13 +343,26 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
           node() { echo v24.22.3; }
           pod() { echo 1.17.0; }
         """ + self.step_shell("Cache key inputs")
+        sim_step = SIMULATOR.split("      - name: Cache key inputs\n", 1)[1].split("\n      - ", 1)[0]
+        sim_script = """
+          xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
+          xcrun() { echo 27.0; }
+          node() { echo v24.22.3; }
+          pod() { echo 1.17.0; }
+        """ + "\n".join(line[10:] for line in sim_step.split("\n        run: |\n", 1)[1].splitlines())
         env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
-               "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "DRIVER": "2" * 64, "API_LOCK": "3" * 64}
+               "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "DRIVER": "2" * 64, "API_LOCK": "3" * 64,
+               "SIM_DRIVER": str(ROOT / "apps/form/scripts/ci-ios-simulator.py")}
         output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script], env=env, text=True)
-        self.assertEqual(
-            output,
-            f"toolchain=17eb4e8b71489787\nlock={env['LOCK']}\ndriver={env['DRIVER']}\napi_lock={env['API_LOCK']}\n",
-        )
+        sim_output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", sim_script], env=env, text=True)
+        e2e_map = dict(line.split("=", 1) for line in output.splitlines())
+        sim_map = dict(line.split("=", 1) for line in sim_output.splitlines())
+        self.assertEqual(e2e_map["toolchain"], "17eb4e8b71489787")
+        self.assertEqual(e2e_map["lock"], env["LOCK"])
+        self.assertEqual(e2e_map["driver"], env["DRIVER"])
+        self.assertEqual(e2e_map["api_lock"], env["API_LOCK"])
+        self.assertRegex(e2e_map["sim_image"], r"^[0-9a-f]{16}$")
+        self.assertEqual(e2e_map["sim_image"], sim_map["sim_image"])
         for field in ("LOCK", "DRIVER", "API_LOCK", "ImageOS", "ImageVersion"):
             empty = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                             env={**env, field: ""}, text=True)
@@ -359,9 +376,10 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             root = Path(folder) / ".lift-ios-cache"
             maestro_root = Path(folder) / ".lift-maestro-cache"
             env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
-                   "TOOLCHAIN": "known", "GITHUB_OUTPUT": "/dev/null"}
+                   "TOOLCHAIN": "known", "SIM_IMAGE_KEY": "0123456789abcdef",
+                   "GITHUB_OUTPUT": "/dev/null"}
 
-            def check(cache_enabled, maestro_enabled, **changes):
+            def check(cache_enabled, maestro_enabled, sim_enabled=True, **changes):
                 lines = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                                 env={**env, **changes}, text=True).splitlines()
                 expected_maestro = f"MAESTRO_DIR={maestro_root}" if maestro_enabled else "MAESTRO_DIR="
@@ -370,23 +388,34 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                                 "--sha", env["SOURCE_SHA"], "--jobs", "2"]
                 if cache_enabled:
                     expected_cmd.extend(["--cache-root", str(root)])
+                if sim_enabled:
+                    expected_cmd.extend(["--sim-image-cache", str(root / "sim-image")])
                 self.assertEqual(lines, [expected_maestro, *expected_cmd])
 
-            check(True, True)
-            check(False, False, TOOLCHAIN="")
+            check(True, True, True)
+            check(False, False, True, TOOLCHAIN="")
+            check(True, True, False, SIM_IMAGE_KEY="")
             (root / "xcode-cas").mkdir(parents=True)
-            check(False, True, COMPILER_MATCHED="")
-            check(False, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev")
-            for name in ("expo-modules-jsi", "metro-cache"):
+            check(False, True, True, COMPILER_MATCHED="")
+            check(False, True, True, COMPILER_MATCHED="lift-ios-xcas-v4-known-prev")
+            for name in ("expo-modules-jsi", "metro-cache", "prebuilt-pods"):
                 (root / name).mkdir()
-            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev")
+            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v4-known-prev")
+            (root / "sim-image").mkdir()
+            check(True, True, False, COMPILER_MATCHED="lift-ios-xcas-v4-known-prev", SIM_IMAGE_MATCHED="")
+            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v4-known-prev",
+                  SIM_IMAGE_MATCHED="lift-ios-simimg-v1-0123456789abcdef")
             maestro_root.mkdir()
-            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev", MAESTRO_MATCHED="")
-            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev", MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
+            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v4-known-prev",
+                  SIM_IMAGE_MATCHED="lift-ios-simimg-v1-0123456789abcdef", MAESTRO_MATCHED="")
+            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v4-known-prev",
+                  SIM_IMAGE_MATCHED="lift-ios-simimg-v1-0123456789abcdef",
+                  MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
             for name in ("npm", "cocoapods", "react-native", "expo-template"):
                 (root / name).mkdir()
-            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev",
+            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v4-known-prev",
                   DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev",
+                  SIM_IMAGE_MATCHED="lift-ios-simimg-v1-0123456789abcdef",
                   MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
 
 
