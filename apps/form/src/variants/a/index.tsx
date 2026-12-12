@@ -1,15 +1,17 @@
 // Open Mat (A) variant root: one local demo state shared by five tab roots, a persistent
 // opaque tab bar, the Coach composer accessory and presented sheets. Fixtures are fictional;
 // the Demo coach is canned and local. Nothing is sent anywhere or persisted.
+// Tab switches reveal the incoming root and keep each root's own scroll offset; re-selecting the
+// current tab returns it to the top. Reduce Motion is read live and stops travel mid-flight.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
+import { haptic } from '../../features/shared/motion';
 import type { ScreenId, VariantProps } from '../../types';
 import { focusElement, installCaptureHook, setCaptureRoot } from './capture';
 import { SheetLayer, SimulatedChrome, TabBar, type SheetClose } from './frame';
-import { launchState, reducer, REST_TICK_MS, type Action, type State } from './model';
-import { CoachAccessory, CoachScreen, PlanScreen, ProgressScreen, sheetFor, TodayScreen, WorkoutScreen, type Api } from './screens';
+import { hapticFor, launchState, reducer, REST_TICK_MS, scrollIntent, type Action, type State } from './model';
+import { CoachAccessory, CoachScreen, PlanScreen, ProgressScreen, Reveal, sheetFor, TodayScreen, WorkoutScreen, type Api } from './screens';
 import { Showcase } from './showcase';
 import { IS_WEB, L, PrefsContext, t, useAccessibilityPrefs } from './theme';
 
@@ -17,18 +19,10 @@ const SCROLL_EVENT_THROTTLE_MS = 16;
 
 const SCREENS = { today: TodayScreen, plan: PlanScreen, workout: WorkoutScreen, coach: CoachScreen, progress: ProgressScreen } as const;
 
-/** One optional haptic per user action, on the same frame as the visual change (iOS/Android only). */
+/** One optional haptic per user action, on the same frame as the visual change (shared intents; iOS only, never on web). */
 function feedback(prev: State, next: State, action: Action) {
-  if (Platform.OS === 'web') return;
-  if (action.type === 'confirm-set' && next.confirmed.length > prev.confirmed.length) {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  } else if (action.type === 'apply-short' && next.plan === 'short' && prev.plan !== 'short') {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  } else if (action.type === 'save' && next.history.length > prev.history.length) {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  } else if ((action.type === 'select-day' || action.type === 'today-day') && next.selectedDay !== prev.selectedDay) {
-    void Haptics.selectionAsync();
-  }
+  const cue = hapticFor(prev, next, action);
+  if (cue) haptic(cue);
 }
 
 export default function VariantApp({ initialScreen = 'today', initialState, showcase = false, onScreenChange }: VariantProps) {
@@ -48,6 +42,9 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
   const scroll = useRef<ScrollView | null>(null);
   const offsets = useRef<Partial<Record<ScreenId, number>>>({});
   const restored = useRef<ScreenId | null>(null);
+  /** An animated return-to-top is still travelling; Reduce Motion switched on mid-flight jumps it to the end. */
+  const scrollingTop = useRef(false);
+  const motion = useRef(reduceMotion);
 
   useEffect(() => installCaptureHook(), []);
 
@@ -56,11 +53,30 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
     const next = reducer(prev, action);
     if (next === prev) return;
     if (!prev.sheet && next.sheet) trigger.current = triggerId ?? null;
+    const intent = scrollIntent(prev, next, action);
+    if (intent === 'top') {
+      const from = offsets.current[next.tab] ?? 0;
+      offsets.current[next.tab] = 0;
+      if (next.tab === prev.tab && from > 0) {
+        scrollingTop.current = !motion.current;
+        scroll.current?.scrollTo({ y: 0, animated: !motion.current });
+      }
+    }
+    // Every root change restores that root's own offset once its content has laid out.
+    if (next.tab !== prev.tab) restored.current = null;
     current.current = next;
     setState(next);
     feedback(prev, next, action);
     if (next.tab !== prev.tab) onScreenChange?.(next.tab);
   }, [onScreenChange]);
+
+  // Reduce Motion is read live: later scrolls stop animating, and a return-to-top already travelling jumps to the top.
+  useEffect(() => {
+    motion.current = reduceMotion;
+    if (!reduceMotion || !scrollingTop.current) return;
+    scrollingTop.current = false;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [reduceMotion]);
 
   const closeSheet = useCallback((after?: () => void) => {
     if (closer.current) closer.current(after);
@@ -125,28 +141,37 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
         style={[s.root, { paddingTop: top }]}>
         <StatusBar barStyle="dark-content" />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
-          <ScrollView
-            key={tab}
-            ref={scroll}
-            style={s.fill}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            scrollEventThrottle={SCROLL_EVENT_THROTTLE_MS}
-            onScroll={(e) => { offsets.current[tab] = e.nativeEvent.contentOffset.y; }}
-            onContentSizeChange={() => {
-              // Restore this tab's scroll position once per visit (tab switches preserve scroll).
-              if (restored.current === tab) return;
-              restored.current = tab;
-              const y = offsets.current[tab];
-              if (y) scroll.current?.scrollTo({ y, animated: false });
-            }}
-          >
-            <Screen state={state} api={api} />
-          </ScrollView>
+          {/* The incoming root reveals on a tab change; the launch root and in-place changes do not move. */}
+          <Reveal revealKey={tab} reduceMotion={reduceMotion} style={s.fill} testID="a-tab-content">
+            <ScrollView
+              key={tab}
+              ref={scroll}
+              testID="a-root-scroll"
+              style={s.fill}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              scrollEventThrottle={SCROLL_EVENT_THROTTLE_MS}
+              onScroll={(e) => {
+                const y = e.nativeEvent.contentOffset.y;
+                offsets.current[tab] = y;
+                if (y <= 0) scrollingTop.current = false;
+              }}
+              onScrollBeginDrag={() => { scrollingTop.current = false; }}
+              onContentSizeChange={() => {
+                // Restore this root's scroll position once per visit (tab switches preserve scroll).
+                if (restored.current === tab) return;
+                restored.current = tab;
+                const y = offsets.current[tab];
+                if (y) scroll.current?.scrollTo({ y, animated: false });
+              }}
+            >
+              <Screen state={state} api={api} />
+            </ScrollView>
+          </Reveal>
           {tab === 'coach' ? <CoachAccessory state={state} api={api} /> : null}
         </KeyboardAvoidingView>
-        <TabBar current={tab} bottomInset={bottom} onSelect={(to) => { restored.current = null; act({ type: 'tab', to }); }} />
+        <TabBar current={tab} bottomInset={bottom} onSelect={(to) => act({ type: 'tab', to })} />
         {sheet ? (
           <SheetLayer key={sheet.id} spec={sheet} topInset={top} bottomInset={bottom} reduceMotion={reduceMotion}
             onDismiss={() => act({ type: 'close-sheet' })} closeRef={closer} />
