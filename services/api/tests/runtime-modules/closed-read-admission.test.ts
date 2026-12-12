@@ -64,7 +64,7 @@ async function synthetic(t: TestContext, selected = migrations) {
 }
 
 test('closed WAL actual7 initializes, upgrades through16, clean closes and restarts without real read sidecars',async t=>{
-  const d=await deployment(t);await d.seed.close();const before=unchanged(d.path);assert.deepEqual(before.header,[2,2]);
+  const d=await deployment(t);const before=unchanged(d.path);assert.deepEqual(before.header,[2,2]);
   initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:before.digest,operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest});
   assert.deepEqual(unchanged(d.path),before);assertStrictClosedMain(d.path);assert.equal(readAdmission(d).state,'prepared_initial');
   assert.equal(existsSync(join(d.configuration.authorityDirectory,'owner.lock')),false);
@@ -96,7 +96,7 @@ for(const mode of ['restore','recovery'] as const)test(`exact prepared closed ${
 });
 
 test('initial receipt failure occurs under exclusive lock and preserves partial initialization without publication',async t=>{
-  const d=await deployment(t);d.seed.db.prepare('DELETE FROM form_migrations WHERE version=7').run();await d.seed.close();const before=unchanged(d.path);
+  const d=await deployment(t,{openSeed:true});d.seed.db.prepare('DELETE FROM form_migrations WHERE version=7').run();await d.seed.close();const before=unchanged(d.path);
   assert.throws(()=>initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:before.digest,operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest}),error=>messages(error).includes('Migration provenance'));
   assert.ok(existsSync(join(d.configuration.authorityDirectory,'owner.lock','owner.json')));noScratch(join(d.configuration.authorityDirectory,'owner.lock'));
   for(const name of ['ledger.sqlite','currentness.json','admission.json'])assert.equal(existsSync(join(d.configuration.authorityDirectory,name)),false);

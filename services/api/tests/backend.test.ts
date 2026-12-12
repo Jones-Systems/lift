@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { serve } from '@hono/node-server';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { request as httpRequest } from 'node:http';
@@ -17,6 +17,7 @@ import { validateWav } from '../src/transcription.js';
 import { browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
 import { bodyOperations } from '../src/body/index.js';
 import { planFields, profilePatch } from '../src/schemas.js';
+import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from './template-db.js';
 
 const scratchParent = resolve('.scratch');
 const secret = 'synthetic-only-form-auth-secret-longer-than-32-chars';
@@ -32,11 +33,13 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, async 
 async function fixture(run: (f: {
   backend: Awaited<ReturnType<typeof createServer>>;
   root: string; dbPath: string; base: string;
+  tokens: readonly [string, string] | undefined;
   restart: (registration?: ServerConfig['registration']) => Promise<void>;
   request: (path: string, token?: string, method?: string, input?: unknown, key?: string, extra?: Record<string, string>) => Promise<{ status: number; headers: Headers; body: any }>;
-}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}): Promise<void> {
+}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false): Promise<void> {
   mkdirSync(scratchParent, { recursive: true });
   const root = mkdtempSync(join(scratchParent, 'http-'));
+  chmodSync(root, 0o700);
   let backend: Awaited<ReturnType<typeof createServer>> | undefined;
   let listener: ReturnType<typeof serve> | undefined;
   let pendingListening: Promise<void> | undefined;
@@ -75,6 +78,41 @@ async function fixture(run: (f: {
   let failure: unknown;
   try {
     const dbPath = join(root, 'durable.sqlite');
+    let tokens: readonly [string, string] | undefined;
+    if (seedUsers) {
+      tokens = await copySeededStorageTemplateWithState<readonly [string, string]>(
+        dbPath,
+        'backend-seeded-7',
+        async templatePath => {
+          const templateBase = 'http://127.0.0.1:47891';
+          const templateServer = await createServer({
+            dbPath: templatePath, baseURL: templateBase, secret,
+            registration: { mode: 'allowlist', emails },
+          });
+          try {
+            const signup = async (name: string, email: string) => {
+              const res = await templateServer.handleRequest(new Request(`${templateBase}/api/auth/sign-up/email`, {
+                method: 'POST', headers: { origin: templateBase, 'content-type': 'application/json' },
+                body: JSON.stringify({ name, email, password }),
+              }), '127.0.0.1');
+              assert.equal(res.status, 200);
+              const token = res.headers.get('set-auth-token');
+              assert.ok(token);
+              return token;
+            };
+            return [await signup('First', emails[0]!), await signup('Second', emails[1]!)] as const;
+          } finally { await templateServer.close(); }
+        },
+      );
+    } else {
+      await copySeededStorageTemplate(dbPath, 'backend-empty-7', async templatePath => {
+        const templateServer = await createServer({
+          dbPath: templatePath, baseURL: 'http://127.0.0.1:47892', secret,
+          registration: { mode: 'closed' },
+        });
+        await templateServer.close();
+      });
+    }
     listener = serve({ hostname: '127.0.0.1', port: 0, fetch: (request, env) => backend!.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown') });
     const openingListener = listener;
     pendingListening = new Promise<void>((resolveListening, rejectListening) => {
@@ -108,7 +146,7 @@ async function fixture(run: (f: {
     };
     await acquireBackend(config);
     const f = {
-      backend: backend!, root, dbPath, base,
+      backend: backend!, root, dbPath, base, tokens,
       restart: async (registration: ServerConfig['registration'] = config.registration) => {
         assertActive();
         assert.equal(pendingBackend, undefined, 'HTTP backend acquisition must be serial');
@@ -383,8 +421,7 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
 
 test('compound history cursor retains sessions sharing exactly the same timestamp', async () => {
   await fixture(async f => {
-    const signed = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-    const token = signed.headers.get('set-auth-token')!;
+    const token = f.tokens![0];
     const created = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
     for (let index = 0; index < 3; index++) assert.equal((await f.request('/v1/workout-sessions', token, 'POST', { planId: created.id, expectedPlanRevision: 1 }, `session-${index}`)).status, 201);
     f.backend.db.prepare("UPDATE workout_sessions SET started_at='2026-10-08T00:00:00.000Z'").run();
@@ -403,7 +440,7 @@ test('compound history cursor retains sessions sharing exactly the same timestam
     await f.restart();
     assert.equal((await f.request('/v1/exercises/goblet-squat', token)).body.retired, true, 'restart seed cannot undo retirement');
     assert.equal((await f.request('/v1/history', token)).body.items.length, 3, 'retirement keeps old sessions');
-  });
+  }, {}, true);
 });
 
 function wav(): Buffer {
@@ -427,10 +464,7 @@ test('Grok adapter uses bounded multipart and permanent attempt claims; syntheti
     return Response.json({ text: 'Synthetic transcribed words' });
   };
   await fixture(async f => {
-    const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-    const first = one.headers.get('set-auth-token')!;
-    const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
-    const second = two.headers.get('set-auth-token')!;
+    const [first, second] = f.tokens!;
     const send = async (key: string, bytes = wav(), token = first) => {
       const response = await fetch(`${f.base}/v1/transcriptions`, { method: 'POST', headers: { origin: f.base, authorization: `Bearer ${token}`, 'content-type': 'audio/wav', 'idempotency-key': key }, body: new Uint8Array(bytes) });
       return { status: response.status, body: await response.json() };
@@ -450,7 +484,7 @@ test('Grok adapter uses bounded multipart and permanent attempt claims; syntheti
     await f.restart();
     assert.equal((await send('ambiguous')).status, 409); assert.equal(calls, 2, 'restart cannot replay an ambiguous upload');
     assert.deepEqual((await send('once')).body, success.body); assert.equal(calls, 2);
-  }, { grok: { apiKey: 'synthetic-not-a-provider-key', allowCloudRequests: true, fetch: provider } });
+  }, { grok: { apiKey: 'synthetic-not-a-provider-key', allowCloudRequests: true, fetch: provider } }, true);
 });
 
 test('WAV and provider configuration reject broad/invalid inputs', () => {
@@ -552,9 +586,7 @@ test('idempotency keys are exact and a command replays regardless of object key 
 });
 
 test('account-wide mode: revision, restart, isolation and retained workout data', async () => fixture(async f => {
-  const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-  const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
-  const first = one.headers.get('set-auth-token')!, second = two.headers.get('set-auth-token')!;
+  const [first, second] = f.tokens!;
   const before = (await f.request('/v1/me', first)).body;
   assert.equal(before.preferences.appMode, 'basic');
   assert.equal(before.appAccountToken, before.accountId);
@@ -578,11 +610,10 @@ test('account-wide mode: revision, restart, isolation and retained workout data'
   assert.equal((await f.request('/api/auth/sign-out', first, 'POST', {})).status, 200);
   assert.equal((await f.request('/v1/me/preferences', first)).status, 401);
   assert.equal((await f.request('/v1/me/preferences', second)).body.appMode, 'basic');
-}));
+}, {}, true));
 
 test('server composition: dormant phone denies alternate routes; Sandbox verifier cannot accept client claims', async () => fixture(async f => {
-  const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-  const token = signup.headers.get('set-auth-token')!;
+  const token = f.tokens![0];
   const capabilities = (await f.request('/v1/capabilities')).body;
   assert.equal(capabilities.authentication.phone.status, 'unconfigured');
   assert.equal(capabilities.purchases.apple.status, 'configured_unverified');
@@ -610,7 +641,7 @@ test('server composition: dormant phone denies alternate routes; Sandbox verifie
   assert.equal(entitlements.appAccountToken, entitlements.accountId);
 }, { applePurchases: { bundleId: 'com.form.test', products: [
   { productId: 'form.plus.month', type: 'Auto-Renewable Subscription', entitlement: 'form_plus' },
-] } }));
+] } }, true));
 
 test('composed phone HTTP: managed synthetic transport, signed sessions, isolation and restart', async t => {
   const number = '+12025550101', otherNumber = '+12025550102';
@@ -675,9 +706,7 @@ test('HTTP authoritative entitlement union: synthetic committed Apple ledger, nu
     { productId: 'form.plus.lifetime', type: 'Non-Consumable', entitlement: 'form_plus' },
   ] };
   await fixture(async f => {
-    const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-    const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
-    const first = one.headers.get('set-auth-token')!, second = two.headers.get('set-auth-token')!;
+    const [first, second] = f.tokens!;
     const accountId = (await f.request('/v1/me', first)).body.accountId;
     const time = Date.now();
     let claims: VerifiedAppleTransaction = { transactionId: '20001', originalTransactionId: '20001', bundleId: configuration.bundleId,
@@ -709,7 +738,7 @@ test('HTTP authoritative entitlement union: synthetic committed Apple ledger, nu
     assert.deepEqual((await f.request('/v1/entitlements', first)).body.active, []);
     await f.restart();
     assert.deepEqual((await f.request('/v1/entitlements', first)).body.active, []);
-  }, { applePurchases: configuration });
+  }, { applePurchases: configuration }, true);
 });
 
 test('populated v4 upgrade: phone and Apple tables, Basic revision backfill, verified backup and restart', async () => {
