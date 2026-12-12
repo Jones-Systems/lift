@@ -40,8 +40,13 @@ export const JOINT_LIMITS: Readonly<Record<Joint, readonly [number, number]>> = 
   ankleFar: [-50, 45],
 };
 
-/** Default renderer canvas in rig units, and the floor line inside it (headroom for arms overhead). */
-export const RIG_BOX = { width: 240, height: 240, ground: 226 } as const;
+/**
+ * Default renderer canvas in rig units, and the floor line inside it. The floor sits low enough that a standing figure
+ * can press both hands overhead and still keep RIG_HEADROOM clear above its fingertips (the mat still fits the canvas).
+ */
+export const RIG_BOX = { width: 240, height: 240, ground: 229 } as const;
+/** Clear space every card keeps below the top of the canvas, so hands overhead never crowd or clip its edge. */
+export const RIG_HEADROOM = 4;
 
 export type PaperTone = 'skin' | 'shirt' | 'trousers' | 'shoe';
 
@@ -125,6 +130,12 @@ export const RIG_CONTACTS = {
   /** The torso card's back just below the shoulders: what stays on the floor when the hips lift off it (a bridge). */
   shoulders: { part: 1, offset: [-11.5, -45] },
   headTop: { part: 2, offset: [0, -26] },
+  /** Front of each shin just below the knee: what meets the floor when kneeling face down (a kneeling plank). */
+  nearKnee: { part: 10, offset: [7, 2] },
+  farKnee: { part: 13, offset: [7, 2] },
+  /** Tip of each hand card: the highest point of a hand pressed overhead. */
+  nearFingertip: { part: 5, offset: [1, 13.3] },
+  farFingertip: { part: 8, offset: [1, 13.3] },
 } as const satisfies Record<string, { part: number; offset: readonly [number, number] }>;
 export type RigContact = keyof typeof RIG_CONTACTS;
 export type RigAnchor = 'nearAnkle' | 'nearToe' | 'sacrum';
