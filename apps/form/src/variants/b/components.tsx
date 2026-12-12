@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewProps,
 import Svg, { Path } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { icons, type IconName } from './generatedicons';
-import { activeWidth, dividerColor, t, Txt, tones, useEnv, type TextTone, type TypeRole } from './theme';
+import { activeWidth, dividerColor, t, TABULAR_NUMS, Txt, tones, useEnv, type TextTone, type TypeRole } from './theme';
 import { useCapture } from './capture';
 import type { DayInfo, StatusText, Tone, Week } from './model';
 
@@ -13,6 +13,8 @@ const C = t.color;
 const L = t.layout;
 const easeOut = Easing.bezier(...t.motion.easing.out);
 const linear = Easing.bezier(...t.motion.easing.linear);
+const ON = t.motion.opacity.visible;
+const OFF = t.motion.opacity.hidden;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
 /** View that registers its a11y id for capture and focus. */
@@ -66,14 +68,23 @@ export function TabBar({ current, onSelect, bottomInset, id = 'b.tabbar', tabIds
   );
 }
 function Tab({ tab, selected, onSelect, id }: { tab: (typeof TABS)[number]; selected: boolean; onSelect?: (tab: TabId) => void; id?: string }) {
+  const env = useEnv();
   const capture = useCapture(id);
   const color = selected ? C.text.primary : C.text.secondary;
+  // Selection choreography: the outgoing underline draws in toward its centre while the incoming one
+  // draws out from its centre, over motion.duration.state; Reduce Motion swaps them immediately.
+  const mark = useSharedValue<number>(selected ? ON : OFF);
+  useEffect(() => {
+    const to = selected ? ON : OFF;
+    mark.value = env.reduceMotion ? to : withTiming(to, { duration: t.motion.duration.state, easing: easeOut });
+  }, [selected, env.reduceMotion, mark]);
+  const markStyle = useAnimatedStyle(() => ({ opacity: mark.value, transform: [{ scaleX: mark.value }] }));
   return (
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="tab" accessibilityLabel={tab.label}
-      accessibilityState={{ selected }} onPress={() => onSelect?.(tab.id)} style={s.tab}>
+      accessibilityState={{ selected }} onPress={() => onSelect?.(tab.id)} style={({ pressed }) => [s.tab, pressed && s.tabPressed]}>
       <Icon name={tab.id} size={L.tabBar.iconSize} color={color} />
       <Txt type="tab" tone={selected ? 'primary' : 'secondary'} {...hidden}>{tab.label}</Txt>
-      <View style={[s.tabMark, { backgroundColor: selected ? C.text.primary : C.overlay.transparent }]} />
+      <Animated.View testID={id ? `${id}.mark` : undefined} style={[s.tabMark, markStyle]} {...hidden} />
     </Pressable>
   );
 }
@@ -113,7 +124,7 @@ export function StatusLabel({ tone = 'plain', text, icon, id }: StatusText & { i
       borderWidth: current ? activeWidth(env) : t.stroke.control,
     }, tone === 'plain' && s.labelPlain]}>
       {icon ? <Icon name={icon} size={L.statusLabel.iconSize} color={tones[LABEL_TONE[tone]]} /> : null}
-      <Txt type="support" tone={LABEL_TONE[tone]}>{text}</Txt>
+      <Txt type="support" tone={LABEL_TONE[tone]} style={s.shrink}>{text}</Txt>
     </Box>
   );
 }
@@ -153,7 +164,7 @@ export function SessionBoard(o: BoardProps) {
       <View style={s.boardBody}>
         <View style={s.boardTop}>
           <Txt type="support" tone="secondary">{o.label}</Txt>
-          {o.minutes ? <Txt type="sectionTitle" accessibilityLabel={`${o.minutes} minutes`}>{o.minutes} min</Txt> : null}
+          {o.minutes ? <Txt type="sectionTitle" tabular accessibilityLabel={`${o.minutes} minutes`}>{o.minutes} min</Txt> : null}
         </View>
         <Txt type={o.titleType ?? 'display'} accessibilityRole={o.kind === 'error' ? 'alert' : 'header'}>{o.title}</Txt>
         {o.counts?.length ? <Counts items={o.counts} /> : null}
@@ -319,22 +330,22 @@ export function Segment<V extends string>({ label, id, items, selected, onSelect
 }) {
   const env = useEnv();
   return (
-    <Box id={id} accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segment, { borderColor: dividerColor(env) }]}>
+    <Box id={id} accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segment, env.stacked && s.segmentStacked, { borderColor: dividerColor(env) }]}>
       {items.map((item) => {
         const on = item.value === selected;
         return (
-          <SegmentItem key={item.value} id={item.id} label={item.label} on={on} onPress={() => onSelect?.(item.value)} />
+          <SegmentItem key={item.value} id={item.id} label={item.label} on={on} stacked={env.stacked} onPress={() => onSelect?.(item.value)} />
         );
       })}
     </Box>
   );
 }
-function SegmentItem({ id, label, on, onPress }: { id?: string; label: string; on: boolean; onPress: () => void }) {
+function SegmentItem({ id, label, on, stacked, onPress }: { id?: string; label: string; on: boolean; stacked: boolean; onPress: () => void }) {
   const capture = useCapture(id);
   return (
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="radio" accessibilityLabel={label}
       accessibilityState={{ checked: on }} onPress={onPress}
-      style={[s.segmentItem, on && s.segmentItemOn]}>
+      style={({ pressed }) => [s.segmentItem, stacked && s.segmentItemStacked, on && s.segmentItemOn, pressed && !on && s.segmentItemPressed]}>
       <Txt type="control" style={s.centerText}>{label}</Txt>
     </Pressable>
   );
@@ -372,7 +383,7 @@ export function NumericEntry(o: EntryProps) {
               style={[s.entryInput, { fontFamily: env.webLarge ? t.dynamicType.accessibilityLarge.number.fontFamily : t.type.number.fontFamily,
                 fontSize: env.webLarge ? t.dynamicType.accessibilityLarge.number.fontSize : t.type.number.fontSize,
                 lineHeight: env.webLarge ? t.dynamicType.accessibilityLarge.number.lineHeight : t.type.number.lineHeight,
-                letterSpacing: t.type.number.letterSpacing, color: C.text.primary }]}
+                letterSpacing: t.type.number.letterSpacing, fontVariant: TABULAR_NUMS, color: C.text.primary }]}
             />
             <Txt type="support" tone="secondary" {...hidden}>{o.unit}</Txt>
             {ring ? <View pointerEvents="none" style={[s.entryRing, { borderColor: ring }]} /> : null}
@@ -397,7 +408,7 @@ export function SetRow({ ordinal, title, valuesType = 'rowTitle', valuesTone = '
   const env = useEnv();
   return (
     <Box id={id} accessible accessibilityLabel={ariaLabel} style={[s.set, { borderBottomColor: dividerColor(env) }, current && s.setCurrent, env.stacked && s.wrap]}>
-      <Txt type="sectionTitle" style={s.setOrdinal} {...hidden}>{ordinal}</Txt>
+      <Txt type="sectionTitle" tabular style={s.setOrdinal} {...hidden}>{ordinal}</Txt>
       <View style={s.setMain} {...hidden}><Txt type={valuesType} tone={valuesTone}>{title}</Txt></View>
       <View style={[s.setStatus, env.stacked && s.setStatusStacked]} {...hidden}><StatusLabel {...status} /></View>
     </Box>
@@ -462,8 +473,8 @@ export function Compare({ id, before, after, rows }: { id?: string; before: stri
       {rows.map((r) => (
         <View key={r.label} style={rowStyle} accessible accessibilityLabel={`${r.label}: ${before.toLowerCase()} ${r.from}, ${after.toLowerCase()} ${r.to}`}>
           <Txt type="body" style={s.compareLabel}>{r.label}</Txt>
-          <Txt type="body" tone="secondary" style={value}>{r.from}</Txt>
-          <Txt type="bodyStrong" style={value}>{r.to}</Txt>
+          <Txt type="body" tone="secondary" tabular style={value}>{r.from}</Txt>
+          <Txt type="bodyStrong" tabular style={value}>{r.to}</Txt>
         </View>
       ))}
     </Box>
@@ -527,12 +538,12 @@ export function Chart({ weeks, metric, selected, max, unit, onSelect, id = 'b.pr
       ))}
       {env.stacked ? (
         <View style={s.chartScaleStacked} {...hidden}>
-          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary">0</Txt><Txt type="caption" tone="secondary">{max} {unit}</Txt></View>
+          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary" tabular>0</Txt><Txt type="caption" tone="secondary" tabular>{max} {unit}</Txt></View>
         </View>
       ) : (
         <View style={s.chartScale} {...hidden}>
           <View style={s.chartLabel} />
-          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary">0</Txt><Txt type="caption" tone="secondary">{max} {unit}</Txt></View>
+          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary" tabular>0</Txt><Txt type="caption" tone="secondary" tabular>{max} {unit}</Txt></View>
           <View style={s.chartValue} />
         </View>
       )}
@@ -551,7 +562,7 @@ function ChartRow({ week, value, max, unit, selected, id, onPress }: {
   }, [pct, env.reduceMotion, width]);
   const bar = useAnimatedStyle(() => ({ width: `${width.value}%` as `${number}%` }));
   const label = <Txt type="bodyStrong" style={env.stacked ? s.grow : s.chartLabel}>{week.label}</Txt>;
-  const valueText = <Txt type="bodyStrong" style={[s.chartValueText, !env.stacked && s.chartValue]}>{value}</Txt>;
+  const valueText = <Txt type="bodyStrong" tabular style={[s.chartValueText, !env.stacked && s.chartValue]}>{value}</Txt>;
   const track = (
     <View style={[s.chartTrack, env.stacked && s.chartTrackStacked]}>
       {value > 0 ? <Animated.View style={[s.chartBar, bar]} /> : null}
@@ -560,7 +571,7 @@ function ChartRow({ week, value, max, unit, selected, id, onPress }: {
   return (
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="button"
       accessibilityLabel={`Week of ${week.label}, ${value} ${unit}${selected ? ', selected' : ''}`} accessibilityState={{ selected }}
-      onPress={onPress} style={[s.chartRow, env.stacked && s.chartRowStacked, selected && s.rowSelected]}>
+      onPress={onPress} style={({ pressed }) => [s.chartRow, env.stacked && s.chartRowStacked, selected && s.rowSelected, pressed && !selected && s.pressed]}>
       {selected ? <View style={s.selectionRule} /> : null}
       {env.stacked ? <><View style={s.chartStackHead} {...hidden}>{label}{valueText}</View><View style={s.fullWidth} {...hidden}>{track}</View></>
         : <View style={s.chartInline} {...hidden}>{label}{track}{valueText}</View>}
@@ -612,7 +623,9 @@ export function Summary({ title, count, countLabel, note, filing }: { title: str
   useEffect(() => {
     if (!animate) return;
     if (env.reduceMotion) {
-      // R22: Reduce Motion keeps a 120 ms linear crossfade with no travel.
+      // R22: Reduce Motion keeps a 120 ms linear crossfade with no travel; assigning the rest value
+      // also stops a travel already in flight when Reduce Motion turns on mid-filing.
+      travel.value = t.motion.travel.reduced;
       opacity.value = withTiming(t.motion.opacity.visible, { duration: t.motion.duration.reduced, easing: linear });
     } else {
       opacity.value = withTiming(t.motion.opacity.visible, { duration: t.motion.duration.filing, easing: easeOut });
@@ -671,7 +684,11 @@ const s = StyleSheet.create({
     backgroundColor: C.surface.paper, borderTopWidth: t.stroke.divider,
   },
   tab: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: L.tabBar.contentHeight, alignItems: 'center', justifyContent: 'flex-start', gap: L.tabBar.iconLabelGap },
-  tabMark: { width: L.tabBar.selectionWidth, height: L.tabBar.selectionHeight, marginTop: L.tabBar.selectionGap, borderRadius: t.radius.none },
+  tabPressed: { backgroundColor: C.surface.subtle, borderRadius: t.radius.control, borderCurve: 'continuous' },
+  tabMark: {
+    width: L.tabBar.selectionWidth, height: L.tabBar.selectionHeight, marginTop: L.tabBar.selectionGap, borderRadius: t.radius.none,
+    backgroundColor: C.text.primary,
+  },
 
   dock: {
     minHeight: L.dock.minHeight, paddingVertical: L.dock.verticalPadding, paddingHorizontal: L.dock.horizontalPadding,
@@ -753,6 +770,9 @@ const s = StyleSheet.create({
     borderRadius: L.segment.innerRadius, borderCurve: 'continuous', borderWidth: t.stroke.control, borderColor: C.overlay.transparent,
   },
   segmentItemOn: { backgroundColor: C.surface.paper, borderColor: C.border.control },
+  segmentItemPressed: { backgroundColor: C.surface.field },
+  segmentStacked: { flexDirection: 'column' },
+  segmentItemStacked: { flexBasis: 'auto', width: '100%' },
 
   entryRow: { flexDirection: 'row', alignItems: 'center', gap: L.entry.labelColumnGap },
   entryRowStacked: { flexDirection: 'column', alignItems: 'stretch' },

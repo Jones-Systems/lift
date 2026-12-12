@@ -1,12 +1,15 @@
 // Club Circuit (B) variant root: one local fixture state shared by five tab roots,
 // a persistent tab bar, an optional action dock and presented sheets.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View,
+  type NativeScrollEvent, type NativeSyntheticEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import type { VariantProps } from '../../types';
 import { Dock, TabBar } from './components';
-import { SheetLayer } from './sheet';
+import { SheetHost } from './sheet';
 import { PAGES, type Api } from './screens';
 import { Showcase } from './showcase';
 import { EnvProvider, t, useClubEnvironment } from './theme';
@@ -14,6 +17,9 @@ import { focusElement, installCaptureHook, setCaptureRoot } from './capture';
 import { launchState, reducer, sets, type Action, type PageId, type State } from './model';
 
 const IS_WEB = Platform.OS === 'web';
+const TOP = 0;
+/** One scroll event per frame keeps each tab's remembered offset current without extra work. */
+const SCROLL_EVENT_MS = 16;
 
 function successHaptic() {
   // Package: one light success haptic on Finish, Apply and Move commits only.
@@ -63,6 +69,30 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
     onScreenChange?.(to);
   }, [act, onScreenChange]);
   const api: Api = { act, go };
+  const closeSheet = useCallback(() => act({ type: 'close-sheet' }), [act]);
+
+  // One persistent page scroll view (tab roots never remount): each tab keeps its own offset, which is
+  // restored before paint when the tab returns instead of jumping to the top.
+  const scroller = useRef<ScrollView | null>(null);
+  const offsets = useRef<Partial<Record<PageId, number>>>({});
+  const scrolledPage = useRef<PageId>(state.screen);
+  const remember = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offsets.current[scrolledPage.current] = e.nativeEvent.contentOffset.y;
+  }, []);
+  useLayoutEffect(() => {
+    if (scrolledPage.current === state.screen) return;
+    scrolledPage.current = state.screen;
+    scroller.current?.scrollTo({ y: offsets.current[state.screen] ?? TOP, animated: false });
+  }, [state.screen]);
+  // Selecting the tab you are on returns its page to the top (native tab convention).
+  const reduceMotion = env.reduceMotion;
+  const selectTab = useCallback((to: PageId) => {
+    if (to === current.current.screen) {
+      offsets.current[to] = TOP;
+      scroller.current?.scrollTo({ y: TOP, animated: !reduceMotion });
+    }
+    go(to);
+  }, [go, reduceMotion]);
 
   // Focus returns to the control that opened a sheet once it is dismissed.
   const hadSheet = useRef(!!state.sheet);
@@ -87,16 +117,15 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
         {showcase ? <Showcase bottomInset={bottom} /> : (
           <>
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
-              <ScrollView key={state.screen} style={s.fill} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+              <ScrollView ref={scroller} testID="b.page-scroll" style={s.fill} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={SCROLL_EVENT_MS}
+                onScroll={remember} onScrollEndDrag={remember} onMomentumScrollEnd={remember}>
                 {page.scroll}
               </ScrollView>
               <Dock>{page.dock}</Dock>
             </KeyboardAvoidingView>
-            <TabBar current={state.screen} bottomInset={bottom} onSelect={go} />
-            {page.sheet ? (
-              <SheetLayer key={page.sheet.id} spec={page.sheet} topInset={top} bottomInset={bottom} onClose={() => act({ type: 'close-sheet' })} />
-            ) : null}
+            <TabBar current={state.screen} bottomInset={bottom} onSelect={selectTab} />
+            <SheetHost spec={page.sheet ?? null} topInset={top} bottomInset={bottom} onClose={closeSheet} />
           </>
         )}
       </View>
