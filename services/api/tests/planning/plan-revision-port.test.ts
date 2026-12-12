@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
@@ -323,54 +323,84 @@ test('port replay rejects expired sessions; synchronous callback and exact write
 });
 
 test('domain and port reject asynchronous callbacks, roll back SQL and contain rejected promises', async t => {
-  for (const boundary of ['domain', 'port']) {
-    for (const kind of ['rejected promise', 'rejecting async callback']) {
-      await t.test(`${boundary}: ${kind}`, () => {
-        const script = `
-          import assert from 'node:assert/strict';
-          import { Domain } from ${JSON.stringify(new URL('../../src/domain.js', import.meta.url).href)};
-          import { DomainError } from ${JSON.stringify(new URL('../../src/errors.js', import.meta.url).href)};
-          import { createCanonicalAccountWriter } from ${JSON.stringify(new URL('../../src/integration/account-modules/canonical-writer.js', import.meta.url).href)};
-          import { createPlanRevisionPort } from ${JSON.stringify(new URL('../../src/planning/plan-revision-port.js', import.meta.url).href)};
-          import { fixture } from ${JSON.stringify(new URL('../integration/account-modules/fixture.js', import.meta.url).href)};
-          const f = fixture();
-          try {
-            const domain = new Domain(f.db), writer = createCanonicalAccountWriter(f.db);
-            f.db.exec('CREATE TABLE synthetic_callback_effects(revision INTEGER NOT NULL)');
-            f.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
-              .run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic', cues: [] }));
-            const items = [{ id: 'item', exerciseId: 'exercise', setTarget: 3, repMin: 8, repMax: 12, targetKg: 0 }];
-            writer.lifecycle.withActiveWrite(f.one, () => {
-              const plan = domain.createPlan(f.one.accountId, { name: 'Synthetic', minutes: 20, items });
-              const before = domain.planRevision(f.one.accountId, plan.id, 1);
-              const effect = () => {
-                f.db.prepare('INSERT INTO synthetic_callback_effects VALUES(?)').run(2);
-                return ${kind === 'rejected promise' ? "Promise.reject(Error('synthetic callback rejection'))" : "(async () => { throw Error('synthetic callback rejection'); })()"};
-              };
-              const port = createPlanRevisionPort(domain, writer, { afterPlanWriteWithinWrite: effect });
-              assert.throws(() => ${boundary === 'domain'
-                ? "domain.mutatePlanWithinWrite(f.one.accountId, plan.id, { expectedRevision: 1, name: 'Rejected' }, effect)"
-                : "port.applyWithinWrite(f.one, { planId: plan.id, expectedRevision: 1, items, receipt: { operation: 'suggestion_accept', suggestionId: 'rejected' } })"},
-                error => error instanceof DomainError && error.status === 503 && error.code === 'plan_callback_must_be_synchronous');
-              assert.deepEqual(domain.plan(f.one.accountId, plan.id), plan);
-              assert.deepEqual(domain.planRevision(f.one.accountId, plan.id, 1), before);
-              assert.throws(() => domain.planRevision(f.one.accountId, plan.id, 2), error => error instanceof DomainError && error.code === 'not_found');
-              assert.deepEqual(f.db.prepare('SELECT * FROM synthetic_callback_effects').all(), []);
-              assert.deepEqual(f.db.prepare('SELECT * FROM command_receipts').all(), []);
-            });
-          } finally { f.close(); }
-          setImmediate(() => process.stdout.write('callback rejection contained\\n'));
-        `;
-        const env = { ...process.env };
-        delete env.NODE_OPTIONS;
-        const child = spawnSync(process.execPath, ['--unhandled-rejections=strict', '--input-type=module', '--eval', script],
-          { env, encoding: 'utf8', timeout: 5000, maxBuffer: 1024 * 1024 });
-        assert.ifError(child.error);
-        assert.equal(child.signal, null, child.stderr);
-        assert.equal(child.status, 0, child.stderr);
-        assert.equal(child.stdout, 'callback rejection contained\n');
-      });
-    }
+  const cases = (['domain', 'port'] as const).flatMap(boundary =>
+    (['rejected promise', 'rejecting async callback'] as const).map(kind => ({ boundary, kind })));
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  const runCase = (boundary: 'domain' | 'port', kind: 'rejected promise' | 'rejecting async callback') => new Promise<{
+    error: Error | null; status: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string;
+  }>(done => {
+    const script = `
+      import assert from 'node:assert/strict';
+      import { Domain } from ${JSON.stringify(new URL('../../src/domain.js', import.meta.url).href)};
+      import { DomainError } from ${JSON.stringify(new URL('../../src/errors.js', import.meta.url).href)};
+      import { createCanonicalAccountWriter } from ${JSON.stringify(new URL('../../src/integration/account-modules/canonical-writer.js', import.meta.url).href)};
+      import { createPlanRevisionPort } from ${JSON.stringify(new URL('../../src/planning/plan-revision-port.js', import.meta.url).href)};
+      import { fixture } from ${JSON.stringify(new URL('../integration/account-modules/fixture.js', import.meta.url).href)};
+      const f = fixture();
+      try {
+        const domain = new Domain(f.db), writer = createCanonicalAccountWriter(f.db);
+        f.db.exec('CREATE TABLE synthetic_callback_effects(revision INTEGER NOT NULL)');
+        f.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
+          .run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic', cues: [] }));
+        const items = [{ id: 'item', exerciseId: 'exercise', setTarget: 3, repMin: 8, repMax: 12, targetKg: 0 }];
+        writer.lifecycle.withActiveWrite(f.one, () => {
+          const plan = domain.createPlan(f.one.accountId, { name: 'Synthetic', minutes: 20, items });
+          const before = domain.planRevision(f.one.accountId, plan.id, 1);
+          const effect = () => {
+            f.db.prepare('INSERT INTO synthetic_callback_effects VALUES(?)').run(2);
+            return ${kind === 'rejected promise' ? "Promise.reject(Error('synthetic callback rejection'))" : "(async () => { throw Error('synthetic callback rejection'); })()"};
+          };
+          const port = createPlanRevisionPort(domain, writer, { afterPlanWriteWithinWrite: effect });
+          assert.throws(() => ${boundary === 'domain'
+            ? "domain.mutatePlanWithinWrite(f.one.accountId, plan.id, { expectedRevision: 1, name: 'Rejected' }, effect)"
+            : "port.applyWithinWrite(f.one, { planId: plan.id, expectedRevision: 1, items, receipt: { operation: 'suggestion_accept', suggestionId: 'rejected' } })"},
+            error => error instanceof DomainError && error.status === 503 && error.code === 'plan_callback_must_be_synchronous');
+          assert.deepEqual(domain.plan(f.one.accountId, plan.id), plan);
+          assert.deepEqual(domain.planRevision(f.one.accountId, plan.id, 1), before);
+          assert.throws(() => domain.planRevision(f.one.accountId, plan.id, 2), error => error instanceof DomainError && error.code === 'not_found');
+          assert.deepEqual(f.db.prepare('SELECT * FROM synthetic_callback_effects').all(), []);
+          assert.deepEqual(f.db.prepare('SELECT * FROM command_receipts').all(), []);
+        });
+      } finally { f.close(); }
+      setImmediate(() => process.stdout.write('callback rejection contained\\n'));
+    `;
+    const child = spawn(process.execPath, ['--unhandled-rejections=strict', '--input-type=module', '--eval', script],
+      { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const maxBuffer = 1024 * 1024;
+    let stdout = '', stderr = '', settled = false;
+    const finish = (result: { error: Error | null; status: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      done(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      finish({ error: new Error('Child timed out after 5000ms'), status: child.exitCode, signal: child.signalCode, stdout, stderr });
+    }, 5000);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      stdout += chunk;
+      if (Buffer.byteLength(stdout) > maxBuffer) { child.kill('SIGKILL'); finish({ error: new Error('stdout maxBuffer exceeded'), status: null, signal: null, stdout, stderr }); }
+    });
+    child.stderr.on('data', chunk => {
+      stderr += chunk;
+      if (Buffer.byteLength(stderr) > maxBuffer) { child.kill('SIGKILL'); finish({ error: new Error('stderr maxBuffer exceeded'), status: null, signal: null, stdout, stderr }); }
+    });
+    child.once('error', error => finish({ error, status: child.exitCode, signal: child.signalCode, stdout, stderr }));
+    child.once('close', (status, signal) => finish({ error: null, status, signal, stdout, stderr }));
+  });
+  const results = await Promise.all(cases.map(({ boundary, kind }) => runCase(boundary, kind)));
+  for (const [index, { boundary, kind }] of cases.entries()) {
+    const child = results[index]!;
+    await t.test(`${boundary}: ${kind}`, () => {
+      assert.ifError(child.error);
+      assert.equal(child.signal, null, child.stderr);
+      assert.equal(child.status, 0, child.stderr);
+      assert.equal(child.stdout, 'callback rejection contained\n');
+    });
   }
 });
 
