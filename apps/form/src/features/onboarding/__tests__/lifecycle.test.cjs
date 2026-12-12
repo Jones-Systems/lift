@@ -390,6 +390,28 @@ test('background Continue persists manual, voice, and cleared training context i
   }
 });
 
+test('unknown background save retries the original context before saving later local edits', async () => {
+  const h = harness('OnboardingFlow.tsx'); const calls = [];
+  const props = experienceProps({ onboarding: async (base, patch) => {
+    calls.push({ revision: base.revision, patch });
+    if (calls.length === 1) throw new h.ApiError(0, 'network', 'Unknown', true);
+    return { ...base, ...patch, answers: { ...base.answers, ...patch.answers }, revision: base.revision + 1 };
+  } });
+  props.account.onboarding.answers.trainingContext = 'Original context';
+  h.render(props); h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
+  const retry = h.id('a-onboarding-notice').props.action.onPress;
+  h.id('a-exp-notes').props.onChangeText('Edited context'); h.render();
+  h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
+  assert.equal(calls.length, 1); assert.equal(h.id('a-onboarding-notice').props.action.onPress, retry);
+  retry(); await settle(); h.render();
+  assert.equal(calls.length, 2); assert.deepEqual(calls[1], calls[0]);
+  assert.equal(calls[1].patch.answers.trainingContext, 'Original context');
+  assert.equal(h.id('a-exp-notes').props.value, 'Edited context');
+  h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
+  assert.deepEqual(calls[2], { revision: 5, patch: { step: 'background',
+    answers: { trainingBackground: 'returning', trainingContext: 'Edited context' } } });
+});
+
 function persistedPlanFixture(options = {}) {
   const h = harness('OnboardingFlow.tsx'), calls = [], delivered = [], done = [];
   let current = true, unauthorized = 0, accountReads = 0;

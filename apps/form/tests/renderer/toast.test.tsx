@@ -8,7 +8,7 @@ import { motionDuration } from '../../src/features/shared/motion';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { ToastProvider, useToast, type ToastApi, type ToastOptions } from '../../src/features/shared/toast';
 import {
-  initialToastState, newlyDismissed, renderedToasts, resolveSwipe, resolveToastTiming, toastReducer, TOAST_MAX_VISIBLE,
+  initialToastState, newlyDismissed, renderedToasts, resolveSwipe, resolveToastTiming, toastReducer, TOAST_DURATION, TOAST_MAX_VISIBLE,
   visibleToasts, type ToastInput, type ToastState,
 } from '../../src/features/shared/toastModel';
 
@@ -19,6 +19,13 @@ const run = (state: ToastState, ...inputs: ToastInput[]) => inputs.reduce((acc, 
 const ids = (state: ToastState) => visibleToasts(state).map((record) => record.id);
 
 describe('toast timing', () => {
+  test('default durations stay in sync with the motion tokens', () => {
+    expect(TOAST_DURATION).toEqual({
+      info: motionDuration.toastInfo, success: motionDuration.toastSuccess, warning: motionDuration.toastWarning,
+      error: motionDuration.toastError, actionMin: motionDuration.toastActionMin,
+    });
+  });
+
   test('resolves transient tone defaults, actionable minimums/persistence, and explicit overrides', () => {
     expect(resolveToastTiming({ tone: 'info' })).toEqual({ persistent: false, durationMs: 4000 });
     expect(resolveToastTiming({ tone: 'success' })).toEqual({ persistent: false, durationMs: 3600 });
