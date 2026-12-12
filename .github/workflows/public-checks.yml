@@ -53,8 +53,15 @@ jobs:
             apps/form/package-lock.json
       - name: Check CI placement contract
         run: python3 -B scripts/ci-placement.test.py
+      - name: Cache Jest transform output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.lift-jest-cache
+          key: jest-v1-${{ runner.os }}-node24-${{ hashFiles('apps/form/package-lock.json', 'apps/form/jest.config.cjs', 'apps/form/tests/renderer/setup.ts', 'apps/form/tests/renderer/resolver.cjs', 'apps/form/babel.config.*') }}
+          restore-keys: |
+            jest-v1-${{ runner.os }}-node24-
       - name: Run named public groups with locked dependencies
-        run: python3 -B scripts/run-public-checks.py --install --npm-cache "$(npm config get cache)" --output public-check-evidence
+        run: python3 -B scripts/run-public-checks.py --install --npm-cache "$(npm config get cache)" --jest-cache "$HOME/.lift-jest-cache" --output public-check-evidence
       - name: Retain selected commands and exact source evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

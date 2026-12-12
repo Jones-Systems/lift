@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
 
+const transpileCache = new Map();
 // Execute the actual component callbacks and effects with controlled promises, without a native renderer or scratch.
 function harness(file) {
   const slots = []; let cursor = 0; let effects = []; let props; let tree; let commandKeys = 0;
@@ -35,10 +36,14 @@ function harness(file) {
   function load(path) {
     if (cache.has(path)) return cache.get(path);
     const mod = { exports: {} }; cache.set(path, mod.exports);
-    const source = readFileSync(path, 'utf8');
-    const compiled = ts.transpileModule(source, { fileName: path, compilerOptions: {
-      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    let compiled = transpileCache.get(path);
+    if (compiled === undefined) {
+      const source = readFileSync(path, 'utf8');
+      compiled = ts.transpileModule(source, { fileName: path, compilerOptions: {
+        target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
+      } }).outputText;
+      transpileCache.set(path, compiled);
+    }
     const localRequire = name => {
       if (name === 'react') return react;
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };

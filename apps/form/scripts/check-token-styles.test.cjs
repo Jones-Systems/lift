@@ -8,12 +8,21 @@ const test = require('node:test');
 const APP = path.resolve(__dirname, '..');
 const SCRIPT = path.join(__dirname, 'check-token-styles.cjs');
 const BASELINE = path.join(__dirname, 'token-style-baseline.json');
+const { run } = require('./check-token-styles.cjs');
 
-function check(args = [], env = {}) {
+function checkCli(args = [], env = {}) {
   const { CI: _ci, ...inherited } = process.env;
   const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...inherited, ...env } });
   assert.equal(result.error, undefined);
   return result;
+}
+
+function check(args = [], env = {}) {
+  const { CI: _ci, ...inherited } = process.env;
+  let stdout = '';
+  let stderr = '';
+  const status = run(args, { write(chunk) { stdout += chunk; } }, { write(chunk) { stderr += chunk; } }, { ...inherited, ...env });
+  return { status, stdout, stderr };
 }
 
 function scratch(t) {
@@ -43,7 +52,7 @@ function fixture(t) {
 const inspected = output => Number(/inspected (\d+) files/.exec(output)?.[1]);
 
 test('the checked-in tree passes against its baseline and reports a non-zero inspected-file count', () => {
-  const result = check();
+  const result = checkCli();
   assert.equal(result.status, 0, result.stderr);
   const count = inspected(result.stdout);
   assert.ok(count > 34, `expected App.tsx and product files beyond the 34 variants, got ${count}`);

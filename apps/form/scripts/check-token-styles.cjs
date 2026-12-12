@@ -57,7 +57,7 @@ function scope(root) {
 
 function inspectFile(root, rel) {
   const file = path.join(root, rel);
-  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false);
   const found = [];
   function inspect(node) {
     if (ts.isPropertyAssignment(node)) {
@@ -123,11 +123,11 @@ function readBaseline(file) {
   return data.files;
 }
 
-function run(argv, out = process.stdout, err = process.stderr) {
+function run(argv, out = process.stdout, err = process.stderr, env = process.env) {
   let options;
   try {
     options = parseArgs(argv);
-    if (options.update && process.env.CI) throw new UsageError('--update-baseline is refused under CI; update the baseline intentionally in a commit.');
+    if (options.update && env.CI) throw new UsageError('--update-baseline is refused under CI; update the baseline intentionally in a commit.');
     const files = scope(options.root);
     if (files.length === 0) throw new UsageError(`Token style check inspected 0 files under ${options.root}; refusing an empty scope.`);
     if (!files.includes('App.tsx')) throw new UsageError(`Token style scope must include App.tsx under ${options.root}`);
