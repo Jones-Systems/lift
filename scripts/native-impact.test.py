@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 sys.dont_write_bytecode = True
@@ -415,19 +416,23 @@ class ShadowTests(Fixture):
 
 
 class WorkflowTests(unittest.TestCase):
+    def step_shell(self, name):
+        step = WORKFLOW.split("      - name: " + name + "\n", 1)[1].split("\n      - ", 1)[0]
+        return textwrap.dedent(step.split("        run: |\n", 1)[1])
+
     def expression(self, key):
         return re.search(r"^\s*" + re.escape(key) + r": \$\{\{ (.+) \}\}$", WORKFLOW, re.M).group(1)
 
     def evaluate(self, expression, values):
         # The supported subset is deliberately closed; unknown syntax fails tests.
-        token = r"success\(\)|[A-Za-z_][A-Za-z0-9_.]*|'[^']*'|==|!=|&&|\|\|"
+        token = r"!cancelled\(\)|success\(\)|[A-Za-z_][A-Za-z0-9_.-]*|'[^']*'|==|!=|&&|\|\||[()]"
         tokens = re.findall(token, expression)
         self.assertEqual("".join(tokens), re.sub(r"\s+", "", expression))
         mapped = []
         for item in tokens:
             if item in ("&&", "||"):
                 mapped.append({"&&": "and", "||": "or"}[item])
-            elif item in ("==", "!=") or item.startswith("'"):
+            elif item in ("==", "!=", "(", ")") or item.startswith("'"):
                 mapped.append(item)
             else:
                 mapped.append(repr(values[item]))
@@ -468,7 +473,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_receipt_shell_validates_digest_and_records_run_attempt(self):
         receipt = WORKFLOW.split("      - name: native executed ", 1)[1]
-        script = receipt.split("        run: |\n", 1)[1]
+        script = receipt.split("        run: |\n", 1)[1].split("\n  seed:\n", 1)[0]
         script = "\n".join(line[10:] for line in script.splitlines())
         subprocess.run(["bash", "-n"], input=script, text=True, check=True)
         with tempfile.TemporaryDirectory(prefix="native-receipt-", dir=ROOT / "scripts") as folder:
@@ -507,6 +512,138 @@ class WorkflowTests(unittest.TestCase):
         for key in re.findall(r"^          key: (.+)$", WORKFLOW, re.M):
             self.assertIn("steps.cache_keys.outputs.toolchain", key)
         self.assertLess(WORKFLOW.index("id: cache_keys"), WORKFLOW.index("id: native_build"))
+
+    def test_only_a_default_branch_build_of_its_own_source_can_seed(self):
+        self.assertIn("  seed:\n", WORKFLOW)
+        consumer, producer = WORKFLOW.split("\n  simulator:\n", 1)[1].split("\n  seed:\n")
+        self.assertIn("    cache-mode: read\n", consumer)
+        self.assertIn("    cache-mode: write\n", producer)
+        self.assertIn("    steps: &simulator_steps\n", consumer)
+        self.assertIn("    steps: *simulator_steps", producer)
+        self.assertIn("    env: &simulator_env\n", consumer)
+        self.assertIn("    env: *simulator_env", producer)
+        self.assertEqual(WORKFLOW.count("runs-on: xcode-27"), 2)
+        self.assertEqual(WORKFLOW.count("id: native_build"), 1)
+        self.assertNotIn("pull_request_target", WORKFLOW)
+        self.assertNotIn("  schedule:", WORKFLOW)
+        self.assertNotIn("  push:", WORKFLOW)
+        repo = "Jones-Systems/lift"
+        defaults = {"github.event_name": "workflow_dispatch", "github.repository": repo,
+                    "github.event.repository.default_branch": "build/lift",
+                    "github.ref": "refs/heads/build/lift", "github.sha": "a" * 40,
+                    "inputs.source_sha": "", "github.event.pull_request.head.repo.full_name": ""}
+        for changes, expected in (
+                ({}, "seed"), ({"inputs.source_sha": "a" * 40}, "seed"),
+                ({"inputs.source_sha": "b" * 40}, "simulator"),
+                ({"github.ref": "refs/heads/work/topic"}, "simulator"),
+                ({"github.ref": "refs/tags/build/lift"}, "simulator"),
+                ({"github.event.repository.default_branch": "other"}, "simulator"),
+                ({"github.repository": "other/lift"}, "simulator"),
+                ({"github.event_name": "pull_request", "github.ref": "refs/pull/1/merge",
+                  "github.event.pull_request.head.repo.full_name": repo}, "simulator"),
+                ({"github.event_name": "pull_request",
+                  "github.event.pull_request.head.repo.full_name": "fork/lift"}, None)):
+            values = {**defaults, **changes}
+            seed = self.evaluate(self.expression("seed"), values)
+            for active in (True, False):
+                values.update({"needs.native-shadow.outputs.seed": str(seed).lower(), "!cancelled()": active})
+                jobs = [name for name, job in (("simulator", consumer), ("seed", producer))
+                        if self.evaluate(re.search(r"^    if: \$\{\{ (.+) \}\}", job, re.M)[1], values)]
+                self.assertEqual(jobs, [expected] if active and expected else [], changes)
+
+    def test_exact_cache_keys_and_success_only_publication(self):
+        self.assertNotIn("restore-keys:", WORKFLOW)
+        self.assertNotIn("uses: actions/cache@", WORKFLOW)
+        self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 2)
+        self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 2)
+        self.assertIn("hashFiles('source/apps/form/package-lock.json')", WORKFLOW)
+        self.assertIn("hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py')", WORKFLOW)
+        keys = re.findall(r"^          key: (.+)$", WORKFLOW, re.M)
+        self.assertEqual(keys, [
+            "lift-ios-deps-v1-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-xcas-v1-${{ steps.cache_keys.outputs.toolchain }}-launch-"
+            "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}"])
+        for cache in ("downloads", "compiler"):
+            self.assertIn("with: &" + cache + "\n", WORKFLOW)
+            save = next(step for step in WORKFLOW.split("\n      - ") if "with: *" + cache in step)
+            self.assertLess(WORKFLOW.index("actions/upload-artifact@"), WORKFLOW.index(save))
+            guard = re.search(r"if: \$\{\{ (.+) \}\}", save)[1]
+            values = {"success()": True, "github.job": "seed", "steps.native_build.outputs.cache_usable": "true",
+                      f"steps.{cache}.outputs.cache-hit": ""}
+            self.assertTrue(self.evaluate(guard, values))
+            for key, value in (("success()", False), ("github.job", "simulator"),
+                               ("steps.native_build.outputs.cache_usable", ""),
+                               (f"steps.{cache}.outputs.cache-hit", "true")):
+                self.assertFalse(self.evaluate(guard, {**values, key: value}))
+
+    def test_cache_inputs_require_provenance_and_complete_toolchain(self):
+        step = WORKFLOW.split("        id: cache_keys\n", 1)[1]
+        guard = re.search(r"if: \$\{\{ (.+) \}\}", step)[1]
+        for job, event, base, digest, expected in (
+                ("seed", "workflow_dispatch", "", "a" * 64, True),
+                ("simulator", "workflow_dispatch", "", "a" * 64, False),
+                ("simulator", "pull_request", "build/lift", "a" * 64, True),
+                ("simulator", "pull_request", "feature", "a" * 64, False),
+                ("simulator", "pull_request", "build/lift", "", False)):
+            self.assertEqual(self.evaluate(guard, {"github.job": job, "github.event_name": event,
+                "github.base_ref": base, "steps.native_identity.outputs.input_digest": digest}), expected)
+        script = """
+          xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
+          xcrun() { echo 27.0; }
+          node() { echo v24.22.3; }
+          pod() { echo 1.17.0; }
+        """ + self.step_shell("Cache key inputs")
+        env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
+               "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "DRIVER": "2" * 64}
+        def key(**changes):
+            return subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                                           env={**env, **changes}, text=True)
+        # Preserve the key used by the real cold and warm builds on this image.
+        self.assertEqual(key(), f"toolchain=17eb4e8b71489787\nlock={env['LOCK']}\ndriver={env['DRIVER']}\n")
+        self.assertNotEqual(key(ImageVersion="changed"), key())
+        for field in ("LOCK", "DRIVER", "ImageOS", "ImageVersion"):
+            self.assertEqual(key(**{field: ""}), "")
+
+    def test_cold_and_partial_restores_still_build_exact_source_once(self):
+        script = """python3() { printf '%s\\n' "$@"; }\n""" + self.step_shell("Build and launch exact source")
+        with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
+            root = Path(folder) / ".lift-ios-cache"
+            env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
+                   "TOOLCHAIN": "known", "GITHUB_OUTPUT": "/dev/null"}
+            def check(enabled, **changes):
+                command = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                                                  env={**env, **changes}, text=True)
+                expected = ["tooling/apps/form/scripts/ci-ios-simulator.py", "--source", "source",
+                            "--output", "evidence", "--scratch-parent", folder, "--sha", env["SOURCE_SHA"],
+                            "--jobs", "2"]
+                self.assertEqual(command.splitlines(), expected + (["--cache-root", str(root)] if enabled else []))
+            check(True)
+            check(False, TOOLCHAIN="")
+            (root / "xcode-cas").mkdir(parents=True)
+            check(False, COMPILER_HIT="false")
+            check(True, COMPILER_HIT="true")
+            (root / "npm").mkdir()
+            check(False, COMPILER_HIT="true")
+            for name in ("cocoapods", "expo-template"):
+                (root / name).mkdir()
+            check(True, COMPILER_HIT="true", DOWNLOAD_HIT="true")
+            check(False, COMPILER_HIT="true", DOWNLOAD_HIT="true", TOOLCHAIN="")
+
+    def test_restore_does_not_imply_compiler_hits_or_double_count_diagnostics(self):
+        script = self.step_shell("Report archive restores and compiler reuse")
+        with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
+            log = Path(folder) / "evidence/xcodebuild.log"
+            log.parent.mkdir()
+            def report(text):
+                log.write_text(text)
+                return subprocess.check_output(["bash", "-eo", "pipefail", "-c", script], cwd=folder,
+                    env={"PATH": os.environ["PATH"], "GITHUB_STEP_SUMMARY": "/dev/null",
+                         "COMPILER_HIT": "true", "CACHE_USABLE": "true"}, text=True)
+            miss = "note: cache miss: llvmcas://" + "1" * 64 + " (in target 'Pods')\nCache miss\n"
+            hit = "note: cache hit: llvmcas://" + "2" * 64 + "\nCache hit\n"
+            self.assertIn("hits=0 misses=1", report(miss))
+            self.assertIn("hits=1 misses=1", report(hit + hit + miss))
+            self.assertIn("unavailable", report("Cache hit\n"))
 
 
 def cancel(signum, frame):
