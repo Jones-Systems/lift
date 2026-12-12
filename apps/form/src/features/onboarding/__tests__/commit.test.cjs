@@ -4,14 +4,19 @@ const { readFileSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const ts = require('typescript');
 
+const transpileCache = new Map();
 // Transpile the actual commit, first-plan decoder and transport error in memory against a synthetic server.
 function loader(stubs = {}) {
   const cache = new Map();
   const load = file => {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} }; cache.set(file, mod);
-    const out = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file,
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+    let out = transpileCache.get(file);
+    if (out === undefined) {
+      out = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file,
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+      transpileCache.set(file, out);
+    }
     const req = name => {
       if (Object.hasOwn(stubs, name)) return stubs[name];
       if (name.startsWith('.')) return load(resolve(dirname(file), name) + '.ts');
