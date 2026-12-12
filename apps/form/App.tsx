@@ -24,12 +24,12 @@ function JourneyRoot({ launch }: { launch: Launch }) {
 }
 
 export default function App() {
-  const fontsReady = useFormFonts();
   const query = Platform.OS === 'web' && typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search)
     : null;
   const gallery = query?.get('gallery') === '1';
   const launch = journeyLaunch(query);
+  const fontsReady = useFormFonts(!gallery && !!launch?.local);
   const capture = query?.get('capture') === '3';
   const large = query?.get('device') === 'iphone-17-pro-max';
   const frame = (

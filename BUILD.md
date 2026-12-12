@@ -166,8 +166,10 @@ normal recovery flow. The standard web gallery still uses `?gallery=1`.
 
 To create an offline comparison, start in `apps/form` with Node 24 and the
 locked dependencies. Use the public build defaults, without an API override or
-private overlay. Choose a fresh directory for each export. The single bundle
-keeps lazy modules local when the HTML file is opened directly.
+private overlay. Leave `APP_MANIFEST` unset and give Metro a new, isolated
+`TMPDIR` so it cannot reuse another app’s cached manifest. Use a fresh output
+directory for each export. A single bundle keeps lazy modules local when the
+HTML file is opened directly.
 
 ```sh
 EXPO_NO_DOTENV=1 EXPO_NO_BUNDLE_SPLITTING=1 npm run web -- --max-workers 1 --output-dir dist/compare

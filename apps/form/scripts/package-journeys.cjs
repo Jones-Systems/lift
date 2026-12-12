@@ -27,6 +27,7 @@ function readText(root, file) {
 function collectAssets(dist) {
   const fonts = JSON.parse(readText(app, 'assets/fonts/manifest.json'));
   const portraits = readText(app, 'src/journeys/portraits.ts');
+  const { faces: sampleFaces } = JSON.parse(readText(app, 'src/journeys/sample/fonts.json'));
   const licenses = new Set();
   const assets = new Map();
 
@@ -46,6 +47,9 @@ function collectAssets(dist) {
       if (!/^[a-z0-9-]+-OFL\.txt$/.test(font.license) || digest(bytes) !== font.sha256) {
         throw Error(`Font does not match the app manifest: ${source}`);
       }
+      // The Expo module table also contains the older gallery's fonts. Validate
+      // every input, but only ship the faces the sample entry loads in fonts.ts.
+      if (!sampleFaces.includes(font.alias)) return 'data:,';
       licenses.add(font.license);
     } else if (!bytes.equals(read(app, 'assets/' + source))) {
       throw Error(`Image does not match the app source: ${source}`);
@@ -59,6 +63,10 @@ function collectAssets(dist) {
   }
 
   function finish() {
+    for (const alias of sampleFaces) {
+      const font = fonts.find(entry => entry.alias === alias);
+      if (!font || !assets.has('fonts/' + font.file)) throw Error('Missing sample typeface: ' + alias);
+    }
     if (!licenses.size || !assets.has('journeys/dawn.jpg') || !assets.has('journeys/day.jpg')) {
       throw Error('Expected the Form fonts and both journey photos in this export');
     }
@@ -89,7 +97,8 @@ function readExport(directory) {
   }
 
   const bundle = readText(dist, scripts[0][1]);
-  if (!bundle.includes('data-form-journey') || !bundle.includes('form.journeys.')) {
+  if (!bundle.includes('data-form-journey') || !bundle.includes('form.journeys.') ||
+      !bundle.includes('form.sample-fonts/v1')) {
     throw Error('Build the Form journeys app with separate practice profiles before packaging');
   }
   const { embed, finish } = collectAssets(dist);
@@ -109,7 +118,7 @@ function readExport(directory) {
   for (const code of [bundle, css]) {
     const leak = leakKind(code, { binary: true });
     if (leak) throw Error(`Export contains ${leak}`);
-    if (/__FORM_ASSET_|sourceMappingURL=|\/Users\/[^/]+\/|\bapiBaseUrl["']?\s*:\s*["']https?:/.test(code)) {
+    if (/__FORM_ASSET_|sourceMappingURL=|\/Users\/[^/]+\/|\bapiBaseUrl["']?\s*:\s*["']https?:/.test(code.replaceAll('\\"', '"'))) {
       throw Error('Refusing embedded API configuration, host paths, source maps or ambiguous asset markers');
     }
   }
