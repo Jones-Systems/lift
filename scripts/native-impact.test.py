@@ -196,7 +196,8 @@ class IdentityTests(Fixture):
                            ("GITHUB_SHA", self.base), ("GITHUB_WORKFLOW_SHA", self.base),
                            ("GITHUB_REF", "refs/heads/wrong"),
                            ("GITHUB_WORKFLOW_REF", "other/workflow@ref"),
-                           ("GITHUB_REPOSITORY", "other/repo"), ("GITHUB_EVENT_NAME", "push")):
+                           ("GITHUB_REPOSITORY", "other/repo"), ("GITHUB_EVENT_NAME", "push"),
+                           ("GITHUB_EVENT_NAME", "schedule")):
             with self.subTest(key=key, value=value):
                 env = {**self.env, key: value}
                 result = impact.observe(self.source, self.tooling, env, self.event)
@@ -217,6 +218,27 @@ class IdentityTests(Fixture):
         self.assertEqual(self.observe()["input_digest"], "")
         self.event = {"inputs": []}
         self.assertEqual(self.observe()["input_digest"], "")
+
+    def test_push_to_default_branch_computes_provenance_and_rejects_other_refs(self):
+        sha = self.env["GITHUB_SHA"]
+        env = {**self.env, "SOURCE_SHA": sha, "GITHUB_EVENT_NAME": "push",
+               "GITHUB_REF": "refs/heads/build/lift",
+               "GITHUB_WORKFLOW_REF": "Jones-Systems/lift/" + impact.WORKFLOW + "@refs/heads/build/lift"}
+        event = {"ref": "refs/heads/build/lift", "after": sha}
+        result = impact.observe(self.tooling, self.tooling, env, event, self.tooling / impact.HELPER)
+        self.assert_full(result)
+        self.assertRegex(result["input_digest"], r"^[0-9a-f]{64}$")
+        self.assertEqual(result["record"]["provenance"]["event"], "push")
+        for src_repo, bad_env, bad_event in (
+                (self.tooling,
+                 {**env, "GITHUB_REF": "refs/heads/work/topic",
+                  "GITHUB_WORKFLOW_REF": "Jones-Systems/lift/" + impact.WORKFLOW + "@refs/heads/work/topic"},
+                 {"ref": "refs/heads/work/topic", "after": sha}),
+                (self.tooling, env, {"ref": "refs/heads/build/lift", "after": self.base}),
+                (self.source, {**env, "SOURCE_SHA": self.head}, event)):
+            failed = impact.observe(src_repo, self.tooling, bad_env, bad_event, self.tooling / impact.HELPER)
+            self.assertEqual(failed["input_digest"], "")
+            self.assertEqual(failed["reason"], "push-ref-mismatch")
 
     def test_missing_path_wrong_type_and_modes(self):
         target = self.tooling / impact.WORKFLOW
@@ -369,6 +391,44 @@ class ShadowTests(Fixture):
         self.assertEqual(result["changed_inputs"], ["closure:services/api"])
         self.assertEqual(result["would_skip"], "false")
 
+    def test_type_only_cross_area_imports_stay_contained_while_runtime_imports_extend(self):
+        self.write(
+            self.source,
+            "apps/form/types.ts",
+            "import type { Foo } from '../../services/api/index';\n"
+            "import type {\n  Bar,\n} from '../../services/api/index';\n"
+            "export type { Baz } from '../../services/api/index';\n"
+            "import { type Qux, type Quux as Q } from '../../services/api/index';\n"
+            "// import { commentedOut } from '../../services/api/index';\n"
+            "/* require('../../services/api/index'); */\n"
+            "export const ok = 1;\n",
+        )
+        self.source_changed()
+        self.rebase()
+        self.write(self.source, "services/api/index.ts", "export type Foo = number;\n")
+        self.source_changed()
+        result = self.shadow()
+        self.assertEqual(result["closure"], "contained-static")
+        self.assertEqual(result["closure_roots"], ["apps/form"])
+        self.assertEqual(result["changed_inputs"], [])
+        self.assertEqual(result["would_skip"], "true")
+
+        for name, snippet in (
+                ("mixed", "import { type Foo, bar } from '../../services/api/index';\n"),
+                ("default-named-type", "import type from '../../services/api/index';\n"),
+                ("side-effect", "import '../../services/api/index';\n"),
+                ("require", "const api = require('../../services/api/index');\n")):
+            with self.subTest(kind=name):
+                self.write(self.source, "apps/form/runtime.ts", snippet)
+                self.source_changed()
+                self.rebase()
+                self.write(self.source, "services/api/index.ts", f"export const v = '{name}';\n")
+                self.source_changed()
+                res = self.shadow()
+                self.assertEqual(res["closure"], "extended-static")
+                self.assertEqual(res["closure_roots"], ["apps/form", "services/api"])
+                self.assertEqual(res["would_skip"], "false")
+
     def test_escaping_dependencies_never_predict_skip(self):
         for path, text, finding in (
                 ("apps/form/package.json", '{"dependencies":{"x":"file:../../outside"}}', "local-dependency"),
@@ -483,9 +543,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("actions: read", WORKFLOW)
 
     def test_identity_runs_after_both_checkouts_before_native_work(self):
-        self.assertLess(WORKFLOW.index("path: source"), WORKFLOW.index("id: native_identity"))
-        self.assertLess(WORKFLOW.index("scripts/native-impact.test.py"), WORKFLOW.index("scripts/native-impact.py --"))
-        self.assertLess(WORKFLOW.index("scripts/native-impact.py --"), WORKFLOW.index("actions/setup-node@"))
+        shadow = WORKFLOW.split("\n  native-shadow:\n", 1)[1].split("\n  simulator:\n", 1)[0]
+        simulator = WORKFLOW.split("\n  simulator:\n", 1)[1].split("\n  seed:\n", 1)[0]
+        self.assertIn("python3 tooling/scripts/native-impact.test.py", shadow)
+        self.assertIn("python3 tooling/apps/form/scripts/ci-ios-simulator.test.py", shadow)
+        self.assertNotIn("native-impact.test.py", simulator)
+        self.assertNotIn("ci-ios-simulator.test.py", simulator)
+        self.assertLess(shadow.index("scripts/native-impact.test.py"), shadow.index("scripts/native-impact.py --shadow"))
+        self.assertLess(simulator.index("path: source"), simulator.index("id: native_identity"))
+        self.assertLess(simulator.index("scripts/native-impact.py --source"), simulator.index("actions/setup-node@"))
 
     def test_receipt_shell_validates_digest_and_records_run_attempt(self):
         receipt = WORKFLOW.split("      - name: native executed ", 1)[1]
@@ -521,12 +587,16 @@ class WorkflowTests(unittest.TestCase):
 
     def test_caches_never_restore_build_products(self):
         paths = re.findall(r"~/\.lift-ios-cache/[a-z-]+", WORKFLOW)
-        self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/cocoapods", "~/.lift-ios-cache/expo-template",
-                                             "~/.lift-ios-cache/npm", "~/.lift-ios-cache/xcode-cas"])
+        self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/cocoapods", "~/.lift-ios-cache/cocoapods-repos",
+                                             "~/.lift-ios-cache/expo-template", "~/.lift-ios-cache/npm",
+                                             "~/.lift-ios-cache/xcode-cas"])
         self.assertNotIn("DerivedData", WORKFLOW)
         self.assertNotIn("Build/Products", WORKFLOW)
-        for key in re.findall(r"^          key: (.+)$", WORKFLOW, re.M):
-            self.assertIn("steps.cache_keys.outputs.toolchain", key)
+        for key in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", WORKFLOW, re.M):
+            if not key.startswith("*"):
+                self.assertIn("steps.cache_keys.outputs.toolchain", key)
+        for prefix in re.findall(r"^            (lift-ios-[^\n]+)$", WORKFLOW, re.M):
+            self.assertIn("steps.cache_keys.outputs.toolchain", prefix)
         self.assertLess(WORKFLOW.index("id: cache_keys"), WORKFLOW.index("id: native_build"))
 
     def test_only_a_default_branch_build_of_its_own_source_can_seed(self):
@@ -542,7 +612,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(WORKFLOW.count("id: native_build"), 1)
         self.assertNotIn("pull_request_target", WORKFLOW)
         self.assertNotIn("  schedule:", WORKFLOW)
-        self.assertNotIn("  push:", WORKFLOW)
+        push_block = WORKFLOW.split("\n  push:\n", 1)[1].split("\n  pull_request:\n", 1)[0]
+        self.assertIn("    branches: [build/lift]\n", push_block)
+        self.assertEqual(re.findall(r"      - '([^']+)'", push_block), [
+            "apps/form/package-lock.json",
+            "apps/form/app.json",
+            "apps/form/app.config.ts",
+            "apps/form/modules/**",
+            "apps/form/scripts/ci-ios-simulator.py",
+            ".github/workflows/form-ios-simulator.yml",
+        ])
         repo = "Jones-Systems/lift"
         defaults = {"github.event_name": "workflow_dispatch", "github.repository": repo,
                     "github.event.repository.default_branch": "build/lift",
@@ -550,6 +629,9 @@ class WorkflowTests(unittest.TestCase):
                     "inputs.source_sha": "", "github.event.pull_request.head.repo.full_name": ""}
         for changes, expected in (
                 ({}, "seed"), ({"inputs.source_sha": "a" * 40}, "seed"),
+                ({"github.event_name": "push"}, "seed"),
+                ({"github.event_name": "push", "github.ref": "refs/heads/work/topic"}, "simulator"),
+                ({"github.event_name": "push", "github.repository": "other/lift"}, "simulator"),
                 ({"inputs.source_sha": "b" * 40}, "simulator"),
                 ({"github.ref": "refs/heads/work/topic"}, "simulator"),
                 ({"github.ref": "refs/tags/build/lift"}, "simulator"),
@@ -568,20 +650,27 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(jobs, [expected] if active and expected else [], changes)
 
     def test_exact_cache_keys_and_success_only_publication(self):
-        self.assertNotIn("restore-keys:", WORKFLOW)
         self.assertNotIn("uses: actions/cache@", WORKFLOW)
         self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 2)
         self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 2)
+        self.assertEqual(WORKFLOW.count("restore-keys:"), 2)
         self.assertIn("hashFiles('source/apps/form/package-lock.json')", WORKFLOW)
         self.assertIn("hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py')", WORKFLOW)
-        keys = re.findall(r"^          key: (.+)$", WORKFLOW, re.M)
+        keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", WORKFLOW, re.M) if not k.startswith("*")]
         self.assertEqual(keys, [
-            "lift-ios-deps-v1-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
-            "lift-ios-xcas-v1-${{ steps.cache_keys.outputs.toolchain }}-launch-"
+            "lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"
             "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}"])
+        restore_prefixes = re.findall(r"^            (lift-ios-[^\n]+)$", WORKFLOW, re.M)
+        self.assertEqual(restore_prefixes, [
+            "lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-",
+            "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"])
         for cache in ("downloads", "compiler"):
-            self.assertIn("with: &" + cache + "\n", WORKFLOW)
-            save = next(step for step in WORKFLOW.split("\n      - ") if "with: *" + cache in step)
+            self.assertIn(f"path: &{cache}_path", WORKFLOW)
+            self.assertIn(f"key: &{cache}_key ", WORKFLOW)
+            save = next(step for step in WORKFLOW.split("\n      - ") if f"key: *{cache}_key" in step)
+            self.assertIn(f"path: *{cache}_path", save)
+            self.assertNotIn("restore-keys:", save)
             self.assertLess(WORKFLOW.index("actions/upload-artifact@"), WORKFLOW.index(save))
             guard = re.search(r"if: \$\{\{ (.+) \}\}", save)[1]
             values = {"success()": True, "github.job": "seed", "steps.native_build.outputs.cache_usable": "true",
@@ -597,7 +686,9 @@ class WorkflowTests(unittest.TestCase):
         guard = re.search(r"if: \$\{\{ (.+) \}\}", step)[1]
         for job, event, base, digest, expected in (
                 ("seed", "workflow_dispatch", "", "a" * 64, True),
-                ("simulator", "workflow_dispatch", "", "a" * 64, False),
+                ("seed", "push", "", "a" * 64, True),
+                ("simulator", "workflow_dispatch", "", "a" * 64, True),
+                ("simulator", "push", "", "a" * 64, False),
                 ("simulator", "pull_request", "build/lift", "a" * 64, True),
                 ("simulator", "pull_request", "feature", "a" * 64, False),
                 ("simulator", "pull_request", "build/lift", "", False)):
@@ -631,19 +722,19 @@ class WorkflowTests(unittest.TestCase):
                                                   env={**env, **changes}, text=True)
                 expected = ["tooling/apps/form/scripts/ci-ios-simulator.py", "--source", "source",
                             "--output", "evidence", "--scratch-parent", folder, "--sha", env["SOURCE_SHA"],
-                            "--jobs", "2"]
+                            "--jobs", "3"]
                 self.assertEqual(command.splitlines(), expected + (["--cache-root", str(root)] if enabled else []))
             check(True)
             check(False, TOOLCHAIN="")
             (root / "xcode-cas").mkdir(parents=True)
-            check(False, COMPILER_HIT="false")
-            check(True, COMPILER_HIT="true")
+            check(False, COMPILER_MATCHED="")
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev")
             (root / "npm").mkdir()
-            check(False, COMPILER_HIT="true")
-            for name in ("cocoapods", "expo-template"):
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev")
+            for name in ("cocoapods", "cocoapods-repos", "expo-template"):
                 (root / name).mkdir()
-            check(True, COMPILER_HIT="true", DOWNLOAD_HIT="true")
-            check(False, COMPILER_HIT="true", DOWNLOAD_HIT="true", TOOLCHAIN="")
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", DOWNLOAD_MATCHED="lift-ios-deps-v2-known-prev")
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", DOWNLOAD_MATCHED="lift-ios-deps-v2-known-prev", TOOLCHAIN="")
 
     def test_restore_does_not_imply_compiler_hits_or_double_count_diagnostics(self):
         script = self.step_shell("Report archive restores and compiler reuse")

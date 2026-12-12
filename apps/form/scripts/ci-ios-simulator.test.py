@@ -841,8 +841,11 @@ class CacheTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, '', '')
         def run(command, *, cwd, env, log, **kwargs):
             if command[:2] == ['npm', 'ci']:
+                seen['npm_ci'] = command
                 seen['npm_cache'] = env['npm_config_cache']
+                seen['pods_home'] = env['CP_HOME_DIR']
                 seen['pods_cache'] = env['CP_CACHE_DIR']
+                seen['pods_repos'] = env['CP_REPOS_DIR']
             if command[0] == 'xcodebuild':
                 seen['xcodebuild'] = command
                 built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
@@ -889,9 +892,15 @@ class CacheTests(unittest.TestCase):
         command = seen['xcodebuild']
         self.assertEqual(command[command.index('-jobs') + 1], '1')
         self.assertFalse(any(arg.startswith('COMPILATION_CACHE') for arg in command))
+        self.assertFalse(any(arg.startswith('SWIFT_ENABLE_COMPILE_CACHE') for arg in command))
+        self.assertIn('DEBUG_INFORMATION_FORMAT=dwarf', command)
+        self.assertIn('DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO', command)
+        self.assertNotIn('--prefer-offline', seen['npm_ci'])
         self.assertIsNone(seen['scratch_name'])
         self.assertTrue(seen['npm_cache'].startswith(seen['scratch']))
+        self.assertTrue(seen['pods_home'].startswith(seen['scratch']))
         self.assertTrue(seen['pods_cache'].startswith(seen['scratch']))
+        self.assertTrue(seen['pods_repos'].startswith(seen['scratch']))
         self.assertEqual(seen['downloads'], 1)
         self.assertFalse(manifest['compilation_cache'])
         self.assertNotIn('cache', manifest)
@@ -899,33 +908,131 @@ class CacheTests(unittest.TestCase):
         self.assertTrue(manifest['scratch_removed'])
         self.assertEqual(manifest['build_telemetry']['returncode'], 0)
         self.assertIn('build', manifest['stage_seconds'])
+        self.assertIn('simulator_boot_overlap_seconds', manifest)
         self.assertNotIn('_stage_started', manifest)
 
     def test_cache_root_shares_only_verified_inputs_and_compiler_results(self):
         cache = self.parent / 'cache'
-        manifest, seen = self.launch('cold', cache=cache, jobs=2)
+        manifest, seen = self.launch('cold', cache=cache, jobs=3)
         command = seen['xcodebuild']
-        self.assertEqual(command[command.index('-jobs') + 1], '2')
-        self.assertIn('COMPILATION_CACHE_ENABLE_CACHING=YES', command)
-        self.assertIn('COMPILATION_CACHE_CAS_PATH=' + str(cache.resolve() / 'xcode-cas'), command)
+        self.assertEqual(command[command.index('-jobs') + 1], '3')
+        for setting in (
+            'COMPILATION_CACHE_ENABLE_CACHING=YES',
+            'COMPILATION_CACHE_CAS_PATH=' + str(cache.resolve() / 'xcode-cas'),
+            'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES',
+            'SWIFT_ENABLE_COMPILE_CACHE=YES',
+            'CLANG_ENABLE_COMPILE_CACHE=YES',
+            'SWIFT_ENABLE_EXPLICIT_MODULES=YES',
+            'SWIFT_COMPILATION_MODE=singlefile',
+            'DEBUG_INFORMATION_FORMAT=dwarf',
+            'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
+        ):
+            self.assertIn(setting, command)
+        self.assertIn('--prefer-offline', seen['npm_ci'])
         self.assertEqual(command[-1], 'build')
         self.assertIn('-configuration', command)
         self.assertEqual(command[command.index('-configuration') + 1], 'Release')
         self.assertTrue(seen['products_in_scratch'], 'products must never come from the cache')
         self.assertEqual(seen['scratch_name'], 'form-ios-build')
         self.assertEqual(seen['npm_cache'], str(cache.resolve() / 'npm'))
+        self.assertTrue(seen['pods_home'].startswith(seen['scratch']))
         self.assertEqual(seen['pods_cache'], str(cache.resolve() / 'cocoapods'))
+        self.assertEqual(seen['pods_repos'], str(cache.resolve() / 'cocoapods-repos'))
         self.assertEqual(manifest['cache']['expo_template'], 'miss')
-        self.assertEqual(manifest['xcodebuild_jobs'], 2)
+        self.assertIn('cocoapods_repos_restored_mb', manifest['cache'])
+        self.assertIn('cocoapods_repos_final_mb', manifest['cache'])
+        self.assertEqual(manifest['xcodebuild_jobs'], 3)
         self.assertEqual(manifest['build_telemetry']['cache_hit_remarks'], 1)
         self.assertTrue(manifest['scratch_removed'])
         self.assertEqual((cache / 'expo-template' / Path(ci.TEMPLATE_URL).name).read_bytes(), b'pinned template')
         summary = (self.parent / 'cold-summary.md').read_text()
-        self.assertIn('"xcodebuild_jobs": 2', summary)
+        self.assertIn('"xcodebuild_jobs": 3', summary)
         # A second run reuses the byte-verified template without downloading.
-        manifest, seen = self.launch('warm', cache=cache, jobs=2)
+        manifest, seen = self.launch('warm', cache=cache, jobs=3)
         self.assertEqual(manifest['cache']['expo_template'], 'hit')
         self.assertEqual(seen['downloads'], 0)
+
+    def test_warm_background_simulator_boot_overlaps_build_and_cleans_up_on_build_failure(self):
+        import threading
+        from types import SimpleNamespace
+        import tarfile
+        cache = self.parent / 'warm-fail-cache'
+        (cache / 'xcode-cas').mkdir(parents=True)
+        (cache / 'xcode-cas' / 'entry.bin').write_bytes(b'x' * (2 * 1024 * 1024))
+        source = self.parent / 'warm-fail-source'
+        app = source / 'apps/form'
+        (app / 'ios').mkdir(parents=True)
+        (app / 'package-lock.json').write_text('{}')
+        (app / 'package.json').write_text('{}')
+        (app / 'ios/Podfile.lock').write_text('locked')
+        output = self.parent / 'warm-fail-evidence'
+        args = SimpleNamespace(source=str(source), output=str(output),
+                               scratch_parent=str(self.parent), sha='d' * 40,
+                               cache_root=str(cache), jobs=3)
+        created = threading.Event()
+        calls = []
+        def capture(command, **kwargs):
+            if command[:2] == ['git', 'rev-parse']: return args.sha
+            if command[:2] == ['git', 'status']: return ''
+            if command == ['uname', '-m']: return 'arm64'
+            if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
+            if command[:3] == ['xcrun', 'simctl', 'create']:
+                created.set()
+                return 'warm-orphan-device'
+            if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
+            return 'version'
+        def native(command, **kwargs):
+            if command[:2] == ['git', 'archive']:
+                with tarfile.open(command[4], 'w') as archive:
+                    archive.add(source / 'apps', arcname='apps')
+            calls.append(command)
+            if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
+                return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': []}}), '')
+            return subprocess.CompletedProcess(command, 0, '', '')
+        def run(command, *, cwd, env, log, **kwargs):
+            if command[0] == 'xcodebuild':
+                self.assertTrue(created.wait(timeout=5), 'warm build must overlap simctl create with xcodebuild')
+                raise subprocess.CalledProcessError(65, command)
+            return 0
+        def retrieve(url, path):
+            Path(path).write_bytes(b'pinned template')
+        actual_hash = ci.sha256
+        def digest(path):
+            data = path.read_bytes() if path.is_file() else b''
+            return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
+        with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
+             patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
+             patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
+             patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
+             redirect_stdout(io.StringIO()):
+            with self.assertRaises(subprocess.CalledProcessError):
+                ci.build(args)
+        manifest = json.loads((output / 'manifest.json').read_text())
+        self.assertEqual(manifest['status'], 'failed')
+        self.assertEqual(manifest['simulator_udid'], 'warm-orphan-device')
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertTrue(manifest['scratch_removed'])
+        self.assertEqual(calls[-3:], [['xcrun', 'simctl', 'shutdown', 'warm-orphan-device'],
+                                      ['xcrun', 'simctl', 'delete', 'warm-orphan-device'],
+                                      ['xcrun', 'simctl', 'list', 'devices', '-j']])
+
+    def test_background_simulator_boot_error_surfaces_and_cleans_up_device(self):
+        manifest = {}
+        with patch.object(ci, 'capture', return_value='failed-boot-device'), \
+             patch.object(ci, 'run', side_effect=subprocess.CalledProcessError(1, ['xcrun', 'simctl', 'boot'])):
+            boot = ci.SimulatorBoot(sha='e' * 40, cwd=self.parent, env={}, log=self.parent / 'sim.log', delay_seconds=0)
+            boot.start()
+            with self.assertRaises(subprocess.CalledProcessError):
+                boot.wait(manifest)
+            self.assertEqual(boot.abort(), 'failed-boot-device')
+        self.assertEqual(manifest['simulator_udid'], 'failed-boot-device')
+
+    def test_cold_build_delay_cancels_without_creating_simulator_on_early_abort(self):
+        with patch.object(ci, 'capture') as cap:
+            boot = ci.SimulatorBoot(sha='f' * 40, cwd=self.parent, env={}, log=self.parent / 'sim.log', delay_seconds=120)
+            boot.start()
+            self.assertIsNone(boot.abort())
+        cap.assert_not_called()
 
     def test_tampered_template_cache_is_replaced_by_verified_download(self):
         cache = self.parent / 'cache'
