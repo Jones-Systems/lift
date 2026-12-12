@@ -28,6 +28,7 @@ import { trainingErrorCopy } from './copy';
 import { CoachHub } from './CoachHub';
 import { coachSummaries } from './hubSummaries';
 import { FinishRecap } from './FinishRecap';
+import { useLiveDesign } from '../../coreLab/live/context';
 import { IDLE, type ResumeState } from './ResumeFeedback';
 import { MovementProgressScreen } from './MovementProgress';
 import { rangeCoverage, wantsMorePages, type RangeId } from './progressModel';
@@ -105,6 +106,7 @@ export function TrainingSlot(ctx: HomeSlotContext) {
 }
 
 function TrainingHome(ctx: HomeSlotContext) {
+  const design = useLiveDesign();
   const { resources, appMode, account } = ctx;
   const loadUnit = account.preferences.loadUnit;
   const insets = useSafeAreaInsets();
@@ -473,7 +475,7 @@ function TrainingHome(ctx: HomeSlotContext) {
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans('Workout'); },
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
-    screen = <TodayScreen name={account.profile.name} appMode={appMode} schedule={scheduleSnapshot.view} legacyPlans={ctx.plans}
+    screen = <TodayScreen name={account.profile.name} appMode={appMode} exercises={exercises} loadUnit={loadUnit} schedule={scheduleSnapshot.view} legacyPlans={ctx.plans}
       activePlan={ctx.activePlan} active={activeSession} history={legacyPages} stats={numericStats} start={start} resume={resumeState}
       entries={entries} selectedDate={selectedDate} canReschedule={Boolean(ctx.schedule)} onSelectDate={setSelectedDate}
       onSettings={() => ctx.openSettings('Today')}
@@ -496,13 +498,20 @@ function TrainingHome(ctx: HomeSlotContext) {
         onRange={setRange} onShowAllTime={() => setRange('all')} onBack={popProgress}
         onOpen={(id) => openDetail(id, 'History')} onLoadMore={() => void loadMore()} onRefresh={() => void loadHistory()} onStartWorkout={() => setTab('workout')} />;
     } else if (route.name === 'recap' && legacySession.status === 'ready') {
-      progressScreen = <FinishRecap session={legacySession.value} appMode={appMode} exercises={exercises} loadUnit={loadUnit}
-        onViewWorkout={() => setProgress([{ name: 'stats' }, { name: 'session', id: route.id, back: 'Progress' }])}
-        onThisWeek={() => {
+      const recapProps: React.ComponentProps<typeof FinishRecap> = {
+        session: legacySession.value, appMode, exercises, loadUnit,
+        onViewWorkout: () => setProgress([{ name: 'stats' }, { name: 'session', id: route.id, back: 'Progress' }]),
+        onThisWeek: () => {
           setProgress([{ name: 'stats' }]);
           if (ctx.schedule) selectTab('plan'); else { setResume(IDLE); setTab('today'); refreshAll(); }
-        }}
-        onBack={popProgress} onDockHeight={height => setDockHeights(d => (d.recap === height ? d : { ...d, recap: height }))} />;
+        },
+        onBack: popProgress,
+        onDockHeight: height => setDockHeights(d => (d.recap === height ? d : { ...d, recap: height })),
+      };
+      const LiveRecap = design ? (require('../../coreLab/live/recap') as typeof import('../../coreLab/live/recap')).LiveRecap : null;
+      progressScreen = design && LiveRecap
+        ? <LiveRecap {...recapProps} design={design} />
+        : <FinishRecap {...recapProps} />;
     } else if (route.name === 'session' || route.name === 'recap') {
       const id = route.id, back = route.name === 'session' ? route.back : 'Progress';
       progressScreen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={back}

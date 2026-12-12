@@ -4,6 +4,7 @@
 // provably cover the chosen range (progressModel.ts); nothing is invented while pages are still loading.
 import { StyleSheet, View } from 'react-native';
 import type { AppMode, History, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import { useLiveDesign } from '../../coreLab/live/context';
 import { Icon } from '../shared/icons';
 import { InlineStatus } from '../shared/inline';
 import { PressFeedback } from '../shared/motionPrimitives';
@@ -18,7 +19,7 @@ import {
   movementFocal, movementSeries, movementSessions, movementSummaries, rangeHeading, rangeLoad, rangeSince, statsMovementSummaries,
   trendMetric, type Focal, type MovementSummary, type RangeId, type SeriesPoint,
 } from './progressModel';
-import { CoverageLine, ProgressNumber, RangeBar, RangeStatus, SessionTrend } from './ProgressParts';
+import { CoverageLine, ProgressNumber, RangeBar, RangeStatus, SessionTrend, useRangeLayout } from './ProgressParts';
 
 type LoadUnit = Preferences['loadUnit'];
 
@@ -42,6 +43,9 @@ export function MovementProgressScreen({
   onOpenDetail?: () => void;
 }) {
   const { large } = useTextScale();
+  const { stacked } = useRangeLayout();
+  const design = useLiveDesign();
+  const headingStyle = design ? { color: design.theme.ink, fontFamily: design.theme.display } : undefined;
   const clock = now ?? new Date();
   const advanced = appMode === 'advanced';
   const all = range === 'all';
@@ -87,9 +91,11 @@ export function MovementProgressScreen({
 
   return (
     <Screen testID="screen-movement-progress" nav={<Nav back={backLabel} onBack={onBack} />}
-      sticky={large ? undefined : <Gutter style={s.sticky}>{bar}</Gutter>}>
-      <Gutter><Title text={exerciseName} testID="a-movement-title" /></Gutter>
-      {large ? <Section tight>{bar}</Section> : null}
+      sticky={stacked ? undefined : <Gutter style={[s.sticky, design && { backgroundColor: design.theme.paper }]}>{bar}</Gutter>}>
+      <Gutter>{design
+        ? <Txt role="pageTitle" accessibilityRole="header" testID="a-movement-title" style={headingStyle}>{exerciseName}</Txt>
+        : <Title text={exerciseName} testID="a-movement-title" />}</Gutter>
+      {stacked ? <Section tight>{bar}</Section> : null}
       <Section>
         {coverage && summary ? <CoverageLine text={coverage} testID="a-movement-coverage" /> : null}
         {body}
@@ -98,7 +104,10 @@ export function MovementProgressScreen({
         <>
           {points.length >= 2 && !large ? (
             <Section>
-              <Txt role="sectionTitle" accessibilityRole="header">{metric === 'bestKg' ? TC.trendHeaviest : TC.trendReps}</Txt>
+              <Txt role="sectionTitle" style={headingStyle} accessibilityRole="header">{metric === 'bestKg' ? TC.trendHeaviest : TC.trendReps}</Txt>
+              {design && sessions.length > points.length ? (
+                <CoverageLine text={`Showing the latest ${plural(points.length, 'workout', 'workouts')} with this movement.`} />
+              ) : null}
               <SessionTrend points={points} metric={metric} unit={loadUnit} title={metric === 'bestKg' ? TC.trendHeaviest : TC.trendReps} />
             </Section>
           ) : null}
@@ -124,6 +133,11 @@ export function MovementProgressScreen({
       {all && history.status === 'error' ? (
         <Section tight>
           <InlineStatus tone="error" message={HC.historyFailed} onRetry={onRetryHistory} retryLabel={HC.retry} testID="a-movement-history-error" />
+        </Section>
+      ) : null}
+      {design && history.status === 'ready' && history.refreshError ? (
+        <Section tight>
+          <InlineStatus tone="info" message={TC.getUnavailable} onRetry={onRetryHistory} retryLabel={HC.retry} testID="a-movement-history-stale" />
         </Section>
       ) : null}
       {onOpenDetail ? (
@@ -173,18 +187,19 @@ function Focal({ summary, focal, mode, unit }: { summary: MovementSummary; focal
 function MovementSessionRow({ session, point, mode, unit, onPress, last }: {
   session: WorkoutSession; point: SeriesPoint | null; mode: AppMode; unit: LoadUnit; onPress: () => void; last?: boolean;
 }) {
+  const theme = useLiveDesign()?.theme;
   const meta = point ? [plural(point.sets, 'set', 'sets')] : [];
   if (point && mode === 'advanced' && point.bestKg > 0) meta.push(`best ${loadLabel(point.bestKg, unit)}`);
   else if (point) meta.push(plural(point.reps, 'rep', 'reps'));
   const title = `${sessionDate(session.startedAt)} · ${session.planSnapshot.name}`;
   return (
     <PressFeedback kind="row" testID={`a-movement-session-${session.id}`} onPress={onPress}
-      accessibilityLabel={`${title}, ${meta.join(', ')}`} style={[s.row, last && s.last]}>
+      accessibilityLabel={`${title}, ${meta.join(', ')}`} style={[s.row, theme && { borderBottomColor: theme.line }, last && s.last]}>
       <View style={s.rowText}>
-        <Txt role="bodyStrong">{title}</Txt>
-        {meta.length ? <MetaLine items={meta} /> : null}
+        <Txt role="bodyStrong" style={theme && { color: theme.ink }}>{title}</Txt>
+        {meta.length ? <MetaLine items={meta} color={theme?.muted} /> : null}
       </View>
-      <View style={s.chevron}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>
+      <View style={s.chevron}><Icon name="chevron-right" size={L.icon.inline} color={theme?.muted ?? t.color.secondary} /></View>
     </PressFeedback>
   );
 }

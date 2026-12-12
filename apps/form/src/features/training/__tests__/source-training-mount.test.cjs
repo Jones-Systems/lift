@@ -46,6 +46,7 @@ function loader(react, key, appState) {
       } }).outputText);
     }
     const requireModule = specifier => {
+      if (specifier === '../../coreLab/live/context') return { useLiveDesign: () => null };
       if (specifier === 'react') return react;
       if (specifier === 'react/jsx-runtime') return jsx;
       if (specifier === 'react-native') return { AppState: appState, View: 'View', StyleSheet: { create: value => value } };

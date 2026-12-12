@@ -47,7 +47,7 @@ for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'leg
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
   'SessionSummary', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
-const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, ...resumeFeedback, HC: hubCopy.HC, s: { targets: {} } });
+const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, ...resumeFeedback, HC: hubCopy.HC, variantTheme: null, s: { targets: {} } });
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve, reject;
@@ -102,7 +102,7 @@ function fixture(startWorkout, accountId = 'account-1', extra = {}) {
     openPlans: from => { calls.openPlans.push(from); }, openSettings: () => undefined, openCues: () => undefined, openPlan: () => undefined,
     ...(extra.schedule ? { schedule: { refresh: async () => { calls.scheduleRefresh++; } } } : {}) };
   const scheduleSnapshot = { view: { status: 'error', error: today.SCHEDULE_UNSUPPORTED }, command: null, busy: false };
-  const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
+  const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, useLiveDesign: () => null, decodePlan, useCommandKey: commands.useCommandKey,
     ...feedback,
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen', CoachHub: 'CoachHub', WeekScreen: 'WeekScreen',

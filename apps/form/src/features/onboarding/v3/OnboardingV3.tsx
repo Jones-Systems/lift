@@ -1,6 +1,6 @@
 // The v3 onboarding container: one persistent stage over a stepped transition, an anchored footer, and every
-// rule about what Continue, Skip and Back do. State lives in one mutable record (`S`) plus a re-render, so an
-// async commit callback always reads the current draft; screens are presentational (see `screens/`).
+// rule about what Continue, Skip and Back do. The mutable record (`S`) keeps the current draft available to
+// async commit callbacks. Edition practice has its own temporary editor state outside that record.
 //
 // Nothing reaches the server before Building. The device draft is saved 300 ms after a change (and at once on a
 // step change or when the app leaves the foreground), and frozen when the commit starts. The handoff marker is
@@ -13,11 +13,16 @@ import type { Account, Exercise, StoredPlan, StoredWorkoutSession } from '../../
 import { ApiError } from '../../../api/transport';
 import type { FormResources } from '../../../api/resources';
 import { captureFirstPlanConfirmation } from '../../../api/firstPlan';
+import { useLiveDesign } from '../../../coreLab/live/context';
+import { Frame } from '../../../coreLab/live/onboarding/Frame';
+import { Practice, usePracticeSet } from '../../../coreLab/live/onboarding/Practice';
+import { LiveStage } from '../../../coreLab/live/onboarding/Scene';
 import { useTextScale } from '../../../variants/a/theme';
 import { errorCopy } from '../../shared/copy';
 import { haptic, motionDuration } from '../../shared/motion';
 import { Gutter, Nav, useContinuity } from '../../shared/ui';
 import { L, t } from '../../shared/tokens';
+import { TC } from '../../training/copy';
 import {
   CommitStopped, commitOnboarding, runFirstPlanOnly, runScheduleOnly,
   type CommitEvent, type CommitHandoff, type CommitInput, type PlanOutcome, type ScheduleTemplatePort, type StoredFirstPlanCommand,
@@ -180,6 +185,7 @@ async function bootstrap(props: OnboardingV3Props): Promise<Boot> {
 }
 
 export function OnboardingV3(props: OnboardingV3Props) {
+  const design = useLiveDesign();
   const [boot, setBoot] = useState<Boot | null>(null);
   useEffect(() => {
     let live = true;
@@ -189,8 +195,8 @@ export function OnboardingV3(props: OnboardingV3Props) {
   }, []);
   return (
     <RefusalProvider>
-      <View style={s.root}>
-        <PageLight />
+      <View style={design ? [s.root, { backgroundColor: design.theme.paper }] : s.root}>
+        {!design && <PageLight />}
         {boot ? <Run props={props} boot={boot} /> : null}
       </View>
     </RefusalProvider>
@@ -200,6 +206,7 @@ export function OnboardingV3(props: OnboardingV3Props) {
 /* ---------------- the running flow ---------------- */
 
 function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
+  const design = useLiveDesign();
   const insets = useSafeAreaInsets();
   const { large } = useTextScale();
   const gate = useRefusal();
@@ -214,6 +221,8 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     frozen: resumeModes.includes(props.mode), started: false, runId: 0, nod: 0, lastRetry: null, verified: null,
     celebrated: new Set(), ribbonSeen: false, start: { status: 'idle' },
   }));
+  const practice = usePracticeSet();
+  const practiceDone = design ? practice.confirmed : S.reps === 3;
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleRef = useRef<Text>(null);
@@ -254,7 +263,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   // VoiceOver focus moves to the new title one frame after the screen mounts, without waiting for the transition.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      const node = titleRef.current ? findNodeHandle(titleRef.current) : null;
+      const node = Platform.OS !== 'web' && titleRef.current ? findNodeHandle(titleRef.current) : null;
       if (node) AccessibilityInfo.setAccessibilityFocus(node);
     });
     return () => cancelAnimationFrame(frame);
@@ -290,7 +299,10 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     if (!canGoBack(S.history, S.screen)) return;
     const previous = S.history[S.history.length - 1];
     recorder.stepLeft(S.screen, 'back');
-    if (S.screen === 'try') S.reps = 0;
+    if (S.screen === 'try') {
+      if (design) practice.reset();
+      else S.reps = 0;
+    }
     S.history = S.history.slice(0, -1);
     arrive(previous, 'back');
     void persistNow();
@@ -299,7 +311,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   function advance() {
     const from = S.screen;
     if (!isQuestionComplete(from, routeState())) return;
-    if (from === 'try' && S.reps < 3) return;
+    if (from === 'try' && !practiceDone) return;
     Keyboard.dismiss();
     if (from === 'name') mutate(draft => ({ ...draft, answers: { ...draft.answers, name: (draft.answers.name ?? '').trim() } }));
     if (from === 'work-around') {
@@ -612,15 +624,18 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     advance,
   };
 
-  function stageFor(): { size: StageSize; movement: StageMovement; drive: StageDrive; sun: boolean; ribbon: StageRibbon | null } {
+  function stageFor(step: OnboardingScreenV2): { size: StageSize; movement: StageMovement; drive: StageDrive; sun: boolean; ribbon: StageRibbon | null } {
     const still: StageDrive = { kind: 'still' };
     const quiet = large ? 'hidden' : 'compact';
     const ribbon = (days?: number, minutes?: number): StageRibbon => ({
       weekdays: S.draft.weekdays ?? [], today: weekdayOf(today), days, minutes, play: !S.ribbonSeen,
     });
-    switch (screen) {
+    switch (step) {
       case 'welcome': return { size: 'hero', movement: 'squat', drive: { kind: 'once', startDelayMs: WELCOME_REP_DELAY_MS, token: 0 }, sun: false, ribbon: null };
-      case 'try': return { size: 'hero', movement: 'squat', drive: { kind: 'reps', reps: S.reps }, sun: false, ribbon: null };
+      case 'try': return {
+        size: 'hero', movement: 'squat', sun: false, ribbon: null,
+        drive: design && practice.confirmed ? { kind: 'celebrate' } : { kind: 'reps', reps: S.reps },
+      };
       case 'name': case 'goals': case 'experience': return { size: 'compact', movement: 'stand', drive: still, sun: false, ribbon: null };
       case 'equipment': return { size: 'compact', movement: 'hinge', drive: { kind: 'once', startDelayMs: motionDuration.base, token: 1 }, sun: false, ribbon: ribbon() };
       case 'days': return { size: 'compact', movement: 'stand', drive: still, sun: false, ribbon: ribbon(S.draft.preferences.trainingDaysPerWeek) };
@@ -644,8 +659,13 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
           primary: { label: COPY.welcome.start, testID: 'a-start', onPress: advance },
           ...(props.onSignInInstead ? { secondary: { label: COPY.welcome.signIn, testID: 'a-sign-in', onPress: () => { void persistNow(); props.onSignInInstead?.(); } } } : {}),
         };
-      case 'try':
-        return S.reps === 3 ? { primary: cont() } : { secondary: { label: COPY.try.skip, testID: 'a-skip', onPress: skip } };
+      case 'try': {
+        if (practiceDone) return { primary: cont() };
+        if (design && practice.typing) return {};
+        const secondary = { label: COPY.try.skip, testID: 'a-skip', onPress: skip };
+        return design ? { primary: { label: TC.confirm, testID: 'a-practice-confirm', onPress: practice.confirm }, secondary }
+          : { secondary };
+      }
       case 'body': case 'work-around': return { primary: cont(), secondary: skipAction };
       case 'name': case 'goals': case 'experience': case 'equipment': case 'days': case 'length':
       case 'work-around-check': case 'work-around-pause':
@@ -692,7 +712,9 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     const own: ScreenCtx = { ...ctx, titleRef: entering ? titleRef : undefined };
     switch (key as OnboardingScreenV2) {
       case 'welcome': return <WelcomeScreen titleRef={own.titleRef} />;
-      case 'try': return <TryScreen reps={S.reps} onRep={onRep} titleRef={own.titleRef} />;
+      case 'try': return design
+        ? <Practice theme={design.theme} practice={practice} titleRef={own.titleRef} />
+        : <TryScreen reps={S.reps} onRep={onRep} titleRef={own.titleRef} />;
       case 'name': return <NameScreen ctx={own} />;
       case 'goals': return <GoalsScreen ctx={own} />;
       case 'experience': return <ExperienceScreen ctx={own} />;
@@ -722,7 +744,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     }
   }
 
-  const stage = stageFor();
+  const stage = stageFor(screen);
   const footer = footerFor();
   useEffect(() => { if (stage.ribbon) S.ribbonSeen = true; });
 
@@ -736,21 +758,32 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   const showBack = canGoBack(S.history, screen);
   // Opened from Today: Building can be left while nothing is running (a failed or unconfirmed row would be a dead end).
   const recoveryBack = !!props.backToToday && screen === 'building' && !S.rows.some(row => row.status === 'running');
+  const back = recoveryBack ? COPY.nav.today : showBack ? COPY.nav.back : undefined;
+  const onBack = recoveryBack ? abandonToToday : goBack;
   return (
     <KeyboardAvoidingView testID="a-onboarding" style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       onAccessibilityEscape={() => { if (recoveryBack) abandonToToday(); else if (canGoBack(S.history, S.screen)) goBack(); }}>
-      <View style={{ paddingTop: insets.top + L.frame.navGap }}>
-        <Nav back={recoveryBack ? COPY.nav.today : showBack ? COPY.nav.back : undefined} onBack={recoveryBack ? abandonToToday : goBack} />
-        {stepPosition(screen) ? <Gutter><StepCounter screen={screen} /></Gutter> : null}
-      </View>
-      <Gutter>
-        <Stage size={stage.size} movement={stage.movement} drive={stage.drive} sun={stage.sun} ribbon={stage.ribbon} features={features} nod={S.nod} />
-      </Gutter>
-      <View style={s.fill}>
-        <StepTransition stepKey={screen} direction={S.direction} render={renderScreen} bottomInset={S.footerHeight} />
-      </View>
-      <AnchoredFooter primary={footer.primary} secondary={footer.secondary}
-        onLayoutHeight={height => { if (Math.abs(height - S.footerHeight) > 0.5) { S.footerHeight = height; bump(); } }} />
+      {design ? (
+        <Frame theme={design.theme} screen={screen} direction={S.direction} back={back} onBack={onBack}
+          actions={footer} render={renderScreen} practice={practice}
+          art={step => <LiveStage design={design} screen={step} {...(step === screen ? stage : stageFor(step))}
+            paused={step !== screen} rows={S.rows} features={features} />} />
+      ) : (
+        <>
+          <View style={{ paddingTop: insets.top + L.frame.navGap }}>
+            <Nav back={back} onBack={onBack} />
+            {stepPosition(screen) ? <Gutter><StepCounter screen={screen} /></Gutter> : null}
+          </View>
+          <Gutter>
+            <Stage size={stage.size} movement={stage.movement} drive={stage.drive} sun={stage.sun} ribbon={stage.ribbon} features={features} nod={S.nod} />
+          </Gutter>
+          <View style={s.fill}>
+            <StepTransition stepKey={screen} direction={S.direction} render={renderScreen} bottomInset={S.footerHeight} />
+          </View>
+          <AnchoredFooter primary={footer.primary} secondary={footer.secondary}
+            onLayoutHeight={height => { if (Math.abs(height - S.footerHeight) > 0.5) { S.footerHeight = height; bump(); } }} />
+        </>
+      )}
     </KeyboardAvoidingView>
   );
 }

@@ -6,7 +6,8 @@ import { haptic } from '../../../shared/motion';
 import { defaultUnits, type BodyField, type BodyUnit } from '../bodyEntry';
 import { BodyEntrySheet, type BodySet } from '../BodyEntrySheet';
 import { BodyTiles, type BodyUnits } from '../BodyTiles';
-import { ScreenBody, ScreenHead } from '../controls';
+import { ScreenHead } from '../../../../coreLab/live/onboarding/Head';
+import { ScreenBody } from '../controls';
 import { COPY } from '../copy';
 import type { ScreenCtx } from './context';
 

@@ -1,0 +1,273 @@
+import { useMemo, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '../../features/shared/icons';
+import { PressFeedback } from '../../features/shared/motionPrimitives';
+import { webChoice } from '../../features/shared/webChoice';
+import { RANGE_IDS, rangeSince, type RangeId } from '../../features/training/progressModel';
+import type { ProgressProps, Theme } from '../contract';
+import { Action, Back, Tick, Type } from '../kit';
+import { useStudioFontScale } from '../typeScale';
+import { History, Week, WorkoutDetails } from './History';
+import { Plot } from './Plot';
+import { comparison, count, inPeriod, movementSeries, partial, savedWorkouts, shortDate, time, weightLabels, type Series } from './model';
+
+const periods = { '4w': '4 weeks', '12w': '12 weeks', all: 'All time' };
+
+function Periods({ theme, range, change }: { theme: Theme; range: RangeId; change(range: RangeId): void }) {
+  const large = useStudioFontScale() > 1.2;
+  const curve = theme.id === 'pace' ? theme.radius : 28;
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Time range"
+      style={[s.periods, !large && s.horizontal, { backgroundColor: theme.soft, borderRadius: curve }]}>
+      {RANGE_IDS.map(id => {
+        const active = range === id;
+        return (
+          <Pressable key={id} testID={`progress-range-${id}`} accessibilityRole="radio" accessibilityLabel={periods[id]}
+            accessibilityState={{ checked: active }} {...webChoice('radio', { checked: active })}
+            tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined} onPress={() => change(id)}
+            style={({ pressed }) => [s.period, !large && s.flex, { borderRadius: curve - 4,
+              backgroundColor: active ? theme.ink : 'transparent' }, pressed && s.pressed]}>
+            <Type theme={theme} color={active ? theme.paper : theme.ink}
+              style={{ textAlign: 'center', fontFamily: theme.bold }}>{periods[id]}</Type>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function Picker({ theme, weight, choices, current, choose }: {
+  theme: Theme; weight(kg: number, weighted?: boolean): string; choices: Series[]; current: Series; choose(item: Series): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const large = useStudioFontScale() > 1.3;
+  const load = weight(current.kg, current.move.weighted);
+  const title = (
+    <View style={[s.wrap, s.flex]}>
+      <Type theme={theme} role="title" style={[s.shrink, large && s.moveTitle]}>{current.move.name}</Type>
+      <Type theme={theme} color={theme.muted}>{load}</Type>
+    </View>
+  );
+  if (choices.length === 1) return <View style={s.picker}>{title}</View>;
+  return (
+    <View>
+      <PressFeedback kind="row" testID="progress-movement" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Choose movement and weight. ${current.move.name}, ${load}`}
+        onPress={() => setOpen(!open)} style={s.picker}>
+        {title}
+        <View style={[s.disclosure, { backgroundColor: theme.soft, borderRadius: theme.id === 'pace' ? 10 : 18 }]}>
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={theme.action} />
+        </View>
+      </PressFeedback>
+      {open && (
+        <View style={s.menu}>
+          <Type theme={theme} color={theme.muted} role="caption">All saved movements and weights</Type>
+          {choices.map(item => {
+            const label = weight(item.kg, item.move.weighted);
+            const selected = item.key === current.key;
+            return (
+              <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }}
+                {...(Platform.OS === 'web' && { 'aria-pressed': selected })}
+                accessibilityLabel={`${item.move.name}, ${label}, ${count(item.points.length, 'workout')}`}
+                onPress={() => { setOpen(false); choose(item); }}
+                style={({ pressed }) => [s.option, { borderColor: theme.line }, pressed && s.pressed]}>
+                <View style={s.flex}>
+                  <Type theme={theme} role="strong">{item.move.name}</Type>
+                  <Type theme={theme} color={theme.muted}>{label} · {count(item.points.length, 'workout')}</Type>
+                </View>
+                <Tick theme={theme} checked={selected} />
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Insight({ design: { theme, Scene }, reduced, item, since, focus, select, weight, openRecap, showAll }: {
+  design: ProgressProps['design']; reduced: boolean; item: Series; since: Date | null;
+  focus?: string; select(id: string): void; weight(kg: number, weighted?: boolean): string; openRecap(id: string): void; showAll(): void;
+}) {
+  const [expanded, setExpanded] = useState<string>();
+  const large = useStudioFontScale() > 1.3;
+  const load = weight(item.kg, item.move.weighted);
+  const points = since ? item.points.filter(p => p.session.savedAt >= since.getTime()) : item.points;
+  if (!points.length) return (
+    <View style={s.empty}>
+      <Type theme={theme}>No sets for this movement and weight in this period.</Type>
+      <Action theme={theme} label="Show all time" kind="outline" onPress={showAll} />
+    </View>
+  );
+  const found = points.findIndex(point => point.session.id === focus);
+  const selected = found < 0 ? points.length - 1 : found;
+  const { session, reps } = points[selected];
+  const open = expanded === session.id;
+  const date = shortDate(session.savedAt, new Date(session.savedAt).getFullYear() !== new Date().getFullYear());
+  const single = points.length === 1;
+  const earlier = single && item.points.length > 1;
+  const onlySets = single ? session.entries.filter(entry => entry.moveId === item.move.id && entry.kg === item.kg) : [];
+  const story = earlier ? 'One workout in this period. Earlier sets are in All time.' :
+    comparison(points, selected, item.kg > 0 ? load : null);
+  const summary = `${item.move.name}, ${load}. Most reps in one set on ${date} at ${time(session.savedAt)}, ${reps}. ${story}`;
+  return (
+    <View>
+      <View accessible accessibilityLiveRegion="polite" aria-live="polite" accessibilityLabel={summary} style={s.insight}>
+        {single && <Type theme={theme} role="caption" color={theme.muted}>Most reps in one set</Type>}
+        <View style={s.focal}>
+          <Text style={[s.number, large && s.largeNumber, {
+            fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.display, color: theme.ink,
+          }]}>{count(reps, 'rep')}</Text>
+          <Type theme={theme} color={theme.muted}>{date}</Type>
+        </View>
+        <Type theme={theme} style={s.story}>{story}</Type>
+      </View>
+      {single ? (
+        <View style={s.singleton}>
+          <Scene kind="progress" height={140} reduced={reduced} count={session.entries.length} total={session.plan.total} />
+          <Type theme={theme} color={theme.muted}>
+            {onlySets.length === 1 ? `One set · ${load}` :
+              `${count(onlySets.length, 'set')} · ${onlySets.map(entry => entry.reps).join(', ')} reps`}
+          </Type>
+          {earlier && <Action theme={theme} kind="quiet" label="Show all time" onPress={showAll} />}
+        </View>
+      ) : (
+        <Plot theme={theme} points={points} selected={selected}
+          choose={i => { setExpanded(undefined); select(points[i].session.id); }} />
+      )}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
+        accessibilityLabel={`${open ? 'Hide' : 'View'} workout, ${date} at ${time(session.savedAt)}${partial(session) ? ', partial' : ''}`}
+        onPress={() => setExpanded(open ? undefined : session.id)}
+        style={({ pressed }) => [s.workoutLink, pressed && s.pressed]}>
+        <Type theme={theme} role="strong" color={theme.action} style={s.shrink}>
+          {open ? 'Hide workout' : 'View workout'}
+        </Type>
+        <Type theme={theme} role="caption" color={theme.muted} style={s.shrink}>
+          {partial(session) ? 'Partial · ' : ''}{time(session.savedAt)}
+        </Type>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={theme.action} />
+      </Pressable>
+      {open && <WorkoutDetails theme={theme} workout={session} weight={weight} openRecap={openRecap} />}
+    </View>
+  );
+}
+
+export function Progress({ design, reduced, history, profile, plan, start, openRecap, back }: ProgressProps) {
+  const { theme, Scene } = design;
+  const large = useStudioFontScale() > 1.4;
+  const now = new Date();
+  const workouts = useMemo(() => savedWorkouts(history), [history]);
+  const choices = useMemo(() => movementSeries(workouts), [workouts]);
+  const weight = useMemo(() => weightLabels(choices, profile.unit), [choices, profile.unit]);
+  const [range, setRange] = useState<RangeId>(() => inPeriod(workouts, '4w', now).length ? '4w' : 'all');
+  const [movement, setMovement] = useState<string>();
+  const [focus, setFocus] = useState<string>();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const since = rangeSince(range, now);
+  const scoped = inPeriod(workouts, range, now);
+  const item = choices.find(choice => choice.key === movement) ?? choices.find(choice =>
+    choice.points.at(-1)?.session.id === workouts[0]?.id && choice.points.length > 1 &&
+    (!since || choice.points[choice.points.length - 2].session.savedAt >= since.getTime())) ?? choices[0];
+  const changeRange = (value: RangeId) => {
+    if (value === range) return;
+    setRange(value);
+    setFocus(undefined);
+    setMovement(item?.key);
+  };
+  const showAll = () => changeRange('all');
+  const close = () => setHistoryOpen(false);
+  const selector = <Periods theme={theme} range={range} change={changeRange} />;
+  return (
+    <ScrollView key={historyOpen ? 'history' : 'overview'} style={s.page} contentContainerStyle={s.content}
+      keyboardShouldPersistTaps="handled" onAccessibilityEscape={historyOpen ? close : undefined}>
+      {historyOpen ? (
+        <>
+          <Back theme={theme} label="Progress" onPress={close} />
+          <Type theme={theme} role="display" style={large && s.largeTitle}>Workout history</Type>
+          {selector}
+          {scoped.length ? (
+            <History key={range} theme={theme} workouts={scoped} weight={weight} openRecap={openRecap} />
+          ) : (
+            <View style={s.empty}>
+              <Type theme={theme}>No workouts saved in this period.</Type>
+              <Action theme={theme} label="Show all time" onPress={showAll} />
+            </View>
+          )}
+        </>
+      ) : (
+        <>
+          <View style={s.header}>
+            <Type theme={theme} role="display" style={large && s.largeTitle}>Progress</Type>
+            {workouts.length > 0 && (
+              <Pressable accessibilityRole="button" accessibilityLabel="History" onPress={() => setHistoryOpen(true)}
+                style={({ pressed }) => [s.historyLink, pressed && s.pressed]}>
+                <Icon name="rotate-ccw-clock" size={20} color={theme.action} />
+                <Type theme={theme} role="strong" color={theme.action}>History</Type>
+              </Pressable>
+            )}
+          </View>
+          {item ? (
+            <>
+              {selector}
+              <View>
+                <Picker theme={theme} current={item} weight={weight} choices={choices}
+                  choose={choice => { setMovement(choice.key); setFocus(undefined); }} />
+                <Insight key={item.key} design={design} reduced={reduced} weight={weight} item={item} since={since}
+                  focus={focus} select={setFocus} openRecap={openRecap} showAll={showAll} />
+              </View>
+            </>
+          ) : (
+            <View style={s.empty}>
+              <Scene kind="progress" reduced={reduced} height={192} count={0} total={plan.total} />
+              {plan.total === 0 ? (
+                <>
+                  <Type theme={theme} role="title">{plan.name}</Type>
+                  <Type theme={theme}>{plan.reason}</Type>
+                  <Action theme={theme} label="Go back" onPress={back} />
+                </>
+              ) : (
+                <>
+                  <Type theme={theme} role="title">Start with one set.</Type>
+                  <Type theme={theme}>Save a workout to see your sets here. Repeat a movement at the same weight to compare reps.</Type>
+                  <Action theme={theme} label="Go to workout" onPress={start} />
+                </>
+              )}
+            </View>
+          )}
+          <View style={[s.week, { borderColor: theme.line }]}>
+            <Week theme={theme} now={now} workouts={workouts} />
+          </View>
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 12 },
+  horizontal: { flexDirection: 'row' },
+  flex: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  largeTitle: { fontSize: 28, lineHeight: 34 },
+  historyLink: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 48 },
+  periods: { padding: 4 },
+  period: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingVertical: 6, paddingHorizontal: 3 },
+  picker: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  moveTitle: { fontSize: 21, lineHeight: 26 },
+  wrap: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10, rowGap: 2 },
+  disclosure: { alignItems: 'center', justifyContent: 'center', width: 36, height: 36 },
+  menu: { marginVertical: 12, gap: 4 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, paddingVertical: 12 },
+  insight: { gap: 2, paddingVertical: 8 },
+  story: { minHeight: 46 },
+  focal: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 },
+  number: { fontSize: 54, lineHeight: 62, letterSpacing: -1.8, fontVariant: ['tabular-nums'] },
+  largeNumber: { fontSize: 36, lineHeight: 42, letterSpacing: -1 },
+  workoutLink: { flexDirection: 'row', minHeight: 52, flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 8 },
+  empty: { gap: 16 },
+  singleton: { gap: 8, marginVertical: 8 },
+  week: { borderTopWidth: 1, paddingTop: 20 },
+  pressed: { opacity: 0.65 },
+});

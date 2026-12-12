@@ -9,11 +9,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, StatusBar, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
+import { useLiveDesign } from '../../coreLab/live/context';
+import { SetMarks } from '../../coreLab/live/workout/SetMarks';
 import { SetChips } from '../../variants/a/components';
 import { useTextScale } from '../../variants/a/theme';
 import { Icon } from '../shared/icons';
 import { ContinuityTarget } from '../shared/motionContinuity';
-import { Entrance } from '../shared/motionPrimitives';
+import { Entrance, PressFeedback } from '../shared/motionPrimitives';
 import { useReduceMotion } from '../shared/motionProvider';
 import { L, t, variantTheme } from '../shared/tokens';
 import { SurfaceWash } from '../shared/light';
@@ -71,6 +73,9 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   onDockHeight?: (height: number) => void;
 }) {
   const { session, commands, notice, complete } = workout;
+  const theme = useLiveDesign()?.theme;
+  const grove = theme?.id === 'grove';
+  const pace = theme?.id === 'pace';
   const advanced = appMode === 'advanced';
   const { fontScale } = useTextScale();
   const { height: windowHeight } = useWindowDimensions();
@@ -116,7 +121,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   useEffect(() => {
     if (seenFocus.current === occurrenceId) return;
     seenFocus.current = occurrenceId;
-    const handle = findNodeHandle(titleRef.current);
+    const handle = Platform.OS === 'web' ? null : findNodeHandle(titleRef.current);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   }, [occurrenceId]);
 
@@ -160,11 +165,21 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
 
-  const logSet = () => {
+  // A confirmed set can replace the bottom action with Next in the same
+  // frame. Keep a burst of taps on that target from crossing movements.
+  const acceptDockPress = () => {
     const now = Date.now();
     const last = lastConfirm.current;
-    if (last && last.occurrenceId === occurrence.id && now - last.at < CONFIRM_GUARD_MS) return;
+    const gap = last && now - last.at;
+    if (last && (theme || last.occurrenceId === occurrence.id) && gap !== null && gap >= 0 && gap < CONFIRM_GUARD_MS) {
+      if (theme) last.at = now;
+      return false;
+    }
     lastConfirm.current = { at: now, occurrenceId: occurrence.id };
+    return true;
+  };
+  const logSet = () => {
+    if (!acceptDockPress()) return;
     Keyboard.dismiss();
     const queued = commands.flatMap((c) => (c.payload.kind === 'add' ? [c.payload.set] : []));
     const setNumber = nextSetNumber(session, occurrence.id, queued);
@@ -203,9 +218,9 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
 
   const tiles = (full: boolean) => (
     <>
-      <ValueTile kind="reps" label="Reps" value={current.reps} unit={loadUnit} testID="a-workout-reps" full={full} disabled={!active}
+      <ValueTile theme={theme} kind="reps" label="Reps" value={current.reps} unit={loadUnit} testID="a-workout-reps" full={full} disabled={!active}
         onChange={(reps) => patchDraft({ reps })} onValidityChange={(ok) => setValidity('reps', ok)} onEditingChange={(on) => setTypingTile('reps', on)} />
-      <ValueTile kind="load" label={`Weight, ${loadUnit}`} value={current.weightKg} unit={loadUnit} testID="a-workout-weight" full={full} disabled={!active}
+      <ValueTile theme={theme} kind="load" label={`Weight, ${loadUnit}`} value={current.weightKg} unit={loadUnit} testID="a-workout-weight" full={full} disabled={!active}
         onChange={(weightKg) => patchDraft({ weightKg })} onValidityChange={(ok) => setValidity('load', ok)} onEditingChange={(on) => setTypingTile('load', on)} />
     </>
   );
@@ -214,12 +229,13 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const beatHere = beat && beat.occurrenceId === occurrence.id ? beat : null;
   const drawSet = beatHere ? confirmed.findIndex((x) => x.id === beatHere.setId) + 1 || null : null;
   const popSet = beatHere?.kind === 'first' ? drawSet : null;
+  const visible = presented && !listOpen && !finishOpen && !editing;
 
   const loggedRows = [
     ...performed.map((set) => {
       const command = commandFor(set.id);
       return (
-        <RowHighlight key={set.id} seq={beatHere && beatHere.setId === set.id ? beatHere.seq : null}>
+        <RowHighlight key={set.id} seq={!theme && beatHere && beatHere.setId === set.id ? beatHere.seq : null}>
           <SetLogRow n={set.setNumber} reps={set.reps} weightKg={set.weightKg} unit={loadUnit}
             testID={`a-setlog-${set.setNumber}`}
             status={rowStatus(set, command?.state ?? null, command?.payload.kind === 'void')}
@@ -260,7 +276,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     </View>
   ) : null;
 
-  const onAdjust = (delta: -15 | 15) => {
+  const onAdjust = (delta: -15 | 15 | 30) => {
     const before = rest.status;
     const id = rest.occurrenceId;
     // An adjustment is remembered for this movement for the rest of the mounted session.
@@ -273,74 +289,112 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     : next ? TC.restReadyNext(exercises[next.exerciseId]?.name ?? 'Movement') : TC.restReadyFinish;
   const restBar = rest.status ? (
     <RestBar store={rest.store} epoch={rest.epoch} announceKey={rest.runId}
+      theme={theme} onAddThirty={theme ? () => onAdjust(30) : undefined}
       saveState={restStatusFor(restOrigin, session, commands)} originSetNumber={restOrigin?.setNumber ?? null}
       readyLabel={readyLabel} compact={typing.length > 0} presented={presented}
       onPause={() => { rest.pause(); }} onResume={() => { rest.resume(); }} onAdjust={onAdjust}
-      onSkip={() => { rest.skip(); setRestOrigin(null); }} />
+      onSkip={() => {
+        if (theme && !acceptDockPress()) return;
+        rest.skip();
+        setRestOrigin(null);
+      }} />
   ) : null;
 
   const dock = hasDock && primary ? (
-    <View testID="a-workout-dock" onLayout={onDockLayout} style={s.dock}>
-      <View style={s.hairline} />
+    <View testID="a-workout-dock" onLayout={onDockLayout} style={theme ? s.liveDock : s.dock}>
+      <View style={theme ? [s.hairline, { backgroundColor: pace ? theme.ink : theme.line, height: pace ? 2 : 1 }] : s.hairline} />
       {restBar}
-      {tilesInDock ? <View style={s.tiles}>{tiles(false)}</View> : null}
-      <PrimaryAction label={primary.label} captureId="a-workout-primary" onPress={primary.onPress}
+      {tilesInDock ? <View style={theme ? s.liveTiles : s.tiles}>{tiles(false)}</View> : null}
+      <PrimaryAction label={primary.label} captureId="a-workout-primary" onPress={() => {
+          if (theme && !primary.confirms && !acceptDockPress()) return;
+          primary.onPress();
+        }}
+        colors={theme ? { fill: theme.action, pressed: theme.ink, ink: theme.onAction, border: theme.action } : undefined}
         disabled={primary.confirms && entryBlocked}
         accessibilityLabel={primary.confirms && entryBlocked ? `${primary.label}. ${TC.entryFixFirst}` : undefined} />
       {reachedTarget ? <PlainAction label="Log another set" captureId="a-log-another" chevron={null} placement="centered"
-        disabled={entryBlocked} onPress={logSet} /> : null}
+        onDark={entryBlocked ? undefined : theme?.action} disabled={entryBlocked} onPress={logSet} /> : null}
     </View>
   ) : null;
 
   const offscreen = figureBottom > 0 && scrollY > figureBottom - FIGURE_SCROLL_SLACK;
-  const planNameLine = <Txt role="bodyStrong" style={workoutSurface ? s.stageInk : undefined}>{session.planSnapshot.name}</Txt>;
+  const planNameLine = <Txt role={theme ? 'meta' : 'bodyStrong'}
+    style={theme ? { color: theme.action, fontFamily: theme.bold } : workoutSurface ? s.stageInk : undefined}>{session.planSnapshot.name}</Txt>;
+  const plan = continuityId ? <ContinuityTarget id={continuityId}>{planNameLine}</ContinuityTarget> : planNameLine;
+  const movementLine = <Txt role="meta" tone="secondary" style={theme ? { color: theme.muted } : workoutSurface ? s.stageSecondary : undefined}>
+    {`Movement ${index + 1} of ${occurrences.length}`}
+  </Txt>;
+  const prescription = (
+    <Txt role="bodyStrong" testID="a-workout-target"
+      style={theme && [{ color: theme.ink, fontFamily: theme.bold }, grove && s.center]}>
+      {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${loadLabel(target.targetKg, loadUnit)}`}
+    </Txt>
+  );
+  const chipLabel = chipLabelFor(doneCount, queuedSets.length, target.setTarget);
 
   return (
     <>
-      {workoutSurface && presented && Platform.OS !== 'web' ? <StatusBar barStyle="light-content" /> : null}
-      <Screen testID="screen-workout" topInsetColor={workoutSurface?.topBar} footer={dock} footerInset="none" onScroll={setScrollY} scrollToTopKey={occurrence.id}
+      {!theme && workoutSurface && presented && Platform.OS !== 'web' ? <StatusBar barStyle="light-content" /> : null}
+      <Screen testID="screen-workout" topInsetColor={theme?.paper ?? workoutSurface?.topBar} footer={dock} footerInset="none" onScroll={setScrollY} scrollToTopKey={occurrence.id}
         nav={(
           <Nav back="Workout" onBack={onLeave} trailing={active
-            ? <PlainAction label="Finish" captureId="a-workout-finish" chevron={null} placement="trailing" onPress={() => setFinishOpen(true)} />
+            ? <PlainAction label="Finish" captureId="a-workout-finish" chevron={null} placement="trailing" onDark={theme?.action} onPress={() => setFinishOpen(true)} />
             : undefined} />
         )}>
-        <View onLayout={onHeaderLayout} style={workoutSurface ? s.stage : undefined}>
-          {workoutSurface ? <SurfaceWash radial={workoutSurface.dapple} /> : null}
+        <View onLayout={onHeaderLayout} style={theme ? { backgroundColor: theme.paper } : workoutSurface ? s.stage : undefined}>
+          {!theme && workoutSurface ? <SurfaceWash radial={workoutSurface.dapple} /> : null}
           <Gutter>
-            {continuityId ? <ContinuityTarget id={continuityId}>{planNameLine}</ContinuityTarget> : planNameLine}
-            <Entrance key={occurrence.id} from="up" play={navigated.current}>
-              <Txt role="meta" tone="secondary" style={workoutSurface ? s.stageSecondary : undefined}>{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
-              <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel={exerciseName} style={s.title}>
-                <Txt role="exerciseTitle" style={workoutSurface ? s.stageInk : undefined}>{exerciseName}</Txt>
+            {theme ? (
+              <View style={[s.liveMeta, grove && s.centerMeta]}>
+                <View style={s.plan}>{plan}</View>
+                <PressFeedback testID="a-all-movements" accessibilityLabel={`Movement ${index + 1} of ${occurrences.length}. See all ${occurrences.length} movements`}
+                  accessibilityState={{ expanded: listOpen }} style={s.movements} onPress={() => setListOpen(true)}>
+                  <Txt role="meta" style={{ color: theme.action, fontFamily: theme.bold }}>{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
+                  <Icon name="chevron-down" size={L.icon.inline} color={theme.action} />
+                </PressFeedback>
               </View>
-              <View style={s.figure}>
-                <MovementFigure exerciseId={occurrence.exerciseId} exerciseName={exerciseName}
+            ) : plan}
+            <Entrance key={occurrence.id} from="up" play={navigated.current}>
+              {!theme && movementLine}
+              <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel={exerciseName} style={theme ? s.liveTitle : s.title}>
+                <Txt role="exerciseTitle" style={theme
+                  ? [s.liveHeading, { color: theme.ink, fontFamily: theme.display }, grove && s.center, pace && s.paceHeading]
+                  : workoutSurface ? s.stageInk : undefined}>{exerciseName}</Txt>
+              </View>
+              {theme && (
+                <View style={s.summary}>
+                  {prescription}
+                  <SetMarks theme={theme} label={chipLabel} chips={chipStatesFor(session, occurrence, commands)}
+                    confirmed={confirmed} beat={beat} presented={visible && !offscreen} reduceMotion={reduceMotion} />
+                </View>
+              )}
+              <View style={theme ? s.liveFigure : s.figure}>
+                <MovementFigure theme={theme} loadKg={current.weightKg} exerciseId={occurrence.exerciseId} exerciseName={exerciseName}
                   size={advanced || !tilesInDock ? 120 : 200}
-                  presented={presented && !listOpen && !finishOpen && !editing}
+                  presented={visible}
                   offscreen={offscreen} arrivalKey={occurrence.id} yieldSeq={yieldSeq}
-                  reactionSeq={beatHere?.kind === 'first' ? beatHere.seq : null} />
+                  reactionSeq={beatHere?.kind === 'first' && (!theme || drawSet !== null) ? beatHere.seq : null} />
               </View>
             </Entrance>
           </Gutter>
         </View>
-        <Section tight>
+        <Section tight style={theme && s.liveSection}>
           {requiredBlock}
-          {!advanced && cueTexts[0] ? <Txt role="body" testID="a-workout-cue">{cueTexts[0]}</Txt> : null}
-          <Txt role="bodyStrong" testID="a-workout-target">
-            {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${loadLabel(target.targetKg, loadUnit)}`}
-          </Txt>
+          {!advanced && cueTexts[0] ? <Txt role="body" testID="a-workout-cue"
+            style={theme && [{ color: theme.ink, fontFamily: theme.body }, grove && s.center]}>{cueTexts[0]}</Txt> : null}
+          {!theme && prescription}
           {advanced && best && best.maxWeightKg > 0 ? (
             <Txt role="meta" tone="secondary">{`Best confirmed: ${loadLabel(best.maxWeightKg, loadUnit)}`}</Txt>
           ) : null}
           {advanced
             ? <TargetTable target={target} rows={tableRows} unit={loadUnit}
-              highlight={beatHere ? { n: beatHere.setNumber, seq: beatHere.seq } : null}
+              highlight={!theme && beatHere ? { n: beatHere.setNumber, seq: beatHere.seq } : null}
               onPress={active ? (row) => row.set && !commandFor(row.set.id) && setEditing(row.set) : undefined}
               onRetry={(row) => {
                 const c = row.set ? commandFor(row.set.id) : queuedAdds.find((q) => q.payload.kind === 'add' && q.payload.set.setNumber === row.n);
                 if (c) workout.retryCommand(c.key);
               }} />
-            : <SetChips label={chipLabelFor(doneCount, queuedSets.length, target.setTarget)} chips={chipStatesFor(session, occurrence, commands)}
+            : theme ? null : <SetChips label={chipLabel} chips={chipStatesFor(session, occurrence, commands)}
               drawSet={drawSet} popSet={popSet} reduceMotion={reduceMotion} register={false} />}
         </Section>
         {active && !tilesInDock ? <Section tight><View style={s.tilesStack}>{tiles(true)}</View></Section> : null}
@@ -377,7 +431,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         )}
         <Section tight>
           <Txt role="meta" tone="secondary">{TC.confirmedOnly}</Txt>
-          <PlainAction label={`See all ${occurrences.length} movements`} captureId="a-all-movements" onPress={() => setListOpen(true)} />
+          {!theme && <PlainAction label={`See all ${occurrences.length} movements`} captureId="a-all-movements" onPress={() => setListOpen(true)} />}
         </Section>
         {workout.refresh.error ? (
           <Section tight>
@@ -392,7 +446,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         {occurrences.map((o) => {
           const done = setsOf(session, o.id).filter((x) => x.status === 'confirmed').length;
           return (
-            <PlainAction key={o.id} label={`${exercises[o.exerciseId]?.name ?? 'Movement'} · ${done} of ${o.target.setTarget}`}
+            <PlainAction key={o.id} label={`${theme && o.id === occurrence.id ? 'Current · ' : ''}${exercises[o.exerciseId]?.name ?? 'Movement'} · ${done} of ${o.target.setTarget}`}
               tone={o.id === occurrence.id ? 'ink' : 'action'} onPress={() => focus(o.id)} />
           );
         })}
@@ -531,6 +585,19 @@ const s = StyleSheet.create({
   stage: { backgroundColor: workoutSurface?.fill, paddingTop: t.space.s16, paddingBottom: t.space.s16 },
   stageInk: { color: workoutSurface?.ink },
   stageSecondary: { color: workoutSurface?.secondary },
+  liveMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: t.space.s8 },
+  movements: { minHeight: L.frame.navHeight, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: t.space.s4 },
+  centerMeta: { justifyContent: 'center', columnGap: t.space.s24 },
+  plan: { maxWidth: '100%' },
+  center: { textAlign: 'center' },
+  liveTitle: { marginVertical: 2 },
+  liveHeading: { fontSize: 34, lineHeight: 39, letterSpacing: -1 },
+  paceHeading: { fontSize: 32, lineHeight: 38 },
+  summary: { gap: 4 },
+  liveFigure: { marginTop: 4, alignItems: 'center' },
+  liveSection: { marginTop: 4 },
+  liveDock: { gap: 6 },
+  liveTiles: { gap: 4 },
   flex: { flex: 1, minWidth: 0 },
   title: { marginTop: t.space.s8 },
   figure: { marginTop: t.space.s12, alignItems: 'center' },

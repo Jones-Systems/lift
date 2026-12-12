@@ -3,13 +3,16 @@
 // anything (`PressOutcome`) so the selection haptic fires on a real change only.
 import { useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
+import { useLiveDesign } from '../../../../coreLab/live/context';
 import { Txt } from '../../../../variants/a/primitives';
 import { PlainAction, TextAnswer } from '../../../shared/ui';
 import { weekdayOf } from '../../flow';
 import { DAYS, EQUIPMENT, EXPERIENCE, GOALS, MINUTES, TEXT_LIMITS } from '../../model';
 import { spreadWeekdays } from '../../flow';
 import { BODYWEIGHT, goalEcho, toggleEquipment, toggleGoal } from '../choices';
-import { ChoiceCard, OptionTile, RefusalFlash, ScreenBody, ScreenHead, WrapRow, useRefusal, type PressOutcome } from '../controls';
+import { ScreenHead } from '../../../../coreLab/live/onboarding/Head';
+import { ChoiceCard, OptionTile } from '../../../../coreLab/live/onboarding/Choices';
+import { RefusalFlash, ScreenBody, WrapRow, useRefusal, type PressOutcome } from '../controls';
 import { COPY } from '../copy';
 import type { ScreenCtx } from './context';
 
@@ -28,6 +31,7 @@ export function NameScreen({ ctx }: { ctx: ScreenCtx }) {
 }
 
 export function GoalsScreen({ ctx }: { ctx: ScreenCtx }) {
+  const theme = useLiveDesign()?.theme;
   const gate = useRefusal();
   const goals = ctx.draft.answers.goals ?? [];
   const [last, setLast] = useState<string | null>(null);
@@ -46,19 +50,29 @@ export function GoalsScreen({ ctx }: { ctx: ScreenCtx }) {
     }
     return { changed: result.changed };
   };
-  const echo = last && goals.includes(last) ? goalEcho(last) : null;
+  const shortTitle = (key: string) => theme && key === 'less-pain' ? 'Move with less pain' : undefined;
+  const echo = last && goals.includes(last) ? shortTitle(last) ?? goalEcho(last) : null;
+  const count = (
+    <RefusalFlash trigger={gate.count} style={theme && { maxWidth: '100%' }}>
+      <Txt role="meta" tone="secondary" testID="a-goal-count" accessibilityLiveRegion="polite"
+        style={theme && { fontFamily: theme.bold, color: theme.action, fontVariant: ['tabular-nums'] }}>
+        {COPY.goals.count(goals.length)}
+      </Txt>
+    </RefusalFlash>
+  );
   return (
     <>
-      <ScreenHead title={ctx.name ? COPY.goals.title(ctx.name) : COPY.goals.titleNoName} sub={COPY.goals.sub} titleRef={ctx.titleRef} />
-      <ScreenBody>
+      <ScreenHead title={ctx.name ? COPY.goals.title(ctx.name) : COPY.goals.titleNoName} sub={COPY.goals.sub}
+        aside={theme && count} titleRef={ctx.titleRef} />
+      <ScreenBody style={theme && { gap: 8 }}>
         {GOALS.map((goal, index) => (
-          <ChoiceCard key={goal.key} multi testID={`a-goal-${index + 1}`} title={goal.title} detail={goal.detail}
+          <ChoiceCard key={goal.key} multi compact testID={`a-goal-${index + 1}`}
+            title={shortTitle(goal.key) ?? goal.title} detail={goal.detail}
             selected={goals.includes(goal.key)} onPress={() => press(goal.key)} />
         ))}
-        <RefusalFlash trigger={gate.count}>
-          <Txt role="meta" tone="secondary" testID="a-goal-count" accessibilityLiveRegion="polite">{COPY.goals.count(goals.length)}</Txt>
-        </RefusalFlash>
-        {echo ? <Txt role="meta" tone="secondary" testID="a-goal-echo">{COPY.goals.echo(echo)}</Txt> : null}
+        {!theme && count}
+        {echo ? <Txt role="meta" tone="secondary" testID="a-goal-echo"
+          style={theme && { fontFamily: theme.body, color: theme.muted }}>{COPY.goals.echo(echo)}</Txt> : null}
         {capped ? <Txt role="meta" tone="warning" testID="a-goal-cap">{COPY.goals.cap}</Txt> : null}
       </ScreenBody>
     </>

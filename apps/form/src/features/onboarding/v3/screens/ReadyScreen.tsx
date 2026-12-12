@@ -3,12 +3,14 @@
 import type { Ref } from 'react';
 import { View, type Text } from 'react-native';
 import Reanimated, { FadeOut } from 'react-native-reanimated';
+import { useLiveDesign } from '../../../../coreLab/live/context';
+import { ScreenHead } from '../../../../coreLab/live/onboarding/Head';
 import { motionDuration } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { Entrance } from '../../../shared/motionPrimitives';
 import { InlineStatus, PlainAction } from '../../../shared/ui';
 import { COPY } from '../copy';
-import { ScreenBody, ScreenHead } from '../controls';
+import { ScreenBody } from '../controls';
 import { startStatus, type StartState } from '../firstWorkout';
 import { ReadyCard } from '../ReadyCard';
 import type { ReadySummary } from '../readyModel';
@@ -23,10 +25,13 @@ export function ReadyScreen({ view, name, titleRef, onToday }: {
   /** The third action, shown in the body when the footer's pill is something else (Unavailable with a retry). */
   onToday?: () => void;
 }) {
+  const design = useLiveDesign();
+  const unnamed = !!design && !name;
   if (view.kind === 'ready') {
+    const title = design ? `${name ? `${name}, your` : 'Your'} first plan is ready!` : COPY.ready.title(name);
     return (
       <View testID="a-ready">
-        <ScreenHead display title={COPY.ready.title(name)} titleRef={titleRef} titleTestID="a-ready-title" />
+        <ScreenHead display title={title} titleRef={titleRef} titleTestID="a-ready-title" />
         <ScreenBody>
           <ReadyCard summary={view.summary} unfold={view.unfold} />
           {view.start ? <StartStatus start={view.start} /> : null}
@@ -37,13 +42,15 @@ export function ReadyScreen({ view, name, titleRef, onToday }: {
   if (view.kind === 'existing') {
     return (
       <View testID="a-ready-existing">
-        <ScreenHead display title={COPY.existing.title(name)} sub={COPY.existing.body} titleRef={titleRef} titleTestID="a-ready-title" />
+        <ScreenHead display title={unnamed ? 'You already have a plan.' : COPY.existing.title(name)}
+          sub={COPY.existing.body} titleRef={titleRef} titleTestID="a-ready-title" />
       </View>
     );
   }
   return (
     <View testID="a-ready-unavailable">
-      <ScreenHead display title={COPY.unavailable.title(name)} sub={COPY.unavailable.body} titleRef={titleRef} titleTestID="a-ready-title" />
+      <ScreenHead display title={unnamed ? 'Your answers are saved.' : COPY.unavailable.title(name)}
+        sub={COPY.unavailable.body} titleRef={titleRef} titleTestID="a-ready-title" />
       {onToday ? <ScreenBody><PlainAction label={COPY.unavailable.today} captureId="a-go-today" chevron={null} placement="centered" onPress={onToday} /></ScreenBody> : null}
     </View>
   );

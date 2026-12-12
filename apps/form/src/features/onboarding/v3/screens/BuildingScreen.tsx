@@ -1,6 +1,7 @@
 import { COPY } from '../copy';
 import { BuildingRows, type BuildRow } from '../BuildingRows';
-import { ScreenBody, ScreenHead } from '../controls';
+import { ScreenHead } from '../../../../coreLab/live/onboarding/Head';
+import { ScreenBody } from '../controls';
 import type { ScreenCtx } from './context';
 
 /** Building: the rows say what is happening and what to do about a failure. There is no Back while it runs. */

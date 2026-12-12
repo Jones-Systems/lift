@@ -5,8 +5,10 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { useLiveDesign } from '../../../coreLab/live/context';
 import { Txt } from '../../../variants/a/primitives';
-import { useEssentialOutline } from '../../../variants/a/theme';
+import { useEssentialOutline, useTextScale } from '../../../variants/a/theme';
+import { Icon } from '../../shared/icons';
 import { PAPER_HINGE_SPRING } from '../../shared/illustration';
 import { fadeTiming, staggerDelay } from '../../shared/motion';
 import { ContinuitySource } from '../../shared/motionContinuity';
@@ -24,6 +26,8 @@ const PERSPECTIVE = 800;
 const FOLDED_DEG = -90;
 
 export function ReadyCard({ summary, unfold }: { summary: ReadySummary; unfold: boolean }) {
+  const theme = useLiveDesign()?.theme;
+  const { large } = useTextScale();
   const reduce = useReduceMotion();
   const outline = useEssentialOutline();
   const hinge = unfold && !reduce;
@@ -41,24 +45,52 @@ export function ReadyCard({ summary, unfold }: { summary: ReadySummary; unfold: 
     transformOrigin: 'top',
   }));
   const rowDelay = (index: number) => (reduce ? 0 : ROW_DELAY_MS + staggerDelay(index, reduce));
+  const heading = theme && { fontFamily: theme.display, color: theme.ink };
+  const caption = theme && { fontFamily: theme.body, color: theme.muted };
+  const head = theme && large ? s.stacked : s.head;
+  const title = <Txt role="sectionTitle" style={heading ? [!large && s.flex, heading] : s.flex}>{summary.planName}</Txt>;
+  const movementCount = summary.movements.length + summary.more;
+  const card = theme ? {
+    borderColor: theme.id === 'pace' ? theme.ink : theme.line, borderWidth: theme.id === 'pace' ? 2 : 1,
+    borderRadius: theme.radius, padding: 18, gap: 12, backgroundColor: theme.card,
+  } : s.card;
   const body = (
-    <View testID="a-ready-plan" style={[s.card, outline]}>
+    <View testID="a-ready-plan" style={[card, outline]}>
       {/* The head row is the source of the continuity id `today-workout:{planId}` (Z0 contract, critic-d2-d3-handoff
           §5.2): the first workout's plan-name line grows from it. Only the head, so the height ratio keeps the morph. */}
-      <ContinuitySource id={`today-workout:${summary.planId}`} testID="a-ready-continuity" style={s.head}
-        ghost={<View style={s.head}><Txt role="sectionTitle" style={s.flex}>{summary.planName}</Txt>
-          <Txt role="meta" tone="secondary">{summary.duration}</Txt></View>}>
-        <Txt role="sectionTitle" style={s.flex}>{summary.planName}</Txt>
-        <Txt role="meta" tone="secondary" testID="a-ready-duration">{summary.duration}</Txt>
+      <ContinuitySource id={`today-workout:${summary.planId}`} testID="a-ready-continuity" style={head}
+        ghost={<View style={head}>{title}<Txt role="meta" tone="secondary" style={caption}>{summary.duration}</Txt></View>}>
+        {title}
+        <Txt role="meta" tone="secondary" style={caption} testID="a-ready-duration">{summary.duration}</Txt>
       </ContinuitySource>
-      <View style={s.list}>
+      <View style={theme && movementCount ? [s.list, s.ruled, { borderColor: theme.line }] : s.list}>
+        {theme && movementCount > 0 && (
+          <Txt role="meta" style={{ color: theme.muted, fontFamily: theme.bold }} testID="a-ready-count">
+            {`${movementCount} ${movementCount === 1 ? 'movement' : 'movements'} per workout`}
+          </Txt>
+        )}
         {summary.movements.map((name, index) => (
-          <Entrance key={`${name}-${index}`} from="up" delay={rowDelay(index)}><Txt role="body">{name}</Txt></Entrance>
+          <Entrance key={`${name}-${index}`} from="up" delay={rowDelay(index)} style={theme && s.movement}>
+            {theme && <View style={[s.dot, theme.id === 'pace' && s.lane, theme.id === 'grove' && s.leaf, { backgroundColor: theme.action }]} />}
+            <Txt role="body" style={theme && { flex: 1, color: theme.ink, fontFamily: theme.body }}>{name}</Txt>
+          </Entrance>
         ))}
-        {summary.more > 0 ? <Entrance from="up" delay={rowDelay(summary.movements.length)}><Txt role="meta" tone="secondary">{COPY.ready.more(summary.more)}</Txt></Entrance> : null}
+        {summary.more > 0 && (!theme || summary.movements.length > 0) && (
+          <Entrance from="up" delay={rowDelay(summary.movements.length)}>
+            <Txt role="meta" tone="secondary" style={caption}>{COPY.ready.more(summary.more)}</Txt>
+          </Entrance>
+        )}
       </View>
-      {summary.days ? <Txt role="bodyStrong" testID="a-ready-days">{summary.days}</Txt> : null}
-      {summary.injury ? <Txt role="meta" tone="secondary" testID="a-ready-injury">{summary.injury}</Txt> : null}
+      {summary.days && theme ? (
+        <View style={[s.week, { backgroundColor: theme.soft, borderRadius: theme.radius / 2 }]}>
+          <Icon name="calendar-check" color={theme.action} size={26} />
+          <View style={s.flex}>
+            <Txt role="meta" style={caption}>Repeats every week</Txt>
+            <Txt role="bodyStrong" testID="a-ready-days" style={{ color: theme.action, fontFamily: theme.bold }}>{summary.days}</Txt>
+          </View>
+        </View>
+      ) : summary.days ? <Txt role="bodyStrong" testID="a-ready-days">{summary.days}</Txt> : null}
+      {summary.injury ? <Txt role="meta" tone="secondary" style={caption} testID="a-ready-injury">{summary.injury}</Txt> : null}
     </View>
   );
   if (!unfold) return <Entrance from="up">{body}</Entrance>;
@@ -69,5 +101,12 @@ const s = StyleSheet.create({
   card: { gap: t.space.s12, padding: t.space.s20, borderRadius: t.radius.selectedPlan, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card') },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.s12, flexWrap: 'wrap' },
   flex: { flex: 1 },
+  stacked: { gap: 4 },
   list: { gap: t.space.s8 },
+  ruled: { borderTopWidth: 1, paddingTop: 12 },
+  week: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14 },
+  movement: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  lane: { borderRadius: 0, transform: [{ skewX: '-14deg' }] },
+  leaf: { borderRadius: 0, borderTopLeftRadius: 9, borderBottomRightRadius: 9 },
 });

@@ -180,6 +180,13 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     cb.current.onChanged();
   };
 
+  // Completion advances an active workout. A 2xx response alone must never settle a
+  // different command or replace a more recent readback with an older receipt.
+  const matchesWorkout = (next: S | null | undefined, prior: S): next is S =>
+    !!next && next.id === prior.id && next.planId === prior.planId && next.planRevision === prior.planRevision &&
+    Number.isSafeInteger(next.revision) && next.revision >= prior.revision &&
+    (next.status === prior.status || (prior.status === 'active' && next.status === 'completed' && next.revision > prior.revision));
+
   /** GET the session. Returns null (and records the error) when it cannot be read. */
   const reload = async (): Promise<S | null> => {
     const requestedId = session.current.id;
@@ -187,7 +194,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     try {
       const fresh = await resources.workout(requestedId);
       if (!isCurrent()) return null;
-      if (fresh.id !== requestedId) throw new Error('The workout readback does not match the requested session.');
+      if (!matchesWorkout(fresh, session.current)) {
+        throw new ApiError(502, 'training_response_invalid', 'The workout readback could not be verified.');
+      }
       reloading.current = { state: 'idle', error: null };
       const wasCompleted = session.current.status === 'completed';
       if (fresh.status === 'completed') {
@@ -392,6 +401,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     try {
       const done = await resources.completeWorkout({ ...current, revision: command.payload.expectedRevision }, command.key);
       if (!isCurrent()) return;
+      if (!matchesWorkout(done, current) || done.status !== 'completed') {
+        throw new ApiError(502, 'training_response_invalid', 'The workout could not be verified.', true);
+      }
       complete.current = null;
       setSession(done);
       cb.current.onChanged();

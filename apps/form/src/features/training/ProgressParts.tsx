@@ -1,18 +1,20 @@
 // The pieces of the Progress ranges and movement pages: the range bar, the range's totals, a movement row, the
-// per-workout trend, and the number that rolls. Presentation only; every value arrives already derived (progressModel.ts)
-// from what the server returned, and nothing here fetches, stores or invents a number.
+// per-workout trend, and the number that rolls. The optional highlight uses the same covered history as the range.
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import type { AppMode } from '../../api/domain';
+import { useLiveDesign } from '../../coreLab/live/context';
+import type { HighlightProps } from '../../coreLab/live/progress';
 import { InlineStatus } from '../shared/inline';
 import { Icon } from '../shared/icons';
 import { motionDuration, springConfig, staggerDelay } from '../shared/motion';
 import { AnimatedNumber, PressFeedback } from '../shared/motionPrimitives';
 import { useReduceMotion } from '../shared/motionProvider';
 import { L, t } from '../shared/tokens';
-import { ChoiceRow, Choices, MetaLine, PlainAction, Segmented, Txt } from '../shared/ui';
+import { ChoiceRow, Choices, MetaLine, PlainAction, Segmented, selectionHaptic, Txt } from '../shared/ui';
 import { useScreenReaderEnabled } from '../shared/useScreenReader';
+import { webChoice } from '../shared/webChoice';
 import { LoadingSkeleton } from '../../variants/a/components';
 import { tabular, useTextScale } from '../../variants/a/theme';
 import type { ColorRole } from '../../variants/a/theme';
@@ -26,12 +28,20 @@ type Unit = 'kg' | 'lb';
 
 const roundedCount = (n: number) => formatNumber(Math.round(n));
 
+export function ProgressHighlight(props: HighlightProps) {
+  const design = useLiveDesign();
+  if (!design) return null;
+  const { LiveProgress } = require('../../coreLab/live/progress') as typeof import('../../coreLab/live/progress');
+  return <LiveProgress {...props} theme={design.theme} />;
+}
+
 /* ---------------- ProgressNumber ---------------- */
 
 /**
  * A figure that rolls to its new value when the range or the data changes, and shows the final value at once on first
  * paint, under Reduce Motion and with a screen reader running. Key it by the metric (never by range or value) so a range
- * switch rolls from the previous number instead of remounting. Its accessibility label is always the final value.
+ * switch rolls from the previous number instead of remounting. Live editions show the final value immediately.
+ * Its accessibility label is always the final value.
  */
 export function ProgressNumber({ value, format = roundedCount, role = 'bodyStrong', tone, testID, accessibilityLabel }: {
   value: number; format?: (n: number) => string; role?: 'stat' | 'bodyStrong' | 'value'; tone?: ColorRole;
@@ -39,6 +49,15 @@ export function ProgressNumber({ value, format = roundedCount, role = 'bodyStron
 }) {
   const reduce = useReduceMotion();
   const reader = useScreenReaderEnabled();
+  const design = useLiveDesign();
+  if (design) {
+    const { theme } = design;
+    const fontFamily = theme.id === 'pace' ? 'BarlowSemiCondensed700' : role === 'stat' ? theme.display : theme.bold;
+    return (
+      <Txt role={role} tone={tone} testID={testID} accessibilityLabel={accessibilityLabel ?? format(value)}
+        style={[tabular, { fontFamily, color: theme.ink }]}>{format(value)}</Txt>
+    );
+  }
   return (
     <AnimatedNumber value={value} format={format} role={role} tone={tone} testID={testID} style={tabular}
       durationMs={reduce || reader ? 0 : motionDuration.value} accessibilityLabel={accessibilityLabel} />
@@ -47,11 +66,44 @@ export function ProgressNumber({ value, format = roundedCount, role = 'bodyStron
 
 /* ---------------- RangeBar ---------------- */
 
+export function useRangeLayout() {
+  const { large, fontScale } = useTextScale();
+  const theme = useLiveDesign()?.theme;
+  return { theme, stacked: theme ? fontScale > 1.3 : large };
+}
+
 /** 4 weeks, 12 weeks, All time. A segmented control at standard text; three radio rows at large text. Never truncates. */
 export function RangeBar({ value, onChange, testID = 'a-progress-range' }: { value: RangeId; onChange: (range: RangeId) => void; testID?: string }) {
-  const { large } = useTextScale();
+  const { theme, stacked } = useRangeLayout();
   const items = RANGE_IDS.map((id) => ({ value: id, label: TC.rangeOption[id] }));
-  if (!large) {
+  if (theme) {
+    const radius = theme.id === 'pace' ? theme.radius : 28;
+    return (
+      <View testID={testID} accessibilityRole="radiogroup" accessibilityLabel="Time range" aria-orientation={stacked ? 'vertical' : 'horizontal'}
+        style={[s.periods, !stacked && s.horizontal, { backgroundColor: theme.soft, borderRadius: radius }]}>
+        {items.map(item => {
+          const checked = item.value === value;
+          return (
+            <Pressable key={item.value} testID={`${testID}-${item.value}`} accessibilityRole="radio"
+              accessibilityLabel={item.label} accessibilityState={{ checked }} {...webChoice('radio', { checked })}
+              tabIndex={Platform.OS === 'web' ? (checked ? 0 : -1) : undefined}
+              onPress={() => {
+                if (checked) return;
+                selectionHaptic();
+                onChange(item.value);
+              }}
+              style={({ pressed }) => [s.period, !stacked && s.segment, { borderRadius: radius - 4 },
+                checked && { backgroundColor: theme.ink }, pressed && s.pressed]}>
+              <Txt role="bodyStrong" style={[s.periodText, { color: checked ? theme.paper : theme.ink, fontFamily: theme.bold }]}>
+                {item.label}
+              </Txt>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
+  if (!stacked) {
     return <Segmented testID={testID} items={items} selected={value} onSelect={(next) => { if (next !== value) onChange(next); }} />;
   }
   return (
@@ -80,6 +132,7 @@ export function RangeSummary({ range, totals, mode, unit, state, activeIncluded,
   onRetry: () => void; onShowAllTime: () => void; testID?: string;
 }) {
   const heading = rangeHeading(range);
+  const theme = useLiveDesign()?.theme;
   const shown = state === 'ready' ? totals : null;
   // The first ready render is the screen's own arrival; only a later range change is announced.
   const announced = useRef<RangeId | null>(null);
@@ -98,17 +151,19 @@ export function RangeSummary({ range, totals, mode, unit, state, activeIncluded,
   const empty = totals.completedSessions === 0 && totals.confirmedSets === 0 && totals.repetitions === 0;
   return (
     <View testID={testID} style={s.stack}>
-      <View accessible accessibilityLabel={`${totals.completedSessions} ${TC.workoutsFinished(totals.completedSessions)}`} style={s.stat} testID="a-progress-stat">
+      <View accessible accessibilityLabel={`${totals.completedSessions} ${TC.workoutsFinished(totals.completedSessions)}`}
+        style={[s.stat, theme && s.statRule, theme && { borderBottomColor: theme.line }]} testID="a-progress-stat">
         <ProgressNumber role="stat" value={totals.completedSessions} />
-        <Txt role="body">{TC.workoutsFinished(totals.completedSessions)}</Txt>
+        <Txt role="body" style={theme && { fontFamily: theme.bold }}>{TC.workoutsFinished(totals.completedSessions)}</Txt>
       </View>
       <SummaryLine metric="sets" value={totals.confirmedSets} text={totals.confirmedSets === 1 ? 'confirmed set' : 'confirmed sets'} />
       <SummaryLine metric="reps" value={totals.repetitions} text={totals.repetitions === 1 ? 'rep' : 'total reps'} />
       {mode === 'advanced' && totals.volumeKg > 0 ? (
-        <View accessible accessibilityLabel={`${loadLabel(totals.volumeKg, unit)} total volume`} style={s.line} testID="a-progress-volume">
+        <View accessible accessibilityLabel={`${loadLabel(totals.volumeKg, unit)} total volume`}
+          style={[s.line, theme && s.liveLine]} testID="a-progress-volume">
           <ProgressNumber role="bodyStrong" value={totals.volumeKg}
             format={(n) => loadLabel(n, unit)} accessibilityLabel={loadLabel(totals.volumeKg, unit)} />
-          <Txt role="body" style={s.shrink}>total volume</Txt>
+          <Txt role="body" tone={theme ? 'secondary' : 'ink'} style={s.shrink}>total volume</Txt>
         </View>
       ) : null}
       {activeIncluded && totals.includesActive ? <Txt role="meta" tone="secondary">{TC.statsActiveIncluded}</Txt> : null}
@@ -150,11 +205,12 @@ export function RangeStatus({ range, state, onRetry, onShowAllTime, testID }: {
 
 function SummaryLine({ metric, value, text }: { metric: string; value: number; text: string }) {
   const { scaleFor } = useTextScale();
+  const theme = useLiveDesign()?.theme;
   const minWidth = t.type.bodyStrong.fontSize * scaleFor('bodyStrong') * t.page.progress.summaryValueColumn;
   return (
-    <View accessible accessibilityLabel={`${formatNumber(value)} ${text}`} style={s.line} testID={`a-progress-${metric}`}>
+    <View accessible accessibilityLabel={`${formatNumber(value)} ${text}`} style={[s.line, theme && s.liveLine]} testID={`a-progress-${metric}`}>
       <View style={{ minWidth }}><ProgressNumber role="bodyStrong" value={value} /></View>
-      <Txt role="body" style={s.shrink}>{text}</Txt>
+      <Txt role="body" tone={theme ? 'secondary' : 'ink'} style={s.shrink}>{text}</Txt>
     </View>
   );
 }
@@ -165,18 +221,18 @@ function SummaryLine({ metric, value, text }: { metric: string; value: number; t
 export function MovementStatRow({ name, summary, mode, unit, onPress, last }: {
   name: string; summary: MovementSummary; mode: AppMode; unit: Unit; onPress: () => void; last?: boolean;
 }) {
-  const { large } = useTextScale();
+  const { theme, stacked } = useRangeLayout();
   const meta = [plural(summary.confirmedSets, 'set', 'sets'), plural(summary.repetitions, 'rep', 'reps')];
   if (mode === 'advanced' && summary.bestKg > 0) meta.push(`best ${loadLabel(summary.bestKg, unit)}`);
   return (
     <PressFeedback kind="row" testID={`a-progress-movement-${summary.exerciseId}`} onPress={onPress}
       accessibilityLabel={`${name}, ${meta.join(', ')}`} accessibilityHint={TC.byMovementHint}
-      style={[s.row, last && s.last]}>
+      style={[s.row, theme && { borderBottomColor: theme.line }, last && s.last]}>
       <View style={s.rowText}>
-        <Txt role="bodyStrong">{name}</Txt>
-        {large ? meta.map((item) => <Txt key={item} role="meta" tone="secondary">{item}</Txt>) : <MetaLine items={meta} />}
+        <Txt role="bodyStrong" style={theme && { fontFamily: theme.bold }}>{name}</Txt>
+        {stacked ? meta.map((item) => <Txt key={item} role="meta" tone="secondary">{item}</Txt>) : <MetaLine items={meta} />}
       </View>
-      <View style={s.chevron}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>
+      <View style={s.chevron}><Icon name="chevron-right" size={L.icon.inline} color={theme?.muted ?? t.color.secondary} /></View>
     </PressFeedback>
   );
 }
@@ -208,9 +264,14 @@ export function SessionTrend({ points, metric, unit, title, testID = 'a-movement
   points: readonly SeriesPoint[]; metric: 'bestKg' | 'reps'; unit: Unit; title: string; testID?: string;
 }) {
   const { large } = useTextScale();
+  const design = useLiveDesign();
   if (points.length < 2 || large) return null;
+  const TrendArt = design
+    ? (require('../../coreLab/live/progress/TrendArt') as typeof import('../../coreLab/live/progress/TrendArt')).TrendArt : null;
   const valueOf = (point: SeriesPoint) => (metric === 'bestKg' ? point.bestKg : point.reps);
-  const text = (point: SeriesPoint) => (metric === 'bestKg' ? loadLabel(point.bestKg, unit) : plural(point.reps, 'rep', 'reps'));
+  const text = (point: SeriesPoint) => (metric === 'bestKg'
+    ? design && !point.bestKg ? 'Body weight' : loadLabel(point.bestKg, unit)
+    : plural(point.reps, 'rep', 'reps'));
   const values = points.map(valueOf);
   const max = Math.max(...values);
   const bestIndex = values.lastIndexOf(max);
@@ -221,17 +282,19 @@ export function SessionTrend({ points, metric, unit, title, testID = 'a-movement
   const label = TC.trendLabel(title, points.map((point) => `${dateOf(point.startedAt)} ${text(point)}`).join('; '), `Best ${text(best)} on ${dateOf(best.startedAt)}.`);
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} testID={testID} style={s.trend}>
-      <View style={s.bars}>
-        {points.map((point, i) => {
-          const value = values[i];
-          const height = value <= 0 || max <= 0 ? 0 : Math.max(STUB, (value / max) * L.chart.maxBarHeight);
-          return (
-            <View key={point.sessionId} style={s.barColumn}>
-              <TrendBar height={height} selected={i === last} index={i} />
-            </View>
-          );
-        })}
-      </View>
+      {design && TrendArt ? <TrendArt theme={design.theme} values={values} /> : (
+        <View style={s.bars}>
+          {points.map((point, i) => {
+            const value = values[i];
+            const height = value <= 0 || max <= 0 ? 0 : Math.max(STUB, (value / max) * L.chart.maxBarHeight);
+            return (
+              <View key={point.sessionId} style={s.barColumn}>
+                <TrendBar height={height} selected={i === last} index={i} />
+              </View>
+            );
+          })}
+        </View>
+      )}
       <View style={s.axis}>
         <Txt role="caption" tone="secondary">{dateOf(points[0].startedAt)}</Txt>
         <Txt role="caption" tone="secondary">{dateOf(points[last].startedAt)}</Txt>
@@ -248,9 +311,17 @@ export function CoverageLine({ text, testID }: { text: string; testID?: string }
 }
 
 const s = StyleSheet.create({
+  periods: { padding: t.space.s4 },
+  horizontal: { flexDirection: 'row' },
+  period: { minHeight: L.frame.minimumTarget, justifyContent: 'center', alignItems: 'center', paddingVertical: t.space.s4 },
+  segment: { flex: 1, minWidth: 0 },
+  periodText: { textAlign: 'center', maxWidth: '100%' },
+  pressed: { opacity: 0.75 },
   stack: { gap: t.space.s12 },
   stat: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s8, flexWrap: 'wrap' },
+  statRule: { borderBottomWidth: t.stroke.divider, paddingBottom: t.space.s12, rowGap: t.space.s0 },
   line: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s8 },
+  liveLine: { flexWrap: 'wrap', justifyContent: 'space-between', rowGap: t.space.s0 },
   shrink: { flexShrink: 1 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: t.space.s12, minHeight: L.historyRow.minHeight,
