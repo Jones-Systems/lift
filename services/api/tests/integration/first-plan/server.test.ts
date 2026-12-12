@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { DomainError } from '../../../src/errors.js';
 import { createServer, type FormServer, type ServerConfig } from '../../../src/server.js';
@@ -11,6 +12,7 @@ import type { SourcePrescriptionPlanFields, SourceSetCreate } from '../../../src
 import type { PreparedSourceFirstPlan } from '../../../src/integration/first-plan/contracts.js';
 import type { FirstPlanReceipt } from '../../../src/integration/first-plan/contracts.js';
 import type { RuntimeOwner } from '../../../src/runtime-modules/admission.js';
+import { copySeededStorageTemplateWithState } from '../../template-db.js';
 import { baseMigrations, install, moduleMigrations, requestConfiguration, suppressionLedger } from '../account-modules/fixture.js';
 import { candidate, prepared } from './fixture.js';
 
@@ -41,15 +43,50 @@ async function fixture(run: (value: {
   reopen: () => Promise<void>;
   calls: () => number;
 }) => Promise<void>, enabled: boolean | 'source' = true, training?: ServerConfig['sourceTraining']) {
-  const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
-  const root = mkdtempSync(join(parent, 'first-plan-'));
+  const root = mkdtempSync(join(tmpdir(), 'first-plan-'));
+  chmodSync(root, 0o700);
   let server: FormServer | undefined;
   const cleanup = () => { try { if (server?.db.open) server.close(); } finally { rmSync(root, { recursive: true, force: true }); } };
   const interrupt = () => { cleanup(); process.exit(130); }, terminate = () => { cleanup(); process.exit(143); };
   process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
   try {
-    const dbPath = join(root, 'synthetic.sqlite'), seed = new Database(dbPath);
-    try { install(seed, enabled === 'source' ? selectAccountModuleMigrations({ mode: 'source-only', modules: 'usage-bug-training-feedback-and-source-prescription' }, baseMigrations) : baseMigrations); } finally { seed.close(); }
+    const dbPath = join(root, 'synthetic.sqlite');
+    const modeKey = enabled === 'source' ? 'first-plan-server-source-v1' : 'first-plan-server-base-v1';
+    const seededTokens = await copySeededStorageTemplateWithState<Record<string, string>>(dbPath, modeKey, async templatePath => {
+      const seed = new Database(templatePath);
+      try {
+        install(seed, enabled === 'source'
+          ? selectAccountModuleMigrations({ mode: 'source-only', modules: 'usage-bug-training-feedback-and-source-prescription' }, baseMigrations)
+          : baseMigrations);
+      } finally { seed.close(); }
+      const seedServer = await createServer({
+        dbPath: templatePath, baseURL: origin, secret,
+        registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
+        lifecycle: { ledger: suppressionLedger().ledger }, moduleMigrations, sourceRequestFactories: requestConfiguration,
+        ...(enabled === 'source' ? { sourceAccountModules: { mode: 'source-only' as const, modules: 'usage-bug-training-feedback-and-source-prescription' as const } } : {}),
+      });
+      try {
+        for (const item of candidate.plan.items) seedServer.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
+          .run(item.exerciseId, JSON.stringify({ id: item.exerciseId, name: 'Synthetic test exercise', cues: [], requiredConstraints: [] }));
+        if (enabled === 'source') for (const item of preparedSource().candidates[0]!.plan.items) seedServer.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
+          .run(item.registeredDomain.exerciseId, JSON.stringify({ id: item.registeredDomain.exerciseId, name: 'Synthetic registered source', cues: [], requiredConstraints: [] }));
+        const seedSignup = async (name: string) => {
+          const response = await seedServer.handleRequest(new Request(origin + '/api/auth/sign-up/email', {
+            method: 'POST', headers: { origin, 'content-type': 'application/json', 'idempotency-key': `seed-${name}` },
+            body: JSON.stringify({ name, email: `${name}@synthetic.invalid`, password: 'Synthetic-first-plan-password-12345' }),
+          }), '192.0.2.39');
+          assert.equal(response.status, 200);
+          const token = response.headers.get('set-auth-token'); assert.ok(token);
+          const me = await seedServer.handleRequest(new Request(origin + '/v1/me', {
+            method: 'GET', headers: { origin, 'content-type': 'application/json', 'idempotency-key': `me-${name}`, authorization: `Bearer ${token}` },
+          }), '192.0.2.39');
+          assert.equal(me.status, 200);
+          return token;
+        };
+        const [one, two] = await Promise.all([seedSignup('one'), seedSignup('two')]);
+        return { one, two };
+      } finally { await seedServer.close(); }
+    });
     let calls = 0;
     const config: ServerConfig = { dbPath, baseURL: origin, secret,
       registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
@@ -59,10 +96,6 @@ async function fixture(run: (value: {
       ...(enabled === 'source' ? { sourceAccountModules: { mode: 'source-only' as const, modules: 'usage-bug-training-feedback-and-source-prescription' as const } } : {}),
     };
     server = await createServer(config);
-    for (const item of candidate.plan.items) server.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
-      .run(item.exerciseId, JSON.stringify({ id: item.exerciseId, name: 'Synthetic test exercise', cues: [], requiredConstraints: [] }));
-    if (enabled === 'source') for (const item of preparedSource().candidates[0]!.plan.items) server.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
-      .run(item.registeredDomain.exerciseId, JSON.stringify({ id: item.registeredDomain.exerciseId, name: 'Synthetic registered source', cues: [], requiredConstraints: [] }));
     const request = async <T = unknown>(path: string, token?: string, body?: unknown, key = 'key', method = body === undefined ? 'GET' : 'POST') => {
       const response = await server!.handleRequest(new Request(origin + path, { method,
         headers: { origin, 'content-type': 'application/json', 'idempotency-key': key, ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -70,6 +103,8 @@ async function fixture(run: (value: {
       return { status: response.status, body: await response.json() as T, headers: response.headers };
     };
     const signup = async (name: string) => {
+      const cached = seededTokens[name];
+      if (cached) return cached;
       const result = await request('/api/auth/sign-up/email', undefined, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-first-plan-password-12345' });
       assert.equal(result.status, 200); const token = result.headers.get('set-auth-token'); assert.ok(token);
       assert.equal((await request('/v1/me', token)).status, 200); return token;
