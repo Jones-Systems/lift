@@ -47,14 +47,6 @@ test('removal motion links the current visible group member consistently across 
  assert.equal(JSON.stringify(ballot).includes('Synthetic member'), false);
 });
 
-test('non-removal motions never link a subject member', t => {
- for (const kind of ['friend', 'growth'] as const) {
-  const f = b4Fixture(); t.after(() => f.db.close()); f.clock.value = '2026-10-10T12:00:00.000Z';
-  const value = f.extension.createMotion(f.a, f.group.id, kind === 'growth' ? { kind, places: 1, expectedRevision: 1 } : { kind, expectedRevision: 1 }, kind);
-  assert.equal(value.subjectMemberId, null); assert.equal(f.extension.listMotions(f.a, f.group.id)[0]!.subjectMemberId, null);
- }
-});
-
 test('removal linkage rejects stale group or membership generations promotion and cross-group subjects', t => {
  for (const change of ['group', 'member', 'promotion', 'other-group']) {
   const f = removalLinkFixture(); t.after(() => f.db.close());
@@ -84,14 +76,19 @@ test('removal linkage does not follow a subject through leave and rejoin or disc
  assert.throws(() => f.extension.listMotions(f.a, f.group.id), { code: 'community_not_found' });
 });
 
-test('blocked removal subjects retain existing list concealment and command projections expose no target', t => {
+test('blocked removal subjects retain list concealment alongside growth motions and membership access', t => {
  const f = removalLinkFixture(); t.after(() => f.db.close());
+ const growth = f.extension.createMotion(f.b, f.group.id, { kind: 'growth', places: 2, expectedRevision: 1 }, 'growth');
  f.extension.blockMember(f.c, f.group.id, f.memberId, {}, 'block');
- assert.deepEqual(f.extension.listMotions(f.c, f.group.id), []);
+ const visible = f.extension.listMotions(f.c, f.group.id);
+ assert.equal(visible.some(value => value.id === f.motion.id), false);
+ assert.equal(visible.find(value => value.id === growth.id)!.places, 2);
  const value = f.extension.finalizeMotionCommand(f.c, f.group.id, f.motion.id, {}, 'finalize');
  assert.equal(value.state, 'cancelled'); assert.equal(value.subjectMemberId, null);
  assert.equal(f.extension.finalizeMotionCommand(f.c, f.group.id, f.motion.id, {}, 'finalize').subjectMemberId, null);
- assert.equal(f.extension.listMotions(f.a, f.group.id)[0]!.subjectMemberId, f.memberId);
+ assert.equal(f.extension.listMotions(f.a, f.group.id).find(item => item.id === f.motion.id)!.subjectMemberId, f.memberId);
+ f.community.leave(f.c, f.group.id, {}, 'leave');
+ assert.throws(() => f.extension.listMotions(f.c, f.group.id), { code: 'community_not_found' });
 });
 
 test('removal linkage rechecks eligibility and generations on replay without changing stored motion history', t => {
@@ -139,11 +136,15 @@ test('growth places survive ordinary sponsor create reload ballot finalization a
  assert.equal((f.db.prepare('SELECT seats FROM community_seat_reservations WHERE motion_id=?').get(created.id) as { seats: number }).seats, 3);
 });
 
-test('growth requested places remain visible after expiry without votes while other motion kinds project null', t => {
+test('growth requested places remain visible after expiry while non-removal motions project null subject and non-growth null places', t => {
  const f = b4Fixture(); t.after(() => f.db.close()); f.clock.value = '2026-10-10T12:00:00.000Z';
  const growth = f.extension.createMotion(f.a, f.group.id, { kind: 'growth', places: 4, expectedRevision: 1 }, 'growth');
  const friend = f.extension.createMotion(f.b, f.group.id, { kind: 'friend', expectedRevision: 1 }, 'friend');
+ assert.equal(growth.subjectMemberId, null); assert.equal(friend.subjectMemberId, null);
  assert.equal(friend.places, null);
+ const listed = f.extension.listMotions(f.a, f.group.id);
+ assert.equal(listed.find(value => value.id === growth.id)!.subjectMemberId, null);
+ assert.equal(listed.find(value => value.id === friend.id)!.subjectMemberId, null);
  f.clock.value = growth.expiresAt;
  assert.equal(f.extension.listMotions(f.c, f.group.id).find(value => value.id === growth.id)!.state, 'awaiting_finalization');
  const expired = f.extension.finalizeMotion(f.a, f.group.id, growth.id);
@@ -160,13 +161,3 @@ test('growth projection rejects corrupt stored fractional places instead of roun
  assert.equal((f.db.prepare('SELECT places FROM community_motions WHERE id=?').get(motion.id) as { places: number }).places, 1.5);
 });
 
-test('growth places projection retains current membership access and existing removal block filters', t => {
- const f = removalLinkFixture(); t.after(() => f.db.close());
- const growth = f.extension.createMotion(f.b, f.group.id, { kind: 'growth', places: 2, expectedRevision: 1 }, 'growth');
- f.extension.blockMember(f.c, f.group.id, f.memberId, {}, 'block');
- const visible = f.extension.listMotions(f.c, f.group.id);
- assert.equal(visible.some(value => value.id === f.motion.id), false);
- assert.equal(visible.find(value => value.id === growth.id)!.places, 2);
- f.community.leave(f.c, f.group.id, {}, 'leave');
- assert.throws(() => f.extension.listMotions(f.c, f.group.id), { code: 'community_not_found' });
-});

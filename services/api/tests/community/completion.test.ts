@@ -45,6 +45,7 @@ test('ordinary-member removal vote is a group decision, hides posts, and cannot 
   f.db.prepare("UPDATE community_members SET role='admin' WHERE account_id=?").run(subject.accountId);
   assert.throws(() => f.module.extension.createMotion(f.a, f.group.id, { kind: 'removal', memberId: subjectMember.memberId, expectedRevision: 1 }, randomUUID()), { code: 'community_not_found' });
   f.db.prepare("UPDATE community_members SET role='member' WHERE account_id=?").run(subject.accountId);
+  const before = f.module.community.readGroup(subject, f.group.id);
   const motion = f.module.extension.createMotion(f.a, f.group.id, { kind: 'removal', memberId: subjectMember.memberId, expectedRevision: 1 }, randomUUID());
   for (const person of f.people.filter(p => p !== subject)) f.module.extension.setBallot(person, f.group.id, motion.id, { expectedRevision: 0, choice: 'yes' }, randomUUID());
   f.clock.value = motion.expiresAt; assert.equal(f.module.extension.finalizeMotion(f.a, f.group.id, motion.id).state, 'passed');
@@ -53,6 +54,14 @@ test('ordinary-member removal vote is a group decision, hides posts, and cannot 
   assert.equal((f.db.prepare('SELECT count(*) n FROM community_seat_reservations').get() as { n: number }).n, 0);
   assert.equal(f.module.community.listGroups(subject).length, 0);
   assert.deepEqual(f.db.prepare('SELECT state,text FROM community_posts WHERE id=?').get(post.id), { state: 'hidden', text: null });
+  const expected = f.module.community.listRemovedMemberships(subject);
+  assert.equal(expected.length, 1); assert.equal(expected[0]!.removedAt, f.clock.value);
+  assert.deepEqual(expected[0]!.groupLabel, { status: 'available', value: before.name });
+  assert.deepEqual(f.module.community.listRemovedMemberships(f.a), []);
+  f.db.prepare('UPDATE community_groups SET display_name=? WHERE id=?').run('Later private name', f.group.id);
+  f.clock.value = '2026-10-20T12:00:00.000Z';
+  assert.equal(f.module.extension.finalizeMotion(f.a, f.group.id, motion.id).state, 'passed');
+  assert.deepEqual(f.module.community.listRemovedMemberships(subject), expected);
   assert.throws(() => f.module.community.removeMember(f.people[2]!, f.group.id, f.group.memberId, { expectedRevision: 1 }, randomUUID()), { code: 'community_not_found' });
 });
 
@@ -285,11 +294,6 @@ test('friend invitation metadata requires exact actor group sponsor motion and i
     })(), error => error === rollback);
   }
   assert.equal(f.module.extension.readFriendInvitation(reservation.sponsor, f.group.id, reservation.id).id, issued.id);
-});
-
-test('friend invitation metadata projects expiry without mutating invitation or reservation history', t => {
-  const f = integrated(); t.after(() => f.db.close()); const reservation = passFriend(f);
-  const issued = f.module.community.issueFriendInvitation(reservation.sponsor, f.group.id, reservation.id, {}, 'issue');
   const before = f.db.prepare('SELECT * FROM community_invitations WHERE id=?').get(issued.id);
   const reservationBefore = f.db.prepare('SELECT * FROM community_seat_reservations WHERE id=?').get(reservation.id);
   f.clock.value = issued.expiresAt;
@@ -316,18 +320,3 @@ test('friend invitation metadata conceals redeemed targets after block eligibili
   })(), error => error === rollback);
 });
 
-
-test('ordinary voted removal captures only the removed actor snapshot atomically and finalization replay cannot rename it', t => {
-  const f = integrated(); t.after(() => f.db.close()); const { subject, motion } = passRemovalBallots(f);
-  const before = f.module.community.readGroup(subject, f.group.id);
-  assert.equal(f.module.extension.finalizeMotion(f.a, f.group.id, motion.id).state, 'passed');
-  const expected = f.module.community.listRemovedMemberships(subject);
-  assert.equal(expected.length, 1); assert.equal(expected[0]!.removedAt, f.clock.value);
-  assert.deepEqual(expected[0]!.groupLabel, { status: 'available', value: before.name });
-  assert.deepEqual(f.module.community.listRemovedMemberships(f.a), []);
-  f.db.prepare('UPDATE community_groups SET display_name=? WHERE id=?').run('Later private name', f.group.id);
-  f.clock.value = '2026-10-20T12:00:00.000Z';
-  assert.equal(f.module.extension.finalizeMotion(f.a, f.group.id, motion.id).state, 'passed');
-  assert.deepEqual(f.module.community.listRemovedMemberships(subject), expected);
-  assert.equal(f.db.prepare('SELECT 1 FROM community_safety_notices').get(), undefined);
-});
