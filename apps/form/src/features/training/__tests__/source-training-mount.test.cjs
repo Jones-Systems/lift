@@ -417,17 +417,35 @@ test('mounted feedback pending acknowledgement and callbacks are fenced by resou
 });
 
 test('mounted v2 uncertain create and correction retain exact intent until matching fresh readback', async () => {
-  const loads = [
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'total' },
-    { state: 'knownValue', value: 0, unit: 'lb', basis: 'total' },
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'perImplement' },
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'perSide' },
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'assistance' },
-    { state: 'knownValue', value: 10, unit: 'kg', basis: 'total' },
-    { state: 'unknown', confirmed: true },
-    ...['bodyweight', 'unloaded', 'timedActivity'].map(reason => ({ state: 'notApplicable', reason })),
+  // Full v2 load Cartesian equality lives in source-model.test.cjs; here cover each load state and mismatch axis mounted.
+  const cases = [
+    {
+      load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'total' },
+      mismatches: [
+        { state: 'knownValue', value: 10, unit: 'kg', basis: 'total' },
+        { state: 'knownValue', value: 0, unit: 'lb', basis: 'total' },
+        { state: 'knownValue', value: 0, unit: 'kg', basis: 'assistance' },
+        { state: 'unknown', confirmed: true },
+        { state: 'notApplicable', reason: 'bodyweight' },
+      ],
+    },
+    {
+      load: { state: 'unknown', confirmed: true },
+      mismatches: [
+        { state: 'knownValue', value: 0, unit: 'kg', basis: 'total' },
+        { state: 'notApplicable', reason: 'unloaded' },
+      ],
+    },
+    {
+      load: { state: 'notApplicable', reason: 'bodyweight' },
+      mismatches: [
+        { state: 'notApplicable', reason: 'timedActivity' },
+        { state: 'unknown', confirmed: true },
+        { state: 'knownValue', value: 0, unit: 'kg', basis: 'perSide' },
+      ],
+    },
   ];
-  for (const load of loads) {
+  for (const { load, mismatches } of cases) {
     let readback;
     const f = fixture({ respond(call, { ApiError }) {
       if (call.url.endsWith('/sets') || call.method === 'PATCH') throw new ApiError(0, 'lost', 'Lost', true);
@@ -445,7 +463,7 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       assert.equal(creates.length, 2); assert.deepEqual(creates[1], creates[0]);
       assert.deepEqual(creates[0].body, { ...original, expectedRevision: 1 });
       const saved = { ...original, id: 'saved_set', revision: 1, createdAt: date, updatedAt: date };
-      for (const other of loads.filter(other => JSON.stringify(other) !== JSON.stringify(load))) {
+      for (const other of mismatches) {
         readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, performance: { ...saved.performance, load: other } }] };
         await f.workout().workout.reconcile(); await drain();
         assert.equal(f.workout().workout.commands[0].key, command.key);
@@ -463,7 +481,7 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       assert.deepEqual(patches[0].body, { schema: original.schema, status: 'draft', performance: original.performance, expectedRevision: 1 });
       readback = { ...readback, revision: 3, sets: [{ ...saved, status: 'draft' }] };
       await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
-      for (const other of loads.filter(other => JSON.stringify(other) !== JSON.stringify(load))) {
+      for (const other of mismatches) {
         readback = { ...readback, sets: [{ ...saved, revision: 2, status: 'draft', performance: { ...saved.performance, load: other } }] };
         await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
       }

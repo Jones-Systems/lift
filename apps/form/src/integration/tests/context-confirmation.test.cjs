@@ -92,13 +92,15 @@ test('cancel is local before dispatch and old closures cannot confirm a later re
   const next = await f.controller.capture(); original.review.cancel(); assert.equal(f.controller.snapshot().status, 'ready');
   await next.review.confirm(); assert.equal(f.posts().length, 1);
 });
-for (const field of ['profile', 'preferences']) test('stale ' + field + ' revision requires recapture and explicit confirmation', async () => {
-  const f = await fixture(), original = await f.controller.capture();
-  f.value[field].revision++;
-  f.post = call => call.body[field + 'Revision'] !== f.value[field].revision ? failure(409, 'stale_revision') : response(receipt(call.body));
-  assert.equal((await original.review.confirm()).snapshot.status, 'stale'); assert.equal(f.posts().length, 1);
-  await original.review.confirm(); assert.equal(f.posts().length, 1);
-  const next = await f.controller.capture(); assert.equal(f.posts().length, 1); await next.review.confirm(); assert.equal(f.posts().length, 2);
+test('stale profile or preferences revision requires recapture and explicit confirmation', async () => {
+  for (const field of ['profile', 'preferences']) {
+    const f = await fixture(), original = await f.controller.capture();
+    f.value[field].revision++;
+    f.post = call => call.body[field + 'Revision'] !== f.value[field].revision ? failure(409, 'stale_revision') : response(receipt(call.body));
+    assert.equal((await original.review.confirm()).snapshot.status, 'stale'); assert.equal(f.posts().length, 1);
+    await original.review.confirm(); assert.equal(f.posts().length, 1);
+    const next = await f.controller.capture(); assert.equal(f.posts().length, 1); await next.review.confirm(); assert.equal(f.posts().length, 2);
+  }
 });
 test('same-account auth replacement invalidates review even when external account predicate remains true', async () => {
   const f = await fixture(), { review } = await f.controller.capture();
@@ -106,12 +108,14 @@ test('same-account auth replacement invalidates review even when external accoun
   assert.equal((await review.confirm()).snapshot.status, 'stale'); assert.equal(f.keys, 0); assert.equal(f.posts().length, 0);
   assert.equal((await f.controller.capture()).snapshot.status, 'stale');
 });
-for (const change of ['generation', 'account', 'resources']) test('original binding expires permanently after ' + change + ' replacement', async () => {
-  const f = await fixture(), { review } = await f.controller.capture();
-  if (change === 'generation') f.generation = 'two'; else if (change === 'account') f.accountId = 'foreign'; else f.resources = new FormResources(f.api);
-  assert.equal((await review.confirm()).snapshot.status, 'stale');
-  f.generation = 'one'; f.accountId = 'original'; f.resources = f.options.resources;
-  assert.equal((await f.controller.capture()).snapshot.status, 'stale'); assert.equal(f.posts().length, 0); assert.equal(f.keys, 0);
+test('original binding expires permanently after generation, account or resources replacement', async () => {
+  for (const change of ['generation', 'account', 'resources']) {
+    const f = await fixture(), { review } = await f.controller.capture();
+    if (change === 'generation') f.generation = 'two'; else if (change === 'account') f.accountId = 'foreign'; else f.resources = new FormResources(f.api);
+    assert.equal((await review.confirm()).snapshot.status, 'stale');
+    f.generation = 'one'; f.accountId = 'original'; f.resources = f.options.resources;
+    assert.equal((await f.controller.capture()).snapshot.status, 'stale'); assert.equal(f.posts().length, 0); assert.equal(f.keys, 0);
+  }
 });
 test('late account capture cannot expose a review after auth replacement', async () => {
   const f = await fixture(), gate = deferred(), entered = deferred(); f.get = () => { entered.resolve(); return gate.promise; };
@@ -139,14 +143,12 @@ test('unknown followed by unauthorized retains liability while original auth exp
   assert.equal(result.snapshot.status, 'stale'); assert.equal(result.snapshot.effect, 'unknown'); assert.equal(result.snapshot.canRetry, false);
   await f.controller.retry(); assert.equal(f.posts().length, 2);
 });
-test('exact initial unavailable response is unavailable with no automatic fallback', async () => {
-  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => failure(501, 'first_plan_unavailable');
-  const result = await review.confirm(); assert.equal(result.snapshot.status, 'unavailable'); assert.equal(result.snapshot.effect, 'none');
-  assert.equal(f.posts().length, 1); assert.equal(result.receipt, undefined);
-});
-test('malformed receipt is unknown through the actual decoder', async () => {
-  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => response({ plan: receipt().plan });
-  const result = await review.confirm(); assert.equal(result.snapshot.status, 'unknown'); assert.equal(result.receipt, undefined);
+test('exact initial unavailable response is unavailable and malformed receipt stays unknown', async () => {
+  const unavail = await fixture(), r1 = await unavail.controller.capture(); unavail.post = () => failure(501, 'first_plan_unavailable');
+  const res1 = await r1.review.confirm(); assert.equal(res1.snapshot.status, 'unavailable'); assert.equal(res1.snapshot.effect, 'none');
+  assert.equal(unavail.posts().length, 1); assert.equal(res1.receipt, undefined);
+  const bad = await fixture(), r2 = await bad.controller.capture(); bad.post = () => response({ plan: receipt().plan });
+  const res2 = await r2.review.confirm(); assert.equal(res2.snapshot.status, 'unknown'); assert.equal(res2.receipt, undefined);
 });
 test('missing complete profile or preferences fields never acquires a key or writes', async () => {
   for (const section of ['profile', 'preferences']) for (const field of Object.keys(account()[section])) {
@@ -164,12 +166,10 @@ test('invalid fields or foreign account are unavailable and optional training co
   const f = await fixture(); delete f.value.profile.trainingContext;
   const result = await f.controller.capture(); assert.equal(result.snapshot.status, 'ready'); assert.equal('trainingContext' in result.review.profile, false);
 });
-test('missing trusted scope or key issuer is unavailable without even an account request', async () => {
+test('missing trusted scope, key issuer or edit port stays explicitly unavailable without writes', async () => {
   for (const overrides of [{ scope: null }, { newIdempotencyKey: undefined }]) {
     const f = await fixture(overrides); assert.equal((await f.controller.capture()).snapshot.status, 'unavailable'); assert.equal(f.calls.length, 0);
   }
-});
-test('absent edit port is explicitly unavailable with no write', async () => {
   const f = await fixture({ openEdit: undefined }), { review, snapshot } = await f.controller.capture();
   assert.equal(snapshot.canEdit, false); assert.equal(review.edit('experience').status, 'unavailable'); assert.equal(f.posts().length, 0);
 });
@@ -199,24 +199,15 @@ test('disposal before dispatch consumes no key and late success after disposal k
   const result = await pending; assert.equal(result.snapshot.status, 'stale'); assert.equal(result.snapshot.effect, 'unknown'); assert.equal(result.receipt, undefined);
   await f.controller.retry(); assert.equal(f.posts().length, 1);
 });
-test('late receipt after same-account auth replacement is hidden and cannot be retried in replacement session', async () => {
-  const f = await fixture(), { review } = await f.controller.capture(), gate = deferred(), entered = deferred();
-  f.post = () => { entered.resolve(); return gate.promise; };
-  const pending = review.confirm(); await entered.promise; await f.api.signIn('synthetic@example.invalid', 'replacement'); gate.resolve(response(receipt()));
-  const result = await pending; assert.equal(result.snapshot.status, 'stale'); assert.equal(result.snapshot.effect, 'unknown'); assert.equal(result.receipt, undefined);
-  await f.controller.retry(); assert.equal(f.posts().length, 1);
-});
-test('cancel during account loading invalidates late review without claiming a server write was cancelled', async () => {
-  const f = await fixture(), gate = deferred(), entered = deferred(); f.get = () => { entered.resolve(); return gate.promise; };
-  const pending = f.controller.capture(); await entered.promise;
-  assert.equal(f.controller.cancel().status, 'cancelled'); gate.resolve(response(f.value));
-  const result = await pending; assert.equal(result.snapshot.status, 'cancelled'); assert.equal(result.review, undefined);
-  assert.equal(f.keys, 0); assert.equal(f.posts().length, 0);
-});
-test('cancelled capture remains cancelled when its late account read fails', async () => {
-  const f = await fixture(), gate = deferred(), entered = deferred(); f.get = () => { entered.resolve(); return gate.promise; };
-  const pending = f.controller.capture(); await entered.promise; f.controller.cancel(); gate.resolve(failure(503, 'unavailable'));
-  assert.equal((await pending).snapshot.status, 'cancelled'); assert.equal(f.posts().length, 0);
+test('cancel during account loading remains cancelled on late success or failure without claiming a server write', async () => {
+  for (const lateFailure of [false, true]) {
+    const f = await fixture(), gate = deferred(), entered = deferred(); f.get = () => { entered.resolve(); return gate.promise; };
+    const pending = f.controller.capture(); await entered.promise;
+    assert.equal(f.controller.cancel().status, 'cancelled');
+    gate.resolve(lateFailure ? failure(503, 'unavailable') : response(f.value));
+    const result = await pending; assert.equal(result.snapshot.status, 'cancelled'); assert.equal(result.review, undefined);
+    assert.equal(f.keys, 0); assert.equal(f.posts().length, 0);
+  }
 });
 test('invalid or throwing trusted key issuer cannot dispatch and does not invent a key', async () => {
   for (const issuer of [() => '', () => { throw new Error('Unavailable'); }]) {
@@ -266,12 +257,12 @@ test('malformed source acknowledgement stays unknown through unavailable retry a
   for (const call of f.posts()) { assert.equal(call.key, 'original-key'); assert.deepEqual(call.body, { profileRevision: 4, preferencesRevision: 7 }); }
 });
 
-test('late source receipt cannot publish after original generation or authentication loss', async () => {
-  for (const invalidate of [f => { f.generation = 'two'; }, f => f.api.signIn('replacement@synthetic.invalid', 'synthetic')]) {
+test('late receipt cannot publish or retry after original generation or authentication loss', async () => {
+  for (const invalidate of [f => { f.generation = 'two'; }, f => f.api.signIn('synthetic@example.invalid', 'replacement')]) {
     const f = await fixture(), gate = deferred(), started = deferred(); f.post = () => { started.resolve(); return gate.promise; };
     const { review } = await f.controller.capture(), pending = review.confirm();
     await started.promise; await invalidate(f); gate.resolve(response(sourceReceipt()));
     const result = await pending; assert.equal(result.snapshot.status, 'stale'); assert.equal(result.snapshot.effect, 'unknown');
-    assert.equal(result.receipt, undefined); assert.equal(f.posts().length, 1);
+    assert.equal(result.receipt, undefined); await f.controller.retry(); assert.equal(f.posts().length, 1);
   }
 });

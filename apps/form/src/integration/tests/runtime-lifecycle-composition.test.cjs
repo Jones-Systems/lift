@@ -316,23 +316,25 @@ test('AUTH06 synthetic failures still attempt all actual captured resources, spe
   } finally { controller?.dispose(); selected?.dispose(); await f.dispose(); }
 });
 
-for (const field of ['accountId', 'authSessionId', 'accountEpoch']) test(`AUTH06 Runtime consumer selection requires the original ${field} as well as the other scope identities`, async () => {
-  const f = await fixture();
-  try {
-    const original = f.originalScope;
-    const scope = { ...original, account: { ...original.account,
-      [field]: field === 'accountEpoch' ? original.account.accountEpoch + 1 : 'synthetic-other' } };
-    f.runtimeNode.props.onBeforeVoiceExit({ scope, reason: 'navigation' }); await settle();
-    assert.equal(f.events.some(event => event.name === 'consumer-stop'), false);
-    assert.equal(f.events.filter(event => event.name === 'host-scope-stop').length, 1);
-    assert.equal(f.events.find(event => event.name === 'host-scope-stop').scope, scope);
-    assert.equal(f.originalHome.isCurrentSession(), true); assert.equal(f.storage.value.includes('synthetic-original'), true);
-    f.events.length = 0;
-    f.runtimeNode.props.onBeforeVoiceExit({ scope: original, reason: 'navigation' });
-    assert.equal(f.events[0].name, 'consumer-stop'); assert.equal(f.events[1].name, 'host-scope-stop');
-    assert.equal(f.events[0].current, true); await settle();
-    assert.deepEqual(attemptedResources(f), []); assert.equal(f.events.some(event => event.name === 'local-clear'), false);
-  } finally { await f.dispose(); }
+test('AUTH06 Runtime consumer selection requires matching accountId, authSessionId and accountEpoch', async () => {
+  for (const field of ['accountId', 'authSessionId', 'accountEpoch']) {
+    const f = await fixture();
+    try {
+      const original = f.originalScope;
+      const scope = { ...original, account: { ...original.account,
+        [field]: field === 'accountEpoch' ? original.account.accountEpoch + 1 : 'synthetic-other' } };
+      f.runtimeNode.props.onBeforeVoiceExit({ scope, reason: 'navigation' }); await settle();
+      assert.equal(f.events.some(event => event.name === 'consumer-stop'), false);
+      assert.equal(f.events.filter(event => event.name === 'host-scope-stop').length, 1);
+      assert.equal(f.events.find(event => event.name === 'host-scope-stop').scope, scope);
+      assert.equal(f.originalHome.isCurrentSession(), true); assert.equal(f.storage.value.includes('synthetic-original'), true);
+      f.events.length = 0;
+      f.runtimeNode.props.onBeforeVoiceExit({ scope: original, reason: 'navigation' });
+      assert.equal(f.events[0].name, 'consumer-stop'); assert.equal(f.events[1].name, 'host-scope-stop');
+      assert.equal(f.events[0].current, true); await settle();
+      assert.deepEqual(attemptedResources(f), []); assert.equal(f.events.some(event => event.name === 'local-clear'), false);
+    } finally { await f.dispose(); }
+  }
 });
 
 test('AUTH06 foreign auth before the actual shell disabled claim rejects without capturing or clearing replacement state', async () => {

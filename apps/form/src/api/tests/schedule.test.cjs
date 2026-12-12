@@ -107,9 +107,9 @@ const mutations = [
   ['DELETE', resources => resources.undoScheduleChange(originalSchedule, savedSkip.id, 'undo-key'), { revision: 3, removed: savedSkip }],
 ];
 
-for (const transition of ['sign-out', 'account replacement']) {
-  for (const timing of ['during', 'after']) {
-    test(`schedule mutation receipts stay fenced ${timing} ${transition}`, async () => {
+test('schedule mutation receipts stay fenced during and after sign-out and account replacement', async () => {
+  for (const transition of ['sign-out', 'account replacement']) {
+    for (const timing of ['during', 'after']) {
       for (const [method, mutate, receipt] of mutations) {
         const dispatched = Promise.withResolvers();
         const mutationResponse = Promise.withResolvers();
@@ -140,7 +140,7 @@ for (const transition of ['sign-out', 'account replacement']) {
         }
         mutationResponse.resolve(new Response(JSON.stringify(receipt)));
         try {
-          await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }, method);
+          await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }, `${timing} ${transition} ${method}`);
         } finally {
           if (timing === 'during') {
             finishAuth();
@@ -148,9 +148,9 @@ for (const transition of ['sign-out', 'account replacement']) {
           }
         }
       }
-    });
+    }
   }
-}
+});
 
 test('a schedule mutation waiting on the codec cannot dispatch after an account change', async () => {
   const f = fixture([{ revision: 3, change: savedSkip }]);

@@ -60,22 +60,15 @@ test('old preview cannot obtain replacement-login resources even when the screen
   assert.deepEqual(await f.preview.reviewPlan('own'), { status: 'rejected', code: 'stale_session' });
   assert.equal(f.calls.length, 0); assert.deepEqual(f.rendered, []);
 });
-test('delayed old-account read cannot paint the new session', async () => {
-  const f = fixture(), pending = f.preview.reviewPlan('own');
-  f.switchAuth(); f.wait.resolve({ items: [plan('own')] });
-  assert.deepEqual(await pending, { status: 'rejected', code: 'stale_session' });
-  assert.deepEqual(f.rendered, []); assert.equal(f.calls.length, 1);
-});
-test('screen disposal invalidates pending reads and retained callbacks synchronously', async () => {
-  const f = fixture(), pending = f.preview.reviewPlan('own'); f.preview.dispose();
-  f.wait.resolve({ items: [plan('own')] });
-  assert.deepEqual(await pending, { status: 'rejected', code: 'stale_session' });
-  assert.deepEqual(await f.preview.reviewPlan('own'), { status: 'rejected', code: 'stale_session' });
-  assert.deepEqual(f.rendered, []); assert.equal(f.calls.length, 1);
-});
-test('leaving the screen suppresses pending results without disposing a replacement controller', async () => {
-  const f = fixture(), pending = f.preview.reviewPlan('own'); f.leave(); f.wait.resolve({ items: [plan('own')] });
-  assert.equal((await pending).code, 'stale_session'); assert.deepEqual(f.rendered, []);
+test('in-flight read is fenced by auth switch, disposal and leaving the screen', async () => {
+  for (const end of ['switchAuth', 'dispose', 'leave']) {
+    const f = fixture(), pending = f.preview.reviewPlan('own');
+    if (end === 'dispose') f.preview.dispose(); else f[end]();
+    f.wait.resolve({ items: [plan('own')] });
+    assert.deepEqual(await pending, { status: 'rejected', code: 'stale_session' });
+    if (end === 'dispose') assert.deepEqual(await f.preview.reviewPlan('own'), { status: 'rejected', code: 'stale_session' });
+    assert.deepEqual(f.rendered, []); assert.equal(f.calls.length, 1);
+  }
 });
 test('missing or duplicate plan identity never selects a substitute', async () => {
   for (const items of [[plan('different')], [plan('own'), plan('own')]]) {
