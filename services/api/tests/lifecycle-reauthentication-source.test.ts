@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { chmodSync, copyFileSync, existsSync, linkSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { hash, migrate, openStorage, integrity } from '../src/storage.js';
 import { runtimeMigrations } from '../src/runtime-modules/migrations.js';
 import { actionReauthenticationMigrationSql, actionReauthenticationSchemaObjects, assertActionReauthenticationSchema } from '../src/lifecycle/reauthentication-migration.js';
@@ -26,6 +26,27 @@ async function minted(f: ReturnType<typeof source26Fixture>, method: 'email_acti
   const c = await f.source.issueChallenge(A, { ...issue, method });
   return f.source.verifyChallenge(A, { challengeId: c.challengeId, purpose: issue.purpose, code: f.code() });
 }
+
+test('source26 fixture releases its database and directory before propagating a setup error', t => {
+  const failure = new Error('synthetic setup failure');
+  let opened: Database.Database | undefined;
+  assert.throws(() => source26Fixture(t, 26, undefined, db => {
+    opened = db;
+    throw failure;
+  }), error => error === failure);
+  assert.ok(opened);
+  assert.equal(existsSync(dirname(dirname(opened.name))), false);
+  assert.equal(opened.open, false);
+});
+
+test('source26 fixture removes its directory even when a key length assertion fails', t => {
+  const f = source26Fixture(t);
+  writeFileSync(join(f.independent, 'retained-key'), Buffer.alloc(31));
+  assert.throws(f.cleanup, { code: 'ERR_ASSERTION', actual: 31, expected: 32 });
+  assert.equal(existsSync(f.root), false);
+  assert.equal(f.db.open, false);
+  f.cleanup();
+});
 
 test('exact26 validates immutable full history, strict predecessor slices, SQL hash and all27 owned objects', t => {
   assert.equal(Buffer.byteLength(actionReauthenticationMigrationSql), 16444);

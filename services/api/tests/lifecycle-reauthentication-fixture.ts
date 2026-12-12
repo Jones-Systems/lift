@@ -56,13 +56,54 @@ export type Source26Fixture = {
   phone: (actor?: AccountContext) => void; initiate: () => ReturnType<ActionSource['lifecycle']['initiate']>;
   budget: (actor?: AccountContext) => Record<string, number>; challenge: () => Record<string, unknown>; bBytes: () => string; cleanup: () => void;
 };
+type FixtureScope = { root: string; closers: (() => void)[]; cleanup: () => void };
+
 export function source26Fixture(t: TestContext, prefix = 26, fault: (point: string) => void = () => {}, setup: (db: Sqlite) => void = () => {}): Source26Fixture {
-  const root = mkdtempSync(join(homedir(), '.form-action-source26-')); chmodSync(root, 0o700);
+  const root = mkdtempSync(join(homedir(), '.form-action-source26-'));
+  const closers: (() => void)[] = [];
+  const cleanup = () => {
+    const errors: unknown[] = [];
+    while (closers.length) {
+      const close = closers.pop()!;
+      try { close(); } catch (error) { errors.push(error); }
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length) throw new AggregateError(errors, 'Source26 fixture cleanup failed');
+  };
+  const interrupt = () => { try { cleanup(); } finally { process.exitCode = 130; } };
+  const terminate = () => { try { cleanup(); } finally { process.exitCode = 143; } };
+  closers.push(() => {
+    rmSync(root, { recursive: true, force: true });
+    assert.equal(existsSync(root), false);
+  });
+  closers.push(() => { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); });
+  try {
+    t.after(cleanup);
+    process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
+    return initializeSource26(t, { root, closers, cleanup }, prefix, fault, setup);
+  } catch (error) {
+    try { cleanup(); } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'Source26 fixture setup and cleanup failed', { cause: error });
+    }
+    throw error;
+  }
+}
+
+function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureScope,
+  prefix: number, fault: (point: string) => void, setup: (db: Sqlite) => void): Source26Fixture {
+  chmodSync(root, 0o700);
   const main = join(root, 'main'), independent = join(root, 'independent');
+  let initialized = false;
+  closers.push(() => {
+    if (!initialized) return;
+    const bytes = footprint(root); assert.ok(bytes < 64 * 1024 * 1024, 'fixture below 64 MiB');
+    assert.equal(readFileSync(join(independent, 'active-key')).length, 32); assert.equal(readFileSync(join(independent, 'retained-key')).length, 32);
+    t.diagnostic(`synthetic26 measured readback: ${bytes} bytes before exact cleanup; main handles closed; independent authority count=1; two keys exactly32 bytes; root-only producer custody retained`);
+  });
   mkdirSync(main, { mode: 0o700 }); mkdirSync(independent, { mode: 0o700 });
   const path = join(main, 'main.sqlite'), recordPath = join(independent, 'continuity.json'), journalPath = join(independent, 'producer-custody.json');
-  const handles: Sqlite[] = [], closers: (() => void)[] = [];
-  let now = Date.now(), db: Sqlite, generation = 'generation-one', witnessRevision = 1, revision = 1, boundary: number | null = null, closed = false;
+  const handles: Sqlite[] = [];
+  let now = Date.now(), db: Sqlite, generation = 'generation-one', witnessRevision = 1, revision = 1, boundary: number | null = null;
   const producers: { request: SourceActionDeliveryRequest; settlement: ReturnType<typeof deferred<SourceActionDeliveryResult>>;
     cancellation: ReturnType<typeof deferred<void>>; completed: boolean; cancellationRequested: boolean; cancelCompleted: boolean;
     unclassified: boolean; mode: DeliveryMode }[] = [];
@@ -78,14 +119,20 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
   const keyState = { current: 'active-key', missing: false, length: 32 };
   const keys = { currentKeyId: () => keyState.current, lookup: (id: string) => keyState.missing || !['active-key', 'retained-key'].includes(id)
     ? null : new Uint8Array(readFileSync(join(independent, id)).subarray(0, keyState.length)) };
+  const track = (handle: Sqlite) => {
+    handles.push(handle);
+    closers.push(() => { if (handle.open) handle.close(); });
+  };
   const open = (): Sqlite => {
     assert.ok(handles.filter(h => h.open).length < 2, 'fixture permits at most two main handles');
-    const handle: Sqlite = new Database(path); chmodSync(path, 0o600); handle.pragma('foreign_keys=ON'); handles.push(handle); return handle;
+    const handle: Sqlite = new Database(path); track(handle);
+    chmodSync(path, 0o600); handle.pragma('foreign_keys=ON'); return handle;
   };
   db = open(); install(db, selected.slice(0, prefix));
   const ledgerPath = join(independent, 'ledger.sqlite'), authorityId = randomUUID(), uid = process.getuid!();
-  const ledger = new Database(ledgerPath); chmodSync(ledgerPath, 0o600);
+  const ledger = new Database(ledgerPath);
   try {
+    chmodSync(ledgerPath, 0o600);
     ledger.transaction(() => {
       ledger.exec(suppressionLedgerSchema);
       ledger.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId);
@@ -184,29 +231,16 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
     if (failAfterCopy) throw new Error('synthetic restore interrupted after copy');
     generation = `generation-${++witnessRevision}`; revision++; boundary = now; continuityHeld = false; publish();
   };
-  const footprint = (directory: string): number => readdirSync(directory).reduce((n, name) => {
-    const p = join(directory, name), stat = lstatSync(p); return n + (stat.isDirectory() ? footprint(p) : stat.size);
-  }, 0);
-  const cleanup = () => {
-    if (closed) return; closed = true;
+  closers.push(() => {
     for (const p of producers) { p.completed = true; p.settlement.resolve(result(p)); p.cancelCompleted = true; p.cancellation.resolve(); }
-    closeMain(); for (const close of closers.reverse()) close();
-    const bytes = footprint(root); assert.ok(bytes < 64 * 1024 * 1024, 'fixture below 64 MiB');
-    assert.equal(readFileSync(join(independent, 'active-key')).length, 32); assert.equal(readFileSync(join(independent, 'retained-key')).length, 32);
-    t.diagnostic(`synthetic26 measured readback: ${bytes} bytes before exact cleanup; main handles closed; independent authority count=1; two keys exactly32 bytes; root-only producer custody retained`);
-    rmSync(root, { recursive: true, force: true }); assert.equal(existsSync(root), false);
-  };
-  t.after(cleanup);
-  const interrupt = () => { cleanup(); process.exitCode = 130; }, terminate = () => { cleanup(); process.exitCode = 143; };
-  process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
-  t.after(() => { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); });
+  });
   t.diagnostic('synthetic26 custody: separate main/snapshot and independent authority/continuity/two32-byte keys; <=2 main handles/1 authority/1 pending operation/<64MiB; exact cleanup owned');
   const fixture = { root, main, independent, path, recordPath, journalPath, authority, witnessFile, source: source!, compose, adapters, keys, keyState, custodian, transport,
     cleanup, get db(): Sqlite { return db; }, now: () => now, advance: (ms: number) => { now += ms; revision++; if (!continuityHeld) publish(); }, mode: (value: DeliveryMode) => { mode = value; },
     code: () => producers.at(-1)!.request.code, sends: () => producers.length, providerCaptures: () => providerCaptures, providerPosts: () => providerPosts,
     settle, producers, barrier, loseCustody: () => { custodyLost = true; journal(); }, closeMain, openOther: open,
     reopen: () => { closeMain(); db = open(); return compose().source; }, publish, unavailable,
-    adopt: (handle: Sqlite) => { assert.ok(handles.filter(h => h.open).length < 2); handles.push(handle); db = handle; },
+    adopt: (handle: Sqlite) => { assert.ok(handles.filter(h => h.open).length < 2); track(handle); db = handle; },
     snapshot: async () => { const snapshot = join(main, `snapshot-${randomUUID()}.sqlite`); await db.backup(snapshot); chmodSync(snapshot, 0o600); return snapshot; },
     restore, interruptedUnprovedCopy: (snapshot: string) => { unavailable(); copyMain(snapshot); },
     phone: (actor = A) => {
@@ -239,5 +273,12 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
       return createHash('sha256').update(evidenceCanonical(rows)).digest('hex');
     },
   };
+  initialized = true;
   return fixture;
+}
+
+function footprint(directory: string): number {
+  return readdirSync(directory).reduce((n, name) => {
+    const p = join(directory, name), stat = lstatSync(p); return n + (stat.isDirectory() ? footprint(p) : stat.size);
+  }, 0);
 }
