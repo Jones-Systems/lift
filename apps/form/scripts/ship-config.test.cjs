@@ -62,8 +62,9 @@ test('Expo embeds the external API origin and build stamp in its public manifest
 
 test('Expo can load the sibling store policy and still resolve an internal Release slot', t => {
   const fixture = path.join(scratch(t), 'apps/form');
-  mkdirSync(path.join(fixture, 'scripts'), { recursive: true });
-  for (const file of ['app.json', 'app.config.ts', 'package.json', 'scripts/ship-config.cjs']) {
+  for (const file of ['app.json', 'app.config.ts', 'package.json', 'scripts/ship-config.cjs',
+    'modules/form-google-sign-in/app.plugin.js']) {
+    mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
     copyFileSync(path.join(app, file), path.join(fixture, file));
   }
   symlinkSync(path.join(app, 'node_modules'), path.join(fixture, 'node_modules'), 'dir');
