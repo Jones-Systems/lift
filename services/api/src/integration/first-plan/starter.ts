@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { catalogSeed } from '../../catalog.js';
 import type { Domain } from '../../domain.js';
 import { DomainError } from '../../errors.js';
-import { assertActive } from '../../lifecycle/guards.js';
+import { adultEligibility, assertActive } from '../../lifecycle/guards.js';
 import { normalizeFirstPlanInput, normalizePlanningEquipment, type CatalogDecision, type ConstraintDecision,
   type ConstraintRuleTrace, type EvaluationInput, type PlanCandidate, type PlanningContext,
   type SourceReference } from '../../planning/first-plan/index.js';
@@ -15,8 +15,8 @@ const template: SourceReference = freeze({
   id: 'form-generic-starter', revision: '1', locator: 'services/api/src/integration/first-plan/starter.ts',
   currentness: 'current', qualification: 'Editable general fitness defaults only. No individual load assessment or clinical screening.',
 });
-const limits: SourceReference = freeze({ ...template, id: 'form-starter-limits',
-  qualification: 'Starter answer scope, equipment and time budget only.' });
+const limits: SourceReference = freeze({ ...template, id: 'form-starter-limits', revision: '2',
+  qualification: 'Self-reported adult eligibility, starter answer scope, equipment and time budget only.' });
 const seed = freeze(structuredClone(catalogSeed));
 const catalogSource: SourceReference = freeze({
   id: 'form-catalog-seed', revision: key('seed', seed), locator: 'services/api/src/catalog.ts#catalogSeed',
@@ -88,7 +88,7 @@ function qualifyCatalog(input: EvaluationInput, gaps: (string | null)[]): Catalo
     }) };
 }
 
-/** Without a domain this checks only the bundled seed and confirmed context. Bind the domain on the server. */
+/** A detached seed can establish exercise identities. Eligibility requires the current account on the server. */
 export function createStarterPreparation(domain?: Domain): FirstPlanPreparationPort {
   return async (actor, context): Promise<PreparedFirstPlan> => {
     if (domain) assertActive(domain.db, actor);
@@ -103,6 +103,7 @@ export function createStarterPreparation(domain?: Domain): FirstPlanPreparationP
     const sources = () => ({
       catalog: candidate.plan.items.map(item => catalogGap(domain, item.exerciseId)),
       account: domain && {
+        eligibility: adultEligibility(domain.db, actor),
         completed: domain.onboarding(actor.accountId).status === 'completed',
         hasCapture: !!domain.db.prepare('SELECT 1 FROM documents WHERE account_id=? AND kind=?').get(actor.accountId, confirmedCaptureKind),
       },
@@ -127,6 +128,9 @@ export function createStarterPreparation(domain?: Domain): FirstPlanPreparationP
               reasons: satisfied ? [] : [{ code: gap }] });
           };
           check('binding', 'starter_binding_mismatch', isDeepStrictEqual(input, expected) && isDeepStrictEqual(proof, catalog));
+          const eligibility = captured.account?.eligibility;
+          check('adult', 'starter_adult_eligibility_unavailable', eligibility?.policy === 'self_reported_adult_v1' &&
+            eligibility.status === 'eligible' && eligibility.profileRevision === profile.revision);
           if (captured.account) {
             check('onboarding', 'starter_onboarding_incomplete', captured.account.completed);
             check('capture', 'starter_source_review_required', !captured.account.hasCapture);

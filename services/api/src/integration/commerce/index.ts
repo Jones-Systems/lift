@@ -9,7 +9,8 @@ import type { AccountContext, LifecycleAdapter } from '../../lifecycle/types.js'
 import { createAppleSandboxLifecycle, createAppleSandboxPurchases, parseAppleDeliveryRequest, validateAppleConfiguration,
   type AppleDeliveryDecision, type AppleEntitlementGrant, type AppleSandboxConfiguration, type AppleSandboxLifecycle,
   type AppleSandboxLifecycleOptions } from '../../purchases/index.js';
-import { onUndeliveredExpiry } from '../../purchases/undelivered-expiry.js';
+import { deviceRecovery } from './dispatch-recovery.js';
+import { onUndeliveredExpiry, onUndeliveredRevocation } from '../../purchases/undelivered-expiry.js';
 import { assertRuntimeOwner, type RuntimeOwner } from '../../runtime-modules/admission.js';
 import type { Sqlite } from '../../storage.js';
 import type { CanonicalAccountWriter } from '../account-modules/canonical-writer.js';
@@ -44,7 +45,8 @@ export type CommerceHost = Readonly<{
     accountId: string; bundleId: string; environment: 'Sandbox'; allowed: boolean; productIds: string[];
   };
   appleReserve(actor: AccountContext, input: unknown): AppleAttemptResult<'reserved'>;
-  appleDispatch(actor: AccountContext, input: unknown): AppleAttemptResult<'dispatched'>;
+  appleDispatch(actor: AccountContext, input: unknown, recoveryKey?: string): AppleAttemptResult<'dispatched'>;
+  appleRecover(actor: AccountContext, input: unknown, recoveryKey?: string): AppleAttemptResult<'cancelled'>;
   appleCancel(actor: AccountContext, input: unknown): AppleAttemptResult<'cancelled'>;
   appleVerify(actor: AccountContext, input: unknown, idempotencyKey?: string): Promise<AppleDeliveryDecision>;
   entitlements(actor: AccountContext): {
@@ -154,15 +156,29 @@ export function createCommerceHost(db: Sqlite, configuration?: CommerceConfigura
 
   const catalogEligible = (actor: AccountContext) => {
     assertActor(actor);
+    const state = webChannel(db, config.stripe, web, actor);
+    if (state.status !== 'observed') throw new DomainError(503, 'stripe_observation_unknown');
+    // A known session may need a terminal provider read even when another
+    // subscription or an archived price now blocks a new sale.
+    if (state.pending?.session_id) return state.pending;
     const channel = ports.activeOtherChannel(actor);
     if (channel === 'apple') throw new DomainError(409, 'already_subscribed_other_channel');
     if (channel !== 'none') throw new DomainError(503, 'stripe_other_channel_unknown');
-    const state = webChannel(db, config.stripe, web, actor);
-    if (state.status !== 'observed') throw new DomainError(503, 'stripe_observation_unknown');
     if (state.subscribed) throw new DomainError(409, 'already_subscribed_stripe');
     // Local expiry still needs provider evidence. Keep the original plan resumable until then.
-    return state.pending?.price_id;
+    return state.pending;
   };
+
+  function offer(plan: Plan) {
+    const entry = stripeCatalog[plan];
+    return { plan, label: labels[plan],
+      priceLabel: `$${(entry.amount / 100).toFixed(2)} ${stripeCurrency.toUpperCase()} / ${entry.interval}` };
+  }
+  function resumeCatalog(priceId: string): WebCatalog {
+    const plan = plans.find(p => config.stripe.prices[p] === priceId);
+    if (!plan) throw new DomainError(409, 'checkout_offer_changed');
+    return { environment: 'test', plans: [offer(plan)], resume: plan };
+  }
 
   const host: CommerceHost = {
     lifecycleAdapter: writer.guardLifecycleAdapter(withAppleAttempts(db, namespace, web.lifecycle())),
@@ -183,20 +199,30 @@ export function createCommerceHost(db: Sqlite, configuration?: CommerceConfigura
         return reserveApple(db, namespace, actor, attempt);
       });
     },
-    appleDispatch(context, input) {
+    appleDispatch(context, input, recoveryKey) {
       return attemptWrite(context, input, (actor, attempt) => {
         // The unique open attempt must be this actor's exact preparation.
         // Recheck every other blocker before consuming it in the same write.
         if (!billingAllowsApple(actor)) throw new DomainError(409, 'apple_purchase_blocked');
-        return dispatchApple(db, namespace, actor, attempt);
+        const receipt = dispatchApple(db, namespace, actor, attempt);
+        if (recoveryKey !== undefined) deviceRecovery(db, config.apple.bundleId, namespace, actor, attempt, recoveryKey).bind();
+        return receipt;
       });
+    },
+    appleRecover(context, input, recoveryKey) {
+      return attemptWrite(context, input, (actor, attempt) =>
+        deviceRecovery(db, config.apple.bundleId, namespace, actor, attempt, recoveryKey).recover(() =>
+          db.prepare(`UPDATE stripe_web_apple_attempts SET state='cancelled'
+            WHERE namespace=? AND account_id=? AND request_id=? COLLATE BINARY AND product_id=? AND state='dispatched'`)
+            .run(namespace, actor.accountId, attempt.requestId, attempt.productId).changes === 1));
     },
     appleCancel(context, input) {
       return attemptWrite(context, input, (actor, attempt) => cancelApple(db, namespace, actor, attempt));
     },
     async catalog(context): Promise<WebCatalog> {
       const actor = Object.freeze({ ...context });
-      catalogEligible(actor);
+      const pending = catalogEligible(actor);
+      if (pending?.session_id) return resumeCatalog(pending.price_id);
       try {
         if (!signingSecrets(config.stripe, ports).length) throw new DomainError(503, 'stripe_signing_secret_unavailable');
         const client = await connectStripe(config.stripe, ports);
@@ -205,11 +231,12 @@ export function createCommerceHost(db: Sqlite, configuration?: CommerceConfigura
           const price = await client.get('prices', config.stripe.prices[plan]);
           const entry = stripeCatalog[plan];
           if (price.active !== true || productForPrice(price, config.stripe) !== entry.productId) continue;
-          available.push({ plan, label: labels[plan],
-            priceLabel: `$${(entry.amount / 100).toFixed(2)} ${stripeCurrency.toUpperCase()} / ${entry.interval}` });
+          available.push(offer(plan));
         }
         // Recheck after provider reads. A pending checkout can only resume its original plan.
-        const pendingPrice = catalogEligible(actor);
+        const current = catalogEligible(actor);
+        if (current?.session_id) return resumeCatalog(current.price_id);
+        const pendingPrice = current?.price_id;
         const offers = available.filter(item => pendingPrice === undefined || config.stripe.prices[item.plan] === pendingPrice);
         if (!offers.length) throw new DomainError(503, 'stripe_price_unavailable');
         return { environment: 'test', plans: offers, ...(pendingPrice === undefined ? {} : { resume: offers[0]!.plan }) };
@@ -260,14 +287,19 @@ export function createCommerceHost(db: Sqlite, configuration?: CommerceConfigura
       if (key !== undefined && key !== request.idempotencyKey) throw new DomainError(409, 'idempotency_mismatch');
       // Delivery and restore report an existing payment. Blocking them would lose
       // revocation evidence and strand a native transaction awaiting its receipt.
-      const result = await apple.deliver(actor.accountId, request, actor,
-        onUndeliveredExpiry(db, actor.accountId, config.apple.bundleId, request, proof => writer.lifecycle.withActiveWrite(actor, () => {
+      const close = (proof: { accountId: string; productId: string; purchaseDateMs: number }) =>
+        writer.lifecycle.withActiveWrite(actor, () => {
           writer.assertWithinWrite(actor);
           serving();
+          // 'expired' is the non-granting terminal state. The verified receipt
+          // separately distinguishes an early revocation from time expiry.
           return db.prepare(`UPDATE stripe_web_apple_attempts SET state='expired'
             WHERE namespace=? AND account_id=? AND product_id=? AND state='dispatched'
               AND dispatched_at_ms<=?`).run(namespace, proof.accountId, proof.productId, proof.purchaseDateMs).changes === 1;
-        })));
+        });
+      const result = await apple.deliver(actor.accountId, request, actor,
+        onUndeliveredExpiry(db, actor.accountId, config.apple.bundleId, request, close),
+        onUndeliveredRevocation(db, actor.accountId, config.apple.bundleId, request, close));
       assertActor(actor);
       return result;
     },

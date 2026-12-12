@@ -7,6 +7,7 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuth, type SocialProviders } from './auth.js';
+import { nativeGoogleAvailable } from './credentials/google.js';
 import { credentialAuthProxy } from './credentials/proxy.js';
 import { credentialMailFor, type CredentialMailPort } from './credentials/mail.js';
 import { Domain } from './domain.js';
@@ -311,7 +312,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         emailPassword: { status: 'configured_unverified', registration: registration.mode,
           passwordRecovery: credentialMailFor(db).status(), emailChange: credentialMailFor(db).status() },
         google: config.socialProviders?.google
-          ? { status: 'configured_unverified', nativeChallenge: 'nonce-v1' }
+          ? { status: 'configured_unverified', ...(nativeGoogleAvailable(config.socialProviders.google) ? { nativeChallenge: 'nonce-v1' } : {}) }
           : { status: 'unconfigured' },
         apple: { status: config.socialProviders?.apple ? 'configured_unverified' : 'unconfigured' },
         phone: { status: phone ? 'configured_unverified' : 'unconfigured' },
@@ -632,7 +633,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       });
       app.post('/v1/purchases/apple/dispatch', async c => {
         const input = await body(c, z.unknown());
-        return c.json(appleCheckout.appleDispatch(c.get('accountContext'), input));
+        return c.json(appleCheckout.appleDispatch(c.get('accountContext'), input, c.req.header('idempotency-key')));
+      });
+      app.post('/v1/purchases/apple/recover', async c => {
+        const input = await body(c, z.unknown());
+        return c.json(appleCheckout.appleRecover(c.get('accountContext'), input, c.req.header('idempotency-key')));
       });
       app.post('/v1/purchases/apple/cancel', async c => {
         const input = await body(c, z.unknown());

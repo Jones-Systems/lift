@@ -7,13 +7,13 @@ import type { FormStoreKitNative, StoreKitPurchaseOffer } from '../native/storeK
 import { createStoreKitObserver } from '../native/storeKitObserver';
 import { billingPeriods, isStoreKitBundleId, isStoreKitSubscription } from '../native/storeKitOffer';
 import { MembershipController } from './controller';
+import { attemptKey, dispatchRecovery, type Attempt } from './dispatchRecovery';
 
 export { billingPeriods };
 
 type Plan = Readonly<{ productId: string; period: keyof typeof billingPeriods }>;
-type Attempt = Readonly<{ productId: string; requestId: string }>;
 const productIdPattern = /^[A-Za-z0-9_.-]{1,200}$/;
-const attemptStatus = { reserve: 'reserved', dispatch: 'dispatched', cancel: 'cancelled' } as const;
+const attemptStatus = { reserve: 'reserved', dispatch: 'dispatched', cancel: 'cancelled', recover: 'cancelled' } as const;
 const reservationLifetimeMs = 120_000;
 
 function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -63,19 +63,35 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
   if (!configuration) return null;
   const ids = configuration.plans.map(plan => plan.productId);
   const api = ctx.resources.api;
+  const endpoint = api.baseURL;
   const binding = createMembershipSession(ctx, { native, configured: true, allowedProductIds: ids, openManageSubscriptions });
   const session = binding.ports.captureSession();
   if (!session) return null;
-  const reservationCommand = async (action: keyof typeof attemptStatus, body: Attempt) => {
-    if (!session.isCurrent()) throw new Error('session_changed');
-    const value = await api.request<unknown>('/v1/purchases/apple/' + action, 'POST', body);
-    if (!session.isCurrent() || !exact(value, ['accountId', 'productId', 'requestId', 'status']) ||
+  const current = () => session.isCurrent() && session.generation === ctx.sessionGeneration &&
+    ctx.resources.api === api && api.baseURL === endpoint &&
+    session.account.accountId === ctx.account.accountId && session.account.appAccountToken === ctx.account.appAccountToken;
+  const reservationCommand = async (action: keyof typeof attemptStatus, body: Attempt, recoveryKey?: string) => {
+    if (!current()) throw new Error('session_changed');
+    const value = await api.request<unknown>('/v1/purchases/apple/' + action, 'POST', body, recoveryKey);
+    if (!current() || !exact(value, ['accountId', 'productId', 'requestId', 'status']) ||
       value.accountId !== session.account.accountId || value.productId !== body.productId ||
       value.requestId !== body.requestId || value.status !== attemptStatus[action]) {
       throw new Error('reservation_unknown');
     }
   };
   const observer = createStoreKitObserver(native, ids, session.isCurrent);
+  const eligibility = async () => {
+    if (!current()) return null;
+    const value = await api.request<unknown>('/v1/purchases/apple/eligibility', 'GET');
+    if (!current() || !exact(value, ['accountId', 'allowed', 'environment', 'bundleId', 'productIds']) ||
+      value.accountId !== session.account.accountId || value.environment !== configuration.environment ||
+      !isStoreKitBundleId(value.bundleId) || value.bundleId !== observer.verifiedBundleId() ||
+      typeof value.allowed !== 'boolean' || !Array.isArray(value.productIds) || value.productIds.length > 100 ||
+      !value.productIds.every(id => typeof id === 'string' && productIdPattern.test(id))) return null;
+    const productIds = new Set<string>(value.productIds);
+    if (productIds.size !== value.productIds.length) return null;
+    return { allowed: value.allowed, productIds, bundleId: value.bundleId };
+  };
   // The controller serializes lookups and compares the selected offer to this
   // refresh before dispatch. Preserve its terms across eligibility and reservation.
   let offers: StoreKitPurchaseOffer[] = [];
@@ -104,28 +120,30 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
   const ports = { ...binding.ports, native: { ...binding.ports.native, products: lookup, purchase } };
   const controller = new MembershipController(ports, {
     observe: observer.observe,
-    async purchaseEligibility() {
-      if (!session.isCurrent()) return null;
+    async purchaseEligibility(canRecoverUnissued) {
       try {
-        const value = await api.request<unknown>('/v1/purchases/apple/eligibility', 'GET');
-        if (!session.isCurrent() || !exact(value, ['accountId', 'allowed', 'environment', 'bundleId', 'productIds']) ||
-          value.accountId !== session.account.accountId || value.environment !== configuration.environment ||
-          !isStoreKitBundleId(value.bundleId) || value.bundleId !== observer.verifiedBundleId() ||
-          typeof value.allowed !== 'boolean' || !Array.isArray(value.productIds) || value.productIds.length > 100 ||
-          !value.productIds.every(id => typeof id === 'string' && productIdPattern.test(id))) return null;
-        const productIds = new Set<string>(value.productIds);
-        if (productIds.size !== value.productIds.length) return null;
-        return { allowed: value.allowed, productIds };
+        const status = await eligibility();
+        if (!status || status.allowed || !canRecoverUnissued || !canRecoverUnissued()) return status;
+        const recovery = dispatchRecovery(endpoint, session.account, status.bundleId);
+        const plans = new Set(ids.filter(id => status.productIds.has(id)));
+        const recovered = await recovery.recover(plans, async (body, key) => {
+          if (!canRecoverUnissued() || observer.verifiedBundleId() !== status.bundleId) throw new Error('session_changed');
+          await reservationCommand('recover', body, key);
+        });
+        return recovered ? await eligibility() : status;
       } catch { return null; }
     },
     async reserve(productId) {
-      if (!session.isCurrent()) throw new Error('session_changed');
+      if (!current()) throw new Error('session_changed');
       const requestId = commandKey();
+      const recoveryKey = commandKey();
       const offer = offers.find(item => item.id === productId);
       if (!offer || offer.bundleId !== observer.verifiedBundleId() ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))
+        !attemptKey.test(requestId) || !attemptKey.test(recoveryKey) || requestId.toLowerCase() === recoveryKey.toLowerCase())
         throw new Error('invalid_reservation');
       const body = Object.freeze({ productId, requestId });
+      const recovery = dispatchRecovery(endpoint, session.account, offer.bundleId).forAttempt(body, recoveryKey);
+      const cancel = () => reservationCommand('cancel', body);
       // Count transit time against the server's preparation window, including a delayed dispatch reply.
       const startedAt = Date.now();
       try { await reservationCommand('reserve', body); }
@@ -137,10 +155,11 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
       return {
         isCurrent() {
           const age = Date.now() - startedAt;
-          return age >= 0 && age < reservationLifetimeMs && offer.bundleId === observer.verifiedBundleId();
+          return current() && age >= 0 && age < reservationLifetimeMs && offer.bundleId === observer.verifiedBundleId();
         },
-        dispatch: () => reservationCommand('dispatch', body),
-        cancel: () => reservationCommand('cancel', body),
+        dispatch: canDispatch => recovery.dispatch(() => reservationCommand('dispatch', body, recoveryKey), canDispatch),
+        abandon: () => recovery.abandon(cancel, current),
+        cancel,
       };
     },
     async restore() {

@@ -8,32 +8,38 @@ const hidden = (reason: string): MembershipState => ({ status: 'unavailable', pr
 const copyEntitlements = (value: Entitlements): Entitlements => ({ ...value,
   active: [...value.active], grants: value.grants.map(grant => ({ ...grant })), purchases: { ...value.purchases } });
 
-function grantDate(value: unknown): boolean {
+function grantDate(value: unknown, canonical: boolean): boolean {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
   const time = Date.parse(value);
-  const iso = value.length === 20 ? value.slice(0, -1) + '.000Z' : value;
+  const iso = !canonical && value.length === 20 ? value.slice(0, -1) + '.000Z' : value;
   return Number.isFinite(time) && new Date(time).toISOString() === iso;
 }
 
-function validGrant(grant: EntitlementGrant): boolean {
+function validGrant(grant: EntitlementGrant, purchases: Entitlements['purchases']): boolean {
   if (!grant || typeof grant !== 'object' || Array.isArray(grant) || grant.entitlement !== 'form_plus' ||
     typeof grant.active !== 'boolean' || typeof grant.id !== 'string' || !/^[A-Za-z0-9_.-]{1,200}$/.test(grant.id) ||
-    !grantDate(grant.grantedAt) || (grant.expiresAt !== null && !grantDate(grant.expiresAt))) return false;
+    !grantDate(grant.grantedAt, grant.source === 'stripe') ||
+    (grant.expiresAt !== null && !grantDate(grant.expiresAt, grant.source === 'stripe'))) return false;
   if (grant.source === 'apple') {
     return Object.keys(grant).length === 8 && grant.environment === 'Sandbox' && 'sourceId' in grant &&
       typeof grant.sourceId === 'string' && /^\d{1,64}$/.test(grant.sourceId);
   }
-  return Object.keys(grant).length === 7 && (
-    (grant.source === 'stripe' && grant.environment === 'test') ||
-    (grant.source === 'promo' && grant.environment === 'zero_charge'));
+  if (Object.keys(grant).length !== 7) return false;
+  if (grant.source === 'stripe') {
+    // The web ledger emits only active grants with a SHA-256 ID and a complete UTC access period.
+    return purchases?.status === 'configured_unverified' && grant.environment === 'test' && grant.active &&
+      /^[a-f0-9]{64}$/.test(grant.id) && grant.expiresAt !== null &&
+      Date.parse(grant.expiresAt) > Date.parse(grant.grantedAt);
+  }
+  return grant.source === 'promo' && grant.environment === 'zero_charge';
 }
 
-function grantsAgree({ grants, active }: Entitlements): boolean {
+function grantsAgree({ grants, active, purchases }: Entitlements): boolean {
   if (!Array.isArray(grants) || !Array.isArray(active)) return false;
   const ids = new Set<string>();
   let hasAccess = false;
   for (const grant of grants) {
-    if (!validGrant(grant) || ids.has(grant.id)) return false;
+    if (!validGrant(grant, purchases) || ids.has(grant.id)) return false;
     ids.add(grant.id);
     if (grant.active) hasAccess = true;
   }
@@ -122,23 +128,25 @@ export class MembershipController {
         this.observing = true;
         if (await this.reconcileStore(session, this.store, retry)) await this.read(session);
       }
-      if (this.configured()) await this.refreshOffers();
+      if (this.configured()) await this.refreshOffers({ recoverUnissued: retry });
       this.settle();
     } catch (error) { this.publish(this.unresolved() ? 'unknown' : 'failed', loadFailure(error)); }
     finally { this.end(); }
   }
 
-  private async refreshOffers(isPresented: () => boolean = () => true): Promise<boolean> {
+  private async refreshOffers(options: { isPresented?: () => boolean; recoverUnissued?: boolean }): Promise<boolean> {
     const result = await this.ports.native.products();
     if (!this.current()) return false;
     const products = result.products.map(product => ({ ...product }));
     this.products = this.store ? products.filter(product => this.eligibleIds.has(product.id)) : products;
     if (!this.store || this.purchaseBlock) return false;
     if (!products.length) { this.purchaseBlock = 'products_missing'; return false; }
-    if (this.entitlements?.active.length || this.unresolved() || this.updates.size || !isPresented()) return false;
+    const ready = () => this.current() && !this.entitlements?.active.length && !this.unresolved() &&
+      !this.updates.size && (!options.isPresented || options.isPresented());
+    if (!ready()) return false;
 
     // An open web checkout can block a new subscription without granting access.
-    const eligibility = await this.store.purchaseEligibility();
+    const eligibility = await this.store.purchaseEligibility(options.recoverUnissued ? () => ready() && !this.checkout : undefined);
     if (!this.current()) return false;
     if (!eligibility) { this.purchaseBlock = 'eligibility_unknown'; return false; }
     this.eligibleIds = eligibility.productIds;
@@ -174,7 +182,7 @@ export class MembershipController {
         this.purchaseBlock = await this.store.observe(this.receive);
         if (this.purchaseBlock === 'sandbox_unconfirmed') this.observing = false;
         if (this.purchaseBlock || !session.isCurrent() || !isPresented()) { this.settle(); return; }
-        const eligible = await this.refreshOffers(isPresented);
+        const eligible = await this.refreshOffers({ isPresented });
         if (!eligible || !canDispatch()) {
           this.settle();
           return;
@@ -195,15 +203,15 @@ export class MembershipController {
       try {
         if (reservation) {
           if (!canDispatch()) { this.settle(); return; }
-          await reservation.dispatch();
+          await reservation.dispatch(canDispatch);
           if (!canDispatch()) { this.settle(); return; }
         }
         this.publish('purchasing');
         if (!canDispatch()) { this.settle(); return; }
         phase = 'purchase';
       } finally {
-        // Even a lost dispatch response is safe to cancel while StoreKit has never been invoked.
-        if (reservation && phase === 'reservation' && session.isCurrent()) await reservation.cancel();
+        // Only this pre-native path can attest that StoreKit was never invoked.
+        if (reservation && phase === 'reservation') await reservation.abandon();
       }
       // A same-product receipt from the preparation window cannot resolve this purchase.
       if (reservation) this.checkout = { productId, startedAt: Date.now() };

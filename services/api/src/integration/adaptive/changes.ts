@@ -4,7 +4,9 @@ import type { Domain } from '../../domain.js';
 import { DomainError, revision } from '../../errors.js';
 import type { AccountContext } from '../../lifecycle/types.js';
 import { matchCatalog, matchesBaseline } from '../../planning/adaptive/catalog.js';
-import { adaptiveDecisionSchema, adaptiveRequestSchema, type AdaptiveOption, type AdaptiveSnapshot } from '../../planning/adaptive/index.js';
+import { resolveConversation } from '../../planning/adaptive/conversation.js';
+import { adaptiveDecisionSchema, adaptiveRequestSchema, type AdaptiveHold, type AdaptiveOption,
+  type AdaptiveSnapshot } from '../../planning/adaptive/index.js';
 import { evaluateConstraints } from '../../planning/constraints/index.js';
 import type { CapturePin } from '../../planning/constraints/confirmed-capture.js';
 import { freeze } from '../../planning/first-plan/normalization.js';
@@ -12,7 +14,7 @@ import { strictJson } from '../../runtime-modules/configuration.js';
 import { expectedRevision, resourceId, type PlanFields, type SavedPlan } from '../../schemas.js';
 import { canonical, command, hash } from '../../storage.js';
 import type { CanonicalAccountWriter } from '../account-modules/canonical-writer.js';
-import type { prepareAdaptiveEvidence } from './evidence.js';
+import { adultForCapture, type prepareAdaptiveEvidence } from './evidence.js';
 import type { createAdaptiveHost } from './index.js';
 
 const uuid = z.uuid();
@@ -25,11 +27,12 @@ export const adaptiveUndoRequestSchema = z.object({
 }).strict();
 
 type LegacyPlan = Extract<SavedPlan, PlanFields>;
+type Interrupt = Extract<AdaptiveHold, { status: 'interrupt' }>;
 type Review = { snapshot: AdaptiveSnapshot; pin: CapturePin };
 type Bindings = {
   domain: Domain;
   writer: CanonicalAccountWriter;
-  selectWithinWrite(actor: AccountContext, input: unknown): Review & { option: AdaptiveOption };
+  selectWithinWrite(actor: AccountContext, input: unknown): Interrupt | (Review & { status: 'selected'; option: AdaptiveOption });
   reviewWithinWrite(actor: AccountContext, plan: LegacyPlan): ReturnType<typeof prepareAdaptiveEvidence>;
 };
 
@@ -51,8 +54,13 @@ const applied = lineage.extend({
 }).strict();
 const receipt = z.discriminatedUnion('status', [applied, lineage.extend({ status: z.literal('undone') }).strict()]);
 type Receipt = z.infer<typeof receipt>;
-type Change = z.infer<typeof lineage> & { status: Receipt['status'] };
+type Change = Interrupt | (z.infer<typeof lineage> & { status: Receipt['status'] });
 type Undo = z.infer<typeof adaptiveUndoRequestSchema>;
+
+// Leave the command savepoint before returning a stop. Only committed edits can consume keys or store receipts.
+class Interrupted {
+  constructor(readonly reply: Interrupt) {}
+}
 
 function readReceipt(status: number, body: unknown): Receipt {
   const parsed = receipt.safeParse(body);
@@ -113,8 +121,12 @@ export function createAdaptiveChanges(domain: Domain, writer: CanonicalAccountWr
     writer.assertWithinWrite(actor);
   };
 
-  function write(actor: AccountContext, current: LegacyPlan, fields: PlanFields): LegacyPlan {
-    guard(actor);
+  function write(actor: AccountContext, current: LegacyPlan, fields: PlanFields, pin: CapturePin): LegacyPlan {
+    const assertEligible = () => {
+      guard(actor);
+      if (!adultForCapture(writer, actor, pin)) throw new DomainError(403, 'adaptive_adult_eligibility_unavailable');
+    };
+    assertEligible();
     if (db.prepare('SELECT 1 FROM plan_revisions WHERE account_id=? AND plan_id=? AND revision>? LIMIT 1')
       .get(actor.accountId, current.id, current.revision)) throw new DomainError(409, 'adaptive_plan_changed');
     const { name, minutes, items } = fields;
@@ -123,7 +135,7 @@ export function createAdaptiveChanges(domain: Domain, writer: CanonicalAccountWr
         guard(actor);
         return afterPlanWriteWithinWrite(actor, plan);
       });
-    guard(actor);
+    assertEligible();
     if ('schema' in saved || saved.archived || saved.revision !== current.revision + 1 ||
         !isDeepStrictEqual(saved, domain.plan(actor.accountId, current.id)) ||
         !isDeepStrictEqual(domain.planRevision(actor.accountId, current.id, saved.revision),
@@ -132,7 +144,7 @@ export function createAdaptiveChanges(domain: Domain, writer: CanonicalAccountWr
     return saved;
   }
 
-  function restore(actor: AccountContext, input: Undo): Receipt {
+  function restore(actor: AccountContext, input: Undo): Receipt | Interrupt {
     const { planId, changeId, expectedRevision } = input;
     const original = db.prepare('SELECT intent_hash,status,result FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
       .get(actor.accountId, applyOperation, changeId) as { intent_hash: string; status: number; result: string } | undefined;
@@ -157,24 +169,36 @@ export function createAdaptiveChanges(domain: Domain, writer: CanonicalAccountWr
         return reviewWithinWrite(actor, current);
       return prior;
     });
+    // Undo carries no new user turns. Screen the trusted assessment and feedback before comparing the old proof.
+    const screen = resolveConversation({ planId, expectedRevision: review.snapshot.plan.revision, turns: [] }, review.snapshot);
+    if (screen.status === 'interrupt') return screen;
     if ('gap' in review || proof(review, before, current, changeId, original.intent_hash) !== accepted.proof)
       throw new DomainError(409, 'adaptive_context_changed');
     if (!readEvidence(() => canRestore(review.snapshot, before)))
       throw new DomainError(409, 'adaptive_restoration_unavailable');
-    const restored = write(actor, current, before);
+    const restored = write(actor, current, before, review.pin);
     return { status: 'undone', planId, changeId, fromRevision: expectedRevision, toRevision: restored.revision };
   }
 
   function execute(actor: AccountContext, operation: string, key: string, input: unknown, target: Undo,
-    effect: (intentHash: string) => Receipt): Change {
+    effect: (intentHash: string) => Receipt | Interrupt): Change {
     const intent = { accountId: actor.accountId, operation, key, input };
     return writer.lifecycle.withActiveWrite(actor, () => {
       guard(actor);
-      const result = command(db, actor.accountId, operation, key, intent, () => guard(actor), () => {
-        if (db.prepare("SELECT 1 FROM workout_sessions WHERE account_id=? AND status='active' LIMIT 1").get(actor.accountId))
-          throw new DomainError(409, 'workout_in_progress');
-        return { status: 200, body: effect(hash(canonical(intent))) };
-      });
+      let result: ReturnType<typeof command>;
+      try {
+        result = command(db, actor.accountId, operation, key, intent, () => guard(actor), () => {
+          if (db.prepare("SELECT 1 FROM workout_sessions WHERE account_id=? AND status='active' LIMIT 1").get(actor.accountId))
+            throw new DomainError(409, 'workout_in_progress');
+          const body = effect(hash(canonical(intent)));
+          if (body.status === 'interrupt') throw new Interrupted(body);
+          return { status: 200, body };
+        });
+      } catch (error) {
+        if (!(error instanceof Interrupted)) throw error;
+        guard(actor);
+        return error.reply;
+      }
       const { status, planId, changeId, fromRevision, toRevision } = readReceipt(result.status, result.body);
       if (status !== (operation === applyOperation ? 'applied' : 'undone') || planId !== target.planId ||
           changeId !== target.changeId || fromRevision !== target.expectedRevision)
@@ -193,10 +217,11 @@ export function createAdaptiveChanges(domain: Domain, writer: CanonicalAccountWr
       const { planId, expectedRevision } = selection.request;
       return execute(actor, applyOperation, changeId, selection, { planId, expectedRevision, changeId }, intentHash => {
         const review = readEvidence(() => selectWithinWrite(actor, selection));
+        if (review.status === 'interrupt') return review;
         const before = review.snapshot.plan;
         if ('schema' in before || before.id !== planId || before.revision !== expectedRevision || before.archived)
           throw new DomainError(409, 'adaptive_plan_changed');
-        const after = write(actor, before, review.option.plan);
+        const after = write(actor, before, review.option.plan, review.pin);
         return { status: 'applied', planId, changeId, fromRevision: expectedRevision, toRevision: after.revision,
           previousUpdatedAt: before.updatedAt, proof: proof(review, before, after, changeId, intentHash) };
       });

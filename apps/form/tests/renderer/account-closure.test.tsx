@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react-nativ
 import { AccountLifecycleScreen } from '../../src/account-lifecycle/AccountLifecycleScreen';
 import { LifecycleError, type DeletionReceipt, type RecoveryReceipt } from '../../src/account-lifecycle/contracts';
 import type { LifecycleContext } from '../../src/account-lifecycle/controller';
-import { createLifecycleRecovery } from '../../src/integration/lifecycleSession';
+import { createLifecycleRecovery, openSignedOutLifecycleRecovery } from '../../src/integration/lifecycleSession';
 
 afterEach(async () => { await cleanup(); });
 
@@ -62,6 +62,8 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   expect(f.effects).toEqual([]);
   await press('Start deletion request');
   expect(f.effects).toEqual(['save', 'initiate']);
+  expect(screen.getByText(/Save the request ID/)).toBeTruthy();
+  expect(screen.getByText('Request ' + receipt.requestId)).toBeTruthy();
   expect(screen.getByTestId('lifecycle-password-input').props.secureTextEntry).toBe(true);
   await enter('lifecycle-password', 'incorrect');
   await enter('lifecycle-confirmation', 'Delete');
@@ -140,5 +142,29 @@ test('signed-out recovery shows retained and pending records without exposing a 
     expect(screen.queryByText(receipt.statusSecret, { exact: false })).toBeNull();
     expect(screen.queryByTestId('lifecycle-password')).toBeNull();
     expect(screen.queryByTestId('lifecycle-request')).toBeNull();
+  } finally { selected.dispose(); }
+});
+
+test('reopening by request ID offers only a status check, even when verification is still pending', async () => {
+  const status = jest.fn(async () => new Response(JSON.stringify(waiting)));
+  const selected = await openSignedOutLifecycleRecovery({
+    api: { baseURL: receipt.baseURL, captureAuthContext: () => ({ isCurrent: () => true }) },
+    accountClosure: 'source-only', sessionKey: 'cold-start', requestId: receipt.requestId, isCurrent: () => true,
+    readReceipt: async () => receipt, fetcher: status,
+  });
+  if (!selected) throw Error('Expected a signed-out recovery context');
+  try {
+    await render(<AccountLifecycleScreen context={selected.context} onBack={() => selected.dispose()} backLabel="Sign in" />);
+    expect(status).not.toHaveBeenCalled();
+    await press('Check deletion status');
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Sign in to the original account/)).toBeTruthy();
+    expect(screen.getByText('Waiting for verification')).toBeTruthy();
+    expect(screen.queryByTestId('lifecycle-password-input')).toBeNull();
+    expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();
+    expect(screen.queryByTestId('lifecycle-request')).toBeNull();
+    expect(screen.queryByText(receipt.statusSecret, { exact: false })).toBeNull();
+    await press('Back to Sign in');
+    expect(selected.context.isCurrent()).toBe(false);
   } finally { selected.dispose(); }
 });

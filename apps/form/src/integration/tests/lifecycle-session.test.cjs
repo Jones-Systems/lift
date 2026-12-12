@@ -21,7 +21,7 @@ function load(file) {
   }, module, module.exports);
   return module.exports;
 }
-const { createLifecycleSession, createLifecycleRecovery } = load('integration/lifecycleSession.ts');
+const { createLifecycleSession, createLifecycleRecovery, openSignedOutLifecycleRecovery } = load('integration/lifecycleSession.ts');
 const { createAccountLifecycleController } = load('account-lifecycle/controller.ts');
 const { FormTransport } = load('api/transport.ts');
 const { createSharedVoice } = load('integration/sharedVoice.ts');
@@ -219,6 +219,84 @@ const initiatePath = '/v1/me/deletion-requests';
 const grantPath = '/v1/me/account-action-grants';
 const confirmPath = initiatePath + '/' + receipt.requestId + '/confirm';
 
+function signedOutOptions() {
+  const reads = [], calls = [];
+  const api = new FormTransport(origin + '/', { load: async () => null, save: async () => assert.fail(), clear: async () => assert.fail() },
+    async () => assert.fail('Authenticated request during recovery'));
+  const options = { api, accountClosure: 'source-only', sessionKey: 'signed-out-1', isCurrent: () => true,
+    requestId: receipt.requestId,
+    readReceipt: async (...args) => { reads.push(args); return receipt; },
+    fetcher: async (url, init) => { calls.push({ url, init }); return json(waiting); },
+  };
+  return { options, reads, calls };
+}
+
+test('explicit cold recovery is local until status is requested and cannot confirm a pending request', async t => {
+  const { options, reads, calls } = signedOutOptions();
+  const selected = await openSignedOutLifecycleRecovery({ ...options, requestId: ' ' + receipt.requestId.toUpperCase() + ' ' });
+  assert.ok(selected); t.after(() => selected.dispose());
+  const c = createAccountLifecycleController(selected.context); t.after(() => c.dispose());
+  await c.initialize();
+  assert.deepEqual(reads, [[origin, receipt.requestId]]);
+  assert.equal(c.snapshot().phase, 'unknown'); assert.equal(c.snapshot().canCheckStatus, true);
+  assert.deepEqual(calls, []);
+  for (const change of [{ accountId: 'wrong' }, { baseURL: 'https://other.invalid' },
+    { requestId: '11111111-1111-4111-8111-111111111111' }, { statusSecret: 'x'.repeat(64) }]) {
+    await assert.rejects(selected.context.api.status({ ...receipt, ...change }), { code: 'session_changed' });
+  }
+  await c.checkStatus();
+  assert.deepEqual(c.snapshot().receipt, waiting); assert.match(c.snapshot().message, /Sign in to the original account/);
+  assert.equal(c.snapshot().canConfirmDeletion, false);
+  await c.requestDeletion(); await c.confirmDeletion('synthetic', 'DELETE'); await c.exportAccount('synthetic');
+  await assert.rejects(selected.context.receipts.save(receipt), { code: 'lifecycle_action_unavailable' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, origin + '/v1/account-deletion/status');
+  assert.equal(calls[0].init.headers.Authorization, 'DeletionReceipt ' + receipt.statusSecret);
+  assert.deepEqual(JSON.parse(calls[0].init.body), { requestId: receipt.requestId });
+  assert.equal(calls[0].init.credentials, 'omit'); assert.equal(calls[0].init.redirect, 'error');
+  assert.ok(!JSON.stringify(c.snapshot()).includes(receipt.statusSecret));
+});
+
+test('disabled recovery and invalid selections never probe storage, and denial or bad custody never dispatches', async () => {
+  const { options, reads, calls } = signedOutOptions();
+  for (const change of [{ accountClosure: undefined }, { accountClosure: true }, { requestId: '' },
+    { requestId: 'account-a' }, { sessionKey: '' }, { isCurrent: () => false }]) {
+    assert.equal(await openSignedOutLifecycleRecovery({ ...options, ...change }), null);
+  }
+  assert.deepEqual(reads, []);
+  for (const value of [null, { ...receipt, dispatch: 'prepared' }, { ...receipt, statusSecret: 'bad' },
+    { ...receipt, accountId: '' }, { ...receipt, baseURL: 'https://other.invalid' },
+    { ...receipt, requestId: '11111111-1111-4111-8111-111111111111' }]) {
+    assert.equal(await openSignedOutLifecycleRecovery({ ...options, readReceipt: async () => value }), null);
+  }
+  assert.equal(await openSignedOutLifecycleRecovery({ ...options, readReceipt: async () => { throw Error('device denied'); } }), null);
+  assert.deepEqual(calls, []);
+});
+
+test('sign-in or dismissal during lookup and auth changes during status cannot publish late recovery', async () => {
+  for (const switchAuth of [false, true]) {
+    const { options, calls } = signedOutOptions();
+    const gate = deferred();
+    let current = true;
+    const opening = openSignedOutLifecycleRecovery({ ...options, isCurrent: () => current, readReceipt: () => gate.promise });
+    if (switchAuth) await options.api.restore();
+    else current = false;
+    gate.resolve(receipt);
+    assert.equal(await opening, null);
+    assert.deepEqual(calls, []);
+  }
+  const { options } = signedOutOptions();
+  const response = deferred();
+  const selected = await openSignedOutLifecycleRecovery({ ...options, fetcher: () => response.promise });
+  const c = createAccountLifecycleController(selected.context);
+  await c.initialize();
+  const checking = c.checkStatus();
+  await options.api.restore();
+  response.resolve(json(disabled)); await checking;
+  assert.equal(c.snapshot().phase, 'disposed'); assert.equal(c.snapshot().receipt, null);
+  c.dispose(); selected.dispose();
+});
+
 async function closureFixture(t, { saved = null, readOnly = false, responses = {}, status = () => json(disabled) } = {}) {
   const order = [], checks = [];
   const replies = { '/v1/me/settings': () => json(configured), [initiatePath]: () => json(waiting),
@@ -275,6 +353,47 @@ test('opt-in closure persists and verifies one receipt, reauthenticates, and han
   assert.equal(s.checks[0].init.headers.Authorization, 'DeletionReceipt ' + receipt.statusSecret);
   assert.equal(s.effects.filter(step => step === 'claim').length, 1);
   assert.ok(!JSON.stringify(recovery.snapshot()).includes(receipt.statusSecret));
+});
+
+test('leaving settings during persistence requires a fresh explicit start, with the original identity and command key', async t => {
+  let saved = null, issued = 0;
+  const entered = deferred(), release = deferred();
+  const receiptCustody = async () => ({
+    createReceipt: async () => { issued++; return receipt; },
+    receipts: {
+      load: async () => saved,
+      async save(value) { saved = value; entered.resolve(); await release.promise; },
+      async dispatchPrepared(value, start) {
+        assert.deepEqual(value, saved);
+        const { dispatch, ...committed } = value;
+        assert.equal(dispatch, 'prepared');
+        saved = committed;
+        return start(committed);
+      },
+    },
+  });
+  const s = await fixture(t, { accountClosure: true, receiptCustody }, path => {
+    if (path === '/v1/me/settings') return json(configured);
+    assert.equal(path, initiatePath);
+    return json(waiting);
+  });
+  const first = createAccountLifecycleController(s.host.context);
+  await first.initialize();
+  const persisting = first.requestDeletion(); await entered.promise;
+  first.dispose(); release.resolve(); await persisting;
+  assert.deepEqual(saved, { ...receipt, dispatch: 'prepared' });
+  const second = createAccountLifecycleController(s.host.context); t.after(() => second.dispose());
+  await second.initialize();
+  assert.deepEqual(s.calls.map(call => new URL(call.url).pathname), ['/v1/me/settings', '/v1/me/settings']);
+  assert.equal(second.snapshot().canCheckStatus, false); assert.equal(second.snapshot().deletionAvailable, true);
+  await assert.rejects(s.host.context.api.initiate(receipt), { code: 'lifecycle_action_unavailable' });
+  await assert.rejects(s.host.context.api.grant('account_delete', 'synthetic'), { code: 'lifecycle_action_unavailable' });
+  await second.requestDeletion();
+  assert.equal(issued, 1); assert.equal(second.snapshot().canConfirmDeletion, true);
+  assert.equal(s.calls[2].init.headers['Idempotency-Key'], receipt.commandKey);
+  assert.equal(JSON.parse(s.calls[2].init.body).requestId, receipt.requestId);
+  await assert.rejects(s.host.context.api.initiate(receipt), { code: 'lifecycle_action_unavailable' });
+  assert.equal(s.calls.length, 3);
 });
 
 test('closure fails closed without writable custody, qualified settings or a password identity', async t => {

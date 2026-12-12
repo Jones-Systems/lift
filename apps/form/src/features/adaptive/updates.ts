@@ -55,6 +55,8 @@ export function issue(draft: Draft, previous: Draft): string | null {
   if (!safeAnswer(draft.symptoms)) return 'Review needs a clear symptom answer.';
   if ((draft.minutes || previous.minutes) && (!/^\d{1,3}$/.test(draft.minutes) || Number(draft.minutes) > 180))
     return 'Enter a whole number of minutes from 0 to 180.';
+  if (draft.equipment && (draft.equipment.length > 30 || !draft.equipment.every(validId)))
+    return 'Form can’t use the full saved equipment list here. Choose your equipment for today.';
   if ((draft.avoidExercises?.length ?? 0) > 30) return 'Choose up to 30 movements to leave out.';
   return null;
 }

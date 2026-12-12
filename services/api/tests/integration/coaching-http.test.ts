@@ -56,10 +56,10 @@ async function fixture(t: TestContext, config: Pick<ServerConfig, 'starterFirstP
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-async function onboard({ send }: Fixture) {
+async function onboard({ send }: Fixture, age: number | null = 18) {
   const draft = await send<{ revision: number }>('PATCH', '/v1/me/onboarding', 200, {
     expectedRevision: 0, step: 'review',
-    answers: { trainingBackground: 'regular', goals: ['stronger'],
+    answers: { age, trainingBackground: 'regular', goals: ['stronger'],
       injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: '' }) },
     preferences: { equipment: ['dumbbells'], trainingDaysPerWeek: 3, sessionMinutes: 35 },
   });
@@ -128,6 +128,16 @@ const short = option('short', 1, 'lighter');
 const propose = '/v1/adaptive/propose';
 const decide = '/v1/adaptive/decide';
 
+test('missing adult eligibility blocks automatic generation while manual plan creation remains available', async t => {
+  const f = await fixture(t, { starterFirstPlan: true });
+  const confirmation = await onboard(f, null);
+  const blocked = await f.send<Failure>('POST', '/v1/plans/first', 422, confirmation, 'first');
+  assert.equal(blocked.error.code, 'first_plan_blocked');
+  assert.deepEqual(await f.send('GET', '/v1/plans', 200), { items: [] });
+  const manual = await f.send<SavedPlan>('POST', '/v1/plans', 201, usual.plan, 'manual');
+  assert.deepEqual(manual.items, usual.plan.items);
+});
+
 async function confirmedPlan({ server, user, send }: Fixture) {
   const plan = await send<SavedPlan>('POST', '/v1/plans', 201, usual.plan, 'baseline');
   const captures = createConfirmedCaptureHost(server.domain, createCanonicalAccountWriter(server.db), captureContent);
@@ -158,6 +168,7 @@ async function confirmedPlan({ server, user, send }: Fixture) {
 test('sourceAdaptive offers a confirmed choice and rechecks safety at decision time without applying edits', async t => {
   let evidence: AdaptiveEvidence | null = null;
   const f = await fixture(t, { sourceAdaptive: { captureContent, readCurrent: () => evidence } });
+  await f.send('PATCH', '/v1/me/profile', 200, { expectedRevision: 0, age: 18 });
   await f.send('PATCH', '/v1/me/preferences', 200, { expectedRevision: 0, equipment: ['dumbbells'] });
   const { plan, assessment, input } = await confirmedPlan(f);
   evidence = assessment('self_directed');
@@ -188,6 +199,7 @@ test('sourceAdaptive offers a confirmed choice and rechecks safety at decision t
 test('applying and undoing a reviewed choice produces one new revision per confirmed action', async t => {
   let evidence: AdaptiveEvidence | null = null;
   const f = await fixture(t, { adaptiveChanges: true, sourceAdaptive: { captureContent, readCurrent: () => evidence } });
+  await f.send('PATCH', '/v1/me/profile', 200, { expectedRevision: 0, age: 18 });
   await f.send('PATCH', '/v1/me/preferences', 200, { expectedRevision: 0, equipment: ['dumbbells'] });
   const { plan, assessment, input } = await confirmedPlan(f);
   evidence = assessment('self_directed');
@@ -200,7 +212,12 @@ test('applying and undoing a reviewed choice produces one new revision per confi
   await f.send('POST', apply, 422, { ...selection, user: 'another' }, changeId);
   await f.send('POST', apply, 400, selection);
   await f.send('POST', decide, 200, selection);
+  evidence = { ...assessment('urgent'), options: [] };
+  const stop = await f.send<AdaptiveDecisionResult>('POST', decide, 200, selection);
+  assert.ok(stop.status === 'interrupt' && stop.route === 'emergency' && !stop.applied);
+  assert.deepEqual(await f.send('POST', apply, 200, selection, changeId), stop);
   assert.deepEqual(await f.send('GET', '/v1/plans', 200), { items: [plan] });
+  evidence = assessment('self_directed');
   const receipt = { status: 'applied', planId: plan.id, changeId, fromRevision: plan.revision, toRevision: plan.revision + 1 };
   for (let i = 0; i < 2; i++) assert.deepEqual(await f.send('POST', apply, 200, selection, changeId), receipt);
   const read = async () => (await f.send<{ items: SavedPlan[] }>('GET', '/v1/plans', 200)).items[0]!;
@@ -208,6 +225,10 @@ test('applying and undoing a reviewed choice produces one new revision per confi
   assert.equal(changed.revision, receipt.toRevision);
   assert.deepEqual(changed.items, short.plan.items);
   const restore = { planId: plan.id, changeId, expectedRevision: receipt.toRevision };
+  evidence = { ...assessment('urgent'), planRevision: changed.revision, baseline: short, options: [] };
+  assert.deepEqual(await f.send('POST', undo, 200, restore, undoId), stop);
+  assert.deepEqual(await read(), changed);
+  evidence = assessment('self_directed');
   const undone = { ...receipt, status: 'undone', fromRevision: receipt.toRevision, toRevision: receipt.toRevision + 1 };
   for (let i = 0; i < 2; i++) assert.deepEqual(await f.send('POST', undo, 200, restore, undoId), undone);
   const final = await read();

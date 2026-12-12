@@ -13,9 +13,20 @@ import type { FormStoreKitNative, StoreKitProduct, StoreKitProof } from '../../s
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),
+  CryptoDigestAlgorithm: { SHA256: 'sha256' },
+  digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
 }));
 
-afterEach(async () => { await cleanup(); });
+const mockDevice = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
+  isAvailableAsync: async () => true,
+  getItemAsync: async (key: string) => mockDevice.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => { mockDevice.set(key, value); },
+  deleteItemAsync: async (key: string) => { mockDevice.delete(key); },
+}));
+
+afterEach(async () => { await cleanup(); mockDevice.clear(); });
 
 const origin = 'https://form.renderer.invalid';
 const accountId = '11111111-1111-4111-8111-111111111111';
@@ -60,18 +71,22 @@ async function mount(configuration: MembershipConfiguration | null = config) {
     dispatch: async (body: Reservation) => json({ ...body, accountId, status: 'dispatched' }) };
   const events: string[] = [];
   const authorizations: (string | null)[] = [];
+  const commandKeys: (string | null)[] = [];
   const commands: { request: string; authorization: string | null; body: unknown }[] = [];
   const purchases: string[][] = [];
+  let token = 'synthetic-session';
   const api = new FormTransport(origin, {
-    async load() { return JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-session' }); },
+    async load() { return JSON.stringify({ version: 1, baseURL: origin, token }); },
     async save() {}, async clear() {},
   }, async (url, init) => {
     const request = init?.method + ' ' + new URL(String(url)).pathname;
     if (request === 'GET /v1/me') return json(account);
     events.push(request);
-    if (request.startsWith('POST /v1/purchases/apple/')) commands.push({
-      request, authorization: new Headers(init?.headers).get('Authorization'), body: JSON.parse(String(init?.body)),
-    });
+    if (request.startsWith('POST /v1/purchases/apple/')) {
+      const headers = new Headers(init?.headers);
+      commandKeys.push(headers.get('Idempotency-Key'));
+      commands.push({ request, authorization: headers.get('Authorization'), body: JSON.parse(String(init?.body)) });
+    }
     switch (request) {
       case 'GET /v1/entitlements': return json(entitlements);
       case 'GET /v1/purchases/apple/eligibility':
@@ -79,6 +94,9 @@ async function mount(configuration: MembershipConfiguration | null = config) {
         return state.eligibility();
       case 'POST /v1/purchases/apple/reserve': return state.reserve(JSON.parse(String(init?.body)));
       case 'POST /v1/purchases/apple/dispatch': return state.dispatch(JSON.parse(String(init?.body)));
+      case 'POST /v1/purchases/apple/recover':
+        state.eligibility = async () => json(allowed);
+        return json({ ...JSON.parse(String(init?.body)), accountId, status: 'cancelled' });
       case 'POST /v1/purchases/apple/cancel':
         return json({ ...JSON.parse(String(init?.body)), accountId, status: 'cancelled' });
       case 'POST /v1/purchases/apple/restore': return json({ status: 'reconciled' });
@@ -122,7 +140,7 @@ async function mount(configuration: MembershipConfiguration | null = config) {
     if (type === 'change') listeners.add(listener);
     return { remove() { listeners.delete(listener); } };
   });
-  const ctx: FeatureSlotContext = { account, appMode: 'basic', resources: new FormResources(api),
+  let ctx: FeatureSlotContext = { account, appMode: 'basic', resources: new FormResources(api),
     sessionGeneration: 'signed-in', isCurrentSession: () => true, close() {} };
   const onEntitlements = jest.fn();
   const host = (open: boolean) => (
@@ -132,7 +150,13 @@ async function mount(configuration: MembershipConfiguration | null = config) {
   );
   const view = await render(host(true));
   if (configuration) await screen.findByRole('button', { name: /Subscribe in Sandbox/, disabled: false });
-  return { api, bind, state, events, entitlements, purchases, authorizations, commands, onEntitlements,
+  return { api, bind, state, events, entitlements, purchases, authorizations, commands, commandKeys, onEntitlements,
+    signInAgain: async () => {
+      token = 'synthetic-new-session';
+      expect(await api.restore()).toBe(true);
+      ctx = { ...ctx, sessionGeneration: 'signed-in-again' };
+      await view.rerender(host(true));
+    },
     leave: () => view.rerender(host(false)),
     resume: () => act(async () => { listeners.forEach(listener => { listener('background'); listener('active'); }); }),
     approved: () => emit({ environment: 'Sandbox', transactionId: '42', originalTransactionId: '42', productId: yearly.id,
@@ -221,8 +245,8 @@ test('a refreshed account token mismatch or newly active web membership stops an
   f.entitlements.appAccountToken = accountId;
   await check();
   f.entitlements.active = ['form_plus'];
-  f.entitlements.grants = [{ id: 'web', source: 'stripe', environment: 'test', entitlement: 'form_plus',
-    active: true, grantedAt: '2026-01-01T00:00:00Z', expiresAt: null }];
+  f.entitlements.grants = [{ id: 'c'.repeat(64), source: 'stripe', environment: 'test', entitlement: 'form_plus',
+    active: true, grantedAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z' }];
   await subscribe();
   expect(screen.getByText('Form Plus is active on this account.')).toBeTruthy();
   expect(screen.queryByTestId('membership-purchase')).toBeNull();
@@ -316,5 +340,34 @@ test.each(delayedCommands)('a delayed $step response cannot buy after $action', 
     await waitFor(() => expect(f.commands[count]).toEqual({ ...f.commands[0], request: 'POST /v1/purchases/apple/cancel' }));
     if (action === 'receive transaction') await waitFor(() => expect(f.events).toContain('finish'));
   }
+  expect(f.purchases).toEqual([]);
+});
+
+test('Check again uses the replacement sign-in and original proof only for an interrupted pre-StoreKit dispatch', async () => {
+  const f = await mount();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const dispatch = f.state.dispatch;
+  f.state.dispatch = async body => { await pending; return dispatch(body); };
+  try {
+    await subscribe();
+    await waitFor(() => expect(f.commands).toHaveLength(2));
+    f.state.eligibility = async () => json({ ...allowed, allowed: false });
+    await f.signInAgain();
+    await waitFor(() => expect(button().props.accessibilityLabel).toContain('pending checkout'));
+    await f.resume();
+    expect(f.commands).toHaveLength(2);
+    expect(mockDevice.size).toBe(1);
+    await check();
+    await waitFor(() => expect(button().props.accessibilityState.disabled).toBe(false));
+  } finally {
+    await act(async () => { release(); });
+  }
+  expect(f.commands[2]).toEqual({ request: 'POST /v1/purchases/apple/recover',
+    authorization: 'Bearer synthetic-new-session', body: f.commands[0].body });
+  expect(f.commandKeys).toEqual([null, expect.stringMatching(/^[a-f0-9-]{36}$/), f.commandKeys[1]]);
+  expect(f.commandKeys[1]).not.toBe((f.commands[0].body as Reservation).requestId);
+  expect(f.events.at(-1)).toEqual('GET /v1/purchases/apple/eligibility');
+  expect(mockDevice.size).toBe(0);
   expect(f.purchases).toEqual([]);
 });

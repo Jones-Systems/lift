@@ -8,8 +8,8 @@ const PRODUCT = { id: 'synthetic.membership', displayName: 'Synthetic membership
 const PROOF = { transactionId: '100', originalTransactionId: '99', productId: PRODUCT.id, productType: 'autoRenewable',
   appAccountToken: ACCOUNT.appAccountToken, purchaseDateMs: 1, expirationDateMs: null, revocationDateMs: null,
   localVerification: 'verified', productAllowed: true, jwsRepresentation: 'synthetic.jws.receipt', source: 'purchase' };
-const webGrant = { id: 'web-grant', entitlement: 'form_plus', source: 'stripe', environment: 'test',
-  grantedAt: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z', active: true };
+const webGrant = { id: 'a'.repeat(64), entitlement: 'form_plus', source: 'stripe', environment: 'test',
+  grantedAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z', active: true };
 const entitlement = (active = []) => ({ ...ACCOUNT, grants: active.length ? [{ ...webGrant }] : [], active,
   purchases: { status: 'configured_unverified', environment: 'Sandbox', chargesEnabled: false,
     verification: 'apple_jws_offline', onlineCertificateRevocation: false } });
@@ -111,6 +111,31 @@ test('website access requires matching active grants and server summary in both 
   assert.equal(f.controller.getState().canPurchase, false);
   await f.controller.purchase(PRODUCT.id);
   assert.equal(f.calls.filter(call => call[0] === 'purchase').length, 0);
+});
+
+test('only an active Stripe test grant with an exact web ID and a positive access period can be published', async () => {
+  const f = fixture();
+  for (const patch of [{ id: 'a'.repeat(63) }, { id: 'a'.repeat(65) }, { id: 'A'.repeat(64) }, { id: 'g'.repeat(64) },
+    { environment: 'live' }, { active: false }, { sourceId: 'unexpected' }, { expiresAt: null },
+    { expiresAt: webGrant.grantedAt }, { expiresAt: '2025-12-31T23:59:59.999Z' },
+    { grantedAt: '2026-02-30T00:00:00.000Z' }, { expiresAt: '2027-02-29T00:00:00.000Z' },
+    { grantedAt: '2026-01-01T00:00:00Z' }, { expiresAt: '2027-01-01T00:00:00Z' }]) {
+    const grant = { ...webGrant, ...patch };
+    f.session.readEntitlements = async () => ({ ...entitlement(grant.active ? ['form_plus'] : []), grants: [grant] });
+    await f.controller.load();
+    assert.equal(f.controller.getState().status, 'failed', JSON.stringify(patch));
+    assert.equal(f.controller.getState().entitlements, null);
+    assert.equal(f.controller.getState().canPurchase, false);
+  }
+  const unconfigured = entitlement(['form_plus']);
+  unconfigured.purchases.status = 'unconfigured';
+  f.session.readEntitlements = async () => unconfigured;
+  await f.controller.load();
+  assert.equal(f.controller.getState().entitlements, null);
+  f.session.readEntitlements = async () => ({ ...entitlement(['form_plus']),
+    grants: [{ ...webGrant, expiresAt: '2026-01-01T00:00:00.001Z' }] });
+  await f.controller.load();
+  assert.equal(f.controller.getState().status, 'active');
 });
 
 test('tap captures token synchronously, serializes purchase, and sends late receipt only to captured delivery', async () => {

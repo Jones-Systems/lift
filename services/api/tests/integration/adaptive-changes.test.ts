@@ -10,7 +10,7 @@ import { createConfirmedCaptureHost, type CaptureContent } from '../../src/integ
 import type { AdaptiveCandidate, AdaptiveRequest } from '../../src/planning/adaptive/index.js';
 import type { SourceRef } from '../../src/planning/constraints/index.js';
 import { prescriptionKey } from '../../src/planning/first-plan/index.js';
-import type { Preferences } from '../../src/schemas.js';
+import type { Preferences, Profile } from '../../src/schemas.js';
 import { fixture as accountFixture } from './account-modules/fixture.js';
 
 const source = (id: string): SourceRef => ({
@@ -39,6 +39,7 @@ function fixture(t: TestContext) {
   t.after(close);
   const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
   for (const row of catalogSeed) db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id, JSON.stringify(row));
+  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, age: 18 });
   domain.patchDocument<Preferences>(actor.accountId, 'preferences', { expectedRevision: 0, equipment: ['dumbbells'] });
   const plan = domain.createPlan(actor.accountId, usual.plan);
   const captureContent = { readWithinWrite: () => content };
@@ -137,7 +138,11 @@ test('apply requires an exact, current, qualified selection under the bound writ
   const { r1 } = evidence;
   state.evidence = { ...evidence, r1: { ...r1, snapshot: { ...r1.snapshot,
     preflight: { ...r1.snapshot.preflight, trainingState: 'urgent' } } } };
-  assert.throws(apply, DomainError);
+  const stopped = apply();
+  assert.ok(stopped.status === 'interrupt' && stopped.route === 'emergency' && !stopped.applied);
+  assert.deepEqual(stopped, host.decide(actor, input));
+  assert.throws(() => domain.planRevision(actor.accountId, plan.id, 2), { code: 'not_found' });
+  assert.equal(db.prepare('SELECT 1 FROM plan_item_ids WHERE plan_id=? AND id=?').get(plan.id, alternative.id), undefined);
   state.evidence = evidence;
   domain.patchDocument<Preferences>(actor.accountId, 'preferences', { expectedRevision: 1, sessionMinutes: 10 });
   assert.throws(apply, DomainError);
@@ -185,7 +190,25 @@ test('rejected invalidation rolls back the plan, history, retained identities an
   assert.throws(() => blocked.undo(actor, undo, undoKey), { code: 'invalidation_failed' });
   assert.deepEqual(current(), after);
   assert.equal(receipts().length, 1);
-  assert.equal(changes.undo(actor, undo, undoKey).toRevision, 3);
+  const result = changes.undo(actor, undo, undoKey);
+  assert.ok(result.status === 'undone' && result.toRevision === 3);
+});
+
+test('losing adult eligibility inside either write rolls back the change and leaves its key reusable', t => {
+  const { actor, domain, writer, host, changes, changeId, input, undo, undoKey, current, plan, receipts } = fixture(t);
+  const changed = createAdaptiveChanges(domain, writer, host, () => {
+    domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 1, age: null });
+  });
+  const denied = { code: 'adaptive_adult_eligibility_unavailable' };
+  assert.throws(() => changed.apply(actor, input, changeId), denied);
+  assert.deepEqual(current(), plan);
+  assert.deepEqual(receipts(), []);
+  assert.equal(changes.apply(actor, input, changeId).status, 'applied');
+  const applied = current();
+  assert.throws(() => changed.undo(actor, undo, undoKey), denied);
+  assert.deepEqual(current(), applied);
+  assert.equal(receipts().length, 1);
+  assert.equal(changes.undo(actor, undo, undoKey).status, 'undone');
 });
 
 test('corrupt lineage cannot authorize replay or undo, even with the correct account and key', t => {
@@ -220,7 +243,12 @@ test('undo rejects withdrawn evidence and a retired exercise removed by the appl
   const { r1 } = evidence;
   state.evidence = { ...evidence, r1: { ...r1, snapshot: { ...r1.snapshot,
     preflight: { ...r1.snapshot.preflight, trainingState: 'clinical_review' } } } };
-  assert.throws(restore, DomainError);
+  const stopped = restore();
+  assert.ok(stopped.status === 'interrupt' && stopped.route === 'clinical_review' && !stopped.applied);
+  assert.ok(stopped.question);
+  assert.deepEqual(stopped.evidenceIds, ['screen']);
+  assert.deepEqual(current(), after);
+  assert.equal(receipts().length, 1);
   state.evidence = evidence;
   const remap = db.prepare('UPDATE plan_item_ids SET exercise_id=? WHERE account_id=? AND plan_id=? AND id=?');
   remap.run(alternative.plan.items[0]!.exerciseId, actor.accountId, undo.planId, usual.id);

@@ -307,8 +307,12 @@ function TrainingHome(ctx: TrainingProps) {
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
     || (stats.status === 'ready' && 'coverage' in stats.value)
     || (detail.status === 'ready' && isSourceSession(detail.value));
-  let screen;
-  if (tab === 'coach' && ctx.adaptiveCoach === true) {
+  // Keep the session owner after first entry, even when the Coach workflow is temporarily hidden.
+  const coachVisible = tab === 'coach' && ctx.adaptiveCoach === true;
+  const coachOpened = useRef(false);
+  if (coachVisible) coachOpened.current = true;
+  let coach, screen;
+  if (coachOpened.current) {
     const { AdaptiveCoach } = require('../adaptive/AdaptiveCoach') as typeof import('../adaptive/AdaptiveCoach');
     // Never infer inactivity from a legacy projection of a mixed history.
     const workoutState = openSession || activeOwner.current || (history.status === 'ready' && history.value.items.some(x => x.status === 'active'))
@@ -316,13 +320,14 @@ function TrainingHome(ctx: TrainingProps) {
         || (history.status === 'ready' && history.refreshError) ? 'unavailable'
       : history.status === 'loading' || history.refreshing || availability === 'loading' || start?.state.status === 'pending'
         ? 'checking' : 'idle';
-    screen = <AdaptiveCoach changesEnabled={ctx.adaptiveChanges === true}
+    coach = <AdaptiveCoach visible={coachVisible} changesEnabled={ctx.adaptiveChanges === true}
       onPlanChanged={() => { if (isCurrent()) void latest.current.reload(); }}
       account={account} appMode={appMode} workoutState={workoutState}
       plan={selectedSource ?? (selectedPlan === null ? ctx.activePlan : ctx.plans.find(p => p.id === selectedPlan) ?? null)}
       exercises={ctx.exercises} api={resources.api} sessionGeneration={ctx.sessionGeneration}
       isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />;
-  } else if (tab === 'coach') screen = <CoachUnavailable />;
+  }
+  if (tab === 'coach') screen = coachVisible ? null : <CoachUnavailable />;
   else if (tab === 'workout' && openSession) screen = null;
   else if (needsSource) {
     screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab, route,
@@ -381,7 +386,8 @@ function TrainingHome(ctx: TrainingProps) {
             stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={refreshAll}
             onLeave={leave} onCompleted={completedLegacy} /> : null}
     </View> : null}
-    {workoutShown ? null : <View style={s.fill}>{screen}</View>}
+    {coach}
+    {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;
 }

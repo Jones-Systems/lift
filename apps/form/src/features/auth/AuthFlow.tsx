@@ -21,7 +21,7 @@ import type { SignInButtons } from './NativeSignInButtons';
 type Provider = 'apple' | 'google' | 'phone';
 type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' } | { name: 'phone' };
 
-export function AuthFlow({ resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities }: {
+export function AuthFlow({ resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities, onOpenClosureStatus }: {
   resources: FormResources;
   capabilities: Capabilities | null;
   identity?: IdentityPorts;
@@ -29,6 +29,7 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   notice: string | null;
   onAuthenticated: () => void;
   onRetryCapabilities: () => void;
+  onOpenClosureStatus?: () => void;
 }) {
   const [route, setRoute] = useState<Route>({ name: 'sign-in' });
   const auth = useMemo(() => createAuthSession(resources.api, identity), [resources.api, identity]);
@@ -63,6 +64,7 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   ) : !showPhone ? (
     <SignInScreen available={available} capabilitiesLoaded={!!capabilities} notice={notice} invalidate={auth.invalidate}
       backgroundEpoch={backgroundEpoch} apiBaseUrl={resources.api.baseURL}
+      onOpenClosureStatus={onOpenClosureStatus ? () => { auth.invalidate(); onOpenClosureStatus(); } : undefined}
       onEmail={() => navigate({ name: 'email', mode: 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
       onIdentity={async (p) => { await auth.identity(p); onAuthenticated(); }} onRetryCapabilities={onRetryCapabilities} />
   ) : null;
@@ -80,9 +82,10 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
 
 /* ---------------- sign-in (entry root) ---------------- */
 
-function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backgroundEpoch, apiBaseUrl, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
+function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backgroundEpoch, apiBaseUrl, onEmail, onPhone, onIdentity, onRetryCapabilities, onOpenClosureStatus }: {
   available: Record<Provider, boolean>; capabilitiesLoaded: boolean; notice: string | null; apiBaseUrl: string;
   invalidate: () => void; backgroundEpoch: RefObject<number>;
+  onOpenClosureStatus?: () => void;
   onEmail: () => void; onPhone: () => void; onIdentity: (p: 'apple' | 'google') => Promise<void>; onRetryCapabilities: () => void;
 }) {
   const [active, setActive] = useState<'apple' | 'google' | null>(null);
@@ -162,6 +165,8 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
         </Stack>
         {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
+        {onOpenClosureStatus ? <PlainAction label="Check an account closure request" captureId="a-closure-status"
+          onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
         {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
     </Screen>

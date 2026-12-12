@@ -153,6 +153,7 @@ test('a lock releases the sign-in screen even if Google never completes, without
     'react-native': { AppState: f.AppState, View: 'View' },
     '../../integration/authSession': load(compile('../../integration/authSession.ts'), { '../api/transport': transport }),
     '../../api/client': transport, '../../api/transport': transport, '../../api/phoneSignIn': {},
+    '../shared/BuildInfo': { BuildInfo: () => null, isDisabledApiBase: () => false },
     '../shared/commands': {}, '../shared/tokens': { t: { space: {} } },
     '../shared/copy': load(compile('../../features/shared/copy.ts'), { '../../api/client': transport }),
     '../shared/ui': new Proxy({}, { get: (_, name) => name }),

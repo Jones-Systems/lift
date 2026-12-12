@@ -11,6 +11,7 @@ import type { usePlanChange } from './usePlanChange';
 type WarningHandler = { onWarning(value: Warning): void };
 type Unit = Preferences['loadUnit'];
 const nav = <Nav leading={<Txt role="bodyStrong">Coach</Txt>} />;
+const undoLabel = 'Recheck and undo if possible';
 
 function targets(item: PlanItem, unit: Unit) {
   const kg = `${item.targetKg} kg`;
@@ -76,7 +77,7 @@ export function ReviewChanges({ plan, option, limitations, unit, names, onApply,
         {limitations.map((text, i) => <Txt key={i}>{text}</Txt>)}
       </Section>
       <Section>
-        <Txt>{`Apply changes to replace ${plan.name} in your saved plans. You can undo this on the confirmation screen.`}</Txt>
+        <Txt>{`Apply changes to replace ${plan.name} in your saved plans. Undo is possible only if your previous plan passes a new check.`}</Txt>
         <PrimaryAction label="Apply changes" onPress={onApply} />
         <OutlineAction label="Back to options" onPress={onKeep} />
       </Section>
@@ -86,29 +87,33 @@ export function ReviewChanges({ plan, option, limitations, unit, names, onApply,
 }
 
 type Confirmation = NonNullable<ReturnType<typeof usePlanChange>['confirmation']>;
-function ChangeDetails({ change, stale, workoutState, undo, leave, retry }: Confirmation) {
+function ChangeDetails({ change, enabled, stale, workoutState, undo, leave, retry }: Confirmation) {
   const applying = change.command[0] === '/v1/adaptive/apply';
   if (change.stage === 'unauthorized') return <Notice kind="error" announce text="Sign in again to continue." />;
   if (change.stage === 'pending') return (
     <>
-      <Notice kind="info" announce text={applying ? 'Saving your plan…' : 'Restoring your previous plan…'} />
-      {applying ? <PrimaryAction label="Apply changes" disabled loading /> : <OutlineAction label="Undo changes" disabled loading />}
+      <Notice kind="info" announce text={applying ? 'Saving your plan…' : 'Checking whether your previous plan can be restored…'} />
+      {applying ? <PrimaryAction label="Apply changes" disabled loading /> : <OutlineAction label={undoLabel} disabled loading />}
     </>
   );
+  const unavailable = !enabled ? 'Plan changes are temporarily unavailable.' : null;
   if (stale || change.stage === 'blocked') return (
     <>
+      {change.stage === 'confirmed' && <Txt>{`Form recorded the change from version ${change.receipt.fromRevision} to version ${change.receipt.toRevision}.`}</Txt>}
+      {change.stage === 'unknown' && <Txt>Form still can’t confirm the original request. Refreshing won’t repeat it.</Txt>}
       <Notice kind="warning" announce text="The plan or check-in may have changed. Refresh your plan before making more changes." />
-      <PrimaryAction label="Refresh plan" onPress={leave} />
+      {unavailable && <Txt accessibilityLiveRegion="polite">{unavailable}</Txt>}
+      <PrimaryAction label="Refresh plan" disabled={!enabled} onPress={leave} />
     </>
   );
-  const reason = workoutState === 'idle' ? null : workoutState === 'active'
+  const reason = unavailable ?? (workoutState === 'idle' ? null : workoutState === 'active'
     ? 'Plan changes are unavailable during a workout.' : workoutState === 'checking'
-      ? 'Checking for an active workout…' : 'Refresh your training history to check for an active workout.';
+      ? 'Checking for an active workout…' : 'Refresh your training history to check for an active workout.');
   if (change.stage === 'unknown') return (
     <>
       <Notice kind="warning" announce text={applying
-        ? 'Form couldn’t confirm whether the new plan was saved. Retry sends the same request to finish saving it.'
-        : 'Form couldn’t confirm whether the previous plan was restored. Retry sends the same request to finish restoring it.'} />
+        ? 'Form couldn’t confirm whether the new plan was saved. Retry sends the same request.'
+        : 'Form couldn’t confirm whether the previous plan was restored. Retry sends the same request.'} />
       {reason && <Txt accessibilityLiveRegion="polite">{reason}</Txt>}
       <PrimaryAction label={applying ? 'Retry Apply' : 'Retry Undo'} disabled={!!reason} onPress={retry} />
     </>
@@ -116,16 +121,16 @@ function ChangeDetails({ change, stale, workoutState, undo, leave, retry }: Conf
   if (change.stage !== 'confirmed') return null;
   const saved = applying ? change.option.plan : change.plan;
   const { fromRevision, toRevision } = change.receipt;
+  const warning = applying ? reason : unavailable;
   return (
     <>
-      <Notice kind="success" announce text={`${saved.name} is saved. ${saved.minutes} minutes planned.`} />
+      <Notice kind="success" announce text={`Form saved ${saved.name} (${saved.minutes} minutes).`} />
       <Txt>{`Plan version ${fromRevision} updated to version ${toRevision}.`}</Txt>
-      {applying && <>
-        <Txt>{`Undo restores ${change.plan.name} (${change.plan.minutes} minutes). Undo is available here until you leave or the plan changes.`}</Txt>
-        {reason && <Txt accessibilityLiveRegion="polite">{reason}</Txt>}
-        <OutlineAction label="Undo changes" disabled={!!reason} onPress={undo} />
-      </>}
-      <PrimaryAction label="Done" onPress={leave} />
+      <Txt>Your plan may have changed since then.</Txt>
+      {applying && <Txt>{`Form will restore ${change.plan.name} (${change.plan.minutes} minutes) only if your plan and training context still pass the check.`}</Txt>}
+      {warning && <Txt accessibilityLiveRegion="polite">{warning}</Txt>}
+      {applying && <OutlineAction label={undoLabel} disabled={!!reason} onPress={undo} />}
+      <PrimaryAction label="Done" disabled={!enabled} onPress={leave} />
     </>
   );
 }

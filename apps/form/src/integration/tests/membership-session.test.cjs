@@ -1,11 +1,21 @@
-const { test } = require('node:test');
-const { randomUUID } = require('node:crypto');
+const { afterEach, test } = require('node:test');
+const { createHash, randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '../..');
 const modules = new Map();
+const device = new Map();
+const deviceOptions = { keychainAccessible: 'device-only' };
+const secureStore = {
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: deviceOptions.keychainAccessible,
+  async isAvailableAsync() { return true; },
+  async getItemAsync(key, options) { assert.deepEqual(options, deviceOptions); return device.get(key) ?? null; },
+  async setItemAsync(key, value, options) { assert.deepEqual(options, deviceOptions); device.set(key, value); },
+  async deleteItemAsync(key, options) { assert.deepEqual(options, deviceOptions); device.delete(key); },
+};
+afterEach(() => device.clear());
 function load(name) {
   const file = path.resolve(root, name);
   assert.ok(file.startsWith(root + path.sep));
@@ -18,6 +28,9 @@ function load(name) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   new Function('require', 'module', 'exports', code)(name => {
+    if (name === 'expo-secure-store') return secureStore;
+    if (name === 'expo-crypto') return { CryptoDigestAlgorithm: { SHA256: 'sha256' },
+      async digestStringAsync(algorithm, input) { return createHash(algorithm).update(input).digest('hex'); } };
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
     return load(path.relative(root, path.resolve(path.dirname(file), name + '.ts')));
   }, module, module.exports);
@@ -308,34 +321,40 @@ const capability = { status: 'configured_unverified', environment: 'Sandbox', ch
 const eligible = { accountId: account.accountId, environment: 'Sandbox', bundleId, allowed: true, productIds: [product.id] };
 const appleGrant = { id: 'synthetic-grant', source: 'apple', sourceId: proof.transactionId, entitlement: 'form_plus',
   active: true, environment: 'Sandbox', grantedAt: '2026-01-01T00:00:00Z', expiresAt: null };
-const stripeGrant = { id: 'synthetic-web', source: 'stripe', entitlement: 'form_plus', active: true, environment: 'test',
+const stripeGrant = { id: 'b'.repeat(64), source: 'stripe', entitlement: 'form_plus', active: true, environment: 'test',
   grantedAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z' };
 const promoGrant = { ...stripeGrant, id: 'synthetic-promo', source: 'promo', environment: 'zero_charge' };
 
-function storeFixture(t) {
-  const calls = [], snapshots = [];
+function storeFixture(t, { owner = account, endpoint = 'https://membership.example.invalid', bundle = bundleId } = {}) {
+  const calls = [], snapshots = [], dispatchKeys = [];
   const state = { purchases: { ...capability }, active: [], grants: [], products: [product], unfinished: [], current: [],
     restored: [], result: { status: 'transaction', transaction: proof }, decision, truncated: false,
-    reserve: body => ({ ...body, accountId: account.accountId, status: 'reserved' }),
-    dispatch: body => ({ ...body, accountId: account.accountId, status: 'dispatched' }),
-    cancel: body => ({ ...body, accountId: account.accountId, status: 'cancelled' }),
+    reserve: body => ({ ...body, accountId: owner.accountId, status: 'reserved' }),
+    dispatch: body => ({ ...body, accountId: owner.accountId, status: 'dispatched' }),
+    cancel: body => ({ ...body, accountId: owner.accountId, status: 'cancelled' }),
+    recover: body => ({ ...body, accountId: owner.accountId, status: 'cancelled' }),
     restore: { status: 'reconciled' }, acknowledgement: decision };
   const f = fixture({}, async (path, method, body, key) => {
-    if (path === '/v1/purchases/apple/eligibility') return state.eligibility ?? eligible;
+    if (path === '/v1/purchases/apple/eligibility') return state.eligibility ?? { ...eligible, accountId: owner.accountId, bundleId: bundle };
     if (path === '/v1/purchases/apple/reserve') { calls.push(['reserve', method, body]); return state.reserve(body); }
-    if (path === '/v1/purchases/apple/dispatch') { calls.push(['dispatch', method, body]); return state.dispatch(body); }
+    if (path === '/v1/purchases/apple/dispatch') {
+      dispatchKeys.push(key); calls.push(['dispatch', method, body]); return state.dispatch(body);
+    }
     if (path === '/v1/purchases/apple/cancel') { calls.push(['cancel', method, body]); return state.cancel(body); }
+    if (path === '/v1/purchases/apple/recover') { calls.push(['recover', method, body, key]); return state.recover(body); }
     if (path === '/v1/purchases/apple/restore') { calls.push(['restore', method, body]); return state.restore; }
     if (path === '/v1/purchases/apple/acknowledge') { calls.push(['acknowledge', method, body, key]); return state.acknowledgement; }
     if (path === '/v1/entitlements') {
       calls.push(['read']);
-      return { ...account, active: [...state.active], grants: [...state.grants], purchases: { ...state.purchases } };
+      return { ...owner, active: [...state.active], grants: [...state.grants], purchases: { ...state.purchases } };
     }
     calls.push(['verify', path, method, body, key]);
     return state.decision;
   });
+  f.api.baseURL = endpoint;
+  f.ctx.account = { ...owner };
   const native = {
-    async availability() { calls.push(['availability']); return { available: true, reason: 'available', environment: 'Sandbox', bundleId }; },
+    async availability() { calls.push(['availability']); return { available: true, reason: 'available', environment: 'Sandbox', bundleId: bundle }; },
     async configure(ids) { calls.push(['configure', ids]); return { configured: true }; },
     addListener(name, listener) {
       calls.push(['listen', name]); state.emit = listener;
@@ -362,7 +381,7 @@ function storeFixture(t) {
     return binding.controller;
   };
   t.after(f.dispose);
-  return { ...f, state, native, calls, snapshots, make, controller: make(), events: name => calls.filter(call => call[0] === name) };
+  return { ...f, state, native, calls, snapshots, dispatchKeys, make, controller: make(), events: name => calls.filter(call => call[0] === name) };
 }
 
 test('only explicit Sandbox plans with unique products, known billing periods and secure legal links are admitted', () => {
@@ -578,6 +597,174 @@ test('a replaced native observer cannot use a dispatch reply for its previous ow
   assert.deepEqual(f.events('buy'), []);
 });
 
+async function interruptDispatch(t) {
+  const f = storeFixture(t);
+  const pending = deferred(), started = deferred();
+  f.state.dispatch = body => { started.resolve(body); return pending.promise; };
+  await f.controller.load();
+  const operation = f.controller.purchase(product.id);
+  const body = await started.promise;
+  const [key] = f.dispatchKeys;
+  assert.match(key, /^[0-9a-f-]{36}$/);
+  assert.notEqual(key, body.requestId);
+  assert.equal(device.size, 1);
+  assert.equal(JSON.stringify(f.controller.getRecovery()).includes(key), false);
+  f.replaceAuth();
+  f.controller.dispose();
+  pending.resolve({ ...body, accountId: account.accountId, status: 'dispatched' });
+  await operation;
+  assert.equal(f.events('buy').length, 0);
+  assert.equal(f.events('cancel').length, 0);
+  assert.equal(f.events('recover').length, 0);
+  assert.equal(device.size, 1);
+  return ['recover', 'POST', body, key];
+}
+
+test('only explicit recheck by the original account, token, endpoint and bundle can recover an unissued dispatch', async t => {
+  const expected = await interruptDispatch(t);
+  const blocked = { ...eligible, allowed: false };
+  const otherBundle = 'invalid.example.other';
+  for (const options of [
+    { owner: { ...account, accountId: 'other' } }, { owner: { ...account, appAccountToken: randomUUID() } },
+    { endpoint: 'https://other.example.invalid' }, { bundle: otherBundle },
+  ]) {
+    const foreign = storeFixture(t, options);
+    foreign.state.eligibility = { ...blocked, accountId: foreign.ctx.account.accountId, bundleId: options.bundle ?? bundleId };
+    await foreign.controller.checkAgain();
+    assert.equal(foreign.controller.getState().reason, 'purchase_blocked');
+    assert.equal(foreign.events('recover').length, 0);
+    assert.equal(foreign.events('cancel').length, 0);
+    assert.equal(device.size, 1);
+  }
+  const next = storeFixture(t);
+  next.state.eligibility = blocked;
+  await next.controller.load();
+  await next.controller.restore();
+  await next.controller.load();
+  await next.controller.purchase(product.id);
+  assert.equal(next.controller.getState().canPurchase, false);
+  assert.equal(next.events('recover').length, 0);
+  next.state.recover = body => { next.state.eligibility = eligible; return next.state.cancel(body); };
+  await next.controller.checkAgain();
+  assert.deepEqual(next.events('recover'), [expected]);
+  assert.equal(next.controller.getState().canPurchase, true);
+  assert.equal(device.size, 0);
+  next.state.eligibility = blocked;
+  await next.controller.checkAgain();
+  assert.equal(next.controller.getState().canPurchase, false);
+  assert.deepEqual(next.events('recover'), [expected]);
+  for (const event of ['buy', 'reserve', 'dispatch', 'cancel']) assert.deepEqual(next.events(event), []);
+});
+
+test('a lost dispatch or stale recovery response preserves only the exact unused attempt for another explicit check', async t => {
+  const first = storeFixture(t);
+  first.state.dispatch = () => { first.expire(); throw new Error('dispatch reply lost'); };
+  await first.controller.load();
+  await first.controller.purchase(product.id);
+  const expected = ['recover', 'POST', first.events('dispatch')[0][2], first.dispatchKeys[0]];
+  assert.deepEqual(first.events('cancel'), []);
+  assert.deepEqual(first.events('buy'), []);
+  const next = storeFixture(t);
+  next.state.eligibility = { ...eligible, allowed: false };
+  const recover = next.state.recover;
+  const replies = [{ accountId: 'other' }, { productId: 'foreign' }, { requestId: randomUUID() },
+    { status: 'reserved' }, { extra: true }, null];
+  for (const patch of replies) {
+    next.state.recover = body => {
+      if (!patch) throw new Error('lost recovery');
+      return { ...recover(body), ...patch };
+    };
+    await next.controller.checkAgain();
+    assert.equal(next.controller.getState().canPurchase, false);
+    assert.equal(next.controller.getState().reason, 'eligibility_unknown');
+    assert.equal(device.size, 1);
+  }
+  next.state.recover = body => { next.replaceAuth(); return recover(body); };
+  await next.controller.checkAgain();
+  assert.equal(next.controller.getState().entitlements, null);
+  assert.equal(device.size, 1);
+  next.state.recover = recover;
+  const replacement = next.make();
+  await replacement.checkAgain();
+  assert.equal(device.size, 0);
+  assert.equal(replacement.getState().canPurchase, false, 'a cancelled attempt is not a fresh eligibility grant');
+  assert.deepEqual(next.events('recover'), Array(replies.length + 2).fill(expected));
+  assert.deepEqual(next.events('cancel'), []);
+  assert.deepEqual(next.events('buy'), []);
+});
+
+test('session loss during marker removal restores proof of non-issue before any native call', async t => {
+  const first = storeFixture(t);
+  const remove = secureStore.deleteItemAsync;
+  t.mock.method(secureStore, 'deleteItemAsync', async (...args) => { await remove(...args); first.replaceAuth(); });
+  await first.controller.load();
+  await first.controller.purchase(product.id);
+  assert.equal(first.events('dispatch').length, 1);
+  assert.deepEqual(first.events('cancel'), []);
+  assert.deepEqual(first.events('buy'), []);
+  assert.equal(device.size, 1);
+  const next = storeFixture(t);
+  next.state.eligibility = { ...eligible, allowed: false };
+  await next.controller.checkAgain();
+  assert.deepEqual(next.events('recover'), [['recover', 'POST', first.events('dispatch')[0][2], first.dispatchKeys[0]]]);
+  assert.equal(device.size, 0);
+});
+
+test('storage readback is required before dispatch and again before StoreKit', async t => {
+  for (const method of ['setItemAsync', 'deleteItemAsync']) {
+    const f = storeFixture(t);
+    const ignored = t.mock.method(secureStore, method, async () => {});
+    try {
+      await f.controller.load();
+      await f.controller.purchase(product.id);
+      assert.equal(f.events('dispatch').length, method === 'setItemAsync' ? 0 : 1);
+      assert.deepEqual(f.events('buy'), []);
+      assert.deepEqual(f.events('cancel'), [['cancel', 'POST', f.events('reserve')[0][2]]]);
+      assert.equal(f.controller.getState().canPurchase, false);
+    } finally { ignored.mock.restore(); }
+  }
+});
+
+test('corrupt, foreign or issued markers cannot release a hold even with valid current eligibility metadata', async t => {
+  await interruptDispatch(t);
+  const [[name, raw]] = device;
+  const original = JSON.parse(raw);
+  const next = storeFixture(t);
+  next.state.eligibility = { ...eligible, allowed: false };
+  for (const patch of [{ phase: 'issued' }, { productId: 'other' }, { scope: 'another' }, { extra: 1 },
+    { requestId: 'bad' }, { recoveryKey: original.requestId }, { recoveryKey: null }]) {
+    const corrupted = JSON.stringify({ ...original, ...patch });
+    device.set(name, corrupted);
+    await next.controller.checkAgain();
+    assert.equal(next.controller.getState().canPurchase, false);
+    assert.equal(device.get(name), corrupted);
+  }
+  assert.deepEqual(next.events('recover'), []);
+  assert.deepEqual(next.events('cancel'), []);
+});
+
+test('an issued purchase never has a recovery marker, even across sign-out before a lost native result', async t => {
+  const first = storeFixture(t);
+  const entered = deferred(), pending = deferred();
+  first.native.purchase = async () => { entered.resolve(); await pending.promise; throw new Error('lost result'); };
+  await first.controller.load();
+  const operation = first.controller.purchase(product.id);
+  await entered.promise;
+  assert.equal(device.size, 0);
+  first.replaceAuth();
+  first.controller.dispose();
+  const next = storeFixture(t);
+  next.state.eligibility = { ...eligible, allowed: false };
+  await next.controller.checkAgain();
+  pending.resolve();
+  await operation;
+  await next.controller.checkAgain();
+  assert.equal(device.size, 0);
+  assert.deepEqual(first.events('cancel'), []);
+  for (const event of ['cancel', 'recover', 'buy']) assert.deepEqual(next.events(event), []);
+  assert.equal(next.controller.getState().canPurchase, false);
+});
+
 test('failed cancellation readback cannot reopen checkout or replay the cancellation', async t => {
   const f = storeFixture(t);
   f.state.cancel = body => ({ ...body, accountId: account.accountId, status: 'reserved' });
@@ -678,6 +865,8 @@ test('access readback must agree with validated grants before publication or res
     [active, [{ ...appleGrant, active: 'true' }]], [active, [{ ...appleGrant, environment: 'Production' }]],
     [active, [{ ...appleGrant, entitlement: 'other' }]], [active, [{ ...appleGrant, id: '' }]],
     [active, [{ ...stripeGrant, source: 'unknown' }]], [active, [{ ...stripeGrant, sourceId: proof.transactionId }]],
+    [active, [appleGrant, { ...stripeGrant, id: 'synthetic-web' }]],
+    [active, [appleGrant, { ...stripeGrant, expiresAt: stripeGrant.grantedAt }]],
     [active, [{ ...promoGrant, grantedAt: 'not-a-date' }]], [active, [appleGrant, { ...stripeGrant, expiresAt: 123 }]],
   ]) {
     f.state.active = summary;

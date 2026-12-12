@@ -11,7 +11,7 @@ import { canonical } from '../../storage.js';
 import type { CanonicalAccountWriter } from '../account-modules/canonical-writer.js';
 import type { CaptureContentPort, StoredConfirmedCapture } from '../first-plan/confirmed-capture.js';
 import { bindReviewedPrescriptions, qualified, type ReviewedAdaptiveCatalog } from './context-catalog.js';
-import type { AdaptiveEvidence, AdaptivePort } from './evidence.js';
+import { needsSafetyReview, type AdaptiveEvidence, type AdaptivePort, type AdaptivePreflight } from './evidence.js';
 
 export { adaptiveCatalogKey, adaptiveExerciseKey, type ReviewedAdaptiveCatalog, type ReviewedPrescription } from './context-catalog.js';
 
@@ -74,13 +74,16 @@ function projectFacts(record: StoredConfirmedCapture, accepted: AdaptiveAssessme
 }
 
 function assemble(record: StoredConfirmedCapture, scope: AdaptiveReviewScope, plan: LegacyPlan,
-  review: AdaptiveAssessment, catalog: ReviewedAdaptiveCatalog, now: number): AdaptiveEvidence | null {
+  review: AdaptiveAssessment, catalog: ReviewedAdaptiveCatalog | null, now: number): AdaptiveEvidence | AdaptivePreflight | null {
   const { reviewedAtMs, expiresAtMs, preflight, rules, constraints, goals } = review;
   if (!isDeepStrictEqual(review.scope, scope) || !Number.isSafeInteger(now) || !Number.isSafeInteger(reviewedAtMs) ||
-      !Number.isSafeInteger(expiresAtMs) || !Number.isSafeInteger(catalog.expiresAtMs) ||
+      !Number.isSafeInteger(expiresAtMs) ||
       reviewedAtMs < Math.max(Date.parse(record.confirmation.confirmedAt), Date.parse(plan.updatedAt)) ||
-      reviewedAtMs > now || now >= expiresAtMs || now >= catalog.expiresAtMs ||
-      !qualified(preflight.source) || isDeepStrictEqual(preflight.source, record.inventory.source) ||
+      reviewedAtMs > now || now >= expiresAtMs ||
+      !qualified(preflight.source) || isDeepStrictEqual(preflight.source, record.inventory.source)) return null;
+  if (needsSafetyReview(preflight))
+    return freeze({ planId: plan.id, planRevision: plan.revision, capture: scope.capture, preflight });
+  if (!catalog || !Number.isSafeInteger(catalog.expiresAtMs) || now >= catalog.expiresAtMs ||
       !qualified(constraints.source) || !qualified(review.baselineSource) ||
       !Array.isArray(rules) || rules.length > 64 || record.payload.facts.length > 128 ||
       !Array.isArray(review.acceptedFacts) || !Array.isArray(goals)) return null;
@@ -134,11 +137,11 @@ export function createAdaptiveContextPort(domain: Domain, writer: CanonicalAccou
     const scope = adaptiveReviewScope(actor, pin, plan);
     const original = readAssessmentWithinWrite.call(sources, scope);
     guard();
-    if (!original || !isDeepStrictEqual(original.scope, scope)) return null;
+    if (!original || !isDeepStrictEqual(original.scope, scope) || !Array.isArray(original.preflight?.regions) ||
+        original.preflight.regions.some(region => !region)) return null;
     const review = structuredClone(original);
-    const catalog = readCatalogWithinWrite.call(sources, scope);
+    const catalog = needsSafetyReview(review.preflight) ? null : readCatalogWithinWrite.call(sources, scope);
     guard();
-    if (!catalog) return null;
     const now = nowMs ? nowMs.call(sources) : Date.now();
     if (!isDeepStrictEqual(original, review)) throw new DomainError(409, 'adaptive_sources_changed');
     try {

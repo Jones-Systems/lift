@@ -11,6 +11,19 @@ const keys = (values: string[]) => [...new Set(values.filter(validId))];
 const toggle = (values: string[] = [], key: string) => values.includes(key)
   ? values.filter(value => value !== key) : [...values, key];
 
+// A correction must replace the earlier fact. An explicit list bypasses the planner's saved-equipment aliases.
+function savedEquipmentFact(equipment: string[]) {
+  const values = new Set(equipment);
+  if (values.has('machines')) values.add('machine');
+  if (values.has('bodyweight')) values.add('wall');
+  return [...values];
+}
+
+function equipmentSummary(values: string[]) {
+  return values.filter(id => !(id === 'machine' && values.includes('machines')) &&
+    !(id === 'wall' && values.includes('bodyweight'))).map(equipmentLabel).join(', ') || 'None';
+}
+
 export function Summary({ draft, names, heading }: { draft: Draft; names: Names; heading: string }) {
   return (
     <Panel>
@@ -20,7 +33,7 @@ export function Summary({ draft, names, heading }: { draft: Draft; names: Names;
       {draft.lastEffort && <Txt>{`Last session · ${lastEfforts[draft.lastEffort]}`}</Txt>}
       {draft.effort && <Txt>{`Today · ${efforts[draft.effort]}`}</Txt>}
       {draft.goal && <Txt>{`Goal · ${goalLabel(draft.goal)}`}</Txt>}
-      {draft.equipment && <Txt>{`Equipment · ${draft.equipment.map(equipmentLabel).join(', ') || 'None'}`}</Txt>}
+      {draft.equipment && <Txt>{`Equipment · ${equipmentSummary(draft.equipment)}`}</Txt>}
       {draft.avoidExercises && <Txt>{`Leave out · ${draft.avoidExercises.map(id => nameOf(names, id)).join(', ') || 'Nothing'}`}</Txt>}
     </Panel>
   );
@@ -54,28 +67,30 @@ export function WarningChoices({ onWarning, reports }: {
   );
 }
 
-export function CheckIn({ plan, request, names, goals, equipment, onConfirm, onWarning }: {
+export function CheckIn({ plan, request, names, goals, equipment, uncertain, onUncertain, onConfirm, onWarning }: {
   plan: Plan; request: AdaptiveRequest; names: Names; goals: string[]; equipment: string[];
+  uncertain: boolean; onUncertain(value: boolean): void;
   onConfirm: (draft: Draft) => void;
   onWarning: (value: Warning) => void;
 }) {
   const previous = answers(request);
-  const [draft, setDraft] = useState(previous);
+  const [input, setDraft] = useState(previous);
+  const draft: Draft = uncertain ? { ...input, symptoms: 'uncertain' } : input;
   const [review, setReview] = useState(false);
-  const [allSymptoms, setAllSymptoms] = useState(false);
+  const [allSymptoms, setAllSymptoms] = useState(uncertain);
   const [details, setDetails] = useState(!!(draft.goal || draft.equipment || draft.avoidExercises));
   const update = (patch: Partial<Draft>) => setDraft(current => ({ ...current, ...patch }));
-  const chooseEquipment = (id?: string) => {
-    const selection = id ? toggle(draft.equipment, id) : [];
-    const clear = !selection.length && (id !== undefined || draft.equipment?.length === 0);
-    update({ equipment: clear ? previous.equipment : selection });
-  };
-  const reason = issue(draft, previous);
   const savedGoals = keys(goals), savedEquipment = keys(equipment);
+  const chooseEquipment = (id?: string) => {
+    const selection = id ? toggle(draft.equipment?.filter(value => savedEquipment.includes(value)), id) : [];
+    const clear = !selection.length && (id !== undefined || draft.equipment?.length === 0);
+    update({ equipment: clear ? undefined : selection });
+  };
+  const reviewed = !draft.equipment && previous.equipment ? { ...draft, equipment: savedEquipmentFact(equipment) } : draft;
+  const reason = issue(reviewed, previous);
   const movements = keys(plan.items.map(item => item.exerciseId));
   const correction = !!request.turns.length;
   const nav = <Nav leading={<Txt role="bodyStrong">Coach</Txt>} />;
-  const uncertain = draft.symptoms === 'uncertain';
   const footer = !review && (
     <Stack gap="s4">
       {reason && <Txt accessibilityLiveRegion="polite" tone="secondary">{reason}</Txt>}
@@ -93,10 +108,10 @@ export function CheckIn({ plan, request, names, goals, equipment, onConfirm, onW
       {correction && <Section tight><Summary heading="Last confirmed" draft={previous} names={names} /></Section>}
       {review ? (
         <Section>
-          <Summary heading="Today’s check-in" draft={draft} names={names} />
+          <Summary heading="Today’s check-in" draft={reviewed} names={names} />
           <Txt>Form will compare these answers with your saved plan and past feedback when available. Your plan won’t change.</Txt>
           {correction && <Txt>Only changed answers replace earlier ones. If nothing changed, you’ll confirm all answers again.</Txt>}
-          <PrimaryAction label="Confirm and check" onPress={() => { if (!reason) onConfirm(draft); }} />
+          <PrimaryAction label="Confirm and check" onPress={() => { if (!reason) onConfirm(reviewed); }} />
           <PlainAction label="Edit answers" onPress={() => setReview(false)} />
         </Section>
       ) : (
@@ -109,7 +124,8 @@ export function CheckIn({ plan, request, names, goals, equipment, onConfirm, onW
                   onWarning(value);
                   return;
                 }
-                update({ symptoms: value });
+                onUncertain(value === 'uncertain');
+                if (value !== 'uncertain') update({ symptoms: value });
                 setAllSymptoms(value === 'uncertain');
               }} />
             {!allSymptoms && <PlainAction label="More symptoms" onPress={() => setAllSymptoms(true)} />}
@@ -143,6 +159,8 @@ export function CheckIn({ plan, request, names, goals, equipment, onConfirm, onW
                     selected={!!draft.equipment?.includes(id)} onPress={() => chooseEquipment(id)} />)}
                   <ChoiceRow multi title="No equipment" selected={draft.equipment?.length === 0} onPress={() => chooseEquipment()} />
                 </Choices>
+                {draft.equipment ? <PlainAction label="Use saved preferences" onPress={() => update({ equipment: undefined })} />
+                  : <Txt tone="secondary">{`Saved preferences · ${equipmentSummary(equipment)}`}</Txt>}
               </Section>
               <Section tight>
                 <Txt role="bodyStrong">Movements to leave out</Txt>
@@ -154,7 +172,7 @@ export function CheckIn({ plan, request, names, goals, equipment, onConfirm, onW
           <Section>
             <PlainAction label={correction ? 'Restore previous answers' : 'Clear answers'} chevron={null}
               onPress={() => {
-                setDraft(uncertain && correction ? { ...previous, symptoms: 'uncertain' } : previous);
+                setDraft(previous);
                 setAllSymptoms(false);
               }} />
           </Section>

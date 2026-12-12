@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { DomainError } from '../../src/errors.js';
 import { bindSuppressionAuthority, suppressionAuthority } from '../../src/lifecycle/guards.js';
 import type { AccountContext, DisableRecord } from '../../src/lifecycle/types.js';
 import {
@@ -233,12 +234,13 @@ test('resume requires the authorized account and exact pending intent before pro
   await assert.rejects(f.service().checkout(actor, { plan: 'weekly', resume: true }, 'key'), { code: 'idempotency_mismatch' });
   for (const drift of [{ cancelUrl: 'https://example.invalid/other' }, { prices: { ...config.prices, monthly: 'price_other' } }])
     await assert.rejects(f.service({ ...config, ...drift }).checkout(actor, resumeMonthly, 'key'), { code: 'idempotency_mismatch' });
+  assert.equal(f.calls.length, calls);
   f.state.channel = 'unknown';
   await assert.rejects(f.resume(), { code: 'stripe_other_channel_unknown' });
-  assert.equal(f.calls.length, calls);
+  assert.deepEqual(f.calls.slice(calls), ['account', 'checkout/sessions/cs_test_one']);
   f.state.channel = 'none';
   assert.deepEqual(await f.resume(), original);
-  assert.equal(f.calls.at(-1), 'checkout/sessions/cs_test_one');
+  assert.deepEqual(f.calls.slice(-2), ['checkout/sessions/cs_test_one', 'prices/price_month']);
   assert.equal(f.posts.length, 1);
 });
 
@@ -357,6 +359,112 @@ test('a failure inside settlement rolls back the binding and leaves the same Ses
   assert.equal(f.posts.length, 1);
 });
 
+test('a lost completion followed by cancellation before first resume binds only the paid, inactive subscription', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.finish();
+  f.subscription.status = 'canceled';
+  f.state.now = f.subscription.current_period_end + 1;
+  f.state.channel = 'apple';
+  f.price.active = false;
+  const calls = f.calls.length;
+  await assert.rejects(f.resume(), { status: 409, code: 'stripe_checkout_closed' });
+  assert.deepEqual(f.calls.slice(calls), ['account', 'checkout/sessions/cs_test_one', 'subscriptions/sub_one',
+    'invoices/in_one', 'charges/ch_one']);
+  assert.deepEqual(f.reservations(), [{ state: 'completed', session_id: 'cs_test_one' }]);
+  assert.deepEqual(f.db.prepare('SELECT account_id,price_id,status,event_high_water FROM stripe_web_subscriptions').all(),
+    [{ account_id: actor.accountId, price_id: 'price_month', status: 'canceled', event_high_water: null }]);
+  assert.deepEqual(f.observe().entitlement, { productId: 'form.plus.month', active: false, effectiveExpiresAtMs: null });
+  assert.equal(f.service().observe(other).entitlement, null);
+  assert.deepEqual(f.db.prepare('SELECT * FROM stripe_web_events').all(), []);
+  assert.deepEqual(f.db.prepare('SELECT * FROM stripe_web_cancellations').all(), []);
+  assert.equal((await f.send(f.event(completed, f.session))).code, 'stripe_event_applied');
+  assert.equal(f.observe().entitlement?.active, false);
+  await assert.rejects(f.service().checkout(actor, monthly, 'again'), { code: 'already_subscribed_other_channel' });
+  f.state.channel = 'none';
+  await assert.rejects(f.service().checkout(actor, monthly, 'again'), { code: 'stripe_price_unavailable' });
+  assert.equal(f.posts.length, 1);
+});
+
+test('cancellation cannot release an unverified payment or change the original reservation', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.finish();
+  f.subscription.status = 'canceled';
+  const variants: [string, Json][] = [
+    ['checkout/sessions/cs_test_one', { payment_status: 'unpaid' }],
+    ['subscriptions/sub_one', { customer: 'cus_else' }],
+    ['subscriptions/sub_one', { items: { has_more: false, data: [{ quantity: 1, price: { ...f.price, id: 'price_else' } }] } }],
+    ['invoices/in_one', { charge: null }], ['charges/ch_one', { disputed: true }], ['charges/ch_one', { captured: false }],
+  ];
+  for (const [path, changes] of variants) {
+    const previous = f.responses[path]!;
+    f.responses[path] = { ...previous, ...changes };
+    await assert.rejects(f.resume(), { code: /^stripe_checkout_(unknown|pending)$/ });
+    assert.deepEqual(f.reservations(), [{ state: 'pending', session_id: 'cs_test_one' }]);
+    assert.equal(f.observe().evidence.subscriptionRef, null);
+    f.responses[path] = previous;
+  }
+  await assert.rejects(f.resume(), { code: 'stripe_checkout_closed' });
+  assert.equal(f.observe().entitlement?.active, false);
+  assert.equal(f.posts.length, 1);
+});
+
+test('an archived price cannot reopen a URL but a completed payment still settles against that exact price', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.price.active = false;
+  await assert.rejects(f.resume(), { code: 'stripe_price_unavailable' });
+  assert.deepEqual(f.reservations(), [{ state: 'pending', session_id: 'cs_test_one' }]);
+  f.finish();
+  f.state.channel = 'apple';
+  f.state.fail = 'prices/price_month';
+  const calls = f.calls.length;
+  await assert.rejects(f.resume(), { code: 'stripe_checkout_closed' });
+  assert.equal(f.calls.slice(calls).includes('prices/price_month'), false);
+  assert.equal(f.observe().entitlement?.active, true);
+  assert.equal(f.service().heldConflicts(actor)[0]?.kind, 'dual_channel_conflict');
+  assert.equal(f.posts.length, 1);
+});
+
+test('resume rechecks sale eligibility after the price read and the signed offer after payment reads', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.state.hook = async path => { if (path === 'prices/price_month') f.state.channel = 'apple'; };
+  await assert.rejects(f.resume(), { code: 'already_subscribed_other_channel' });
+  f.finish();
+  let valid = true;
+  f.state.hook = async path => { if (path === 'charges/ch_one') valid = false; };
+  await assert.rejects(f.service().checkout(actor, resumeMonthly, 'resume', () => {
+    if (!valid) throw new DomainError(409, 'checkout_offer_changed');
+  }), { code: 'checkout_offer_changed' });
+  assert.deepEqual(f.reservations(), [{ state: 'pending', session_id: 'cs_test_one' }]);
+  assert.equal(f.observe().evidence.subscriptionRef, null);
+  assert.equal(f.posts.length, 1);
+});
+
+test('an authenticated expiry read bypasses sale eligibility but a lost Session ID cannot bypass it for POST replay', async t => {
+  const f = fixture(t);
+  f.state.fail = 'checkout/sessions';
+  await assert.rejects(f.checkout(), { code: 'stripe_checkout_unknown' });
+  f.state.fail = '';
+  f.state.channel = 'unknown';
+  await assert.rejects(f.resume(), { code: 'stripe_other_channel_unknown' });
+  f.state.channel = 'none';
+  f.price.active = false;
+  await assert.rejects(f.resume(), { code: 'stripe_price_unavailable' });
+  assert.equal(f.posts.length, 1);
+  assert.deepEqual(f.reservations(), [{ state: 'pending', session_id: null }]);
+  f.price.active = true;
+  await f.resume();
+  f.price.active = false;
+  f.state.channel = 'unknown';
+  Object.assign(f.session, { status: 'expired', url: null });
+  await assert.rejects(f.resume(), { code: 'stripe_checkout_closed' });
+  assert.deepEqual(f.reservations(), [{ state: 'expired', session_id: 'cs_test_one' }]);
+  assert.equal(f.posts.length, 2);
+});
+
 test('resume holds incomplete or contradictory settlement evidence and rechecks the actor before commit', async t => {
   const f = fixture(t);
   await f.checkout();
@@ -367,7 +475,7 @@ test('resume holds incomplete or contradictory settlement evidence and rechecks 
     [session, { metadata: { form_request_id: f.posts[0]!.key } }], [session, { url: config.successUrl }],
     [session, { invoice: 'in_else' }], [session, { amount_total: 1 }],
     ['subscriptions/sub_one', { items: { has_more: false, data: [{ quantity: 2, price: f.price }] } }],
-    ['subscriptions/sub_one', { status: 'canceled' }], ['invoices/in_one', { customer: 'cus_else' }],
+    ['subscriptions/sub_one', { status: 'past_due' }], ['invoices/in_one', { customer: 'cus_else' }],
     ['invoices/in_one', { subscription: 'sub_else' }], ['invoices/in_one', { paid: false }], ['invoices/in_one', { lines: undefined }],
     ['charges/ch_one', { invoice: 'in_else' }], ['charges/ch_one', { paid: false }],
     ['charges/ch_one', { captured: false }], ['charges/ch_one', { amount_captured: 1 }], ['charges/ch_one', { disputed: true }],
@@ -633,6 +741,85 @@ test('a concurrent refresh cannot overwrite later state or consume the losing re
   assert.equal((await old).code, 'stripe_concurrent_refresh');
   assert.equal((await f.send(update)).code, 'stripe_event_applied');
   assert.equal(f.observe().entitlement?.active, false);
+});
+
+test('paid invoice and subscription refreshes cannot grant a disputed charge without its dispute webhook', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.finish();
+  f.charge.disputed = true;
+  f.responses['disputes?charge=ch_one'] = { object: 'list', has_more: false, data: [
+    { id: 'dp_one', object: 'dispute', livemode: false, charge: 'ch_one', amount: 2000, currency: 'usd', status: 'under_review' },
+  ] };
+  assert.equal((await f.send(f.event(completed, f.session))).status, 'processed');
+  assert.equal(f.observe().entitlement, null);
+  assert.equal((await f.send(f.event('invoice.paid', f.invoice, 2))).status, 'processed');
+  assert.equal(f.observe().entitlement, null);
+  assert.equal((await f.send(f.event(updated, f.subscription, 3))).status, 'processed');
+  assert.equal(f.observe().entitlement, null);
+  assert.deepEqual(f.db.prepare('SELECT * FROM stripe_web_disputes').all(), []);
+  assert.deepEqual(f.db.prepare('SELECT * FROM stripe_web_cancellations').all(), []);
+});
+
+test('a disputed charge withdraws existing access and a renewal needs verified wins for its own charge', async t => {
+  const f = fixture(t);
+  await f.bind();
+  const win = { object: 'dispute', id: 'dp_one', charge: 'ch_one', livemode: false, amount: 2000, currency: 'usd', status: 'won' };
+  const path = 'disputes?charge=ch_one';
+  const wins = { object: 'list', has_more: false, data: [win] };
+  f.charge.disputed = true;
+  f.responses[path] = wins;
+  f.state.fail = path;
+  assert.equal((await f.send(f.event(updated, f.subscription, 2))).status, 'processed');
+  assert.equal(f.observe().entitlement, null);
+  f.state.fail = '';
+  let id = 3;
+  for (const changes of [
+    { data: [] }, { has_more: true }, { data: [win, win] },
+    { data: [{ ...win, charge: 'ch_else' }] }, { data: [{ ...win, livemode: true }] },
+    { data: [{ ...win, status: 'warning_closed' }] }, { data: [{ ...win, status: 'lost' }] },
+    { data: [win, { ...win, id: 'dp_two', status: 'under_review' }] },
+  ]) {
+    f.responses[path] = { ...wins, ...changes };
+    assert.equal((await f.send(f.event('invoice.paid', f.invoice, id++))).status, 'processed');
+    assert.equal(f.observe().entitlement, null);
+  }
+  f.responses[path] = wins;
+  await f.send(f.event(updated, f.subscription, id++));
+  assert.equal(f.observe().entitlement?.active, true);
+  const { nextInvoice, nextCharge } = f.renew();
+  f.responses['disputes?charge=ch_two'] = wins;
+  await f.send(f.event('invoice.paid', nextInvoice, id++));
+  assert.equal(f.observe().entitlement, null);
+  f.responses['disputes?charge=ch_two'] = { ...wins, data: [{ ...win, id: 'dp_two', charge: 'ch_two' }] };
+  await f.send(f.event(updated, f.subscription, id++));
+  assert.equal(f.observe().entitlement?.active, true);
+  f.responses['charges/ch_two'] = { ...nextCharge, disputed: undefined };
+  await f.send(f.event('invoice.paid', nextInvoice, id++));
+  assert.equal(f.observe().entitlement, null);
+  assert.deepEqual(f.db.prepare('SELECT * FROM stripe_web_cancellations').all(), []);
+});
+
+test('a signed win must match the dispute list and cannot clear a second unresolved dispute on that charge', async t => {
+  const f = fixture(t);
+  await f.bind();
+  const won = { id: 'dp_one', object: 'dispute', livemode: false, charge: 'ch_one', amount: 2000, currency: 'usd', status: 'won' };
+  const second = { ...won, id: 'dp_two' };
+  f.charge.disputed = true;
+  await f.send(f.event('charge.dispute.created', { ...won, status: 'needs_response' }, 2));
+  assert.equal(f.observe().status, 'pending');
+  const list = { object: 'list', has_more: false, data: [second] };
+  f.responses['disputes?charge=ch_one'] = list;
+  await f.send(f.event('charge.dispute.closed', won, 3));
+  assert.equal(f.observe().entitlement, null);
+  list.data = [won, { ...second, status: 'under_review' }];
+  await f.send(f.event('charge.dispute.closed', won, 4));
+  assert.equal(f.observe().entitlement, null);
+  list.data = [won, second];
+  await f.send(f.event('charge.dispute.closed', won, 5));
+  assert.equal(f.observe().entitlement?.active, true);
+  await f.send(f.event('invoice.paid', f.invoice, 6));
+  assert.equal(f.observe().entitlement?.active, true);
 });
 
 test('disputes suspend, a verified win restores, and a full refund remains revoked with cancellation pending', async t => {

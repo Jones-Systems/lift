@@ -37,6 +37,7 @@ export async function connectStripe(config: StripeConfiguration, ports: StripeTr
   if (owner.object !== 'account' || owner.id !== config.stripeAccount) return invalid();
   return {
     prepareCreate: (key: string, body: URLSearchParams) => prepare('checkout/sessions', { key, body }),
+    disputesForCharge: (id: string) => prepare('disputes?charge=' + encodeURIComponent(id))(),
     async get(resource: 'prices' | 'checkout/sessions' | 'subscriptions' | 'charges' | 'invoices', id: string): Promise<Json> {
       const value = await prepare(resource + '/' + encodeURIComponent(id))();
       if (value.id !== id || value.livemode !== false) return invalid();

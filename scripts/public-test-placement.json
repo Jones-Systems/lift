@@ -162,6 +162,7 @@
         "services/api/tests/integration/commerce-admission.test.ts",
         "services/api/tests/integration/commerce-host.test.ts",
         "services/api/tests/integration/commerce-http.test.ts",
+        "services/api/tests/integration/commerce-hosted-site.test.ts",
         "services/api/tests/integration/commerce-site.test.ts",
         "services/api/tests/integration/community-migrations.test.ts",
         "services/api/tests/integration/credential-server.test.ts",
@@ -318,6 +319,8 @@
       "files": [
         "apps/form/tests/renderer/account-closure.test.tsx",
         "apps/form/tests/renderer/adaptive-coach.test.tsx",
+        "apps/form/tests/renderer/coach-navigation.test.tsx",
+        "apps/form/tests/renderer/signed-out-recovery.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/guided-photo.test.tsx",

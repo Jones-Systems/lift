@@ -1,5 +1,5 @@
 import { createLifecycleApi } from '../account-lifecycle/api';
-import { availableSettings, LifecycleError, recoveryReceipt, type DeletionReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
+import { availableSettings, LifecycleError, recoveryReceipt, UUID, type DeletionReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
 import type { LifecycleContext, ReceiptStore } from '../account-lifecycle/controller';
 import type { FormTransport } from '../api/transport';
 import type { LocalTeardownResult } from '../voice-coaching/contracts';
@@ -16,6 +16,7 @@ export type LifecycleShellBinding = Readonly<{
 }>;
 export type LifecycleRecoverySelection = Readonly<{
   accountId: string; baseURL: string; sessionKey: string;
+  requestId?: string;
   isCurrent(): boolean;
 }>;
 export type LifecycleCleanup = Readonly<{ status: 'not_started' | 'pending' | 'complete' | 'incomplete'; failedSteps: readonly string[] }>;
@@ -28,6 +29,7 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
   let retained: ReturnType<LifecycleReceiptCustody> | undefined;
   let loaded: Awaited<ReturnType<LifecycleReceiptCustody>> = null;
   let verified: RecoveryReceipt | null = null;
+  let readyToSend: RecoveryReceipt | null = null;
   const assertCurrent = () => { if (!current()) throw changed(); };
   const receipts: ReceiptStore = {
     async load() {
@@ -45,14 +47,49 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
     save: writable ? async receipt => {
       assertCurrent();
       if (!loaded?.createReceipt || verified) throw new LifecycleError('receipt_storage_unconfirmed');
-      await loaded.receipts.save(recoveryReceipt(receipt, accountId, baseURL));
+      const candidate = recoveryReceipt(receipt, accountId, baseURL);
+      await loaded.receipts.save(candidate);
       assertCurrent();
+      if (!candidate.dispatch && !loaded.receipts.dispatchPrepared) readyToSend = candidate;
     } : denied,
+    get dispatchPrepared() {
+      const store = loaded?.receipts;
+      if (!writable || !store?.dispatchPrepared) return undefined;
+      const dispatch: NonNullable<ReceiptStore['dispatchPrepared']> = async (receipt, start) => {
+        assertCurrent();
+        if (verified?.dispatch !== 'prepared' || JSON.stringify(verified) !== JSON.stringify(receipt))
+          throw new LifecycleError('receipt_storage_unconfirmed');
+        return store.dispatchPrepared!(receipt, committed => {
+          if (!current()) return null;
+          const { dispatch, ...expected } = receipt;
+          const saved = Object.freeze(recoveryReceipt(committed, accountId, baseURL));
+          if (dispatch !== 'prepared' || JSON.stringify(saved) !== JSON.stringify(expected)) return null;
+          verified = readyToSend = saved;
+          try {
+            const result = start(saved);
+            if (result === null) verified = receipt;
+            return result;
+          } finally { readyToSend = null; }
+        });
+      };
+      return dispatch;
+    },
   };
   return {
     receipts,
     canWrite: () => writable && typeof loaded?.createReceipt === 'function' && typeof loaded.receipts.save === 'function',
     verified: () => verified,
+    consumeInitiation(receipt: RecoveryReceipt) {
+      if (!readyToSend || !verified || verified.dispatch || JSON.stringify(readyToSend) !== JSON.stringify(verified) ||
+        JSON.stringify(recoveryReceipt(receipt, accountId, baseURL)) !== JSON.stringify(verified)) return null;
+      readyToSend = null;
+      return verified;
+    },
+    async retainSelection() {
+      assertCurrent();
+      if (writable && verified && !verified.dispatch) await loaded?.receipts.retainSelection?.(verified);
+      assertCurrent();
+    },
     async createReceipt() {
       assertCurrent();
       if (!writable || !loaded?.createReceipt || verified) throw new LifecycleError('receipt_storage_unconfirmed');
@@ -61,6 +98,41 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
       return recoveryReceipt(receipt, accountId, baseURL);
     },
   };
+}
+
+/** Called only for an explicit request-ID submission from the signed-out route. */
+export async function openSignedOutLifecycleRecovery(options: {
+  api: Pick<FormTransport, 'baseURL' | 'captureAuthContext'>;
+  accountClosure?: 'source-only';
+  requestId: string;
+  sessionKey: string;
+  isCurrent(): boolean;
+  readReceipt?: (baseURL: string, requestId: string) => Promise<RecoveryReceipt | null>;
+  fetcher?: typeof fetch;
+}) {
+  const { api, accountClosure, sessionKey, isCurrent, fetcher } = options;
+  if (accountClosure !== 'source-only' || !sessionKey?.trim() || typeof options.requestId !== 'string') return null;
+  const requestId = options.requestId.trim().toLowerCase();
+  if (!UUID.test(requestId) || !isCurrent() || !api.baseURL) return null;
+  const baseURL = endpoint(api.baseURL);
+  const auth = api.captureAuthContext();
+  const current = () => isCurrent() && endpoint(api.baseURL) === baseURL && auth.isCurrent();
+  try {
+    const read = options.readReceipt ?? (await import('../account-lifecycle/native')).readNativeRecoveryReceipt;
+    if (!current()) return null;
+    const value = await read(baseURL, requestId);
+    if (!current() || !value?.accountId?.trim()) return null;
+    const receipt = Object.freeze(recoveryReceipt(value, value.accountId, baseURL));
+    if (receipt.dispatch || receipt.requestId.toLowerCase() !== requestId) return null;
+    return createLifecycleRecovery({
+      selection: { accountId: receipt.accountId, baseURL, sessionKey, requestId: receipt.requestId, isCurrent: current },
+      receiptCustody: async () => ({ receipts: { load: async () => receipt, save: denied } }),
+      fetcher,
+    });
+  } catch {
+    // A missing record, invalid binding and denied device access look alike.
+    return null;
+  }
 }
 
 export function createLifecycleRecovery(options: {
@@ -76,15 +148,19 @@ export function createLifecycleRecovery(options: {
     return !disposed && !expired;
   };
   const api = createLifecycleApi({ baseURL: selection.baseURL, request: denied }, options.fetcher);
+  const custody = lazyReceipts(selection.accountId, selection.baseURL, options.receiptCustody, current);
   const context: LifecycleContext = Object.freeze({
     accountId: selection.accountId, sessionKey: selection.sessionKey, isCurrent: current, actionsQualified: false,
     recoveryOnly: true,
-    receipts: lazyReceipts(selection.accountId, selection.baseURL, options.receiptCustody, current)?.receipts,
+    receipts: custody?.receipts,
     api: Object.freeze({ ...api, settings: denied, grant: denied, export: denied, initiate: denied, confirm: denied,
       async status(receipt: RecoveryReceipt) {
         if (!current()) throw changed();
-        if (receipt.accountId !== selection.accountId || receipt.baseURL !== selection.baseURL) throw changed();
-        const result = await api.status(receipt);
+        if (receipt.accountId !== selection.accountId || receipt.baseURL !== selection.baseURL || receipt.dispatch) throw changed();
+        const selected = selection.requestId ? custody?.verified() : receipt;
+        if (!selected || selected.requestId !== receipt.requestId || selected.statusSecret !== receipt.statusSecret ||
+          selected.commandKey !== receipt.commandKey || (selection.requestId && selected.requestId !== selection.requestId)) throw changed();
+        const result = await api.status(selected);
         if (!current()) throw changed();
         return result;
       } }),
@@ -113,7 +189,7 @@ export function createLifecycleSession(options: {
   let teardown: Promise<void> | undefined;
   let lastDisabledReceipt: DeletionReceipt | undefined;
   const current = () => {
-    if (!auth.isCurrent() || !shell.isCurrent() || !shell.voiceScope.isCurrent()) expired = true;
+    if (!auth.isCurrent() || !shell.isCurrent() || !shell.voiceScope.isCurrent() || endpoint(api.baseURL) !== baseURL) expired = true;
     return !disposed && !expired;
   };
   const subscription = api.subscribeAuthChanges(source => { if (source !== auth) foreignAuth = true; });
@@ -171,21 +247,22 @@ export function createLifecycleSession(options: {
   const guardedApi: LifecycleContext['api'] = {
     baseURL, settings, export: denied,
     async initiate(receipt) {
-      const saved = custody?.verified();
-      if (!qualified || !saved || saved.requestId !== receipt.requestId || saved.statusSecret !== receipt.statusSecret ||
-        saved.commandKey !== receipt.commandKey || receipt.accountId !== accountId || receipt.baseURL !== baseURL) return denied();
+      const saved = qualified && custody?.consumeInitiation(receipt);
+      if (!saved) return denied();
       return apiClient.initiate(saved);
     },
     async grant(purpose, password) {
-      if (!qualified || !custody?.verified() || purpose !== 'account_delete') return denied();
+      const saved = custody?.verified();
+      if (!qualified || !saved || saved.dispatch || purpose !== 'account_delete') return denied();
       return apiClient.grant(purpose, password);
     },
     async confirm(requestId, grant) {
-      if (!qualified || custody?.verified()?.requestId !== requestId) return denied();
+      const saved = custody?.verified();
+      if (!qualified || !saved || saved.dispatch || saved.requestId !== requestId) return denied();
       return apiClient.confirm(requestId, grant);
     },
     async status(receipt) {
-      if (!current() || receipt.accountId !== accountId || receipt.baseURL !== baseURL) throw changed();
+      if (!current() || receipt.dispatch || receipt.accountId !== accountId || receipt.baseURL !== baseURL) throw changed();
       const result = await apiClient.status(receipt);
       if (!current()) throw changed();
       return result;
@@ -196,7 +273,12 @@ export function createLifecycleSession(options: {
     receipts: custody?.receipts,
     ...(accountClosureEnabled && custody ? {
       createReceipt: async () => qualified ? custody.createReceipt() : denied(),
-      refreshDeletionAccess: async () => { await settings(); return qualified; },
+      refreshDeletionAccess: async () => {
+        await settings();
+        // Older receipts need the device lookup bound before sign-in is disabled.
+        if (qualified) await custody.retainSelection();
+        return qualified;
+      },
     } : {}) });
   return {
     context, accountClosureEnabled,

@@ -36,16 +36,27 @@ function isGoogleCallback(ctx: GenericEndpointContext) {
   return ctx.path === '/callback/:id' && ctx.params?.id === 'google';
 }
 
+// Advertise a native challenge only for providers that use the same trusted identity path.
+function standardGoogle(options: unknown): options is Record<string, unknown> {
+  if (!options || typeof options !== 'object') return false;
+  const config = options as Record<string, unknown>;
+  const id = config.clientId;
+  const hasClient = typeof id === 'string' ? !!id.trim()
+    : Array.isArray(id) && id.length > 0 && id.every(v => typeof v === 'string' && !!v.trim());
+  return hasClient && config.enabled !== false && !config.verifyIdToken && !config.getUserInfo && !config.mapProfileToUser;
+}
+
+export function nativeGoogleAvailable(options: unknown) {
+  return standardGoogle(options) && !options.disableIdTokenSignIn;
+}
+
 function googleOptions(provider: AuthContext['socialProviders'][number] | undefined) {
-  const options = provider?.options;
-  // Custom verifiers and profile mappers can replace the provider's identity or verification signals.
-  if (!options?.clientId?.length || options.verifyIdToken || options.getUserInfo || options.mapProfileToUser) return;
-  return options;
+  return standardGoogle(provider?.options) ? provider.options : undefined;
 }
 
 function requireNativeGoogle(context: Pick<AuthContext, 'socialProviders' | 'isTrustedOrigin'>, request: Request | undefined) {
-  const options = googleOptions(context.socialProviders.find(provider => provider.id === 'google'));
-  if (!options || options.disableIdTokenSignIn)
+  const options = context.socialProviders.find(provider => provider.id === 'google')?.options;
+  if (!nativeGoogleAvailable(options))
     throw new APIError('NOT_FOUND', { code: 'not_found', message: 'not_found' });
   const origin = request?.headers.get('origin');
   if (origin != null && !context.isTrustedOrigin(origin)) throw new APIError('FORBIDDEN', { code: 'invalid_origin', message: 'Invalid origin.' });

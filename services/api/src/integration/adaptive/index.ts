@@ -14,10 +14,10 @@ import type { PlanFields, SavedPlan } from '../../schemas.js';
 import { createCanonicalAccountWriter, type CanonicalAccountWriter } from '../account-modules/canonical-writer.js';
 import { hasRetainedFeedbackWithinWrite } from '../account-modules/index.js';
 import { captureCurrentAnalysisWithinWrite, type CurrentAnalysisAssociation } from '../training-feedback/context-association.js';
-import { prepareAdaptiveEvidence, type AdaptivePort } from './evidence.js';
+import { adultForCapture, prepareAdaptiveEvidence, type AdaptivePort } from './evidence.js';
 import { bindAdaptiveHost } from './changes.js';
 
-export type { AdaptiveEvidence, AdaptivePort } from './evidence.js';
+export type { AdaptiveEvidence, AdaptivePort, AdaptivePreflight } from './evidence.js';
 export { adaptiveApplyRequestSchema, adaptiveUndoRequestSchema, createAdaptiveChanges } from './changes.js';
 export { adaptiveRequestSchema };
 export const adaptiveDecisionRequestSchema = z.object({ request: adaptiveRequestSchema, decision: adaptiveDecisionSchema }).strict();
@@ -104,13 +104,16 @@ export function createAdaptiveHost(domain: Domain, port: AdaptivePort = {}) {
       const initial = { ...base, feedback: feedback ?? null };
       if ('schema' in plan || plan.archived || plan.revision !== request.expectedRevision || base.activeWorkout)
         return blocked(request, initial, 'plan_not_current_or_busy');
-      if (feedback === undefined) return blocked(request, initial, 'adaptive_feedback_unavailable');
       const { createdAt, updatedAt, ...expected } = plan;
       if (!isDeepStrictEqual(domain.planRevision(actor.accountId, plan.id, plan.revision), expected))
         return blocked(request, initial, 'plan_revision_mismatch');
       const prepared = prepare(actor, initial, plan);
+      if (feedback === undefined)
+        return blocked(request, { ...prepared.snapshot, confirmation: null }, 'adaptive_feedback_unavailable');
       if ('gap' in prepared) return blocked(request, prepared.snapshot, prepared.gap);
       const { snapshot, pin } = prepared;
+      if (!adultForCapture(writer, actor, pin))
+        return blocked(request, { ...snapshot, confirmation: null }, 'adaptive_adult_eligibility_unavailable');
       const proposal = proposeAdaptivePlan(request, snapshot);
       if (proposal.status !== 'proposed') return proposal;
       // Bind the public decision to this exact confirmation, including its original session.
@@ -142,14 +145,18 @@ export function createAdaptiveHost(domain: Domain, port: AdaptivePort = {}) {
     selectWithinWrite(actor, input) {
       writer.assertWithinWrite(actor);
       const selection = decide(actor, input, (result, snapshot, pin) => ({ ...result, snapshot, pin }));
+      if (selection.status === 'interrupt') return selection;
       if (selection.status !== 'selected') throw new DomainError(409, 'adaptive_selection_unavailable');
       return selection;
     },
     reviewWithinWrite(actor, plan) {
       const { base, analysis } = initialWithinWrite(actor, plan);
       const feedback = readFeedback(domain, writer, actor, analysis, port);
-      if (feedback === undefined || base.activeWorkout) throw new DomainError(409, 'adaptive_context_changed');
-      return prepare(actor, { ...base, feedback }, plan);
+      if (base.activeWorkout) throw new DomainError(409, 'adaptive_context_changed');
+      const prepared = prepare(actor, { ...base, feedback: feedback ?? null }, plan);
+      if (feedback === undefined && !('gap' in prepared))
+        return { gap: 'adaptive_feedback_unavailable', snapshot: prepared.snapshot };
+      return prepared;
     },
   });
 }

@@ -12,7 +12,7 @@ import type { AccountContext } from '../../src/lifecycle/types.js';
 import type { AdaptiveCandidate, AdaptiveDecisionResult, AdaptiveProposal, AdaptiveRequest } from '../../src/planning/adaptive/index.js';
 import type { SourceRef } from '../../src/planning/constraints/index.js';
 import { prescriptionKey } from '../../src/planning/first-plan/index.js';
-import type { PlanItem, Preferences } from '../../src/schemas.js';
+import type { PlanItem, Preferences, Profile } from '../../src/schemas.js';
 import type { Sqlite } from '../../src/storage.js';
 import { baseMigrations, install, suppressionLedger } from './account-modules/fixture.js';
 
@@ -38,7 +38,7 @@ function option(id: string, target: PlanItem, effort: AdaptiveCandidate['effort'
 const usual = option('usual', item, 'steady');
 const short = option('short', { ...item, setTarget: 1 }, 'lighter');
 
-function fixture(t: TestContext, mismatch = false) {
+function fixture(t: TestContext, mismatch = false, age: number | null = 18) {
   const db: Sqlite = new Database(':memory:');
   t.after(() => db.close());
   install(db, selectAccountModuleMigrations({ mode: 'source-only',
@@ -62,6 +62,7 @@ function fixture(t: TestContext, mismatch = false) {
     return { accountId, authUserId: id, sessionId: id, epoch: 0 };
   };
   const actor = account('one'), other = account('two');
+  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, age });
   domain.patchDocument<Preferences>(actor.accountId, 'preferences', { expectedRevision: 0, equipment: ['dumbbells'] });
   const plan = domain.createPlan(actor.accountId, usual.plan);
   const captureContent = { readWithinWrite: () => content };
@@ -130,6 +131,25 @@ test('a current assessment supports explicit choices without changing the plan, 
   assert.deepEqual(db.prepare('SELECT total_changes() AS n').get(), before);
 });
 
+test('an unknown or underage profile can still receive safety interruptions, never a proposal or selection', t => {
+  for (const age of [null, 17]) {
+    const { host, actor, request, domain, port, evidence } = fixture(t, false, age);
+    const decision = { choice: 'select', proposalId: 'old', optionId: 'short' };
+    gap(host.propose(actor, request), 'adaptive_adult_eligibility_unavailable');
+    gap(host.decide(actor, { request, decision }), 'adaptive_adult_eligibility_unavailable');
+    const report = host.propose(actor, { ...request, turns: [
+      { ...request.turns[0], facts: [{ id: 'reported', kind: 'symptoms', value: 'near_fainting_now' }] },
+    ] });
+    assert.ok(report.status === 'interrupt' && report.route === 'urgent');
+    const { capture, snapshot } = evidence.r1;
+    const stop = createAdaptiveHost(domain, { ...port, readCurrent: () => ({
+      planId: request.planId, planRevision: request.expectedRevision, capture,
+      preflight: { ...snapshot.preflight, trainingState: 'urgent' },
+    }) }).decide(actor, { request, decision });
+    assert.ok(stop.status === 'interrupt' && stop.route === 'emergency' && !stop.applied);
+  }
+});
+
 test('actor, authority, bounded turns and conflicting or unconfirmed answers are isolated at the host', t => {
   const { host, actor, other, request, decision, evidence } = fixture(t);
   assert.throws(() => host.propose(other, request), { code: 'not_found' });
@@ -172,9 +192,18 @@ test('no inferred clearance from intake, stale content or a foreign capture, whi
     .propose(actor, request), 'adaptive_evidence_mismatch');
   gap(withEvidence({ ...evidence, r1: { ...r1, snapshot: { ...r1.snapshot,
     current: { ...r1.snapshot.current, rules: '2' } } } }).propose(actor, request), 'stale_binding');
-  const stopped = withEvidence({ ...evidence, r1: { ...r1, snapshot: { ...r1.snapshot,
-    preflight: { ...r1.snapshot.preflight, trainingState: 'urgent' } } } }).propose(actor, request);
+  const urgent: AdaptiveEvidence = { ...evidence, r1: { ...r1, snapshot: { ...r1.snapshot,
+    preflight: { ...r1.snapshot.preflight, trainingState: 'urgent' } } } };
+  let reads = 0;
+  const stopped = createAdaptiveHost(domain, { ...port,
+    readCurrent: () => ++reads === 1 ? urgent : { ...urgent, options: [] } }).propose(actor, request);
   assert.ok(stopped.status === 'interrupt' && stopped.route === 'emergency');
+  const stale = { ...urgent.r1.snapshot.current, preflight: 'replacement' };
+  gap(withEvidence({ ...urgent, r1: { ...urgent.r1, snapshot: { ...urgent.r1.snapshot, current: stale } } })
+    .propose(actor, request), 'adaptive_evidence_mismatch');
+  reads = 0;
+  const withdrawn = createAdaptiveHost(domain, { ...port, readCurrent: () => ++reads === 1 ? urgent : null });
+  assert.throws(() => withdrawn.propose(actor, request), { code: 'adaptive_sources_changed' });
   const warning = createAdaptiveHost(domain, { ...port, readCurrent: () => assert.fail('unexpected provider read') })
     .propose(actor, { ...request,
       turns: [{ ...request.turns[0], facts: [{ id: 'stop', kind: 'symptoms', value: 'severe_breathlessness' }] }] });
@@ -256,6 +285,11 @@ test('current feedback is replayed through its owner without persisting a refres
   assert.equal(confirmed.result.receipt.outcome, 'changed');
   const { trainingFeedback: _missing, ...withoutReader } = port;
   gap(createAdaptiveHost(domain, withoutReader).propose(actor, request), 'adaptive_feedback_unavailable');
+  const { r1 } = evidence;
+  const urgent = createAdaptiveHost(domain, { ...withoutReader, readCurrent: () => ({ ...evidence, options: [],
+    r1: { ...r1, snapshot: { ...r1.snapshot, preflight: { ...r1.snapshot.preflight, trainingState: 'urgent' } } },
+  }) }).propose(actor, request);
+  assert.ok(urgent.status === 'interrupt' && urgent.route === 'emergency');
   const untimed = host.propose(actor, request);
   assert.ok(untimed.status === 'proposed');
   assert.equal(untimed.recommended.effort, 'steady');

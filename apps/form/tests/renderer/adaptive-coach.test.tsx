@@ -1,12 +1,14 @@
+import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import type { AdaptiveOption, AdaptiveRequest } from '../../../../services/api/src/planning/adaptive/contracts';
+import type { AdaptiveHold, AdaptiveOption, AdaptiveRequest } from '../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan } from '../../src/api/domain';
 import { ApiError } from '../../src/api/transport';
 import { AdaptiveCoach, type AdaptiveCoachProps } from '../../src/features/adaptive/AdaptiveCoach';
 import { readReceipt, readReply, type ChangeCommand, type ChangeReceipt } from '../../src/features/adaptive/replies';
 import { localStop, type Warning } from '../../src/features/adaptive/safety';
+import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -57,6 +59,8 @@ function fixture(reply: (request: AdaptiveRequest, call: number) => unknown = of
 }
 
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+const tab = (name: string) => fireEvent.press(screen.getByRole('tab', { name }));
+const undoLabel = 'Recheck and undo if possible';
 const select = (name: string) => fireEvent.press(screen.getByRole('radio', { name }));
 const report = (name: string) => fireEvent.press(screen.getByRole('checkbox', { name }));
 const minutes = (value: string) => fireEvent.changeText(screen.getByTestId('coach-minutes-input'), value);
@@ -137,6 +141,30 @@ test('Advanced shows actual targets, preserves optional context and declines wit
   await press('Decline options');
   expect(await screen.findByText(/You declined these options/)).toBeTruthy();
   expect(calls[1]).toEqual(['/v1/adaptive/decide', 'POST', { request, decision: { choice: 'decline', proposalId } }]);
+});
+
+test('correcting No equipment explicitly restores saved preferences without dropping the original answer', async () => {
+  const { props, calls } = fixture();
+  const preferences = { ...props.account.preferences, equipment: ['dumbbells', 'machines', 'bodyweight'] };
+  await render(<AdaptiveCoach {...props} account={{ ...props.account, preferences }} />);
+  await press('More session details');
+  await report('No equipment');
+  await confirm();
+  const first = calls[0]![2] as AdaptiveRequest;
+  const equipment = first.turns[0]!.facts.find(fact => fact.kind === 'equipment')!;
+  expect(equipment.value).toEqual([]);
+  await press('Correct answers');
+  await press('Use saved preferences');
+  expect(screen.getByRole('checkbox', { name: 'No equipment', checked: false })).toBeTruthy();
+  await press('Review answers');
+  expect(screen.getByText('Equipment · Dumbbells, Machines, Body weight only')).toBeTruthy();
+  expect(calls).toHaveLength(1);
+  await press('Confirm and check');
+  const corrected = calls[1]![2] as AdaptiveRequest;
+  expect(corrected.turns[0]).toEqual(first.turns[0]);
+  expect(corrected.turns[1]!.facts).toEqual([{ kind: 'equipment', id: expect.any(String), corrects: equipment.id,
+    value: ['dumbbells', 'machines', 'bodyweight', 'machine', 'wall'] }]);
+  expect(screen.getByText('Today’s options')).toBeTruthy();
 });
 
 test.each([
@@ -412,6 +440,114 @@ async function review(props: AdaptiveCoachProps) {
   return view;
 }
 
+type TrainingProps = React.ComponentProps<typeof TrainingSlot>;
+function training(props: ReturnType<typeof editable>['props']): TrainingProps {
+  const resources = {
+    api: props.api,
+    sourceTraining: async () => ({
+      history: async () => ({ items: [], nextBefore: null }),
+      stats: async () => ({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [] }),
+    }),
+  } as unknown as TrainingProps['resources'];
+  return {
+    account: { ...props.account, appAccountToken: 'synthetic',
+      profile: { ...props.account.profile, name: 'Synthetic', age: null, heightCm: null, weightKg: null,
+        trainingBackground: null, injuryHistory: '' },
+      preferences: { ...props.account.preferences, appMode: props.appMode, mascot: 'none', animationStyle: 'short',
+        heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35,
+        remindersEnabled: false },
+      onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null } },
+    appMode: props.appMode, resources, sessionGeneration: props.sessionGeneration, isCurrentSession: props.isCurrentSession,
+    adaptiveCoach: true, adaptiveChanges: true, plans: [props.plan], storedPlans: [props.plan], activePlan: props.plan,
+    exercises: props.exercises.map(item => ({ ...item, loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] })),
+    entitlements: null, openAccount() {}, openPlans() {}, openPlan() {}, openCues() {}, openSettings() {},
+    savedFirstPlanDestination: () => null, reload: async () => { props.onPlanChanged(); },
+  };
+}
+
+test('Coach keeps local warnings across real tab and workflow switches, then drops them for another account', async () => {
+  const { props, calls } = editable();
+  const ctx = training(props);
+  const view = await render(<TrainingSlot {...ctx} />);
+  await tab('Coach');
+  await select('I’m not sure');
+  await tab('Today');
+  await tab('Coach');
+  expect(screen.getByText(/Stop exercising\. If you’re unsure/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+  await select('Feeling faint now');
+  await tab('Workout');
+  expect(screen.queryByTestId('screen-coach')).toBeNull();
+  await view.rerender(<TrainingSlot {...ctx} adaptiveCoach={false} />);
+  await tab('Coach');
+  expect(screen.getByTestId('a-coach-status')).toBeTruthy();
+  await view.rerender(<TrainingSlot {...ctx} appMode="advanced" />);
+  expect(screen.getByText(/Sit or lie down now/)).toBeTruthy();
+  await press('Other warning signs');
+  await report('Symptoms are getting worse');
+  expect(screen.getByText(/Call local emergency services now/)).toBeTruthy();
+  expect(screen.queryByText('Review answers')).toBeNull();
+  await view.rerender(<TrainingSlot {...ctx} account={{ ...ctx.account, accountId: 'replacement' }} />);
+  await tab('Coach');
+  expect(screen.queryByText(/Stop exercising/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+  expect(calls).toHaveLength(0);
+});
+
+test.each(['Apply', 'Undo'] as const)('the original pending %s survives tab switches and a temporary pause in edits', async action => {
+  let lose!: () => void;
+  const { props, calls } = editable((receipt, attempt) => attempt === (action === 'Apply' ? 1 : 2)
+    ? new Promise(resolve => { lose = () => resolve(null); }) : receipt);
+  const ctx = training(props);
+  const view = await render(<TrainingSlot {...ctx} />);
+  await tab('Coach');
+  await confirm();
+  await press('Choose alternative 1');
+  await press('Apply changes');
+  if (action === 'Undo') await press(undoLabel);
+  const original = calls.at(-1);
+  expect(original?.[0]).toBe(action === 'Apply' ? '/v1/adaptive/apply' : '/v1/adaptive/undo');
+  const count = calls.length;
+  await tab('Workout');
+  await view.rerender(<TrainingSlot {...ctx} adaptiveChanges={false} />);
+  await tab('Coach');
+  expect(screen.getByRole('button', { name: action === 'Apply' ? 'Apply changes' : undoLabel, disabled: true })).toBeTruthy();
+  expect(screen.queryByText(`Retry ${action}`)).toBeNull();
+  await tab('Today');
+  await act(async () => { lose(); });
+  await tab('Coach');
+  expect(screen.getByRole('button', { name: `Retry ${action}`, disabled: true })).toBeTruthy();
+  expect(screen.queryByText('Review answers')).toBeNull();
+  await view.rerender(<TrainingSlot {...ctx} adaptiveCoach={false} />);
+  await view.rerender(<TrainingSlot {...ctx} />);
+  expect(calls).toHaveLength(count);
+  await press(`Retry ${action}`);
+  expect(calls).toHaveLength(count + 1);
+  expect(calls.at(-1)).toEqual(original);
+  expect(screen.getByText(action === 'Apply' ? 'Changes applied' : 'Changes undone')).toBeTruthy();
+});
+
+test('refresh cannot settle a missing Apply receipt and a late replay cannot claim the current plan', async () => {
+  let finish!: () => void;
+  const { props, calls, refresh } = editable((receipt, n) => n === 1 ? null :
+    new Promise(resolve => { finish = () => resolve(receipt); }));
+  const view = await review(props);
+  await press('Apply changes');
+  await view.rerender(<AdaptiveCoach {...props} plan={null} />);
+  await press('Refresh plan');
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/still can’t confirm the original request/)).toBeTruthy();
+  await view.rerender(<AdaptiveCoach {...props} />);
+  await press('Retry Apply');
+  expect(calls[3]).toEqual(calls[2]);
+  await view.rerender(<AdaptiveCoach {...props} plan={{ ...original, revision: 6 }} />);
+  await act(async () => { finish(); });
+  expect(screen.getByText('Form recorded the change from version 4 to version 5.')).toBeTruthy();
+  expect(screen.queryByText(/is saved|Changes applied|Recheck and undo|Retry Apply/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Refresh plan' })).toBeTruthy();
+  expect(calls).toHaveLength(4);
+});
+
 test.each(['flag', 'callback'])('without the %s, selection is still read only', async missing => {
   const { props, calls, refresh } = editable();
   await review({ ...props, changesEnabled: missing !== 'flag', onPlanChanged: missing === 'callback' ? undefined : refresh });
@@ -440,25 +576,27 @@ test('Basic reviews all targets before separate consent, keeps Undo through a re
   expect(screen.getByText('Keeps your goal within the available time.')).toBeTruthy();
   expect(screen.getByText('Duration and effort are estimates.')).toBeTruthy();
   expect(calls).toHaveLength(2);
-  expect(screen.queryByText('Undo changes')).toBeNull();
+  expect(screen.getByText(/Undo is possible only if your previous plan passes a new check/)).toBeTruthy();
+  expect(screen.queryByText(undoLabel)).toBeNull();
   await press('Apply changes');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   expect(calls[2]).toEqual(['/v1/adaptive/apply', 'POST', calls[1]![2], expect.stringMatching(uuid)]);
   expect(calls[2]![2]).toEqual({ request: calls[0]![2], decision: { choice: 'select', proposalId, optionId: 'second' } });
-  expect(screen.getByText('Compact session is saved. 15 minutes planned.')).toBeTruthy();
+  expect(screen.getByText('Form saved Compact session (15 minutes).')).toBeTruthy();
+  expect(screen.getByText(/only if your plan and training context still pass the check/)).toBeTruthy();
   expect(screen.getByText('Plan version 4 updated to version 5.')).toBeTruthy();
   expect(refresh).not.toHaveBeenCalled();
   await view.rerender(<AdaptiveCoach {...props} plan={refreshed} workoutState="checking" />);
-  expect(screen.getByRole('button', { name: 'Undo changes', disabled: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: undoLabel, disabled: true })).toBeTruthy();
   await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
-  await press('Undo changes');
+  await press(undoLabel);
   expect(calls[3]).toEqual(['/v1/adaptive/undo', 'POST', {
     changeId: calls[2]![3], planId: plan.id, expectedRevision: 5,
   }, expect.stringMatching(uuid)]);
   expect(calls[3]![3]).not.toBe(calls[2]![3]);
-  expect(screen.getByText('Morning practice is saved. 35 minutes planned.')).toBeTruthy();
+  expect(screen.getByText('Form saved Morning practice (35 minutes).')).toBeTruthy();
   expect(screen.getByText('Plan version 5 updated to version 6.')).toBeTruthy();
-  expect(screen.queryByText('Undo changes')).toBeNull();
+  expect(screen.queryByText(undoLabel)).toBeNull();
   expect(refresh).not.toHaveBeenCalled();
   await press('Done');
   await view.unmount();
@@ -476,7 +614,7 @@ test('backing out does not write and leaving a confirmed Apply through navigatio
   expect(calls).toHaveLength(2);
   await press('Choose alternative 1');
   await press('Apply changes');
-  expect(screen.getByRole('button', { name: 'Undo changes' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: undoLabel })).toBeTruthy();
   expect(refresh).not.toHaveBeenCalled();
   await view.unmount();
   expect(refresh).toHaveBeenCalledTimes(1);
@@ -491,17 +629,21 @@ test('lost Apply and malformed Undo retry the exact commands, even after a later
   });
   const view = await review(props);
   await press('Apply changes');
-  expect(screen.queryByText(/Changes applied|Undo changes|Private detail/)).toBeNull();
+  expect(screen.queryByText(/Changes applied|Recheck and undo|Private detail/)).toBeNull();
   await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
   await press('Retry Apply');
   await press('Retry Apply');
   expect(calls[3]).toEqual(calls[2]);
   expect(calls[4]).toEqual(calls[2]);
-  await press('Undo changes');
+  expect(screen.getByText('Your plan may have changed since then.')).toBeTruthy();
+  expect(screen.queryByText(/is saved/)).toBeNull();
+  await press(undoLabel);
   expect(screen.queryByText('Changes undone')).toBeNull();
   await press('Retry Undo');
   expect(calls[6]).toEqual(calls[5]);
   expect(screen.getByText('Changes undone')).toBeTruthy();
+  expect(screen.getByText('Your plan may have changed since then.')).toBeTruthy();
+  expect(screen.queryByText(/is saved/)).toBeNull();
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -521,7 +663,7 @@ test('a stale revision cannot be reapplied or undone and offers a fresh read', a
   const { props, calls, refresh } = editable(() => { throw new ApiError(409, 'stale_revision', 'Private detail'); });
   await review(props);
   await press('Apply changes');
-  expect(screen.queryByText(/Changes applied|Undo changes|Retry Apply|Private detail/)).toBeNull();
+  expect(screen.queryByText(/Changes applied|Recheck and undo|Retry Apply|Private detail/)).toBeNull();
   await press('Refresh plan');
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
@@ -533,10 +675,10 @@ test('a different saved plan at the expected version cannot inherit Undo', async
   const view = await review(props);
   await press('Apply changes');
   await view.rerender(<AdaptiveCoach {...props} plan={{ ...refreshed, items: original.items }} />);
-  expect(screen.queryByText('Undo changes')).toBeNull();
+  expect(screen.queryByText(undoLabel)).toBeNull();
   expect(screen.getByRole('button', { name: 'Refresh plan' })).toBeTruthy();
   await view.rerender(<AdaptiveCoach {...props} sessionGeneration="two" />);
-  expect(screen.queryByText('Undo changes')).toBeNull();
+  expect(screen.queryByText(undoLabel)).toBeNull();
   expect(refresh).not.toHaveBeenCalled();
   expect(calls).toHaveLength(3);
 });
@@ -557,11 +699,11 @@ test('even a matching refresh cannot substitute for the original Apply receipt',
   const view = await review(props);
   await press('Apply changes');
   await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
-  expect(screen.queryByText(/Changes applied|Undo changes/)).toBeNull();
+  expect(screen.queryByText(/Changes applied|Recheck and undo/)).toBeNull();
   expect(refresh).not.toHaveBeenCalled();
   await press('Retry Apply');
   expect(calls[3]).toEqual(calls[2]);
-  expect(screen.getByRole('button', { name: 'Undo changes' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: undoLabel })).toBeTruthy();
 });
 
 test('pending Undo cannot be repeated or refresh a later session', async () => {
@@ -570,12 +712,32 @@ test('pending Undo cannot be repeated or refresh a later session', async () => {
     new Promise(resolve => { finish = () => resolve(receipt); }));
   const view = await review(props);
   await press('Apply changes');
-  await press('Undo changes');
-  expect(screen.getByRole('button', { name: 'Undo changes', disabled: true })).toBeTruthy();
+  await press(undoLabel);
+  expect(screen.getByRole('button', { name: undoLabel, disabled: true })).toBeTruthy();
   await view.rerender(<AdaptiveCoach {...props} sessionGeneration="two" />);
   await act(async () => { finish(); });
-  expect(screen.queryByText(/Changes undone|Changes applied|Undo changes/)).toBeNull();
+  expect(screen.queryByText(/Changes undone|Changes applied|Recheck and undo/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(4);
+});
+
+test('TrainingSlot retires a pending Undo with its account session and ignores its late receipt', async () => {
+  let finish!: () => void;
+  const { props, calls, refresh } = editable(receipt => receipt.status === 'applied' ? receipt :
+    new Promise(resolve => { finish = () => resolve(receipt); }));
+  const ctx = training(props);
+  const view = await render(<TrainingSlot {...ctx} />);
+  await tab('Coach');
+  await confirm();
+  await press('Choose alternative 1');
+  await press('Apply changes');
+  await press(undoLabel);
+  await view.rerender(<TrainingSlot {...ctx} sessionGeneration="replacement" />);
+  await tab('Coach');
+  await act(async () => { finish(); });
+  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+  expect(screen.queryByText(/Changes undone|Retry Undo|Recheck and undo/)).toBeNull();
   expect(refresh).not.toHaveBeenCalled();
   expect(calls).toHaveLength(4);
 });
@@ -590,12 +752,34 @@ test('a server interruption during Apply cannot expose retry or Undo', async () 
   expect(calls).toHaveLength(3);
 });
 
+test.each(['decision', 'Apply', 'Undo'] as const)('a %s safety recheck outranks a change of workflow in the same session', async stage => {
+  let finish!: () => void;
+  const stop: AdaptiveHold = { status: 'interrupt', route: 'urgent', applied: false,
+    message: 'Synthetic recheck interruption.', references: [], evidenceIds: ['check'] };
+  const response = new Promise<AdaptiveHold>(resolve => { finish = () => resolve(stop); });
+  const { props, calls } = stage === 'decision' ? fixture((request, call) => call === 1 ? offer(request) : response)
+    : editable(receipt => stage === 'Undo' && receipt.status === 'applied' ? receipt : response);
+  const view = await review(props);
+  if (stage !== 'decision') await press('Apply changes');
+  if (stage === 'Undo') await press(undoLabel);
+  await view.rerender(<AdaptiveCoach {...props} visible={false} changesEnabled={false} />);
+  await act(async () => { finish(); await response; });
+  expect(screen.queryByTestId('screen-coach')).toBeNull();
+  await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
+  expect(screen.getByText(stop.message)).toBeTruthy();
+  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  await view.rerender(<AdaptiveCoach {...props} sessionGeneration="two" />);
+  expect(screen.queryByText(stop.message)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+  expect(calls).toHaveLength(stage === 'decision' ? 2 : stage === 'Apply' ? 3 : 4);
+});
+
 test('a current Apply authentication failure returns to the host with no private detail or retry', async () => {
   const { props, refresh } = editable(() => { throw new ApiError(401, 'unauthorized', 'Private detail'); });
   await review(props);
   await press('Apply changes');
   expect(props.onUnauthenticated).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText(/Private detail|Undo changes|Retry Apply/)).toBeNull();
+  expect(screen.queryByText(/Private detail|Recheck and undo|Retry Apply/)).toBeNull();
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -618,7 +802,7 @@ test.each(['expire', 'replaceAuth'] as const)('session loss before Undo blocks d
   const view = await review(f.props);
   await press('Apply changes');
   f[event]();
-  await press('Undo changes');
+  await press(undoLabel);
   await view.unmount();
   expect(f.calls).toHaveLength(3);
   expect(f.refresh).not.toHaveBeenCalled();

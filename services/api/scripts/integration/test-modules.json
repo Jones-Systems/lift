@@ -95,6 +95,7 @@
       "tests/integration/commerce-admission.test.ts",
       "tests/integration/commerce-host.test.ts",
       "tests/integration/commerce-http.test.ts",
+      "tests/integration/commerce-hosted-site.test.ts",
       "tests/integration/commerce-site.test.ts",
       "tests/integration/community-migrations.test.ts",
       "tests/integration/credential-server.test.ts",

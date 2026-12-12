@@ -150,7 +150,8 @@ function accountAdapter({ config, browserOrigin, fetchImpl = globalThis.fetch, o
     if (!current(ticket)) return state;
     if (error?.message === 'account_changed') checkoutAttempt = null;
     const anonymous = error?.status === 401;
-    const signIn = checkout ? 'No test session found. Check readiness after the test adapter signs in.'
+    const signIn = checkout?.hosted ? 'Sign in to the test service, then check readiness again.'
+      : checkout ? 'No test session found. Check readiness after the test adapter signs in.'
       : 'Sign in to continue. Your session may have expired.';
     const code = checkout ? (anonymous ? 'unauthenticated' : 'account_unconfirmed') : error?.code ?? error?.message ?? 'unavailable';
     return emit(anonymous ? 'anonymous' : 'unavailable',
@@ -325,12 +326,13 @@ export function createSyntheticContractAdapter(options) {
   return accountAdapter(options, { synthetic: true });
 }
 
-function testCheckoutPanel(root, openCheckout) {
+function testCheckoutPanel(root, openCheckout, hosted) {
   const panel = root.querySelector('[data-checkout]');
   if (!panel || typeof globalThis.crypto?.randomUUID !== 'function') return null;
   const choices = panel.querySelector('[data-checkout-plans]');
   const status = panel.querySelector('[data-checkout-status]');
   return {
+    hosted,
     hide() {
       panel.hidden = true;
       choices.replaceChildren();
@@ -345,7 +347,9 @@ function testCheckoutPanel(root, openCheckout) {
         const label = root.ownerDocument.createElement('strong');
         label.textContent = offer.resume ? `Resume ${offer.label}` : offer.label;
         button.append(label, ' ', offer.priceLabel);
-        button.addEventListener('click', () => select(offer));
+        button.addEventListener('click', event => {
+          if (!hosted || event?.isTrusted === true) return select(offer);
+        });
         return button;
       }));
       panel.hidden = false;
@@ -356,14 +360,25 @@ function testCheckoutPanel(root, openCheckout) {
     },
     open(url) {
       openCheckout(url);
-      status.textContent = 'Test checkout link captured. Check readiness to review your membership.';
+      status.textContent = hosted ? 'Opening Stripe test checkout…'
+        : 'Test checkout link captured. Check readiness to review your membership.';
     },
   };
 }
 
 export async function mountAccount(root, {
-  fetchImpl = globalThis.fetch, browserOrigin = globalThis.location?.origin, openCheckout,
+  fetchImpl = globalThis.fetch, browserOrigin = globalThis.location?.origin, openCheckout, hostedTestOrigin,
 } = {}) {
+  const view = root.ownerDocument.defaultView;
+  const hosted = hostedTestOrigin !== undefined;
+  if (hosted) {
+    const port = Number(view.location.port);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || hostedTestOrigin !== `https://127.0.0.1:${port}` ||
+        view.location.origin !== hostedTestOrigin || view.top !== view || fetchImpl !== globalThis.fetch ||
+        typeof openCheckout !== 'function') throw new Error('checkout_origin_mismatch');
+    browserOrigin = hostedTestOrigin;
+    fetchImpl = (url, init) => view.fetch(url, { ...init, mode: 'same-origin' });
+  }
   let config = null;
   try {
     const response = await fetchImpl('/assets/runtime-config.json', { credentials: 'omit', cache: 'no-store', redirect: 'error' });
@@ -372,12 +387,13 @@ export async function mountAccount(root, {
   const status = root.querySelector('[data-account-status]'), member = root.querySelector('[data-member]');
   const forms = [...root.querySelectorAll('form')];
   // A static file alone cannot opt the page into account requests or hosted navigation.
-  const checkout = fetchImpl !== globalThis.fetch && typeof openCheckout === 'function' &&
-    browserOrigin === 'https://account.example.test' && validateRuntimeConfig(config, browserOrigin) &&
+  const synthetic = fetchImpl !== globalThis.fetch && typeof openCheckout === 'function' &&
+    browserOrigin === 'https://account.example.test';
+  const checkout = (hosted || synthetic) && validateRuntimeConfig(config, browserOrigin) &&
     exactKeys(config, ['apiBase', 'verifiedBrowserOrigin', 'trackingEnabled', 'checkout', 'download']) &&
-    config.apiBase === 'https://api.example.test' && !config.trackingEnabled && config.download === null &&
+    config.apiBase === (hosted ? hostedTestOrigin : 'https://api.example.test') && !config.trackingEnabled && config.download === null &&
     exactKeys(config.checkout, ['enabled', 'environment']) && config.checkout.enabled === true &&
-    config.checkout.environment === 'test' ? testCheckoutPanel(root, openCheckout) : null;
+    config.checkout.environment === 'test' ? testCheckoutPanel(root, openCheckout, hosted) : null;
   const adapter = accountAdapter({ config: checkout ? config : null, browserOrigin, fetchImpl, onChange(state) {
     status.textContent = state.message;
     member.textContent = state.account ? `${state.account.name} · ${state.account.onboardingComplete ? 'Onboarding complete' : 'Onboarding in progress'} · ${state.entitlements.active.includes('form_plus') ? 'Form Plus entitlement confirmed' : 'No active Form Plus entitlement'}.` : '';
@@ -387,12 +403,15 @@ export async function mountAccount(root, {
     root.querySelector('[data-registration]').textContent = 'Registration and credential entry are disabled in this preview.';
   } }, { checkout });
   if (checkout) {
-    const view = root.ownerDocument.defaultView;
     view.addEventListener('pagehide', adapter.clear);
     view.addEventListener('pageshow', event => { if (event.persisted) return adapter.refresh(); });
   }
   for (const form of forms) form.addEventListener('submit', event => event.preventDefault());
-  root.querySelector('[data-signout]').addEventListener('click', () => { forms.forEach(form => form.reset()); return adapter.signout(); });
+  root.querySelector('[data-signout]').addEventListener('click', event => {
+    if (hosted && event?.isTrusted !== true) return;
+    forms.forEach(form => form.reset());
+    return adapter.signout();
+  });
   root.querySelector('[data-refresh]').addEventListener('click', () => adapter.refresh());
   await adapter.refresh();
   return adapter;
@@ -400,6 +419,6 @@ export async function mountAccount(root, {
 
 if (typeof document !== 'undefined') {
   const root = document.querySelector('[data-account]');
-  // The disposable checkout entry owns its mount and supplies both test callbacks.
+  // Each disposable checkout distribution owns its account mount.
   if (root && !root.querySelector('[data-checkout]')) mountAccount(root);
 }

@@ -212,7 +212,13 @@ test('Google challenge requires trusted input, expires at five minutes and limit
   assert.equal((await f.request(challengePath, {}, undefined, { 'x-form-peer-ip': '192.0.2.55' })).status, 429);
 }, googleConfig));
 
+test('Google hides the native protocol when ID token sign-in is disabled', () => fixture(async f => {
+  assert.deepEqual((await f.request('/v1/capabilities')).body.authentication.google, { status: 'configured_unverified' });
+  assert.equal((await f.request(challengePath, {})).status, 404);
+}, { socialProviders: { google: { ...googleConfig.socialProviders.google, disableIdTokenSignIn: true } } }));
+
 test('Google proof refuses provider overrides that replace Better Auth verification', () => fixture(async f => {
+  assert.deepEqual((await f.request('/v1/capabilities')).body.authentication.google, { status: 'configured_unverified' });
   assert.equal((await f.request(challengePath, {})).status, 404);
   const response = await f.request(socialPath, { provider: 'google', idToken: { token: 'unverified', nonce: 'A'.repeat(43) } });
   assert.equal(response.status, 404);

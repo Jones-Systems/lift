@@ -53,31 +53,44 @@ function uncertain(error: unknown) {
 export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
   interrupt: (reply: Extract<Reply, { status: 'interrupt' }>) => void) {
   const [change, setChange] = useState<Change | null>(null);
-  const owner = useRef<Change | null>(null);
+  const owner = useRef<Change | 'stopped' | null>(null);
   const refreshOnExit = useRef(false);
   const latest = useRef({ props, current });
+  function refreshIfNeeded() {
+    const host = latest.current;
+    if (!refreshOnExit.current || !host.current() || !available(host.props)) return;
+    refreshOnExit.current = false;
+    host.props.onPlanChanged?.();
+  }
   useLayoutEffect(() => {
     latest.current = { props, current };
-    if (!available(props) && owner.current?.stage === 'pending') {
-      transition({ ...owner.current, stage: 'unknown' });
-    }
+    if (props.visible === false) refreshIfNeeded();
   });
   useLayoutEffect(() => () => {
     owner.current = null;
-    const host = latest.current;
-    if (refreshOnExit.current && host.current() && available(host.props)) host.props.onPlanChanged?.();
+    // TrainingSlot signals navigation through visibility. Its unmount retires the whole account session.
+    if (latest.current.props.visible === undefined) refreshIfNeeded();
   }, []);
 
   function transition(next: Change | null) {
     owner.current = next;
     setChange(next);
   }
+  function stop() {
+    // A stop also fences callbacks from a newer check-in if an earlier recheck finishes late.
+    owner.current = 'stopped';
+  }
+  // Visibility and workflow availability gate new actions, never the original response.
   function owns(expected: Change | null) {
-    return owner.current === expected && latest.current.current() && available(latest.current.props);
+    return owner.current === expected && latest.current.current();
+  }
+  function canAct(expected: Change | null) {
+    const { props } = latest.current;
+    return owns(expected) && props.visible !== false && available(props);
   }
   async function send(attempt: Attempt) {
     const host = latest.current.props;
-    if (!owns(change) || host.workoutState !== 'idle' || !sameContext(host, attempt) || !safeCheckIn(attempt.selection.request)) return;
+    if (!canAct(change) || host.workoutState !== 'idle' || !sameContext(host, attempt) || !safeCheckIn(attempt.selection.request)) return;
     const [path, , input, key] = attempt.command;
     if (!validChangeId(key) || (path === '/v1/adaptive/undo' && key === input.changeId)) {
       transition({ ...attempt, stage: 'blocked' });
@@ -91,7 +104,7 @@ export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
       if (value && typeof value === 'object' && 'status' in value && value.status === 'interrupt') {
         const reply = readReply(value, attempt.plan, attempt.selection.request, host.account);
         if (reply.status === 'interrupt') {
-          transition(null);
+          stop();
           interrupt(reply);
           return;
         }
@@ -111,7 +124,7 @@ export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
     }
   }
   function apply(selection: Selection, plan: Plan, option: AdaptiveOption) {
-    if (!owns(null) || latest.current.props.plan?.revision !== plan.revision ||
+    if (!canAct(null) || latest.current.props.plan?.revision !== plan.revision ||
       selection.request.planId !== plan.id || selection.request.expectedRevision !== plan.revision ||
       selection.decision.choice !== 'select' || selection.decision.optionId !== option.id || !safeCheckIn(selection.request)) return;
     void send({ selection, plan, option, profileRevision: props.account.profile.revision,
@@ -119,19 +132,20 @@ export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
       command: ['/v1/adaptive/apply', 'POST', selection, newKey()] });
   }
   function undo() {
-    if (!change || !owns(change) || change.stage !== 'confirmed' || change.receipt.status !== 'applied') return;
+    if (!change || !canAct(change) || change.stage !== 'confirmed' || change.receipt.status !== 'applied') return;
     const { changeId, planId, toRevision } = change.receipt;
     void send({ ...change, command: ['/v1/adaptive/undo', 'POST', { changeId, planId, expectedRevision: toRevision }, newKey()] });
   }
   function leave() {
-    if (!change || !owns(change) || change.stage === 'pending') return;
+    if (!change || !canAct(change) || change.stage === 'pending') return;
     refreshOnExit.current = false;
-    transition(null);
+    // Reloading a temporarily missing plan cannot settle an unknown command.
+    if (change.stage !== 'unknown') transition(null);
     latest.current.props.onPlanChanged?.();
   }
-  const confirmation = change && available(props) ? {
-    change, stale: !sameContext(props, change), workoutState: props.workoutState, undo, leave,
+  const confirmation = change ? {
+    change, enabled: available(props), stale: !sameContext(props, change), workoutState: props.workoutState, undo, leave,
     retry: () => { if (change.stage === 'unknown') void send(change); },
   } : null;
-  return { apply: available(props) ? apply : undefined, confirmation, stop: () => transition(null) };
+  return { apply: available(props) ? apply : undefined, confirmation, stop };
 }

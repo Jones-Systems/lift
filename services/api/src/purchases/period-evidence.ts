@@ -32,6 +32,22 @@ export function retainUnownedPeriod(db: Sqlite, accountId: string, proof: Verifi
     .get(accountId, operation, key, result)) throw new Error('apple_period_receipt_unknown');
 }
 
+// A transaction-only veto is sufficient to deny access, but cannot identify
+// a dispatch. Require the period written by the very same signed notification.
+export function matchesRevokedPeriod(db: Sqlite, accountId: string, proof: VerifiedAppleTransaction,
+  notificationDigest: string, now: number): boolean {
+  const { lineage, transaction, purchaseDate } = identity(accountId, proof);
+  return !!db.prepare(`SELECT 1 FROM main.command_receipts
+    WHERE account_id=@accountId AND operation=@operation AND intent_hash=@notificationDigest
+      AND status=200 AND result=@revoked AND json_extract(key,'$.revoked')=1
+      AND json_extract(key,'$.lineage')=@lineage AND json_extract(key,'$.transaction')=@transaction
+      AND json_extract(key,'$.purchaseDate')=@purchaseDate AND json_extract(key,'$.signedDate') BETWEEN @purchaseDate AND @now
+      AND NOT EXISTS (SELECT 1 FROM main.command_receipts WHERE account_id=@accountId AND operation=@operation
+        AND json_extract(key,'$.lineage')=@lineage AND json_extract(key,'$.purchaseDate')>=@purchaseDate
+        AND (json_extract(key,'$.transaction')<>@transaction OR json_extract(key,'$.purchaseDate')<>@purchaseDate))
+    LIMIT 1`).get({ accountId, operation, notificationDigest, revoked, lineage, transaction, purchaseDate, now });
+}
+
 // A different transaction can still receive its own historical delivery receipt.
 // An earlier or conflicting version of the expired transaction itself cannot.
 export function conflictsWithUnownedTransaction(db: Sqlite, accountId: string, period: Period): boolean {

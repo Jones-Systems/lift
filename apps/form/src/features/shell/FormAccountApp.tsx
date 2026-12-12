@@ -83,6 +83,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [closureStatus, setClosureStatus] = useState<ReturnType<LifecycleHostSession['recovery']>>(null);
   useEffect(() => () => closureStatus?.dispose(), [closureStatus]);
+  const recoveryKey = useRef<string | null>(null);
+  const [recoveryRoute, setRecoveryRoute] = useState<{ sessionKey: string; isCurrent(): boolean; onBack(): void } | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const latest = useRef(data);
   latest.current = data;
@@ -249,6 +251,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
     setData(EMPTY);
     transitionRoutes([{ name: 'home' }]);
     setClosureStatus(null);
+    recoveryKey.current = null;
+    setRecoveryRoute(null);
     setNotice(message);
     setPhase('signed-out');
   }, [transitionRoutes, expireVoiceScope]);
@@ -256,6 +260,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
   useEffect(() => {
     const subscription = resources.api.subscribeAuthChanges(source => {
       if (!mounted.current || currentResources.current !== resources) return;
+      if (recoveryKey.current !== null) {
+        recoveryKey.current = null;
+        setRecoveryRoute(null);
+      }
       // A startup 401 invalidates the session before secure storage settles. The
       // sibling read can fail first, and there is no installed account to evict yet.
       const loading = loadingAccount.current;
@@ -585,9 +593,29 @@ export function FormAccountApp(props: FormAccountAppProps) {
     return <AccountLifecycleScreen context={closureStatus.context} backLabel="Sign in"
       onBack={() => { if (closureStatus.context.isCurrent()) setClosureStatus(null); }} />;
   }
+  if (phase === 'signed-out' && props.accountClosure === 'source-only' && recoveryRoute?.isCurrent()) {
+    const { SignedOutRecovery } = require('../../account-lifecycle/SignedOutRecovery') as typeof import('../../account-lifecycle/SignedOutRecovery');
+    return <SignedOutRecovery key={recoveryRoute.sessionKey} api={resources.api} {...recoveryRoute} />;
+  }
   if (phase === 'signed-out' || !data.account || !accountSession) {
     const who = actor();
     return <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
+      onOpenClosureStatus={phase === 'signed-out' && props.accountClosure === 'source-only' ? bind(who, () => {
+        if (currentResources.current !== resources || latest.current.account || recoveryKey.current !== null) return;
+        const sessionKey = commandKey();
+        const original = resources.api.captureAuthContext();
+        recoveryKey.current = sessionKey;
+        setRecoveryRoute({ sessionKey,
+          isCurrent: () => isCurrent(who) && currentResources.current === resources && original.isCurrent()
+            && !latest.current.account && recoveryKey.current === sessionKey,
+          onBack: () => {
+            if (isCurrent(who) && recoveryKey.current === sessionKey) {
+              recoveryKey.current = null;
+              setRecoveryRoute(null);
+            }
+          },
+        });
+      }) : undefined}
       onAuthenticated={bind(who, () => void loadAccount())} onRetryCapabilities={() => void loadCapabilities()} />;
   }
 

@@ -22,7 +22,7 @@ function fixture(t: TestContext, mismatch = false) {
   }
   writer.lifecycle.withActiveWrite(actor, () => {
     const draft = domain.patchOnboarding(actor.accountId, { expectedRevision: 0, step: 'review',
-      answers: { trainingBackground: 'regular', goals: ['stronger'], injuryHistory },
+      answers: { age: 18, trainingBackground: 'regular', goals: ['stronger'], injuryHistory },
       preferences: { equipment: ['dumbbells', 'bands'], trainingDaysPerWeek: 3, sessionMinutes: 35 } });
     domain.completeOnboarding(actor.accountId, draft.revision);
   });
@@ -48,7 +48,7 @@ test('starter uses confirmed answers, persists a catalog-backed plan and replays
       source.revision === exercise.provenance.revision));
   }
   assert.ok(provenance.sources.some(source => source.id === 'form-generic-starter'));
-  assert.ok(provenance.sources.some(source => source.id === 'form-starter-limits'));
+  assert.ok(provenance.sources.some(source => source.id === 'form-starter-limits' && source.revision === '2'));
   assert.doesNotMatch(JSON.stringify(provenance), /injury|stronger|trainingBackground|synthetic/i);
   domain.patchDocument<Preferences>(actor.accountId, 'preferences', { expectedRevision: 1, equipment: ['bodyweight'] });
   await assert.rejects(host.create(actor, confirmation, 'new'), { code: 'first_plan_confirmation_stale' });
@@ -81,15 +81,39 @@ test('a skipped, ambiguous or out-of-scope answer never authorizes a generic pla
   assert.equal(db.prepare('SELECT 1 FROM command_receipts').get(), undefined);
 });
 
-test('seed-only preparation binds the exact prescription and context, including revisions and goals', async () => {
-  const actor = { accountId: 'sample', authUserId: 'sample-user', sessionId: 'sample-session', epoch: 0 };
-  const context = { accountId: actor.accountId,
-    profile: { revision: 1, goals: ['keep-up-family'], trainingBackground: 'new' as const, injuryHistory },
-    preferences: { revision: 1, equipment: ['dumbbells'], trainingDaysPerWeek: 2, sessionMinutes: 20 } };
-  const prepare = createStarterPreparation();
+test('starter requires current adult eligibility and never saves a plan or a receipt when blocked', async t => {
+  const { db, domain, actor, host } = fixture(t);
+  let profileRevision = confirmation.profileRevision;
+  for (const age of [17, null]) {
+    profileRevision = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: profileRevision, age }).revision;
+    await assert.rejects(host.create(actor, { ...confirmation, profileRevision }, 'first'), {
+      code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_adult_eligibility_unavailable'] },
+    });
+  }
+  assert.deepEqual(domain.plans(actor.accountId), []);
+  assert.equal(db.prepare('SELECT 1 FROM command_receipts').get(), undefined);
+});
+
+test('the seed alone cannot authorize a starter and the account-bound preparation pins prescription and context', async t => {
+  const { actor, domain } = fixture(t);
+  const profile = { goals: ['keep-up-family'], trainingBackground: 'new' as const, injuryHistory };
+  const preferences = { equipment: ['dumbbells'], trainingDaysPerWeek: 2, sessionMinutes: 20 };
+  const { revision: profileRevision } = domain.patchDocument<Profile>(actor.accountId, 'profile',
+    { expectedRevision: 1, ...profile });
+  const { revision: preferencesRevision } = domain.patchDocument<Preferences>(actor.accountId, 'preferences',
+    { expectedRevision: 1, ...preferences });
+  const context = { accountId: actor.accountId, profile: { ...profile, revision: profileRevision },
+    preferences: { ...preferences, revision: preferencesRevision } };
+  const prepare = createStarterPreparation(domain);
   const prepared = await prepare(actor, context);
   assert.ok(!('schema' in prepared));
-  const request = { context, confirmation: { accountId: actor.accountId, ...confirmation }, candidates: prepared.candidates };
+  const request = { context, confirmation: { accountId: actor.accountId, profileRevision, preferencesRevision },
+    candidates: prepared.candidates };
+  const detached = await createStarterPreparation()(actor, context);
+  assert.ok(!('schema' in detached));
+  const unverified = selectFirstPlan({ ...request, candidates: detached.candidates }, detached.ports);
+  assert.ok(unverified.status === 'blocked');
+  assert.deepEqual(unverified.gaps, [{ code: 'starter_adult_eligibility_unavailable' }]);
   const selection = selectFirstPlan(request, prepared.ports);
   assert.ok(selection.status === 'ready');
   assert.ok(selection.plan.items.every(item => item.setTarget === 1));
@@ -97,7 +121,8 @@ test('seed-only preparation binds the exact prescription and context, including 
   changed.candidates[0]!.plan.items[0]!.targetKg++;
   assert.equal(selectFirstPlan(changed, prepared.ports).status, 'blocked');
   context.profile.goals.push('less-pain');
-  context.profile.revision++;
+  context.profile.revision = domain.patchDocument<Profile>(actor.accountId, 'profile',
+    { expectedRevision: profileRevision, goals: context.profile.goals }).revision;
   request.confirmation.profileRevision++;
   assert.equal(selectFirstPlan(request, prepared.ports).status, 'blocked');
   const updated = await prepare(actor, context);
