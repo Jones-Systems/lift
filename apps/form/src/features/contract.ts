@@ -25,6 +25,8 @@ import type { ReviewedSpeechText, SpeechAvailability, SpeechDraft, SpeechPermiss
 export type { AppMode, StandardCoachingSession, ManualProgressController };
 
 export type FormAccountAppProps = {
+  /** Optional light account screens and an explicit review before requesting a first plan. */
+  journey?: 'harbor' | 'tempo';
   /** Root-owned transport; the shell uses resources.api for restore/sign-in/sign-out and FormResources for data. */
   resources: FormResources;
   onBeforeVoiceExit?: (input: Readonly<{ scope: SharedVoiceScope; reason: TeardownReason }>) => void;

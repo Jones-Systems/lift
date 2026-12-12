@@ -153,6 +153,17 @@ export function FormRuntime({ resources = formResources, standardNative, standar
   }, [resources]);
   const activitySpeech = useCallback((ctx: FeatureSlotContext) => scopedSpeech(ctx.voiceScope ?? null), [scopedSpeech]);
 
+  // A changed Home identity invalidates the selection handoff for a saved plan.
+  // Keep the handoff when snapshots arrive or the system motion setting changes.
+  const motion = useRef(reduceMotion);
+  motion.current = reduceMotion;
+  const renderHome = useMemo<FormAccountAppProps['renderHome']>(() => {
+    const home = slots.renderHome;
+    return home ? ctx => home({
+      ...ctx, presentation: resolvePresentationPolicy(ctx.account.preferences, motion.current),
+    }) : undefined;
+  }, [slots.renderHome]);
+
   return <FormAccountApp
     {...slots}
     resources={resources}
@@ -166,9 +177,7 @@ export function FormRuntime({ resources = formResources, standardNative, standar
     appMode={appMode}
     identity={runtimeIdentity}
     onSnapshot={receiveSnapshot}
-    renderHome={slots.renderHome ? (ctx) => slots.renderHome!({
-      ...ctx, presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion),
-    }) : undefined}
+    renderHome={renderHome}
     renderCommunity={renderCommunity ? (ctx) => <CommunityBoundary
       key={ctx.sessionGeneration}
       ctx={{ ...ctx, presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion) }}

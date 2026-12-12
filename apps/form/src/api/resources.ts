@@ -30,7 +30,10 @@ export class FormResources {
         'Source training requires the original bound account session.', write, write);
     };
     assertCurrent();
-    const { createSourceTrainingResources } = await import('./sourceTrainingResources');
+    // Resolve lazily from the bundled module table, including in offline previews.
+    // Keep the asynchronous boundary and recheck account ownership afterwards.
+    const { createSourceTrainingResources } = await Promise.resolve().then(() =>
+      require('./sourceTrainingResources') as typeof import('./sourceTrainingResources'));
     assertCurrent();
     return createSourceTrainingResources((path, method, body, key) => this.request(path, method, body, key), assertCurrent);
   }
@@ -105,7 +108,7 @@ export class FormResources {
   saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
     `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });
   /** The schedule codec loads on first use, like source training, so existing resource consumers are unchanged. */
-  private scheduleCodec = () => import('./schedule');
+  private scheduleCodec = () => Promise.resolve().then(() => require('./schedule') as typeof import('./schedule'));
   /** Inclusive civil-date window (at most 62 days). `zone` only seeds a schedule that does not exist yet. */
   schedule = async (from: string, to: string, zone?: string) => {
     const codec = await this.scheduleCodec();

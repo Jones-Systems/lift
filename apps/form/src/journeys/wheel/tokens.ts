@@ -1,0 +1,55 @@
+import { StyleSheet } from 'react-native';
+
+export const palettes = {
+  harbor: { ink: '#103831', accent: '#086751', band: '#D9F6EB', surface: '#EFF8F4' },
+  tempo: { ink: '#192C51', accent: '#304FB4', band: '#E1EAFF', surface: '#F0F4FE' },
+};
+
+export const wheel = {
+  row: 60, digit: 40, gutter: 20, inset: 16, maxScale: 1.8,
+  webFont: 'system-ui', focusInset: -4,
+  white: '#FFFFFF', muted: '#52616B', warning: '#A62F30',
+  scale: [0.66, 0.81, 1, 0.81, 0.66],
+  opacity: [0.42, 0.67, 1, 0.67, 0.42],
+  mask: 'linear-gradient(transparent, #0009 22%, #000 44%, #000 56%, #0009 78%, transparent)',
+};
+
+export const s = StyleSheet.create({
+  field: { minWidth: 0, flexShrink: 1 },
+  stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, minHeight: 52 },
+  compact: { minHeight: 44, borderRadius: 14 },
+  stacked: { flexDirection: 'column' },
+  stackedSteps: { flexDirection: 'row', justifyContent: 'space-around', alignSelf: 'stretch' },
+  step: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 14 },
+  sign: { fontSize: 26, fontWeight: '500' },
+  opener: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 44, minHeight: 44, justifyContent: 'center',
+    flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', alignContent: 'center', columnGap: 4, borderRadius: 10 },
+  stackedOpener: { flexBasis: 'auto', alignSelf: 'stretch' },
+  number: { fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  compactNumber: { fontSize: 21 },
+  suffix: { fontSize: 13, fontWeight: '600' },
+  feedback: { opacity: 0.58 },
+  unavailable: { opacity: 0.54 },
+  reason: { fontSize: 13, marginTop: 4, textAlign: 'center' },
+  overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(11,26,44,0.34)' },
+  panel: { width: '100%', flexShrink: 1, maxWidth: 520, borderTopLeftRadius: 30, borderTopRightRadius: 30,
+    backgroundColor: wheel.white, paddingTop: wheel.inset, gap: 12 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  title: { textAlign: 'center', fontSize: 19, fontWeight: '700', flexShrink: 1 },
+  action: { minHeight: 44, minWidth: 76, paddingHorizontal: 10, paddingVertical: 8,
+    justifyContent: 'center', alignItems: 'center', borderRadius: 22 },
+  actionText: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  confirm: { color: wheel.white, fontWeight: '700' },
+  viewport: { overflow: 'hidden', justifyContent: 'center' },
+  fill: { flex: 1 },
+  band: { position: 'absolute', left: 0, right: 0, borderRadius: 18, flexDirection: 'row',
+    paddingHorizontal: 18, justifyContent: 'space-between', alignItems: 'center' },
+  notch: { height: 3, width: 13, borderRadius: 2 },
+  row: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
+  digit: { textAlign: 'center', fontSize: wheel.digit, fontWeight: '700', fontVariant: ['tabular-nums'], includeFontPadding: false },
+  entryArea: { flexGrow: 0, flexShrink: 1 },
+  entryContent: { gap: 12 },
+  entry: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 18, minHeight: 72, borderWidth: 2 },
+  message: { marginTop: 10, color: wheel.muted, textAlign: 'center', fontSize: 15 },
+  warning: { color: wheel.warning },
+});

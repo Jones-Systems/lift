@@ -161,11 +161,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
   useEffect(() => () => { securityAdmission.current?.dispose(); securityAdmission.current = null; }, []);
   const sourceRenderer = useRef(props.renderSourcePlanDetail);
   sourceRenderer.current = props.renderSourcePlanDetail;
-  const sourcePresentation = useRef({ detail: props.renderSourcePlanDetail, training: props.renderSourceTraining,
+  // The journey home handles both formats itself. It still has to register its
+  // selection callback for the current account and presentation generation.
+  const sourceAware = !!props.renderSourceTraining || !!props.journey;
+  const sourcePresentation = useRef({ journey: props.journey, detail: props.renderSourcePlanDetail, training: props.renderSourceTraining,
     home: props.renderHome, generation: 0 });
-  if (sourcePresentation.current.detail !== props.renderSourcePlanDetail ||
+  if (sourcePresentation.current.journey !== props.journey || sourcePresentation.current.detail !== props.renderSourcePlanDetail ||
     sourcePresentation.current.training !== props.renderSourceTraining || sourcePresentation.current.home !== props.renderHome) {
-    sourcePresentation.current = { detail: props.renderSourcePlanDetail, training: props.renderSourceTraining,
+    sourcePresentation.current = { journey: props.journey, detail: props.renderSourcePlanDetail, training: props.renderSourceTraining,
       home: props.renderHome, generation: sourcePresentation.current.generation + 1 };
   }
   const presentationGeneration = sourcePresentation.current.generation;
@@ -191,14 +194,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
   } | null>(null);
   const registerSourceTraining = useMemo<HomeSlotContext['registerSourceTraining']>(() => {
     const session = accountSession;
-    if (!session || !props.renderHome || !props.renderSourceTraining) return undefined;
+    if (!session || !props.renderHome || !sourceAware) return undefined;
     return selectPlan => {
       if (!session.isCurrentSession() || sourcePresentation.current.generation !== presentationGeneration) return () => {};
       const owner = { session, presentationGeneration, selectPlan };
       sourceTrainingOwner.current = owner;
       return () => { if (sourceTrainingOwner.current === owner) sourceTrainingOwner.current = null; };
     };
-  }, [accountSession, presentationGeneration, props.renderHome, props.renderSourceTraining]);
+  }, [accountSession, presentationGeneration, props.renderHome, sourceAware]);
   const contextConfirmation = useRef<{
     session: NonNullable<typeof accountSession>;
     editGeneration: number;
@@ -554,7 +557,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   }
   if (phase === 'signed-out' || !data.account || !accountSession) {
     const who = actor();
-    return <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
+    return <AuthFlow journey={props.journey} resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
       onAuthenticated={bind(who, () => void loadAccount())} onRetryCapabilities={() => void loadCapabilities()} />;
   }
 
@@ -575,16 +578,6 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const unauthenticated = () => { if (currentView()) unauthenticatedFor(who); };
   /** Late child results for another account (or an earlier session) are dropped. */
   const commitAccount = (next: Account) => { if (currentView() && next.accountId === who.accountId) commitFor(who, (d) => ({ ...d, account: next })); };
-
-  if (phase === 'onboarding') {
-    return (
-      <OnboardingFlow resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}
-        firstPlanCommand={props.firstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
-        notifications={props.notifications} onOpenSystemSettings={props.onOpenSystemSettings}
-        onAccount={commitAccount} onUnauthenticated={unauthenticated}
-        onDone={() => { if (currentView()) { setPhase('ready'); transitionRoutes([{ name: 'home' }], currentView); void reload(); } }} />
-    );
-  }
 
   // Read the retained command synchronously: an old Home or Back closure cannot dismiss an unresolved save.
   const contextNavigationBlocked = () => {
@@ -607,8 +600,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const openEdit: SettingsSlotContext['openEdit'] = originalOpenEdit ? target => {
     if (editCurrent() && !contextNavigationBlocked()) originalOpenEdit(target);
   } : undefined;
-  const openContextConfirmation = props.renderContextConfirmation && typeof scopedResources.account === 'function' &&
-    typeof scopedResources.createFirstPlan === 'function' ? () => {
+  const journey = props.journey;
+  const renderConfirmation = props.renderContextConfirmation ?? (journey
+    ? (require('../../journeys/account/intake/PlanReview') as typeof import('../../journeys/account/intake/PlanReview')).reviewFor(journey)
+    : undefined);
+  const openContextConfirmation = renderConfirmation && typeof scopedResources.account === 'function' &&
+    (!journey || typeof scopedResources.createStoredFirstPlan === 'function') && typeof scopedResources.createFirstPlan === 'function' ? () => {
       if (!currentView() || contextNavigationBlocked()) return;
       const retained = contextConfirmation.current, state = retained?.confirmation.snapshot();
       // A new edit port may serve a fresh review, but never replace issued-command custody.
@@ -632,6 +629,21 @@ export function FormAccountApp(props: FormAccountAppProps) {
       // The mounted consumer owns its initial capture promise and the actual issued review; entry performs no read.
       if (activeRoutes.current[activeRoutes.current.length - 1].name !== 'context-confirmation') push({ name: 'context-confirmation' });
     } : undefined;
+  if (phase === 'onboarding') {
+    return (
+      <OnboardingFlow journey={journey} resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}
+        firstPlanCommand={props.firstPlan || (journey && !openContextConfirmation) ? undefined : scopedResources.createFirstPlan}
+        isCurrentSession={currentView}
+        onReviewPlan={journey && !props.firstPlan && openContextConfirmation ? () => {
+          if (!currentView() || contextNavigationBlocked()) return;
+          setPhase('ready');
+          openContextConfirmation();
+        } : undefined}
+        notifications={props.notifications} onOpenSystemSettings={props.onOpenSystemSettings}
+        onAccount={commitAccount} onUnauthenticated={unauthenticated}
+        onDone={() => { if (currentView()) { setPhase('ready'); transitionRoutes([{ name: 'home' }], currentView); void reload(); } }} />
+    );
+  }
   const route = routes[routes.length - 1];
   // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
   const availablePlans = data.plans.filter(plan => !plan.archived);
@@ -685,7 +697,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
         const context: SourcePlanDetailSlotContext = Object.freeze({
           account, appMode, resources: scopedResources, sessionGeneration: sessionKey, plan,
           isCurrentSession: originalCurrent,
-          ...(props.renderSourceTraining && props.renderHome && canSelect() ? { start() {
+          ...(sourceAware && props.renderHome && canSelect() ? { start() {
             if (handedOff || !canSelect() || !owner || !owner.selectPlan(plan) || !canSelect()) return false;
             handedOff = true;
             transitionRoutes([{ name: 'home' }], () => originalCurrent() && !contextNavigationBlocked());
@@ -888,14 +900,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'context-confirmation': {
       const retained = contextConfirmation.current;
-      screen = currentView() && retained?.session === accountSession && props.renderContextConfirmation
-        ? props.renderContextConfirmation(Object.freeze({
+      screen = currentView() && retained?.session === accountSession && renderConfirmation
+        ? renderConfirmation(Object.freeze({
           sessionGeneration: sessionKey, isCurrentSession: currentView, confirmation: retained.confirmation,
           savedFirstPlanDestination: homeCtx.savedFirstPlanDestination,
           close() {
             if (!currentView() || contextNavigationBlocked()) return;
+            const saved = journey && retained.confirmation.snapshot().status === 'saved';
             retained.confirmation.cancel();
             pop();
+            if (saved) void scopedReload();
           },
         })) : null;
       break;

@@ -1,0 +1,83 @@
+import React, { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AccountHome } from './account';
+import { JourneyView } from './JourneyView';
+import type { Launch } from './launch';
+import type { Direction } from './port';
+import { SampleHome, type Recovery } from './sample';
+import { Action, Appearance, Choice, Copy, Link, Screen, Well } from './shared/ui';
+import { Icon } from './shared/Icon';
+import { palettes, s } from './shared/tokens';
+import { Bands } from './tempo/Bands';
+
+function ProfileRecovery({ state, back, variant }: { state: Recovery; back?: () => void; variant: Direction }) {
+  const [confirm, setConfirm] = useState(false);
+  if (state.loading) return <View style={[s.fill, s.center, s.stack, { backgroundColor: palettes[variant].paper }]}>
+    <ActivityIndicator accessibilityLabel="Opening your sample" color={palettes[variant].action} />
+  </View>;
+  return <Appearance value={{ variant, large: false }}>
+    <Screen title="Your sample didn’t open" onBack={back}>
+      <Copy>This device couldn’t read the saved workout. Try again or explore a temporary copy without changing your saved sample.</Copy>
+      <Action label="Try again" onPress={state.retry} />
+      <Action tint label="Open temporary copy" onPress={state.temporary} />
+      {confirm ? <Well>
+        <Copy variant="heading">Clear this example?</Copy>
+        <Copy>Any workout and history in this sample will be lost. Other samples stay as they are.</Copy>
+        <Action destructive label="Clear and start again" onPress={state.reset} />
+        <Link label="Cancel" onPress={() => setConfirm(false)} />
+      </Well> : <Link destructive label="Reset this sample" onPress={() => setConfirm(true)} />}
+    </Screen>
+  </Appearance>;
+}
+
+function Option({ variant, choose }: { variant: Direction; choose(): void }) {
+  const harbor = variant === 'harbor';
+  const name = harbor ? 'Harbor' : 'Tempo';
+  const description = harbor ? 'One guided session at a time.' : 'Build a rhythm for your week.';
+  const p = palettes[variant];
+  return <Appearance value={{ variant, large: false }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + name} accessibilityHint={description}
+      onPress={choose} testID={'choose-' + variant} style={({ pressed }) => [s.option, pressed && s.pressed]}>
+      {harbor ? <Image accessible={false} resizeMode="cover" style={s.horizon}
+        source={require('../../assets/journeys/dawn.jpg')} /> : <View style={s.loop}><Bands days={3} quiet /></View>}
+      <View style={[s.chooserText, s.close]}>
+        <Copy variant="hero">{name}</Copy>
+        <Copy variant="label">{description}</Copy>
+      </View>
+      <View style={[s.icon, { backgroundColor: p.action }]}><Icon name="arrow" color={p.white} /></View>
+    </Pressable>
+  </Appearance>;
+}
+
+export function Journeys({ launch, onExit }: { launch: Launch; onExit?: () => void }) {
+  const [variant, choose] = useState(launch.variant);
+  const [scenario, setScenario] = useState(launch.scenario);
+  // In the offline comparison the outer toolbar owns switching. Swapping a
+  // frame here could mount two independent writers for the same sample.
+  const back = launch.embedded ? undefined : () => choose(null);
+  if (variant && !launch.local) return <AccountHome variant={variant} />;
+  if (variant) return <SampleHome variant={variant} scenario={scenario}
+    recover={state => <ProfileRecovery state={state} back={back} variant={variant} />}
+    render={(data, temporary) => <JourneyView data={data} compare={back} temporary={temporary} />} />;
+  return <SafeAreaView style={[s.fill, s.chooser]}>
+    <ScrollView contentContainerStyle={s.starter}>
+      <View style={s.pair}>
+        <Text style={s.brand} accessibilityRole="header">Form</Text>
+        {onExit && <Link label="Back to sign in" onPress={onExit} />}
+      </View>
+      <View style={s.close}>
+        <Copy variant="title">Choose your pace.</Copy>
+        <Copy muted>{launch.local ? 'Try both designs with separate samples on this device.' :
+          'Both designs open the same Form account and training history.'}</Copy>
+      </View>
+      {launch.local && <View style={s.wrap}>
+        <Choice label="First visit" selected={scenario === 'fresh'} onPress={() => setScenario('fresh')} />
+        <Choice label="Sample week" selected={scenario === 'week'} onPress={() => setScenario('week')} />
+      </View>}
+      <Option variant="harbor" choose={() => choose('harbor')} />
+      <Option variant="tempo" choose={() => choose('tempo')} />
+      {launch.local && <Copy variant="note" muted>Use Settings to switch designs or restart a sample. No account is connected.</Copy>}
+    </ScrollView>
+  </SafeAreaView>;
+}

@@ -1,0 +1,47 @@
+import React from 'react';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { color } from './tokens';
+
+const paths = {
+  today: 'M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2Z',
+  plan: 'M8 3v4m8-4v4M3 10h18m-13 5h2m4 0h2',
+  progress: 'M4 20V10m8 10V4m8 16v-6',
+  coach: 'M12 3C6 3 2.5 6.7 2.5 12c0 2 .5 3.3 2.1 5.3L4 21l4.5-1.3c1 .4 2 .5 3.5.5 5.6 0 9.5-3.8 9.5-8.4C21.5 6.8 17.7 3 12 3ZM8 11v2m4-5v8m4-6v4',
+  close: 'm6 6 12 12M6 18 18 6',
+  down: 'm5 9 7 7 7-7', next: 'm9 5 7 7-7 7', back: 'm15 5-7 7 7 7',
+  clock: 'M12 7v5l3.5 2',
+  bell: 'M1 12h22M3 8v8m3-10v12m12-12v12m3-10v8',
+  check: 'm5 12 5 5L20 7',
+  play: 'M5.5 4.3q0-3.2 2.8-1.6l12 7.5q2.6 1.8 0 3.6l-12 7.5q-2.8 1.6-2.8-1.6Z',
+  pause: 'M8 5v14M16 5v14',
+  short: 'M13 3a9 9 0 1 1-8.4 12M13 7v5l3 2M2 6h5m-6 4h4',
+  timer: 'M10 2h4m-2 0v3m6 3 2-2m-8 4v4l3 2',
+  sliders: 'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11',
+  cue: 'M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4',
+  info: 'M12 11v5m0-9v.3',
+  person: 'M4 20c0-8 16-8 16 0',
+  mark: 'M8 7 4 20M15 5l-4 13M22 3l-4 13',
+};
+
+export type SymbolName = keyof typeof paths;
+const weights: Partial<Record<SymbolName, number>> = {
+  progress: 3.6, pause: 3.6, check: 2.8, cue: 2.6, bell: 2.6, mark: 3.2,
+};
+
+export function Icon({ name, size = 22, tint = color.ink }: { name: SymbolName; size?: number; tint?: string }) {
+  const play = name === 'play';
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill={play ? tint : 'none'}
+    stroke={play ? 'none' : tint} strokeWidth={weights[name] ?? 2} strokeLinecap="round" strokeLinejoin="round"
+    accessible={false}>
+    <Path d={paths[name]} transform={name === 'bell' ? 'rotate(-37 12 12)' : undefined} />
+    {name === 'plan' && <Rect x={3} y={5} width={18} height={16} rx={4} />}
+    {(name === 'clock' || name === 'info') && <Circle cx={12} cy={12} r={9} />}
+    {name === 'timer' && <Circle cx={12} cy={14} r={8} />}
+    {name === 'person' && <Circle cx={12} cy={8} r={4} />}
+    {name === 'sliders' && <>
+      <Circle cx={11} cy={6} r={2} />
+      <Circle cx={16} cy={12} r={2} />
+      <Circle cx={8} cy={18} r={2} />
+    </>}
+  </Svg>;
+}

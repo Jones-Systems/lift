@@ -9,17 +9,16 @@ import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanRec
 import type { Account, Exercise, Onboarding, Plan, Preferences, Profile } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
-import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
+import type { FirstPlanCommand, FormAccountAppProps, PlanDraft, SpeechPort } from '../contract';
 import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { L, t } from '../shared/tokens';
+import * as classic from '../shared/ui';
 import {
-  Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
-  Screen, Section, Segmented, Sheet, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
-  ToggleRow, Txt,
+  Art, ChipSet, Choices, Eyebrow, Gutter, MetaLine, Nav, Notice, Panel, PlainAction, Sheet, SourceNote, Title, ToggleRow, Txt,
 } from '../shared/ui';
 import {
-  AREAS, CM_PER_IN, COACH_STYLES, DAYS, EQUIPMENT, EXPERIENCE, GOALS, KG_PER_LB, MAX_GOALS, MINUTES, TEXT_LIMITS,
+  AREAS, CM_PER_IN, COACH_STYLES, DAYS, EMPTY_INJURY, EQUIPMENT, EXPERIENCE, GOALS, KG_PER_LB, MAX_GOALS, MINUTES, TEXT_LIMITS,
   areasPhrase, coachStyleOf, hasInjuryDetail, parseInjury, resumeScreen, serializeInjury,
   type InjuryAnswer, type InjuryArea, type OnboardingScreen,
 } from './model';
@@ -38,7 +37,9 @@ const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   injury: 'Training', 'injury-check': 'Injuries', 'injury-pause': 'Injuries', coach: 'Injuries', plan: 'Coach',
 };
 
-export function OnboardingFlow({ resources, account, speech, firstPlan, firstPlanCommand, isCurrentSession, notifications, onOpenSystemSettings, onAccount, onUnauthenticated, onDone }: {
+export function OnboardingFlow({ journey, resources, account, speech, firstPlan, firstPlanCommand, onReviewPlan, isCurrentSession, notifications, onOpenSystemSettings, onAccount, onUnauthenticated, onDone }: {
+  journey?: FormAccountAppProps['journey'];
+  onReviewPlan?: () => void;
   resources: FormResources;
   account: Account;
   speech: SpeechPort;
@@ -83,6 +84,16 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const localDraft = useRef({ answers, prefs, injury, experienceNote });
   localDraft.current = { answers, prefs, injury, experienceNote };
   const screen = stack[stack.length - 1];
+  const controls = journey
+    ? (require('../../journeys/account/intake/controls') as typeof import('../../journeys/account/intake/controls')).intake[journey]
+    : classic;
+  const { ChipChoice, ChoiceRow, Fields, Gutter, Nav, PlainAction, Screen, Section, Segmented, StepFooter, StepMeta,
+    StepperField, Subtitle, TextAnswer, Title, Txt } = controls;
+  const light = journey
+    ? (require('../../journeys/account/intake/TrainingNotes') as typeof import('../../journeys/account/intake/TrainingNotes'))
+    : null;
+  const afterBody = journey ? 'goals' : 'outcome-pain';
+  const afterGoals = journey ? 'experience' : 'outcome-plans';
 
   const blocked = () => !isCurrent() || !!unresolved.current || commandInFlight.current;
   const advance = (next: OnboardingScreen) => { setBanner(null); setStack((s) => [...s, next]); };
@@ -108,32 +119,65 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     setBanner({ kind: 'error', text, retry });
   };
 
-  const reloadOnboarding = async () => (await resources.account()).onboarding;
+  const reloadOnboarding = async () => {
+    const fresh = await resources.account();
+    if (journey && fresh.accountId !== account.accountId) throw new ApiError(409, 'session_changed', 'The account changed.');
+    return fresh.onboarding;
+  };
 
   /** Revision-guarded draft save; stale reloads and keeps local edits for the user to confirm again. */
-  const handle = <T,>(result: SaveResult<T>, onSaved: (value: T) => void, retryLabel = 'Try again') => {
-    if (!isCurrent()) return false;
+  const saveDraft = async (patch: Patch, next: OnboardingScreen | 'complete') => {
+    const edits = localDraft.current;
+    const result = await guardedSave(() => resources.onboarding(current, patch), reloadOnboarding);
+    if (!isCurrent()) return;
+    const confirmed = async (value: Onboarding, retried = false) => {
+      unresolved.current = null;
+      setBanner(null);
+      setCurrent(value);
+      // New local edits remain on this step for an explicit save after the earlier command resolves.
+      const latest = localDraft.current;
+      if ((journey || next !== 'complete') && (latest.answers !== edits.answers || latest.prefs !== edits.prefs
+        || latest.injury !== edits.injury || latest.experienceNote !== edits.experienceNote)) {
+        if (journey && retried) setBanner({ kind: 'info', text: 'Your earlier answers were saved. Check your latest edits and save again.' });
+        return;
+      }
+      if (next !== 'complete') advance(next);
+      else if (journey || !retried) await completeAndPlan(value);
+    };
     switch (result.status) {
-      case 'saved': unresolved.current = null; setBanner(null); onSaved(result.value); return true;
+      case 'saved': return confirmed(result.value);
       case 'stale':
         unresolved.current = null;
         if (isOnboarding(result.latest)) setCurrent(result.latest);
         setBanner({ kind: 'info', text: COPY.stale });
-        return false;
-      case 'unknown':
-        retainUnknown('The result could not be confirmed. Retry this same action without changing it.',
-          async function retryOriginal() {
-            const next = await result.retry();
-            if (!isCurrent()) return;
-            if (next.status === 'saved') handle(next, onSaved, retryLabel);
-            else retainUnknown('The result could not be confirmed. Retry this same action without changing it.', retryOriginal);
-          });
-        return false;
+        return;
+      case 'unknown': {
+        const message = 'The result could not be confirmed. Retry this same action without changing it.';
+        const retryOriginal = async () => {
+          const retry = await result.retry();
+          if (!isCurrent()) return;
+          if (retry.status === 'saved') return confirmed(retry.value, true);
+          if (journey && retry.status === 'stale') {
+            const { latest } = retry;
+            if (matchesDraftPatch(latest, current.revision, patch)) return confirmed(latest, true);
+            unresolved.current = null;
+            if (latest.status === 'draft') {
+              setCurrent(latest);
+              setBanner({ kind: 'info', text: 'Your saved draft changed. We kept your edits here. Check them and save again.' });
+            } else {
+              setBanner({ kind: 'info', text: 'Setup is already complete. Reopen Form to review your saved answers in Settings.' });
+            }
+            return;
+          }
+          retainUnknown(message, retryOriginal);
+        };
+        retainUnknown(message, retryOriginal);
+        return;
+      }
       default:
         unresolved.current = null;
         if (result.error.status === 401) onUnauthenticated();
         else setBanner({ kind: 'error', text: errorCopy(result.error) });
-        return false;
     }
   };
 
@@ -146,28 +190,17 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       setBanner({ kind: 'error', text: 'Shorten your answer before continuing. Your full answer is still here to edit.' });
       return;
     }
-    const base = current;
-    const edits = localDraft.current;
-    const result = await guardedSave(() => resources.onboarding(base, patch), reloadOnboarding);
-    handle(result, (value) => {
-      setCurrent(value);
-      const latest = localDraft.current;
-      // New local edits remain on this step for an explicit save after the earlier command resolves.
-      if (latest.answers === edits.answers && latest.prefs === edits.prefs && latest.injury === edits.injury
-        && latest.experienceNote === edits.experienceNote) advance(next);
-    });
+    await saveDraft(patch, next);
   });
 
   /* ---------------- completion: review PATCH → keyed complete → optional first plan ---------------- */
 
   const finish = () => run(async () => {
-    let draft = current;
-    if (draft.step !== 'review' || !sameAnswers(draft, prefs)) {
+    if (current.step !== 'review' || !sameAnswers(current, prefs)) {
       const patch: Patch = { step: 'review', preferences: pick(prefs, ['trainingDaysPerWeek', 'sessionMinutes', 'equipment']) };
-      const saved = await guardedSave(() => resources.onboarding(draft, patch), reloadOnboarding);
-      if (!handle(saved, (value) => { draft = value; setCurrent(value); })) return;
+      return saveDraft(patch, 'complete');
     }
-    await completeAndPlan(draft);
+    await completeAndPlan(current);
   });
 
   const completeAndPlan = async (draft: Onboarding, wasUnknown = false) => {
@@ -225,6 +258,13 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       fresh = await resources.account();
       if (!isCurrent()) return;
       if (!matchesConfirmedAccount(fresh, account.accountId, draft)) {
+        if (journey && fresh.accountId === account.accountId && fresh.onboarding.status === 'completed') {
+          // A second device may have changed the profile since completion. Never dispatch for that other revision.
+          onAccount(fresh);
+          setStack(['ready']);
+          setBanner({ kind: 'info', text: 'Your saved answers changed. Check them in Settings before requesting a plan.' });
+          return;
+        }
         setStack(['plan']);
         setBanner({ kind: 'info', text: COPY.stale });
         return;
@@ -234,6 +274,11 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     } catch (error) {
       if (isCurrent()) setBanner({ kind: 'error', text: errorCopy(error),
         retry: () => void run(() => makePersistedFirstPlan(draft)) });
+      return;
+    }
+    if (journey && onReviewPlan) {
+      onAccount(fresh);
+      if (isCurrent()) onReviewPlan();
       return;
     }
     const key = createPlan.keyFor({ op: 'persisted-first-plan', ...confirmation });
@@ -316,9 +361,11 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     || serializeInjury({ ...injury, skipped: false }).length > TEXT_LIMITS.injuryHistory;
   const heightUnit = prefs.heightUnit ?? 'cm';
   const loadUnit = prefs.loadUnit ?? 'kg';
-  const backLabel = BACK_LABEL[screen];
+  const backLabel = journey && screen === 'goals' ? 'Height and weight' : journey && screen === 'experience' ? 'Goals' : BACK_LABEL[screen];
+  const locked = !!journey && (busy || !!unresolved.current);
+  const guidance = (reason?: string) => journey ? { reason, locked: !!unresolved.current } : {};
   const nav = (trailing?: ReactNode) => (backLabel && stack.length > 1
-    ? <Nav back={backLabel} onBack={back} trailing={trailing} />
+    ? <Nav back={backLabel} onBack={locked ? undefined : back} trailing={trailing} />
     : <Nav trailing={trailing} />);
   const notice = banner ? (
     <Notice kind={banner.kind} text={banner.text} captureId="a-onboarding-notice" announce
@@ -349,10 +396,11 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={1} /><Title text="What should your coach call you?" /><Subtitle text="First name or a nickname. You can change it later." /></Gutter>
+          <Gutter><StepMeta n={1} /><Title text={journey ? 'What should we call you?' : 'What should your coach call you?'} />
+            <Subtitle text={journey ? 'A first name or nickname works. Each time you continue, Form saves your answers to your account.' : 'First name or a nickname. You can change it later.'} /></Gutter>
           <Section>
             {notice}
-            <TextAnswer value={answers.name ?? ''} onChangeText={(v) => setAnswers({ ...answers, name: v })} testID="a-name-field" micTestID="a-name-mic"
+            <TextAnswer label={journey ? 'Name' : undefined} value={answers.name ?? ''} onChangeText={(v) => setAnswers({ ...answers, name: v })} testID="a-name-field" micTestID="a-name-mic"
               onMic={mic((text) => setAnswers((a) => ({ ...a, name: text })), TEXT_LIMITS.name)} autoComplete="given-name" maxLength={TEXT_LIMITS.name} />
             <View style={s.helper}>
               <Txt role="meta" tone="secondary">Tap the mic to say it instead.</Txt>
@@ -360,7 +408,9 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" disabled={!name || (answers.name?.length ?? 0) > TEXT_LIMITS.name} loading={busy} onPress={() => void save({ step: 'name', answers: { name } }, 'age')} />;
+      footer = <StepFooter label="Continue" disabled={!name || (answers.name?.length ?? 0) > TEXT_LIMITS.name} loading={busy}
+        {...guidance(name ? 'Shorten your name to continue.' : 'Enter a name to continue.')}
+        onPress={() => void save({ step: 'name', answers: { name } }, 'age')} />;
       break;
 
     case 'age': {
@@ -368,7 +418,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={2} /><Title text="How old are you?" /><Subtitle text="Age helps set a sensible starting point. Only you and your coach see it." /></Gutter>
+          <Gutter><StepMeta n={2} /><Title text="How old are you?" /><Subtitle text={journey ? 'Optional. You can leave this blank or change it later.' : 'Age helps set a sensible starting point. Only you and your coach see it.'} /></Gutter>
           <Section>
             {notice}
             <StepperField label="Age, years" value={age === null ? '—' : String(age)} testID="a-age-field" focused full
@@ -378,8 +428,15 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       );
       footer = (
         <StepFooter label="Continue" loading={busy} disabled={age === null} secondary="I’d rather not say"
+          {...guidance('Choose an age or skip this question below.')}
           onPress={() => void save({ step: 'measurements', answers: { age } }, 'body')}
-          onSecondary={() => { setAnswers({ ...answers, age: null }); void save({ step: 'measurements', answers: { age: null } }, 'body'); }} />
+          onSecondary={() => {
+            if (journey && blocked()) return;
+            const next = { ...answers, age: null };
+            if (journey) localDraft.current = { ...localDraft.current, answers: next };
+            setAnswers(next);
+            void save({ step: 'measurements', answers: { age: null } }, 'body');
+          }} />
       );
       break;
     }
@@ -391,8 +448,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       const inches = cm === null ? null : Math.round(cm / CM_PER_IN);
       body = (
         <>
-          {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing" onPress={() => go('outcome-pain')} />)}
-          <Gutter><StepMeta n={3} /><Title text="Height and weight" /><Subtitle text="Used to suggest starting weights. Optional, and you can update it anytime." /></Gutter>
+          {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing" disabled={locked} onPress={() => go(afterBody)} />)}
+          <Gutter><StepMeta n={3} /><Title text="Height and weight" /><Subtitle text={journey ? 'Both are optional. Skip to keep your previous settings, or continue to save the units you prefer.' : 'Used to suggest starting weights. Optional, and you can update it anytime.'} /></Gutter>
           <Section>
             {notice}
             <Segmented testID="a-units" selected={metric ? 'metric' : 'imperial'}
@@ -412,11 +469,11 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" loading={busy} onPress={() => void save({
+        <StepFooter label="Continue" loading={busy} {...guidance()} onPress={() => void save({
           step: 'measurements',
           answers: { ...(cm === null ? {} : { heightCm: round1(cm) }), ...(kg === null ? {} : { weightKg: round1(kg) }) },
           preferences: { heightUnit, loadUnit },
-        }, 'outcome-pain')} />
+        }, afterBody)} />
       );
       break;
     }
@@ -446,7 +503,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={4} /><Title text="What do you want strength for?" /><Subtitle text="Pick up to three." /></Gutter>
+          <Gutter><StepMeta n={4} /><Title text="What do you want strength for?" /><Subtitle text={journey && goals.length >= MAX_GOALS ? 'Three selected. Remove a goal to pick another.' : 'Pick up to three.'} /></Gutter>
           <Section>
             {notice}
             <Choices multi>
@@ -454,14 +511,17 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
                 const on = goals.includes(g.key);
                 return (
                   <ChoiceRow key={g.key} title={g.title} detail={g.detail} selected={on} multi testID={`a-goal-${i}`}
+                    disabled={journey ? !on && goals.length >= MAX_GOALS : undefined}
                     onPress={() => setAnswers({ ...answers, goals: on ? goals.filter((k) => k !== g.key) : goals.length < MAX_GOALS ? [...goals, g.key] : goals })} />
                 );
               })}
             </Choices>
+            {journey && light ? <light.TrainingNote variant={journey} topic="strength" /> : null}
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" disabled={goals.length === 0} loading={busy} onPress={() => void save({ step: 'goals', answers: { goals } }, 'outcome-plans')} />;
+      footer = <StepFooter label="Continue" disabled={goals.length === 0} loading={busy} {...guidance('Choose at least one goal.')}
+        onPress={() => void save({ step: 'goals', answers: { goals } }, afterGoals)} />;
       break;
     }
 
@@ -509,6 +569,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       );
       footer = (
         <StepFooter label="Continue" disabled={!answers.trainingBackground || experienceNote.length > TEXT_LIMITS.trainingContext} loading={busy}
+          {...guidance(!answers.trainingBackground ? 'Choose your experience level.' : 'Shorten your note to continue.')}
           onPress={() => void save({ step: 'background', answers: {
             trainingBackground: answers.trainingBackground ?? null, trainingContext: experienceNote,
           } }, 'injury')} />
@@ -518,9 +579,15 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     case 'injury':
       body = (
         <>
-          {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing"
-            onPress={() => { const skipped = { ...injury, skipped: true }; setInjury(skipped); void save({ step: 'injuries', answers: { injuryHistory: '' } }, 'coach'); }} />)}
-          <Gutter><StepMeta n={6} /><Title text="Anything we should work around?" /><Subtitle text="Old injuries, sore spots or surgeries. This isn’t a diagnosis." /></Gutter>
+          {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing" disabled={locked}
+            onPress={() => {
+              if (journey && blocked()) return;
+              const skipped = { ...(journey ? EMPTY_INJURY : injury), skipped: true };
+              if (journey) localDraft.current = { ...localDraft.current, injury: skipped };
+              setInjury(skipped);
+              void save({ step: 'injuries', answers: { injuryHistory: '' } }, 'coach');
+            }} />)}
+          <Gutter><StepMeta n={6} /><Title text="Anything we should work around?" /><Subtitle text={journey ? 'Optional. Share any limits you want considered. Skip clears this answer from your draft.' : 'Old injuries, sore spots or surgeries. This isn’t a diagnosis.'} /></Gutter>
           <Section>
             {notice}
             <ChipSet>
@@ -534,15 +601,17 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
             </ChipSet>
             <View style={s.tight}>
               <Txt role="meta" tone="secondary">Anything to add? What happened, what still bothers you.</Txt>
-              <TextAnswer value={injury.note} onChangeText={(note) => setInjury({ ...injury, skipped: false, note })} placeholder="Say or type it"
-                testID="a-injury-note" micTestID="a-injury-mic" onMic={mic((text) => setInjury((i) => ({ ...i, skipped: false, note: text })), TEXT_LIMITS.injuryNote)}
+              <TextAnswer value={injury.note} onChangeText={(note) => setInjury({ ...injury, skipped: false, note,
+                worsening: journey && note !== injury.note ? null : injury.worsening })} placeholder="Say or type it"
+                testID="a-injury-note" micTestID="a-injury-mic" onMic={mic((text) => setInjury((i) => ({ ...i, skipped: false,
+                  note: text, worsening: journey && text !== i.note ? null : i.worsening })), TEXT_LIMITS.injuryNote)}
                 multiline maxLength={TEXT_LIMITS.injuryNote} />
             </View>
           </Section>
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={injuryTooLong} loading={busy} onPress={() => {
+        <StepFooter label="Continue" disabled={injuryTooLong} loading={busy} {...guidance('Shorten your note to continue.')} onPress={() => {
           const answer = { ...injury, skipped: false };
           // The save guard must capture the submitted draft before React commits its queued state.
           localDraft.current = { ...localDraft.current, injury: answer };
@@ -573,6 +642,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       );
       footer = (
         <StepFooter label="Continue" disabled={injury.worsening === null || injuryTooLong} loading={busy}
+          {...guidance(injuryTooLong ? 'Go back and shorten your note.' : 'Choose an answer to continue.')}
           onPress={() => void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(injury) } }, injury.worsening === 'no' ? 'coach' : 'injury-pause')} />
       );
       break;
@@ -624,7 +694,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={!style} loading={busy} onPress={() => void save({
+        <StepFooter label="Continue" disabled={!style} loading={busy} {...guidance('Choose a coaching style.')} onPress={() => void save({
           step: 'preferences',
           preferences: { ...pick(prefs, ['coachVoice', 'communication']), ...(notifications ? { remindersEnabled: !!prefs.remindersEnabled } : {}) },
         }, 'plan')} />
@@ -636,6 +706,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       const days = prefs.trainingDaysPerWeek;
       const minutes = prefs.sessionMinutes;
       const equipment = prefs.equipment ?? [];
+      const singleChoice = journey ? { single: true, disabled: locked } : {};
       body = (
         <>
           {nav()}
@@ -644,36 +715,51 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
             {notice}
             <View style={s.group}>
               <Txt role="bodyStrong">Days a week</Txt>
-              <ChipSet>{DAYS.map((d) => <ChipChoice key={d} label={String(d)} selected={days === d} testID={`a-days-${d}`} onPress={() => setPrefs({ ...prefs, trainingDaysPerWeek: d })} />)}</ChipSet>
+              <ChipSet>{DAYS.map((d) => <ChipChoice key={d} label={String(d)} selected={days === d} testID={`a-days-${d}`}
+                {...singleChoice} onPress={() => setPrefs({ ...prefs, trainingDaysPerWeek: d })} />)}</ChipSet>
             </View>
             <View style={s.group}>
               <Txt role="bodyStrong">Minutes a session</Txt>
-              <ChipSet>{MINUTES.map((m) => <ChipChoice key={m} label={String(m)} selected={minutes === m} testID={`a-minutes-${m}`} onPress={() => setPrefs({ ...prefs, sessionMinutes: m })} />)}</ChipSet>
+              <ChipSet>{MINUTES.map((m) => <ChipChoice key={m} label={String(m)} selected={minutes === m} testID={`a-minutes-${m}`}
+                {...singleChoice} onPress={() => setPrefs({ ...prefs, sessionMinutes: m })} />)}</ChipSet>
             </View>
             <View style={s.group}>
               <Txt role="bodyStrong">Equipment you have</Txt>
               <ChipSet>
                 {EQUIPMENT.map((e) => {
                   const on = equipment.includes(e.key);
-                  return <ChipChoice key={e.key} label={e.label} selected={on} testID={`a-equipment-${e.key}`}
+                  return <ChipChoice key={e.key} label={journey && e.key === 'bodyweight' ? 'Bodyweight' : e.label}
+                    selected={on} testID={`a-equipment-${e.key}`} {...(journey ? { disabled: locked } : {})}
                     onPress={() => setPrefs({ ...prefs, equipment: on ? equipment.filter((k) => k !== e.key) : [...equipment, e.key] })} />;
                 })}
               </ChipSet>
             </View>
           </Section>
-          <Gutter><Txt role="meta" tone="secondary" style={s.gap16}>You can edit every plan later, down to reps and weight.</Txt></Gutter>
+          {journey && light ? (
+            <Section>
+              <light.TrainingNote variant={journey} topic="week" />
+              <PlainAction label="Review my answers from the start" captureId="intake-edit" disabled={locked || current.status === 'completed'} onPress={() => {
+                if (blocked() || current.status === 'completed') return;
+                setBanner(null);
+                setStack(['name']);
+              }} />
+            </Section>
+          ) : <Gutter><Txt role="meta" tone="secondary" style={s.gap16}>You can edit every plan later, down to reps and weight.</Txt></Gutter>}
         </>
       );
       footer = (
-        <StepFooter label="Build my plan" testID="a-build" loading={busy}
+        <StepFooter label={journey && onReviewPlan ? 'Save and review' : journey && !firstPlan && !firstPlanCommand ? 'Save my answers' : 'Build my plan'}
+          testID="a-build" loading={busy} {...guidance('Choose training days and a session length.')}
           disabled={!DAYS.includes(days as never) || !MINUTES.includes(minutes as never)} onPress={() => void finish()} />
       );
       break;
     }
 
     default:
-      body = <Ready name={name} plan={plan} areas={injury.areas} notice={notice} />;
-      footer = <StepFooter label="Go to Today" testID="a-go-today" onPress={() => { if (!blocked()) onDone(plan); }} disabled={busy || !!unresolved.current} />;
+      body = journey && light
+        ? <light.SetupSaved variant={journey} name={name} plan={plan} notice={notice} />
+        : <Ready name={name} plan={plan} areas={injury.areas} notice={notice} />;
+      footer = <StepFooter label="Go to Today" testID="a-go-today" {...guidance()} onPress={() => { if (!blocked()) onDone(plan); }} disabled={busy || !!unresolved.current} />;
   }
 
   return (
@@ -802,15 +888,25 @@ function UrgentCareSheet({ visible, onClose }: { visible: boolean; onClose: () =
 
 /* ---------------- helpers ---------------- */
 
-function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding): boolean {
-  const equal = (left: unknown, right: unknown): boolean => {
-    if (Object.is(left, right)) return true;
-    if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
-    const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
-    return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
-  };
-  const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
+function equal(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
+}
+
+function suppliedMatches(supplied: object, saved: object): boolean {
+  return Object.entries(supplied).every(([key, value]) =>
     value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
+}
+
+function matchesDraftPatch(latest: Onboarding, revision: number, patch: Patch): boolean {
+  return latest.status === 'draft' && Number.isSafeInteger(latest.revision) && latest.revision > revision &&
+    latest.step === patch.step && suppliedMatches(patch.answers ?? {}, latest.answers) &&
+    suppliedMatches(patch.preferences ?? {}, latest.preferences);
+}
+
+function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding): boolean {
   return fresh.accountId === accountId && fresh.onboarding.status === 'completed' &&
     fresh.onboarding.revision === draft.revision && equal(fresh.onboarding.answers, draft.answers) &&
     equal(fresh.onboarding.preferences, draft.preferences) && suppliedMatches(draft.answers, fresh.profile) &&
