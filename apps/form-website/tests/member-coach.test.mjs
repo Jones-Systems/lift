@@ -123,16 +123,16 @@ test('a missing account disables capture while authored examples and the demo re
   await f.ui.dispose();
 });
 
-for (const [name, state] of [['NotAllowedError', 'denied'], ['NotFoundError', 'no-mic'], ['NotReadableError', 'device-busy'], ['AbortError', 'interrupted'], ['UnknownDeviceFailure', 'failed']]) {
-  test(`${name} has bounded visible feedback, cleanup and no automatic retry`, async () => {
+test('device errors have bounded visible feedback, cleanup and no automatic retry', async () => {
+  for (const [name, state] of [['NotAllowedError', 'denied'], ['NotFoundError', 'no-mic'], ['NotReadableError', 'device-busy'], ['AbortError', 'interrupted'], ['UnknownDeviceFailure', 'failed']]) {
     const f = fixture(); f.choose(); f.start();
     f.pending.reject(Object.assign(new Error('PRIVATE DEVICE SERIAL'), { name })); await flush();
     assert.equal(f.ui.snapshot().micState, state); assert.doesNotMatch(f.root.innerHTML, /PRIVATE DEVICE SERIAL|UnknownDeviceFailure/);
     released(f, []); assert.equal(f.calls.length, 1);
     f.tick(); f.expire(); await flush(); assert.equal(f.calls.length, 1);
     await f.ui.dispose();
-  });
-}
+  }
+});
 
 test('RMS meter has no speaker connection; Stop synchronously ends every track and closes audio', async () => {
   const f = fixture(), audio = track(), extra = track({ kind: 'video' }); await listening(f, audio, extra);
@@ -145,32 +145,32 @@ test('RMS meter has no speaker connection; Stop synchronously ends every track a
   await f.ui.dispose(); assert.equal(f.root.count(), 0); assert.equal(f.subscriptions.size, 0);
 });
 
-for (const [name, trigger, state] of [
-  ['timeout', f => f.expire(), 'timeout'],
-  ['pagehide', f => f.page.emit('pagehide'), 'navigation'],
-  ['hidden', f => f.hide(), 'hidden'],
-  ['account switch', f => f.setAccount({ ...identity, accountId: 'other' }), 'account-changed'],
-  ['session generation', f => f.setAccount({ ...identity, accountEpoch: 2 }), 'account-changed'],
-  ['signout', f => f.setAccount(null), 'signedout'],
-  ['navigation dispose', f => f.ui.dispose(), 'disposed'],
-]) {
-  test(`${name} immediately cancels active capture and cleans all resources`, async () => {
+test('lifecycle and account triggers immediately cancel active capture and clean all resources', async () => {
+  for (const [, trigger, state] of [
+    ['timeout', f => f.expire(), 'timeout'],
+    ['pagehide', f => f.page.emit('pagehide'), 'navigation'],
+    ['hidden', f => f.hide(), 'hidden'],
+    ['account switch', f => f.setAccount({ ...identity, accountId: 'other' }), 'account-changed'],
+    ['session generation', f => f.setAccount({ ...identity, accountEpoch: 2 }), 'account-changed'],
+    ['signout', f => f.setAccount(null), 'signedout'],
+    ['navigation dispose', f => f.ui.dispose(), 'disposed'],
+  ]) {
     const f = fixture(), audio = track(); await listening(f, audio);
     trigger(f); assert.equal(audio.readyState, 'ended'); assert.equal(f.contexts[0].closed, 1);
     await flush(); released(f, [audio]); assert.equal(f.ui.snapshot().micState, state);
     if (['account-changed', 'signedout'].includes(state)) assert.equal(f.ui.snapshot().localOnly, false);
     await f.ui.dispose(); assert.equal(f.root.count(), 0); assert.equal(f.subscriptions.size, 0);
-  });
-}
+  }
+});
 
-for (const [name, fire, state] of [['ended', audio => audio.end(), 'revoked-ended'], ['mute', audio => audio.emit('mute'), 'interrupted']]) {
-  test(`${name} stops the level check without relying on track.stop emitting an event`, async () => {
+test('ended and mute track events stop the level check without relying on track.stop emitting an event', async () => {
+  for (const [, fire, state] of [['ended', audio => audio.end(), 'revoked-ended'], ['mute', audio => audio.emit('mute'), 'interrupted']]) {
     const f = fixture(), audio = track(); await listening(f, audio);
     fire(audio); await flush(); released(f, [audio]);
     assert.equal(f.ui.snapshot().micState, state); assert.equal(audio.stops, 1);
     await f.ui.dispose();
-  });
-}
+  }
+});
 
 test('cancelled permission stays owned until the same lease disposes a late grant', async () => {
   const f = fixture(), audio = track(); f.choose(); f.start();
@@ -183,14 +183,14 @@ test('cancelled permission stays owned until the same lease disposes a late gran
   await f.ui.dispose();
 });
 
-for (const [name, trigger] of [['navigation', f => f.page.emit('pagehide')], ['hidden', f => f.hide()], ['account', f => f.setAccount({ ...identity, authSessionId: 'new-session' })], ['signout', f => f.setAccount(null)]]) {
-  test(`pending permission on ${name} cannot revive capture after late grant`, async () => {
+test('pending permission on lifecycle or account boundaries cannot revive capture after late grant', async () => {
+  for (const [, trigger] of [['navigation', f => f.page.emit('pagehide')], ['hidden', f => f.hide()], ['account', f => f.setAccount({ ...identity, authSessionId: 'new-session' })], ['signout', f => f.setAccount(null)]]) {
     const f = fixture(), audio = track(); f.choose(); f.start(); trigger(f);
     assert.equal(f.contexts[0].closed, 1); f.pending.resolve(stream(audio)); await flush();
     assert.equal(audio.stops, 1); released(f, [audio]); assert.equal(f.contexts[0].sources.length, 0);
     await f.ui.dispose();
-  });
-}
+  }
+});
 
 test('dispose removes UI/subscription listeners synchronously and prevents ownership across repaint', async () => {
   const f = fixture(), audio = track(); f.choose(); f.start();
@@ -256,8 +256,8 @@ test('track revocation during a pending audio resume stops capture immediately',
   resume.resolve(); await flush(); assert.equal(f.contexts[0].sources.length, 0); await f.ui.dispose();
 });
 
-for (const failure of ['track', 'context']) {
-  test(`${failure} cleanup failure stays visible and blocks new ownership, including after dispose`, async () => {
+test('track and context cleanup failures stay visible and block new ownership, including after dispose', async () => {
+  for (const failure of ['track', 'context']) {
     const f = fixture(failure === 'context' ? { close: () => Promise.reject(new Error('PRIVATE CLEANUP')) } : {});
     const audio = track({ stopFails: failure === 'track' }), other = track(); await listening(f, audio, other);
     const result = await f.ui.stop();
@@ -269,8 +269,8 @@ for (const failure of ['track', 'context']) {
     const disposal = await f.ui.dispose(); assert.equal(disposal.cleanup, 'incomplete');
     const second = fixture({ mediaDevices: f.mediaDevices }); second.choose(); second.start();
     assert.equal(second.ui.snapshot().gateBlocked, true); assert.equal(f.calls.length, 1); await second.ui.dispose();
-  });
-}
+  }
+});
 
 test('written selections and every fictional event perform zero capture, network or storage work', async t => {
   const forbidden = () => assert.fail('Unexpected external effect');

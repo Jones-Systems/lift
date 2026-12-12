@@ -480,50 +480,54 @@ test('a draft cannot silently adopt a newer confirmed revision or survive backgr
   await assert.rejects(m.ui.perform('save-plan', { name: 'Discarded draft' }), /plan_editor_required/); m.ui.dispose();
 });
 
-for (const operation of ['create', 'archive']) test(`unknown plan ${operation} preserves an exact replay recipe and confirms only one effect`, async () => {
-  let lost = false;
-  const f = planFixture({ initial: operation === 'create' ? [] : [plan], after: call => {
-    if (!lost && (operation === 'create' ? call.path === '/v1/plans' : call.path.endsWith('/archive'))) { lost = true; throw new Error('committed response lost'); }
-  } }), m = mounted(f.session);
-  await m.ui.perform('refresh');
-  if (operation === 'create') { await m.ui.perform('new-plan'); await m.ui.perform('save-plan', editorValues(m)); }
-  else { await m.ui.perform('plan', { id: 'plan1' }); await m.ui.perform('archive-plan', { confirmed: 'on' }); }
-  assert.match(m.root.innerHTML, /Retry the same submitted change/);
-  assert.equal(f.effects.length, 1);
-  const slot = operation === 'create' ? 'plans:create' : 'plan:plan1';
-  const pending = f.session.snapshot().application.resources[slot].pending;
-  await m.ui.perform('plans');
-  if (operation === 'archive') await m.ui.perform('plan', { id: 'plan1' });
-  assert.equal(f.session.snapshot().application.resources[slot].status, 'unknown');
-  await m.hide(); await m.show(); await m.ui.perform('resume');
-  await m.ui.perform('retry-write');
-  assert.equal(f.effects.length, 1);
-  const attempts = f.calls.filter(call => call.path === pending.path && call.method === pending.method);
-  assert.equal(attempts.length, 2);
-  assert.equal(attempts[1].key, pending.key); assert.deepEqual(attempts[1].payload, pending.body);
-  assert.equal(f.session.snapshot().application.selectedView, 'plans');
-  assert.doesNotMatch(m.root.innerHTML, /Retry the same submitted change/);
-  assert.match(m.root.innerHTML, operation === 'archive' ? /archived plan is read-only/ : /Manual plan/); m.ui.dispose();
+test('unknown plan create and archive preserve an exact replay recipe and confirm only one effect', async () => {
+  for (const operation of ['create', 'archive']) {
+    let lost = false;
+    const f = planFixture({ initial: operation === 'create' ? [] : [plan], after: call => {
+      if (!lost && (operation === 'create' ? call.path === '/v1/plans' : call.path.endsWith('/archive'))) { lost = true; throw new Error('committed response lost'); }
+    } }), m = mounted(f.session);
+    await m.ui.perform('refresh');
+    if (operation === 'create') { await m.ui.perform('new-plan'); await m.ui.perform('save-plan', editorValues(m)); }
+    else { await m.ui.perform('plan', { id: 'plan1' }); await m.ui.perform('archive-plan', { confirmed: 'on' }); }
+    assert.match(m.root.innerHTML, /Retry the same submitted change/);
+    assert.equal(f.effects.length, 1);
+    const slot = operation === 'create' ? 'plans:create' : 'plan:plan1';
+    const pending = f.session.snapshot().application.resources[slot].pending;
+    await m.ui.perform('plans');
+    if (operation === 'archive') await m.ui.perform('plan', { id: 'plan1' });
+    assert.equal(f.session.snapshot().application.resources[slot].status, 'unknown');
+    await m.hide(); await m.show(); await m.ui.perform('resume');
+    await m.ui.perform('retry-write');
+    assert.equal(f.effects.length, 1);
+    const attempts = f.calls.filter(call => call.path === pending.path && call.method === pending.method);
+    assert.equal(attempts.length, 2);
+    assert.equal(attempts[1].key, pending.key); assert.deepEqual(attempts[1].payload, pending.body);
+    assert.equal(f.session.snapshot().application.selectedView, 'plans');
+    assert.doesNotMatch(m.root.innerHTML, /Retry the same submitted change/);
+    assert.match(m.root.innerHTML, operation === 'archive' ? /archived plan is read-only/ : /Manual plan/); m.ui.dispose();
+  }
 });
 
-for (const outcome of ['matching', 'conflicting', 'unchanged']) test(`unknown revision-only edit uses explicit ${outcome} reconciliation without replay`, async () => {
-  const f = planFixture({ before: (call, { records }) => {
-    if (call.method === 'PATCH' && call.path === '/v1/plans/plan1') {
-      if (outcome !== 'unchanged') { const saved = records.get('plan1'); saved.revision++; saved.name = outcome === 'matching' ? call.payload.name : 'Another edit'; }
-      throw new Error('edit response lost');
-    }
-  } }), m = mounted(f.session);
-  await m.ui.perform('refresh'); await m.ui.perform('plan', { id: 'plan1' }); await m.ui.perform('edit-plan');
-  await m.ui.perform('save-plan', { name: 'Requested edit' });
-  assert.match(m.root.innerHTML, /Check plan edit outcome/);
-  assert.doesNotMatch(m.root.innerHTML, /Retry the same submitted change/);
-  await m.ui.perform('plan', { id: 'plan1' }); assert.equal(f.session.snapshot().application.resources['plan:plan1'].status, 'unknown');
-  await m.ui.perform('reconcile-plan');
-  assert.equal(f.session.snapshot().application.resources['plan:plan1'].status, outcome === 'matching' ? 'ready' : outcome === 'conflicting' ? 'conflict' : 'unknown');
-  assert.equal(f.calls.filter(call => call.method === 'PATCH').length, 1);
-  if (outcome === 'matching') assert.doesNotMatch(m.root.innerHTML, /data-form="plan-editor"/);
-  else assert.match(m.root.innerHTML, /data-form="plan-editor"/);
-  m.ui.dispose();
+test('unknown revision-only edit uses explicit matching, conflicting, or unchanged reconciliation without replay', async () => {
+  for (const outcome of ['matching', 'conflicting', 'unchanged']) {
+    const f = planFixture({ before: (call, { records }) => {
+      if (call.method === 'PATCH' && call.path === '/v1/plans/plan1') {
+        if (outcome !== 'unchanged') { const saved = records.get('plan1'); saved.revision++; saved.name = outcome === 'matching' ? call.payload.name : 'Another edit'; }
+        throw new Error('edit response lost');
+      }
+    } }), m = mounted(f.session);
+    await m.ui.perform('refresh'); await m.ui.perform('plan', { id: 'plan1' }); await m.ui.perform('edit-plan');
+    await m.ui.perform('save-plan', { name: 'Requested edit' });
+    assert.match(m.root.innerHTML, /Check plan edit outcome/);
+    assert.doesNotMatch(m.root.innerHTML, /Retry the same submitted change/);
+    await m.ui.perform('plan', { id: 'plan1' }); assert.equal(f.session.snapshot().application.resources['plan:plan1'].status, 'unknown');
+    await m.ui.perform('reconcile-plan');
+    assert.equal(f.session.snapshot().application.resources['plan:plan1'].status, outcome === 'matching' ? 'ready' : outcome === 'conflicting' ? 'conflict' : 'unknown');
+    assert.equal(f.calls.filter(call => call.method === 'PATCH').length, 1);
+    if (outcome === 'matching') assert.doesNotMatch(m.root.innerHTML, /data-form="plan-editor"/);
+    else assert.match(m.root.innerHTML, /data-form="plan-editor"/);
+    m.ui.dispose();
+  }
 });
 
 test('pending plan creation admits signout, fences late UI work and discards its generation-bound recipe', async () => {
@@ -661,33 +665,35 @@ test('newer settings readback retains the draft revision and requires deliberate
   assert.deepEqual(f.calls.find(call => call.method === 'PATCH').payload, { expectedRevision: 2, communication: 'detailed' }); m.ui.dispose();
 });
 
-for (const outcome of ['matching', 'conflicting', 'unchanged']) test(`uncertain preference write has ${outcome} revision reconciliation without replay`, async () => {
-  let saved = preferences();
-  const f = fixture(call => {
-    if (call.path !== '/v1/me/preferences') return undefined;
-    if (call.method === 'PATCH') {
-      assert.deepEqual(call.payload, { expectedRevision: 1, equipment: [], remindersEnabled: true });
-      if (outcome !== 'unchanged') saved = { ...saved, revision: 2, equipment: [], remindersEnabled: outcome === 'matching' };
-      throw new Error('reply lost');
-    }
-    return response(saved);
-  }), m = mounted(f.session); await settings(m);
-  await m.ui.perform('save-preferences', { equipment: [], remindersEnabled: true });
-  await m.ui.perform('preferences');
-  assert.equal(f.session.snapshot().application.resources.preferences.status, 'unknown');
-  await assert.rejects(m.ui.perform('save-preferences'), /unknown_intent_pending/);
-  await m.ui.perform('reconcile-preferences');
-  const state = f.session.snapshot().application.resources.preferences;
-  assert.equal(state.status, { matching: 'ready', conflicting: 'conflict', unchanged: 'unknown' }[outcome]);
-  assert.equal(f.calls.filter(call => call.method === 'PATCH').length, 1);
-  if (outcome === 'matching') assert.match(m.root.innerHTML, /value="true" selected/);
-  if (outcome === 'conflicting') {
+test('uncertain preference write has matching, conflicting, or unchanged revision reconciliation without replay', async () => {
+  for (const outcome of ['matching', 'conflicting', 'unchanged']) {
+    let saved = preferences();
+    const f = fixture(call => {
+      if (call.path !== '/v1/me/preferences') return undefined;
+      if (call.method === 'PATCH') {
+        assert.deepEqual(call.payload, { expectedRevision: 1, equipment: [], remindersEnabled: true });
+        if (outcome !== 'unchanged') saved = { ...saved, revision: 2, equipment: [], remindersEnabled: outcome === 'matching' };
+        throw new Error('reply lost');
+      }
+      return response(saved);
+    }), m = mounted(f.session); await settings(m);
+    await m.ui.perform('save-preferences', { equipment: [], remindersEnabled: true });
     await m.ui.perform('preferences');
-    await assert.rejects(m.ui.perform('save-preferences'), /preferences_draft_stale/);
-    await m.ui.perform('replace-preferences-draft');
-    assert.match(m.root.innerHTML, /value="false" selected/);
+    assert.equal(f.session.snapshot().application.resources.preferences.status, 'unknown');
+    await assert.rejects(m.ui.perform('save-preferences'), /unknown_intent_pending/);
+    await m.ui.perform('reconcile-preferences');
+    const state = f.session.snapshot().application.resources.preferences;
+    assert.equal(state.status, { matching: 'ready', conflicting: 'conflict', unchanged: 'unknown' }[outcome]);
+    assert.equal(f.calls.filter(call => call.method === 'PATCH').length, 1);
+    if (outcome === 'matching') assert.match(m.root.innerHTML, /value="true" selected/);
+    if (outcome === 'conflicting') {
+      await m.ui.perform('preferences');
+      await assert.rejects(m.ui.perform('save-preferences'), /preferences_draft_stale/);
+      await m.ui.perform('replace-preferences-draft');
+      assert.match(m.root.innerHTML, /value="false" selected/);
+    }
+    m.ui.dispose();
   }
-  m.ui.dispose();
 });
 
 test('recorded totals load only explicitly and ready zero totals differ from unavailable history', async () => {
@@ -863,36 +869,40 @@ test('Profile reload holds stale draft until explicit replacement rather than re
   await m.ui.perform('save-profile', { age: '36' }); assert.deepEqual(f.patches()[0].payload, { age: 36, expectedRevision: 2 }); m.ui.dispose();
 });
 
-for (const outcome of ['matching', 'conflicting', 'unchanged']) test(`Profile unknown save requires explicit ${outcome} reconciliation with no replay`, async () => {
-  const f = profileFixture({ before: (call, state) => {
-    if (call.method === 'PATCH') {
-      if (outcome !== 'unchanged') state.set({ ...state.saved, revision: 2, name: outcome === 'matching' ? call.payload.name : 'someone else' });
-      throw new Error('lost response');
-    }
-  } }), m = mounted(f.session, { keyFactory: undefined }); await loadProfile(m);
-  await m.ui.perform('save-profile', { name: 'new name' });
-  await m.ui.perform('profile'); assert.equal(f.session.snapshot().application.resources.profile.status, 'unknown');
-  assert.match(m.root.innerHTML, /Check profile save outcome/);
-  assert.equal(m.root.innerHTML.includes('data-action="retry-write"'), false);
-  await assert.rejects(m.ui.perform('save-profile'), /unknown_intent_pending/);
-  await assert.rejects(m.ui.perform('save-preferences', { communication: 'detailed' }), /unknown_intent_pending/);
-  await m.ui.perform('reconcile-profile');
-  assert.equal(f.session.snapshot().application.resources.profile.status, { matching: 'ready', conflicting: 'conflict', unchanged: 'unknown' }[outcome]);
-  assert.equal(f.patches().length, 1);
-  if (outcome === 'matching') { await m.ui.perform('save-profile'); assert.equal(f.patches().length, 1); }
-  else assert.match(m.root.innerHTML, /value="new name"/);
-  m.ui.dispose();
+test('Profile unknown save requires explicit matching, conflicting, or unchanged reconciliation with no replay', async () => {
+  for (const outcome of ['matching', 'conflicting', 'unchanged']) {
+    const f = profileFixture({ before: (call, state) => {
+      if (call.method === 'PATCH') {
+        if (outcome !== 'unchanged') state.set({ ...state.saved, revision: 2, name: outcome === 'matching' ? call.payload.name : 'someone else' });
+        throw new Error('lost response');
+      }
+    } }), m = mounted(f.session, { keyFactory: undefined }); await loadProfile(m);
+    await m.ui.perform('save-profile', { name: 'new name' });
+    await m.ui.perform('profile'); assert.equal(f.session.snapshot().application.resources.profile.status, 'unknown');
+    assert.match(m.root.innerHTML, /Check profile save outcome/);
+    assert.equal(m.root.innerHTML.includes('data-action="retry-write"'), false);
+    await assert.rejects(m.ui.perform('save-profile'), /unknown_intent_pending/);
+    await assert.rejects(m.ui.perform('save-preferences', { communication: 'detailed' }), /unknown_intent_pending/);
+    await m.ui.perform('reconcile-profile');
+    assert.equal(f.session.snapshot().application.resources.profile.status, { matching: 'ready', conflicting: 'conflict', unchanged: 'unknown' }[outcome]);
+    assert.equal(f.patches().length, 1);
+    if (outcome === 'matching') { await m.ui.perform('save-profile'); assert.equal(f.patches().length, 1); }
+    else assert.match(m.root.innerHTML, /value="new name"/);
+    m.ui.dispose();
+  }
 });
 
-for (const mode of ['malformed', 'failed']) test(`Profile ${mode} save/read never presents confirmed success or loses the draft`, async () => {
-  let bad = false;
-  const f = profileFixture({ before: call => {
-    if (call.method === 'PATCH') { bad = true; return response({ revision: 2, name: 'new' }); }
-    if (bad) { if (mode === 'failed') throw new Error('read failed'); return response({ revision: 2 }); }
-  } }), m = mounted(f.session); await loadProfile(m);
-  await m.ui.perform('save-profile', { name: 'my draft' }); await m.ui.perform('reconcile-profile');
-  assert.equal(f.session.snapshot().application.resources.profile.status, 'unknown');
-  assert.match(m.root.innerHTML, /value="my draft"/); assert.equal(f.patches().length, 1); m.ui.dispose();
+test('Profile malformed or failed save/read never presents confirmed success or loses the draft', async () => {
+  for (const mode of ['malformed', 'failed']) {
+    let bad = false;
+    const f = profileFixture({ before: call => {
+      if (call.method === 'PATCH') { bad = true; return response({ revision: 2, name: 'new' }); }
+      if (bad) { if (mode === 'failed') throw new Error('read failed'); return response({ revision: 2 }); }
+    } }), m = mounted(f.session); await loadProfile(m);
+    await m.ui.perform('save-profile', { name: 'my draft' }); await m.ui.perform('reconcile-profile');
+    assert.equal(f.session.snapshot().application.resources.profile.status, 'unknown');
+    assert.match(m.root.innerHTML, /value="my draft"/); assert.equal(f.patches().length, 1); m.ui.dispose();
+  }
 });
 
 test('Profile pending save allows signout, clears draft immediately and fences the late result', async () => {
