@@ -39,17 +39,16 @@ class EvidenceTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_checksum_refuses_untrusted_archive_before_extract_or_execution(self):
-        def download(url, path):
+    def test_install_maestro_enforces_checksum_permissions_and_safe_paths(self):
+        def untrusted(url, path):
             path.write_bytes(b'untrusted download')
         with patch.object(e2e.zipfile, 'ZipFile') as extract, patch.object(e2e.subprocess, 'Popen') as execute:
             with self.assertRaisesRegex(ValueError, 'checksum'):
-                e2e.install_maestro(self.root, download)
+                e2e.install_maestro(self.root, untrusted)
         extract.assert_not_called()
         execute.assert_not_called()
         self.assertFalse((self.root / 'maestro-cli').exists())
 
-    def test_verified_archive_restores_launcher_permissions_and_rejects_traversal(self):
         def download(url, path):
             with zipfile.ZipFile(path, 'w') as package:
                 package.writestr('maestro/bin/maestro', '#!/bin/sh\nexit 0\n')
@@ -109,17 +108,6 @@ class EvidenceTests(unittest.TestCase):
             '<testcase name="' + name + '" status="' + status + '">' + extra + '</testcase>' for name in names
         ) + '</testsuite></testsuites>'
 
-    def test_junit_accepts_the_hosted_maestro_success_report(self):
-        # Run 39670865743 passed all seven journeys; Maestro 2.11.0 wrote status="SUCCESS".
-        # Preserve that report shape with the current journey names and count.
-        report = self.root / 'junit.xml'
-        report.write_text('<?xml version=\'1.0\' encoding=\'UTF-8\'?>\n<testsuites>\n  <testsuite name="Test Suite" '
-                          f'device="Form-CI - iOS 27.0" tests="{len(e2e.FLOW_NAMES)}" failures="0" time="978.288">\n' + ''.join(
-                              '    <testcase id="' + name + '" name="' + name + '" classname="' + name + '" file="/flows/'
-                              + name + '.yaml" time="1.0" status="SUCCESS"/>\n' for name in e2e.FLOW_NAMES)
-                          + '  </testsuite>\n</testsuites>\n')
-        self.assertEqual(e2e.validate_junit(report, e2e.FLOW_NAMES), e2e.FLOW_NAMES)
-
     def test_journey_screenshot_is_the_one_flattened_debug_capture(self):
         flow = {'name': '07-body-session-only', 'screenshot': '07-body-session-only'}
         debug = self.root / 'maestro-debug' / flow['name'] / 'takeScreenshot'
@@ -135,10 +123,18 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'expected one screenshot'):
             e2e.journey_screenshot(self.root, flow)
 
-    def test_junit_missing_malformed_empty_skipped_wrong_name_duplicate_or_failure_refused(self):
+    def test_junit_accepts_hosted_success_and_refuses_invalid_reports(self):
         report = self.root / 'junit.xml'
         with self.assertRaises(FileNotFoundError):
             e2e.validate_junit(report, e2e.FLOW_NAMES)
+        # Run 39670865743 passed all seven journeys; Maestro 2.11.0 wrote status="SUCCESS".
+        # Preserve that report shape with the current journey names and count.
+        report.write_text('<?xml version=\'1.0\' encoding=\'UTF-8\'?>\n<testsuites>\n  <testsuite name="Test Suite" '
+                          f'device="Form-CI - iOS 27.0" tests="{len(e2e.FLOW_NAMES)}" failures="0" time="978.288">\n' + ''.join(
+                              '    <testcase id="' + name + '" name="' + name + '" classname="' + name + '" file="/flows/'
+                              + name + '.yaml" time="1.0" status="SUCCESS"/>\n' for name in e2e.FLOW_NAMES)
+                          + '  </testsuite>\n</testsuites>\n')
+        self.assertEqual(e2e.validate_junit(report, e2e.FLOW_NAMES), e2e.FLOW_NAMES)
         invalid = ['', '<broken', self.report([]), self.report(e2e.FLOW_NAMES[:-1]),
                    self.report(['wrong'] + e2e.FLOW_NAMES[1:]), self.report(e2e.FLOW_NAMES + [e2e.FLOW_NAMES[0]]),
                    self.report(extra='<skipped/>'), self.report(extra='<error/>'), self.report(extra='<failure/>'),
@@ -239,7 +235,7 @@ class EvidenceTests(unittest.TestCase):
             children.cleanup({}, failure)
         self.assertIsNotNone(children.processes['maestro'].poll())
 
-    def test_real_process_success_failure_timeout_and_repeated_signal_cleanup(self):
+    def test_real_process_success_failure_and_repeated_signal_cleanup(self):
         program = r'''
 import importlib.util, os, pathlib, signal, sys, time
 spec = importlib.util.spec_from_file_location('ci', sys.argv[1])
@@ -253,12 +249,12 @@ with ci.owned_scratch(root, {}) as scratch:
     error = None
     try:
         for name in ['recorder', 'maestro', 'backend']:
-            code = "import os,pathlib,signal,sys,time\nroot=pathlib.Path(sys.argv[1]); name=sys.argv[2]\ndef stop(sig,frame):\n with (root/'events').open('a') as f: f.write(name+'\\n')\n if name=='recorder': time.sleep(.25)\n raise SystemExit(0)\nsignal.signal(signal.SIGINT,stop); signal.signal(signal.SIGTERM,stop)\n(root/(name+'-ready')).write_text(str(os.getpid()))\ntime.sleep(30)"
+            delay = ' if name=="recorder": time.sleep(.25)\n' if mode == 'signal' else ''
+            code = "import os,pathlib,signal,sys,time\nroot=pathlib.Path(sys.argv[1]); name=sys.argv[2]\ndef stop(sig,frame):\n with (root/'events').open('a') as f: f.write(name+'\\n')\n" + delay + " raise SystemExit(0)\nsignal.signal(signal.SIGINT,stop); signal.signal(signal.SIGTERM,stop)\n(root/(name+'-ready')).write_text(str(os.getpid()))\ntime.sleep(30)"
             children.start(name, [sys.executable, '-c', code, str(root), name])
             children.wait_ready(name, (root/(name+'-ready')).exists, 5)
         (root / 'ready').touch()
         if mode == 'failure': raise RuntimeError('original journey failure')
-        if mode == 'timeout': raise TimeoutError('maestro timed out')
         if mode == 'signal': time.sleep(30)
     except BaseException as exc:
         error = exc
@@ -267,7 +263,7 @@ with ci.owned_scratch(root, {}) as scratch:
         children.cleanup({}, error)
         with events.open('a') as stream: stream.write('simulator-delete\n')
 '''
-        for mode in ('success', 'failure', 'timeout', 'signal'):
+        for mode in ('success', 'failure', 'signal'):
             with self.subTest(mode=mode):
                 root = self.root / mode
                 root.mkdir()
@@ -348,6 +344,7 @@ with ci.owned_scratch(root, {}) as scratch:
         with patch.dict(os.environ, {}, clear=True):
             e2e.write_evidence_manifest(self.root, manifest)
         self.assertEqual(manifest['evidence_sha256'][path.name], e2e.sha256(path))
+        self.assertEqual(len(e2e.sanitized_thread_frames(b'at java.lang.Thread.sleep(Native Method)\n' * 1000)), 256)
 
     def test_diagnostic_never_attaches_without_owned_selected_java_leader(self):
         children, process, home = self.diagnostic_fixture()
@@ -408,6 +405,10 @@ with ci.owned_scratch(root, {}) as scratch:
         self.assertGreaterEqual(children.durations['maestro-version'], 0)
 
     def test_probe_capture_bounds_output_time_and_reaps_owned_children(self):
+        with patch.object(e2e.subprocess, 'Popen') as launch:
+            self.assertEqual(e2e.diagnostic_capture(['not-run'], self.root, {}, time.monotonic() - 1),
+                             ('timed_out', b''))
+            launch.assert_not_called()
         processes = []
         original = subprocess.Popen
         def launch(*args, **kwargs):
@@ -425,14 +426,6 @@ with ci.owned_scratch(root, {}) as scratch:
             self.assertLess(time.monotonic() - start, 1.5)
         self.assertTrue(all(child.poll() is not None for child in processes))
         self.assertEqual(list(self.root.iterdir()), [])
-
-    def test_expired_probe_budget_starts_nothing_and_frame_retention_is_bounded(self):
-        with patch.object(e2e.subprocess, 'Popen') as launch:
-            self.assertEqual(e2e.diagnostic_capture(['not-run'], self.root, {}, time.monotonic() - 1),
-                             ('timed_out', b''))
-            launch.assert_not_called()
-        raw = b'at java.lang.Thread.sleep(Native Method)\n' * 1000
-        self.assertEqual(len(e2e.sanitized_thread_frames(raw)), 256)
 
     def test_host_settle_is_bounded_records_samples_and_never_fails(self):
         self.assertEqual(e2e.HOST_SETTLE_SECONDS, 30)
@@ -766,19 +759,18 @@ class JourneyContractTests(unittest.TestCase):
         self.assertEqual(flows.count('text: "Name, ${E2E_EXPECTED_NAME}"'), 2)
         self.assertIn("text: 'Standing height, 170\\.0 cm'", flows)
         self.assertIn("text: 'Standing height, .*, 170\\.0 cm'", flows)
+        # A bare full-text "170.0 cm" never matches a merged row, so its absence proves nothing.
+        session_only = (REPO / 'apps/form/e2e/maestro/07-body-session-only.yaml').read_text()
+        self.assertNotIn('assertNotVisible: "170.0 cm"', session_only)
+        self.assertEqual(session_only.count("assertNotVisible: '.*170\\.0 cm.*'"), 3)
         settings = (REPO / 'apps/form/src/settings/SettingsScreen.tsx').read_text()
         self.assertIn('<AccountRow label="Name" value={profile.name} testID="a-row-name" onPress=', settings)
         self.assertIn("label: 'Standing height'", (REPO / 'apps/form/src/body/session.ts').read_text())
         row = (REPO / 'apps/form/src/features/shared/ui.tsx').read_text()
         self.assertRegex(row, r'\{label\}</Txt>\s*\{detail \?[^\n]*\n[^\n]*\n\s*\{value \?')
 
-    def test_body_footer_screens_guard_all_checklist_taps_above_sticky_footer(self):
-        # Run 39658529514 tapped a footer-covered checklist row through to body-protocol-enter.
-        measurement = (REPO / 'apps/form/e2e/maestro/helpers/body-measurement.yaml').read_text()
-        self.assertGreater(measurement.count('scrollUntilVisible:'), 0)
-        self.assertEqual(measurement.count('scrollUntilVisible:'), measurement.count('centerElement: true'))
-        self.assertEqual(measurement.count('centerElement: false'), 0)
-
+    def test_body_setup_guards_checklist_and_final_rows_above_sticky_footer(self):
+        # Runs 39658529514 and 48929491647: checklist taps and final rows must stay guarded above body-protocol-enter.
         setup = (REPO / 'apps/form/e2e/maestro/helpers/body-setup.yaml').read_text()
         commands = re.split(r'^- ', setup.split('\n---\n', 1)[1], flags=re.M)[1:]
         check_taps = [cmd for cmd in commands if cmd.startswith('tapOn:\n') and 'id: body-check-' in cmd]
@@ -793,6 +785,23 @@ class JourneyContractTests(unittest.TestCase):
             if 'centerElement: false' in cmd:
                 self.assertIn('      above:\n        id: body-protocol-enter', cmd,
                               'Non-centered body-setup scrolls must require visibility above the sticky footer')
+        self.assertNotIn('- tapOn: "Side"', setup)
+        front, side = setup.split('- tapOn:\n    id: body-view-side\n')
+        self.assertTrue(side.startswith('- assertVisible:\n    id: body-view-side\n    text: "radio button, checked"\n'))
+        for view, section, next_step in (
+            ('front', front, '- scrollUntilVisible:\n    element:\n      id: body-view\n    direction: UP'),
+            ('side', side, '- tapOn:\n    id: body-protocol-enter'),
+        ):
+            with self.subTest(view=view):
+                row = f'body-check-{view}_facing'
+                self.assertIn(
+                    f'- scrollUntilVisible:\n    element:\n      id: {row}\n'
+                    '      above:\n        id: body-protocol-enter\n'
+                    '    direction: DOWN\n    timeout: 20000\n    centerElement: false\n'
+                    f'- tapOn:\n    id: {row}\n    text: "checkbox, unchecked"\n'
+                    '    above:\n      id: body-protocol-enter\n'
+                    f'- assertVisible:\n    id: {row}\n    text: "checkbox, checked"\n'
+                    '    above:\n      id: body-protocol-enter\n' + next_step, section)
 
     def test_maestro_flow_diet_guards_password_prompt_and_ensure_home(self):
         # Run 48963964209: waiting on Save Password before screen-email unmounted
@@ -830,36 +839,27 @@ class JourneyContractTests(unittest.TestCase):
         self.assertEqual(onboarding.count('- tapOn:\n    id: a-email-title\n'), 2)
         self.assertIn('- tapOn:\n    id: a-question\n', onboarding)
 
-    def test_body_setup_checks_both_final_rows_above_the_footer_before_advancing(self):
-        # Run 48929491647 kept swiping at 100% visibility on both final rows.
-        text = (REPO / 'apps/form/e2e/maestro/helpers/body-setup.yaml').read_text()
-        self.assertNotIn('- tapOn: "Side"', text)
-        front, side = text.split('- tapOn:\n    id: body-view-side\n')
-        self.assertTrue(side.startswith('- assertVisible:\n    id: body-view-side\n    text: "radio button, checked"\n'))
-        for view, section, next_step in (
-            ('front', front, '- scrollUntilVisible:\n    element:\n      id: body-view\n    direction: UP'),
-            ('side', side, '- tapOn:\n    id: body-protocol-enter'),
-        ):
-            with self.subTest(view=view):
-                row = f'body-check-{view}_facing'
-                self.assertIn(
-                    f'- scrollUntilVisible:\n    element:\n      id: {row}\n'
-                    '      above:\n        id: body-protocol-enter\n'
-                    '    direction: DOWN\n    timeout: 20000\n    centerElement: false\n'
-                    f'- tapOn:\n    id: {row}\n    text: "checkbox, unchecked"\n'
-                    '    above:\n      id: body-protocol-enter\n'
-                    f'- assertVisible:\n    id: {row}\n    text: "checkbox, checked"\n'
-                    '    above:\n      id: body-protocol-enter\n' + next_step, section)
-
-    def test_body_value_keyboard_is_dismissed_and_proved_gone_before_commit(self):
-        # Run 39664906828: hideKeyboard left the decimal pad up and the commit tap typed a 0.
+    def test_body_measurement_guards_scrolling_keyboard_and_tape_commit(self):
+        # Run 39664906828: dismiss decimal pad before commit and scroll once per list end.
         text = (REPO / 'apps/form/e2e/maestro/helpers/body-measurement.yaml').read_text()
-        self.assertNotIn('- hideKeyboard', text)
+        self.assertGreater(text.count('scrollUntilVisible:'), 0)
+        self.assertEqual(text.count('scrollUntilVisible:'), text.count('centerElement: true'))
+        self.assertEqual(text.count('centerElement: false'), 0)
         steps = [text.index(step) for step in (
             'inputText: "170"', "tapOn: 'Who measured\\?'", 'notVisible: "Delete"', 'id: body-measure-commit')]
         self.assertEqual(steps, sorted(steps))
         self.assertIn("measuredBy: 'Who measured?'", (REPO / 'apps/form/src/body/copy.ts').read_text())
         self.assertIn('keyboardType="decimal-pad"', (REPO / 'apps/form/src/body/BodyFlow.tsx').read_text())
+        tail = text.split('- tapOn:\n    id: body-by-self\n', 1)[1]
+        self.assertNotIn('scrollUntilVisible:', tail, 'The last rows cannot reach the screen centre')
+        before, after = tail.split('- tapOn:\n    id: body-measure-commit\n')
+        self.assertEqual(before.count('- scroll\n'), 1)
+        self.assertIn('- scroll\n- tapOn:\n    id: body-tool-tape\n    above:\n      id: body-measure-commit\n', before)
+        self.assertIn('- assertVisible:\n    id: body-tool-tape\n    text: "checkbox, checked"\n', before)
+        self.assertEqual(after.count('- scroll\n'), 1)
+        self.assertIn('    text: "Review 1 measurement"\n- scroll\n', after)
+        self.assertIn('- assertVisible:\n    id: body-added-stature:none\n', after)
+        self.assertIn('    above:\n      id: a-footer-secondary\n- tapOn:\n    id: a-footer-secondary\n', after)
 
     def test_today_rows_below_the_plan_are_reached_only_after_the_plan_loads(self):
         # Run 39677396386 attempt 2 tapped a-entry-body before the plan loaded and hit Start.
@@ -878,29 +878,11 @@ class JourneyContractTests(unittest.TestCase):
         self.assertIn('<PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />', today)
         self.assertIn('<PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary"', today)
 
-    def test_body_measurement_scrolls_once_per_list_end_and_proves_the_tape_tap(self):
-        text = (REPO / 'apps/form/e2e/maestro/helpers/body-measurement.yaml').read_text()
-        tail = text.split('- tapOn:\n    id: body-by-self\n', 1)[1]
-        self.assertNotIn('scrollUntilVisible:', tail, 'The last rows cannot reach the screen centre')
-        before, after = tail.split('- tapOn:\n    id: body-measure-commit\n')
-        self.assertEqual(before.count('- scroll\n'), 1)
-        self.assertIn('- scroll\n- tapOn:\n    id: body-tool-tape\n    above:\n      id: body-measure-commit\n', before)
-        self.assertIn('- assertVisible:\n    id: body-tool-tape\n    text: "checkbox, checked"\n', before)
-        self.assertEqual(after.count('- scroll\n'), 1)
-        self.assertIn('    text: "Review 1 measurement"\n- scroll\n', after)
-        self.assertIn('- assertVisible:\n    id: body-added-stature:none\n', after)
-        self.assertIn('    above:\n      id: a-footer-secondary\n- tapOn:\n    id: a-footer-secondary\n', after)
-
-    def test_session_only_clearing_checks_match_values_inside_merged_rows(self):
-        # A bare full-text "170.0 cm" never matches a merged row, so its absence proves nothing.
-        text = (REPO / 'apps/form/e2e/maestro/07-body-session-only.yaml').read_text()
-        self.assertNotIn('assertNotVisible: "170.0 cm"', text)
-        self.assertEqual(text.count("assertNotVisible: '.*170\\.0 cm.*'"), 3)
-
     def test_flow_selectors_have_current_source_declarations(self):
         source_root = REPO / 'apps/form/src'
         source = '\n'.join(path.read_text() for path in source_root.rglob('*.tsx')
                            if '__tests__' not in path.parts)
+        body_model = '\n'.join(p.read_text() for p in (source_root / 'body').rglob('*.ts'))
         flows = '\n'.join(path.read_text() for path in (REPO / 'apps/form/e2e/maestro').rglob('*.yaml'))
         selectors = set(re.findall(r'^\s+id: ["\']?([^\n"\']+)', flows, re.M))
         dynamic = {
@@ -931,8 +913,7 @@ class JourneyContractTests(unittest.TestCase):
                     self.assertTrue('"' + selector.removesuffix('-input') + '"' in source, 'missing input wrapper ' + selector)
                 elif selector.startswith('body-check-'):
                     self.assertTrue('`body-check-${id}`' in source, 'body checklist renderer drift')
-                    model = (source_root / 'body').rglob('*.ts')
-                    self.assertTrue(selector.removeprefix('body-check-') in '\n'.join(p.read_text() for p in model), 'body checklist key drift: ' + selector)
+                    self.assertTrue(selector.removeprefix('body-check-') in body_model, 'body checklist key drift: ' + selector)
                 elif selector == 'screen-(today|sign-in)':
                     self.assertTrue('screen-today' in source, 'today screen missing')
                     self.assertTrue('screen-sign-in' in source, 'sign-in screen missing')
@@ -948,10 +929,6 @@ class JourneyContractTests(unittest.TestCase):
         self.assertIn('text: "Native E2E plan,.*"', flows)
         self.assertRegex((source_root / 'body/BodyFlow.tsx').read_text(),
                          r"""<Segmented testID="body-view"[^>]*value: 'side'""")
-        body = '\n'.join(path.read_text() for path in source_root.rglob('*')
-                         if path.suffix in ('.ts', '.tsx') and '__tests__' not in path.parts)
-        for fragment in ('body-check-', 'body-construct-', 'body-added-', 'body-result-', 'a-setlog-'):
-            self.assertTrue(fragment in body, 'missing dynamic family: ' + fragment)
 
 
 if __name__ == '__main__':

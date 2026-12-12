@@ -624,6 +624,7 @@ class WorkflowTests(unittest.TestCase):
             "apps/form/app.json",
             "apps/form/app.config.ts",
             "apps/form/modules/**",
+            "!apps/form/modules/**/*.md",
             "apps/form/scripts/ci-ios-simulator.py",
             ".github/workflows/form-ios-simulator.yml",
         ])

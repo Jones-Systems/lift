@@ -96,24 +96,23 @@ API_TESTS = {
                 "tests/usage-limits/standard-observation.test.ts", "tests/usage-limits/standard-composition.test.ts",
                 "tests/usage-limits/live-composition.test.ts"),
 }
-# Observed hosted-runner seconds per lifecycle-runtime file (other files weigh 1). They only balance the
-# file-isolated shards below; every file still runs exactly once, serially inside its own shard process.
-# 7 equal-weight shards (~20-25s each on hosted runners, 0s weight spread) prevent any single
-# lifecycle-runtime shard from being stranded at the tail after typecheck or a cold Jest run.
+# Observed VPS Node 24 seconds per lifecycle-runtime file under --test-isolation=none (other files weigh 1).
+# They only balance the whole-file shards below; every file still runs exactly once, serially inside its shard.
+# 7 equal-weight shards (~17-19s each on VPS, 1s weight spread) prevent any single lifecycle-runtime shard
+# from being stranded at the tail after typecheck or a cold Jest run.
 LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
-    "tests/purchases/status-source.test.ts": 18, "tests/purchases/status-projection.test.ts": 13,
-    "tests/lifecycle-evidence.test.ts": 10, "tests/runtime-modules/late-boundary-regression.test.ts": 10,
-    "tests/runtime-modules/restore-admission.test.ts": 10, "tests/integration/account-modules/server.test.ts": 9,
-    "tests/integration/request-factories.test.ts": 8, "tests/runtime-modules/relocated-admission.test.ts": 7,
-    "tests/runtime-modules/export-http.test.ts": 6, "tests/lifecycle-provider-revocation.test.ts": 5,
-    "tests/runtime-modules/capability-and-denial.test.ts": 5, "tests/runtime-modules/composition-http.test.ts": 5,
-    "tests/runtime-modules/configuration-and-lifetime.test.ts": 5, "tests/runtime-modules/restore-drill.test.ts": 5,
-    "tests/runtime-modules/closed-read-admission.test.ts": 4, "tests/lifecycle-reauthentication-source.test.ts": 3,
-    "tests/lifecycle-reauthentication.test.ts": 3, "tests/purchases/status-codec.test.ts": 3,
-    "tests/runtime-modules/migrations-and-restart.test.ts": 3, "tests/lifecycle-export.test.ts": 2,
-    "tests/lifecycle-http.test.ts": 2, "tests/lifecycle.test.ts": 2,
-    "tests/runtime-modules/authority-currentness.test.ts": 2, "tests/runtime-modules/closed-read-storage.test.ts": 2,
+    "tests/purchases/status-source.test.ts": 19, "tests/purchases/status-projection.test.ts": 12,
+    "tests/lifecycle-evidence.test.ts": 11, "tests/runtime-modules/closed-read-admission.test.ts": 9,
+    "tests/integration/account-modules/server.test.ts": 7, "tests/runtime-modules/late-boundary-regression.test.ts": 7,
+    "tests/lifecycle-provider-revocation.test.ts": 6, "tests/runtime-modules/capability-and-denial.test.ts": 5,
+    "tests/runtime-modules/composition-http.test.ts": 5, "tests/runtime-modules/configuration-and-lifetime.test.ts": 5,
+    "tests/runtime-modules/restore-admission.test.ts": 5, "tests/runtime-modules/restore-drill.test.ts": 5,
+    "tests/integration/request-factories.test.ts": 4, "tests/lifecycle-reauthentication.test.ts": 4,
+    "tests/runtime-modules/export-http.test.ts": 4, "tests/runtime-modules/relocated-admission.test.ts": 4,
+    "tests/lifecycle-reauthentication-source.test.ts": 3, "tests/runtime-modules/closed-read-storage.test.ts": 3,
+    "tests/purchases/status-codec.test.ts": 2, "tests/runtime-modules/authority-currentness.test.ts": 2,
+    "tests/runtime-modules/migrations-and-restart.test.ts": 2,
 }
 NODE_TEST_COUNT = re.compile(r"^\u2139 (tests|suites|pass|fail|cancelled|skipped|todo) (\d+)$", re.M)
 # Final summaries of each test runner. A runner that exits 0 without one, or with zero executed cases, proves nothing.
@@ -251,17 +250,19 @@ def selection(root, requested):
                 shards = lifecycle_shards(API_TESTS[group])
                 for index, shard in enumerate(shards, 1):
                     emitted = ["dist/" + source.removesuffix(".ts") + ".js" for source in shard]
-                    add(group, API, ["node", "--test", "--test-concurrency=1", *emitted], (*shard, *helpers),
-                        background=True, shard=f"{index}/{len(shards)}")
+                    add(group, API, ["node", "--test", "--test-isolation=none", "--test-concurrency=1", *emitted],
+                        (*shard, *helpers), background=True, shard=f"{index}/{len(shards)}")
             elif group in API_TESTS:
                 sources = API_TESTS[group]
                 emitted = ["dist/" + source.removesuffix(".ts") + ".js" for source in sources]
                 if group == "native-e2e-backend":
                     sources = (*sources, "tests/e2e/native-backend.ts", SOURCE_HOOK, SOURCE_RESOLVER)
-                add(group, API, ["node", "--test", "--test-concurrency=1", *emitted], sources)
+                isolation = ["--test-isolation=none"] if group == "plan-revision" else []
+                add(group, API, ["node", "--test", *isolation, "--test-concurrency=1", *emitted], sources)
             if group in APP_TESTS:
                 sources = APP_TESTS[group]
-                add(group, APP, ["node", "--test", "--test-concurrency=1", *sources], sources)
+                isolation = ["--test-isolation=none"] if group == "native-e2e-app" else []
+                add(group, APP, ["node", "--test", *isolation, "--test-concurrency=1", *sources], sources)
             if group == "native-e2e-app":
                 renderer = "tests/renderer/onboarding-save.test.tsx"
                 add(group, APP, ["npm", "run", "test:renderer", "--", "--runTestsByPath", renderer],

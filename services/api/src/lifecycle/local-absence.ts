@@ -1,5 +1,6 @@
 import type { Sqlite } from '../storage.js';
 import { DomainError } from '../errors.js';
+import { prepareCached } from './guards.js';
 import { activityOwnedTables } from '../activity/migration.js';
 import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
 import { feedbackOwnedTables } from '../training-feedback/migration.js';
@@ -40,8 +41,8 @@ export function sourceLifecycleLocalAbsenceReadback(db: Sqlite, adapters: readon
       if (!bound || !db.open || !db.inTransaction) return false;
       const owner = owners[bound.owner];
       try {
-        return !owner.tables.some(table => db.prepare(`SELECT 1 FROM ${table} WHERE account_id=? LIMIT 1`).get(accountId)) &&
-          (owner.receipts === null || !db.prepare(owner.receipts).get(accountId));
+        return !owner.tables.some(table => prepareCached(db, `SELECT 1 FROM ${table} WHERE account_id=? LIMIT 1`).get(accountId)) &&
+          (owner.receipts === null || !prepareCached(db, owner.receipts).get(accountId));
       } catch { return false; }
     },
   });

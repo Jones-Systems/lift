@@ -31,7 +31,7 @@ export function supportedAuthRoute(method: string, path: string, providers: read
   return (method === 'GET' || method === 'POST') && !!callback && providers.includes(callback[1]!);
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; auth: Auth<BetterAuthOptions>; registration: Registration; providers: readonly string[] }): Promise<Response> {
+export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; auth: Auth<BetterAuthOptions>; registration: Registration; providers: readonly string[]; wait?: (ms: number) => Promise<void> }): Promise<Response> {
   const path = new URL(request.url).pathname.slice('/api/auth'.length);
   if (!supportedAuthRoute(request.method, path, deps.providers)) return json({ error: { code: 'not_found', message: 'not_found' } }, 404);
   const resetRequest = path === '/email-otp/request-password-reset';
@@ -82,8 +82,13 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
     return result;
   } finally {
     if (resetRequest && result?.status !== 429) {
-      let remaining = 700 - (performance.now() - started);
-      while (remaining > 0) { await delay(Math.ceil(remaining)); remaining = 700 - (performance.now() - started); }
+      if (deps.wait) {
+        const remaining = 700 - (performance.now() - started);
+        if (remaining > 0) await deps.wait(Math.ceil(remaining));
+      } else {
+        let remaining = 700 - (performance.now() - started);
+        while (remaining > 0) { await delay(Math.ceil(remaining)); remaining = 700 - (performance.now() - started); }
+      }
     }
   }
 }

@@ -40,30 +40,57 @@ class PlacementTests(unittest.TestCase):
         simulator_push = simulator_events.split("\n  push:\n", 1)[1].split("\n  pull_request:\n", 1)[0]
         simulator_pr = simulator_events.split("\n  pull_request:\n", 1)[1]
         patterns = re.findall(r"      - '([^']+)'", simulator_pr)
+        self.assertEqual(patterns[0], "apps/form/**")
+        # Matcher semantics: last match wins, single-segment `*` and `?` stay inside a segment, `**/` matches 0+ dirs.
+        self.assertTrue(self._matches_github_paths("a/b/c.ts", ["a/**", "!a/b/**", "a/b/c.ts"]))
+        self.assertTrue(self._matches_github_paths("a/b/c.ts", ["!a/b/**", "a/**"]))
+        self.assertFalse(self._matches_github_paths("a/b/c.ts", ["a/**", "!a/b/**"]))
+        self.assertFalse(self._matches_github_paths("a/sub/x.test.cjs", ["a/*.test.cjs"]))
+        self.assertTrue(self._matches_github_paths("a/x.ts", ["a/?.ts"]))
+        self.assertFalse(self._matches_github_paths("a/xy.ts", ["a/?.ts"]))
+        self.assertFalse(self._matches_github_paths("a//.ts", ["a/?.ts"]))
         for source in ("apps/form/src/app.tsx", "apps/form/package-lock.json",
+                       "apps/form/app.config.ts", "apps/form/scripts/ios_e2e.py",
+                       "apps/form/scripts/ship-config.cjs", "apps/form/scripts/ci-ios-simulator.py",
                        ".gitattributes", ".github/workflows/form-ios-simulator.yml",
-                       "scripts/native-impact.py", "scripts/native-impact.test.py", "scripts/ci-placement.test.py"):
+                       "scripts/native-impact.py", "scripts/native-impact.test.py"):
             with self.subTest(source=source):
-                self.assertTrue(any(fnmatch.fnmatchcase(source, pattern) for pattern in patterns), source)
+                self.assertTrue(self._matches_github_paths(source, patterns), source)
         for source in ("services/api/src/server.ts", "packages/example/index.ts",
                        "apps/form-website/tests/member-ecosystem-connections.test.mjs",
                        "apps/form-website/tests/member-ecosystem-inventory.test.mjs",
                        "apps/form-website/src/member-page.mjs",
                        "apps/example/src/app.tsx", "services/example/src/server.ts",
                        "README.md", "BUILD.md", "AGENTS.md", "TEST-PLACEMENT.md",
-                       "scripts/run-public-breadth.py", ".github/workflows/public-breadth.yml"):
+                       "scripts/run-public-breadth.py", ".github/workflows/public-breadth.yml",
+                       "scripts/ci-placement.test.py",
+                       "apps/form/tests/renderer/setup.ts", "apps/form/tests/top-level.test.ts",
+                       "apps/form/jest.config.cjs",
+                       "apps/form/src/__tests__/top-level.test.cjs",
+                       "apps/form/src/native/__tests__/healthKit.test.cjs",
+                       "apps/form/src/tests/top-level.test.cjs",
+                       "apps/form/src/voice-coaching/standard/tests/wire-codec.test.cjs",
+                       "apps/form/scripts/ship-config.test.cjs",
+                       "apps/form/scripts/ci-ios-simulator.test.py",
+                       "apps/form/scripts/ios_e2e.test.py",
+                       "apps/form/e2e/journeys.json",
+                       "apps/form/e2e/maestro/helpers/revoke-sessions.js",
+                       "apps/form/README.md",
+                       "apps/form/modules/form-speech/README.md",
+                       "apps/form/src/features/shared/FOUNDATION.md"):
             with self.subTest(excluded=source):
-                self.assertFalse(any(fnmatch.fnmatchcase(source, pattern) for pattern in patterns), source)
+                self.assertFalse(self._matches_github_paths(source, patterns), source)
         self.assertIn("    branches: [build/lift]\n", simulator_push)
         push_patterns = re.findall(r"      - '([^']+)'", simulator_push)
         for source in ("apps/form/package-lock.json", "apps/form/app.json", "apps/form/app.config.ts",
                        "apps/form/modules/FormHealth/index.ts", "apps/form/scripts/ci-ios-simulator.py",
                        ".github/workflows/form-ios-simulator.yml"):
             with self.subTest(push_source=source):
-                self.assertTrue(any(fnmatch.fnmatchcase(source, pattern) for pattern in push_patterns), source)
-        for source in ("apps/form/src/app.tsx", "services/api/src/server.ts", "README.md"):
+                self.assertTrue(self._matches_github_paths(source, push_patterns), source)
+        for source in ("apps/form/src/app.tsx", "apps/form/modules/form-speech/README.md",
+                       "apps/form/modules/README.md", "services/api/src/server.ts", "README.md"):
             with self.subTest(push_excluded=source):
-                self.assertFalse(any(fnmatch.fnmatchcase(source, pattern) for pattern in push_patterns), source)
+                self.assertFalse(self._matches_github_paths(source, push_patterns), source)
 
     def test_public_and_simulator_pr_metadata_edits_do_not_queue_work(self):
         for workflow in (PUBLIC, SIMULATOR):
@@ -144,17 +171,34 @@ process.stdout.write(JSON.stringify(results));
         simulator_pr = simulator_events.split("\n  pull_request:\n", 1)[1]
         patterns = re.findall(r"      - '([^']+)'", simulator_pr)
 
+        exts = (".ts", ".tsx", ".js", ".jsx", ".cjs", ".mjs")
+
+        def resolve_import_targets(target):
+            candidates = [target]
+            if not target.endswith(exts):
+                candidates.extend(f"{target}{ext}" for ext in exts)
+                candidates.extend(f"{target}/index{ext}" for ext in exts)
+            for candidate in candidates:
+                if (ROOT / candidate).is_file():
+                    return [candidate]
+            if target.endswith((".js", ".jsx", ".mjs", ".cjs")):
+                stem = target.rsplit(".", 1)[0]
+                for ext in (".ts", ".tsx", ".mts", ".cts"):
+                    if (ROOT / f"{stem}{ext}").is_file():
+                        return [f"{stem}{ext}"]
+            return candidates
+
         def escaped_runtime_imports(rel_path, text):
             hits = []
             for module_spec in impact.runtime_relative_imports(text):
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(rel_path), module_spec))
-                if target == "apps/form" or target.startswith("apps/form/"):
-                    continue
-                if not any(fnmatch.fnmatchcase(target, pattern) for pattern in patterns):
-                    hits.append(f"{rel_path} -> {target} ({module_spec})")
+                failing = [candidate for candidate in resolve_import_targets(target)
+                           if not self._matches_github_paths(candidate, patterns)]
+                if failing:
+                    hits.append(f"{rel_path} -> {failing[0]} ({module_spec})")
             return hits
 
-        # Self-check: the guard must reject escaping runtime imports and allow type-only imports.
+        # Self-check: the guard must reject escaping or excluded runtime imports and allow type-only or covered imports.
         for snippet in (
             "import { x } from '../../../services/api/index';",
             "import x from '../../../packages/shared/index';",
@@ -164,35 +208,84 @@ process.stdout.write(JSON.stringify(results));
             "const x = import('../../../services/api/index');",
             "import '../../../services/api/side-effect';",
             "import { type A, B } from '../../../services/api/index';",
+            "import { setup } from '../tests/renderer/setup';",
+            "import { helper } from './__tests__/helper';",
+            "const cfg = require('../scripts/ship-config.test.cjs');",
+            "const cfg = require('../scripts/ship-config.test');",
+            "const revoke = require('../e2e/maestro/helpers/revoke-sessions.js');",
+            "import './tests';",
         ):
             with self.subTest(rejects=snippet):
                 self.assertTrue(escaped_runtime_imports("apps/form/src/sample.ts", snippet))
-        for snippet in (
-            "import type { A } from '../../../services/api/index';",
-            "import type {\n  A,\n  B,\n} from '../../../services/api/index';",
-            "export type { A } from '../../../services/api/index';",
-            "import { type A, type B } from '../../../services/api/index';",
-            "import { x } from '../local/module';",
+        for rel_path, snippet in (
+            ("apps/form/src/sample.ts", "import type { A } from '../../../services/api/index';"),
+            ("apps/form/src/sample.ts", "import type {\n  A,\n  B,\n} from '../../../services/api/index';"),
+            ("apps/form/src/sample.ts", "export type { A } from '../../../services/api/index';"),
+            ("apps/form/src/sample.ts", "import { type A, type B } from '../../../services/api/index';"),
+            ("apps/form/src/sample.ts", "import { x } from '../local/module';"),
+            ("apps/form/app.config.ts", "const { resolveConfig } = require('./scripts/ship-config.cjs');"),
         ):
-            with self.subTest(allows=snippet):
-                self.assertEqual(escaped_runtime_imports("apps/form/src/sample.ts", snippet), [])
+            with self.subTest(allows=(rel_path, snippet)):
+                self.assertEqual(escaped_runtime_imports(rel_path, snippet), [])
 
         violations = []
         app_root = ROOT / "apps/form"
         for path in sorted(app_root.rglob("*")):
-            if not path.is_file() or path.suffix not in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+            if not path.is_file() or path.suffix not in exts:
                 continue
             rel_parts = path.relative_to(app_root).parts
             if any(part in ("node_modules", "dist", "Pods") for part in rel_parts):
                 continue
             rel = path.relative_to(ROOT).as_posix()
+            if not self._matches_github_paths(rel, patterns):
+                continue
             violations.extend(escaped_runtime_imports(rel, path.read_text(encoding="utf-8", errors="replace")))
         self.assertEqual(
             violations,
             [],
-            "Runtime imports escaping apps/form must be covered by form-ios-simulator.yml pull_request.paths:\n"
+            "Runtime imports from included apps/form sources must stay covered by form-ios-simulator.yml pull_request.paths:\n"
             + "\n".join(violations),
         )
+
+    @staticmethod
+    def _matches_github_paths(path, patterns):
+        """Ordered GitHub Actions `paths:` matcher supporting **/, /**, **, *, ?, and ! negation."""
+        def glob_to_regex(pattern):
+            i, n = 0, len(pattern)
+            out = ["^"]
+            while i < n:
+                if pattern[i:i + 3] == "**/":
+                    out.append("(?:.*/)?")
+                    i += 3
+                elif pattern[i:i + 3] == "/**":
+                    if i + 3 < n and pattern[i + 3] == "/":
+                        out.append("/(?:.*/)?")
+                        i += 4
+                    else:
+                        out.append("/.*")
+                        i += 3
+                elif pattern[i:i + 2] == "**":
+                    out.append(".*")
+                    i += 2
+                elif pattern[i] == "*":
+                    out.append("[^/]*")
+                    i += 1
+                elif pattern[i] == "?":
+                    out.append("[^/]")
+                    i += 1
+                else:
+                    out.append(re.escape(pattern[i]))
+                    i += 1
+            out.append("$")
+            return re.compile("".join(out))
+
+        matched = False
+        for raw in patterns:
+            negated = raw.startswith("!")
+            pat = raw[1:] if negated else raw
+            if glob_to_regex(pat).match(path):
+                matched = not negated
+        return matched
 
 
 class E2EWorkflowCacheContractTests(unittest.TestCase):

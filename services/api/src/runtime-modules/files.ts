@@ -4,6 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { strictJson } from './configuration.js';
 export const identitySchema = z.object({ device: z.string().regex(/^\d+$/), inode: z.string().regex(/^\d+$/), uid: z.number().int().nonnegative().safe() }).strict();
+const lockRecordSchema = z.object({ nonce: z.uuid(), operationId: z.uuid() }).strict();
+const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
 export type FileIdentity = z.infer<typeof identitySchema>;
 export type FaultPoint = (point: string) => void;
 export const noFault: FaultPoint = () => {};
@@ -83,7 +85,7 @@ export function fileDigest(path: string, uid: number, maxBytes = 1024 * 1024 * 1
   try {
     const stat = fstatSync(fd, { bigint: true });
     if (String(stat.ino) !== expected.inode || String(stat.dev) !== expected.device || stat.size > BigInt(maxBytes)) throw new Error('Hash custody/budget mismatch');
-    const hash = createHash('sha256'), buffer = Buffer.alloc(65536); let bytes = 0;
+    const hash = createHash('sha256'), buffer = Buffer.allocUnsafe(Math.min(65536, Math.max(1, Number(stat.size)))); let bytes = 0;
     for (;;) { const size = readSync(fd, buffer, 0, buffer.length, null); if (!size) break; bytes += size;
       if (bytes > maxBytes || performance.now() - start > maxMs) throw new Error('Hash budget exceeded'); hash.update(buffer.subarray(0, size)); }
     const after = fstatSync(fd, { bigint: true });
@@ -114,7 +116,25 @@ export class JsonFile<T> {
   private cachedValue: T | undefined;
   private failed = false;
   constructor(readonly path: string, private readonly uid: number, private readonly schema: z.ZodType<T>, private readonly fault: FaultPoint = noFault) {
-    this.identity = canonicalPath(path, uid); this.digest = fileDigest(path, uid, 65536); this.read();
+    this.identity = canonicalPath(path, uid);
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    let buffer: Buffer;
+    try {
+      const stat = fstatSync(fd, { bigint: true });
+      if (!stat.isFile() || stat.nlink !== 1n || Number(stat.uid) !== uid || (Number(stat.mode) & 0o7777) !== 0o600 ||
+        String(stat.ino) !== this.identity.inode || String(stat.dev) !== this.identity.device || stat.size > 65536n)
+        throw new Error('Authority record custody/bounds');
+      buffer = Buffer.allocUnsafe(Number(stat.size)); let offset = 0;
+      while (offset < buffer.length) { const read = readSync(fd, buffer, offset, buffer.length - offset, offset); if (!read) throw new Error('Short authority read'); offset += read; }
+      const after = fstatSync(fd, { bigint: true });
+      if (after.size !== stat.size || after.mtimeNs !== stat.mtimeNs || after.ctimeNs !== stat.ctimeNs) throw new Error('File changed while hashing');
+    } finally { closeSync(fd); }
+    assertIdentity(path, uid, this.identity);
+    const text = utf8FatalDecoder.decode(buffer);
+    this.digest = createHash('sha256').update(text).digest('hex');
+    const parsed = this.schema.parse(strictJson(text));
+    this.expectedBuffer = buffer;
+    this.cachedValue = parsed;
   }
   private readRaw(verifiedParent?: string, ancestors?: ReadonlyMap<string, FileIdentity>): { buffer: Buffer; matched: boolean; text?: string } {
     if (this.failed) throw new Error('Authority file latched');
@@ -126,12 +146,12 @@ export class JsonFile<T> {
       const stat = fstatSync(fd, { bigint: true });
       if (!stat.isFile() || stat.nlink !== 1n || Number(stat.uid) !== this.uid || (Number(stat.mode) & 0o7777) !== 0o600 ||
         String(stat.ino) !== this.identity.inode || String(stat.dev) !== this.identity.device || stat.size > 65536n) throw new Error('Authority record custody/bounds');
-      const buffer = Buffer.alloc(Number(stat.size)); let offset = 0;
+      const buffer = Buffer.allocUnsafe(Number(stat.size)); let offset = 0;
       while (offset < buffer.length) { const read = readSync(fd, buffer, offset, buffer.length - offset, offset); if (!read) throw new Error('Short authority read'); offset += read; }
       const matched = this.expectedBuffer !== null && buffer.equals(this.expectedBuffer);
       let text: string | undefined;
       if (!matched) {
-        text = new TextDecoder('utf-8',{fatal:true}).decode(buffer);
+        text = utf8FatalDecoder.decode(buffer);
         if (createHash('sha256').update(text).digest('hex') !== this.digest) throw new Error('Authority record externally changed');
       }
       const after = lstatSync(this.path, { bigint: true });
@@ -144,7 +164,7 @@ export class JsonFile<T> {
     try {
       const { buffer, matched, text } = this.readRaw(verifiedParent, ancestors);
       if (matched && this.cachedValue !== undefined) return clone ? cloneJsonValue(this.cachedValue) : this.cachedValue;
-      const decoded = text ?? new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      const decoded = text ?? utf8FatalDecoder.decode(buffer);
       const parsed = this.schema.parse(strictJson(decoded));
       this.expectedBuffer = buffer;
       this.cachedValue = cloneJsonValue(parsed);
@@ -162,7 +182,7 @@ export class JsonFile<T> {
     return this.readCached(undefined, ancestors, false);
   }
   replace(value: T, label: string): void {
-    this.read(); const parsed = this.schema.parse(value);
+    this.readRaw(); const parsed = this.schema.parse(value);
     const bytes = JSON.stringify(parsed) + '\n';
     const expectedBuf = Buffer.from(bytes, 'utf8');
     if (expectedBuf.length > 65536) throw new Error('Authority record bounds');
@@ -170,13 +190,13 @@ export class JsonFile<T> {
     try {
       this.fault(`${label}:before-write`); fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
       writeFileSync(fd, expectedBuf); this.fault(`${label}:before-fsync`); fsyncSync(fd); this.fault(`${label}:after-fsync`); closeSync(fd); fd = undefined;
-      this.read(); renameSync(temporary, this.path); this.fault(`${label}:after-rename`); syncDirectory(dirname(this.path)); this.fault(`${label}:after-directory-fsync`);
+      this.readRaw(); renameSync(temporary, this.path); this.fault(`${label}:after-rename`); syncDirectory(dirname(this.path)); this.fault(`${label}:after-directory-fsync`);
       this.identity = canonicalPath(this.path, this.uid); this.digest = createHash('sha256').update(expectedBuf).digest('hex');
       this.expectedBuffer = null; this.cachedValue = undefined;
       const readback = this.readRaw();
       if (!readback.buffer.equals(expectedBuf)) throw new Error('Authority replace readback');
       this.expectedBuffer = expectedBuf;
-      this.cachedValue = cloneJsonValue(this.schema.parse(strictJson(bytes)));
+      this.cachedValue = this.schema.parse(strictJson(bytes));
     } catch (error) { this.failed = true; throw error; } finally { if (fd !== undefined) closeSync(fd); }
   }
   static create<T>(path: string, uid: number, schema: z.ZodType<T>, value: T, fault: FaultPoint = noFault): JsonFile<T> {
@@ -199,15 +219,14 @@ export class AuthorityLock {
     this.lockPath = join(directory, 'owner.lock'); mkdirSync(this.lockPath, { mode: 0o700 }); syncDirectory(directory);
     this.lockIdentity = canonicalPath(this.lockPath, uid, true);
     this.ancestorIdentities = new Map([[this.lockPath, this.lockIdentity], [this.directory, this.directoryIdentity]]);
-    this.record = JsonFile.create(join(this.lockPath, 'owner.json'), uid, z.object({ nonce: z.uuid(), operationId: z.uuid() }).strict(), { nonce: this.nonce, operationId });
-    syncDirectory(this.lockPath);
+    this.record = JsonFile.create(join(this.lockPath, 'owner.json'), uid, lockRecordSchema, { nonce: this.nonce, operationId });
   }
   assert(): void {
     if (this.released) throw new Error('Authority owner closed');
     if (this.record.readWithAncestorsReadonly(this.ancestorIdentities).nonce !== this.nonce) throw new Error('Authority lock ownership lost');
   }
   release(): void {
-    if (this.released) return; this.assert(); unlinkSync(join(this.lockPath, 'owner.json')); syncDirectory(this.lockPath);
+    if (this.released) return; this.assert(); unlinkSync(join(this.lockPath, 'owner.json'));
     rmdirSync(this.lockPath); syncDirectory(this.directory); this.released = true;
   }
 }

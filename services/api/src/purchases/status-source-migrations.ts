@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Migration, Sqlite } from '../storage.js';
 import { openStorage } from '../storage.js';
 import { DomainError } from '../errors.js';
+import { prepareCached } from '../lifecycle/guards.js';
 import { selectSourceActionReauthenticationMigrations, assertSourceActionReauthenticationSelection,
   assertActionReauthenticationPreflight, sourceActionReauthenticationExpectedHistory } from '../lifecycle/reauthentication-source-migrations.js';
 import { assertActionReauthenticationSchema } from '../lifecycle/reauthentication-migration.js';
@@ -48,15 +49,17 @@ export function assertSourceSubscriptionStatusHistory(rows: readonly {version:nu
   }
 }
 export function assertSubscriptionStatusPreflight(db: Sqlite, selected: boolean): void {
-  const rows = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_migrations'").get()
-    ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as {version:number; checksum:string}[] : [];
-  const installed = rows.some(r => r.version === 27);
+  const hasMigrations = !!prepareCached(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
   if (!selected) {
-    if (installed) throw new DomainError(503, 'subscription_status_selection_required');
+    if (hasMigrations && prepareCached(db, 'SELECT 1 FROM form_migrations WHERE version=27 LIMIT 1').get())
+      throw new DomainError(503, 'subscription_status_selection_required');
     return; // Legacy optional reconciliation remains owned by its old cohort.
   }
+  const rows = hasMigrations
+    ? prepareCached(db, 'SELECT version,checksum FROM form_migrations ORDER BY version').all() as {version:number; checksum:string}[] : [];
+  const installed = rows.some(r => r.version === 27);
   assertSourceSubscriptionStatusHistory(rows);
-  const schemaRows = db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
+  const schemaRows = prepareCached(db, "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
     { type: string; name: string; tbl_name: string; sql: string | null }[];
   assertSubscriptionStatusSchema(db, installed, schemaRows);
   assertLifecycleEvidenceSchema(db, rows.length >= 24, schemaRows);
@@ -65,7 +68,7 @@ export function assertSubscriptionStatusPreflight(db: Sqlite, selected: boolean)
   if (installed) return;
   if (rows.length < 26) assertActionReauthenticationPreflight(db, true);
   for (const table of ['account_provider_revocation_intents','account_action_challenges','account_action_proof_consumptions']) {
-    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table) && db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get())
+    if (prepareCached(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table) && prepareCached(db, `SELECT 1 FROM ${table} LIMIT 1`).get())
       throw new DomainError(503, 'subscription_status_upgrade_held');
   }
 }

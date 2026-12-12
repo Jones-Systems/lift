@@ -8,7 +8,7 @@ import { runtimeMigrations, migrationDigests } from '../../src/runtime-modules/m
 import { deployment, provision, start, users, login, emails, readAdmission } from './fixture.js';
 
 test('populated maintained-auth two-account actual7 upgrades through16 with exact receipts/history and migration backups',async t=>{
- const d=await deployment(t),beforeUsers=await users(d.seed);
+ const d=await deployment(t,{openSeed:true}),beforeUsers=await users(d.seed);
  for(const [index,user] of beforeUsers.entries()) {
   const domain=d.seed.domain, account=user.actor.accountId;
   const plan=domain.createPlan(account,{name:`Private ${index}`,minutes:30,items:[{id:`item-${index}`,exerciseId:'floor-press',setTarget:3,repMin:8,repMax:8,targetKg:20}]});
