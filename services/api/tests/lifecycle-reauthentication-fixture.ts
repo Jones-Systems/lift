@@ -58,8 +58,21 @@ export type Source26Fixture = {
 };
 type FixtureScope = { root: string; closers: (() => void)[]; cleanup: () => void };
 
+export function source26ScratchParent(home: string): string {
+  const uid = process.getuid!();
+  canonicalPath(home, uid, true);
+  const parent = join(home, '.form-action-source26');
+  try {
+    mkdirSync(parent, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  canonicalPath(parent, uid, true);
+  return parent;
+}
+
 export function source26Fixture(t: TestContext, prefix = 26, fault: (point: string) => void = () => {}, setup: (db: Sqlite) => void = () => {}): Source26Fixture {
-  const root = mkdtempSync(join(homedir(), '.form-action-source26-'));
+  const root = mkdtempSync(join(source26ScratchParent(homedir()), 'fixture-'));
   const closers: (() => void)[] = [];
   const cleanup = () => {
     const errors: unknown[] = [];
