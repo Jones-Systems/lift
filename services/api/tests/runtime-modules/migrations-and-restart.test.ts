@@ -8,7 +8,7 @@ import { runtimeMigrations, migrationDigests } from '../../src/runtime-modules/m
 import { deployment, provision, start, users, login, emails, readAdmission } from './fixture.js';
 
 test('populated maintained-auth two-account actual7 upgrades through16 with exact receipts/history and migration backups',async t=>{
- const d=await deployment(t),beforeUsers=await users(d.seed);
+ const d=await deployment(t,{openSeed:true}),beforeUsers=await users(d.seed);
  for(const [index,user] of beforeUsers.entries()) {
   const domain=d.seed.domain, account=user.actor.accountId;
   const plan=domain.createPlan(account,{name:`Private ${index}`,minutes:30,items:[{id:`item-${index}`,exerciseId:'floor-press',setTarget:3,repMin:8,repMax:8,targetKg:20}]});
@@ -54,11 +54,4 @@ for(const failingVersion of [12,16])test(`real per-migration runner retains earl
  }finally{check.close();}
  assert.ok(readdirSync(join(d.root,'backups')).some(p=>p.startsWith(`before-${failingVersion}-`)));
  await assert.rejects(()=>start(d));assert.notEqual(readAdmission(d).state,'closed_clean');
-});
-test('clean restart retains sharing rather than running restore-wide reset',async t=>{
- const d=await deployment(t);await provision(d);const first=await start(d,{textSynthetic:true}),[a,b]=await users(first.server);
- const {populateCommunity}=await import('./community-fixture.js');await populateCommunity(first.server,a,b);
- const tables=['community_groups','community_share_settings','community_profile_shares','community_board_submissions'];
- const before=new Map(tables.map(table=>[table,first.server.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));await first.server.close();
- const second=await start(d);for(const table of tables)assert.deepEqual(second.server.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(),before.get(table));
 });

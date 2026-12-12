@@ -63,8 +63,27 @@ test('server denies unregistered auth routes and undefined social providers', ()
   assert.equal(user.name, 'Synthetic member');
 }, { socialProviders: { apple: undefined } as unknown as SocialProviders }));
 
-test('server password change replaces both sessions despite an explicit opt-out', () => fixture(async f => {
+test('server auth composition preserves bounds, peer IP, unavailable default mail, and forced session replacement on password change', () => fixture(async f => {
+  const capabilities = await f.request('/v1/capabilities');
+  assert.equal(capabilities.status, 200);
+  assert.equal(capabilities.body.authentication.emailPassword.passwordRecovery, 'unconfigured');
+  assert.equal(capabilities.body.authentication.emailPassword.emailChange, 'unconfigured');
+  const denied = await f.request('/api/auth/sign-up/email', { name: 'Denied', email: 'denied@synthetic.invalid', password });
+  assert.equal(denied.status, 403); assert.equal(denied.body.error.code, 'registration_unavailable');
+  const extra = await f.request('/api/auth/sign-up/email', { name: 'Extra', email, password, role: 'admin' });
+  assert.equal(extra.status, 422);
+  const origin = await f.request('/api/auth/sign-up/email', { name: 'Origin', email, password }, undefined, { origin: 'https://untrusted.invalid' });
+  assert.equal(origin.status, 403);
+  const oversized = await f.request('/api/auth/sign-up/email', { name: 'a'.repeat(65 * 1024), email, password });
+  assert.equal(oversized.status, 413); assert.equal(oversized.body.error.code, 'body_too_large');
   const first = await f.signup();
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+  assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
+  const session = f.backend.db.prepare('SELECT ipAddress FROM session WHERE userId=?').get(first.body.user.id) as { ipAddress: string };
+  assert.equal(session.ipAddress, peerAddress);
+  const recovery = await f.request('/api/auth/email-otp/request-password-reset', { email });
+  assert.equal(recovery.status, 501); assert.equal(recovery.body.error.code, 'password_recovery_unavailable');
+  assert.equal((await f.request('/api/auth/email-otp/request-email-change', { newEmail: 'new@synthetic.invalid', currentPassword: password }, first.token)).status, 501);
   const second = await f.request('/api/auth/sign-in/email', { email, password });
   assert.equal(second.status, 200, second.text);
   const other = second.headers.get('set-auth-token'); assert.ok(other);
@@ -79,17 +98,6 @@ test('server password change replaces both sessions despite an explicit opt-out'
   assert.equal((await f.request('/v1/me', undefined, other)).status, 401);
   const current = await f.request('/v1/me', undefined, replacement);
   assert.equal(current.status, 200); assert.equal(current.body.accountId, me.body.accountId);
-}));
-
-test('server defaults mail capabilities and credential recovery routes to unavailable', () => fixture(async f => {
-  const capabilities = await f.request('/v1/capabilities');
-  assert.equal(capabilities.status, 200);
-  assert.equal(capabilities.body.authentication.emailPassword.passwordRecovery, 'unconfigured');
-  assert.equal(capabilities.body.authentication.emailPassword.emailChange, 'unconfigured');
-  const first = await f.signup();
-  const recovery = await f.request('/api/auth/email-otp/request-password-reset', { email });
-  assert.equal(recovery.status, 501); assert.equal(recovery.body.error.code, 'password_recovery_unavailable');
-  assert.equal((await f.request('/api/auth/email-otp/request-email-change', { newEmail: 'new@synthetic.invalid', currentPassword: password }, first.token)).status, 501);
 }));
 
 test('server forwards the injected mail port and reports its current status', async () => {
@@ -114,19 +122,3 @@ test('server forwards the injected mail port and reports its current status', as
     assert.equal(sent[1]!.email, 'new@synthetic.invalid'); assert.equal(sent[1]!.type, 'change-email');
   }, { credentialMail: { status: () => status, dispatch: input => { sent.push(input); } } });
 });
-
-test('server auth composition preserves registration, origin, body limit and trusted peer address', () => fixture(async f => {
-  const denied = await f.request('/api/auth/sign-up/email', { name: 'Denied', email: 'denied@synthetic.invalid', password });
-  assert.equal(denied.status, 403); assert.equal(denied.body.error.code, 'registration_unavailable');
-  const extra = await f.request('/api/auth/sign-up/email', { name: 'Extra', email, password, role: 'admin' });
-  assert.equal(extra.status, 422);
-  const origin = await f.request('/api/auth/sign-up/email', { name: 'Origin', email, password }, undefined, { origin: 'https://untrusted.invalid' });
-  assert.equal(origin.status, 403);
-  const oversized = await f.request('/api/auth/sign-up/email', { name: 'a'.repeat(65 * 1024), email, password });
-  assert.equal(oversized.status, 413); assert.equal(oversized.body.error.code, 'body_too_large');
-  const first = await f.signup();
-  assert.equal(first.headers.get('cache-control'), 'no-store');
-  assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
-  const session = f.backend.db.prepare('SELECT ipAddress FROM session WHERE userId=?').get(first.body.user.id) as { ipAddress: string };
-  assert.equal(session.ipAddress, peerAddress);
-}));

@@ -48,16 +48,16 @@ test('cancel after grant stops tracks immediately and cleans injected playback/a
   assert.ok(calls.every(call => call[1] === lease.fence)); assert.equal(audio.stops, 1);
 });
 
-for (const [name, code] of [['NotAllowedError', 'voice_permission_denied'], ['SecurityError', 'voice_permission_denied'],
-  ['NotFoundError', 'voice_microphone_unavailable'], ['OverconstrainedError', 'voice_microphone_unavailable'],
-  ['NotReadableError', 'voice_capture_failed'], ['AbortError', 'voice_capture_interrupted']]) {
-  test(`browser ${name} becomes bounded ${code} without native message leakage`, async () => {
+test('browser microphone errors become bounded codes without native message leakage', async () => {
+  for (const [name, code] of [['NotAllowedError', 'voice_permission_denied'], ['SecurityError', 'voice_permission_denied'],
+    ['NotFoundError', 'voice_microphone_unavailable'], ['OverconstrainedError', 'voice_microphone_unavailable'],
+    ['NotReadableError', 'voice_capture_failed'], ['AbortError', 'voice_capture_interrupted']]) {
     const f = fixture(), pending = f.mic.acquire(f.input);
     f.capture.reject(Object.assign(new Error('private device information'), { name }));
     await assert.rejects(pending, error => error.code === code && error.message === code);
     assert.deepEqual(f.mic.snapshot(), { status: 'error', pendingPermission: false, error: code });
-  });
-}
+  }
+});
 
 test('late rejection after cancel is handled and never claims an acquired stream', async () => {
   const f = fixture(), pending = f.mic.acquire(f.input), rejected = assert.rejects(pending, /voice_permission_denied/);
