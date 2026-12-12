@@ -33,22 +33,37 @@ class PlacementTests(unittest.TestCase):
         self.assertIn("lift-pair/v1 head=${{ github.event.pull_request.head.sha || inputs.source_sha || github.sha }}", E2E)
         self.assertIn("name: Public app, API and portable checks", PUBLIC)
         self.assertIn("run: python3 -B scripts/ci-placement.test.py", PUBLIC)
-        # A product or driver change runs the simulator. Prose and the
-        # independent breadth runner stay outside the simulator's path filters.
+        # App or simulator-driver changes run the simulator. API-only, website,
+        # packages, prose and the independent breadth runner stay outside the
+        # simulator's PR path filters (guarded by the runtime-import check below).
         simulator_events = SIMULATOR.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-        patterns = re.findall(r"      - '([^']+)'", simulator_events)
-        for source in ("apps/form/src/app.tsx", "services/api/src/server.ts", "packages/example/index.ts",
-                       "apps/form-website/tests/member-ecosystem-connections.test.mjs",
-                       "apps/form-website/tests/member-ecosystem-inventory.test.mjs",
-                       "apps/form-website/src/member-page.mjs",
-                       "apps/example/src/app.tsx", "services/example/src/server.ts",
+        simulator_push = simulator_events.split("\n  push:\n", 1)[1].split("\n  pull_request:\n", 1)[0]
+        simulator_pr = simulator_events.split("\n  pull_request:\n", 1)[1]
+        patterns = re.findall(r"      - '([^']+)'", simulator_pr)
+        for source in ("apps/form/src/app.tsx", "apps/form/package-lock.json",
                        ".gitattributes", ".github/workflows/form-ios-simulator.yml",
                        "scripts/native-impact.py", "scripts/native-impact.test.py", "scripts/ci-placement.test.py"):
             with self.subTest(source=source):
                 self.assertTrue(any(fnmatch.fnmatchcase(source, pattern) for pattern in patterns), source)
-        for source in ("README.md", "BUILD.md", "AGENTS.md", "TEST-PLACEMENT.md",
+        for source in ("services/api/src/server.ts", "packages/example/index.ts",
+                       "apps/form-website/tests/member-ecosystem-connections.test.mjs",
+                       "apps/form-website/tests/member-ecosystem-inventory.test.mjs",
+                       "apps/form-website/src/member-page.mjs",
+                       "apps/example/src/app.tsx", "services/example/src/server.ts",
+                       "README.md", "BUILD.md", "AGENTS.md", "TEST-PLACEMENT.md",
                        "scripts/run-public-breadth.py", ".github/workflows/public-breadth.yml"):
-            self.assertFalse(any(fnmatch.fnmatchcase(source, pattern) for pattern in patterns), source)
+            with self.subTest(excluded=source):
+                self.assertFalse(any(fnmatch.fnmatchcase(source, pattern) for pattern in patterns), source)
+        self.assertIn("    branches: [build/lift]\n", simulator_push)
+        push_patterns = re.findall(r"      - '([^']+)'", simulator_push)
+        for source in ("apps/form/package-lock.json", "apps/form/app.json", "apps/form/app.config.ts",
+                       "apps/form/modules/FormHealth/index.ts", "apps/form/scripts/ci-ios-simulator.py",
+                       ".github/workflows/form-ios-simulator.yml"):
+            with self.subTest(push_source=source):
+                self.assertTrue(any(fnmatch.fnmatchcase(source, pattern) for pattern in push_patterns), source)
+        for source in ("apps/form/src/app.tsx", "services/api/src/server.ts", "README.md"):
+            with self.subTest(push_excluded=source):
+                self.assertFalse(any(fnmatch.fnmatchcase(source, pattern) for pattern in push_patterns), source)
 
     def test_public_and_simulator_pr_metadata_edits_do_not_queue_work(self):
         for workflow in (PUBLIC, SIMULATOR):
@@ -116,6 +131,68 @@ process.stdout.write(JSON.stringify(results));
         for case, actual in zip(cases, json.loads(result.stdout), strict=True):
             with self.subTest(event=case["github"]):
                 self.assertEqual(actual, [case["allowed"], case["group"]])
+
+    def test_form_runtime_imports_stay_within_simulator_pr_paths(self):
+        import importlib.util
+        import posixpath
+
+        spec = importlib.util.spec_from_file_location("native_impact_guard", ROOT / "scripts/native-impact.py")
+        impact = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(impact)
+
+        simulator_events = SIMULATOR.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        simulator_pr = simulator_events.split("\n  pull_request:\n", 1)[1]
+        patterns = re.findall(r"      - '([^']+)'", simulator_pr)
+
+        def escaped_runtime_imports(rel_path, text):
+            hits = []
+            for module_spec in impact.runtime_relative_imports(text):
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(rel_path), module_spec))
+                if target == "apps/form" or target.startswith("apps/form/"):
+                    continue
+                if not any(fnmatch.fnmatchcase(target, pattern) for pattern in patterns):
+                    hits.append(f"{rel_path} -> {target} ({module_spec})")
+            return hits
+
+        # Self-check: the guard must reject escaping runtime imports and allow type-only imports.
+        for snippet in (
+            "import { x } from '../../../services/api/index';",
+            "import x from '../../../packages/shared/index';",
+            "export * from '../../form-website/src/page';",
+            "export { x } from '../../../services/api/index';",
+            "const x = require('../../../services/api/index');",
+            "const x = import('../../../services/api/index');",
+            "import '../../../services/api/side-effect';",
+            "import { type A, B } from '../../../services/api/index';",
+        ):
+            with self.subTest(rejects=snippet):
+                self.assertTrue(escaped_runtime_imports("apps/form/src/sample.ts", snippet))
+        for snippet in (
+            "import type { A } from '../../../services/api/index';",
+            "import type {\n  A,\n  B,\n} from '../../../services/api/index';",
+            "export type { A } from '../../../services/api/index';",
+            "import { type A, type B } from '../../../services/api/index';",
+            "import { x } from '../local/module';",
+        ):
+            with self.subTest(allows=snippet):
+                self.assertEqual(escaped_runtime_imports("apps/form/src/sample.ts", snippet), [])
+
+        violations = []
+        app_root = ROOT / "apps/form"
+        for path in sorted(app_root.rglob("*")):
+            if not path.is_file() or path.suffix not in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+                continue
+            rel_parts = path.relative_to(app_root).parts
+            if any(part in ("node_modules", "dist", "Pods") for part in rel_parts):
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            violations.extend(escaped_runtime_imports(rel, path.read_text(encoding="utf-8", errors="replace")))
+        self.assertEqual(
+            violations,
+            [],
+            "Runtime imports escaping apps/form must be covered by form-ios-simulator.yml pull_request.paths:\n"
+            + "\n".join(violations),
+        )
 
 
 if __name__ == "__main__":

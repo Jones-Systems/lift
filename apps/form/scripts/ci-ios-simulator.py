@@ -65,18 +65,44 @@ def sha256(path):
     return digest.hexdigest()
 
 
+_ACTIVE_PROCESSES = {}
+_ACTIVE_PROCESSES_LOCK = threading.Lock()
+
+
+def terminate_thread_process(thread_id):
+    """Best-effort termination of the subprocess group owned by a worker thread."""
+    with _ACTIVE_PROCESSES_LOCK:
+        process = _ACTIVE_PROCESSES.get(thread_id)
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except (OSError, ProcessLookupError):
+        return
+    try:
+        process.wait(timeout=1 if CANCELLED else 5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (OSError, ProcessLookupError):
+            pass
+
+
 def run(command, *, cwd, env, log, timeout=None, check=True):
     """Retain output and terminate the exact child process group on interruption."""
     print('Running ' + str(command[0]) + ' (' + log.name + ')', flush=True)
+    tid = threading.get_ident()
     with log.open('a') as stream:
         stream.write('$ ' + ' '.join(map(str, command)) + '\n')
         stream.flush()
         process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
                                    stderr=subprocess.STDOUT, start_new_session=True)
+        with _ACTIVE_PROCESSES_LOCK:
+            _ACTIVE_PROCESSES[tid] = process
         try:
             status = process.wait(timeout=timeout)
         except BaseException:
-            if CANCELLED:
+            if CANCELLED and threading.current_thread() is threading.main_thread():
                 for sig in e2e.SIGNALS:
                     signal.signal(sig, signal.SIG_IGN)
             try:
@@ -96,6 +122,10 @@ def run(command, *, cwd, env, log, timeout=None, check=True):
             except (OSError, subprocess.TimeoutExpired) as cleanup_error:
                 stream.write('Child cleanup error: ' + str(cleanup_error) + '\n')
             raise
+        finally:
+            with _ACTIVE_PROCESSES_LOCK:
+                if _ACTIVE_PROCESSES.get(tid) is process:
+                    _ACTIVE_PROCESSES.pop(tid, None)
         if status and check:
             stream.flush()
             print_failure_log(log)
@@ -665,6 +695,92 @@ def verify_e2e_simulator(built, *, expected_der, cwd, env, output, manifest):
                     host_signature_flags=hex(flags))
 
 
+SIMULATOR_RUNTIME = 'com.apple.CoreSimulator.SimRuntime.iOS-27-0'
+SIMULATOR_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17'
+COLD_SIMULATOR_BOOT_DELAY_SECONDS = 120
+
+
+class SimulatorBoot:
+    """Create and boot the owned simulator concurrently with compilation."""
+
+    def __init__(self, *, sha, cwd, env, log, delay_seconds=0):
+        self.sha = sha
+        self.cwd = cwd
+        self.env = env
+        self.log = log
+        self.delay_seconds = delay_seconds
+        self.runtime = SIMULATOR_RUNTIME
+        self.device_type = SIMULATOR_DEVICE_TYPE
+        self.lock = threading.Lock()
+        self.cancel_event = threading.Event()
+        self.wake_event = threading.Event()
+        self.device = None
+        self.error = None
+        self.started_at = None
+        self.finished_at = None
+        self.thread = threading.Thread(target=self._run, name='simulator-boot', daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def start_now(self):
+        self.wake_event.set()
+
+    def _run(self):
+        if self.delay_seconds > 0:
+            self.wake_event.wait(timeout=self.delay_seconds)
+        if self.cancel_event.is_set():
+            return
+        self.started_at = time.monotonic()
+        try:
+            device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + self.sha[:12],
+                              self.device_type, self.runtime],
+                             cwd=self.cwd, env=self.env)
+            with self.lock:
+                self.device = device
+            if self.cancel_event.is_set():
+                return
+            for command in (['boot', device], ['bootstatus', device, '-b']):
+                if self.cancel_event.is_set():
+                    return
+                run(['xcrun', 'simctl', *command], cwd=self.cwd, env=self.env, log=self.log)
+        except BaseException as exc:
+            if not self.cancel_event.is_set():
+                self.error = exc
+        finally:
+            self.finished_at = time.monotonic()
+
+    def wait(self, manifest):
+        self.start_now()
+        wait_started = time.monotonic()
+        self.thread.join()
+        wait_seconds = round(time.monotonic() - wait_started, 1)
+        with self.lock:
+            device = self.device
+        if device:
+            manifest.update(simulator_udid=device, simulator_runtime=self.runtime,
+                            simulator_device_type=self.device_type)
+        if self.started_at is not None and self.finished_at is not None:
+            boot_seconds = round(self.finished_at - self.started_at, 1)
+            manifest['simulator_boot_seconds'] = boot_seconds
+            manifest['simulator_boot_wait_seconds'] = wait_seconds
+            manifest['simulator_boot_overlap_seconds'] = round(max(0.0, boot_seconds - wait_seconds), 1)
+        if self.error is not None:
+            raise self.error
+        if not device:
+            raise RuntimeError('simulator boot did not create a device')
+        return device
+
+    def abort(self):
+        self.cancel_event.set()
+        self.wake_event.set()
+        if self.thread.is_alive():
+            terminate_thread_process(self.thread.ident)
+            self.thread.join(timeout=15)
+        with self.lock:
+            return self.device
+
+
 def build(args):
     mode = getattr(args, 'mode', 'launch')
     jobs = int(getattr(args, 'jobs', 1) or 1)
@@ -712,16 +828,17 @@ def build(args):
         if cache:
             # Integrity-checked download caches only: npm verifies lockfile integrity,
             # CocoaPods verifies spec checksums, and the template is hash-pinned.
-            for name in ('npm', 'cocoapods', 'expo-template', 'xcode-cas'):
+            for name in ('npm', 'cocoapods', 'cocoapods-repos', 'expo-template', 'xcode-cas'):
                 (cache / name).mkdir(parents=True, exist_ok=True)
             manifest['cache'] = {name.replace('-', '_') + '_restored_mb': directory_mb(cache / name)
-                                 for name in ('npm', 'cocoapods', 'xcode-cas')}
+                                 for name in ('npm', 'cocoapods', 'cocoapods-repos', 'xcode-cas')}
         scratch_name = 'form-ios-build' if cache else None
         with owned_scratch(Path(args.scratch_parent).resolve(), manifest, scratch_name) as scratch:
             env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch),
                        npm_config_cache=str((cache or scratch) / ('npm' if cache else 'npm-cache')),
                        CP_HOME_DIR=str(scratch / 'cocoapods-home'),
                        CP_CACHE_DIR=str(cache / 'cocoapods' if cache else scratch / 'cocoapods-cache'),
+                       CP_REPOS_DIR=str(cache / 'cocoapods-repos' if cache else scratch / 'cocoapods-home/repos'),
                        COCOAPODS_DISABLE_STATS='true',
                        EXPO_NO_DOTENV='1', EXPO_NO_TELEMETRY='1', CI='1',
                        EXPO_PUBLIC_FORM_API_URL=manifest['api_url'])
@@ -733,13 +850,33 @@ def build(args):
             with tarfile.open(archive) as package:
                 package.extractall(tree, filter='data')
             app = tree / 'apps/form'
+            npm_ci = ['npm', 'ci', '--no-audit', '--no-fund', *(['--prefer-offline'] if cache else [])]
             if mode == 'e2e':
-                enter_stage(manifest, 'api-install')
                 manifest['api_package_lock_sha256'] = sha256(tree / 'services/api/package-lock.json')
-                run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=tree / 'services/api',
-                    env=env, log=output / 'api-install.log')
-            enter_stage(manifest, 'install')
-            run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=app, env=env, log=output / 'install.log')
+                enter_stage(manifest, 'install')
+                api_error = []
+
+                def install_api():
+                    try:
+                        run(npm_ci, cwd=tree / 'services/api', env=env.copy(), log=output / 'api-install.log')
+                    except BaseException as exc:
+                        api_error.append(exc)
+
+                api_thread = threading.Thread(target=install_api, name='api-install', daemon=True)
+                api_thread.start()
+                try:
+                    run(npm_ci, cwd=app, env=env, log=output / 'install.log')
+                except BaseException:
+                    if api_thread.is_alive():
+                        terminate_thread_process(api_thread.ident)
+                    api_thread.join(timeout=15)
+                    raise
+                api_thread.join()
+                if api_error:
+                    raise api_error[0]
+            else:
+                enter_stage(manifest, 'install')
+                run(npm_ci, cwd=app, env=env, log=output / 'install.log')
             autolinking = capture(['node', 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking.js',
                                    'resolve', '--platform', 'apple'], cwd=app, env=env)
             (output / 'autolinking.json').write_text(autolinking + '\n')
@@ -766,65 +903,78 @@ def build(args):
             derived = scratch / 'DerivedData'
             # Products are always rebuilt in this run's DerivedData. Only the
             # content-addressed compiler cache is shared, and a miss compiles cold.
-            caching = ['COMPILATION_CACHE_ENABLE_CACHING=YES',
-                       'COMPILATION_CACHE_CAS_PATH=' + str(cache / 'xcode-cas'),
-                       'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES'] if cache else []
+            caching = [
+                'COMPILATION_CACHE_ENABLE_CACHING=YES',
+                'COMPILATION_CACHE_CAS_PATH=' + str(cache / 'xcode-cas'),
+                'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES',
+                'SWIFT_ENABLE_COMPILE_CACHE=YES',
+                'CLANG_ENABLE_COMPILE_CACHE=YES',
+                'SWIFT_ENABLE_EXPLICIT_MODULES=YES',
+                'SWIFT_COMPILATION_MODE=singlefile',
+            ] if cache else []
             manifest['compilation_cache'] = bool(caching)
+            cas_restored_mb = manifest.get('cache', {}).get('xcode_cas_restored_mb', 0) if cache else 0
+            sim_boot_delay = 0 if cas_restored_mb > 0 else COLD_SIMULATOR_BOOT_DELAY_SECONDS
+            sim_boot = SimulatorBoot(sha=args.sha, cwd=app, env=env.copy(), log=output / 'simulator.log',
+                                     delay_seconds=sim_boot_delay)
+            sim_boot.start()
             telemetry = MemoryMonitor()
             build_log = output / 'xcodebuild.log'
             try:
-                with telemetry:
-                    run(['xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
-                         '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
-                         '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
-                         '-jobs', str(jobs), 'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
-                         'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
-                         *caching, 'build'],
-                        cwd=app, env=env, log=build_log)
-                telemetry_result = {'returncode': 0}
-            except subprocess.CalledProcessError as exc:
-                telemetry_result = {'returncode': exc.returncode}
-                raise
-            except BaseException as exc:
-                telemetry_result = {'error': type(exc).__name__}
-                raise
-            finally:
-                result = {**telemetry.summary(), **telemetry_result, 'jobs': jobs}
                 try:
-                    text = build_log.read_text(errors='replace') if build_log.exists() else ''
-                    result['cache_hit_remarks'] = len(re.findall(r'cache hit', text, re.IGNORECASE))
-                    result['cache_miss_remarks'] = len(re.findall(r'cache miss', text, re.IGNORECASE))
-                    result['memory_kill_signals'] = len(re.findall(r'Killed: 9|signal 9|out of memory|No space left', text, re.IGNORECASE))
-                except OSError:
-                    pass
-                manifest['build_telemetry'] = result
-                (output / 'xcodebuild-telemetry.json').write_text(
-                    json.dumps({'summary': result, 'samples': telemetry.samples[:2000]}, indent=1) + '\n')
-                print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
-            built = derived / 'Build/Products/Release-iphonesimulator/Form.app'
-            bundle = built / 'main.jsbundle'
-            if not bundle.is_file() or not bundle.stat().st_size:
-                raise RuntimeError('Release app is missing its embedded JS bundle')
-            if mode == 'e2e':
-                enter_stage(manifest, 'signing')
-                verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=env,
-                                   output=output, manifest=manifest)
-            manifest['embedded_js_sha256'] = sha256(bundle)
-            manifest['executable_sha256'] = sha256(built / 'Form')
-            enter_stage(manifest, 'package')
-            zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
-            run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
-                cwd=app, env=env, log=output / 'package.log')
-            manifest['archive_sha256'] = sha256(zipped)
-            enter_stage(manifest, 'simulator')
-            runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-27-0'
-            device_type = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17'
-            device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12], device_type, runtime],
-                             cwd=app, env=env)
-            manifest.update(simulator_udid=device, simulator_runtime=runtime, simulator_device_type=device_type)
-            for command in [['boot', device], ['bootstatus', device, '-b'],
-                            ['install', device, str(built)]]:
-                run(['xcrun', 'simctl', *command], cwd=app, env=env, log=output / 'simulator.log')
+                    with telemetry:
+                        run(['xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
+                             '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
+                             '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
+                             '-jobs', str(jobs), 'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
+                             'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
+                             'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
+                             *caching, 'build'],
+                            cwd=app, env=env, log=build_log)
+                    telemetry_result = {'returncode': 0}
+                except subprocess.CalledProcessError as exc:
+                    telemetry_result = {'returncode': exc.returncode}
+                    raise
+                except BaseException as exc:
+                    telemetry_result = {'error': type(exc).__name__}
+                    raise
+                finally:
+                    result = {**telemetry.summary(), **telemetry_result, 'jobs': jobs}
+                    try:
+                        text = build_log.read_text(errors='replace') if build_log.exists() else ''
+                        result['cache_hit_remarks'] = len(re.findall(r'cache hit', text, re.IGNORECASE))
+                        result['cache_miss_remarks'] = len(re.findall(r'cache miss', text, re.IGNORECASE))
+                        result['memory_kill_signals'] = len(re.findall(r'Killed: 9|signal 9|out of memory|No space left', text, re.IGNORECASE))
+                    except OSError:
+                        pass
+                    manifest['build_telemetry'] = result
+                    (output / 'xcodebuild-telemetry.json').write_text(
+                        json.dumps({'summary': result, 'samples': telemetry.samples[:2000]}, indent=1) + '\n')
+                    print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
+                built = derived / 'Build/Products/Release-iphonesimulator/Form.app'
+                bundle = built / 'main.jsbundle'
+                if not bundle.is_file() or not bundle.stat().st_size:
+                    raise RuntimeError('Release app is missing its embedded JS bundle')
+                if mode == 'e2e':
+                    enter_stage(manifest, 'signing')
+                    verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=env,
+                                       output=output, manifest=manifest)
+                manifest['embedded_js_sha256'] = sha256(bundle)
+                manifest['executable_sha256'] = sha256(built / 'Form')
+                sim_boot.start_now()
+                enter_stage(manifest, 'package')
+                zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
+                run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
+                    cwd=app, env=env, log=output / 'package.log')
+                manifest['archive_sha256'] = sha256(zipped)
+                enter_stage(manifest, 'simulator')
+                device = sim_boot.wait(manifest)
+                run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env, log=output / 'simulator.log')
+            finally:
+                boot_device = sim_boot.abort()
+                if boot_device and not device:
+                    device = boot_device
+                    manifest.setdefault('simulator_udid', device)
             if mode == 'e2e':
                 enter_stage(manifest, 'journeys')
                 e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env, manifest=manifest)
@@ -860,7 +1010,7 @@ def build(args):
         if cache:
             manifest.setdefault('cache', {}).update(
                 {name.replace('-', '_') + '_final_mb': directory_mb(cache / name)
-                 for name in ('npm', 'cocoapods', 'xcode-cas') if (cache / name).is_dir()})
+                 for name in ('npm', 'cocoapods', 'cocoapods-repos', 'xcode-cas') if (cache / name).is_dir()})
         cleanup_failed = bool(manifest.get('cleanup_errors')) and manifest['status'] == 'passed'
         if cleanup_failed:
             manifest['status'] = 'failed'
