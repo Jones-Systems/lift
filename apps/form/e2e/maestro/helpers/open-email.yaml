@@ -5,20 +5,8 @@ appId: com.jonessystems.form.private
     notVisible:
       id: a-signin-error
     timeout: 30000
-- runFlow:
-    when:
-      visible:
-        id: a-signin-email
-    commands:
-      - tapOn:
-          id: a-signin-email
-- runFlow:
-    when:
-      visible:
-        id: a-signin-email-link
-    commands:
-      - tapOn:
-          id: a-signin-email-link
+- tapOn:
+    id: "a-signin-email(-link)?"
 - extendedWaitUntil:
     visible:
       id: screen-email

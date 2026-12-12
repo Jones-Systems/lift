@@ -17,7 +17,6 @@ name: 01-account-first-plan
 - tapOn:
     id: a-email-field-input
 - inputText: "${E2E_EMAIL}"
-- hideKeyboard
 - scrollUntilVisible:
     element:
       id: a-password-field-input
@@ -27,7 +26,8 @@ name: 01-account-first-plan
 - tapOn:
     id: a-password-field-input
 - inputText: "${E2E_PASSWORD}"
-- hideKeyboard
+- tapOn:
+    id: a-email-title
 - scrollUntilVisible:
     element:
       id: a-email-submit
@@ -60,7 +60,8 @@ name: 01-account-first-plan
 - tapOn:
     id: a-name-field-input
 - inputText: "${E2E_NAME}"
-- hideKeyboard
+- tapOn:
+    id: a-email-title
 - scrollUntilVisible:
     element:
       id: a-email-submit
@@ -85,7 +86,8 @@ name: 01-account-first-plan
     id: a-name-field-input
 - eraseText: 15
 - inputText: "${E2E_NAME}"
-- hideKeyboard
+- tapOn:
+    id: a-question
 - tapOn:
     id: a-continue
 - extendedWaitUntil:
