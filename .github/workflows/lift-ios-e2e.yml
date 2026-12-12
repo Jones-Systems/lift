@@ -74,9 +74,137 @@ jobs:
         run: |
           python3 tooling/apps/form/scripts/ci-ios-simulator.test.py
           python3 tooling/apps/form/scripts/ios_e2e.test.py
+      # Share read-only verified download and Xcode CAS caches seeded by
+      # form-ios-simulator.yml on build/lift; Form.app is always rebuilt from
+      # scratch with E2E API origin and simulator entitlements.
+      - name: Cache key inputs
+        id: cache_keys
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'build/lift') }}
+        env:
+          LOCK: ${{ hashFiles('source/apps/form/package-lock.json') }}
+          DRIVER: ${{ hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py') }}
+          API_LOCK: ${{ hashFiles('source/services/api/package-lock.json') }}
+        shell: bash
+        run: |
+          [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ && "$API_LOCK" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          xcodebuild -version > "$tmp/xcode" & p_xcode=$!
+          xcrun --sdk iphonesimulator --show-sdk-version > "$tmp/sdk" & p_sdk=$!
+          node --version > "$tmp/node" & p_node=$!
+          pod --version > "$tmp/pods" & p_pods=$!
+          ok=1
+          wait "$p_xcode" || ok=0
+          wait "$p_sdk" || ok=0
+          wait "$p_node" || ok=0
+          wait "$p_pods" || ok=0
+          [[ "$ok" == 1 ]] || exit 0
+          xcode="$(<"$tmp/xcode")"
+          sdk="$(<"$tmp/sdk")"
+          node="$(<"$tmp/node")"
+          pods="$(<"$tmp/pods")"
+          for value in "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods"; do
+            [[ -n "$value" ]] || exit 0
+          done
+          toolchain="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
+          [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          printf 'toolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" >> "$GITHUB_OUTPUT"
+      - name: Restore verified download caches
+        id: downloads
+        if: steps.cache_keys.outputs.toolchain != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.lift-ios-cache/npm
+            ~/.lift-ios-cache/cocoapods
+            ~/.lift-ios-cache/react-native
+            ~/.lift-ios-cache/expo-template
+          key: lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}
+          restore-keys: |
+            lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-
+      - name: Restore content-addressed compiler cache
+        id: compiler
+        if: steps.cache_keys.outputs.toolchain != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.lift-ios-cache/xcode-cas
+            ~/.lift-ios-cache/expo-modules-jsi
+            ~/.lift-ios-cache/metro-cache
+          key: lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
+          restore-keys: |
+            lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-
+      # Cached Maestro archive is re-verified against its full pinned SHA-256 on every read.
+      - name: Restore verified Maestro CLI cache
+        id: maestro_cache
+        if: steps.cache_keys.outputs.toolchain != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &maestro_cache_path ~/.lift-maestro-cache
+          key: &maestro_cache_key lift-maestro-v1-2.11.0-5384593cb4e7a106
       - name: Build once and run native journeys
+        id: native_build
         timeout-minutes: 75
-        run: python3 tooling/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA"
+        env:
+          TOOLCHAIN: ${{ steps.cache_keys.outputs.toolchain }}
+          DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
+          COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
+          MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
+        shell: bash
+        run: |
+          root="$HOME/.lift-ios-cache"
+          cache_args=()
+          # A partial extraction can leave files even when the action reported a miss.
+          cache_dir_ready() {
+            local dir="$root/$1"
+            [[ ! -L "$dir" && ( ( -n "$2" && -d "$dir" ) || ( -z "$2" && ! -e "$dir" ) ) ]]
+          }
+          if [[ -n "$TOOLCHAIN" && ! -L "$root" && ( ! -e "$root" || -d "$root" ) ]] &&
+             cache_dir_ready npm "$DOWNLOAD_MATCHED" && cache_dir_ready cocoapods "$DOWNLOAD_MATCHED" &&
+             cache_dir_ready react-native "$DOWNLOAD_MATCHED" &&
+             cache_dir_ready expo-template "$DOWNLOAD_MATCHED" &&
+             cache_dir_ready xcode-cas "$COMPILER_MATCHED" &&
+             cache_dir_ready expo-modules-jsi "$COMPILER_MATCHED" &&
+             cache_dir_ready metro-cache "$COMPILER_MATCHED"; then
+            cache_args=(--cache-root "$root")
+            echo 'cache_usable=true' >> "$GITHUB_OUTPUT"
+          fi
+          maestro_root="$HOME/.lift-maestro-cache"
+          if [[ -n "$TOOLCHAIN" && ! -L "$maestro_root" && ( ( -n "$MAESTRO_MATCHED" && -d "$maestro_root" ) || ( -z "$MAESTRO_MATCHED" && ! -e "$maestro_root" ) ) ]]; then
+            export LIFT_MAESTRO_CACHE_DIR="$maestro_root"
+            echo 'maestro_cache_usable=true' >> "$GITHUB_OUTPUT"
+          fi
+          python3 tooling/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 "${cache_args[@]}"
+      - name: Report archive restores and compiler reuse
+        if: always()
+        env:
+          DOWNLOAD_HIT: ${{ steps.downloads.outputs.cache-hit }}
+          DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
+          COMPILER_HIT: ${{ steps.compiler.outputs.cache-hit }}
+          COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
+          MAESTRO_HIT: ${{ steps.maestro_cache.outputs.cache-hit }}
+          MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
+          CACHE_USABLE: ${{ steps.native_build.outputs.cache_usable }}
+          MAESTRO_CACHE_USABLE: ${{ steps.native_build.outputs.maestro_cache_usable }}
+        shell: bash
+        run: |
+          {
+            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) maestro=%s (matched=%s) cache_root_enabled=%s maestro_cache_enabled=%s\n' \
+              "${DOWNLOAD_HIT:-false}" "${DOWNLOAD_MATCHED:-none}" "${COMPILER_HIT:-false}" "${COMPILER_MATCHED:-none}" \
+              "${MAESTRO_HIT:-false}" "${MAESTRO_MATCHED:-none}" "${CACHE_USABLE:-false}" "${MAESTRO_CACHE_USABLE:-false}"
+            # Xcode can print both an LLVM CAS diagnostic and a bare hit/miss for one key.
+            if [[ -f evidence/xcodebuild.log ]]; then
+              awk '/^note: replayed cache hit: / { sub(/replayed /, "") }
+                   /^note: cache (hit|miss): llvmcas:\/\/[0-9a-f]+( |$)/ && length($4) == 74 {
+                     if (!seen[$3,$4]++) count[$3]++
+                   }
+                   END {
+                     if (count["hit:"] + count["miss:"])
+                       printf "Distinct compiler CAS keys — hits=%d misses=%d\n", count["hit:"], count["miss:"]
+                     else print "Distinct compiler CAS keys unavailable"
+                   }' evidence/xcodebuild.log
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Retain app and same-run journey evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -86,3 +214,9 @@ jobs:
           retention-days: 1
           if-no-files-found: error
           compression-level: 0
+      - name: Save verified Maestro CLI cache
+        if: ${{ success() && github.event_name != 'pull_request' && github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' && github.ref == 'refs/heads/build/lift' && (github.event_name == 'schedule' || inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.native_build.outputs.maestro_cache_usable == 'true' && steps.maestro_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *maestro_cache_path
+          key: *maestro_cache_key

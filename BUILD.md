@@ -41,9 +41,38 @@ Requests for the same source/ref serialize. A PR synchronize event cancels
 older work in that PR's existing concurrency group. Reopens and manual dispatch
 preserve active runs. Use the latest exact head for native qualification.
 The workflow builds the exact head of same-repository PRs matching its path
-filters, including drafts. PR opens, synchronizations and reopens trigger the
-public checks and eligible simulator builds. PR body edits and base retargeting
-do not queue either workflow.
+filters (`apps/form/**`, `.gitattributes`, `.github/workflows/form-ios-simulator.yml`,
+`scripts/native-impact.py`, `scripts/native-impact.test.py`, and
+`scripts/ci-placement.test.py`), including drafts. API-only, website-only and
+unrelated package PRs do not queue a macOS runner; `scripts/ci-placement.test.py`
+enforces in `public-checks` that no non-type runtime import escapes `apps/form/`
+without being listed in those PR path filters. PR opens, synchronizations and
+reopens trigger the public checks and eligible simulator builds. PR body edits
+and base retargeting do not queue either workflow.
+
+Shared simulator caches (`lift-ios-deps-v3-*` for `npm`, `cocoapods`,
+`react-native` Maven tarballs synced with `~/Library/Caches/ReactNative`, and
+the hash-pinned `expo-template`, plus `lift-ios-xcas-v3-*` for content-addressed
+Swift/Clang compilation CAS, `.build-hash`-verified `expo-modules-jsi` simulator
+slice, and launch-only `metro-cache`) are read-only on PR and manual dispatch
+runs (with toolchain-scoped `restore-keys:` fallback) and are seeded only by
+verified `build/lift` builds — automatically on `push` to `build/lift` for
+cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
+`apps/form/app.config.ts`, `apps/form/modules/**`,
+`apps/form/scripts/ci-ios-simulator.py`,
+`.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Built
+`DerivedData` and `Form.app` products are never restored from cache. The driver
+runs `xcodebuild` with `-jobs 2`, `-showBuildTimingSummary`,
+`COMPILER_INDEX_STORE_ENABLE=NO`, Swift/Clang CAS (`SWIFT_ENABLE_COMPILE_CACHE`,
+`CLANG_ENABLE_COMPILE_CACHE`, `SWIFT_ENABLE_EXPLICIT_MODULES`,
+`SWIFT_COMPILATION_MODE=wholemodule`), `DEBUG_INFORMATION_FORMAT=dwarf` /
+`DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO`, `--prefer-offline` on cached
+`npm ci`, patches the scratch `ExpoModulesJSI` nested `xcodebuild` to
+single-arch `arm64` `dwarf` `-jobs 2`, enables warm Metro transforms only in
+default `launch` mode when no extra `EXPO_PUBLIC_*` variables are set, and boots
+a slim simulator (`--disabledJob=...` for non-essential leaf daemons) strictly
+sequentially after `xcodebuild` finishes while preserving owned simulator
+cleanup on every exit path.
 
 ## 3-Lane + Asynchronous Trunk-Sync
 
@@ -71,7 +100,9 @@ measurement budgets, not weaker assertions or a change to timeout limits.
 Manual dispatch remains available for any pushed source revision. The read-only workflow token is
 not persisted by checkout. No private secrets or signing accounts are required.
 
-The first post-checkout identity step runs stdlib self-tests and records a
+The Linux `native-shadow` job runs the portable stdlib self-tests
+(`scripts/native-impact.test.py` and `apps/form/scripts/ci-ios-simulator.test.py`)
+before macOS allocation. On macOS, the post-checkout identity step records a
 versioned SHA-256 fingerprint of the head's app tree and root attributes, the
 checked-out tooling's driver tree, workflow, helper and self-test. A separately
 domain-separated record digest binds these inputs to explicit source/tooling/
@@ -155,8 +186,15 @@ It builds the exact source SHA once, installs it on one owned iPhone 17
 simulator, and runs five ordered Maestro journeys against the real local API.
 The fixture uses deliberately public synthetic credentials, real HTTP auth and
 SQLite, and deterministic first-plan preparation with existing catalog IDs.
-It installs API dependencies once in the archived scratch tree and runs the
-TypeScript fixture directly; it does not build private research projections.
+It installs API dependencies once in the archived scratch tree (in parallel with
+app dependencies) and runs the TypeScript fixture directly; it does not build
+private research projections. On trusted `build/lift` and `build/lift`-targeted
+PR runs, the workflow restores read-only `lift-ios-deps-v3-*` and
+`lift-ios-xcas-v3-*` caches seeded by `form-ios-simulator.yml`, builds with
+`--jobs 2` (keeping `e2e` Metro transforms fresh with `--reset-cache`), and
+restores a SHA-256-verified Maestro archive cache via
+`LIFT_MAESTRO_CACHE_DIR` (saved only on successful `build/lift` schedule or tip
+runs); `Form.app` is always rebuilt from scratch.
 
 ```sh
 gh workflow run lift-ios-e2e.yml --repo Jones-Systems/lift \

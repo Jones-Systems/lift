@@ -1,7 +1,7 @@
 import { currentLocalPurgeFrame, currentLocalPurgeCategory, withLocalPurgeCategory, type LocalPurgeFrame } from '../../lifecycle/purge-executor.js';
 import type { Sqlite } from '../../storage.js';
 import { DomainError } from '../../errors.js';
-import { assertActive, withActiveWrite, adultEligibility, suppressionAuthority } from '../../lifecycle/guards.js';
+import { assertActive, adultEligibility, prepareCached, suppressionAuthority } from '../../lifecycle/guards.js';
 import type { AccountContext, ExportSnapshot, LifecycleAdapter, LifecycleBindings } from '../../lifecycle/types.js';
 import type { SqliteAuthStoreOptions } from '../../wearables/direct-provider-transport/sqlite-auth-store.js';
 
@@ -40,7 +40,7 @@ export function createCanonicalAccountWriter(db: Sqlite): CanonicalAccountWriter
     transaction();
     if (!Number.isSafeInteger(epoch) || epoch < 1) denied();
     const record = suppressionAuthority(db).lookup(accountId);
-    const row = db.prepare('SELECT state,epoch,suppression_seq FROM account_lifecycle WHERE account_id=?')
+    const row = prepareCached(db, 'SELECT state,epoch,suppression_seq FROM account_lifecycle WHERE account_id=?')
       .get(accountId) as { state: string; epoch: number; suppression_seq: number } | undefined;
     if (!record || record.accountId !== accountId || record.epoch !== epoch || !Number.isSafeInteger(record.sequence) ||
       record.sequence < 1 || row?.state !== 'disabled' || row.epoch !== epoch || row.suppression_seq !== record.sequence) return denied();
@@ -87,7 +87,7 @@ export function createCanonicalAccountWriter(db: Sqlite): CanonicalAccountWriter
     adultEligibility: (context: AccountContext) => adultEligibility(db, context),
     withActiveWrite: <T>(context: AccountContext, effect: () => T): T => {
       const actor = Object.freeze({ ...context });
-      return withActiveWrite(db, actor, () => admit({ live: true, db, kind: 'active', actor }, effect));
+      return db.transaction(() => admit({ live: true, db, kind: 'active', actor }, effect)).immediate();
     },
   });
   const lifecycleStoreOptions: SqliteAuthStoreOptions = Object.freeze({ db,
@@ -109,7 +109,7 @@ export function createCanonicalAccountWriter(db: Sqlite): CanonicalAccountWriter
     const active = <T>(context: AccountContext, effect: (actor: AccountContext) => T): T => {
       const actor = Object.freeze({ ...context });
       const read = () => admit({ live: true, db, kind: 'active', actor }, () => effect(actor));
-      return db.inTransaction ? read() : withActiveWrite(db, actor, read);
+      return db.inTransaction ? read() : db.transaction(read).immediate();
     };
     const suppressed = <T>(accountId: string, epoch: number, effect: () => T): T => {
       transaction();

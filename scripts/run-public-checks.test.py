@@ -66,12 +66,23 @@ class PublicChecksTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes((ROOT / source).read_bytes())
         output = self.parent / "plan-revision-evidence"
-        def passed(command, _workspace, _environment, log):
+        launched = []
+        def fake_start(pool_self, index, command, exec_argv, _workspace, _environment, log, result):
+            launched.append(command["group"])
             log.write_text("\u2139 tests 2\n\u2139 pass 2\n" if command["runner"] else "")
-            return {"returncode": 0}
+            result.update({"returncode": 0, "seconds": 0.0, "status": "passed"})
+            if command["runner"]:
+                self.assertIsNone(checks.vacuous(result, log))
+            pool_self._instant = getattr(pool_self, "_instant", []) + [index]
+        def fake_reap(pool_self):
+            done = getattr(pool_self, "_instant", [])
+            pool_self._instant = []
+            return done, None
         with patch.object(checks.subprocess, "check_output", return_value="a" * 40), \
-             patch.object(checks, "run_command", side_effect=passed):
+             patch.object(checks.CommandPool, "start", fake_start), \
+             patch.object(checks.CommandPool, "reap", fake_reap):
             self.assertEqual(checks.execute(self.root, output, contract), 0)
+        self.assertEqual(launched, ["api-compile", "plan-revision"])
         receipt = json.loads((output / "receipt.json").read_text())
         for source in sources:
             relative = "services/api/" + source
@@ -100,10 +111,10 @@ class PublicChecksTests(unittest.TestCase):
             self.assertEqual(shard["test_sources"][-3:], ["services/api/tests/runtime-modules/restore-drill-fixture.ts",
                                                           "services/api/tests/lifecycle-reauthentication-fixture.ts",
                                                           "services/api/tests/purchases/status-source-fixture.ts"])
-        self.assertEqual(shards[0]["argv"][3:], ["dist/tests/purchases/status-projection.test.js"])
+        self.assertIn("dist/tests/purchases/status-source.test.js", shards[0]["argv"][3:])
         loads = [sum(checks.LIFECYCLE_RUNTIME_SECONDS.get(file[len("dist/"):].removesuffix(".js") + ".ts", 1)
                      for file in shard["argv"][3:]) for shard in shards]
-        self.assertLessEqual(max(loads), checks.LIFECYCLE_RUNTIME_SECONDS["tests/purchases/status-projection.test.ts"])
+        self.assertLessEqual(max(loads) - min(loads), 2)
         evidence_sources = ("tests/lifecycle/account-closure.test.ts",
                             "tests/lifecycle-completion.test.ts",
                             "tests/lifecycle-coverage.test.ts",
@@ -163,12 +174,18 @@ class PublicChecksTests(unittest.TestCase):
                              for c in default["commands"]), 1)
         output = self.parent / "selection-evidence"
         launched = []
-        def started(_self, command, _workspace, _environment, _log, result):
-            launched.append(command["shard"])
-            result.update({"returncode": 0, "status": "passed"})
+        def started(pool_self, index, command, _exec_argv, _workspace, _environment, _log, result):
+            if command.get("shard"):
+                launched.append(command["shard"])
+            result.update({"returncode": 0, "seconds": 0.0, "status": "passed"})
+            pool_self._instant = getattr(pool_self, "_instant", []) + [index]
+        def reaped(pool_self):
+            done = getattr(pool_self, "_instant", [])
+            pool_self._instant = []
+            return done, None
         with patch.object(checks.subprocess, "check_output", return_value="a" * 40), \
-             patch.object(checks, "run_command", return_value={"returncode": 0}), \
-             patch.object(checks.BackgroundCommands, "start", started):
+             patch.object(checks.CommandPool, "start", started), \
+             patch.object(checks.CommandPool, "reap", reaped):
             self.assertEqual(checks.execute(self.root, output, contract), 0)
         self.assertEqual(launched, [shard["shard"] for shard in shards])
         receipt = json.loads((output / "receipt.json").read_text())
@@ -557,7 +574,9 @@ raise SystemExit(status)
         receipt = json.loads((output / "receipt.json").read_text())
         self.assertEqual(receipt["status"], "failed")
         self.assertTrue(receipt["scratch_removed"])
-        self.assertEqual([result["status"] for result in receipt["results"]], ["terminated", "failed", "passed"])
+        self.assertEqual(receipt["results"][0]["status"], "terminated")
+        self.assertEqual(receipt["results"][1]["status"], "failed")
+        self.assertIn(receipt["results"][2]["status"], ("terminated", "passed"))
         self.assertEqual(len(receipt["not_run"]), 1)
         self.assertIn("shard failure proof", (output / receipt["results"][1]["log"]).read_text())
         with self.assertRaises(ProcessLookupError):
@@ -746,6 +765,141 @@ raise SystemExit(status)
         self.assertIn("executed 0 tests", receipt["results"][0]["qualification_error"])
         self.assertFalse(later.exists())
         self.assertEqual(len(receipt["not_run"]), 1)
+
+    def test_dag_dependencies_gate_api_compile_and_interop_while_zero_dep_starts_immediately(self):
+        contract = checks.selection(ROOT, [])
+        installs = [{"group": "install", "cwd": d, "argv": ["npm", "ci"], "test_sources": []}
+                    for d in (checks.API, checks.APP)]
+        commands = installs + contract["commands"]
+        deps = checks.command_dependencies(commands)
+        api_install, app_install = 0, 1
+        api_compile = next(i for i, c in enumerate(commands) if c["group"] == "api-compile")
+        self.assertEqual(deps[api_install], frozenset())
+        self.assertEqual(deps[app_install], frozenset())
+        self.assertEqual(deps[api_compile], frozenset({api_install}))
+        for index, cmd in enumerate(commands):
+            group, cwd = cmd["group"], cmd["cwd"]
+            if group in ("runner-contract", "simulator-portable"):
+                self.assertEqual(deps[index], frozenset(), group)
+            elif group == "form104-139":
+                self.assertEqual(deps[index], frozenset({api_install}))
+            elif group == "app-static":
+                expected = {app_install, api_install} if cmd["argv"] == ["npm", "run", "typecheck"] else {app_install}
+                self.assertEqual(deps[index], frozenset(expected))
+            elif group == "native-e2e-app" and cmd["runner"] == "jest":
+                self.assertEqual(deps[index], frozenset({app_install}))
+            elif group in ("form208", "native-e2e-app", "lifecycle-wire-v2") and cwd == checks.APP and cmd["runner"] != "jest":
+                self.assertEqual(deps[index], frozenset({app_install, api_compile}), (group, cmd["argv"]))
+            elif group in ("lifecycle-runtime", "plan-revision", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
+                self.assertEqual(deps[index], frozenset({api_compile}), (group, cwd))
+
+    def test_dag_runs_parallel_installs_and_zero_dep_checks_bounded_by_workers(self):
+        gate = self.parent / "parallel-gate"
+        # Both installs and zero-dep checks must start concurrently; api-compile waits for api-install only.
+        api_wait = (f"import time; from pathlib import Path; "
+                    f"Path({str(gate)!r}).with_name('api-install').write_text('1'); "
+                    f"deadline=time.monotonic()+10\n"
+                    f"while not (Path({str(gate)!r}).with_name('app-install').exists() and "
+                    f"Path({str(gate)!r}).with_name('zero-dep').exists()) and time.monotonic()<deadline: time.sleep(0.02)\n"
+                    f"assert Path({str(gate)!r}).with_name('app-install').exists()\n"
+                    f"assert Path({str(gate)!r}).with_name('zero-dep').exists()\n")
+        app_wait = (f"import time; from pathlib import Path; "
+                    f"Path({str(gate)!r}).with_name('app-install').write_text('1'); time.sleep(0.4)")
+        zero_dep = (f"from pathlib import Path; Path({str(gate)!r}).with_name('zero-dep').write_text('1'); "
+                    f"import sys; sys.stderr.write('Ran 1 test in 0.001s\\n\\nOK\\n')")
+        after_api = (f"from pathlib import Path; assert Path({str(gate)!r}).with_name('api-install').exists(); "
+                     f"Path({str(gate)!r}).with_name('compiled').write_text('1')")
+        contract = {"groups": ["runner-contract", "api-compile"], "commands": [
+            {"group": "runner-contract", "cwd": ".", "argv": [sys.executable, "-c", zero_dep], "runner": "unittest", "test_sources": []},
+            {"group": "api-compile", "cwd": checks.API, "argv": [sys.executable, "-c", after_api], "runner": None, "test_sources": []},
+        ]}
+        # Patch npm ci installer via CommandPool.start wrapper to run python scripts in place of npm ci.
+        real_start = checks.CommandPool.start
+        def intercept_start(pool_self, index, command, exec_argv, workspace, env, log, result):
+            if command["group"] == "install":
+                script = api_wait if command["cwd"] == checks.API else app_wait
+                exec_argv = [sys.executable, "-c", script]
+            return real_start(pool_self, index, command, exec_argv, workspace, env, log, result)
+        output = self.parent / "dag-evidence"
+        with patch.object(checks.subprocess, "check_output", return_value="a" * 40), \
+             patch.object(checks.CommandPool, "start", intercept_start):
+            status = checks.execute(self.root, output, contract, install=True, workers=4)
+        self.assertEqual(status, 0)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual(receipt["status"], "passed")
+        self.assertEqual([r["group"] for r in receipt["results"]], ["install", "install", "runner-contract", "api-compile"])
+        self.assertEqual(receipt["not_run"], [])
+
+    def test_jest_cache_injected_and_deterministic_workspace_falls_back_when_busy(self):
+        jest_cache = self.parent / "jest-cache"
+        seen_argv = []
+        body = "import sys; print('ARGV:' + '|'.join(sys.argv[1:])); print('Tests:       1 passed, 1 total')"
+        contract = {"groups": ["native-e2e-app"], "commands": [
+            {"group": "native-e2e-app", "cwd": ".", "argv": [sys.executable, "-c", body], "runner": "jest", "test_sources": []},
+        ]}
+        real_start = checks.CommandPool.start
+        def capture_start(pool_self, index, command, exec_argv, workspace, env, log, result):
+            seen_argv.append(list(exec_argv))
+            return real_start(pool_self, index, command, exec_argv, workspace, env, log, result)
+        output = self.parent / "jest-cache-evidence"
+        with patch.object(checks.subprocess, "check_output", return_value="a" * 40), \
+             patch.object(checks.CommandPool, "start", capture_start):
+            status = checks.execute(self.root, output, contract, jest_cache=jest_cache)
+        self.assertEqual(status, 0)
+        self.assertEqual(seen_argv[0][-3:], ["--cache", "--cacheDirectory", str(jest_cache)])
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertTrue(receipt["scratch_root"].endswith("/.lift-public-run"))
+        self.assertTrue(receipt["scratch_removed"])
+        # Concurrent stable_name falls back cleanly to a separate TemporaryDirectory.
+        with checks.owned_workspace(self.root, False, stable_name=".lift-public-test-stable") as first:
+            with checks.owned_workspace(self.root, False, stable_name=".lift-public-test-stable") as second:
+                self.assertEqual(first.name, ".lift-public-test-stable")
+                self.assertNotEqual(first, second)
+                self.assertTrue(second.name.startswith(".lift-public-"))
+            self.assertFalse(second.exists())
+            self.assertTrue(first.exists())
+        self.assertFalse(first.exists())
+        # CLI rejects --jest-cache inside the repository root.
+        inside = subprocess.run([sys.executable, "-B", str(ROOT / checks.HELPER), "--jest-cache", str(ROOT / "bad-cache")],
+                                text=True, capture_output=True)
+        self.assertNotEqual(inside.returncode, 0)
+        self.assertIn("--jest-cache must be outside the source checkout", inside.stderr)
+
+    def test_command_priority_schedules_critical_path_and_longest_first(self):
+        contract = checks.selection(ROOT, [])
+        installs = [{"group": "install", "cwd": d, "argv": ["npm", "ci"], "test_sources": []}
+                    for d in (checks.API, checks.APP)]
+        commands = installs + contract["commands"]
+        deps = checks.command_dependencies(commands)
+
+        def find(predicate):
+            return next(i for i, cmd in enumerate(commands) if predicate(cmd))
+
+        api_install = find(lambda c: c["group"] == "install" and c["cwd"] == checks.API)
+        app_install = find(lambda c: c["group"] == "install" and c["cwd"] == checks.APP)
+        api_compile = find(lambda c: c["group"] == "api-compile")
+        typecheck = find(lambda c: c["group"] == "app-static" and c["argv"] == ["npm", "run", "typecheck"])
+        lifecycle = find(lambda c: c["group"] == "lifecycle-runtime")
+        jest_cmd = find(lambda c: c["group"] == "native-e2e-app" and c.get("runner") == "jest")
+        plan_rev = find(lambda c: c["group"] == "plan-revision")
+        runner_contract = find(lambda c: c["group"] == "runner-contract")
+        ratchet_test = find(lambda c: c["group"] == "static-ratchet" and c["argv"][-1].endswith(".test.py"))
+        ratchet_check = find(lambda c: c["group"] == "static-ratchet" and not c["argv"][-1].endswith(".test.py"))
+        ios_e2e = find(lambda c: c["group"] == "simulator-portable" and c["argv"][-1].endswith("ios_e2e.test.py"))
+        sim_driver = find(lambda c: c["group"] == "simulator-portable" and c["argv"][-1].endswith("ci-ios-simulator.test.py"))
+
+        # Pure-Python groups start immediately without waiting for npm ci.
+        for idx in (runner_contract, ratchet_test, ios_e2e, sim_driver):
+            self.assertEqual(deps[idx], frozenset())
+        self.assertEqual(deps[ratchet_check], frozenset({ratchet_test}))
+        # Typecheck and Jest start once installs finish without waiting for api-compile.
+        self.assertEqual(deps[typecheck], frozenset({api_install, app_install}))
+        self.assertEqual(deps[jest_cmd], frozenset({app_install}))
+
+        ordered = [api_install, app_install, api_compile, typecheck, lifecycle, jest_cmd, plan_rev,
+                   runner_contract, ratchet_test, ios_e2e, sim_driver]
+        priorities = [checks.command_priority(i, commands[i]) for i in ordered]
+        self.assertEqual(priorities, sorted(priorities))
 
 
 if __name__ == "__main__":

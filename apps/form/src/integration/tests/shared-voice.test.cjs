@@ -5,6 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '../..');
 const modules = new Map();
+const transpileCache = new Map();
 class FormNativeError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
@@ -16,9 +17,13 @@ function load(file, driverOverride, cache = modules) {
   if (driverOverride && file === path.join(root, 'voice-coaching/native/driver.ts')) return { createFormVoiceDriver: driverOverride };
   if (cache.has(file)) return cache.get(file).exports;
   const module = { exports: {} }; cache.set(file, module);
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  let code = transpileCache.get(file);
+  if (code === undefined) {
+    code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    transpileCache.set(file, code);
+  }
   new Function('require', 'module', 'exports', code)(name => {
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
     return load(path.resolve(path.dirname(file), name + '.ts'), driverOverride, cache);

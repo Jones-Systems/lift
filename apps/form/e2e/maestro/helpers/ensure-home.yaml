@@ -1,16 +1,28 @@
 appId: com.jonessystems.form.private
 ---
-- launchApp:
-    clearState: false
-- extendedWaitUntil:
-    visible:
-      id: "screen-(today|sign-in)"
-    timeout: 30000
+# Sequential CI suites pass E2E_SEQUENTIAL=true because each journey leaves
+# the app on screen-today; skip the recovery notVisible poll in that mode while
+# still proving screen-today is visible below.
 - runFlow:
     when:
-      visible:
-        id: screen-sign-in
-    file: sign-in.yaml
+      true: "${typeof E2E_SEQUENTIAL === 'undefined' || E2E_SEQUENTIAL != 'true'}"
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: screen-today
+          commands:
+            - launchApp:
+                clearState: false
+            - extendedWaitUntil:
+                visible:
+                  id: "screen-(today|sign-in)"
+                timeout: 30000
+            - runFlow:
+                when:
+                  visible:
+                    id: screen-sign-in
+                file: sign-in.yaml
 - extendedWaitUntil:
     visible:
       id: screen-today

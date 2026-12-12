@@ -133,16 +133,18 @@ test('one reservation, three ordered one-use permits, one aggregate configured s
   assert.ok(f.evidence[0]!.stages.every(Object.isFrozen));
 });
 
-test('missing or invalid stage policy and disabled provider perform no reservation or dispatch', async () => {
-  for (const mode of ['missing', 'invalid', 'disabled']) {
+test('missing or invalid stage policy, missing preparation, and disabled provider perform no reservation or dispatch', async () => {
+  for (const mode of ['missing', 'invalid', 'missing-prepare', 'disabled']) {
     const f = fixture();
     const options = mode === 'missing' ? { provider: f.provider, usage: f.usage, trusted: f.trusted, prepareCompletion: f.prepareCompletion }
       : mode === 'invalid' ? { ...f, policy: { ...f.policy, intent: { ...f.intent, dispatchStages: ['transcribe', 'complete'] } } }
+      : mode === 'missing-prepare' ? { provider: f.provider, usage: f.usage, trusted: f.trusted, policy: f.policy }
       : { ...f, provider: { ...f.provider, enabled: false } };
     assert.deepEqual(await createStandardTurnController(options).run(f.scope, audio()), {
       outcome: { kind: 'not_dispatched', reason: 'standard_turn_disabled' }, accounting: 'not_reserved',
     });
     assert.deepEqual(f.events, []);
+    assert.equal(f.evidence.length, 0);
   }
 });
 
@@ -203,20 +205,6 @@ test('first-stage not-dispatched and rejected outcomes need authoritative not-co
       outcome: { kind, reason: `standard_transcribe_${kind}` }, accounting: 'not_consumed',
     });
     assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'refused', 'reconcile']);
-  }
-});
-
-test('refusal after a successful transcription uses configured partial settlement, never release', async () => {
-  for (const kind of ['not_dispatched', 'rejected'] as const) {
-    const f = fixture();
-    const controller = createStandardTurnController({ ...f,
-      provider: { ...f.provider, async complete() { f.events.push('refused'); return { kind, reason: 'refused' }; } },
-    });
-    const result = await controller.run(f.scope, audio());
-    assert.equal(result.outcome.kind, kind); assert.equal(result.accounting, 'settled');
-    assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'permit:complete', 'refused', 'resolve', 'settle']);
-    assert.deepEqual(f.evidence[0]!.stages.map(stage => stage.outcome), ['succeeded', kind, 'not_dispatched']);
-    assert.equal(f.evidence[0]!.completed, false);
   }
 });
 
@@ -384,13 +372,18 @@ test('markUnknown failure remains visible and does not free the hold', async () 
   assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'unknown-failed']);
 });
 
-test('repeat execution after settlement returns replay with no cached audio or provider resend', async () => {
-  const f = fixture(); const controller = createStandardTurnController(f);
-  assert.equal((await controller.run(f.scope, audio())).outcome.kind, 'succeeded');
+test('repeat execution after settlement returns replay with no cached audio, preparation, or provider resend', async () => {
+  const f = fixture(); let preparations = 0;
+  const controller = createStandardTurnController({ ...f, prepareCompletion: async (scope, input) => {
+    ++preparations; return f.prepareCompletion(scope, input);
+  } });
+  const first = await controller.run(f.scope, audio());
+  assert.equal(first.outcome.kind, 'succeeded'); assert.deepEqual(first.review, fullReview);
   const before = [...f.events];
   assert.deepEqual(await controller.run(f.scope, audio()), {
     outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay',
   });
+  assert.equal(preparations, 1);
   assert.deepEqual(f.events, [...before, 'reserve']);
 });
 
@@ -586,16 +579,6 @@ test('qualified rejection metadata reaches configured accounting without forward
   assert.equal(JSON.stringify(f.evidence).includes('PRIVATE-EXTRA'), false);
 });
 
-test('missing completion preparation disables an otherwise configured turn before reservation', async () => {
-  const f = fixture();
-  const controller = createStandardTurnController({ provider: f.provider, usage: f.usage, trusted: f.trusted, policy: f.policy });
-  assert.deepEqual(await controller.run(f.scope, audio()), {
-    outcome: { kind: 'not_dispatched', reason: 'standard_turn_disabled' }, accounting: 'not_reserved',
-  });
-  assert.deepEqual(f.events, []);
-  assert.equal(f.evidence.length, 0);
-});
-
 test('captured preparation uses the original scope before the completion permit and keeps prepared context out of review', async () => {
   const f = fixture();
   const prepared = { text: 'AUTHORIZED PREPARED CONTEXT', extra: 'PRIVATE EXTRA' };
@@ -692,7 +675,7 @@ test('failed or unknown completion exposes only the known transcript without syn
   for (const kind of ['not_dispatched', 'rejected', 'unknown'] as const) {
     const f = fixture(); let calls = 0;
     const controller = createStandardTurnController({ ...f, provider: { ...f.provider,
-      async complete() { ++calls; return { kind, reason: 'PRIVATE PROVIDER FAILURE' }; },
+      async complete() { ++calls; f.events.push('complete-failed'); return { kind, reason: 'PRIVATE PROVIDER FAILURE' }; },
     } });
     const result = await controller.run(f.scope, audio());
     assert.deepEqual(result, {
@@ -702,6 +685,11 @@ test('failed or unknown completion exposes only the known transcript without syn
     assert.equal(Object.isFrozen(result.review), true);
     assert.equal(calls, 1); assert.equal(f.events.includes('permit:synthesize'), false);
     assert.equal(f.events.includes('release'), false);
+    if (kind !== 'unknown') {
+      assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'permit:complete', 'complete-failed', 'resolve', 'settle']);
+      assert.deepEqual(f.evidence[0]!.stages.map(stage => stage.outcome), ['succeeded', kind, 'not_dispatched']);
+      assert.equal(f.evidence[0]!.completed, false);
+    }
   }
 });
 
@@ -736,19 +724,6 @@ test('a denied synthesis permit retains known review without a synthesis call or
   assert.equal(f.events.includes('synthesize'), false);
   assert.equal(f.events.filter(event => event === 'synthesis-permit-denied').length, 1);
   assert.equal(f.events.includes('release'), false);
-});
-
-test('replay does not call preparation or return prior review content', async () => {
-  const f = fixture(); let preparations = 0;
-  const controller = createStandardTurnController({ ...f, prepareCompletion: async (scope, input) => {
-    ++preparations; return f.prepareCompletion(scope, input);
-  } });
-  assert.deepEqual((await controller.run(f.scope, audio())).review, fullReview);
-  const priorEvents = [...f.events];
-  const replay = await controller.run(f.scope, audio());
-  assert.deepEqual(replay, { outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay' });
-  assert.equal(preparations, 1);
-  assert.deepEqual(f.events, [...priorEvents, 'reserve']);
 });
 
 test('stage observer captures original reservation identity at admission and runs once before accounting', async () => {
@@ -883,30 +858,20 @@ test('only newly reserved turns emit, including cancellation before a permit and
   }
 });
 
-test('synchronous observer exceptions do not change the turn result, accounting, or dispatch count', async () => {
-  const f = fixture(); let calls = 0;
-  const controller = createStandardTurnController({ ...f, observeStages() {
-    ++calls; throw new Error('PRIVATE OBSERVER ERROR');
-  } });
-  assert.deepEqual(await controller.run(f.scope, audio()), {
-    outcome: { kind: 'succeeded', value: speech }, accounting: 'settled', review: fullReview,
-  });
-  assert.equal(calls, 1);
-  assert.equal(f.events.filter(event => event === 'settle').length, 1);
-  assert.equal(f.events.filter(event => event.startsWith('permit:')).length, 3);
-});
-
-test('rejected and never-resolving observer promises cannot delay accounting or produce an unhandled rejection', async () => {
-  for (const mode of ['reject', 'pending'] as const) {
+test('throwing, rejected, and never-resolving observers cannot delay accounting, alter dispatch, or leak rejections', async () => {
+  for (const mode of ['sync-throw', 'reject', 'pending'] as const) {
     const f = fixture(); let calls = 0;
     const controller = createStandardTurnController({ ...f, observeStages() {
       ++calls;
+      if (mode === 'sync-throw') throw new Error('PRIVATE OBSERVER ERROR');
       return mode === 'reject' ? Promise.reject(new Error('PRIVATE OBSERVER ERROR')) : new Promise<void>(() => {});
     } });
     const result = await controller.run(f.scope, audio());
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(result, { outcome: { kind: 'succeeded', value: speech }, accounting: 'settled', review: fullReview });
     assert.equal(calls, 1); assert.equal(f.state(), 'settled');
+    assert.equal(f.events.filter(event => event === 'settle').length, 1);
+    assert.equal(f.events.filter(event => event.startsWith('permit:')).length, 3);
   }
 });
 

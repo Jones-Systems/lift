@@ -3,14 +3,15 @@ import { assertSubscriptionStatusSchema } from '../purchases/status-migration.js
 import { assertSourceSubscriptionStatusContinuityRecord } from './reauthentication-proof.js';
 import { assertSourceActionReauthenticationHistory } from './reauthentication-source-migrations.js';
 import { assertActionReauthenticationSchema } from './reauthentication-migration.js';
-import { assertSourceActionContinuityRecord, resolveSourceActionDeletionProof } from './reauthentication-proof.js';
+import { assertSourceActionContinuityRecord, resolveSourceActionDeletionProof, type SourceSubscriptionStatusNativeRecord } from './reauthentication-proof.js';
 import { sourceLifecycleLocalAbsenceReadback, type SourceLifecycleLocalAbsenceReader } from './local-absence.js';
 import type { LifecycleAdapter } from './types.js';
+import { createHash } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
 import type { Sqlite } from '../storage.js';
 import { DomainError } from '../errors.js';
 import { CurrentSuppressionAuthority, canonicalDisable, advanceHead, genesisHead } from '../runtime-modules/currentness.js';
-import { suppressionAuthority } from './guards.js';
+import { boundSuppressionAuthority, prepareCached } from './guards.js';
 import { currentLocalPurgeFrame, type LocalPurgeFrame } from './purge-executor.js';
 import { lifecycleEvidenceSchemaObjects } from './evidence-migration.js';
 import { assertSourceProviderRevocationHistory } from './providers/source-migrations.js';
@@ -24,26 +25,110 @@ import type { DisableRecord, LifecycleResult } from './types.js';
 
 function held(): never { throw new DomainError(503, 'lifecycle_evidence_held'); }
 function conflict(): never { throw new DomainError(409, 'lifecycle_evidence_conflict'); }
+type SchemaStmts = Readonly<{
+  migrations: { all(): unknown[] };
+  master: { all(): unknown[] };
+  versions: { get(): unknown };
+}>;
+type SchemaSelectionKey = SourceLifecycleHistorySelection | 'selected-subscription-status-27';
+type SchemaDigestCacheEntry = {
+  schemaVersion: number;
+  dataVersion: number;
+  totalChanges: number;
+  file: string;
+  digest: string;
+};
+const schemaStmtsByDb = new WeakMap<Sqlite, SchemaStmts>();
+const schemaDigestCacheByDb = new WeakMap<Sqlite, Map<SchemaSelectionKey, SchemaDigestCacheEntry>>();
+function schemaStmts(db: Sqlite): SchemaStmts {
+  let stmts = schemaStmtsByDb.get(db);
+  if (!stmts) {
+    stmts = Object.freeze({
+      migrations: db.prepare<[]>('SELECT version,checksum FROM form_migrations ORDER BY version'),
+      master: db.prepare<[]>("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name"),
+      versions: db.prepare<[]>('SELECT (SELECT * FROM pragma_schema_version) AS sv, (SELECT * FROM pragma_data_version) AS dv, total_changes() AS tc'),
+    });
+    schemaStmtsByDb.set(db, stmts);
+  }
+  return stmts;
+}
+function schemaCacheFor(db: Sqlite): Map<SchemaSelectionKey, SchemaDigestCacheEntry> {
+  let cache = schemaDigestCacheByDb.get(db);
+  if (!cache) {
+    cache = new Map();
+    schemaDigestCacheByDb.set(db, cache);
+  }
+  return cache;
+}
+type SqliteMasterRow = Readonly<{ type: string; name: string; tbl_name: string; sql: string | null }>;
 const normalize = (sql: string) => sql.trim().replace(/;$/, '').replace(/\s+/g, ' ');
-export function assertLifecycleEvidenceSchema(db: Sqlite, installed: boolean): void {
-  const rows = db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
-    { type: string; name: string; tbl_name: string; sql: string | null }[];
-  const related = rows.filter(row => lifecycleEvidenceSchemaObjects.some(object => object.name === row.name) ||
-    ['account_deletion_evidence_operations', 'account_deletion_evidence'].includes(row.tbl_name));
-  if (!installed) { if (related.length) held(); return; }
-  if (related.length !== lifecycleEvidenceSchemaObjects.length || lifecycleEvidenceSchemaObjects.some(object =>
-    !related.some(row => row.name === object.name && row.type === object.type && row.sql !== null && normalize(row.sql) === normalize(object.sql)))) held();
+const lifecycleEvidenceOwnedTableSet: ReadonlySet<string> = new Set([
+  'account_deletion_evidence_operations',
+  'account_deletion_evidence',
+]);
+const lifecycleEvidenceExpectedByName: ReadonlyMap<string, Readonly<{ type: string; rawSql: string; sql: string }>> = new Map(
+  lifecycleEvidenceSchemaObjects.map(object => [object.name, Object.freeze({
+    type: object.type, rawSql: object.sql.trim().replace(/;$/, ''), sql: normalize(object.sql),
+  })]),
+);
+function sqliteMasterDigest(rows: readonly SqliteMasterRow[]): string {
+  const parts: string[] = ['['];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    parts.push(
+      `${i === 0 ? '{"name":' : ',{"name":'}${JSON.stringify(row.name)},"sql":${JSON.stringify(row.sql)},"tbl_name":${JSON.stringify(row.tbl_name)},"type":${JSON.stringify(row.type)}}`,
+    );
+  }
+  parts.push(']');
+  return createHash('sha256').update(parts.join('')).digest('hex');
+}
+export function assertLifecycleEvidenceSchema(db: Sqlite, installed: boolean, prefetchedRows?: readonly SqliteMasterRow[]): void {
+  const rows = prefetchedRows ?? db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as SqliteMasterRow[];
+  if (!installed) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      if (lifecycleEvidenceExpectedByName.has(row.name) || lifecycleEvidenceOwnedTableSet.has(row.tbl_name)) held();
+    }
+    return;
+  }
+  let matched = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    const expected = lifecycleEvidenceExpectedByName.get(row.name);
+    if (!expected) {
+      if (lifecycleEvidenceOwnedTableSet.has(row.tbl_name)) held();
+      continue;
+    }
+    if (row.type !== expected.type || row.sql === null || (row.sql !== expected.rawSql && normalize(row.sql) !== expected.sql)) held();
+    matched++;
+  }
+  if (matched !== lifecycleEvidenceExpectedByName.size) held();
 }
 export type SourceLifecycleHistorySelection = 'selected-lifecycle-evidence-24' | 'selected-provider-revocation-25' | 'selected-action-reauthentication-26';
-function schemaDigest(db: Sqlite, selected: SourceLifecycleHistorySelection): string {
+function schemaDigest(db: Sqlite, selected: SourceLifecycleHistorySelection, fileId?: string): string {
   if (selected !== 'selected-lifecycle-evidence-24' && selected !== 'selected-provider-revocation-25' && selected !== 'selected-action-reauthentication-26') held();
   const validate = selected === 'selected-action-reauthentication-26' ? assertSourceActionReauthenticationHistory : selected === 'selected-provider-revocation-25' ? assertSourceProviderRevocationHistory : assertSourceLifecycleEvidenceHistory;
-  validate(db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as
-    { version: number; checksum: string }[], true);
-  assertLifecycleEvidenceSchema(db, true);
-  if (selected !== 'selected-lifecycle-evidence-24') assertProviderRevocationSchema(db, true);
-  assertActionReauthenticationSchema(db, selected === 'selected-action-reauthentication-26');
-  return evidenceDigest(db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").all());
+  const stmts = schemaStmts(db);
+  const file = fileId ?? fileIdentity(db);
+  const { sv, dv, tc } = stmts.versions.get() as { sv: number; dv: number; tc: number };
+  const cache = schemaCacheFor(db);
+  const cached = cache.get(selected);
+  if (cached && cached.schemaVersion === sv && cached.dataVersion === dv && cached.file === file) {
+    if (cached.totalChanges !== tc) {
+      validate(stmts.migrations.all() as { version: number; checksum: string }[], true);
+      cached.totalChanges = tc;
+    }
+    return cached.digest;
+  }
+  cache.delete(selected);
+  validate(stmts.migrations.all() as { version: number; checksum: string }[], true);
+  const allRows = stmts.master.all() as SqliteMasterRow[];
+  assertLifecycleEvidenceSchema(db, true, allRows);
+  if (selected !== 'selected-lifecycle-evidence-24') assertProviderRevocationSchema(db, true, allRows);
+  assertActionReauthenticationSchema(db, selected === 'selected-action-reauthentication-26', allRows);
+  const digest = sqliteMasterDigest(allRows);
+  cache.set(selected, { schemaVersion: sv, dataVersion: dv, totalChanges: tc, file, digest });
+  return digest;
 }
 
 export type SourceLifecycleEvidenceGeneration = Readonly<{ databaseGeneration: string; mainStoreId: string; witnessRevision: number }>;
@@ -96,34 +181,43 @@ export function bindSourceLifecycleCurrentness(db: Sqlite, reader: SourceLifecyc
 }
 export type SourceLifecycleStoreSnapshot = Readonly<{ generation: SourceLifecycleEvidenceGeneration; schemaDigest: string;
   checkpoint: CompletionBinding['checkpoint']; authority: CurrentSuppressionAuthority }>;
-export function readSourceLifecycleStoreCurrentness(port: SourceLifecycleCurrentness,
-  prior?: CompletionBinding['checkpoint']): SourceLifecycleStoreSnapshot {
+export function readSourceLifecycleStoreCurrentnessWithRecord(port: SourceLifecycleCurrentness,
+  prior?: CompletionBinding['checkpoint']): { snapshot: SourceLifecycleStoreSnapshot; record?: SourceSubscriptionStatusNativeRecord } {
   const state = currentnessPorts.get(port);
   if (!state) held();
   try {
     const { db, reader } = state;
     const actualGeneration = generation(reader.read(db));
-    if (!db.open || suppressionAuthority(db) !== reader.authority || reader.file !== fileIdentity(db) ||
-      evidenceCanonical(actualGeneration) !== evidenceCanonical(reader.generation) || schemaDigest(db, state.selected) !== state.schema) held();
-    if (state.selected === 'selected-action-reauthentication-26') assertSourceActionContinuityRecord(db, actualGeneration);
-    const checkpoint = reader.authority.checkpoint();
+    const file = fileIdentity(db);
+    if (!db.open || boundSuppressionAuthority(db) !== reader.authority || reader.file !== file ||
+      actualGeneration.databaseGeneration !== reader.generation.databaseGeneration ||
+      actualGeneration.mainStoreId !== reader.generation.mainStoreId ||
+      actualGeneration.witnessRevision !== reader.generation.witnessRevision ||
+      schemaDigest(db, state.selected, file) !== state.schema) held();
+    const record = state.selected === 'selected-action-reauthentication-26'
+      ? assertSourceActionContinuityRecord(db, actualGeneration) : undefined;
     const checkpoints = [state.lastCheckpoint, ...(prior ? [prior] : [])];
-    for (const c of checkpoints) if (c.authorityId !== checkpoint.authorityId || c.ledgerSchemaDigest !== checkpoint.ledgerSchemaDigest ||
-      !Number.isSafeInteger(c.revision) || c.revision < 0 || !Number.isSafeInteger(c.committedSequence) || c.committedSequence < 0 ||
-      checkpoint.revision < c.revision || checkpoint.committedSequence < c.committedSequence) held();
-    let head = genesisHead(checkpoint.authorityId), sequence = 0;
+    let head = genesisHead(state.lastCheckpoint.authorityId), sequence = 0;
     for (const c of checkpoints) if (c.committedSequence === 0 && c.committedHeadDigest !== head) held();
-    reader.authority.reconcileRestore(record => {
+    const checkpoint = reader.authority.reconcileRestoreWithWitness(record => {
       if (record.sequence !== ++sequence) held(); head = advanceHead(head, record);
       for (const c of checkpoints) if (c.committedSequence === sequence && c.committedHeadDigest !== head) held();
     });
+    for (const c of checkpoints) if (c.authorityId !== checkpoint.authorityId || c.ledgerSchemaDigest !== checkpoint.ledgerSchemaDigest ||
+      !Number.isSafeInteger(c.revision) || c.revision < 0 || !Number.isSafeInteger(c.committedSequence) || c.committedSequence < 0 ||
+      checkpoint.revision < c.revision || checkpoint.committedSequence < c.committedSequence) held();
     if (head !== checkpoint.committedHeadDigest || sequence !== checkpoint.committedSequence) held();
     if (checkpoint.pending) held();
     const current = Object.freeze({ authorityId: checkpoint.authorityId, ledgerSchemaDigest: checkpoint.ledgerSchemaDigest,
       revision: checkpoint.revision, committedSequence: checkpoint.committedSequence, committedHeadDigest: checkpoint.committedHeadDigest });
     state.lastCheckpoint = current;
-    return Object.freeze({ generation: actualGeneration, schemaDigest: state.schema, checkpoint: current, authority: reader.authority });
+    const snapshot = Object.freeze({ generation: actualGeneration, schemaDigest: state.schema, checkpoint: current, authority: reader.authority });
+    return record ? { snapshot, record } : { snapshot };
   } catch { return held(); }
+}
+export function readSourceLifecycleStoreCurrentness(port: SourceLifecycleCurrentness,
+  prior?: CompletionBinding['checkpoint']): SourceLifecycleStoreSnapshot {
+  return readSourceLifecycleStoreCurrentnessWithRecord(port, prior).snapshot;
 }
 export function readSourceLifecycleCurrentness(port: SourceLifecycleCurrentness, requestId: string,
   prior?: CompletionBinding['checkpoint']): SourceLifecycleCurrentnessSnapshot {
@@ -132,13 +226,13 @@ export function readSourceLifecycleCurrentness(port: SourceLifecycleCurrentness,
   try {
     const { db, reader } = state;
     const current = readSourceLifecycleStoreCurrentness(port, prior);
-    const row = db.prepare(`SELECT r.account_id,r.policy_version,r.intent_hash,r.verified_at_ms,r.verification_method,l.state,l.epoch,l.suppression_seq,f.auth_user_id
+    const row = prepareCached(db, `SELECT r.account_id,r.policy_version,r.intent_hash,r.verified_at_ms,r.verification_method,l.state,l.epoch,l.suppression_seq,f.auth_user_id
       FROM account_deletion_requests r JOIN form_accounts f ON f.id=r.account_id
       JOIN account_lifecycle l ON l.account_id=r.account_id WHERE r.id=?`).get(requestId) as
       { account_id: string; auth_user_id: string; state: string; epoch: number; suppression_seq: number; policy_version: string;
         intent_hash: string; verified_at_ms: number | null; verification_method: string | null } | undefined;
     if (!row || row.verified_at_ms === null || !Number.isSafeInteger(row.verified_at_ms) || (row.verification_method !== 'password' && state.selected !== 'selected-action-reauthentication-26')) held();
-    const checkpoint = reader.authority.checkpoint(), suppression = reader.authority.lookup(row.account_id);
+    const { checkpoint, record: suppression } = reader.authority.lookupWithCheckpoint(row.account_id);
     if (!suppression || checkpoint.pending || row.state !== 'disabled' || suppression.requestId !== requestId ||
       suppression.authUserId !== row.auth_user_id || suppression.epoch !== row.epoch || suppression.sequence !== row.suppression_seq ||
       checkpoint.committedSequence < suppression.sequence) held();
@@ -187,7 +281,7 @@ export class LifecycleEvidenceStore {
     if (!current || current !== frame || frame.db !== this.db || frame.ledger !== this.reader.authority) held();
   }
   private operation(frame: LocalPurgeFrame, categories: readonly string[], now: number): EvidenceOperation {
-    const request = this.db.prepare('SELECT policy_version,verified_at_ms,verification_method,intent_hash FROM account_deletion_requests WHERE id=? AND account_id=?')
+    const request = prepareCached(this.db, 'SELECT policy_version,verified_at_ms,verification_method,intent_hash FROM account_deletion_requests WHERE id=? AND account_id=?')
       .get(frame.requestId, frame.accountId) as { policy_version: string; verified_at_ms: number | null; verification_method: string | null; intent_hash: string } | undefined;
     if (!request || !Number.isSafeInteger(request.verified_at_ms) || request.verified_at_ms === null || (request.verification_method !== 'password' && this.selected !== 'selected-action-reauthentication-26')) held();
     return evidenceOperationSchema.parse({ requestId: frame.requestId, operationId: frame.operationId, accountId: frame.accountId,
@@ -198,7 +292,7 @@ export class LifecycleEvidenceStore {
       policyVersion: request.policy_version, createdAtMs: now });
   }
   private readOperation(requestId: string, operationId: string): EvidenceOperation | null {
-    const row = this.db.prepare(`SELECT request_id requestId,operation_id operationId,account_id accountId,auth_user_id authUserId,
+    const row = prepareCached(this.db, `SELECT request_id requestId,operation_id operationId,account_id accountId,auth_user_id authUserId,
       lifecycle_epoch epoch,suppression_sequence sequence,purpose,scope_digest scopeDigest,proof_digest proofDigest,
       policy_version policyVersion,created_at_ms createdAtMs FROM account_deletion_evidence_operations WHERE request_id=? AND operation_id=?`)
       .get(requestId, operationId);
@@ -224,7 +318,7 @@ export class LifecycleEvidenceStore {
     for (const category of successful) if (readback(category) !== true) held();
     const op = attempt.operation, b = attempt.snapshot.binding;
     if (!Number.isSafeInteger(now) || now < op.createdAtMs) held();
-    if (!this.readOperation(op.requestId, op.operationId)) this.db.prepare(`INSERT INTO account_deletion_evidence_operations
+    if (!this.readOperation(op.requestId, op.operationId)) prepareCached(this.db, `INSERT INTO account_deletion_evidence_operations
       VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(op.requestId, op.operationId, op.accountId, op.authUserId, op.epoch, op.sequence,
       op.purpose, op.scopeDigest, op.proofDigest, op.policyVersion, op.createdAtMs);
     for (const result of results) {
@@ -242,7 +336,7 @@ export class LifecycleEvidenceStore {
       const encoded = encodeDurableEvidence({ version: 1, evidenceId, attemptId,
         observedAtMs, policyVersion: op.policyVersion, fact });
       if (prior) { if (encodeDurableEvidence(prior) !== encoded) conflict(); continue; }
-      this.db.prepare(`INSERT INTO account_deletion_evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      prepareCached(this.db, `INSERT INTO account_deletion_evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         op.requestId, op.operationId, evidenceId, attemptId, result.category, evidenceDigest(target),
         status === 'qualifying' ? 'local_purge_readback' : 'observation', status, observedAtMs, b.databaseGeneration, b.cohort, b.schemaDigest,
         b.checkpoint.authorityId, b.checkpoint.ledgerSchemaDigest, b.sequence, b.checkpoint.committedSequence,
@@ -264,7 +358,7 @@ export class LifecycleEvidenceStore {
   }
   private positiveWitness(op: EvidenceOperation, binding: CompletionBinding, target: CompletionTarget, observedAtMs: number) {
     const digest = evidenceDigest([op.scopeDigest, target, binding]);
-    const keys = this.db.prepare(`SELECT operation_id,evidence_id FROM account_deletion_evidence
+    const keys = prepareCached(this.db, `SELECT operation_id,evidence_id FROM account_deletion_evidence
       WHERE request_id=? AND target_digest=? AND result='qualifying' ORDER BY rowid LIMIT 2049`)
       .all(op.requestId, evidenceDigest(target)) as { operation_id: string; evidence_id: string }[];
     if (keys.length > 2048) held();
@@ -282,7 +376,7 @@ export class LifecycleEvidenceStore {
     return { kind: 'local_purge_readback' as const, evidenceDigest: digest, observedAtMs };
   }
   private uncertainFacts(requestId: string, binding: CompletionBinding, target: CompletionTarget): readonly string[] {
-    const keys = this.db.prepare(`SELECT operation_id,evidence_id FROM account_deletion_evidence WHERE request_id=? AND target_digest=?
+    const keys = prepareCached(this.db, `SELECT operation_id,evidence_id FROM account_deletion_evidence WHERE request_id=? AND target_digest=?
       AND result IN('pending','unknown','unavailable') ORDER BY rowid LIMIT 2049`).all(requestId, evidenceDigest(target)) as
       { operation_id: string; evidence_id: string }[];
     if (keys.length > 2048) held();
@@ -292,7 +386,7 @@ export class LifecycleEvidenceStore {
     return result.sort();
   }
   private readFact(requestId: string, operationId: string, evidenceId: string): DurableEvidence | null {
-    const row = this.db.prepare('SELECT * FROM account_deletion_evidence WHERE request_id=? AND operation_id=? AND evidence_id=?')
+    const row = prepareCached(this.db, 'SELECT * FROM account_deletion_evidence WHERE request_id=? AND operation_id=? AND evidence_id=?')
       .get(requestId, operationId, evidenceId) as Record<string, unknown> | undefined;
     if (!row) return null;
     try {
@@ -314,7 +408,7 @@ export class LifecycleEvidenceStore {
   }
   project(requestId: string, categories: readonly string[], readback: (category: string) => boolean): LocalEvidenceProjection {
     const before = this.snapshot(requestId);
-    const keys = this.db.prepare('SELECT operation_id,evidence_id FROM account_deletion_evidence WHERE request_id=? ORDER BY rowid LIMIT 2049')
+    const keys = prepareCached(this.db, 'SELECT operation_id,evidence_id FROM account_deletion_evidence WHERE request_id=? ORDER BY rowid LIMIT 2049')
       .all(requestId) as { operation_id: string; evidence_id: string }[];
     if (keys.length > 2048) held();
     let history: CompletionHistory = createCompletionHistory(before.binding);
@@ -348,15 +442,31 @@ declare const statusStoreBrand: unique symbol;
 export type SourceSubscriptionStatusStoreCurrentness = Readonly<{ [statusStoreBrand]: true }>;
 type StatusStoreState = { db: Sqlite; reader: ReaderBinding; schema: string; lastCheckpoint: CompletionBinding['checkpoint'] };
 const statusStorePorts = new WeakMap<SourceSubscriptionStatusStoreCurrentness, StatusStoreState>();
-function statusSchemaDigest(db: Sqlite): string {
-  assertSourceSubscriptionStatusHistory(db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as {version:number;checksum:string}[], true);
-  assertLifecycleEvidenceSchema(db, true); assertProviderRevocationSchema(db, true);
-  assertActionReauthenticationSchema(db, true); assertSubscriptionStatusSchema(db, true);
-  return evidenceDigest(db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").all());
+function statusSchemaDigest(db: Sqlite, fileId?: string): string {
+  const stmts = schemaStmts(db);
+  const file = fileId ?? fileIdentity(db);
+  const { sv, dv, tc } = stmts.versions.get() as { sv: number; dv: number; tc: number };
+  const cache = schemaCacheFor(db);
+  const cached = cache.get('selected-subscription-status-27');
+  if (cached && cached.schemaVersion === sv && cached.dataVersion === dv && cached.file === file) {
+    if (cached.totalChanges !== tc) {
+      assertSourceSubscriptionStatusHistory(stmts.migrations.all() as {version:number;checksum:string}[], true);
+      cached.totalChanges = tc;
+    }
+    return cached.digest;
+  }
+  cache.delete('selected-subscription-status-27');
+  assertSourceSubscriptionStatusHistory(stmts.migrations.all() as {version:number;checksum:string}[], true);
+  const allRows = stmts.master.all() as SqliteMasterRow[];
+  assertLifecycleEvidenceSchema(db, true, allRows); assertProviderRevocationSchema(db, true, allRows);
+  assertActionReauthenticationSchema(db, true, allRows); assertSubscriptionStatusSchema(db, true, allRows);
+  const digest = sqliteMasterDigest(allRows);
+  cache.set('selected-subscription-status-27', { schemaVersion: sv, dataVersion: dv, totalChanges: tc, file, digest });
+  return digest;
 }
 export function bindSourceSubscriptionStatusStoreCurrentness(db: Sqlite, witness: SourceLifecycleEvidenceWitnessReader): SourceSubscriptionStatusStoreCurrentness {
   const reader = readers.get(witness);
-  if (!reader || reader.db !== db || !db.open || suppressionAuthority(db) !== reader.authority) held();
+  if (!reader || reader.db !== db || !db.open || boundSuppressionAuthority(db) !== reader.authority) held();
   const schema = statusSchemaDigest(db), checkpoint = reader.authority.checkpoint();
   const port = Object.freeze(Object.create(null)) as SourceSubscriptionStatusStoreCurrentness;
   statusStorePorts.set(port, {db, reader, schema, lastCheckpoint: Object.freeze({authorityId:checkpoint.authorityId,
@@ -365,28 +475,38 @@ export function bindSourceSubscriptionStatusStoreCurrentness(db: Sqlite, witness
   readSourceSubscriptionStatusStoreCurrentness(port);
   return port;
 }
-export function readSourceSubscriptionStatusStoreCurrentness(port: SourceSubscriptionStatusStoreCurrentness,
-  prior?: CompletionBinding['checkpoint']): SourceLifecycleStoreSnapshot {
+export function readSourceSubscriptionStatusStoreCurrentnessWithRecord(port: SourceSubscriptionStatusStoreCurrentness,
+  prior?: CompletionBinding['checkpoint']): { snapshot: SourceLifecycleStoreSnapshot; record: SourceSubscriptionStatusNativeRecord } {
   const state = statusStorePorts.get(port); if (!state) held();
   try {
-    const {db, reader} = state, actual = generation(reader.read(db));
-    if (!db.open || suppressionAuthority(db) !== reader.authority || fileIdentity(db) !== reader.file ||
-      evidenceCanonical(actual) !== evidenceCanonical(reader.generation) || statusSchemaDigest(db) !== state.schema) held();
-    assertSourceSubscriptionStatusContinuityRecord(db, actual);
-    const checkpoint = reader.authority.checkpoint(), checkpoints = [state.lastCheckpoint, ...(prior ? [prior] : [])];
-    for (const c of checkpoints) if (c.authorityId !== checkpoint.authorityId || c.ledgerSchemaDigest !== checkpoint.ledgerSchemaDigest ||
-      !Number.isSafeInteger(c.revision) || c.revision < 0 || !Number.isSafeInteger(c.committedSequence) || c.committedSequence < 0 ||
-      checkpoint.revision < c.revision || checkpoint.committedSequence < c.committedSequence) held();
-    let head = genesisHead(checkpoint.authorityId), sequence = 0;
+    const {db, reader} = state, actual = generation(reader.read(db)), file = fileIdentity(db);
+    if (!db.open || boundSuppressionAuthority(db) !== reader.authority || file !== reader.file ||
+      actual.databaseGeneration !== reader.generation.databaseGeneration ||
+      actual.mainStoreId !== reader.generation.mainStoreId ||
+      actual.witnessRevision !== reader.generation.witnessRevision ||
+      statusSchemaDigest(db, file) !== state.schema) held();
+    const record = assertSourceSubscriptionStatusContinuityRecord(db, actual, file);
+    const checkpoints = [state.lastCheckpoint, ...(prior ? [prior] : [])];
+    let head = genesisHead(state.lastCheckpoint.authorityId), sequence = 0;
     for (const c of checkpoints) if (c.committedSequence === 0 && c.committedHeadDigest !== head) held();
-    reader.authority.reconcileRestore(record => {
+    const checkpoint = reader.authority.reconcileRestoreWithWitness(record => {
       if (record.sequence !== ++sequence) held(); head = advanceHead(head, record);
       for (const c of checkpoints) if (c.committedSequence === sequence && c.committedHeadDigest !== head) held();
     });
+    for (const c of checkpoints) if (c.authorityId !== checkpoint.authorityId || c.ledgerSchemaDigest !== checkpoint.ledgerSchemaDigest ||
+      !Number.isSafeInteger(c.revision) || c.revision < 0 || !Number.isSafeInteger(c.committedSequence) || c.committedSequence < 0 ||
+      checkpoint.revision < c.revision || checkpoint.committedSequence < c.committedSequence) held();
     if (checkpoint.pending || sequence !== checkpoint.committedSequence || head !== checkpoint.committedHeadDigest) held();
     const current = Object.freeze({authorityId:checkpoint.authorityId, ledgerSchemaDigest:checkpoint.ledgerSchemaDigest,
       revision:checkpoint.revision, committedSequence:checkpoint.committedSequence, committedHeadDigest:checkpoint.committedHeadDigest});
     state.lastCheckpoint = current;
-    return Object.freeze({generation:actual, schemaDigest:state.schema, checkpoint:current, authority:reader.authority});
+    return {
+      snapshot: Object.freeze({generation:actual, schemaDigest:state.schema, checkpoint:current, authority:reader.authority}),
+      record,
+    };
   } catch { return held(); }
+}
+export function readSourceSubscriptionStatusStoreCurrentness(port: SourceSubscriptionStatusStoreCurrentness,
+  prior?: CompletionBinding['checkpoint']): SourceLifecycleStoreSnapshot {
+  return readSourceSubscriptionStatusStoreCurrentnessWithRecord(port, prior).snapshot;
 }

@@ -1,22 +1,51 @@
+import type Database from 'better-sqlite3';
 import { DomainError } from '../errors.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, AdultEligibility, SuppressionLedger } from './types.js';
 
 const authorities = new WeakMap<Sqlite, SuppressionLedger>();
+const stmtCaches = new WeakMap<Sqlite, Map<string, Database.Statement<unknown[], unknown>>>();
+const lifecycleSchemaCache = new WeakMap<Sqlite, { schemaVersion: number; present: boolean }>();
+export function prepareCached(db: Sqlite, sql: string): Database.Statement<unknown[], unknown> {
+  if (Object.hasOwn(db, 'prepare')) return db.prepare<unknown[], unknown>(sql);
+  let cache = stmtCaches.get(db);
+  if (!cache) {
+    cache = new Map();
+    stmtCaches.set(db, cache);
+  }
+  let stmt = cache.get(sql);
+  if (!stmt) {
+    stmt = db.prepare<unknown[], unknown>(sql);
+    cache.set(sql, stmt);
+  }
+  return stmt;
+}
 export function hasLifecycleSchema(db: Sqlite): boolean {
-  return !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='account_lifecycle'").get();
+  if (Object.hasOwn(db, 'prepare')) {
+    return !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='account_lifecycle'").get();
+  }
+  const sv = (prepareCached(db, 'SELECT (SELECT * FROM pragma_schema_version) AS sv').get() as { sv: number }).sv;
+  const cached = lifecycleSchemaCache.get(db);
+  if (cached && cached.schemaVersion === sv) return cached.present;
+  const present = !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='account_lifecycle'").get();
+  lifecycleSchemaCache.set(db, { schemaVersion: sv, present });
+  return present;
 }
 export function bindSuppressionAuthority(db: Sqlite, ledger: SuppressionLedger): void {
   ledger.currentSequence(); authorities.set(db, ledger);
 }
-export function suppressionAuthority(db: Sqlite): SuppressionLedger {
+export function boundSuppressionAuthority(db: Sqlite): SuppressionLedger {
   const ledger = authorities.get(db);
   if (!ledger) throw new DomainError(503, 'suppression_authority_required');
+  return ledger;
+}
+export function suppressionAuthority(db: Sqlite): SuppressionLedger {
+  const ledger = boundSuppressionAuthority(db);
   try { ledger.currentSequence(); } catch { throw new DomainError(503, 'suppression_authority_unavailable'); }
   return ledger;
 }
 export function assertPrincipalActive(db: Sqlite, authUserId: string): void {
-  const mapping = db.prepare('SELECT id FROM form_accounts WHERE auth_user_id=?').get(authUserId) as { id: string } | undefined;
+  const mapping = prepareCached(db, 'SELECT id FROM form_accounts WHERE auth_user_id=?').get(authUserId) as { id: string } | undefined;
   if (mapping) assertAccountActive(db, mapping.id);
   else if (hasLifecycleSchema(db)) {
     const ledger = suppressionAuthority(db);
@@ -27,16 +56,16 @@ export function assertPrincipalActive(db: Sqlite, authUserId: string): void {
 }
 export function assertAccountActive(db: Sqlite, accountId: string): number {
   if (!hasLifecycleSchema(db)) return 0;
-  const ledger = suppressionAuthority(db);
+  const ledger = boundSuppressionAuthority(db);
   try { if (ledger.lookup(accountId)) throw new DomainError(403, 'account_disabled'); }
   catch (error) { if (error instanceof DomainError) throw error; throw new DomainError(503, 'suppression_authority_unavailable'); }
-  const row = db.prepare('SELECT state,epoch FROM account_lifecycle WHERE account_id=?').get(accountId) as { state: string; epoch: number } | undefined;
+  const row = prepareCached(db, 'SELECT state,epoch FROM account_lifecycle WHERE account_id=?').get(accountId) as { state: string; epoch: number } | undefined;
   if (!row || row.state !== 'active') throw new DomainError(403, 'account_disabled');
   return row.epoch;
 }
 export function assertActive(db: Sqlite, context: AccountContext): void {
-  const session = db.prepare('SELECT userId,expiresAt FROM session WHERE id=?').get(context.sessionId) as { userId: string; expiresAt: number } | undefined;
-  const mapping = db.prepare('SELECT auth_user_id FROM form_accounts WHERE id=?').get(context.accountId) as { auth_user_id: string } | undefined;
+  const session = prepareCached(db, 'SELECT userId,expiresAt FROM session WHERE id=?').get(context.sessionId) as { userId: string; expiresAt: number } | undefined;
+  const mapping = prepareCached(db, 'SELECT auth_user_id FROM form_accounts WHERE id=?').get(context.accountId) as { auth_user_id: string } | undefined;
   if (!session || session.userId !== context.authUserId || session.expiresAt <= Date.now() || mapping?.auth_user_id !== context.authUserId)
     throw new DomainError(401, 'account_session_invalid');
   if (assertAccountActive(db, context.accountId) !== context.epoch) throw new DomainError(403, 'account_epoch_changed');
@@ -51,7 +80,7 @@ export function adultEligibility(db: Sqlite, context: AccountContext): AdultElig
 }
 
 function readEligibility(db: Sqlite, accountId: string): AdultEligibility {
-  const row = db.prepare("SELECT revision,data FROM documents WHERE account_id=? AND kind='profile'").get(accountId) as { revision: number; data: string } | undefined;
+  const row = prepareCached(db, "SELECT revision,data FROM documents WHERE account_id=? AND kind='profile'").get(accountId) as { revision: number; data: string } | undefined;
   let age: unknown = null;
   if (row) {
     try { age = (JSON.parse(row.data) as { age?: unknown } | null)?.age; } catch { /* Invalid persisted data grants no eligibility. */ }
@@ -68,7 +97,7 @@ export function subjectEligibility(db: Sqlite, actor: AccountContext, subjectAcc
     const unknown: AdultEligibility = { policy: 'self_reported_adult_v1', status: 'unknown', profileRevision: null };
     if (!hasLifecycleSchema(db)) return unknown;
     suppressionAuthority(db);
-    const subject = db.prepare('SELECT f.auth_user_id FROM form_accounts f JOIN "user" u ON u.id=f.auth_user_id WHERE f.id=?')
+    const subject = prepareCached(db, 'SELECT f.auth_user_id FROM form_accounts f JOIN "user" u ON u.id=f.auth_user_id WHERE f.id=?')
       .get(subjectAccountId) as { auth_user_id: string } | undefined;
     if (!subject) return unknown;
     try { assertAccountActive(db, subjectAccountId); assertPrincipalActive(db, subject.auth_user_id); }

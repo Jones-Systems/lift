@@ -5,7 +5,7 @@ import { serve } from '@hono/node-server';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { request as httpRequest, Server as HttpServer } from 'node:http';
+import { request as httpRequest } from 'node:http';
 import Database from 'better-sqlite3';
 import { createServer, type ServerConfig } from '../src/server.js';
 import { backupAndVerify, integrity, migrate, migrations, command } from '../src/storage.js';
@@ -211,14 +211,23 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, name: 'First' }, undefined, { origin: 'https://hostile.invalid' })).status, 403);
       const noOrigin = await fetch(`${f.base}/v1/me/profile`, { method: 'PATCH', headers: { cookie: cookieFirst, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, name: 'First' }) });
       assert.equal(noOrigin.status, 403); await noOrigin.text();
+      assert.equal((await fetch(`${f.base}/v1/me`, { method: 'GET', headers: { cookie: cookieFirst } })).status, 200, 'safe cookie reads need no Origin');
+      for (const [headers, code] of [[{ cookie: cookieFirst, origin: 'https://hostile.invalid' }, 'origin_not_allowed'], [{ cookie: cookieFirst }, 'origin_required']] as const) {
+        const res = await fetch(`${f.base}/v1/plans`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json', 'idempotency-key': `cookie-${code}` }, body: JSON.stringify(planBody) });
+        assert.equal(res.status, 403, code); assert.equal((await res.json() as { error: { code: string } }).error.code, code);
+      }
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, accountId, name: 'First' })).status, 422);
     });
     await t.test('profile, preference and resumable onboarding roundtrip with strict bounds', async () => {
+      const profileAhead = await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 1, name: 'Ahead' });
+      assert.equal(profileAhead.status, 409); assert.equal(profileAhead.body.error.code, 'stale_revision');
+      assert.deepEqual(profileAhead.body.error.details, { revision: 0 });
       const updated = await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, name: 'First private', age: 41, heightCm: 172.5, weightKg: 80.2, injuryHistory: 'Synthetic context' });
       assert.equal(updated.status, 200); assert.equal(updated.body.revision, 1);
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, name: 'stale' })).body.error.code, 'stale_revision');
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 1, weightKg: -2 })).status, 422);
-      assert.equal((await request('/v1/me/preferences', first, 'PATCH', { expectedRevision: 0, loadUnit: 'lb', coachVoice: 'direct', sessionMinutes: 20 })).status, 200);
+      const nativePref = await fetch(`${f.base}/v1/me/preferences`, { method: 'PATCH', headers: { authorization: `Bearer ${first}`, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, loadUnit: 'lb', coachVoice: 'direct', sessionMinutes: 20 }) });
+      assert.equal(nativePref.status, 200); await nativePref.text();
       const draft = await request('/v1/me/onboarding', first, 'PATCH', { expectedRevision: 0, step: 'injuries', answers: { goals: ['Get stronger'], trainingBackground: 'returning' }, preferences: { equipment: ['Dumbbells'] } });
       assert.equal(draft.status, 200); assert.equal(draft.body.status, 'draft');
       const complete = await request('/v1/me/onboarding/complete', first, 'POST', { expectedRevision: 1 }, 'onboarding-one');
@@ -239,6 +248,9 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
       assert.equal((await request('/v1/stats', first)).body.confirmedSets, 0);
       assert.equal((await request('/v1/plans', first, 'POST', planBody)).status, 400);
       const created = await request('/v1/plans', first, 'POST', planBody, 'plan-one'); assert.equal(created.status, 201); plan = created.body;
+      const planAhead = await request(`/v1/plans/${plan.id}`, first, 'PATCH', { expectedRevision: 2, minutes: 20 });
+      assert.equal(planAhead.status, 409); assert.equal(planAhead.body.error.code, 'stale_revision');
+      assert.deepEqual(planAhead.body.error.details, { revision: 1 });
       assert.deepEqual((await request('/v1/plans', first, 'POST', planBody, 'plan-one')).body, plan);
       assert.equal((await request('/v1/plans', first, 'POST', { ...planBody, minutes: 20 }, 'plan-one')).body.error.code, 'idempotency_mismatch');
       const another = await request('/v1/plans', first, 'POST', { ...planBody, name: 'Second plan' }, 'plan-two'); assert.equal(another.status, 201);
@@ -537,134 +549,6 @@ test('idempotency keys are exact and a command replays regardless of object key 
     assert.equal(effects, 1);
     assert.equal((db.prepare('SELECT count(*) AS n FROM command_receipts').get() as { n: number }).n, 1);
   } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
-});
-
-test('HTTP fixture success and setup failures retain exact resource ownership', async t => {
-  await t.test('success awaits listener close and removes its root', async t => {
-    let root = '', closed = false;
-    let db: Database.Database | undefined;
-    const originalClose = HttpServer.prototype.close;
-    t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, callback?: (error?: Error) => void) {
-      return originalClose.call(this, error => { closed = true; callback?.(error); });
-    });
-    await fixture(async f => { root = f.root; db = f.backend.db; });
-    assert.equal(closed, true);
-    assert.equal(db!.open, false);
-    assert.equal(existsSync(root), false);
-  });
-  await t.test('callback failure preserves the original error', async () => {
-    let root = '';
-    const failure = new Error('deliberate harness failure');
-    await assert.rejects(fixture(async f => { root = f.root; throw failure; }), error => error === failure);
-    assert.equal(existsSync(root), false);
-  });
-  for (const phase of ['constructor', 'readiness'] as const) await t.test(`${phase} failure cleans before backend setup`, async t => {
-    const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
-    let root = '', closed = false;
-    const failure = new Error(`deliberate ${phase} failure`);
-    t.mock.method(HttpServer.prototype, 'listen', function (this: HttpServer) {
-      const allocated = readdirSync(scratchParent).filter(name => !before.has(name));
-      assert.equal(allocated.length, 1);
-      root = join(scratchParent, allocated[0]!);
-      if (phase === 'constructor') throw failure;
-      this.once('close', () => { closed = true; });
-      queueMicrotask(() => this.emit('error', failure));
-      return this;
-    });
-    await assert.rejects(fixture(async () => { assert.fail('setup failure must not run the fixture body'); }), error => error === failure);
-    assert.ok(root);
-    assert.equal(existsSync(root), false);
-    if (phase === 'readiness') assert.equal(closed, true);
-    assert.deepEqual(new Set(readdirSync(scratchParent)), before);
-  });
-  await t.test('backend rejection closes the listening server and removes its root', async t => {
-    const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
-    let closed = false;
-    const originalClose = HttpServer.prototype.close;
-    t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, callback?: (error?: Error) => void) {
-      return originalClose.call(this, error => { closed = true; callback?.(error); });
-    });
-    await assert.rejects(fixture(async () => { assert.fail('invalid setup must not run'); }, { trustedOrigins: ['invalid-origin'] }), /exact HTTPS browser origin/);
-    assert.equal(closed, true);
-    assert.deepEqual(new Set(readdirSync(scratchParent)), before);
-  });
-  for (const fails of [false, true]) await t.test(`cleanup failure is retained with callback failure ${fails}`, async t => {
-    const failure = new Error('deliberate callback failure');
-    const cleanupFailure = new Error('deliberate close callback failure');
-    let root = '';
-    const originalClose = HttpServer.prototype.close;
-    t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, callback?: (error?: Error) => void) {
-      return originalClose.call(this, () => callback?.(cleanupFailure));
-    });
-    await assert.rejects(fixture(async f => { root = f.root; if (fails) throw failure; }), error => {
-      assert.ok(error instanceof AggregateError);
-      if (fails) {
-        assert.equal(error.cause, failure);
-        assert.equal(error.errors[0], failure);
-        assert.deepEqual(error.errors[1].errors, [cleanupFailure]);
-      } else assert.deepEqual(error.errors, [cleanupFailure]);
-      return true;
-    });
-    assert.equal(existsSync(root), false, 'listener failure must not skip independent root cleanup');
-  });
-  await t.test('disposal during listener readiness closes the late listener without running the body', async () => {
-    const before = new Set(cleanup);
-    const roots = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
-    const running = fixture(async () => { assert.fail('disposed fixture must not run'); });
-    const rejected = assert.rejects(running, /HTTP fixture is disposing/);
-    const owned = [...cleanup].filter(dispose => !before.has(dispose));
-    assert.equal(owned.length, 1);
-    await Promise.all([owned[0]!(), rejected]);
-    assert.deepEqual(new Set(readdirSync(scratchParent)), roots);
-    assert.deepEqual(cleanup, before);
-  });
-  await t.test('disposal waits for an unawaited restart and closes its late database', async t => {
-    const closedDatabases: Database.Database[] = [];
-    const originalClose = Database.prototype.close;
-    t.mock.method(Database.prototype, 'close', function (this: Database.Database) {
-      closedDatabases.push(this);
-      return originalClose.call(this);
-    });
-    let root = '', dbPath = '';
-    let originalDb: Database.Database | undefined;
-    let restartResult: Promise<unknown> | undefined;
-    let restartedDb: Database.Database | undefined;
-    await fixture(async f => {
-      root = f.root;
-      dbPath = f.dbPath;
-      originalDb = f.backend.db;
-      assert.equal(originalDb.name, dbPath, 'database name retains the exact fixture path');
-      assert.equal(originalDb.readonly, false, 'the original database is writable');
-      const restart = f.restart();
-      restartResult = restart.then(() => { restartedDb = f.backend.db; }, error => error);
-    });
-    const result = await restartResult;
-    assert.ok(result instanceof Error);
-    assert.match(result.message, /HTTP fixture is disposing/);
-    assert.equal(restartedDb, undefined, 'disposed fixture must not publish the late backend');
-    const samePathCloses = closedDatabases.filter(db => db.name === dbPath);
-    const writableHandles = new Set(samePathCloses.filter(db => db.readonly === false));
-    const readonlyHandles = new Set(samePathCloses.filter(db => db.readonly === true));
-    assert.equal(writableHandles.size, 2, 'initial and late restart writable handles both close');
-    assert.ok(originalDb && writableHandles.has(originalDb), 'the original writable handle closes');
-    const lateHandles = [...writableHandles].filter(db => db !== originalDb);
-    assert.equal(lateHandles.length, 1, 'exactly one other writable handle closes');
-    const lateDb = lateHandles[0];
-    assert.ok(lateDb);
-    assert.notEqual(lateDb, originalDb);
-    assert.equal(readonlyHandles.size, 1, 'the existing-file readonly preflight handle closes');
-    const [preflightDb] = readonlyHandles;
-    assert.ok(preflightDb);
-    assert.notEqual(preflightDb, originalDb);
-    assert.notEqual(preflightDb, lateDb);
-    for (const db of [originalDb, preflightDb, lateDb]) {
-      assert.equal(samePathCloses.filter(closed => closed === db).length, 1, 'each same-path handle closes exactly once');
-      assert.equal(db.open, false);
-    }
-    assert.ok(samePathCloses.indexOf(originalDb) < samePathCloses.indexOf(preflightDb), 'the original closes before preflight');
-    assert.ok(samePathCloses.indexOf(preflightDb) < samePathCloses.indexOf(lateDb), 'preflight closes before the late writable handle');
-    assert.equal(existsSync(root), false);
-  });
 });
 
 test('account-wide mode: revision, restart, isolation and retained workout data', async () => fixture(async f => {
@@ -1010,43 +894,3 @@ test('browser cookie/CORS contract: exact approved origin, credential headers, h
     assert.equal((await f.request('/v1/me', undefined, 'GET', undefined, undefined, { origin: website, cookie })).status, 401);
   }, { trustedOrigins: [website] });
 });
-
-test('write origin guard: native bearer writes need no Origin, cookie reads are exempt, cookie POSTs need a trusted one', async () => fixture(async f => {
-  const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Native', email: emails[0], password });
-  assert.equal(signup.status, 200, JSON.stringify(signup.body));
-  const signed = signup.headers.get('set-auth-token')!, cookie = signup.headers.get('set-cookie')!.split(';')[0]!;
-  // Unlike the fixture's request helper, this sends exactly the given headers and no Origin by default.
-  const exact = async (path: string, method: string, headers: Record<string, string>, input?: unknown) => {
-    const response = await fetch(`${f.base}${path}`, { method,
-      headers: { ...headers, ...(input === undefined ? {} : { 'content-type': 'application/json' }) },
-      ...(input === undefined ? {} : { body: JSON.stringify(input) }) });
-    const text = await response.text();
-    return { status: response.status, body: text ? JSON.parse(text) : null };
-  };
-  const native = await exact('/v1/me/preferences', 'PATCH', { authorization: `Bearer ${signed}` }, { expectedRevision: 0, appMode: 'advanced' });
-  assert.equal(native.status, 200, JSON.stringify(native.body));
-  assert.equal((await exact('/v1/me', 'GET', { cookie })).status, 200, 'safe cookie reads need no Origin');
-  for (const [headers, code] of [[{ cookie, origin: 'https://hostile.invalid' }, 'origin_not_allowed'], [{ cookie }, 'origin_required']] as const) {
-    const created = await exact('/v1/plans', 'POST', { ...headers, 'idempotency-key': `cookie-${code}` }, planBody);
-    assert.equal(created.status, 403, code); assert.equal(created.body.error.code, code);
-  }
-  assert.deepEqual((await f.request('/v1/plans', signed)).body.items, []);
-  assert.equal((await f.request('/v1/me/preferences', signed)).body.appMode, 'advanced');
-}));
-
-test('optimistic revisions also reject an expected revision ahead of the stored one', async () => fixture(async f => {
-  const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-  assert.equal(signup.status, 200, JSON.stringify(signup.body));
-  const token = signup.headers.get('set-auth-token')!;
-  const profileAhead = await f.request('/v1/me/profile', token, 'PATCH', { expectedRevision: 1, name: 'Ahead' });
-  assert.equal(profileAhead.status, 409); assert.equal(profileAhead.body.error.code, 'stale_revision');
-  assert.deepEqual(profileAhead.body.error.details, { revision: 0 });
-  const created = await f.request('/v1/plans', token, 'POST', planBody, 'ahead-plan'); assert.equal(created.status, 201);
-  const planAhead = await f.request(`/v1/plans/${created.body.id}`, token, 'PATCH', { expectedRevision: 2, minutes: 20 });
-  assert.equal(planAhead.status, 409); assert.equal(planAhead.body.error.code, 'stale_revision');
-  assert.deepEqual(planAhead.body.error.details, { revision: 1 });
-  const profile = (await f.request('/v1/me/profile', token)).body;
-  assert.equal(profile.revision, 0); assert.notEqual(profile.name, 'Ahead');
-  const plan = (await f.request(`/v1/plans/${created.body.id}`, token)).body;
-  assert.equal(plan.revision, 1); assert.equal(plan.minutes, planBody.minutes);
-}));

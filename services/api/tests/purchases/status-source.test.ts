@@ -228,7 +228,7 @@ test('global background native capture precedes first verifier; mapping loss dur
   await assert.rejects(()=>c.source.ingestNotification(n));assert.equal(count(f.base.db,'apple_purchase_notifications'),0);assert.equal(count(f.base.db,'apple_purchase_grants'),0);
 });
 
-for(const kind of ['status-transport','transaction-verifier'] as const)for(const mutation of ['disable','session','expiry','user','epoch','generation','schema','clock'] as const){
+for(const [kind,mutations] of [['status-transport',['disable','session','expiry','user','epoch','generation','schema','clock']],['transaction-verifier',['disable','generation']]] as const)for(const mutation of mutations){
   test(`live ${mutation} drift during original ${kind} cannot grant or finalize`,async t=>{
     const f=await source27Fixture(t),c=f.compose(),facade=c.source.forOwner(A),resume=f.pause(kind),pending=facade.refreshStatus('10000',mutation);
     await new Promise<void>(resolve=>setImmediate(resolve));

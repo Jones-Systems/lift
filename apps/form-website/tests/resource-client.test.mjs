@@ -99,23 +99,25 @@ test('an identical queued profile PATCH cannot replay an unknown unkeyed effect'
   assert.deepEqual(f.client.snapshot('profile').pending, { path: '/v1/me/profile', method: 'PATCH', body: { name: 'Changed', expectedRevision: 0 }, key: null });
 });
 
-for (const outcome of ['matching', 'conflicting', 'unchanged']) test(`profile uncertainty requires explicit ${outcome} revision reconciliation`, async () => {
-  let saved = profile();
-  const f = fixture((path, init) => {
-    assert.equal(path, '/v1/me/profile');
-    if (init.method === 'PATCH') {
-      if (outcome !== 'unchanged') saved = profile({ revision: 1, trainingContext: outcome === 'matching' ? 'Own context' : 'Other context', goals: [] });
-      throw new Error('lost response');
-    }
-    return response(saved);
-  });
-  await f.client.bindIdentity(); await f.client.profile();
-  assert.equal((await f.client.saveProfile(profile(), { trainingContext: '  Own context  ', goals: [] })).status, 'unknown');
-  assert.equal((await f.client.profile()).status, 'unknown');
-  const result = await f.client.reconcileProfile();
-  assert.equal(result.status, { matching: 'ready', conflicting: 'conflict', unchanged: 'unknown' }[outcome]);
-  assert.equal(f.calls.filter(call => call.method === 'PATCH').length, 1);
-  if (outcome === 'unchanged') assert.deepEqual(result.pending.body, { trainingContext: 'Own context', goals: [], expectedRevision: 0 });
+test('profile uncertainty requires explicit matching, conflicting, or unchanged revision reconciliation', async () => {
+  for (const outcome of ['matching', 'conflicting', 'unchanged']) {
+    let saved = profile();
+    const f = fixture((path, init) => {
+      assert.equal(path, '/v1/me/profile');
+      if (init.method === 'PATCH') {
+        if (outcome !== 'unchanged') saved = profile({ revision: 1, trainingContext: outcome === 'matching' ? 'Own context' : 'Other context', goals: [] });
+        throw new Error('lost response');
+      }
+      return response(saved);
+    });
+    await f.client.bindIdentity(); await f.client.profile();
+    assert.equal((await f.client.saveProfile(profile(), { trainingContext: '  Own context  ', goals: [] })).status, 'unknown');
+    assert.equal((await f.client.profile()).status, 'unknown');
+    const result = await f.client.reconcileProfile();
+    assert.equal(result.status, { matching: 'ready', conflicting: 'conflict', unchanged: 'unknown' }[outcome]);
+    assert.equal(f.calls.filter(call => call.method === 'PATCH').length, 1);
+    if (outcome === 'unchanged') assert.deepEqual(result.pending.body, { trainingContext: 'Own context', goals: [], expectedRevision: 0 });
+  }
 });
 
 test('malformed or nonconfirming successful profile responses remain unknown rather than saved', async () => {

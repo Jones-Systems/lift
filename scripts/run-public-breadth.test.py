@@ -98,17 +98,37 @@ class BreadthTests(unittest.TestCase):
 
     def test_commands_preserve_nested_voice_transport_and_adapter_selection(self):
         commands = breadth.selection(ROOT)["commands"]
-        selected = {c["group"]: c for c in commands}
+        by_group = {}
+        for command in commands:
+            by_group.setdefault(command["group"], []).append(command)
+        selected = {group: entries[0] for group, entries in by_group.items() if len(entries) == 1}
         manifest = json.loads((ROOT / breadth.MANIFEST).read_text())
-        self.assertEqual(selected["app-breadth"]["test_sources"], self.group_files(manifest, "app-breadth"))
-        self.assertIn("src/api/tests/phone-signin.test.cjs", selected["app-breadth"]["argv"])
-        self.assertNotIn("scripts/test-api-transport.cjs", selected["app-breadth"]["argv"])
+        app_shards = by_group["app-breadth"]
+        self.assertEqual([s["shard"] for s in app_shards], [f"{i}/{breadth.APP_BREADTH_SHARDS}" for i in range(1, breadth.APP_BREADTH_SHARDS + 1)])
+        app_sources = [src for shard in app_shards for src in shard["test_sources"]]
+        app_argv = [arg for shard in app_shards for arg in shard["argv"]]
+        self.assertEqual(sorted(app_sources), sorted(self.group_files(manifest, "app-breadth")))
+        self.assertEqual(len(app_sources), len(set(app_sources)))
+        for shard in app_shards:
+            self.assertEqual(shard["test_sources"], [s for s in self.group_files(manifest, "app-breadth") if s in shard["test_sources"]])
+        self.assertEqual(app_argv.count("src/api/tests/phone-signin.test.cjs"), 1)
+        self.assertNotIn("scripts/test-api-transport.cjs", app_argv)
         self.assertIn("tests/renderer/phone-recovery.test.tsx", selected["app-renderer"]["argv"])
+        self.assertIn("--runInBand=false", selected["app-renderer"]["argv"])
+        self.assertIn("--maxWorkers=2", selected["app-renderer"]["argv"])
         self.assertIn("tests/voice/portable-session.test.mjs", selected["website"]["argv"])
         self.assertEqual(selected["adapter-unit"]["argv"], ["node", "--test", "--test-reporter=tap",
                          "--test-concurrency=1", "tests/adapter.test.mjs", "tests/domain-ports.test.mjs",
                          "tests/mcp-handler.test.mjs", "tests/oauth-resource.test.mjs"])
-        self.assertIn("--import", selected["api-breadth"]["argv"])
+        api_shards = by_group["api-breadth"]
+        self.assertEqual([s["shard"] for s in api_shards], [f"{i}/{breadth.API_BREADTH_SHARDS}" for i in range(1, breadth.API_BREADTH_SHARDS + 1)])
+        api_sources = [src for shard in api_shards for src in shard["test_sources"]]
+        api_argv = [arg for shard in api_shards for arg in shard["argv"]]
+        self.assertEqual(sorted(api_sources), sorted(self.group_files(manifest, "api-breadth")))
+        self.assertEqual(len(api_sources), len(set(api_sources)))
+        for shard in api_shards:
+            self.assertIn("--import", shard["argv"])
+            self.assertEqual(shard["test_sources"], [s for s in self.group_files(manifest, "api-breadth") if s in shard["test_sources"]])
         purchase = "services/api/tests/purchases/purchases.test.ts"
         self.assertIn(purchase, breadth.selection(ROOT)["existing_hosted_test_files"])
         hosted = breadth.load_public(ROOT).selection(ROOT, None)["commands"]
@@ -117,8 +137,8 @@ class BreadthTests(unittest.TestCase):
         for command in commands:
             self.assertNotIn("dist/tests/purchases/purchases.test.js", command["argv"])
         inbox = "services/api/tests/purchases/notification-inbox.test.ts"
-        self.assertEqual(selected["api-breadth"]["test_sources"].count(inbox), 1)
-        self.assertEqual(selected["api-breadth"]["argv"].count("dist/tests/purchases/notification-inbox.test.js"), 1)
+        self.assertEqual(api_sources.count(inbox), 1)
+        self.assertEqual(api_argv.count("dist/tests/purchases/notification-inbox.test.js"), 1)
         self.assertNotIn("npm run build", json.dumps(commands))
         workflow = (ROOT / ".github/workflows/public-breadth.yml").read_text()
         self.assertIn("schedule:", workflow)
@@ -217,6 +237,86 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
             self.assertTrue(receipt["scratch_removed"])
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(ready.read_text()), 0)
+
+    def test_dag_dependencies_and_parallel_sharded_tap_aggregation(self):
+        contract = breadth.selection(ROOT)
+        installs = [{"group": "install", "cwd": d, "argv": ["npm", "ci"], "test_sources": [], "reporter": None}
+                    for d in (breadth.API, breadth.APP, breadth.ADAPTER)]
+        commands = installs + contract["commands"]
+        deps = breadth.command_dependencies(commands)
+        api_i, app_i, adapter_i = 0, 1, 2
+        api_c = next(i for i, c in enumerate(commands) if c["group"] == "api-compile")
+        app_tc = next(i for i, c in enumerate(commands) if c["group"] == "app-transport-compile")
+        self.assertEqual(deps[api_i], frozenset())
+        self.assertEqual(deps[app_i], frozenset())
+        self.assertEqual(deps[adapter_i], frozenset())
+        for idx, cmd in enumerate(commands):
+            if cmd["group"] in ("breadth-contract", "website"):
+                self.assertEqual(deps[idx], frozenset(), cmd["group"])
+            elif cmd["group"] == "api-compile":
+                self.assertEqual(deps[idx], frozenset({api_i}))
+            elif cmd["group"] == "api-breadth":
+                self.assertEqual(deps[idx], frozenset({api_c}))
+            elif cmd["group"] in ("app-transport-compile", "app-renderer"):
+                self.assertEqual(deps[idx], frozenset({app_i}))
+            elif cmd["group"] == "adapter-unit":
+                self.assertEqual(deps[idx], frozenset({adapter_i}))
+            elif cmd["group"] == "app-breadth":
+                expected = {app_tc}
+                if any(s.endswith("/manual-progress-http.test.cjs") for s in cmd["test_sources"]):
+                    expected.add(api_c)
+                self.assertEqual(deps[idx], frozenset(expected))
+        # Shards execute concurrently and aggregate TAP counts + executed_test_files in deterministic order.
+        root = self.fixture()
+        gate = self.parent / "shard-gate"
+        s1 = (f"import time; from pathlib import Path; Path({str(gate)!r}).with_name('s1').write_text('1'); "
+              f"deadline=time.monotonic()+10\nwhile not Path({str(gate)!r}).with_name('s2').exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
+              f"assert Path({str(gate)!r}).with_name('s2').exists(); print('# pass 3\\n# fail 0\\n# skipped 0\\n# todo 0')")
+        s2 = (f"from pathlib import Path; Path({str(gate)!r}).with_name('s2').write_text('1'); "
+              f"print('# pass 4\\n# fail 0\\n# skipped 0\\n# todo 0')")
+        synthetic = {"commands": [
+            {"group": "api-breadth", "cwd": ".", "argv": [sys.executable, "-c", s1], "test_sources": ["a.test.ts"], "reporter": "tap", "shard": "1/2"},
+            {"group": "api-breadth", "cwd": ".", "argv": [sys.executable, "-c", s2], "test_sources": ["b.test.ts"], "reporter": "tap", "shard": "2/2"},
+        ], "all_coverage_available": False}
+        output = self.parent / "sharded-evidence"
+        with patch.object(breadth.subprocess, "check_output", return_value="a" * 40), patch.object(breadth, "admit_storage", return_value={}):
+            self.assertEqual(breadth.execute(root, output, synthetic, workers=4), 0)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual(receipt["status"], "passed-public-eligible")
+        self.assertEqual(receipt["case_counts"], {"passed": 7, "failed": 0, "skipped": 0, "todo": 0})
+        self.assertEqual(receipt["executed_test_files"], ["a.test.ts", "b.test.ts"])
+        self.assertEqual([r["log"] for r in receipt["results"]], ["00-api-breadth-1.log", "01-api-breadth-2.log"])
+
+    def test_jest_cache_and_npm_cache_cli_validation(self):
+        inside_npm = subprocess.run([sys.executable, "-B", str(ROOT / breadth.HELPER), "--install", "--npm-cache", str(ROOT / "bad-npm")],
+                                    text=True, capture_output=True)
+        self.assertNotEqual(inside_npm.returncode, 0)
+        self.assertIn("--npm-cache requires --install and a cache outside the source checkout", inside_npm.stderr)
+        inside_jest = subprocess.run([sys.executable, "-B", str(ROOT / breadth.HELPER), "--jest-cache", str(ROOT / "bad-jest")],
+                                     text=True, capture_output=True)
+        self.assertNotEqual(inside_jest.returncode, 0)
+        self.assertIn("--jest-cache must be outside the source checkout", inside_jest.stderr)
+        inside_scratch = subprocess.run([sys.executable, "-B", str(ROOT / breadth.HELPER), "--scratch-parent", str(ROOT / "scripts")],
+                                        text=True, capture_output=True)
+        self.assertNotEqual(inside_scratch.returncode, 0)
+        self.assertIn("--scratch-parent must be an existing directory outside the source checkout", inside_scratch.stderr)
+
+    def test_scratch_parent_isolates_workspace_outside_root(self):
+        root = self.fixture()
+        external = self.parent / "external-scratch"
+        external.mkdir(mode=0o700)
+        jest_cache = self.parent / "jest-cache"
+        output = self.parent / "scratch-parent-evidence"
+        with patch.object(breadth.subprocess, "check_output", return_value="a" * 40), \
+             patch.object(breadth, "admit_storage", return_value={}):
+            status = breadth.execute(root, output, self.contract("print('ok')"),
+                                     jest_cache=jest_cache, scratch_parent=external)
+        self.assertEqual(status, 0)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual(Path(receipt["scratch_root"]), external / ".lift-breadth-run")
+        self.assertTrue(receipt["scratch_removed"])
+        self.assertFalse((external / ".lift-breadth-run").exists())
+        self.assertFalse((root / ".lift-breadth-run").exists())
 
 
 if __name__ == "__main__":
