@@ -1,6 +1,5 @@
 appId: com.jonessystems.form.private
-# Body screens keep a sticky footer over the list. Centre each target so a
-# partly covered row is never tapped through to the footer action.
+# Centre the shared checklist rows clear of the sticky footer.
 ---
 - extendedWaitUntil:
     visible:
@@ -68,29 +67,55 @@ appId: com.jonessystems.form.private
     centerElement: true
 - tapOn:
     id: body-check-stance
+# Both final rows reach the scroll limit below centre. A tap through to
+# Enter can advance without checking the row, so prove each state change.
 - scrollUntilVisible:
     element:
       id: body-check-front_facing
+      above:
+        id: body-protocol-enter
     direction: DOWN
     timeout: 20000
-    centerElement: true
+    centerElement: false
 - tapOn:
     id: body-check-front_facing
+    text: "checkbox, unchecked"
+    above:
+      id: body-protocol-enter
+- assertVisible:
+    id: body-check-front_facing
+    text: "checkbox, checked"
+    above:
+      id: body-protocol-enter
 - scrollUntilVisible:
     element:
       id: body-view
     direction: UP
     timeout: 20000
     centerElement: true
-- tapOn: "Side"
+- tapOn:
+    id: body-view-side
+- assertVisible:
+    id: body-view-side
+    text: "radio button, checked"
 - scrollUntilVisible:
     element:
       id: body-check-side_facing
+      above:
+        id: body-protocol-enter
     direction: DOWN
     timeout: 20000
-    centerElement: true
+    centerElement: false
 - tapOn:
     id: body-check-side_facing
+    text: "checkbox, unchecked"
+    above:
+      id: body-protocol-enter
+- assertVisible:
+    id: body-check-side_facing
+    text: "checkbox, checked"
+    above:
+      id: body-protocol-enter
 - tapOn:
     id: body-protocol-enter
 - extendedWaitUntil:
