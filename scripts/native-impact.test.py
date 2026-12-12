@@ -639,11 +639,27 @@ class WorkflowTests(unittest.TestCase):
                 return subprocess.check_output(["bash", "-eo", "pipefail", "-c", script], cwd=folder,
                     env={"PATH": os.environ["PATH"], "GITHUB_STEP_SUMMARY": "/dev/null",
                          "COMPILER_HIT": "true", "CACHE_USABLE": "true"}, text=True)
+            key = "llvmcas://" + "ab" * 32
             miss = "note: cache miss: llvmcas://" + "1" * 64 + " (in target 'Pods')\nCache miss\n"
-            hit = "note: cache hit: llvmcas://" + "2" * 64 + "\nCache hit\n"
+            hit = f"note: cache hit: {key}\nCache hit\n"
+            replay = f"note: replayed cache hit: {key} (in target 'ReactCodegen' from project 'Pods')\nCache hit\n"
+            other = "note: replayed cache hit: llvmcas://" + "2" * 64 + "\nCache hit\n"
             self.assertIn("hits=0 misses=1", report(miss))
             self.assertIn("hits=1 misses=1", report(hit + hit + miss))
+            self.assertIn("hits=1 misses=0", report(replay))
+            self.assertIn("hits=2 misses=1", report(replay + replay + hit + other + miss + miss))
+            self.assertIn("hits=1 misses=1", report(f"note: cache miss: {key}\n" + replay))
             self.assertIn("unavailable", report("Cache hit\n"))
+            invalid = (
+                "Cache miss\nnote: replayed cache hit:\n"
+                f"warning: note: replayed cache hit: {key}\n"
+                f"note: replayed cache hit: {key[:-1]}\n"
+                f"note: cache hit: {key}0\n"
+                f"note: replayed cache hit: {key[:-1]}z\n"
+                f"note: replayed cache miss: {key}\n"
+                f"note: cache hit: {key}/extra\n"
+            )
+            self.assertIn("unavailable", report(invalid))
 
 
 def cancel(signum, frame):

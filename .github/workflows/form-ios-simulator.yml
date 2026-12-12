@@ -173,7 +173,8 @@ jobs:
               "${DOWNLOAD_HIT:-false}" "${COMPILER_HIT:-false}" "${CACHE_USABLE:-false}"
             # Xcode can print both an LLVM CAS diagnostic and a bare hit/miss for one key.
             if [[ -f evidence/xcodebuild.log ]]; then
-              awk '/^note: cache (hit|miss): llvmcas:\/\/[0-9a-f]+( |$)/ && length($4) == 74 {
+              awk '/^note: replayed cache hit: / { sub(/replayed /, "") }
+                   /^note: cache (hit|miss): llvmcas:\/\/[0-9a-f]+( |$)/ && length($4) == 74 {
                      if (!seen[$3,$4]++) count[$3]++
                    }
                    END {
