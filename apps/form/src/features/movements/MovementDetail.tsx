@@ -3,20 +3,26 @@
 // Cues screen, which this never opens (opening it would unmount an editor that is holding a draft). `MovementDetailSheet`
 // hosts the same page in its own sheet for screens that have no editor to protect (the movement library, a movement's
 // Progress page); its Choose cues link opens the Cues screen only after the sheet has gone.
+//
+// Every host scrolls this page inside the shared Sheet. The figure tracks its own bounds while a demo can play (see
+// useFigureVisibility), so a demo scrolled out of view ends instead of animating where no one can see it.
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
 import type { AppMode, Exercise } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { useReceiptAfterDismiss } from '../schedule/useSchedule';
+import { Icon, type IconName } from '../shared/icons';
 import { InlineStatus } from '../shared/inline';
-import { figureMovementFor } from '../shared/illustration';
-import { t } from '../shared/tokens';
-import { MetaLine, PlainAction, Sheet, Txt } from '../shared/ui';
-import { MovementFigure } from '../training/MovementFigure';
+import { figureCycleMs, figureDemoCycles, figureMovementFor } from '../shared/illustration';
+import { useReduceMotion } from '../shared/motionProvider';
+import { actionText, L, t } from '../shared/tokens';
+import { PlainAction, Sheet, Txt } from '../shared/ui';
+import { DEMO_CYCLES, MovementFigure } from '../training/MovementFigure';
 import { keptCues } from '../training/model';
 import { useTextScale } from '../../variants/a/theme';
-import { MC } from './copy';
+import { MC, PATTERN_LABEL } from './copy';
+import { FIGURE_POLL_MS, useFigureVisibility } from './useFigureVisibility';
 
 export type CueLoader = FormResources['cues'];
 
@@ -43,7 +49,15 @@ export function MovementDetailBody({ exercise, presented, arrivalSeq = 0, showNa
   onUnauthenticated?: () => void;
 }) {
   const { large } = useTextScale();
-  const matched = figureMovementFor({ exerciseId: exercise.id, name: exercise.name }) !== null;
+  const reduceMotion = useReduceMotion();
+  const movement = figureMovementFor({ exerciseId: exercise.id, name: exercise.name });
+  const matched = movement !== null;
+  const pattern = movement ? PATTERN_LABEL[movement] ?? null : null;
+  const arrivalKey = `${exercise.id}:${arrivalSeq}`;
+  // A demo can play only while the page is shown, with motion, for a movement that has one; for that long after an
+  // arrival (or a touch, which may replay it) the figure watches whether it has been scrolled out of view.
+  const demoMs = movement ? (figureDemoCycles(movement) ?? DEMO_CYCLES) * figureCycleMs(movement) + FIGURE_POLL_MS : 0;
+  const figure = useFigureVisibility({ active: presented && matched && !reduceMotion, watchKey: arrivalKey, watchMs: demoMs });
   const [cues, setCues] = useState<CueState>({ status: 'idle' });
   const [attempt, setAttempt] = useState(0);
   // Cues are asked for once per movement while the page is shown; a retry asks again. A later request for another
@@ -78,27 +92,70 @@ export function MovementDetailBody({ exercise, presented, arrivalSeq = 0, showNa
     );
   }, [exercise.id, presented, attempt, loadCues]);
 
+  const tags: { key: string; icon: IconName; label: string; accessibilityLabel?: string }[] = [
+    ...(exercise.loadLabel ? [{ key: 'equipment', icon: 'dumbbell' as const, label: exercise.loadLabel, accessibilityLabel: MC.equipment(exercise.loadLabel) }] : []),
+    ...(pattern ? [{ key: 'pattern', icon: 'activity' as const, label: MC.pattern(pattern) }] : []),
+    ...(planNote ? [{ key: 'plan', icon: 'calendar-check' as const, label: planNote }] : []),
+  ];
+
   return (
     <View style={s.body} testID="a-movement-detail">
-      <MovementFigure exerciseId={exercise.id} exerciseName={exercise.name} size={large ? 120 : 200} presented={presented}
-        offscreen={false} arrivalKey={`${exercise.id}:${arrivalSeq}`} yieldSeq={0} reactionSeq={null} testID="a-movement-figure" />
+      <View ref={figure.ref} collapsable={false} testID="a-movement-figure-frame" onLayout={figure.onLayout} onTouchStart={figure.onTouchStart}>
+        <MovementFigure exerciseId={exercise.id} exerciseName={exercise.name} size={large ? 120 : 200} presented={presented}
+          offscreen={figure.offscreen} arrivalKey={arrivalKey} yieldSeq={0} reactionSeq={null} testID="a-movement-figure" />
+      </View>
       {matched ? <Txt role="meta" tone="secondary" style={s.centered}>{MC.demoCaption}</Txt> : null}
       <View style={s.heading}>
         {showName ? <Txt role="sectionTitle" accessibilityRole="header">{exercise.name}</Txt> : null}
-        <MetaLine items={[exercise.loadLabel, planNote ?? null].filter((item): item is string => !!item)} />
+        {tags.length ? (
+          <View style={s.tags} testID="a-movement-tags">
+            {tags.map((tag) => (
+              <View key={tag.key} style={s.tag} testID={`a-movement-tag-${tag.key}`} accessible accessibilityLabel={tag.accessibilityLabel ?? tag.label}>
+                <Icon name={tag.icon} size={L.icon.inline} color={t.color.secondary} />
+                <Txt role="meta" tone="ink">{tag.label}</Txt>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
       {exercise.requiredConstraints.length ? (
         <View style={s.group} testID="a-movement-required">
-          <Txt role="bodyStrong">{MC.alwaysShown}</Txt>
-          {exercise.requiredConstraints.map((cue) => <Txt key={cue.id} role="body">{cue.text}</Txt>)}
+          <View style={s.groupHead}>
+            <Txt role="bodyStrong" accessibilityRole="header">{MC.alwaysShown}</Txt>
+            <Txt role="meta" tone="secondary">{MC.alwaysShownHint}</Txt>
+          </View>
+          <View accessibilityRole="list" style={s.lines}>
+            {exercise.requiredConstraints.map((cue) => (
+              <View key={cue.id} style={s.line}>
+                <View style={s.marker} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Icon name="lock" size={L.icon.inline} color={t.color.secondary} />
+                </View>
+                <Txt role="body" style={s.lineText}>{cue.text}</Txt>
+              </View>
+            ))}
+          </View>
         </View>
       ) : null}
       {loadCues ? (
         <View style={s.group} testID="a-movement-cues">
-          <Txt role="bodyStrong">{MC.yourCues}</Txt>
+          <Txt role="bodyStrong" accessibilityRole="header">{MC.yourCues}</Txt>
           {cues.status === 'ready'
             ? (cues.lines.length
-              ? cues.lines.map((line, i) => <Txt key={`${i}-${line}`} role="body">{`${i + 1}. ${line}`}</Txt>)
+              ? (
+                <View accessibilityRole="list" style={s.lines}>
+                  {cues.lines.map((line, i) => (
+                    <View key={`${i}-${line}`} style={s.line}>
+                      <View style={s.marker} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                        {i === 0 ? <Icon name="star" size={L.icon.inline} color={actionText} /> : null}
+                      </View>
+                      <Txt role="body" style={s.lineText} accessibilityLabel={i === 0 ? MC.firstCueLabel(i + 1, line) : undefined}>
+                        {`${i + 1}. ${line}`}
+                      </Txt>
+                    </View>
+                  ))}
+                  <Txt role="meta" tone="secondary" style={s.firstNote} accessibilityElementsHidden importantForAccessibility="no">{MC.firstCue}</Txt>
+                </View>
+              )
               : <Txt role="body" tone="secondary">{MC.cuesNoneKept}</Txt>)
             : cues.status === 'error'
               ? <InlineStatus tone="error" message={MC.cuesError} testID="a-movement-cues-error" onRetry={() => setAttempt((n) => n + 1)} />
@@ -151,6 +208,19 @@ export function MovementDetailSheet({ exercise, visible, onClose, onDismissed, l
 const s = StyleSheet.create({
   body: { gap: t.space.s16 },
   centered: { textAlign: 'center' },
-  heading: { gap: t.space.s4 },
-  group: { gap: t.space.s8 },
+  heading: { gap: t.space.s8 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.s8 },
+  tag: {
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s4, borderRadius: t.radius.capsule,
+    backgroundColor: t.color.selection, paddingVertical: t.space.s4, paddingHorizontal: t.space.s12,
+  },
+  group: {
+    gap: t.space.s8, paddingTop: t.space.s16, borderTopWidth: t.stroke.divider, borderTopColor: t.color.line,
+  },
+  groupHead: { gap: t.space.s2 },
+  lines: { gap: t.space.s8 },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: t.space.s8 },
+  marker: { width: L.icon.inline, minHeight: t.type.body.lineHeight, alignItems: 'center', justifyContent: 'center' },
+  lineText: { flex: 1, minWidth: t.space.s0 },
+  firstNote: { paddingLeft: L.icon.inline + t.space.s8 },
 });
