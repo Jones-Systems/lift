@@ -1,4 +1,6 @@
 // Words for the plan editor. Plain strings and small functions only, no imports, so a harness loads this file as it is.
+const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
 export const PLAN_COPY = {
   nameLabel: 'Plan name',
   nameMissing: 'Give your plan a name.',
@@ -11,9 +13,9 @@ export const PLAN_COPY = {
   reorderA11y: 'Reorder movements',
   reorderDone: 'Done',
   reorderDoneA11y: 'Finish reordering',
-  grip: 'Reorder',
   moveUp: 'Move up',
   moveDown: 'Move down',
+  removeRow: (name: string) => `Remove ${name}`,
   moved: (name: string, position: number, count: number) => `${name}, position ${position} of ${count}`,
   needsMovement: 'Add at least one movement to save this plan.',
   swap: 'Swap movement',
@@ -23,8 +25,28 @@ export const PLAN_COPY = {
   saveChanges: 'Save changes',
   swapIn: 'Swap in',
   remove: 'Remove from plan',
+  removed: (name: string) => `Removed ${name}.`,
+  undo: 'Undo',
+  tryAgain: 'Try again',
   discardTitle: 'Discard changes?',
   discardBody: (name: string) => `Your edits to ${name} haven’t been saved.`,
   keepEditing: 'Keep editing',
   discard: 'Discard changes',
+  unconfirmed: 'The result could not be confirmed. Retry this same action without changing it.',
+  stale: 'This plan changed on another device. Your edits are still here, and Done saves them on top of the latest version.',
+  useLatest: 'Use latest instead',
+  latestTitle: 'Use the latest version?',
+  latestBody: (name: string) => `Your edits to ${name} will be replaced by the version saved on another device.`,
+  keepMine: 'Keep my edits',
+  useLatestConfirm: 'Use latest version',
+  catalogue: 'Movement details couldn’t load, so some names may be missing. Your plan is safe.',
+  /** One line per kind of unsaved change, in a fixed order, for the discard and use-latest prompts. */
+  changes: (c: { name: string | null; minutes: number | null; added: number; removed: number; edited: number; reordered: boolean }) => [
+    ...(c.name !== null ? [`Name changed to “${c.name}”`] : []),
+    ...(c.minutes !== null ? [`Length changed to ${c.minutes} min`] : []),
+    ...(c.added ? [`${count(c.added, 'movement', 'movements')} added`] : []),
+    ...(c.removed ? [`${count(c.removed, 'movement', 'movements')} removed`] : []),
+    ...(c.edited ? [`${count(c.edited, 'movement', 'movements')} edited`] : []),
+    ...(c.reordered ? ['Order changed'] : []),
+  ],
 } as const;

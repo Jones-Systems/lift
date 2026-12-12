@@ -20,11 +20,16 @@ import {
 import { MovementDetailBody, type CueLoader } from '../movements/MovementDetail';
 import { MovementPicker } from '../movements/MovementPicker';
 import { MC } from '../movements/copy';
-import { DiscardSheet, PlanItemRow, PlanLengthField, PlanNameField, SheetStep } from './PlanParts';
+import { DiscardSheet, PlanItemRow, PlanLengthField, PlanNameField, PlanReorderList, SheetStep, type DiscardReason } from './PlanParts';
 import { PLAN_COPY } from './planCopy';
-import { NEW_PLAN_NAME, createFields, draftFrom, isDirty, moveItem, nameError, planPatch, swapItem, type PlanDraft } from './planDraft';
+import {
+  NEW_PLAN_NAME, createFields, draftChanges, draftFrom, isDirty, moveItem, nameError, planPatch, restoreItem, swapItem, type PlanDraft,
+} from './planDraft';
 
-type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
+/** `retry` repeats an unconfirmed write; `latest` offers to drop the draft for the version saved elsewhere. */
+type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void; latest?: boolean } | null;
+/** The last movement removed, where it was, so one Undo can put it back. */
+type Removed = { item: PlanItem; index: number; name: string };
 /** The movement sheet's subject: a movement being added, one in the plan, or the replacement chosen for one (`swapOf`). */
 type Editing = { item: PlanItem; isNew: boolean; swapOf?: string };
 type Picker = { mode: 'add' } | { mode: 'swap'; item: PlanItem };
@@ -103,7 +108,8 @@ export function PlanEditScreen({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [picker, setPicker] = useState<Picker | null>(() => (plan === null ? { mode: 'add' } : null));
   const [reordering, setReordering] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
+  const [confirming, setConfirming] = useState<DiscardReason | null>(null);
+  const [removed, setRemoved] = useState<Removed | null>(null);
   const [flashes, setFlashes] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -118,6 +124,13 @@ export function PlanEditScreen({
   const lastPicker = useRef<Picker>({ mode: 'add' });
   if (picker) lastPicker.current = picker;
   const shownPicker = picker ?? lastPicker.current;
+  // The confirmation keeps its words while it slides away.
+  const lastReason = useRef<DiscardReason>('leave');
+  const lastChanges = useRef<string[]>([]);
+  if (confirming) {
+    lastReason.current = confirming;
+    lastChanges.current = PLAN_COPY.changes(draftChanges(baseline, draft));
+  }
   // One sheet at a time: on iOS the next sheet opens only after the last has finished leaving.
   const queued = useRef<(() => void) | null>(null);
   const pendingFlash = useRef<string | null>(null);
@@ -155,8 +168,19 @@ export function PlanEditScreen({
 
   const leave = () => {
     if (!canEdit()) return;
-    if (dirty) { setDiscarding(true); return; }
+    if (dirty) { setConfirming('leave'); return; }
     onBack();
+  };
+
+  /** After a conflict: drop the draft and show the version saved on another device. */
+  const takeLatest = () => {
+    if (!canEdit() || !current) return;
+    setDraft(draftFrom(current, defaultMinutes));
+    setBaseline(current);
+    setBanner(null);
+    setRemoved(null);
+    setNameProblem(null);
+    setReordering(false);
   };
 
   const reload = async (): Promise<Plan> => {
@@ -183,8 +207,7 @@ export function PlanEditScreen({
   };
 
   const showUnknown = (command: PlanCommand) => {
-    setBanner({ kind: 'error', text: 'The result could not be confirmed. Retry this same action without changing it.',
-      retry: () => void perform(command) });
+    setBanner({ kind: 'error', text: PLAN_COPY.unconfirmed, retry: () => void perform(command) });
   };
 
   const settle = (result: SaveResult<Plan>, command: PlanCommand) => {
@@ -194,7 +217,7 @@ export function PlanEditScreen({
         if (command.kind === 'create' && command.wasUnknown) { showUnknown(command); return; }
         release(command);
         setCurrent(result.latest); // the draft stays as edited; the next Done saves against the latest revision
-        setBanner({ kind: 'info', text: COPY.stale });
+        setBanner(command.kind === 'edit' ? { kind: 'info', text: PLAN_COPY.stale, latest: true } : { kind: 'info', text: COPY.stale });
         return;
       case 'unknown':
         command.wasUnknown = true;
@@ -243,12 +266,30 @@ export function PlanEditScreen({
         () => Promise.reject(new ApiError(409, 'conflict', 'Plan creation conflicted.'))) };
     }
     pending.current = command;
+    setRemoved(null);
     void perform(command);
   };
 
   const moveRow = (from: number, to: number) => {
     if (!canEdit()) return;
     setDraft((d) => ({ ...d, items: moveItem(d.items, from, to) }));
+  };
+
+  /** Removes a movement from the draft (from its row or its sheet) and offers one Undo that puts it back in place. */
+  const removeItem = (id: string) => {
+    if (!canEdit()) return;
+    const index = items.findIndex((x) => x.id === id);
+    if (index < 0) return;
+    const item = items[index];
+    setDraft((d) => ({ ...d, items: d.items.filter((x) => x.id !== id) }));
+    setRemoved({ item, index, name: nameOf(item.exerciseId) });
+  };
+  const undoRemove = () => {
+    if (!canEdit() || !removed) return;
+    const { item, index } = removed;
+    pendingFlash.current = item.id;
+    setDraft((d) => ({ ...d, items: restoreItem(d.items, item, index) }));
+    setRemoved(null);
   };
 
   /** A chosen movement: closes the picker and, once it has gone, opens the movement sheet to confirm it. */
@@ -280,7 +321,17 @@ export function PlanEditScreen({
           <Subtitle text="Edits apply to your next workout. Past workouts keep what you did." />
         </Gutter>
         <Section>
-          {banner ? <Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /> : null}
+          {banner ? (
+            <Notice kind={banner.kind} text={banner.text} announce
+              action={banner.retry ? { label: PLAN_COPY.tryAgain, captureId: 'a-plan-retry-save', onPress: banner.retry }
+                : banner.latest && current ? { label: PLAN_COPY.useLatest, captureId: 'a-plan-use-latest',
+                  onPress: () => { if (canEdit()) setConfirming('latest'); } }
+                : null} />
+          ) : null}
+          {catalogError ? (
+            <Notice kind="warning" captureId="a-plan-catalog" text={PLAN_COPY.catalogue}
+              action={onRetryCatalog ? { label: PLAN_COPY.tryAgain, captureId: 'a-plan-catalog-retry', onPress: onRetryCatalog } : null} />
+          ) : null}
           <PlanLengthField minutes={draft.minutes} disabled={blocked}
             onChange={(minutes) => { if (canEdit()) setDraft((d) => ({ ...d, minutes })); }} />
           <View style={s.listHead}>
@@ -291,15 +342,20 @@ export function PlanEditScreen({
                 disabled={blocked} onPress={() => { if (canEdit()) setReordering(!reorderOn); }} />
             ) : null}
           </View>
-          <View accessibilityRole="list">
+          <PlanReorderList ids={items.map((item) => item.id)} reordering={reorderOn}>
             {items.map((item, i) => (
               <PlanItemRow key={item.id} testID={`a-plan-move-${i + 1}`} item={item} index={i} count={items.length}
                 name={nameOf(item.exerciseId)} meta={itemMeta(item, appMode, loadUnit)} reordering={reorderOn} disabled={blocked}
                 highlightKey={flashes[item.id] ?? 0}
-                onPress={() => { if (canEdit()) setEditing({ item, isNew: false }); }} onMove={(to) => moveRow(i, to)} />
+                onPress={() => { if (canEdit()) setEditing({ item, isNew: false }); }} onMove={(to) => moveRow(i, to)}
+                onRemove={() => removeItem(item.id)} />
             ))}
-          </View>
+          </PlanReorderList>
           {items.length === 0 ? <Txt role="meta" tone="secondary" testID="a-plan-needs-movement">{PLAN_COPY.needsMovement}</Txt> : null}
+          {removed ? (
+            <Notice kind="info" captureId="a-plan-removed" text={PLAN_COPY.removed(removed.name)} announce
+              action={{ label: PLAN_COPY.undo, captureId: 'a-plan-undo', onPress: undoRemove, icon: 'undo-2' }} />
+          ) : null}
           <PlainAction label="Add a movement" captureId="a-plan-add" chevron={null} lead="plus" disabled={blocked}
             onPress={() => { if (canEdit()) setPicker({ mode: 'add' }); }} />
         </Section>
@@ -327,7 +383,7 @@ export function PlanEditScreen({
           }));
           setEditing(null);
         }}
-        onRemove={(id) => { if (!canEdit()) return; setDraft((d) => ({ ...d, items: d.items.filter((x) => x.id !== id) })); setEditing(null); }}
+        onRemove={(id) => { if (!canEdit()) return; removeItem(id); setEditing(null); }}
         onSwap={swap}
       />
       <MovementPicker
@@ -346,9 +402,16 @@ export function PlanEditScreen({
         onClose={() => { setPicker(null); if (!current && items.length === 0) leave(); }}
         onDismissed={dismissed}
       />
-      <DiscardSheet visible={discarding} planName={baseline?.name ?? (draft.name.trim() || NEW_PLAN_NAME)}
-        onKeep={() => setDiscarding(false)}
-        onDiscard={() => { setDiscarding(false); if (canEdit()) onBack(); }} />
+      <DiscardSheet visible={confirming !== null} reason={lastReason.current}
+        planName={baseline?.name ?? (draft.name.trim() || NEW_PLAN_NAME)}
+        changes={lastChanges.current}
+        onKeep={() => setConfirming(null)}
+        onDiscard={() => {
+          const reason = confirming;
+          setConfirming(null);
+          if (reason === 'latest') takeLatest();
+          else if (canEdit()) onBack();
+        }} />
     </>
   );
 }
