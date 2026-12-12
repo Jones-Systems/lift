@@ -24,7 +24,7 @@ function Heading({ j, run, right }: Live & { right?: ReactNode }) {
       {right ?? <Round icon="list" label="View sets" onPress={() => j.go('sets')} />}
     </View>
     <BlockReminder j={j} />
-    <View style={s.rail} accessible accessibilityLabel={'Movement ' + (run.index + 1) + ' of ' + routine.moves.length}>
+    <View style={[s.rail, !!j.block && s.timedRail]} accessible accessibilityLabel={'Movement ' + (run.index + 1) + ' of ' + routine.moves.length}>
       {routine.moves.map((move, i) => <View key={move.key} style={[s.segment,
         (i === run.index || sets.filter(set => set.key === move.key).length >= move.sets) && s.passed]} />)}
     </View>
@@ -121,7 +121,7 @@ function Working({ j, run }: Live) {
         <Round label="Movement guide" icon="info" onPress={onGuide} />} />
       <View style={s.inset}>
         <Copy testID="workout-movement" accessibilityRole="header" face="work">{move.name}</Copy>
-        {cue ? <Copy style={[s.muted, s.shortcut]}>{cue}</Copy> : null}
+        {cue ? <Copy style={[s.muted, s.shortcut, !!j.block && s.timedShortcut]}>{cue}</Copy> : null}
       </View>
       {move.movement
         ? <Stage move={move} compact={!!j.block} playback={playback} onGuide={onGuide} onCues={onCues} />
@@ -131,7 +131,7 @@ function Working({ j, run }: Live) {
           <Row label="Cue preferences" icon="cues" onPress={onCues} />
         </View>}
       <View style={s.inset}>
-        <View style={[s.between, s.setHeader]}>
+        <View style={[s.between, s.setHeader, !!j.block && s.timedSetHeader]}>
           <Copy face="large">{editing ? 'Edit set ' + number : 'Set ' + number + ' of ' + move.sets}</Copy>
           <Pressable accessibilityRole="button" accessibilityLabel="View sets" accessibilityHint="Choose a movement or edit a logged set."
             onPress={() => j.go('sets')} style={({ pressed }) => [s.link, pressed && s.press]}>

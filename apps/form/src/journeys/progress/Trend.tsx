@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { Journey } from '../model';
@@ -38,6 +38,46 @@ type Props = {
   j: Journey; s: Styles; points: Point[]; label: string; unit: string; compact?: boolean;
 };
 
+type SliderProps = {
+  label: string; index: number; last: number; valueText: string; width: number;
+  select: (index: number) => void; selectAt: (x: number) => void;
+  open: () => void; children: React.ReactNode;
+};
+
+// Browser pointer positions are viewport pixels. Measure the displayed chart
+// so a scaled preview and a full-size phone select the same SVG point.
+function WebSlider({ label, index, last, valueText, width, select, selectAt, open, children }: SliderProps) {
+  const point = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width > 0) selectAt((event.clientX - rect.left) * width / rect.width);
+  };
+  return <div role="slider" tabIndex={0} aria-label={label} aria-orientation="horizontal"
+    aria-valuemin={1} aria-valuemax={last + 1} aria-valuenow={index + 1} aria-valuetext={valueText}
+    style={{ cursor: 'crosshair', touchAction: 'pan-y', userSelect: 'none' }}
+    onPointerDown={event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      point(event);
+    }}
+    onPointerMove={event => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) point(event);
+    }}
+    onKeyDown={event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      switch (event.key) {
+        case 'ArrowLeft': case 'ArrowDown': select(index - 1); break;
+        case 'ArrowRight': case 'ArrowUp': select(index + 1); break;
+        case 'PageDown': select(Math.max(0, index - 5)); break;
+        case 'PageUp': select(Math.min(last, index + 5)); break;
+        case 'Home': select(0); break;
+        case 'End': select(last); break;
+        case 'Enter': case ' ': if (!event.repeat) open(); break;
+        default: return;
+      }
+      event.preventDefault();
+    }}>{children}</div>;
+}
+
 export function Trend({ j, s, points, label, unit, compact }: Props) {
   const gradient = 'trend' + useId().replace(/[^a-z0-9]/gi, '');
   const [width, setWidth] = useState(chart.width);
@@ -54,7 +94,7 @@ export function Trend({ j, s, points, label, unit, compact }: Props) {
   const { row, value } = points[index];
   const quiet = j.quiet || j.data.prefs.reducedMotion;
   const select = (next: number) => {
-    if (next < 0 || next > last || next === index) return;
+    if (!Number.isInteger(next) || next < 0 || next > last || next === index) return;
     pick(points[next].row.session.id);
     if (!quiet) {
       motion.value = chart.fade;
@@ -88,47 +128,50 @@ export function Trend({ j, s, points, label, unit, compact }: Props) {
   const axis = (p: Point) => dayText(p.row.day, { day: 'numeric', month: 'short',
     ...(points[0].row.day.slice(0, 4) !== points[last].row.day.slice(0, 4) && { year: '2-digit' }) });
 
+  const valueText = `${date}, ${reading}, workout ${index + 1} of ${points.length}`;
+  const selectAt = (x: number) => {
+    if (Number.isFinite(x)) select(Math.round(Math.min(1, Math.max(0, (x - inset) / span)) * last));
+  };
+  const plot = <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={chart.stretch} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+      <Defs>
+        <LinearGradient id={gradient} x1={chart.none} y1={chart.none} x2={chart.none} y2={chart.full}>
+          <Stop offset={chart.none} stopColor={s.c.area} stopOpacity={chart.fade} />
+          <Stop offset={chart.full} stopColor={s.c.area} stopOpacity={chart.none} />
+        </LinearGradient>
+      </Defs>
+      {(last ? [inset, height / 2, baseline] : [height / 2]).map(y =>
+        <Path key={y} d={`M${inset} ${y}H${width - inset}`} stroke={s.harbor ? s.c.rule : s.c.area}
+          strokeDasharray={y === baseline ? undefined : chart.dash} strokeWidth={chart.grid} />)}
+      {last > 0 && <>
+        <Path d={`${path}V${baseline}H${inset}Z`} fill={`url(#${gradient})`} />
+        <Path d={path} fill="none" stroke={s.c.line} strokeWidth={s.stroke} strokeLinecap="round" strokeLinejoin="round" />
+      </>}
+      {points.length <= chart.maxDots && positions.map(({ x, y }, i) =>
+        <Circle key={i} cx={x} cy={y} r={chart.dot} fill={s.c.canvas} stroke={s.c.line} strokeWidth={s.stroke} />)}
+      {last > 0 && <Path d={`M${cursor.x} ${cursor.y}V${baseline}`} stroke={s.c.line} strokeWidth={chart.grid} />}
+      <Circle cx={cursor.x} cy={cursor.y} r={chart.halo} fill={s.c.line} opacity={chart.haloOpacity} />
+      <Circle cx={cursor.x} cy={cursor.y} r={chart.cursor} fill={s.c.accent} stroke={s.c.line} strokeWidth={s.stroke} />
+    </Svg>
+  </View>;
+
   return <View style={s.nearby}>
-    <Pressable accessible accessibilityRole={last ? 'adjustable' : 'button'} accessibilityLabel={label}
-      accessibilityValue={{ min: 1, max: points.length, now: index + 1,
-        text: `${date}, ${reading}, workout ${index + 1} of ${points.length}` }}
-      accessibilityHint={last ? 'Adjust to choose a workout. Activate to open it.' : 'Open this workout.'}
-      accessibilityActions={last ? [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate', label: 'Open workout' }] : undefined}
-      onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-        if (actionName === 'increment') select(index + 1);
-        if (actionName === 'decrement') select(index - 1);
-        if (actionName === 'activate') open();
-      }}
-      onLayout={({ nativeEvent: { layout } }) => { if (layout.width > inset * 2) setWidth(layout.width); }}
-      onPress={event => {
-        const x = event?.nativeEvent?.locationX;
-        if (!last || !Number.isFinite(x)) return open();
-        select(Math.round(Math.min(1, Math.max(0, (x - inset) / span)) * last));
-      }}
-      style={({ pressed }) => [pressed && s.feedback]}>
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Svg width={chart.stretch} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id={gradient} x1={chart.none} y1={chart.none} x2={chart.none} y2={chart.full}>
-              <Stop offset={chart.none} stopColor={s.c.area} stopOpacity={chart.fade} />
-              <Stop offset={chart.full} stopColor={s.c.area} stopOpacity={chart.none} />
-            </LinearGradient>
-          </Defs>
-          {(last ? [inset, height / 2, baseline] : [height / 2]).map(y =>
-            <Path key={y} d={`M${inset} ${y}H${width - inset}`} stroke={s.harbor ? s.c.rule : s.c.area}
-              strokeDasharray={y === baseline ? undefined : chart.dash} strokeWidth={chart.grid} />)}
-          {last > 0 && <>
-            <Path d={`${path}V${baseline}H${inset}Z`} fill={`url(#${gradient})`} />
-            <Path d={path} fill="none" stroke={s.c.line} strokeWidth={s.stroke} strokeLinecap="round" strokeLinejoin="round" />
-          </>}
-          {points.length <= chart.maxDots && positions.map(({ x, y }, i) =>
-            <Circle key={i} cx={x} cy={y} r={chart.dot} fill={s.c.canvas} stroke={s.c.line} strokeWidth={s.stroke} />)}
-          {last > 0 && <Path d={`M${cursor.x} ${cursor.y}V${baseline}`} stroke={s.c.line} strokeWidth={chart.grid} />}
-          <Circle cx={cursor.x} cy={cursor.y} r={chart.halo} fill={s.c.line} opacity={chart.haloOpacity} />
-          <Circle cx={cursor.x} cy={cursor.y} r={chart.cursor} fill={s.c.accent} stroke={s.c.line} strokeWidth={s.stroke} />
-        </Svg>
-      </View>
-    </Pressable>
+    <View onLayout={({ nativeEvent: { layout } }) => { if (layout.width > inset * 2) setWidth(layout.width); }}>
+      {Platform.OS === 'web' && last > 0
+        ? <WebSlider {...{ label, index, last, valueText, width, select, selectAt, open }}>{plot}</WebSlider>
+        : <Pressable accessible accessibilityRole={last ? 'adjustable' : 'button'} accessibilityLabel={label}
+          accessibilityValue={{ min: 1, max: points.length, now: index + 1,
+            text: valueText }}
+          accessibilityHint={last ? 'Adjust to choose a workout. Activate to open it.' : 'Open this workout.'}
+          accessibilityActions={last ? [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate', label: 'Open workout' }] : undefined}
+          onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+            if (actionName === 'increment') select(index + 1);
+            if (actionName === 'decrement') select(index - 1);
+            if (actionName === 'activate') open();
+          }}
+          onPress={event => last ? selectAt(event?.nativeEvent?.locationX) : open()}
+          style={({ pressed }) => [pressed && s.feedback]}>{plot}</Pressable>}
+    </View>
     {last > 0 && <View style={s.split}>
       <Text style={s.meta}>{axis(points[0])}</Text>
       {!s.large && <Text style={s.meta}>Tap to explore</Text>}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { makeWeek } from '../../src/journeys/dates';
@@ -90,6 +91,10 @@ describe('Journey progress', () => {
     expect(screen.getByText('100 kg·reps per workout · 2 workouts')).toBeTruthy();
     expect(screen.getByText(/1 confirmed set · separate/)).toBeTruthy();
     const trend = () => screen.getByRole('adjustable', { name: 'Recorded volume by workout' });
+    // A missing pointer coordinate must never open the latest workout by accident.
+    await fireEvent(trend(), 'press', { nativeEvent: {} });
+    expect(j.go).not.toHaveBeenCalled();
+    expect(trend().props.accessibilityValue.now).toBe(2);
     await fireEvent.press(trend(), { nativeEvent: { locationX: 0 } });
     expect(trend().props.accessibilityValue.text).toContain('Dec 6, 2026, 80 kg·reps');
     await fireEvent.press(button(/Open Full body, Dec 6, 2026, 80 kg·reps/));
@@ -103,6 +108,39 @@ describe('Journey progress', () => {
     expect(screen.getByLabelText('Workouts, 3')).toBeTruthy();
     await fireEvent.press(button('All'));
     expect(screen.getByLabelText('Workouts, 4')).toBeTruthy();
+  });
+
+  test('maps scaled web taps, drags and keyboard selection to the workout that opens', async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    try {
+      const history = ['2026-12-11', '2026-12-08', '2026-12-01'].map(day => session(day));
+      const j = journey({ history });
+      await render(<Progress j={j} />);
+      const slider = () => screen.getByLabelText('Recorded volume by workout');
+      const currentTarget = {
+        getBoundingClientRect: () => ({ left: 60, width: 160 }),
+        setPointerCapture: jest.fn(), hasPointerCapture: () => true,
+      };
+      const key = (key: string) => fireEvent(slider(), 'keyDown', { key, preventDefault: jest.fn() });
+      expect(slider().props.role).toBe('slider');
+      expect(slider().props['aria-valuenow']).toBe(3);
+      await fireEvent(slider(), 'pointerDown', { currentTarget, button: 0, pointerId: 9, isPrimary: true, clientX: 66 });
+      expect(currentTarget.setPointerCapture).toHaveBeenCalledWith(9);
+      expect(slider().props['aria-valuetext']).toContain('Dec 1, 2026');
+      await fireEvent(slider(), 'pointerMove', { currentTarget, pointerId: 9, clientX: 140 });
+      expect(slider().props['aria-valuenow']).toBe(2);
+      await key('End');
+      expect(slider().props['aria-valuenow']).toBe(3);
+      await key('ArrowLeft');
+      expect(slider().props['aria-valuetext']).toContain('Dec 8, 2026');
+      await key('Home');
+      expect(j.go).not.toHaveBeenCalled();
+      await key('Enter');
+      expect(j.go).toHaveBeenCalledWith('detail', { session: history[2] });
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    }
   });
 
   test('keeps the first visit, partial history, loading and unloaded movement comparison distinct', async () => {
