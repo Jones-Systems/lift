@@ -85,25 +85,32 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
   db = open(); install(db, selected.slice(0, prefix));
   const ledgerPath = join(independent, 'ledger.sqlite'), authorityId = randomUUID(), uid = process.getuid!();
   const ledger = new Database(ledgerPath); chmodSync(ledgerPath, 0o600);
-  try { ledger.exec(suppressionLedgerSchema); ledger.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { ledger.close(); }
+  try {
+    ledger.transaction(() => {
+      ledger.exec(suppressionLedgerSchema);
+      ledger.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId);
+    })();
+  } finally { ledger.close(); }
   const lock = new AuthorityLock(independent, uid, randomUUID()); closers.push(() => lock.release());
   const witnessFile = JsonFile.create(join(independent, 'currentness.json'), uid, witnessSchema, { version: 1, authorityId, ledgerSchemaDigest,
     revision: 0, directory: lock.directoryIdentity, ledger: canonicalPath(ledgerPath, uid), committedSequence: 0,
     committedHeadDigest: genesisHead(authorityId), pending: null });
   const authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, authorityId, fault); closers.push(() => authority.close());
-  for (const actor of [A, B]) {
-    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
-      .run(actor.authUserId, 'Synthetic action account', `${actor.authUserId}@synthetic.invalid`, now, now);
-    db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
-    db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
-      .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
-    db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
-  }
   const material: QualifiedToken = { rowId: 'action-apple-a', authUserId: A.authUserId, provider: 'apple', immutableSubject: 'synthetic-apple-action-a',
     clientBindingId: 'synthetic-action-issuer', clientId: 'synthetic.form.action', tokenKind: 'refresh_token', token: 'synthetic-action-refresh',
     provenance: 'issuer-client-subject-token-v1' };
-  db.prepare("INSERT INTO account(id,accountId,providerId,userId,refreshToken,createdAt,updatedAt) VALUES(?,?,'apple',?,?,1,1)")
-    .run(material.rowId, material.immutableSubject, A.authUserId, material.token);
+  db.transaction(() => {
+    for (const actor of [A, B]) {
+      db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
+        .run(actor.authUserId, 'Synthetic action account', `${actor.authUserId}@synthetic.invalid`, now, now);
+      db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
+      db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
+        .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
+      db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
+    }
+    db.prepare("INSERT INTO account(id,accountId,providerId,userId,refreshToken,createdAt,updatedAt) VALUES(?,?,'apple',?,?,1,1)")
+      .run(material.rowId, material.immutableSubject, A.authUserId, material.token);
+  })();
   let mode: DeliveryMode = 'accepted', providerCaptures = 0, providerPosts = 0;
   const result = (p: typeof producers[number]): SourceActionDeliveryResult => ({ challengeId: p.request.challengeId, method: p.request.method,
     subjectDigest: p.request.subjectDigest, disposition: p.mode === 'rejected' ? 'rejected' : p.mode === 'unknown' ? 'unknown' : 'accepted' });
