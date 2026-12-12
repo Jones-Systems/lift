@@ -342,8 +342,8 @@ export class LifecycleEvidenceStore {
         b.checkpoint.authorityId, b.checkpoint.ledgerSchemaDigest, b.sequence, b.checkpoint.committedSequence,
         b.checkpoint.committedHeadDigest, b.checkpoint.revision, op.policyVersion, encoded, evidenceDigest(encoded));
     }
-    const projection = this.project(op.requestId, attempt.categories, readback);
-    if (this.snapshot(op.requestId).stamp !== attempt.snapshot.stamp) held();
+    const { projection, afterStamp } = this.projectInternal(op.requestId, attempt.categories, readback);
+    if (afterStamp !== attempt.snapshot.stamp) held();
     completedAttempts.set(attempt, successful);
     return projection;
   }
@@ -356,18 +356,28 @@ export class LifecycleEvidenceStore {
     if (!Array.isArray(foreignKeys) || foreignKeys.length !== 0) held();
     if (this.snapshot(attempt.frame.requestId).stamp !== attempt.snapshot.stamp) held();
   }
+  private readOperationCached(requestId: string, operationId: string, cache: Map<string, EvidenceOperation>): EvidenceOperation | null {
+    const cached = cache.get(operationId);
+    if (cached !== undefined) return cached;
+    const op = this.readOperation(requestId, operationId);
+    if (op) cache.set(operationId, op);
+    return op;
+  }
   private positiveWitness(op: EvidenceOperation, binding: CompletionBinding, target: CompletionTarget, observedAtMs: number) {
     const digest = evidenceDigest([op.scopeDigest, target, binding]);
-    const keys = prepareCached(this.db, `SELECT operation_id,evidence_id FROM account_deletion_evidence
+    const rows = prepareCached(this.db, `SELECT * FROM account_deletion_evidence
       WHERE request_id=? AND target_digest=? AND result='qualifying' ORDER BY rowid LIMIT 2049`)
-      .all(op.requestId, evidenceDigest(target)) as { operation_id: string; evidence_id: string }[];
-    if (keys.length > 2048) held();
-    for (const key of keys) {
-      const prior = this.readFact(op.requestId, key.operation_id, key.evidence_id);
-      const operation = this.readOperation(op.requestId, key.operation_id);
-      if (!prior || !operation) held();
+      .all(op.requestId, evidenceDigest(target)) as Record<string, unknown>[];
+    if (rows.length > 2048) held();
+    const bindingCanonical = evidenceCanonical(binding), targetCanonical = evidenceCanonical(target);
+    const opCache = new Map<string, EvidenceOperation>();
+    for (const row of rows) {
+      const operationId = String(row.operation_id);
+      const prior = this.verifyFactRow(op.requestId, operationId, row, opCache);
+      const operation = this.readOperationCached(op.requestId, operationId, opCache);
+      if (!operation) held();
       if (operation.scopeDigest === op.scopeDigest && operation.proofDigest === op.proofDigest && operation.policyVersion === op.policyVersion &&
-        evidenceCanonical(prior.fact.binding) === evidenceCanonical(binding) && evidenceCanonical(prior.fact.target) === evidenceCanonical(target) &&
+        evidenceCanonical(prior.fact.binding) === bindingCanonical && evidenceCanonical(prior.fact.target) === targetCanonical &&
         prior.fact.status === 'qualifying' && prior.fact.witness.kind === 'local_purge_readback' && prior.fact.witness.evidenceDigest === digest) {
         if (prior.observedAtMs > observedAtMs) held();
         return prior.fact.witness;
@@ -376,46 +386,58 @@ export class LifecycleEvidenceStore {
     return { kind: 'local_purge_readback' as const, evidenceDigest: digest, observedAtMs };
   }
   private uncertainFacts(requestId: string, binding: CompletionBinding, target: CompletionTarget): readonly string[] {
-    const keys = prepareCached(this.db, `SELECT operation_id,evidence_id FROM account_deletion_evidence WHERE request_id=? AND target_digest=?
+    const rows = prepareCached(this.db, `SELECT * FROM account_deletion_evidence WHERE request_id=? AND target_digest=?
       AND result IN('pending','unknown','unavailable') ORDER BY rowid LIMIT 2049`).all(requestId, evidenceDigest(target)) as
-      { operation_id: string; evidence_id: string }[];
-    if (keys.length > 2048) held();
-    const result = keys.map(key => this.readFact(requestId, key.operation_id, key.evidence_id)!).filter(value =>
-      evidenceCanonical(value.fact.binding) === evidenceCanonical(binding)).map(value => value.fact.operationId);
+      Record<string, unknown>[];
+    if (rows.length > 2048) held();
+    const bindingCanonical = evidenceCanonical(binding);
+    const opCache = new Map<string, EvidenceOperation>();
+    const result: string[] = [];
+    for (const row of rows) {
+      const value = this.verifyFactRow(requestId, String(row.operation_id), row, opCache);
+      if (evidenceCanonical(value.fact.binding) === bindingCanonical) result.push(value.fact.operationId);
+    }
     if (result.length > 32) held();
     return result.sort();
+  }
+  private verifyFactRow(requestId: string, operationId: string, row: Record<string, unknown>, opCache?: Map<string, EvidenceOperation>): DurableEvidence {
+    try {
+      const value = decodeDurableEvidence(row.payload), b = value.fact.binding, c = b.checkpoint;
+      const target = value.fact.target, category = target.kind === 'category' ? target.category : target.kind;
+      const factKind = value.fact.status === 'qualifying' ? value.fact.witness.kind : 'observation';
+      const op = opCache ? this.readOperationCached(requestId, operationId, opCache) : this.readOperation(requestId, operationId);
+      if (!op ||
+        row.request_id !== requestId || row.operation_id !== operationId || row.evidence_id !== value.evidenceId ||
+        row.attempt_id !== value.attemptId || row.category !== category || row.target_digest !== evidenceDigest(target) ||
+        row.fact_kind !== factKind || row.result !== value.fact.status || row.observed_at_ms !== value.observedAtMs ||
+        row.database_generation !== b.databaseGeneration || row.schema_cohort !== b.cohort || row.schema_digest !== b.schemaDigest ||
+        row.authority_id !== c.authorityId || row.authority_schema_digest !== c.ledgerSchemaDigest ||
+        row.suppression_sequence !== b.sequence || row.suppression_floor !== c.committedSequence ||
+        row.suppression_head !== c.committedHeadDigest || row.witness_revision !== c.revision ||
+        row.policy_version !== value.policyVersion || row.payload_digest !== evidenceDigest(row.payload) ||
+        b.requestId !== op.requestId || b.accountId !== op.accountId || b.authUserId !== op.authUserId ||
+        b.epoch !== op.epoch || b.sequence !== op.sequence || value.policyVersion !== op.policyVersion ||
+        value.observedAtMs < op.createdAtMs) held();
+      return value;
+    } catch { return held(); }
   }
   private readFact(requestId: string, operationId: string, evidenceId: string): DurableEvidence | null {
     const row = prepareCached(this.db, 'SELECT * FROM account_deletion_evidence WHERE request_id=? AND operation_id=? AND evidence_id=?')
       .get(requestId, operationId, evidenceId) as Record<string, unknown> | undefined;
     if (!row) return null;
-    try {
-      const value = decodeDurableEvidence(row.payload), b = value.fact.binding, c = b.checkpoint;
-      const target = value.fact.target, category = target.kind === 'category' ? target.category : target.kind;
-      const expected = [requestId, operationId, value.evidenceId, value.attemptId, category, evidenceDigest(target),
-        value.fact.status === 'qualifying' ? value.fact.witness.kind : 'observation', value.fact.status, value.observedAtMs,
-        b.databaseGeneration, b.cohort, b.schemaDigest, c.authorityId, c.ledgerSchemaDigest, b.sequence, c.committedSequence,
-        c.committedHeadDigest, c.revision, value.policyVersion, row.payload, evidenceDigest(row.payload)];
-      const actual = ['request_id','operation_id','evidence_id','attempt_id','category','target_digest','fact_kind','result','observed_at_ms',
-        'database_generation','schema_cohort','schema_digest','authority_id','authority_schema_digest','suppression_sequence',
-        'suppression_floor','suppression_head','witness_revision','policy_version','payload','payload_digest'].map(key => row[key]);
-      const op = this.readOperation(requestId, operationId);
-      if (!op || evidenceCanonical(actual) !== evidenceCanonical(expected) || b.requestId !== op.requestId || b.accountId !== op.accountId ||
-        b.authUserId !== op.authUserId || b.epoch !== op.epoch || b.sequence !== op.sequence || value.policyVersion !== op.policyVersion ||
-        value.observedAtMs < op.createdAtMs) held();
-      return value;
-    } catch { return held(); }
+    return this.verifyFactRow(requestId, operationId, row);
   }
-  project(requestId: string, categories: readonly string[], readback: (category: string) => boolean): LocalEvidenceProjection {
+  private projectInternal(requestId: string, categories: readonly string[], readback: (category: string) => boolean): { projection: LocalEvidenceProjection; afterStamp: string } {
     const before = this.snapshot(requestId);
-    const keys = prepareCached(this.db, 'SELECT operation_id,evidence_id FROM account_deletion_evidence WHERE request_id=? ORDER BY rowid LIMIT 2049')
-      .all(requestId) as { operation_id: string; evidence_id: string }[];
-    if (keys.length > 2048) held();
+    const rows = prepareCached(this.db, 'SELECT * FROM account_deletion_evidence WHERE request_id=? ORDER BY rowid LIMIT 2049')
+      .all(requestId) as Record<string, unknown>[];
+    if (rows.length > 2048) held();
     let history: CompletionHistory = createCompletionHistory(before.binding);
-    for (const key of keys) {
-      const value = this.readFact(requestId, key.operation_id, key.evidence_id);
-      if (!value) held();
-      const operation = this.readOperation(requestId, key.operation_id);
+    const opCache = new Map<string, EvidenceOperation>();
+    for (const row of rows) {
+      const operationId = String(row.operation_id);
+      const value = this.verifyFactRow(requestId, operationId, row, opCache);
+      const operation = this.readOperationCached(requestId, operationId, opCache);
       if (!operation || operation.policyVersion !== before.policyVersion || operation.proofDigest !== before.proofDigest) held();
       history = appendCompletionFact(history, value.fact as CompletionFact).history;
     }
@@ -426,14 +448,20 @@ export class LifecycleEvidenceStore {
       ? calculation.targets.filter(target => target.status === 'qualifying' && target.target.kind === 'category' &&
         categories.includes(target.target.category) && readback(target.target.category) === true)
         .map(target => (target.target as { kind: 'category'; category: string }).category) : [];
-    if (this.snapshot(requestId).stamp !== before.stamp) held();
+    const afterStamp = this.snapshot(requestId).stamp;
+    if (afterStamp !== before.stamp) held();
+    const bindingCanonical = evidenceCanonical(before.binding);
     const times = history.facts.filter(fact => fact.status === 'qualifying' &&
-      evidenceCanonical(fact.binding) === evidenceCanonical(before.binding)).map(fact => fact.status === 'qualifying' ? fact.witness.observedAtMs : 0);
-    return Object.freeze({ calculation, completedCategories: Object.freeze(completedCategories),
+      evidenceCanonical(fact.binding) === bindingCanonical).map(fact => fact.status === 'qualifying' ? fact.witness.observedAtMs : 0);
+    const projection = Object.freeze({ calculation, completedCategories: Object.freeze(completedCategories),
       localPurged: categories.length > 0 && completedCategories.length === categories.length,
       firstObservedAtMs: times.length ? Math.min(...times) : null,
       residuals: Object.freeze({ retentionPolicy: 'unavailable', providers: 'unavailable', backups: 'unavailable',
         identityAnchors: 'retained', purchaseProofs: 'retained', billingCancellation: 'not_performed' }) });
+    return { projection, afterStamp };
+  }
+  project(requestId: string, categories: readonly string[], readback: (category: string) => boolean): LocalEvidenceProjection {
+    return this.projectInternal(requestId, categories, readback).projection;
   }
 }
 

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
-import { assertAccountActive } from './lifecycle/guards.js';
+import { assertAccountActive, prepareCached } from './lifecycle/guards.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { catalogSeed } from './catalog.js';
 import { DomainError } from './errors.js';
@@ -128,11 +128,42 @@ export function integrity(db: Sqlite): void {
     throw new Error('Database integrity verification failed');
 }
 
+const MAX_SERIALIZED_BACKUP_BYTES = 64 * 1024 * 1024;
+const migrationHashCache = new WeakMap<Migration, string>();
+const catalogSeedRows = Object.freeze(catalogSeed.map(entry => Object.freeze([entry.id, JSON.stringify(entry)] as const)));
+const catalogSeedCheckSql = `SELECT count(*) AS n FROM exercises WHERE id IN (${catalogSeed.map(() => '?').join(',')})`;
+const catalogSeedIds = Object.freeze(catalogSeed.map(entry => entry.id));
+
+function migrationHash(migration: Migration): string {
+  let cached = migrationHashCache.get(migration);
+  if (cached === undefined) {
+    cached = hash(migration.sql);
+    migrationHashCache.set(migration, cached);
+  }
+  return cached;
+}
+
+function verifySerializedBackup(verifyBuf: Buffer): void {
+  // SQLite's memdb VFS cannot open WAL-marked headers (bytes 18-19 = 2,2) without a shm file;
+  // normalize only the transient in-memory verification buffer while leaving destination untouched.
+  if (verifyBuf.length >= 100 && verifyBuf[18] === 2 && verifyBuf[19] === 2) {
+    verifyBuf[18] = 1;
+    verifyBuf[19] = 1;
+  }
+  const restored = new Database(verifyBuf, { readonly: true });
+  try { restored.pragma('foreign_keys = ON'); integrity(restored); }
+  finally { restored.close(); }
+}
+
 export async function backupAndVerify(db: Sqlite, destination: string): Promise<void> {
   if (!isAbsolute(destination) || existsSync(destination)) throw new Error('Backup needs a new absolute destination');
   mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
-  await db.backup(destination);
+  await db.backup(destination, { progress: () => 0x7fffffff });
   chmodSync(destination, 0o600);
+  if (statSync(destination).size <= MAX_SERIALIZED_BACKUP_BYTES) {
+    verifySerializedBackup(readFileSync(destination));
+    return;
+  }
   const restoreRoot = mkdtempSync(join(dirname(destination), '.restore-'));
   try {
     const restoredPath = join(restoreRoot, 'isolated.sqlite');
@@ -202,7 +233,7 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
   for (const record of applied) {
     const source = selected.find(x => x.version === record.version);
-    if (!source || record.checksum !== hash(source.sql)) throw new Error('Unknown or modified migration history');
+    if (!source || record.checksum !== migrationHash(source)) throw new Error('Unknown or modified migration history');
   }
   if (sourceSubscriptionStatus) statusValidation.assertSourceSubscriptionStatusHistory(applied);
   else if (sourceActionReauthentication) actionValidation.assertSourceActionReauthenticationHistory(applied);
@@ -221,10 +252,10 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
       throw new Error('Unnumbered manual-retention tables cannot be adopted');
   }
   const backups: string[] = [];
+  let hasTables = !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
   for (const migration of pending) {
     if (migration.version === 27) statusValidation.assertSubscriptionStatusPreflight(db, true);
     if (migration.version === 26) actionValidation.assertActionReauthenticationPreflight(db, true);
-    const hasTables = !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
     if (hasTables) {
       const path = join(dirname(dbPath), 'backups', `before-${migration.version}-${randomUUID()}.sqlite`);
       await backupAndVerify(db, path); backups.push(path);
@@ -238,15 +269,16 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
       if (migration.version === 24) evidenceSchemaValidation!.assertLifecycleEvidenceSchema(db, true);
       if (migration.version === 25) providerSchemaValidation!.assertProviderRevocationSchema(db, true);
       if (migration.version === 26) actionSchemaValidation.assertActionReauthenticationSchema(db, true);
-      db.prepare('INSERT INTO form_migrations VALUES (?,?,?)').run(migration.version, hash(migration.sql), new Date().toISOString());
+      prepareCached(db, 'INSERT INTO form_migrations VALUES (?,?,?)').run(migration.version, migrationHash(migration), new Date().toISOString());
       if (migration.version === 27) {
-        statusValidation.assertSourceSubscriptionStatusHistory(db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as {version:number;checksum:string}[], true);
+        statusValidation.assertSourceSubscriptionStatusHistory(prepareCached(db, 'SELECT version,checksum FROM form_migrations ORDER BY version').all() as {version:number;checksum:string}[], true);
         statusValidation.assertSubscriptionStatusPreflight(db, true);
       }
       integrity(db);
     }).immediate();
+    hasTables = true;
   }
-  const finalHistory = db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[];
+  const finalHistory = prepareCached(db, 'SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[];
   if (evidenceValidation) {
     if (providerValidation) {
       if (sourceActionReauthentication) {
@@ -264,7 +296,7 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
     if (sourceReportedLoad) sourceValidation!.assertSourceReportedLoadHistory(finalHistory, true);
   }
   if (sourceSubscriptionStatus) statusValidation.assertSubscriptionStatusPreflight(db, true);
-  integrity(db);
+  if (pending.length === 0) integrity(db);
   return backups;
 }
 
@@ -309,10 +341,13 @@ export async function openStorage(dbPath: string, selected: readonly Migration[]
   try {
     chmodSync(dbPath, 0o600); configure(db);
     const migrationBackups = await migrate(db, dbPath, selected, sourceReportedLoad, sourceManualRetention, sourceLifecycleEvidence, sourceProviderRevocation, sourceActionReauthentication, sourceSubscriptionStatus);
-    db.transaction(() => {
-      for (const entry of catalogSeed)
-        db.prepare('INSERT INTO exercises(id,data) VALUES (?,?) ON CONFLICT(id) DO NOTHING').run(entry.id, JSON.stringify(entry));
-    }).immediate();
+    const seeded = (prepareCached(db, catalogSeedCheckSql).get(...catalogSeedIds) as { n: number }).n;
+    if (seeded < catalogSeedRows.length) {
+      const insertExercise = prepareCached(db, 'INSERT INTO exercises(id,data) VALUES (?,?) ON CONFLICT(id) DO NOTHING');
+      db.transaction(() => {
+        for (const [id, data] of catalogSeedRows) insertExercise.run(id, data);
+      }).immediate();
+    }
     return { db, migrationBackups };
   } catch (error) { db.close(); throw error; }
 }
@@ -331,14 +366,14 @@ export function command(db: Sqlite, accountId: string, operation: string, key: s
     assertAccountActive(db, accountId);
     authorize();
     const fingerprint = hash(canonical(intent));
-    const receipt = db.prepare('SELECT intent_hash,status,result FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
+    const receipt = prepareCached(db, 'SELECT intent_hash,status,result FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
       .get(accountId, operation, key) as { intent_hash: string; status: 200 | 201; result: string } | undefined;
     if (receipt) {
       if (receipt.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
       return { status: receipt.status, body: JSON.parse(receipt.result) as unknown };
     }
     const result = effect();
-    db.prepare('INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
+    prepareCached(db, 'INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
       .run(accountId, operation, key, fingerprint, result.status, JSON.stringify(result.body), new Date().toISOString());
     return result;
   }).immediate();

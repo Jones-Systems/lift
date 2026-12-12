@@ -103,7 +103,7 @@ test('duplicate keys, unknown/trailing/oversized JSON and unsafe identities deny
  for(const changes of [{unknown:true},{ownerUid:Number.MAX_SAFE_INTEGER+1},{ownerUid:999},{authorityDirectory:'/safe/../authority'},{authorityDirectory:'relative'},{publicLifecycle:'enabled'}])assert.throws(()=>parseRuntimeModules({...value,...changes},true));
 });
 test('canonical existing paths reject link aliases, mode and UID mismatch',async t=>{
- const d=await deployment(t);await d.seed.close();const alias=join(d.root,'alias.sqlite');symlinkSync(d.path,alias);assert.throws(()=>canonicalPath(alias,d.configuration.ownerUid));unlinkSync(alias);
+ const d=await deployment(t);const alias=join(d.root,'alias.sqlite');symlinkSync(d.path,alias);assert.throws(()=>canonicalPath(alias,d.configuration.ownerUid));unlinkSync(alias);
  linkSync(d.path,alias);assert.throws(()=>canonicalPath(d.path,d.configuration.ownerUid));unlinkSync(alias);
  chmodSync(d.path,0o644);assert.throws(()=>canonicalPath(d.path,d.configuration.ownerUid));chmodSync(d.path,0o600);
  assert.throws(()=>canonicalPath(d.path,d.configuration.ownerUid+1));
@@ -138,7 +138,7 @@ test('synthetic listener activation failure closes the actual owner and never re
 });
 
 for(const point of ['init:directory','init:ledger','init:witness','init:admission'])test(`partial exclusive init at ${point} is retained and never resumed as first use`,async t=>{
- const d=await deployment(t);await d.seed.close();const input={configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true as const,expectedSchemaDigest:ledgerSchemaDigest};
+ const d=await deployment(t);const input={configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true as const,expectedSchemaDigest:ledgerSchemaDigest};
  assert.throws(()=>initializeAuthority(input,p=>{if(p===point)throw new Error('synthetic provisioning failure');}));
  assert.ok(existsSync(join(d.configuration.authorityDirectory,'owner.lock')));assert.throws(()=>initializeAuthority(input));assert.throws(()=>new RuntimeOwner(d.configuration,d.path));
 });
