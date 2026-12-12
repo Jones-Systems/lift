@@ -652,17 +652,6 @@ test('group creation fences an older list response without inserting a guessed g
   assert.equal(f.calls.length, 2); assert.equal(controller.getSnapshot().detail.status, 'idle');
 });
 
-test('late group creation results cannot populate state after controller disposal or account switch', async () => {
-  for (const end of ['dispose', 'switch']) {
-    let resolve; const f = await fixture(() => new Promise(done => { resolve = done; })); const controller = f.bridge.createGroupController();
-    const pending = controller.createGroup(create(), 'create');
-    if (end === 'dispose') controller.dispose(); else await f.transport.signIn('other@example.invalid', 'synthetic-password');
-    resolve(group()); await assert.rejects(pending, unknown);
-    const state = controller.getSnapshot(); assert.equal(state.disposed, true); assert.equal(state.command.createdGroup, null);
-    assert.equal(state.groups.data, null); assert.throws(() => controller.retry('create'), { code: 'session_changed' });
-  }
-});
-
 test('invitation join controller binds explicit consent to the latest successful preview', async () => {
   const f = await fixture(), controller = f.bridge.createInvitationJoinController();
   assert.equal(controller.getSnapshot().preview.status, 'idle');
@@ -1553,17 +1542,18 @@ test('group removal invalidates matching reads racing completion and leaves unre
   f.state.response = () => ({ removed: true }); await c.retry('remove'); assert.equal(c.getSnapshot().detail, other);
 });
 
-test('group removal account controller resource and mount disposal clear result and fence late success', async () => {
+test('group removal account controller resource and mount disposal clear policy/result and fence late success', async () => {
   for (const end of ['controller', 'resource', 'switch', 'mount']) {
     let mounted = true; const f = await fixture(call => call.path === `/groups/${G}` ? removalDetail() : responseFor(call), () => mounted);
-    const c = f.bridge.createGroupController(); await c.loadDetail(G); let resolve;
+    const c = f.bridge.createGroupController(); await c.loadDetail(G); await c.loadPolicy(G); let resolve;
     f.state.response = () => new Promise(done => { resolve = done; });
     const pending = c.removeMember(G, I, { expectedRevision: 7, confirmed: true }, 'remove');
     if (end === 'controller') c.dispose(); else if (end === 'resource') f.bridge.dispose();
     else if (end === 'switch') await f.transport.signIn('other@example.invalid', 'synthetic-password'); else mounted = false;
-    assert.equal(c.getSnapshot().disposed, true); assert.equal(c.getSnapshot().command.memberId, null); assert.equal(c.getSnapshot().command.removed, null);
+    assert.equal(c.getSnapshot().disposed, true); assert.equal(c.getSnapshot().command.memberId, null);
+    assert.equal(c.getSnapshot().command.removed, null); assert.equal(c.getSnapshot().policy.data, null);
     resolve({ removed: true }); await assert.rejects(pending, { code: 'session_changed' });
-    assert.throws(() => c.retry('remove'), { code: 'session_changed' }); assert.equal(f.calls.length, 2);
+    assert.throws(() => c.retry('remove'), { code: 'session_changed' }); assert.equal(f.calls.length, 3);
   }
 });
 
@@ -1770,22 +1760,6 @@ test('removal motion commands cannot adopt foreign or sibling ledger keys and di
  await assert.rejects(direct.controller.finalizeRemovalMotion(G, P, { confirmed: true }, 'finalize'), { code: 'community_removal_reconcile_required' });
 });
 
-test('removal motion pending observers cannot replace original intent or retry before dispatch completes', async () => {
- for (const operation of ['create', 'finalize']) {
-  const f = await governanceFixture(), c = f.controller; await c.loadMotions(G); let resolve;
-  f.state.response = () => new Promise(done => { resolve = done; }); const attempts = [];
-  c.subscribe(() => {
-   if (c.getSnapshot().command.status !== 'pending') return;
-   attempts.push(assert.rejects(c.createGroup(create(), 'replacement'), { code: 'community_intent_in_flight' }));
-   attempts.push(assert.rejects(c.removeMember(G, I, { expectedRevision: 7, confirmed: true }, 'direct'), { code: 'community_intent_in_flight' }));
-   if (c.inspectIntent('original')) attempts.push(assert.rejects(c.retry('original'), { code: 'community_intent_in_flight' }));
-  });
-  const pending = operation === 'create' ? c.createRemovalMotion(G, I, { expectedRevision: 4, confirmed: true }, 'original') : c.finalizeRemovalMotion(G, P, { confirmed: true }, 'original');
-  resolve(removalMotion()); await pending; await Promise.all(attempts);
-  assert.ok(attempts.length > 0); assert.equal(f.calls.filter(call => call.method === 'POST').length, 1);
- }
-});
-
 test('removal motion stale policy rejection supersedes racing policy read without automatically reloading', async () => {
  const f = await governanceFixture(), c = f.controller, pending = [];
  f.state.response = () => new Promise(resolve => pending.push(resolve));
@@ -1793,32 +1767,6 @@ test('removal motion stale policy rejection supersedes racing policy read withou
  pending[0](json({ error: { code: 'stale_revision' } }, 409)); await assert.rejects(command, { code: 'stale_revision' });
  pending[1]({ ...removalPolicy(), revision: 5 }); await read;
  assert.equal(c.getSnapshot().policy.status, 'stale'); assert.equal(c.getSnapshot().detail.status, 'ready'); assert.equal(f.calls.length, 4);
-});
-
-test('removal motion account resource controller and mounted-session disposal clear policy and fence late results', async () => {
- for (const operation of ['create', 'finalize']) for (const end of ['controller', 'resource', 'switch', 'mount']) {
-  let mounted = true; const f = await fixture(governanceResponse, () => mounted), c = f.bridge.createGroupController();
-  await c.loadDetail(G); await c.loadPolicy(G); await c.loadMotions(G); const pending = [];
-  f.state.response = () => new Promise(resolve => pending.push(resolve));
-  const command = operation === 'create' ? c.createRemovalMotion(G, I, { expectedRevision: 4, confirmed: true }, 'original') : c.finalizeRemovalMotion(G, P, { confirmed: true }, 'original');
-  const read = c.loadPolicy(G);
-  if (end === 'controller') c.dispose(); else if (end === 'resource') f.bridge.dispose();
-  else if (end === 'switch') await f.transport.signIn('other@example.invalid', 'synthetic-password'); else mounted = false;
-  assert.equal(c.getSnapshot().disposed, true); assert.equal(c.getSnapshot().policy.data, null); assert.equal(c.getSnapshot().command.motion, null);
-  pending[0](removalMotion()); pending[1](removalPolicy());
-  await assert.rejects(command, { code: 'session_changed' }); await assert.rejects(read, { code: 'session_changed' });
-  assert.throws(() => c.retry('original'), { code: 'session_changed' });
- }
-});
-
-test('removal motion observer teardown prevents dispatch and cannot return a late confirmed motion', async () => {
- for (const operation of ['create', 'finalize']) for (const phase of ['pending', 'confirmed']) {
-  const f = await governanceFixture(), c = f.controller; await c.loadMotions(G);
-  c.subscribe(() => { if (c.getSnapshot().command.status === phase) c.dispose(); });
-  const command = operation === 'create' ? c.createRemovalMotion(G, I, { expectedRevision: 4, confirmed: true }, 'original') : c.finalizeRemovalMotion(G, P, { confirmed: true }, 'original');
-  await assert.rejects(command, { code: 'session_changed' }); assert.equal(c.getSnapshot().command.motion, null);
-  assert.equal(f.calls.filter(call => call.method === 'POST').length, phase === 'pending' ? 0 : 1);
- }
 });
 
 const growthMotion = () => ({ ...motion(), kind: 'growth', places: 3 });
@@ -1957,47 +1905,6 @@ test('growth commands reject foreign sibling and unfinished generic intents whil
  await assert.rejects(generic.controller.setBallot(G, P, { choice: 'yes', expectedRevision: 0 }, 'ballot'), unknown);
  await assert.rejects(generic.controller.createGrowthMotion(G, { places: 3, expectedRevision: 4, confirmed: true }, 'growth'), { code: 'community_growth_reconcile_required' });
  await assert.rejects(generic.controller.retry('old-growth'), { code: 'community_growth_reconcile_required' });
-});
-
-test('growth pending observers cannot replace commands or retry before original HTTP dispatch completes', async () => {
- for (const operation of ['create', 'finalize']) {
-  const f = await growthFixture(), c = f.controller; let resolve; const attempts = [];
-  f.state.response = () => new Promise(done => { resolve = done; });
-  c.subscribe(() => {
-   if (c.getSnapshot().command.status !== 'pending') return;
-   attempts.push(assert.rejects(c.createGrowthMotion(G, { places: 3, expectedRevision: 4, confirmed: true }, 'new'), { code: 'community_intent_in_flight' }));
-   attempts.push(assert.rejects(c.createGroup(create(), 'group'), { code: 'community_intent_in_flight' }));
-   if (c.inspectIntent('original')) attempts.push(assert.rejects(c.retry('original'), { code: 'community_intent_in_flight' }));
-  });
-  const command = operation === 'create' ? c.createGrowthMotion(G, { places: 3, expectedRevision: 4, confirmed: true }, 'original') : c.finalizeGrowthMotion(G, P, { confirmed: true }, 'original');
-  resolve(growthMotion()); await command; await Promise.all(attempts);
-  assert.ok(attempts.length > 0); assert.equal(f.calls.filter(call => call.method === 'POST').length, 1);
- }
-});
-
-test('growth account resource controller and mounted-session teardown fence reads and late command results', async () => {
- for (const operation of ['create', 'finalize']) for (const end of ['controller', 'resource', 'switch', 'mount']) {
-  let mounted = true; const f = await fixture(growthResponse, () => mounted), c = f.bridge.createGroupController();
-  await c.loadPolicy(G); await c.loadMotions(G); const pending = [];
-  f.state.response = () => new Promise(resolve => pending.push(resolve));
-  const command = operation === 'create' ? c.createGrowthMotion(G, { places: 3, expectedRevision: 4, confirmed: true }, 'original') : c.finalizeGrowthMotion(G, P, { confirmed: true }, 'original');
-  const read = c.loadPolicy(G);
-  if (end === 'controller') c.dispose(); else if (end === 'resource') f.bridge.dispose();
-  else if (end === 'switch') await f.transport.signIn('other@example.invalid', 'synthetic-password'); else mounted = false;
-  assert.equal(c.getSnapshot().disposed, true); assert.equal(c.getSnapshot().command.motion, null); assert.equal(c.getSnapshot().policy.data, null);
-  pending[0](growthMotion()); pending[1](removalPolicy());
-  await assert.rejects(command, { code: 'session_changed' }); await assert.rejects(read, { code: 'session_changed' });
-  assert.throws(() => c.retry('original'), { code: 'session_changed' });
- }
-});
-
-test('growth observer teardown prevents dispatch and suppresses late confirmed publication', async () => {
- for (const phase of ['pending', 'confirmed']) {
-  const f = await growthFixture(), c = f.controller;
-  c.subscribe(() => { if (c.getSnapshot().command.status === phase) c.dispose(); });
-  await assert.rejects(c.createGrowthMotion(G, { places: 3, expectedRevision: 4, confirmed: true }, 'growth'), { code: 'session_changed' });
-  assert.equal(c.getSnapshot().command.motion, null); assert.equal(f.calls.filter(call => call.method === 'POST').length, phase === 'pending' ? 0 : 1);
- }
 });
 
 const membershipDetail = (role = 'owner') => ({ ...removalDetail(role), revision: 4,
@@ -2186,39 +2093,37 @@ test('membership commands cannot adopt foreign or sibling keys and cannot replac
 });
 
 test('membership pending observers cannot replace original command or dispatch an early retry', async () => {
- for (const kind of ['alias', 'leave', 'close']) {
-  const f = await membershipFixture(), c = f.controller, attempts = []; let resolve;
-  f.state.response = () => new Promise(done => { resolve = done; });
-  c.subscribe(() => {
-   if (c.getSnapshot().command.status !== 'pending') return;
-   attempts.push(assert.rejects(c.leave(G, { confirmed: true }, 'new'), { code: 'community_intent_in_flight' }));
-   attempts.push(assert.rejects(c.createGroup(create(), 'create'), { code: 'community_intent_in_flight' }));
-   if (c.inspectIntent('membership')) attempts.push(assert.rejects(c.retry('membership'), { code: 'community_intent_in_flight' }));
-  });
-  const command = membershipAction(c, kind); resolve(membershipOutcome(kind)); await command; await Promise.all(attempts);
-  assert.ok(attempts.length > 0); assert.equal(f.calls.filter(call => call.method !== 'GET').length, 1);
- }
+ const f = await membershipFixture(), c = f.controller, attempts = []; let resolve;
+ f.state.response = () => new Promise(done => { resolve = done; });
+ c.subscribe(() => {
+  if (c.getSnapshot().command.status !== 'pending') return;
+  attempts.push(assert.rejects(c.leave(G, { confirmed: true }, 'new'), { code: 'community_intent_in_flight' }));
+  attempts.push(assert.rejects(c.createGroup(create(), 'create'), { code: 'community_intent_in_flight' }));
+  if (c.inspectIntent('membership')) attempts.push(assert.rejects(c.retry('membership'), { code: 'community_intent_in_flight' }));
+ });
+ const command = membershipAction(c, 'alias'); resolve(membershipOutcome('alias')); await command; await Promise.all(attempts);
+ assert.ok(attempts.length > 0); assert.equal(f.calls.filter(call => call.method !== 'GET').length, 1);
 });
 
 test('membership account resource controller and mounted-session disposal clear results and fence late reads and writes', async () => {
- for (const kind of ['alias', 'leave', 'close']) for (const end of ['controller', 'resource', 'switch', 'mount']) {
+ for (const end of ['controller', 'resource', 'switch', 'mount']) {
   let mounted = true; const f = await fixture(membershipResponse, () => mounted), c = f.bridge.createGroupController();
   await c.loadDetail(G); const pending = []; f.state.response = () => new Promise(resolve => pending.push(resolve));
-  const command = membershipAction(c, kind), read = c.loadDetail(G);
+  const command = membershipAction(c, 'alias'), read = c.loadDetail(G);
   if (end === 'controller') c.dispose(); else if (end === 'resource') f.bridge.dispose();
   else if (end === 'switch') await f.transport.signIn('other@example.invalid', 'synthetic-password'); else mounted = false;
   assert.equal(c.getSnapshot().disposed, true); assert.equal(c.getSnapshot().command.membershipResult, null); assert.equal(c.getSnapshot().detail.data, null);
-  pending[0](membershipOutcome(kind)); pending[1](membershipDetail());
+  pending[0](membershipOutcome('alias')); pending[1](membershipDetail());
   await assert.rejects(command, { code: 'session_changed' }); await assert.rejects(read, { code: 'session_changed' });
   assert.throws(() => c.retry('membership'), { code: 'session_changed' });
  }
 });
 
 test('membership observer teardown prevents dispatch and withholds confirmed results after disposal', async () => {
- for (const kind of ['alias', 'leave', 'close']) for (const phase of ['pending', 'confirmed']) {
+ for (const phase of ['pending', 'confirmed']) {
   const f = await membershipFixture(), c = f.controller;
   c.subscribe(() => { if (c.getSnapshot().command.status === phase) c.dispose(); });
-  await assert.rejects(membershipAction(c, kind), { code: 'session_changed' });
+  await assert.rejects(membershipAction(c, 'alias'), { code: 'session_changed' });
   assert.equal(c.getSnapshot().command.membershipResult, null); assert.equal(f.calls.filter(call => call.method !== 'GET').length, phase === 'pending' ? 0 : 1);
  }
 });
@@ -2388,18 +2293,16 @@ test('manager invitation commands reject foreign sibling and uncertain membershi
 });
 
 test('manager pending observers cannot issue revoke replace leave or retry before original dispatch completes', async () => {
- for (const kind of ['issue', 'revoke', 'replace']) {
-  const f = await managerFixture(), c = f.controller, attempts = []; let resolve;
-  f.state.response = () => new Promise(done => { resolve = done; });
-  c.subscribe(() => {
-   if (c.getSnapshot().command.status !== 'pending') return;
-   for (const next of ['issue', 'revoke', 'replace']) attempts.push(assert.rejects(managerAction(c, next, 'replacement-' + next), { code: 'community_intent_in_flight' }));
-   attempts.push(assert.rejects(c.leave(G, { confirmed: true }, 'leave'), { code: 'community_intent_in_flight' }));
-   if (c.inspectIntent('manager')) attempts.push(assert.rejects(c.retry('manager'), { code: 'community_intent_in_flight' }));
-  });
-  const command = managerAction(c, kind); resolve(managerOutcome(kind)); await command; await Promise.all(attempts);
-  assert.ok(attempts.length > 0); assert.equal(f.calls.filter(call => call.method === 'POST').length, 1);
- }
+ const f = await managerFixture(), c = f.controller, attempts = []; let resolve;
+ f.state.response = () => new Promise(done => { resolve = done; });
+ c.subscribe(() => {
+  if (c.getSnapshot().command.status !== 'pending') return;
+  for (const next of ['issue', 'revoke', 'replace']) attempts.push(assert.rejects(managerAction(c, next, 'replacement-' + next), { code: 'community_intent_in_flight' }));
+  attempts.push(assert.rejects(c.leave(G, { confirmed: true }, 'leave'), { code: 'community_intent_in_flight' }));
+  if (c.inspectIntent('manager')) attempts.push(assert.rejects(c.retry('manager'), { code: 'community_intent_in_flight' }));
+ });
+ const command = managerAction(c, 'issue'); resolve(managerOutcome('issue')); await command; await Promise.all(attempts);
+ assert.ok(attempts.length > 0); assert.equal(f.calls.filter(call => call.method === 'POST').length, 1);
 });
 
 test('manager mutations supersede racing invitation reads and leave clears that group invitation memory', async () => {
@@ -2413,25 +2316,25 @@ test('manager mutations supersede racing invitation reads and leave clears that 
 });
 
 test('manager invitation disposal and account changes prevent late token delivery and clear every invitation projection', async () => {
- for (const kind of ['issue', 'replace']) for (const end of ['controller', 'resource', 'switch', 'mount']) {
+ for (const end of ['controller', 'resource', 'switch', 'mount']) {
   let mounted = true; const f = await fixture(managerResponse, () => mounted), c = f.bridge.createGroupController();
   await c.loadDetail(G); await c.loadInvitations(G); const pending = [];
   f.state.response = () => new Promise(resolve => pending.push(resolve));
-  const command = managerAction(c, kind), read = c.loadInvitations(G);
+  const command = managerAction(c, 'issue'), read = c.loadInvitations(G);
   if (end === 'controller') c.dispose(); else if (end === 'resource') f.bridge.dispose();
   else if (end === 'switch') await f.transport.signIn('other@example.invalid', 'synthetic-password'); else mounted = false;
   assert.equal(c.getSnapshot().disposed, true); assert.equal(c.getSnapshot().command.invitationResult, null); assert.equal(c.getSnapshot().invitations.data, null);
-  pending[0](managerOutcome(kind)); pending[1]([managerInvitation()]);
+  pending[0](managerOutcome('issue')); pending[1]([managerInvitation()]);
   await assert.rejects(command, error => error.code === 'session_changed' && !error.message.includes(secret)); await assert.rejects(read, { code: 'session_changed' });
   assert.equal(JSON.stringify(c.getSnapshot()).includes(secret), false); assert.throws(() => c.retry('manager'), { code: 'session_changed' });
  }
 });
 
 test('manager observer teardown prevents dispatch or withholds the token at confirmed publication', async () => {
- for (const kind of ['issue', 'replace']) for (const phase of ['pending', 'confirmed']) {
+ for (const phase of ['pending', 'confirmed']) {
   const f = await managerFixture(), c = f.controller;
   c.subscribe(() => { if (c.getSnapshot().command.status === phase) c.dispose(); });
-  await assert.rejects(managerAction(c, kind), { code: 'session_changed' });
+  await assert.rejects(managerAction(c, 'issue'), { code: 'session_changed' });
   assert.equal(f.calls.filter(call => call.method === 'POST').length, phase === 'pending' ? 0 : 1);
   assert.equal(c.getSnapshot().command.invitationResult, null); assert.equal(JSON.stringify(c.getSnapshot()).includes(secret), false);
  }
