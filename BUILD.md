@@ -141,10 +141,12 @@ sign-in screen expose the build stamp and a training service diagnostic.
 ## Synthetic installed-app journeys
 
 `Lift native E2E` (`lift-ios-e2e.yml`) is advisory and runs nightly at
-2:23 AM EDT / 1:23 AM EST (06:23 UTC)
+6:37 AM EDT / 5:37 AM EST (10:37 UTC)
 on the default branch, on manual dispatch, and on relevant same-repository PRs
-carrying the `native-e2e` label. PR opens, synchronizations and reopens qualify
-while the label is present; adding that label also qualifies. PR path filters
+when the `native-e2e` label is applied. Only the label event queues a PR run:
+opens, synchronizations and reopens do not, so unlabeled PRs create no skipped
+runs. To test a later push, remove and re-apply the label or dispatch manually
+with the pushed SHA. PR path filters
 cover `apps/form/**`, `services/api/**`, `packages/**`, the E2E workflow and its
 CI-placement test. PR edits and unrelated label additions do not run journeys.
 Qualifying runs share a PR/ref concurrency group and cancel superseded work;
