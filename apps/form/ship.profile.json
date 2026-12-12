@@ -1,0 +1,15 @@
+{
+  "app": "form",
+  "appDir": "apps/form",
+  "nodeVersion": "24",
+  "iosScheme": "Form",
+  "iosWorkspaceGlob": "ios/*.xcworkspace",
+  "iosSchemeResolution": "workspace-basename",
+  "preflightCommand": "npm run preflight:fast",
+  "webExportCommand": "npm run web",
+  "fingerprintScript": "scripts/native-fingerprint.mjs",
+  "slots": {
+    "main": "main",
+    "experiments": ["exp-01", "exp-02", "exp-03", "exp-04", "exp-05", "exp-06", "exp-07", "exp-08", "exp-09", "exp-10"]
+  }
+}
