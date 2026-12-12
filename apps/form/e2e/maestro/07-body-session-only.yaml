@@ -51,6 +51,8 @@ name: 07-body-session-only
 - assertNotVisible: '.*170\.0 cm.*'
 - takeScreenshot: 07-body-session-only-background
 - runFlow: helpers/body-enter-measure.yaml
+- assertNotVisible:
+    id: "body-added-.+"
 - runFlow: helpers/body-measurement-quick.yaml
 - stopApp
 - launchApp:

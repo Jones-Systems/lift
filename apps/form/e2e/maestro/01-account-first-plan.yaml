@@ -2,21 +2,24 @@ appId: com.jonessystems.form.private
 name: 01-account-first-plan
 ---
 # Fresh CI simulators just installed Form.app; skip clearState's uninstall/reinstall
-# when E2E_SEQUENTIAL=true while keeping clearState: true for standalone local runs.
+# only when E2E_FRESH_SIMULATOR=true while still clearing Keychain on journey 1's
+# initial launch across both fresh and non-fresh/standalone runs.
 - runFlow:
     when:
-      true: "${typeof E2E_SEQUENTIAL !== 'undefined' && E2E_SEQUENTIAL == 'true'}"
+      true: "${typeof E2E_FRESH_SIMULATOR !== 'undefined' && E2E_FRESH_SIMULATOR == 'true'}"
     commands:
       - launchApp:
           appId: com.jonessystems.form.private
+          clearKeychain: true
           permissions: {}
 - runFlow:
     when:
-      true: "${typeof E2E_SEQUENTIAL === 'undefined' || E2E_SEQUENTIAL != 'true'}"
+      true: "${typeof E2E_FRESH_SIMULATOR === 'undefined' || E2E_FRESH_SIMULATOR != 'true'}"
     commands:
       - launchApp:
           appId: com.jonessystems.form.private
           clearState: true
+          clearKeychain: true
           permissions: {}
 - extendedWaitUntil:
     visible:

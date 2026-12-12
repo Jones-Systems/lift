@@ -1,7 +1,9 @@
 appId: com.jonessystems.form.private
 # Slim body entry for session-clear passes (passes 2-4): pass 1 already proves
 # the full 8-checkbox front/side protocol walkthrough. Verify the first
-# checklist row reset to unchecked before entering body-measure.
+# checklist row reset to unchecked on protocol, check it again so subsequent
+# background/cold-kill transitions prove checklist state clears, then enter
+# body-measure and verify the empty-state "Skip for now" footer.
 ---
 - extendedWaitUntil:
     visible:
@@ -24,9 +26,27 @@ appId: com.jonessystems.form.private
 - assertVisible:
     id: body-check-one_person
     text: "checkbox, unchecked"
+    above:
+      id: body-protocol-enter
+- assertVisible:
+    id: a-footer-secondary
+    text: "Skip"
+- tapOn:
+    id: body-check-one_person
+    text: "checkbox, unchecked"
+    above:
+      id: body-protocol-enter
+- assertVisible:
+    id: body-check-one_person
+    text: "checkbox, checked"
+    above:
+      id: body-protocol-enter
 - tapOn:
     id: body-protocol-enter
 - extendedWaitUntil:
     visible:
       id: body-measure
     timeout: 30000
+- assertVisible:
+    id: a-footer-secondary
+    text: "Skip for now"

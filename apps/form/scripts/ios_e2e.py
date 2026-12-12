@@ -518,9 +518,25 @@ def redact_token(output, token):
                 path.write_bytes(data.replace(token.encode(), b'[REDACTED-E2E-CONTROL-TOKEN]'))
 
 
-def execute(*, tree, scratch, output, device, env, manifest):
+def _is_fresh_ci_simulator(manifest, device):
+    boot_seconds = manifest.get('simulator_boot_seconds')
+    return (
+        manifest.get('schema') == 'form-ios-simulator/v1'
+        and manifest.get('simulator_udid') == device
+        and isinstance(boot_seconds, (int, float))
+        and not isinstance(boot_seconds, bool)
+    )
+
+
+def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=None):
     contract_path = tree / 'apps/form/e2e/journeys.json'
     contract = load_contract(contract_path)
+    is_fresh_simulator = (
+        _is_fresh_ci_simulator(manifest, device)
+        if fresh_simulator is None
+        else bool(fresh_simulator)
+    )
+    manifest['fresh_simulator'] = is_fresh_simulator
     token = secrets.token_urlsafe(32)
     child_env = dict(env, E2E_CONTROL_TOKEN=token, MAESTRO_CLI_NO_ANALYTICS='1',
                      MAESTRO_DISABLE_UPDATE_CHECK='true', MAESTRO_API_URL='http://127.0.0.1:9',
@@ -583,7 +599,8 @@ def execute(*, tree, scratch, output, device, env, manifest):
                      'E2E_NAME': contract['account']['name'], 'E2E_EXPECTED_NAME': contract['expected']['displayName'],
                      'E2E_EXPECTED_LOAD_UNIT': contract['expected']['loadUnit'],
                      'E2E_CONTROL_URL': control, 'E2E_CONTROL_TOKEN': token,
-                     'E2E_SEQUENTIAL': 'true'}
+                     'E2E_SEQUENTIAL': 'true',
+                     'E2E_FRESH_SIMULATOR': 'true' if is_fresh_simulator else 'false'}
         children.command('maestro', maestro_command(binary, device, tree / 'apps/form/e2e/maestro',
                                                    output, variables), timeout=1200)
         manifest['journeys_passed'] = validate_junit(output / 'junit.xml', FLOW_NAMES)
