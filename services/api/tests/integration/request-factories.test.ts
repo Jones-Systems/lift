@@ -176,7 +176,7 @@ test('request factories: absent Activity projection returns unavailable rather t
   assert.deepEqual(await response.json(), { summaryStatus: 'unavailable', members: [] });
 }, { mode: 'source-only', communityModules:'b2-b4-b5', communityExtension:{textModeration:{policyVersion:'community-v1',checkText:()=> 'allowed'}}, assertCommunityRateLimit: () => {} }));
 
-test('request factories: unresolved persistability rejects before Activity rows, hashes or receipts', t => fixture(t, async f => {
+test('request factories: unresolved persistability and body no-save denials leave zero rows, receipts, or body reads', t => fixture(t, async f => {
   const service = f.factories.activity; assert.ok(service);
   assert.throws(() => service.createCalendar(f.users[0].actor, 'no-save', { timeZone: 'America/New_York', confirmed: true }),
     domainError('activity_persistability_unavailable'));
@@ -185,9 +185,6 @@ test('request factories: unresolved persistability rejects before Activity rows,
   assert.equal(service.deps.globalExerciseKind?.('floor-press'), 'resistance');
   assert.equal((f.backend.db.prepare("SELECT count(*) n FROM command_receipts WHERE operation LIKE 'activity.%'").get() as { n: number }).n, 0);
   assert.equal((f.backend.db.prepare('SELECT count(*) n FROM activity_calendar').get() as { n: number }).n, 0);
-}));
-
-test('request factories: body no-save denial consumes no request body or assessment receipt', t => fixture(t, async f => {
   let reads = 0;
   const stream = new ReadableStream<Uint8Array>({ pull(controller) { reads++; controller.error(new Error('body must not be consumed')); } }, { highWaterMark: 0 });
   const init: RequestInit & { duplex: 'half' } = { method: 'POST', body: stream, duplex: 'half',
@@ -225,7 +222,7 @@ async function projection(f: Fixture) {
   return { a, b, groupId: g.value.id, range: { from: date, to: date } };
 }
 
-test('request factories: actual server Activity to Community discloses exact resource mask only', t => fixture(t, async f => {
+test('request factories: Activity to Community discloses exact resource mask, enforces proof bounds, and discards post-read invalidation', t => fixture(t, async f => {
   const p = await projection(f);
   const response = await f.request(`/v1/community/groups/${p.groupId}/summary?from=${p.range.from}&to=${p.range.to}`, p.a);
   assert.equal(response.status, 200); const text = await response.text();
@@ -235,10 +232,7 @@ test('request factories: actual server Activity to Community discloses exact res
   for (const forbidden of ['PRIVATE-SYNTHETIC-MARKER', 'PRIVATE-DESCRIPTION', p.b.actor.accountId, 'dayStartAt', 'timeZone', 'revision', 'exerciseCount'])
     assert.equal(text.includes(forbidden), false);
   assert.equal((await f.request(`/v1/community/groups/${p.groupId}/summary?from=${p.range.from}&to=${p.range.to}&subjectAccountId=${p.b.actor.accountId}`, p.a)).status, 422);
-}));
-
-test('request factories: exact proof rejects a different subject, range or field and post-read invalidation discards output', t => fixture(t, async f => {
-  const p = await projection(f); const service = f.factories.activity; assert.ok(service);
+  const service = f.factories.activity; assert.ok(service);
   const community = f.factories.serviceFor(p.a.actor);
   const input = { subjectAccountId: p.b.actor.accountId, ...p.range, fields: ['workout'] as const };
   community.withActivityAuthorization(p.a.actor, p.groupId, input, proof => {
@@ -339,7 +333,7 @@ test('owner Activity rechecks revoked session after body await and creates no ca
 const boardInput = {title:'Larger exercise labels',description:'Please offer larger labels for exercise selection.',category:'accessibility',
  policyVersion:'form_feature_board_v1',policyAccepted:true,audienceAccepted:true};
 const boardConfig: SourceRequestFactoryConfiguration = {mode:'source-only',communityModules:'b2-b4-b5'};
-test('feature board maintained auth keeps pending submissions private without a group invitation limiter', t => fixture(t, async f => {
+test('feature board maintained auth keeps pending submissions private, enforces vote/withdrawal revisions, and isolates voters', t => fixture(t, async f => {
  const [a,b]=f.users;
  assert.equal((await f.backend.handleRequest(new Request(origin+'/v1/community/board/features'),'127.0.0.1')).status,401);
  const capabilities=await f.request('/v1/community/board/capabilities',a);
@@ -357,18 +351,13 @@ test('feature board maintained auth keeps pending submissions private without a 
  assert.equal((await f.request('/v1/community/groups',a)).status,503);
  assert.equal((await f.request('/v1/community/board/unrecognized',a)).status,404);
  assert.equal((await f.request('/v1/community/board/features',a,'POST',{...boardInput,accountId:b.actor.accountId},'injected-board')).status,422);
-},boardConfig));
-
-test('feature board uses feature vote revision and submission withdrawal revision with account-isolated voter sets', t => fixture(t, async f => {
- const [a,b]=f.users;
- const submitted=await (await f.request('/v1/community/board/features',a,'POST',boardInput,'vote-source')).json() as {id:string;featureId:string;revision:number};
  const detail=await (await f.request('/v1/community/board/features/'+submitted.featureId,a)).json() as {feature:{revision:number}};
  const vote={active:true,expectedRevision:detail.feature.revision};
- const first=await f.request('/v1/community/board/features/'+submitted.featureId+'/vote',a,'POST',vote,'vote-exact');
- assert.equal(first.status,200);const result=await first.json();
+ const voted=await f.request('/v1/community/board/features/'+submitted.featureId+'/vote',a,'POST',vote,'vote-exact');
+ assert.equal(voted.status,200);const result=await voted.json();
  assert.deepEqual(await (await f.request('/v1/community/board/features/'+submitted.featureId+'/vote',a,'POST',vote,'vote-exact')).json(),result);
  assert.equal((await f.request('/v1/community/board/features/'+submitted.featureId+'/vote',b,'POST',vote,'cross-vote')).status,404);
- const own=await (await f.request('/v1/community/board/features/'+submitted.featureId,a)).json() as {feature:{voteCount:number}};assert.equal(own.feature.voteCount,1);
+ const votedOwn=await (await f.request('/v1/community/board/features/'+submitted.featureId,a)).json() as {feature:{voteCount:number}};assert.equal(votedOwn.feature.voteCount,1);
  assert.equal((await f.request('/v1/community/board/submissions/'+submitted.id+'/withdraw',a,'POST',{expectedRevision:submitted.revision},'withdraw-source')).status,200);
  const hidden=await (await f.request('/v1/community/board/features',a)).json() as {features:unknown[]};assert.deepEqual(hidden.features,[]);
 },boardConfig));
@@ -409,14 +398,17 @@ test('installed full Community lifecycle remains composed when request capabilit
   }).immediate();
 }));
 
-for (const missing of ['community_group_policy', 'community_board_features', 'community_removal_snapshots']) {
-  test(`request lifecycle composition refuses missing required ${missing}`, t => fixture(t, async f => {
-    f.backend.db.exec(`DROP TABLE ${missing}`);
-    assert.throws(() => createSourceRequestFactories({ db: f.backend.db, lifecycle: f.bindings,
-      configuration: { mode: 'source-only' }, subjectEligibilityFor: actor => createSubjectEligibilityProvider(f.backend.db, actor) }),
-    domainError('community_restore_schema_unavailable'));
-  }));
-}
+test('request lifecycle composition refuses missing required community tables', t => fixture(t, async f => {
+  for (const missing of ['community_group_policy', 'community_board_features', 'community_removal_snapshots']) {
+    f.backend.db.exec('BEGIN');
+    try {
+      f.backend.db.exec(`DROP TABLE ${missing}`);
+      assert.throws(() => createSourceRequestFactories({ db: f.backend.db, lifecycle: f.bindings,
+        configuration: { mode: 'source-only' }, subjectEligibilityFor: actor => createSubjectEligibilityProvider(f.backend.db, actor) }),
+      domainError('community_restore_schema_unavailable'), missing);
+    } finally { f.backend.db.exec('ROLLBACK'); }
+  }
+}));
 
 test('actual remove route on schema 16 retains only the original member snapshot and exports it through the composed adapter', t => fixture(t, async f => {
   const [owner, member] = f.users, created = await group(f);

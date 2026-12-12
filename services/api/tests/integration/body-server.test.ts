@@ -131,7 +131,7 @@ test('legacy raw Body factory lists deletes and replays historical rows while de
   assert.equal((await f.request(measurements, one.token, input, 'legacy')).status, 404);
 }, true));
 
-test('body server preserves authentication, strict inputs, size limit and current-session guards', () => fixture(async f => {
+test('body server preserves authentication, strict inputs, size limit and post-await session guards', () => fixture(async f => {
   const user = await f.signup(emails[0]!);
   assert.equal((await f.request(measurements, undefined, input)).status, 401);
   for (const extra of [{ retention: 'no_save' }, { choices: { retention: 'no_save' } }, { accountId: user.accountId }, { ownerId: user.accountId }]) {
@@ -140,22 +140,6 @@ test('body server preserves authentication, strict inputs, size limit and curren
   }
   const oversized = await f.request(measurements, user.token, { ...input, note: 'a'.repeat(4096) });
   assert.equal(oversized.status, 413); assert.equal(oversized.body.error.code, 'body_too_large');
-  f.backend.db.prepare('DELETE FROM session WHERE userId=(SELECT auth_user_id FROM form_accounts WHERE id=?)').run(user.accountId);
-  assert.equal((await f.request(measurements, user.token, input)).status, 401);
-  for (const table of ['body_manual_measurements', 'body_manual_receipts'])
-    assert.equal((f.backend.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n, 0);
-}, true));
-
-test('body factory requires lifecycle binding and rejects duplicate adapter registration', async () => {
-  await assert.rejects(fixture(async () => {}, false, { sourceBodyMeasurements: createManualMeasurements }),
-    { code: 'body_lifecycle_bindings_required' });
-  await assert.rejects(fixture(async () => {}, true, { lifecycle: {
-    ledger, createAdapters: (db, bindings) => [createManualMeasurements(db, bindings).lifecycleAdapter],
-  } }), { code: 'duplicate_module_lifecycle_adapter' });
-});
-
-test('body server rechecks the authenticated session after awaiting the measurement payload', () => fixture(async f => {
-  const user = await f.signup(emails[0]!);
   const bytes = new TextEncoder().encode(JSON.stringify(input));
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   let admitted!: () => void;
@@ -172,6 +156,7 @@ test('body server rechecks the authenticated session after awaiting the measurem
     f.backend.db.prepare('DELETE FROM session WHERE userId=(SELECT auth_user_id FROM form_accounts WHERE id=?)').run(user.accountId);
     controller.enqueue(bytes); controller.close();
     assert.equal((await result).status, 401);
+    assert.equal((await f.request(measurements, user.token, input)).status, 401);
     for (const table of ['body_manual_measurements', 'body_manual_receipts'])
       assert.equal((f.backend.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n, 0);
   } finally {
@@ -179,3 +164,11 @@ test('body server rechecks the authenticated session after awaiting the measurem
     await result.catch(() => {});
   }
 }, true));
+
+test('body factory requires lifecycle binding and rejects duplicate adapter registration', async () => {
+  await assert.rejects(fixture(async () => {}, false, { sourceBodyMeasurements: createManualMeasurements }),
+    { code: 'body_lifecycle_bindings_required' });
+  await assert.rejects(fixture(async () => {}, true, { lifecycle: {
+    ledger, createAdapters: (db, bindings) => [createManualMeasurements(db, bindings).lifecycleAdapter],
+  } }), { code: 'duplicate_module_lifecycle_adapter' });
+});
