@@ -19,12 +19,6 @@ name: 06-settings
 - assertVisible:
     id: a-mode-basic
     text: "radio button, checked"
-- scrollUntilVisible:
-    element:
-      id: a-row-name
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
 # The settings row exposes its label and value as one accessible text.
 - assertVisible:
     id: a-row-name
@@ -72,6 +66,7 @@ name: 06-settings
 - stopApp
 - launchApp:
     clearState: false
+    permissions: {}
 - extendedWaitUntil:
     visible:
       id: screen-today
@@ -82,12 +77,6 @@ name: 06-settings
     visible:
       id: screen-settings
     timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: a-row-name
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
 - assertVisible:
     id: a-row-name
     text: "Name, ${E2E_EXPECTED_NAME}"
@@ -105,6 +94,7 @@ name: 06-settings
     element:
       id: a-back
     direction: UP
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:

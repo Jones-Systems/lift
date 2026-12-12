@@ -5,6 +5,7 @@ name: 04-session-lifecycle
 - stopApp
 - launchApp:
     clearState: false
+    permissions: {}
 - extendedWaitUntil:
     visible:
       id: screen-today
@@ -19,6 +20,7 @@ name: 04-session-lifecycle
     element:
       id: a-sign-out
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
@@ -39,6 +41,7 @@ name: 04-session-lifecycle
 - stopApp
 - launchApp:
     clearState: false
+    permissions: {}
 - extendedWaitUntil:
     visible:
       id: screen-sign-in
