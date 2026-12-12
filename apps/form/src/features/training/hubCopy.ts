@@ -17,6 +17,9 @@ export const HC = {
   restore: 'Restore',
   choosePlan: 'Choose a plan',
   createPlan: 'Create a plan',
+  noPlanStatus: 'Getting started',
+  noPlanTitle: 'No plan yet',
+  noPlanBody: 'Make a plan and Today shows your next session here.',
   yourPlan: 'Your plan',
   restDay: 'Rest day',
   nothingScheduled: 'Nothing scheduled today',
@@ -60,6 +63,8 @@ export const HC = {
   coachStyle: 'Coach style',
   inProgressLine: (planName: string) => `In progress · ${planName}`,
   restLine: (next: string | null) => (next ? `Rest day · ${next}` : 'Rest day'),
+  coachNoPlanTitle: 'Start with a plan',
+  coachNoPlanBody: 'Your coach builds Today, your cues and your week around it.',
   // Progress (decoupled regions)
   totalsFailed: 'Couldn’t load your totals.',
   historyFailed: 'Couldn’t load recent workouts.',

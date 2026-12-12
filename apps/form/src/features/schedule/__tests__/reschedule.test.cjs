@@ -397,3 +397,25 @@ test('collisions are found in the loaded week for one-off moves and in the templ
   const named = r.collisionFor(edited(open(sparse.days[0], sparse), { type: 'setScope', scope: 'weekly' }, { type: 'pickWeekday', weekday: 5 }).draft, sparse);
   assert.deepEqual({ planId: named.occupant.planId, status: named.occupant.status, date: named.occupant.date }, { planId: 'pc', status: 'planned', date: '2026-12-11' });
 });
+
+test('an older server refusing a time offers Keep current time, which puts the draft back on its own time and keeps the day', () => {
+  const week = view();
+  const opened = r.openReschedule(week, week.days[1]);
+  const moved = r.reduceReschedule(r.reduceReschedule(opened, { type: 'pickDate', date: '2026-12-10' }),
+    { type: 'pickTime', time: { kind: 'exact', at: '07:15' } });
+  const notice = r.failureNotice({ status: 422, code: 'schedule_time_unsupported', message: '', effectUnknown: false }, () => 'fallback');
+  assert.deepEqual(notice, { tone: 'error', text: SC.timeUnsupported, action: 'keepTime' });
+  assert.deepEqual(r.keptTime(moved.draft), { kind: 'evening' });
+  const failed = { step: 'failed', draft: moved.draft, error: { status: 422, code: 'schedule_time_unsupported', message: '', effectUnknown: false }, terminal: false };
+  const kept = r.reduceReschedule(failed, { type: 'pickTime', time: r.keptTime(moved.draft) });
+  assert.equal(kept.step, 'edit');
+  assert.equal(kept.notice, null);
+  assert.equal(kept.draft.date, '2026-12-10');
+  assert.equal(r.primaryLabel(kept.draft), 'Move to Thu');
+  // The weekly scope keeps the template entry's time; a session without one keeps any time.
+  assert.deepEqual(r.keptTime({ ...moved.draft, scope: 'weekly' }), { kind: 'evening' });
+  assert.deepEqual(r.keptTime({ ...moved.draft, source: { ...moved.draft.source, time: undefined } }), { kind: 'any' });
+  // Other codes keep their own actions.
+  assert.equal(r.failureNotice({ status: 422, code: 'schedule_change_limit', message: '', effectUnknown: false }, () => '').action, 'weekly');
+  assert.equal('action' in r.failureNotice({ status: 409, code: 'plan_archived', message: '', effectUnknown: false }, () => ''), false);
+});

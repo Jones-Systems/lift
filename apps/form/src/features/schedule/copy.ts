@@ -35,6 +35,7 @@ export const SC = {
   before: 'Before',
   after: 'After',
   andEveryLater: '…and every later session.',
+  undoHint: 'You can undo this right after it’s saved.',
   swapAndMove: 'Swap and move',
   pushAndMove: 'Push back and move',
   largeNote: 'Pick the day for this session.',
@@ -56,6 +57,8 @@ export const SC = {
   changeLimit: 'Your week has too many one-off changes. Change your weekly schedule instead.',
   planGone: 'That plan isn’t available anymore.',
   weeklyAction: 'Weekly schedule',
+  timeUnsupported: 'Session times can’t be changed yet. Keep the current time and try again.',
+  keepTime: 'Keep current time',
   close: 'Close',
   // Result toasts
   undo: 'Undo',
@@ -80,6 +83,10 @@ export const SC = {
   weeklyUnknown: 'We couldn’t confirm your schedule.',
   // Week surfaces
   loadFailed: 'Couldn’t load your week.',
+  /** A one-off move that is being sent: the day it lands on, and the day it leaves. */
+  movingHere: (planName: string | null) => (planName ? `Moving ${planName} here…` : 'Moving a session here…'),
+  movingTo: (day: string) => `Moving to ${day}…`,
+  movingHereLabel: 'moving here',
   staleWeek: 'Showing your last loaded week.',
 } as const;
 
@@ -91,4 +98,5 @@ export const FAILURE_COPY: Readonly<Record<string, string>> = Object.freeze({
   schedule_change_limit: SC.changeLimit,
   plan_archived: SC.planGone,
   unknown_schedule_plan: SC.planGone,
+  schedule_time_unsupported: SC.timeUnsupported,
 });

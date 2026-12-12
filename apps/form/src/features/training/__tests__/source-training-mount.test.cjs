@@ -61,6 +61,8 @@ function loader(react, key, appState) {
         useSchedule: () => ({ view: { status: 'error', error: load('features/schedule/today.ts').SCHEDULE_UNSUPPORTED }, command: null, busy: false }) };
       if (specifier === '../schedule/toasts') return { showScheduleReceipt: () => undefined, showScheduleOutcome: () => undefined, showScheduleUnknown: () => undefined };
       if (specifier === '../schedule/RescheduleSheet') return { RescheduleSheet: 'RescheduleSheet' };
+      // The landing context is React context; the slot only computes it from the snapshot and provides it.
+      if (specifier === '../schedule/landing') return { landingFor: () => null, ScheduleLandingProvider: 'ScheduleLandingProvider' };
       if (specifier === './CoachHub') return { CoachHub: 'CoachHub' };
       if (specifier === './WeekScreen') return { WeekScreen: 'WeekScreen' };
       // Lane I3 owns the recap and the workout host; this lane only mounts them.
