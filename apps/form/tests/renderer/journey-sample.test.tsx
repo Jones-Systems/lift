@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DISABLED_API_BASE } from '../../src/api/client';
+import { FormResources } from '../../src/api/resources';
+import { FormTransport } from '../../src/api/transport';
+import { FormRuntime } from '../../src/FormRuntime';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { Journeys } from '../../src/journeys';
 import { resolveLaunch } from '../../src/journeys/launch';
@@ -40,6 +43,52 @@ test('launch is opt-in and the sample query cannot switch a configured account i
     variant: 'tempo', scenario: 'week', local: false,
   });
 });
+
+async function mountWithoutKeychain(base: string) {
+  const load = jest.fn<() => Promise<string | null>>().mockRejectedValueOnce(new Error('Keychain unavailable'))
+    .mockResolvedValue(null);
+  const save = jest.fn(async () => {});
+  const clear = jest.fn(async () => {});
+  const request = jest.fn<typeof fetch>(async () => { throw new Error('No server'); });
+  const resources = new FormResources(new FormTransport(base, { load, save, clear }, request));
+  await render(<MotionProvider reduceMotion>
+    <FormRuntime resources={resources} renderHome={() => null} renderSettings={() => null} />
+  </MotionProvider>);
+  return { load, save, clear, request };
+}
+
+test('an unsigned offline launch offers both samples before sign-in and can retry session storage', async () => {
+  const api = await mountWithoutKeychain(DISABLED_API_BASE);
+  expect(await screen.findByLabelText('Open Harbor')).toBeTruthy();
+  expect(screen.getByLabelText('Open Tempo')).toBeTruthy();
+  expect(await AsyncStorage.getAllKeys()).toEqual([]);
+  await press('Open Harbor');
+  expect(await screen.findByLabelText('Preview my plan')).toBeTruthy();
+  await press('Return to comparison');
+  await press('Open Tempo');
+  expect(await screen.findByLabelText('Quick plan')).toBeTruthy();
+  await press('Back to comparison');
+  expect(api.load).toHaveBeenCalledTimes(1);
+  expect(api.request).not.toHaveBeenCalled();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.clear).not.toHaveBeenCalled();
+  await press('Retry sign-in');
+  expect(await screen.findByTestId('explore-journeys')).toBeTruthy();
+  expect(api.load).toHaveBeenCalledTimes(2);
+});
+
+test.each(['https://form.renderer.invalid', 'http://127.0.0.1:47621'])(
+  'a configured service at %s keeps account recovery when storage is unavailable', async base => {
+    const api = await mountWithoutKeychain(base);
+    expect(await screen.findByTestId('screen-error')).toBeTruthy();
+    expect(screen.queryByLabelText('Open Harbor')).toBeNull();
+    expect(screen.queryByLabelText('Open Tempo')).toBeNull();
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
+    expect(api.load).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('explore-journeys')).toBeNull();
+  },
+);
 
 test('sample scopes reject mismatched or damaged journals without overwriting the original', async () => {
   const key = journalKey('harbor', 'week');

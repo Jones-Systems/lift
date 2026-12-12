@@ -154,7 +154,12 @@ the resulting `launch.png` before claiming that the initial screen rendered.
 ## Review Harbor and Tempo
 
 In a public build with the API disabled, tap **Explore Harbor & Tempo** at
-sign-in. To open the chooser directly, set `FORM_EXPERIMENT_KEY=form-journeys-v1`
+sign-in. If that build cannot restore a session, for example on an unsigned
+simulator without Keychain access, the chooser opens directly. Select a design
+to start a local sample or choose **Retry sign-in** to retry account access.
+A configured service always keeps its account recovery path.
+
+To request the chooser at launch, set `FORM_EXPERIMENT_KEY=form-journeys-v1`
 at build time. In a web export, use `?journey=harbor`, `?journey=tempo` or
 `?journey=compare`. Append `&sample=week` for the returning-user example.
 Each design keeps separate first-visit and sample-week journals on the device.

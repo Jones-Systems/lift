@@ -50,7 +50,9 @@ function Option({ variant, choose }: { variant: Direction; choose(): void }) {
   </Appearance>;
 }
 
-export function Journeys({ launch, onExit }: { launch: Launch; onExit?: () => void }) {
+export function Journeys({ launch, onExit, exitLabel = 'Back to sign in' }: {
+  launch: Launch; onExit?: () => void; exitLabel?: string;
+}) {
   const [variant, choose] = useState(launch.variant);
   const [scenario, setScenario] = useState(launch.scenario);
   // In the offline comparison the outer toolbar owns switching. Swapping a
@@ -64,7 +66,7 @@ export function Journeys({ launch, onExit }: { launch: Launch; onExit?: () => vo
     <ScrollView contentContainerStyle={s.starter}>
       <View style={s.pair}>
         <Text style={s.brand} accessibilityRole="header">Form</Text>
-        {onExit && <Link label="Back to sign in" onPress={onExit} />}
+        {onExit && <Link label={exitLabel} onPress={onExit} />}
       </View>
       <View style={s.close}>
         <Copy variant="title">Choose your pace.</Copy>

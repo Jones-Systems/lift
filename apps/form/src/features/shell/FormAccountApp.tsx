@@ -6,7 +6,7 @@
 // Obsolete responses are ignored, and an unknown result from an earlier session is never replayed under a new token.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
-import { ApiError, commandKey } from '../../api/client';
+import { ApiError, commandKey, isDisabledApiBase } from '../../api/client';
 import type { Account, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
 import { decodePlan } from '../../api/trainingCodec';
 import type { AccountSettings } from '../../api/settings';
@@ -585,6 +585,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
     return <Screen testID="screen-loading"><Section><Spinner /></Section></Screen>;
   }
   if (phase === 'error') {
+    // An unsigned simulator may lack Keychain access before sign-in can offer
+    // the samples. Only a service-disabled build can show this local chooser.
+    if (!props.journey && !data.account && isDisabledApiBase(resources.api.baseURL)) {
+      const { Journeys } = require('../../journeys') as typeof import('../../journeys');
+      return <Journeys launch={{ local: true, scenario: 'fresh', variant: null }}
+        exitLabel="Retry sign-in" onExit={() => void restore()} />;
+    }
     return (
       <Screen testID="screen-error" nav={<Nav leading={<Wordmark />} />}>
         <Section><Notice kind="error" text={fatal ?? COPY.network} announce action={{ label: 'Try again', onPress: () => void restore() }} /></Section>
