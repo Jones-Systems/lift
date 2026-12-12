@@ -1,6 +1,10 @@
 // The Building rows: one per commit stage, moving only on real `CommitEvent`s. A running row shows a sweeping
 // bar (a static bar and "In progress" under Reduce Motion); a done row draws its check; a failed or unknown row
 // shakes once with a warning wash and offers its retry. The progress bar is done rows over visible rows.
+//
+// The rows are laid down in reading order when Building first appears: each rises 8 pt on `smooth` one row
+// stagger (30 ms) after the one above, so the list reads as the work it describes. Only the first mount plays;
+// a status change, a retry or a skipped row leaving never replays it. Reduce Motion: one short fade together.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Reanimated, {
@@ -12,10 +16,10 @@ import { useEssentialOutline } from '../../../variants/a/theme';
 import type { ApiError } from '../../../api/transport';
 import { errorCopy } from '../../shared/copy';
 import { Icon } from '../../shared/icons';
-import { motionScale, springConfig } from '../../shared/motion';
+import { motionDuration, motionScale, springConfig, staggerDelay } from '../../shared/motion';
 import { Highlight, Shake } from '../../shared/motionFeedback';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { PressFeedback, ProgressBar } from '../../shared/motionPrimitives';
+import { Entrance, PressFeedback, ProgressBar } from '../../shared/motionPrimitives';
 import { PlainAction } from '../../shared/ui';
 import { L, t } from '../../shared/tokens';
 import { surfaceStyle } from '../../shared/light';
@@ -35,14 +39,21 @@ export function visibleRows(rows: readonly BuildRow[]): BuildRow[] {
 }
 
 export function BuildingRows({ rows, onEditAnswers }: { rows: readonly BuildRow[]; onEditAnswers?: () => void }) {
+  const reduce = useReduceMotion();
   const shown = visibleRows(rows);
   const done = shown.filter(row => row.status === 'done' || row.status === 'skipped').length;
   return (
     <View style={s.stack}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <ProgressBar progress={shown.length ? done / shown.length : 0} testID="a-build-progress" />
-      </View>
-      {shown.map(row => <Row key={row.stage} row={row} onEditAnswers={onEditAnswers} />)}
+      <Entrance from="fade" testID="a-build-progress-entrance">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <ProgressBar progress={shown.length ? done / shown.length : 0} testID="a-build-progress" />
+        </View>
+      </Entrance>
+      {shown.map(row => (
+        <Entrance key={row.stage} from="up" delay={staggerDelay(ORDER.indexOf(row.stage) + 1, reduce, motionDuration.staggerRow)}>
+          <Row row={row} onEditAnswers={onEditAnswers} />
+        </Entrance>
+      ))}
     </View>
   );
 }

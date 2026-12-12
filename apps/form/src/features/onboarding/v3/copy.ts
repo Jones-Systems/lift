@@ -2,6 +2,7 @@
 // (never "session"), "this iPhone", and "Form" for the app. Nothing here claims a plan exists: only the Ready
 // copy does, and it is rendered from a verified plan.
 import type { CommitStage, CommitStatus } from '../commit';
+import type { BlockedReason } from './route';
 
 export const COPY = {
   welcome: {
@@ -170,4 +171,19 @@ export const COPY = {
     today: 'Go to Today',
   },
   nav: { back: 'Back', skip: 'Skip', continue: 'Continue', today: 'Today' },
+  /** Said next to a dimmed Continue (and as its VoiceOver hint): what one tap would make it available. */
+  blocked: {
+    name: 'Add your first name to continue.',
+    goals: 'Pick at least one goal to continue.',
+    experience: 'Pick how much you’ve trained to continue.',
+    equipment: 'Pick at least one option to continue.',
+    days: 'Pick how many days to continue.',
+    length: 'Pick a workout length to continue.',
+    check: 'Pick an answer to continue.',
+    week: 'Place each workout on a day to continue.',
+  } satisfies Record<BlockedReason, string>,
+  draft: {
+    /** A calm, non-blocking line while the device draft can't be written; it goes once a later save works. */
+    unsaved: 'Couldn’t save your progress on this iPhone. You can keep going; we’ll try again.',
+  },
 } as const;

@@ -19,5 +19,13 @@ export const CATCH_UP_SPEED = 2;
 /** Welcome plays its rep this long after mount; Equipment's hinge beat starts at `motionDuration.base`. */
 export const WELCOME_REP_DELAY_MS = 400;
 
+/** A logged practice rep sends a ring out from its dot to this scale of the dot, fading as it goes. */
+export const REP_RING_SCALE = 1.7;
+
+/** Holding a Body stepper repeats it after `motionDuration.page`, then every this many milliseconds. */
+export const STEP_REPEAT_MS = 110;
+/** A held stepper fires its selection haptic for this many steps, then repeats silently (motion.ts haptic rule). */
+export const STEP_REPEAT_HAPTICS = 3;
+
 /** Refusal feedback (shake, wash and warning haptic) is dropped when another fired this recently. */
 export const REFUSAL_WINDOW_MS = 1200;

@@ -3,8 +3,10 @@
 // async commit callback always reads the current draft; screens are presentational (see `screens/`).
 //
 // Nothing reaches the server before Building. The device draft is saved 300 ms after a change (and at once on a
-// step change or when the app leaves the foreground), and frozen when the commit starts. The handoff marker is
-// written by the commit's own hooks (`commit.ts`), and cleared when the person leaves Ready or Unavailable.
+// step change or when the app leaves the foreground), and frozen when the commit starts. A save that fails is
+// never silent: a calm line under the step counter says progress isn't kept yet, and goes once a later save
+// works. The handoff marker is written by the commit's own hooks (`commit.ts`), and cleared when the person leaves
+// Ready or Unavailable.
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, AppState, findNodeHandle, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View, type Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +18,8 @@ import { captureFirstPlanConfirmation } from '../../../api/firstPlan';
 import { useTextScale } from '../../../variants/a/theme';
 import { errorCopy } from '../../shared/copy';
 import { haptic, motionDuration } from '../../shared/motion';
-import { Gutter, Nav, useContinuity } from '../../shared/ui';
+import { Entrance } from '../../shared/motionPrimitives';
+import { Gutter, InlineStatus, Nav, useContinuity } from '../../shared/ui';
 import { L, t } from '../../shared/tokens';
 import {
   CommitStopped, commitOnboarding, runFirstPlanOnly, runScheduleOnly,
@@ -38,11 +41,12 @@ import { markedPlan, resolveHandoffResume } from './launch';
 import { WELCOME_REP_DELAY_MS } from './motionLocal';
 import { readySummary, type ReadySummary } from './readyModel';
 import {
-  blankDraft, canGoBack, firstScreen, isQuestionComplete, mergeResumeDraft, nextScreen, rebuildHistory,
+  blankDraft, blockedReason, canGoBack, firstScreen, isQuestionComplete, mergeResumeDraft, nextScreen, rebuildHistory,
   type EntryMode, type RouteContext,
 } from './route';
 import { createScheduleAdapter } from './scheduleAdapter';
 import { PageLight, Stage, type StageDrive, type StageMovement, type StageRibbon, type StageSize } from './Stage';
+import { useStageRoom } from './stageRoom';
 import { StepCounter } from './StepCounter';
 import { StepTransition } from './StepTransition';
 import type { Reps } from './TryCard';
@@ -60,6 +64,9 @@ import { CheckScreen, PauseScreen, WorkAroundScreen } from './screens/WorkAround
 
 /** The device draft is written this long after the last change. */
 export const DRAFT_DEBOUNCE_MS = 300;
+
+/** Room under the last line of every screen, so content never sits flush against the footer's edge. */
+const SCROLL_BREATHING_ROOM = t.space.s24;
 
 /**
  * How the flow ended. `start-workout`: the person tapped Start on Ready and the workout already exists on the
@@ -128,9 +135,10 @@ type RunState = {
   commitState: CommitState;
   rows: BuildRow[];
   exit: Exit | null;
-  footerHeight: number;
   /** True once the commit has started: the device draft is no longer written. */
   frozen: boolean;
+  /** The last device-draft write failed; true until one succeeds. */
+  draftUnsaved: boolean;
   started: boolean;
   /** Bumped to abandon a running build (Edit answers, a new run). */
   runId: number;
@@ -204,14 +212,15 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   const { large } = useTextScale();
   const gate = useRefusal();
   const continuity = useContinuity();
+  const room = useStageRoom();
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [today] = useState(() => (props.now ?? (() => new Date()))());
   const [features] = useState<OnboardingFeatures>(() => ({ ...DEFAULT_FEATURES, ...props.features }));
   const [recorder] = useState<FlowRecorder>(() => props.metrics ?? createFlowRecorder(boot.draft.metrics));
   const [S] = useState<RunState>(() => ({
     draft: boot.draft, notes: boot.notes, screen: boot.screen, history: boot.history, direction: 'forward',
-    reps: 0, picked: null, weekHint: false, commitState: 'idle', rows: pendingRows(), exit: null, footerHeight: 0,
-    frozen: resumeModes.includes(props.mode), started: false, runId: 0, nod: 0, lastRetry: null, verified: null,
+    reps: 0, picked: null, weekHint: false, commitState: 'idle', rows: pendingRows(), exit: null,
+    frozen: resumeModes.includes(props.mode), draftUnsaved: false, started: false, runId: 0, nod: 0, lastRetry: null, verified: null,
     celebrated: new Set(), ribbonSeen: false, start: { status: 'idle' },
   }));
   const alive = useRef(true);
@@ -225,7 +234,15 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   function persistNow(): Promise<void> {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     if (S.frozen) return Promise.resolve();
-    return props.drafts.save({ ...S.draft, screen: S.screen, metrics: recorder.snapshot() }).catch(() => undefined);
+    return props.drafts.save({ ...S.draft, screen: S.screen, metrics: recorder.snapshot() })
+      .then(() => draftSaved(true), () => draftSaved(false));
+  }
+  /** Shows or clears the "not saved on this iPhone" line. It is announced once when it appears, not on each retry. */
+  function draftSaved(saved: boolean) {
+    if (!alive.current || S.draftUnsaved === !saved) return;
+    S.draftUnsaved = !saved;
+    if (!saved) AccessibilityInfo.announceForAccessibility(COPY.draft.unsaved);
+    bump();
   }
   function persistSoon() {
     if (S.frozen) return;
@@ -636,7 +653,10 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   }
 
   function footerFor(): { primary?: FooterAction; secondary?: FooterAction } {
-    const cont = (label: string = COPY.nav.continue, testID = 'a-continue'): FooterAction => ({ label, testID, onPress: advance, disabled: !complete });
+    const blocked = blockedReason(screen, routeState());
+    const cont = (label: string = COPY.nav.continue, testID = 'a-continue'): FooterAction => ({
+      label, testID, onPress: advance, disabled: !complete, ...(blocked ? { reason: COPY.blocked[blocked] } : {}),
+    });
     const skipAction: FooterAction = { label: COPY.nav.skip, testID: 'a-skip', onPress: skip };
     switch (screen) {
       case 'welcome':
@@ -742,15 +762,20 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
       <View style={{ paddingTop: insets.top + L.frame.navGap }}>
         <Nav back={recoveryBack ? COPY.nav.today : showBack ? COPY.nav.back : undefined} onBack={recoveryBack ? abandonToToday : goBack} />
         {stepPosition(screen) ? <Gutter><StepCounter screen={screen} /></Gutter> : null}
+        {S.draftUnsaved && !S.frozen ? (
+          <Gutter style={s.notice}>
+            <Entrance from="fade"><InlineStatus tone="info" message={COPY.draft.unsaved} testID="a-draft-unsaved" /></Entrance>
+          </Gutter>
+        ) : null}
       </View>
       <Gutter>
-        <Stage size={stage.size} movement={stage.movement} drive={stage.drive} sun={stage.sun} ribbon={stage.ribbon} features={features} nod={S.nod} />
+        <Stage size={stage.size} movement={stage.movement} drive={stage.drive} sun={stage.sun} ribbon={stage.ribbon} features={features} nod={S.nod}
+          room={room} />
       </Gutter>
       <View style={s.fill}>
-        <StepTransition stepKey={screen} direction={S.direction} render={renderScreen} bottomInset={S.footerHeight} />
+        <StepTransition stepKey={screen} direction={S.direction} render={renderScreen} bottomInset={SCROLL_BREATHING_ROOM} />
       </View>
-      <AnchoredFooter primary={footer.primary} secondary={footer.secondary}
-        onLayoutHeight={height => { if (Math.abs(height - S.footerHeight) > 0.5) { S.footerHeight = height; bump(); } }} />
+      <AnchoredFooter primary={footer.primary} secondary={footer.secondary} step={screen} />
     </KeyboardAvoidingView>
   );
 }
@@ -758,4 +783,5 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: t.color.canvas },
   fill: { flex: 1 },
+  notice: { paddingTop: t.space.s8 },
 });

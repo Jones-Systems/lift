@@ -1,11 +1,16 @@
 // The pill and a secondary text action, pinned at the thumb. The pill is Class B (`PressFeedback`); the label
 // crossfades in place and an enabled-to-disabled change animates the fill over quick 160 (colour stays under
 // Reduce Motion). The secondary action stacks under the pill at every size. Nothing here blocks input.
+//
+// A dimmed pill is never silent: its `reason` sits just above it (and is the pill's VoiceOver hint). Once the
+// step is answered the line fades out but keeps its space until the step changes, so answering never shifts
+// the page under the person's thumb.
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Txt } from '../../../variants/a/primitives';
+import { Icon, semanticIcon } from '../../shared/icons';
 import { useEssentialOutline, useTextScale } from '../../../variants/a/theme';
 import { fadeTiming, motionDuration, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
@@ -14,7 +19,40 @@ import { PlainAction } from '../../shared/ui';
 import { L, light, t, variantTheme } from '../../shared/tokens';
 import { surfaceStyle, SurfaceWash } from '../../shared/light';
 
-export type FooterAction = { label: string; onPress: () => void; testID: string; disabled?: boolean; busy?: boolean };
+export type FooterAction = {
+  label: string; onPress: () => void; testID: string; disabled?: boolean; busy?: boolean;
+  /** Why the action is dimmed ("Pick at least one goal to continue."). Shown only while it is disabled. */
+  reason?: string;
+};
+
+type ReasonSlot = { step: string | undefined; text: string };
+
+/**
+ * The line above a dimmed pill. It fades in and out on quick 160 (the short crossfade under Reduce Motion) and
+ * holds its height for the rest of the step once it has appeared. Hidden from VoiceOver while faded out.
+ */
+function DisabledReason({ reason, step }: { reason?: string; step?: string }) {
+  const reduce = useReduceMotion();
+  const [slot, setSlot] = useState<ReasonSlot | null>(reason ? { step, text: reason } : null);
+  // Derived from props during render, so the line never lags a frame behind the pill.
+  if (reason && (slot?.text !== reason || slot.step !== step)) setSlot({ step, text: reason });
+  else if (!reason && slot && slot.step !== step) setSlot(null);
+  const visible = !!reason;
+  const shown = useSharedValue(visible ? 1 : 0);
+  useEffect(() => {
+    shown.value = withTiming(visible ? 1 : 0, fadeTiming(reduce));
+  }, [visible, reduce]);
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }));
+  if (!slot) return null;
+  return (
+    <Reanimated.View testID="a-footer-reason" pointerEvents="none" style={[s.reason, style]}
+      accessible={visible} accessibilityLabel={visible ? slot.text : undefined} accessibilityLiveRegion={visible ? 'polite' : 'none'}
+      accessibilityElementsHidden={!visible} importantForAccessibility={visible ? 'yes' : 'no-hide-descendants'}>
+      <Icon name={semanticIcon.info} size="inline" color={t.color.secondary} />
+      <Txt role="meta" tone="secondary" style={s.reasonText}>{slot.text}</Txt>
+    </Reanimated.View>
+  );
+}
 
 /** The label of the pill, crossfading from the previous label whenever it changes. */
 function PillLabel({ label, disabled }: { label: string; disabled: boolean }) {
@@ -49,8 +87,10 @@ function PillLabel({ label, disabled }: { label: string; disabled: boolean }) {
   );
 }
 
-export function AnchoredFooter({ primary, secondary, onLayoutHeight }: {
+export function AnchoredFooter({ primary, secondary, onLayoutHeight, step }: {
   primary?: FooterAction; secondary?: FooterAction; onLayoutHeight?: (height: number) => void;
+  /** The step this footer belongs to: a reason's reserved space is let go when it changes. */
+  step?: string;
 }) {
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
@@ -63,13 +103,15 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight }: {
   }, [inactive, reduce]);
   const fill = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(enabled.value, [0, 1], [t.color.disabledSurface, t.color.action]) }));
   const wash = useAnimatedStyle(() => ({ opacity: enabled.value }));
+  const reason = primary?.disabled && !primary.busy ? primary.reason : undefined;
   if (!primary && !secondary) return null;
   return (
     <View testID="a-footer" onLayout={event => onLayoutHeight?.(event.nativeEvent.layout.height)}
       style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>
+      {primary ? <DisabledReason reason={reason} step={step} /> : null}
       {primary ? (
         <PressFeedback kind="button" testID={primary.testID} disabled={inactive} onPress={primary.onPress}
-          accessibilityLabel={primary.label} accessibilityState={{ disabled: inactive, busy: !!primary.busy }}
+          accessibilityLabel={primary.label} accessibilityHint={reason} accessibilityState={{ disabled: inactive, busy: !!primary.busy }}
           style={[s.pill, large && s.pillLarge, variantTheme && (inactive ? s.variantInactive : s.variantActive), outline]}>
           <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fill, fill]} />
           {variantTheme ? (
@@ -96,4 +138,6 @@ const s = StyleSheet.create({
   fill: { borderRadius: t.radius.button },
   labelBox: { alignItems: 'center', justifyContent: 'center' },
   label: { textAlign: 'center' },
+  reason: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.s8, paddingHorizontal: t.space.s8 },
+  reasonText: { flexShrink: 1, textAlign: 'center' },
 });
