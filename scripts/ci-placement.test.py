@@ -33,10 +33,9 @@ class PlacementTests(unittest.TestCase):
         self.assertIn("lift-pair/v1 head=${{ github.event.pull_request.head.sha || inputs.source_sha || github.sha }}", E2E)
         self.assertIn("name: Public app, API and portable checks", PUBLIC)
         self.assertIn("run: python3 -B scripts/ci-placement.test.py", PUBLIC)
-        # Keep the paired-PR refresh event, but avoid native builds for prose-only
-        # and independent breadth-runner changes. A product or driver edit runs.
+        # A product or driver change runs the simulator. Prose and the
+        # independent breadth runner stay outside the simulator's path filters.
         simulator_events = SIMULATOR.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertIn("types: [opened, synchronize, reopened, edited]", simulator_events)
         patterns = re.findall(r"      - '([^']+)'", simulator_events)
         for source in ("apps/form/src/app.tsx", "services/api/src/server.ts", "packages/example/index.ts",
                        "apps/form-website/tests/member-ecosystem-connections.test.mjs",
@@ -50,6 +49,27 @@ class PlacementTests(unittest.TestCase):
         for source in ("README.md", "BUILD.md", "AGENTS.md", "TEST-PLACEMENT.md",
                        "scripts/run-public-breadth.py", ".github/workflows/public-breadth.yml"):
             self.assertFalse(any(fnmatch.fnmatchcase(source, pattern) for pattern in patterns), source)
+
+    def test_public_and_simulator_pr_metadata_edits_do_not_queue_work(self):
+        for workflow in (PUBLIC, SIMULATOR):
+            pr = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+            types = re.search(r"^  pull_request:\s*\n    types: \[(.+)\]$", pr, re.MULTILINE)
+            self.assertIsNotNone(types)
+            self.assertEqual(types[1].split(", "), ["opened", "synchronize", "reopened"])
+        public_events = PUBLIC.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("  push:\n    branches: [build/lift]\n", public_events)
+        self.assertIn("github.event_name == 'push'", PUBLIC)
+
+    def test_public_boundary_runs_immediately_after_source_verification(self):
+        steps = PUBLIC.split("\n      - ")
+        identity = next(i for i, step in enumerate(steps) if 'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"' in step)
+        boundary = steps[identity + 1]
+        self.assertEqual(boundary.splitlines()[1:], [
+            "        run: |",
+            "          python3 -B scripts/public-boundary.py",
+            "          python3 -B scripts/public-boundary.test.py",
+        ])
+        self.assertTrue(any("python3 -B scripts/run-public-checks.py" in step for step in steps[identity + 2:]))
 
     def test_qualifying_runs_share_group_and_ignored_events_cannot_cancel_them(self):
         guard = re.search(r"^    if: (.+)$", E2E, re.MULTILINE).group(1)

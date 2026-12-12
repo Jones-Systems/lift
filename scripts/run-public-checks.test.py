@@ -66,8 +66,11 @@ class PublicChecksTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes((ROOT / source).read_bytes())
         output = self.parent / "plan-revision-evidence"
+        def passed(command, _workspace, _environment, log):
+            log.write_text("\u2139 tests 2\n\u2139 pass 2\n" if command["runner"] else "")
+            return {"returncode": 0}
         with patch.object(checks.subprocess, "check_output", return_value="a" * 40), \
-             patch.object(checks, "run_command", return_value={"returncode": 0}):
+             patch.object(checks, "run_command", side_effect=passed):
             self.assertEqual(checks.execute(self.root, output, contract), 0)
         receipt = json.loads((output / "receipt.json").read_text())
         for source in sources:
@@ -82,7 +85,25 @@ class PublicChecksTests(unittest.TestCase):
     def test_lifecycle_runtime_compiles_first_and_requires_candidate_coverage(self):
         contract = checks.selection(ROOT, ["lifecycle-runtime"])
         self.assertEqual(contract["groups"], ["api-compile", "lifecycle-runtime"])
-        command = contract["commands"][1]
+        shards = contract["commands"][1:]
+        self.assertEqual([shard["shard"] for shard in shards],
+                         [f"{index}/{checks.LIFECYCLE_RUNTIME_SHARDS}" for index in range(1, checks.LIFECYCLE_RUNTIME_SHARDS + 1)])
+        self.assertTrue(all(shard["group"] == "lifecycle-runtime" and shard["background"] for shard in shards))
+        # One merged view of the whole-file shards: every manifest file exactly once, each shard serial.
+        command = {"argv": ["node", "--test", "--test-concurrency=1"] + [file for shard in shards for file in shard["argv"][3:]],
+                   "test_sources": [source for shard in shards for source in shard["test_sources"]
+                                    if not source.endswith("-fixture.ts")] + list(shards[0]["test_sources"][-3:])}
+        for shard in shards:
+            self.assertEqual(shard["argv"][:3], ["node", "--test", "--test-concurrency=1"])
+            files = [file[len("dist/"):].removesuffix(".js") + ".ts" for file in shard["argv"][3:]]
+            self.assertEqual(files, [source for source in checks.API_TESTS["lifecycle-runtime"] if source in files])
+            self.assertEqual(shard["test_sources"][-3:], ["services/api/tests/runtime-modules/restore-drill-fixture.ts",
+                                                          "services/api/tests/lifecycle-reauthentication-fixture.ts",
+                                                          "services/api/tests/purchases/status-source-fixture.ts"])
+        self.assertEqual(shards[0]["argv"][3:], ["dist/tests/purchases/status-projection.test.js"])
+        loads = [sum(checks.LIFECYCLE_RUNTIME_SECONDS.get(file[len("dist/"):].removesuffix(".js") + ".ts", 1)
+                     for file in shard["argv"][3:]) for shard in shards]
+        self.assertLessEqual(max(loads), checks.LIFECYCLE_RUNTIME_SECONDS["tests/purchases/status-projection.test.ts"])
         evidence_sources = ("tests/lifecycle-completion.test.ts",
                             "tests/lifecycle-coverage.test.ts",
                             "tests/lifecycle-evidence-codec.test.ts",
@@ -114,9 +135,9 @@ class PublicChecksTests(unittest.TestCase):
             self.assertNotIn("dist/" + helper.removesuffix(".ts") + ".js", command["argv"])
             self.assertFalse(any(helper in files for files in discovery["groups"].values()))
         self.assertEqual(contract["commands"][0]["group"], "api-compile")
-        self.assertEqual(command["argv"][3:],
-                         ["dist/" + source.removesuffix(".ts") + ".js"
-                          for source in checks.API_TESTS["lifecycle-runtime"]])
+        self.assertEqual(sorted(command["argv"][3:]),
+                         sorted("dist/" + source.removesuffix(".ts") + ".js"
+                                for source in checks.API_TESTS["lifecycle-runtime"]))
         for source in ("tests/lifecycle-purge-executor.test.ts",
                        "tests/bug-intake/lifecycle-chain.test.ts",
                        "tests/usage-limits/lifecycle.test.ts",
@@ -139,9 +160,15 @@ class PublicChecksTests(unittest.TestCase):
         self.assertEqual(sum(c["argv"].count("dist/tests/purchases/status-codec.test.js")
                              for c in default["commands"]), 1)
         output = self.parent / "selection-evidence"
+        launched = []
+        def started(_self, command, _workspace, _environment, _log, result):
+            launched.append(command["shard"])
+            result.update({"returncode": 0, "status": "passed"})
         with patch.object(checks.subprocess, "check_output", return_value="a" * 40), \
-             patch.object(checks, "run_command", return_value={"returncode": 0}):
+             patch.object(checks, "run_command", return_value={"returncode": 0}), \
+             patch.object(checks.BackgroundCommands, "start", started):
             self.assertEqual(checks.execute(self.root, output, contract), 0)
+        self.assertEqual(launched, [shard["shard"] for shard in shards])
         receipt = json.loads((output / "receipt.json").read_text())
         self.assertEqual(receipt["input_sha256"][codec], checks.digest(ROOT / codec))
         for source in evidence_sources:
@@ -309,6 +336,34 @@ class PublicChecksTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             checks.selection(self.root, ["simulator-portable"])
 
+    def test_static_ratchet_proves_its_rules_under_unittest_then_checks_the_copied_scripts_tree(self):
+        contract = checks.selection(ROOT, ["static-ratchet"])
+        self.assertEqual(contract["groups"], ["static-ratchet"])
+        self.assertEqual(checks.selection(ROOT, [])["groups"][:2], ["runner-contract", "static-ratchet"])
+        sources = [checks.RATCHET_TEST, checks.RATCHET, checks.RATCHET_BASELINE]
+        self.assertEqual([(command["cwd"], command["argv"], command["runner"], command["test_sources"])
+                          for command in contract["commands"]], [
+            (".", [sys.executable, "-B", checks.RATCHET_TEST], "unittest", sources),
+            (".", [sys.executable, "-B", checks.RATCHET], None, sources[1:]),
+        ])
+        for source in sources:
+            (self.root / source).write_text("")
+        self.assertEqual(checks.selection(self.root, ["static-ratchet"]), contract)
+        for source in sources:
+            with self.subTest(missing=source):
+                (self.root / source).unlink()
+                with self.assertRaisesRegex(FileNotFoundError, source):
+                    checks.selection(self.root, ["static-ratchet"])
+                (self.root / source).write_text("")
+        (self.root / "scripts/other-tool.py").write_text("")
+        (self.root / "scripts/__pycache__").mkdir()
+        (self.root / "scripts/__pycache__/cached.pyc").write_text("")
+        destination = self.parent / "copied"
+        destination.mkdir()
+        checks.copy_inputs(self.root, destination, install=True)
+        self.assertEqual(sorted(path.name for path in (destination / "scripts").iterdir()),
+                         sorted(path.name for path in (self.root / "scripts").iterdir() if path.name != "__pycache__"))
+
     def test_success_cleans_child_outputs_and_preserves_log_and_receipt(self):
         status, receipt = self.execute("from pathlib import Path; Path('child-output').mkdir(); print('public proof')")
         self.assertEqual(status, 0)
@@ -459,6 +514,53 @@ raise SystemExit(status)
         self.assertEqual(len(receipt["not_run"]), 1)
         self.assertIn("failure proof", (self.parent / "evidence" / receipt["results"][0]["log"]).read_text())
 
+    def test_background_shards_overlap_foreground_and_report_node_counts(self):
+        marker = self.parent / "background-started"
+        shard = ("import time; from pathlib import Path; "
+                 f"Path({str(marker)!r}).write_text('1'); time.sleep(0.5); "
+                 "print('\u2139 tests 3'); print('\u2139 skipped 1')")
+        foreground = (f"import time; from pathlib import Path; deadline=time.monotonic()+10\n"
+                      f"while not Path({str(marker)!r}).exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
+                      f"assert Path({str(marker)!r}).exists(); print('\u2139 tests 2')")
+        contract = {"groups": ["fixture"], "commands": [
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", shard], "test_sources": [], "background": True, "shard": "1/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", shard], "test_sources": [], "background": True, "shard": "2/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", foreground], "test_sources": []}]}
+        output = self.parent / "background-evidence"
+        with patch.object(checks.subprocess, "check_output", return_value="a" * 40):
+            self.assertEqual(checks.execute(self.root, output, contract), 0)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual([result["status"] for result in receipt["results"]], ["passed"] * 3)
+        self.assertEqual([result["log"] for result in receipt["results"]], ["00-fixture-1.log", "01-fixture-2.log", "02-fixture.log"])
+        self.assertEqual(receipt["node_test_totals"], {"fixture": {"tests": 8, "skipped": 2}})
+        self.assertEqual(receipt["not_run"], [])
+
+    def test_background_failure_stops_later_commands_and_terminates_other_shards(self):
+        ready = self.parent / "slow-shard"
+        slow = f"import os,time; from pathlib import Path; Path({str(ready)!r}).write_text(str(os.getpid())); time.sleep(60)"
+        failing = (f"import time; from pathlib import Path; deadline=time.monotonic()+10\n"
+                   f"while not Path({str(ready)!r}).exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
+                   "print('shard failure proof'); raise SystemExit(9)")
+        later = "import time; time.sleep(1)"
+        contract = {"groups": ["fixture"], "commands": [
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", slow], "test_sources": [], "background": True, "shard": "1/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", failing], "test_sources": [], "background": True, "shard": "2/2"},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", later], "test_sources": []},
+            {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", "pass"], "test_sources": []}]}
+        output = self.parent / "background-failure"
+        started = time.monotonic()
+        with patch.object(checks.subprocess, "check_output", return_value="a" * 40):
+            self.assertEqual(checks.execute(self.root, output, contract), 9)
+        self.assertLess(time.monotonic() - started, 30)
+        receipt = json.loads((output / "receipt.json").read_text())
+        self.assertEqual(receipt["status"], "failed")
+        self.assertTrue(receipt["scratch_removed"])
+        self.assertEqual([result["status"] for result in receipt["results"]], ["terminated", "failed", "passed"])
+        self.assertEqual(len(receipt["not_run"]), 1)
+        self.assertIn("shard failure proof", (output / receipt["results"][1]["log"]).read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(int(ready.read_text()), 0)
+
     def test_cleanup_error_preserves_primary_child_failure_and_fails_success(self):
         original = checks.tempfile.TemporaryDirectory.cleanup
         def remove_then_report(temporary):
@@ -526,6 +628,122 @@ raise SystemExit(status)
                     if child.poll() is None:
                         child.kill()
                         child.communicate(timeout=5)
+
+    def fixture_contract(self, *commands):
+        return {"groups": ["fixture"], "commands": [
+            {"group": "fixture", "cwd": ".", "argv": argv, "runner": runner, "test_sources": [], **extra}
+            for runner, argv, extra in commands]}
+
+    def run_fixture(self, name, contract):
+        output = self.parent / name
+        with patch.object(checks.subprocess, "check_output", return_value="a" * 40):
+            status = checks.execute(self.root, output, contract)
+        return status, json.loads((output / "receipt.json").read_text())
+
+    def test_every_selected_test_module_runs_under_a_count_guarded_runner(self):
+        default = checks.selection(ROOT, [])
+        conventional = (".test.cjs", ".test.mjs", ".test.ts", ".test.tsx", ".test.py")
+        for command in default["commands"]:
+            with self.subTest(group=command["group"], argv=command["argv"][:4]):
+                self.assertEqual(command["runner"], checks.runner_for(command["argv"]))
+                selects_tests = any(source.endswith(conventional) for source in command["test_sources"])
+                self.assertEqual(command["runner"] is not None, selects_tests)
+        self.assertEqual({command["runner"] for command in default["commands"]}, {None, "node", "unittest", "jest"})
+        runners = {command["group"]: command["runner"] for command in default["commands"]}
+        self.assertEqual((runners["runner-contract"], runners["api-compile"], runners["simulator-portable"]), ("unittest", None, "unittest"))
+
+    def test_executed_counts_come_from_each_runners_final_summary(self):
+        stray = "ℹ tests 9\nℹ pass 9\n"
+        spec = "ℹ tests 5\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 2\nℹ todo 0\n"
+        self.assertEqual(checks.executed_tests("node", stray + spec), {"executed": 3, "skipped": 2, "todo": 0, "empty_files": []})
+        tap = "# tests 4\n# suites 0\n# pass 0\n# fail 0\n# cancelled 0\n# skipped 3\n# todo 1\n"
+        self.assertEqual(checks.executed_tests("node", tap), {"executed": 0, "skipped": 3, "todo": 1, "empty_files": []})
+        argv = ["node", "--test", "a.test.js", "b.test.js"]
+        wrapped = "\u2714 a.test.js (12.5ms)\n\u2714 real case (0.2ms)\n  \u2714 b.test.js (0.1ms)\n" + spec
+        self.assertEqual(checks.executed_tests("node", wrapped, argv), {"executed": 2, "skipped": 2, "todo": 0, "empty_files": ["a.test.js"]})
+        self.assertEqual(checks.executed_tests("node", "ok 1 - b.test.js\n" + tap, argv)["empty_files"], ["b.test.js"])
+        self.assertEqual(checks.executed_tests("unittest", "Ran 12 tests in 0.512s\n\nOK (skipped=2, expected failures=1)\n"),
+                         {"executed": 10, "skipped": 2})
+        self.assertEqual(checks.executed_tests("unittest", "Ran 1 test in 0.000s\n\nOK\n"), {"executed": 1, "skipped": 0})
+        jest = "Test Suites: 1 passed, 1 total\nTests:       1 skipped, 4 passed, 5 total\nSnapshots:   0 total\n"
+        self.assertEqual(checks.executed_tests("jest", jest), {"executed": 4, "skipped": 1, "todo": 0})
+        self.assertEqual(checks.executed_tests("jest", "Tests:       0 total\n"), {"executed": 0, "skipped": 0, "todo": 0})
+        for runner in ("node", "unittest", "jest"):
+            self.assertIsNone(checks.executed_tests(runner, "exited 0 without a summary\n"))
+        with self.assertRaises(ValueError):
+            checks.executed_tests("unknown-runner", spec)
+
+    def test_passing_runner_with_zero_executed_or_missing_summary_fails_closed(self):
+        cases = {
+            "node-all-skipped": ("node", "print('ℹ tests 3'); print('ℹ pass 0'); print('ℹ skipped 3')"),
+            "node-no-tests": ("node", "print('ℹ tests 0'); print('ℹ pass 0')"),
+            "unittest-all-skipped": ("unittest", "import sys; sys.stderr.write('Ran 2 tests in 0.001s\\n\\nOK (skipped=2)\\n')"),
+            "jest-no-tests": ("jest", "print('Tests:       0 total')"),
+            "missing-summary": ("node", "print('exited 0 without running anything')"),
+        }
+        for name, (runner, body) in cases.items():
+            with self.subTest(name):
+                later = self.parent / f"later-{name}"
+                status, receipt = self.run_fixture(f"vacuous-{name}", self.fixture_contract(
+                    (runner, [sys.executable, "-c", body], {}),
+                    (None, [sys.executable, "-c", f"from pathlib import Path; Path({str(later)!r}).touch()"], {})))
+                self.assertEqual(status, 1)
+                self.assertEqual(receipt["status"], "failed")
+                first = receipt["results"][0]
+                self.assertEqual((first["returncode"], first["status"]), (0, "failed"))
+                self.assertIn("qualification_error", first)
+                self.assertEqual(len(receipt["not_run"]), 1)
+                self.assertFalse(later.exists())
+                self.assertTrue(receipt["scratch_removed"])
+
+    def test_executed_counts_are_reported_and_partial_skips_still_pass(self):
+        status, receipt = self.run_fixture("counted", self.fixture_contract(
+            ("node", [sys.executable, "-c", "print('ℹ tests 3'); print('ℹ pass 2'); print('ℹ skipped 1')"], {}),
+            ("unittest", [sys.executable, "-c", "import sys; sys.stderr.write('Ran 4 tests in 0.010s\\n\\nOK (skipped=1)\\n')"], {}),
+            ("jest", [sys.executable, "-c", "print('Tests:       1 skipped, 2 passed, 3 total')"], {}),
+            (None, [sys.executable, "-c", "pass"], {})))
+        self.assertEqual(status, 0)
+        self.assertEqual(receipt["status"], "passed")
+        self.assertEqual([result.get("executed_tests", {}).get("executed") for result in receipt["results"]], [2, 3, 2, None])
+        self.assertEqual(receipt["executed_test_totals"], {"fixture": 7})
+
+    def test_real_node_and_unittest_runs_without_executed_cases_fail_closed(self):
+        fixtures = self.root / "packages"
+        (fixtures / "skipped.test.mjs").write_text("import test from 'node:test';\ntest.skip('never runs', () => {});\ntest.todo('later');\n")
+        (fixtures / "empty.test.mjs").write_text("// Registers no tests.\n")
+        (fixtures / "ran.test.mjs").write_text("import test from 'node:test';\ntest('runs', () => {});\ntest.skip('skipped', () => {});\n")
+        (fixtures / "skipped.test.py").write_text("import unittest\n\n\nclass Skipped(unittest.TestCase):\n"
+                                                  "    @unittest.skip('fixture')\n    def test_never(self):\n        pass\n\n\n"
+                                                  "if __name__ == '__main__':\n    unittest.main()\n")
+        node = ["node", "--test", "--test-concurrency=1"]
+        for index, (argv, expected) in enumerate(((node + ["packages/skipped.test.mjs"], 1), (node + ["packages/empty.test.mjs"], 1),
+                                                   (node + ["packages/ran.test.mjs", "packages/empty.test.mjs"], 1),
+                                                   ([sys.executable, "-B", "packages/skipped.test.py"], 1),
+                                                   (node + ["packages/ran.test.mjs"], 0))):
+            with self.subTest(argv=argv[-1]):
+                status, receipt = self.run_fixture(f"real-{index}", self.fixture_contract((checks.runner_for(argv), argv, {})))
+                self.assertEqual(status, expected, (self.parent / f"real-{index}" / receipt["results"][0]["log"]).read_text())
+                self.assertEqual(receipt["results"][0]["returncode"], 0)
+                counts = receipt["results"][0]["executed_tests"]
+                if argv[-1] == "packages/empty.test.mjs":
+                    self.assertEqual(counts["empty_files"], ["packages/empty.test.mjs"])
+                elif expected:
+                    self.assertEqual(counts["executed"], 0)
+                else:
+                    self.assertEqual(counts, {"executed": 1, "skipped": 1, "todo": 0, "empty_files": []})
+
+    def test_vacuous_background_shard_fails_and_stops_later_commands(self):
+        shard = "print('ℹ tests 2'); print('ℹ pass 0'); print('ℹ skipped 2')"
+        later = self.parent / "after-vacuous-shard"
+        status, receipt = self.run_fixture("vacuous-shard", self.fixture_contract(
+            ("node", [sys.executable, "-c", shard], {"background": True, "shard": "1/1"}),
+            (None, [sys.executable, "-c", "import time; time.sleep(0.5)"], {}),
+            (None, [sys.executable, "-c", f"from pathlib import Path; Path({str(later)!r}).touch()"], {})))
+        self.assertEqual(status, 1)
+        self.assertEqual(receipt["results"][0]["status"], "failed")
+        self.assertIn("executed 0 tests", receipt["results"][0]["qualification_error"])
+        self.assertFalse(later.exists())
+        self.assertEqual(len(receipt["not_run"]), 1)
 
 
 if __name__ == "__main__":

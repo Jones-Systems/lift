@@ -1,8 +1,8 @@
 # lift
 
-The temporary public code-development and test repository for Form. Keep a
-matching private Form PR for each code change; see
-[PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md).
+The public code-development and test repository for Form. Develop variations
+in Lift and promote selected changes to `build/lift`. Form pulls batched
+trunk checkpoints independently. See [PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md).
 The source revision and publication exclusions are recorded in
 [SOURCE-SNAPSHOT.json](SOURCE-SNAPSHOT.json).
 
@@ -29,8 +29,7 @@ installation, process survival and screenshot capture. These checks do not prove
 authenticated product flows. See [BUILD.md](BUILD.md) for commands and limits.
 
 The required routine merge check is **Public app, API and portable checks**.
-The launch workflow remains an existing paired Form qualification hold under
-[PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md).
+It runs the Tier 0 public-boundary guard before dependency setup.
 
 **Lift native E2E** is the separate advisory installed-app journey suite. It
 runs nightly, manually, or on relevant same-repository PRs carrying the
