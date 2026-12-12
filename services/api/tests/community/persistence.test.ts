@@ -8,9 +8,34 @@ import { actor, install, service } from './fixture.js';
 import { DomainError } from '../../src/errors.js';
 
 const cleanup = new Set<() => Promise<void>>();
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, async () => {
-  for (const dispose of cleanup) await dispose(); process.exit(signal === 'SIGINT' ? 130 : 143);
-});
+let signalsAttached = false;
+const detachSignalHandlers = () => {
+  if (!signalsAttached || cleanup.size > 0) return;
+  signalsAttached = false;
+  process.off('SIGINT', onSigint);
+  process.off('SIGTERM', onSigterm);
+};
+const handleSignal = (signal: NodeJS.Signals) => {
+  process.exitCode = signal === 'SIGINT' ? 130 : 143;
+  const active = [...cleanup];
+  cleanup.clear();
+  detachSignalHandlers();
+  void Promise.allSettled(active.map(dispose => dispose())).then(results => {
+    for (const result of results) {
+      if (result.status === 'rejected') console.error('Community fixture cleanup failed', result.reason);
+    }
+  }).finally(() => {
+    if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+  });
+};
+const onSigint = () => handleSignal('SIGINT');
+const onSigterm = () => handleSignal('SIGTERM');
+const attachSignalHandlers = () => {
+  if (signalsAttached) return;
+  signalsAttached = true;
+  process.once('SIGINT', onSigint);
+  process.once('SIGTERM', onSigterm);
+};
 async function durable(run: (f: { path: string; open: () => Database.Database; workers: Set<Worker> }) => Promise<void>): Promise<void> {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'community-')); const path = join(root, 'synthetic.sqlite');
@@ -21,8 +46,13 @@ async function durable(run: (f: { path: string; open: () => Database.Database; w
     for (const db of dbs) if (db.open) db.close(); dbs.clear(); rmSync(root, { recursive: true, force: true });
   };
   cleanup.add(dispose);
+  attachSignalHandlers();
   try { await run({ path, open, workers }); }
-  finally { await dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+  finally {
+    try { await dispose(); }
+    finally { cleanup.delete(dispose); detachSignalHandlers(); }
+    assert.equal(existsSync(root), false);
+  }
 }
 
 test('community: populated migration, restart, consumed token and no secret persistence', async () => {
