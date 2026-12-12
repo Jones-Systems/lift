@@ -84,6 +84,58 @@ test('weekDates crosses a month and a year end', () => {
   assert.equal(wp.shortDay(dates[4]), 'Fri, Jan 1');
 });
 
+test('firstWeek starts today and keeps taps and the commitment tied to the same weekdays', () => {
+  const today = new Date(2026, 0, 14, 23, 55);
+  const workouts = Object.freeze([1, 3, 5]);
+  const { days, range } = wp.firstWeek(today, workouts);
+  assert.equal(range, 'Wed, Jan 14 – Tue, Jan 20');
+  assert.deepEqual(days.map(d => d.date.getDate()), [14, 15, 16, 17, 18, 19, 20]);
+  assert.deepEqual(days.map(d => d.day), [3, 4, 5, 6, 7, 1, 2]);
+  assert.deepEqual(days.filter(d => d.isToday).map(d => d.day), [3]);
+  assert.deepEqual(days.filter(d => d.workout).map(d => d.day), [3, 5, 1]);
+  assert.deepEqual(wp.orderedWeekdays(workouts, today), [3, 5, 1]);
+  assert.deepEqual(wp.orderedWeekdays(workouts), [1, 3, 5]);
+
+  const pick = wp.moveWorkoutDay(workouts, null, days[0].day);
+  const move = wp.moveWorkoutDay(pick.weekdays, pick.picked, days[6].day);
+  assert.deepEqual(move.weekdays, [1, 2, 5]);
+  const edited = wp.firstWeek(today, move.weekdays);
+  assert.equal(edited.range, range);
+  assert.equal(edited.days[0].isToday, true);
+  assert.equal(edited.days[0].workout, false);
+  assert.deepEqual(edited.days.filter(d => d.workout).map(d => d.day), [5, 1, 2]);
+  assert.deepEqual(wp.orderedWeekdays(move.weekdays, today), [5, 1, 2]);
+  assert.equal(wp.shortDay(wp.commitmentEnd('2026-01-14')), 'Tue, Feb 10');
+});
+
+test('firstWeek moves stay on local calendar days through DST, leap day and New Year', () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = 'America/New_York';
+    for (const [start, range, dates, target] of [
+      ['2026-03-06', 'Fri, Mar 6 – Thu, Mar 12', [6, 7, 8, 9, 10, 11, 12], 'Mon, Mar 9'],
+      ['2026-10-30', 'Fri, Oct 30 – Thu, Nov 5', [30, 31, 1, 2, 3, 4, 5], 'Mon, Nov 2'],
+      ['2028-02-27', 'Sun, Feb 27 – Sat, Mar 4', [27, 28, 29, 1, 2, 3, 4], 'Wed, Mar 1'],
+      ['2026-12-30', 'Wed, Dec 30, 2026 – Tue, Jan 5, 2027', [30, 31, 1, 2, 3, 4, 5], 'Sat, Jan 2'],
+    ]) {
+      const today = wp.parseCivil(start);
+      const week = wp.firstWeek(today, []);
+      assert.equal(week.range, range);
+      assert.deepEqual(week.days.map(d => d.date.getDate()), dates);
+      assert.ok(week.days.every(d => d.date.getHours() === 12 && d.day === (d.date.getDay() || 7)));
+      assert.equal(week.days[6].date.getTime(), wp.commitmentEnd(start, 1).getTime());
+      const [from, , , to, , , last] = week.days;
+      const pick = wp.moveWorkoutDay([from.day, last.day], null, from.day);
+      const move = wp.moveWorkoutDay(pick.weekdays, pick.picked, to.day);
+      const workouts = wp.firstWeek(today, move.weekdays).days.filter(d => d.workout);
+      assert.deepEqual(workouts.map(d => wp.shortDay(d.date)), [target, wp.shortDay(last.date)]);
+      assert.deepEqual(wp.orderedWeekdays(move.weekdays, today), [to.day, last.day]);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous;
+  }
+});
+
 test('longDate, shortDay and parseCivil agree on the civil day', () => {
   assert.equal(wp.longDate(new Date(2026, 11, 2, 12)), 'Wednesday, December 2');
   assert.equal(wp.shortDay('2026-12-02'), 'Wed, Dec 2');

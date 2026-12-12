@@ -71,7 +71,7 @@ test('the test override wins over the environment and null returns to it', () =>
   restore();
 });
 
-test('every motion flag defaults on and the feature object has exactly the four documented flags', () => {
+test('every motion flag defaults on and the feature object has exactly the five documented flags', () => {
   const flags = flagsWith();
-  assert.deepEqual(flags.DEFAULT_FEATURES, { stageFigureDemos: true, tryRepFigure: true, readyHingeUnfold: true, paperSun: true });
+  assert.deepEqual(flags.DEFAULT_FEATURES, { stageFigureDemos: true, tryRepFigure: true, readyHingeUnfold: true, paperSun: true, figureNod: true });
 });

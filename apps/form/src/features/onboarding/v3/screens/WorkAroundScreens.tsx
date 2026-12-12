@@ -7,7 +7,9 @@ import { PlainAction, Sheet, TextAnswer } from '../../../shared/ui';
 import { t } from '../../../shared/tokens';
 import { AREAS, TEXT_LIMITS, areasPhrase } from '../../model';
 import { toggleArea } from '../choices';
-import { AreaChip, ChoiceCard, ScreenBody, ScreenHead, WrapRow } from '../controls';
+import { ScreenHead } from '../../../../coreLab/live/onboarding/Head';
+import { AreaChip, ChoiceCard } from '../../../../coreLab/live/onboarding/Choices';
+import { ScreenBody, WrapRow } from '../controls';
 import { COPY } from '../copy';
 import type { ScreenCtx } from './context';
 

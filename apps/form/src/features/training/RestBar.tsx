@@ -5,6 +5,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import type { Theme } from '../../coreLab/contract';
 import { useTextScale } from '../../variants/a/theme';
 import { fadeTiming, motionDuration } from '../shared/motion';
 import { Entrance, PressFeedback, ProgressRing } from '../shared/motionPrimitives';
@@ -22,6 +23,7 @@ const workout = variantTheme?.native.workout;
 const forestAction = variantTheme?.native.forestAction;
 
 type Props = {
+  theme?: Theme;
   store: RestStore;
   /** +1 on every start, resume and adjustment (the ring restarts its drain on it). */
   epoch: number;
@@ -38,6 +40,7 @@ type Props = {
   onPause(): void;
   onResume(): void;
   onAdjust(deltaSeconds: -15 | 15): void;
+  onAddThirty?(): void;
   onSkip(): void;
   testID?: string;
 };
@@ -51,7 +54,7 @@ function saveStatus(saveState: RestSaveState, setNumber: number | null): { text:
 }
 
 export function RestBar({ store, epoch, announceKey, saveState, originSetNumber, readyLabel, compact, presented,
-  onPause, onResume, onAdjust, onSkip, testID = 'a-rest' }: Props) {
+  onPause, onResume, onAdjust, onSkip, theme, onAddThirty, testID = 'a-rest' }: Props) {
   const rest = useSyncExternalStore(store.subscribe, store.snapshot);
   const reduceMotion = useReduceMotion();
   const { fontScale } = useTextScale();
@@ -66,7 +69,9 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
 
   // Background crossfade from surface to success when the rest finishes.
   const done = useSharedValue(finished ? 1 : 0);
-  useEffect(() => { done.value = withTiming(finished ? 1 : 0, fadeTiming(reduceMotion, motionDuration.quick)); }, [finished, reduceMotion, done]);
+  useEffect(() => {
+    if (!theme) done.value = withTiming(finished ? 1 : 0, fadeTiming(reduceMotion, motionDuration.quick));
+  }, [finished, reduceMotion, done, theme]);
   const doneStyle = useAnimatedStyle(() => ({ opacity: done.value }));
 
   // Announcements: once per rest, once per finish, and only while presented.
@@ -93,34 +98,78 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
   const groupLabel = finished
     ? `${TC.restDone}. ${readyLabel}.`
     : TC.restA11y(seconds, [rest.status === 'paused' ? TC.restPaused : '', save.spoken].filter(Boolean).join(' '));
-  const onForest = !finished && !!workout;
-  const ringColor = finished ? t.color.success : onForest ? t.color.action : actionText;
+  const onForest = !theme && !finished && !!workout;
+  const ringColor = finished ? t.color.success : theme?.action ?? (onForest ? t.color.action : actionText);
   const { remainingMs, totalMs } = drive.current;
   const ring = rest.status === 'running'
     ? { progress: 0, transition: { durationMs: remainingMs, easing: 'linear' } as const, restartKey: epoch, restartFrom: Math.min(1, remainingMs / totalMs) }
     : { progress: rest.status === 'paused' ? Math.min(1, remainingMs / totalMs) : 0, transition: { durationMs: 0 } as const };
   const grid = fontScale >= DOCK_TILES_MAX_FONT_SCALE;
+  const extend = [
+    ['add', TC.restAdd, TC.restAddA11y, () => onAdjust(STEP_SECONDS)],
+    ...(theme && onAddThirty ? [['add-30', '+30s', 'Add 30 seconds', onAddThirty]] as const : []),
+  ] as const;
   const buttons = finished
-    ? ([['add', TC.restAdd, TC.restAddA11y, () => onAdjust(STEP_SECONDS)], ['skip', TC.restDismiss, TC.restDismissA11y, onSkip]] as const)
+    ? ([...extend, ['skip', TC.restDismiss, TC.restDismissA11y, onSkip]] as const)
     : ([
       ['sub', TC.restSubtract, TC.restSubtractA11y, () => onAdjust(-15)],
-      ['add', TC.restAdd, TC.restAddA11y, () => onAdjust(STEP_SECONDS)],
+      ...extend,
       rest.status === 'paused'
         ? ['resume', TC.restResume, TC.restResumeA11y, onResume] as const
         : ['pause', TC.restPause, TC.restPauseA11y, onPause] as const,
       ['skip', TC.restSkip, TC.restSkipA11y, onSkip],
     ] as const);
 
+  const summary = (
+    <View testID={`${testID}-summary`} accessible accessibilityRole="summary" accessibilityLabel={groupLabel}
+      style={theme ? [s.head, s.liveHead] : s.head}>
+      <ProgressRing testID={`${testID}-ring`} size={RING_SIZE} strokeWidth={RING_STROKE} color={ringColor}
+        trackColor={theme?.line ?? (onForest ? workout?.controlBorder : t.color.line)} {...ring} />
+      <Txt role="bodyStrong" testID={`${testID}-time`} style={[s.time, onForest && s.forestNumeral,
+        theme && { color: theme.ink, fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.bold, fontSize: 23, lineHeight: 28 }]}>
+        {formatRest(rest.remainingMs)}
+      </Txt>
+      <Txt role="meta" tone="secondary" testID={`${testID}-status`} style={[s.status, onForest && s.forestSecondary,
+        theme && { flexGrow: 1, flexBasis: grid ? '100%' : 0, color: theme.ink, fontFamily: theme.bold }]}>{statusText}</Txt>
+    </View>
+  );
+  if (theme) {
+    const controls = buttons.filter(([id]) => id !== 'skip');
+    const radius = theme.id === 'pace' ? 10 : 24;
+    return (
+      <View testID={testID} style={[s.liveBar, { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
+        <View style={s.liveTop}>
+          {summary}
+          {!compact && (
+            <PressFeedback testID={`${testID}-skip`} onPress={onSkip} style={s.skip}
+              accessibilityLabel={finished ? TC.restDismissA11y : TC.restSkipA11y}>
+              <Txt role="bodyStrong" style={{ color: theme.action, fontFamily: theme.bold }}>{finished ? TC.restDismiss : TC.restSkip}</Txt>
+            </PressFeedback>
+          )}
+        </View>
+        {!compact && (
+          <View style={[s.buttons, s.liveButtons, grid && s.grid]}>
+            {controls.map(([id, label, a11y, onPress]) => {
+              const playback = id === 'pause' || id === 'resume';
+              return (
+                <PressFeedback key={id} testID={`${testID}-${id}`} accessibilityLabel={a11y} onPress={onPress}
+                  style={[s.button, s.liveButton, { backgroundColor: playback ? theme.ink : theme.card, borderRadius: radius },
+                    playback && !grid && s.playback, grid && s.gridButton]}>
+                  <Txt role="bodyStrong" style={[s.liveText, { color: playback ? theme.card : theme.ink, fontFamily: theme.bold }]}>{label}</Txt>
+                </PressFeedback>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
     <Entrance from="up">
       <View testID={testID} style={[s.bar, onForest && s.forest]}>
         <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.doneFill, doneStyle]} />
-        <View testID={`${testID}-summary`} accessible accessibilityRole="summary" accessibilityLabel={groupLabel} style={s.head}>
-          <ProgressRing testID={`${testID}-ring`} size={RING_SIZE} strokeWidth={RING_STROKE} color={ringColor} trackColor={onForest ? workout?.controlBorder : t.color.line}
-            {...ring} />
-          <Txt role="bodyStrong" style={[s.time, onForest && s.forestNumeral]} testID={`${testID}-time`}>{formatRest(rest.remainingMs)}</Txt>
-          <Txt role="meta" tone="secondary" style={[s.status, onForest && s.forestSecondary]} testID={`${testID}-status`}>{statusText}</Txt>
-        </View>
+        {summary}
         {compact ? null : (
           <View style={[s.buttons, grid && s.grid]}>
             {buttons.map(([id, label, a11y, onPress]) => (
@@ -137,6 +186,14 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
 }
 
 const s = StyleSheet.create({
+  liveBar: { paddingHorizontal: 6, paddingBottom: 6, gap: 2 },
+  liveHead: { flex: 1, columnGap: 8, rowGap: 2 },
+  liveTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  skip: { minHeight: 44, minWidth: 48, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  liveButtons: { gap: 4 },
+  liveButton: { paddingHorizontal: 2 },
+  liveText: { textAlign: 'center' },
+  playback: { flex: 1.55 },
   bar: { gap: t.space.s8, backgroundColor: t.color.surface, borderRadius: t.radius.field, borderCurve: 'continuous', overflow: 'hidden' },
   forest: { backgroundColor: workout?.fill, padding: t.space.s8 },
   forestNumeral: { color: workout?.numeral },

@@ -5,6 +5,8 @@ import {
   type KeyboardTypeOptions, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useLiveDesign } from '../../coreLab/live/context';
+import { webChoice } from './webChoice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
@@ -47,13 +49,15 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
 }) {
   const insets = useSafeAreaInsets();
   const scroller = useRef<ScrollView>(null);
+  const theme = useLiveDesign()?.theme;
+  const fill = theme ? [s.fill, { backgroundColor: theme.paper }] : s.fill;
   const hasSticky = !!sticky;
   // React.Children.toArray drops a null (or boolean) nav, which moves the sticky child up to index 0.
   const stickyIndex = nav === null || typeof nav === 'boolean' ? 0 : 1;
   return (
-    <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView testID={testID} style={fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {variantTheme ? <LightBackdrop /> : null}
-      <ScrollView ref={scroller} style={variantTheme ? s.scroll : s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+      <ScrollView ref={scroller} style={variantTheme ? s.scroll : fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never"
         {...(hasSticky ? { stickyHeaderIndices: [stickyIndex] } : null)}
         {...(onScroll ? {
@@ -67,7 +71,7 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
       </ScrollView>
       {scrollToTopKey === undefined ? null : <ScrollToTopOnChange scroller={scroller} changeKey={scrollToTopKey} />}
       {topInsetColor ? <View pointerEvents="none" style={[s.topInset, { height: insets.top, backgroundColor: topInsetColor }]} /> : null}
-      {footer ? <View style={[s.footer, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>{footer}</View> : null}
+      {footer ? <View style={[s.footer, theme && { backgroundColor: theme.paper }, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
 }
@@ -107,12 +111,13 @@ export function backAccessibilityLabel(back: string): string {
 export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack?: () => void; trailing?: ReactNode; leading?: ReactNode }) {
   const { large } = useTextScale();
   const collapse = large && !!trailing;
+  const theme = useLiveDesign()?.theme;
   return (
     <View style={[s.nav, collapse && s.navCollapsed]}>
       {back ? (
         <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={backAccessibilityLabel(back)} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
-          <Icon name="chevron-left" size={L.icon.standard} color={actionText} />
+          <Icon name="chevron-left" size={L.icon.standard} color={theme?.action ?? actionText} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
         </Pressable>
       ) : leading ?? <View />}
@@ -266,6 +271,7 @@ export function ChoiceRow({ title, detail, selected, onPress, multi, testID, dis
   const inactive = !!disabled || pending;
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
+      {...webChoice(multi ? 'checkbox' : 'radio', { checked: selected, busy: pending })}
       accessibilityState={{ checked: selected, disabled: inactive, busy: pending }} disabled={inactive}
       onPress={() => { if (inactive) return; if (!silent) selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected, pressed && !selected && s.pressed]}>
@@ -291,7 +297,7 @@ export function Choices({ children, multi }: { children: ReactNode; multi?: bool
 export function ChipChoice({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID?: string }) {
   const outline = useEssentialOutline();
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} {...webChoice("checkbox", { checked: selected })}
       onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
@@ -316,7 +322,7 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID 
         const on = item.value === selected;
         return (
           <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined}
-            accessibilityRole="radio" accessibilityState={{ checked: on }}
+            accessibilityRole="radio" accessibilityState={{ checked: on }} {...webChoice("radio", { checked: on })}
             onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
           </Pressable>

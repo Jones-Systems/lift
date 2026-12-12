@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import type { PerformedSet, PlanItem, Preferences, WorkoutSession } from '../../api/domain';
+import { useLiveDesign } from '../../coreLab/live/context';
 import { tabular, useTextScale } from '../../variants/a/theme';
 import { Icon } from '../shared/icons';
 import { useHighlight } from '../shared/motionFeedback';
@@ -187,15 +188,18 @@ export function ExerciseStatRow({ name, sets, reps, volumeKg, bestKg, unit, last
 export function SessionRow({ session, meta, onPress, last }: {
   session: WorkoutSession; meta: readonly string[]; onPress: () => void; last?: boolean;
 }) {
+  const theme = useLiveDesign()?.theme;
   return (
     <Pressable testID={`a-history-${session.id}`} accessibilityRole="button" onPress={onPress}
       accessibilityLabel={`${session.planSnapshot.name}, ${meta.join(', ')}`}
-      style={({ pressed }) => [s.hrow, last && s.last, pressed && s.pressed]}>
+      style={({ pressed }) => [s.hrow, last && s.last, theme
+        ? { borderBottomColor: theme.line, backgroundColor: pressed ? theme.soft : theme.paper }
+        : pressed && s.pressed]}>
       <View style={s.hText}>
-        <Txt role="bodyStrong">{session.planSnapshot.name}</Txt>
-        <MetaLine items={meta} />
+        <Txt role="bodyStrong" style={theme && { color: theme.ink }}>{session.planSnapshot.name}</Txt>
+        <MetaLine items={meta} color={theme?.muted} />
       </View>
-      <View style={s.chev}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>
+      <View style={s.chev}><Icon name="chevron-right" size={L.icon.inline} color={theme?.muted ?? t.color.secondary} /></View>
     </Pressable>
   );
 }
@@ -208,6 +212,9 @@ export function SessionRow({ session, meta, onPress, last }: {
  */
 export function WeekBars({ weeks, density = 'regular' }: { weeks: readonly { start: Date; count: number }[]; density?: 'regular' | 'compact' }) {
   const { large } = useTextScale();
+  const theme = useLiveDesign()?.theme;
+  const unit = theme ? [s.unit, { backgroundColor: theme.action }] : s.unit;
+  const baseline = theme ? [s.barWrap, { borderBottomColor: theme.line }] : s.barWrap;
   const compact = density === 'compact';
   const summary = `Workouts finished per week. ${weeks.map((w) => `Week of ${weekLabel(w.start)}: ${w.count}`).join(', ')}.`;
   const labelled = (i: number) => !compact || i === 0 || i === 4 || i === 8 || i === weeks.length - 1;
@@ -215,16 +222,17 @@ export function WeekBars({ weeks, density = 'regular' }: { weeks: readonly { sta
     <View accessible accessibilityRole="image" accessibilityLabel={summary} style={[s.chart, compact && s.chartCompact, large && s.chartAuto]}>
       {weeks.map((w, i) => (
         <View key={w.start.toISOString()} style={[s.col, compact && s.colCompact]}>
-          {compact && w.count === 0
-            ? <Txt role="caption" style={[tabular, s.chartValue, s.hiddenValue]}>0</Txt>
-            : <Txt role={compact ? 'caption' : 'bodyStrong'} style={[tabular, s.chartValue]}>{String(w.count)}</Txt>}
-          <View style={s.barWrap}>
+          <Txt role={compact ? 'caption' : 'bodyStrong'}
+            style={[tabular, s.chartValue, theme && { color: theme.ink }, compact && w.count === 0 && s.hiddenValue]}>
+            {String(w.count)}
+          </Txt>
+          <View style={baseline}>
             <View style={[s.barStack, compact && s.barStackCompact]}>
-              {Array.from({ length: w.count }, (_, k) => <View key={k} style={s.unit} />)}
+              {Array.from({ length: w.count }, (_, k) => <View key={k} style={unit} />)}
             </View>
           </View>
           {labelled(i)
-            ? <Txt role="caption" tone="secondary" style={s.chartLabel}>{weekLabel(w.start)}</Txt>
+            ? <Txt role="caption" tone="secondary" style={[s.chartLabel, theme && { color: theme.muted }]}>{weekLabel(w.start)}</Txt>
             : <Txt role="caption" style={[s.chartLabel, s.hiddenValue]}>{weekLabel(w.start)}</Txt>}
         </View>
       ))}

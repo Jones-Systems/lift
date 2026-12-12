@@ -1,6 +1,7 @@
 // Commit: "Try it for four weeks?". The card states what the device will keep; "I'm in" saves the commitment
 // on this iPhone, the stamp draws, and the footer's pill relabels. A failed save says so inline.
 import { StyleSheet, View } from 'react-native';
+import { useLiveDesign } from '../../../../coreLab/live/context';
 import { CheckMark } from '../../../../variants/a/art';
 import { Notice, Txt } from '../../../../variants/a/primitives';
 import { useEssentialOutline } from '../../../../variants/a/theme';
@@ -8,35 +9,50 @@ import { Entrance } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { L, t } from '../../../shared/tokens';
 import { surfaceStyle } from '../../../shared/light';
-import { localDate, type Commitment } from '../../draft';
-import { WEEKDAY_SHORT, commitmentEnd, shortDay } from '../weekPlacement';
-import { ScreenBody, ScreenHead } from '../controls';
+import { COMMITMENT_WEEKS, localDate } from '../../draft';
+import { WEEKDAY_SHORT, commitmentEnd, orderedWeekdays, shortDay } from '../weekPlacement';
+import { ScreenHead } from '../../../../coreLab/live/onboarding/Head';
+import { ScreenBody } from '../controls';
 import { COPY } from '../copy';
 import type { ScreenCtx } from './context';
 
 export type CommitState = 'idle' | 'saving' | 'saved' | 'failed';
 
 export function CommitScreen({ ctx, state, days }: { ctx: ScreenCtx; state: CommitState; days: number }) {
+  const theme = useLiveDesign()?.theme;
   const reduce = useReduceMotion();
   const outline = useEssentialOutline();
-  const weekdays = [...(ctx.draft.weekdays ?? [])].sort((a, b) => a - b);
+  const weekdays = orderedWeekdays(ctx.draft.weekdays ?? [], theme ? ctx.today : undefined);
+  const perWeek = COPY.commit.perWeek(days, weekdays.map(day => WEEKDAY_SHORT[day - 1]).join(', '));
   const start = localDate(ctx.today);
-  const commitment: Commitment = { daysPerWeek: days, weeks: 4, startedOn: start };
+  const end = commitmentEnd(start, COMMITMENT_WEEKS);
+  const saved = state === 'saved';
+  const card = theme ? {
+    backgroundColor: saved ? theme.soft : theme.card, borderColor: saved ? theme.action : theme.line,
+    borderWidth: 1.5, borderRadius: theme.radius, padding: 18, gap: 12,
+  } : s.card;
   return (
     <>
       <ScreenHead title={COPY.commit.title} titleRef={ctx.titleRef} />
       <ScreenBody>
         <Entrance from="scale">
-          <View testID="a-commit-card" style={[s.card, outline]}>
-            <Txt role="bodyStrong">{COPY.commit.perWeek(days, weekdays.map(day => WEEKDAY_SHORT[day - 1]).join(', '))}</Txt>
-            <Txt role="body">{COPY.commit.span(shortDay(commitment.startedOn), shortDay(commitmentEnd(commitment.startedOn)))}</Txt>
-            <View style={s.captionRow}>
-              {state === 'saved' ? (
+          <View testID="a-commit-card" style={[card, outline]}>
+            {theme && (
+              <Txt role="exerciseTitle" testID="a-commit-total" style={{ color: theme.action, fontFamily: theme.display }}>
+                {`${days * COMMITMENT_WEEKS} workouts in all`}
+              </Txt>
+            )}
+            <Txt role="bodyStrong" style={theme && { fontFamily: theme.bold, color: theme.ink }}>{perWeek}</Txt>
+            <Txt role="body" style={theme && { fontFamily: theme.body, color: theme.ink }}>{COPY.commit.span(shortDay(start), shortDay(end))}</Txt>
+            <View style={[s.captionRow, theme && { borderTopColor: theme.line, borderTopWidth: 1, paddingTop: 12 }]}>
+              {saved ? (
                 <View testID="a-commit-stamp" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  <CheckMark size={L.icon.inline} color={t.color.success} draw reduceMotion={reduce} />
+                  <CheckMark size={L.icon.inline} color={theme?.action ?? t.color.success} draw reduceMotion={reduce} />
                 </View>
               ) : null}
-              <Txt role="meta" tone="secondary">{COPY.commit.caption}</Txt>
+              <Txt role="meta" tone="secondary" style={theme && { flexShrink: 1, fontFamily: theme.body, color: theme.muted }}>
+                {theme && !saved ? 'If you opt in, Form keeps this commitment on this iPhone.' : COPY.commit.caption}
+              </Txt>
             </View>
           </View>
         </Entrance>

@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SurfaceWash } from '../../features/shared/light';
+import { useLiveDesign } from '../../coreLab/live/context';
 import { actionText, light, variantTheme, type ActionColors } from '../../features/shared/tokens';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
@@ -23,9 +24,12 @@ export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: Color
 export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
   const ref = useCapture(captureId);
   const { style: typeStyle, noNativeScaling } = useTypeStyle(role);
+  const theme = useLiveDesign()?.theme;
+  const color = theme && (tone === 'ink' ? theme.ink : tone === 'secondary' ? theme.muted :
+    tone === 'action' ? theme.action : tone === 'onAction' ? theme.onAction : undefined);
   return (
     <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...(noNativeScaling ? { allowFontScaling: false } : {})} {...rest}
-      style={[typeStyle, tones[tone], style]} />
+      style={[typeStyle, color ? { color } : tones[tone], style]} />
   );
 }
 
@@ -89,8 +93,9 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
   const [focused, setFocused] = useState(forced === 'focused');
   const inactive = !!disabled || !!loading;
   const outline = useEssentialOutline();
-  const base = colors?.fill ?? t.color.action;
-  const down = colors?.pressed ?? t.color.actionPressed;
+  const theme = useLiveDesign()?.theme;
+  const base = colors?.fill ?? theme?.action ?? t.color.action;
+  const down = colors?.pressed ?? theme?.ink ?? t.color.actionPressed;
   const border = colors?.border ?? variantTheme?.color.actionBorder;
   const fill = useAnimatedStyle(() => {
     if (inactive) return {};
@@ -99,7 +104,7 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
   });
   const wash = useAnimatedStyle(() => ({ opacity: 1 - pressed.value }));
   const iconName: IconName | undefined = loading ? 'loader-circle' : icon;
-  const fg = inactive ? t.color.secondary : colors?.ink ?? t.color.onAction;
+  const fg = inactive ? t.color.secondary : colors?.ink ?? theme?.onAction ?? t.color.onAction;
   return (
     <Pressable
       ref={ref}
@@ -151,7 +156,9 @@ export type PlainProps = {
 /** Action-green text action, min 44, optional 16 pt chevron; pressed fills selection. */
 export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style, onDark }: PlainProps) {
   const ref = useCapture(captureId);
-  const color = onDark ?? (disabled ? t.color.secondary : tone === 'ink' ? t.color.ink : actionText);
+  const theme = useLiveDesign()?.theme;
+  const color = onDark ?? (disabled ? theme?.muted ?? t.color.secondary
+    : tone === 'ink' ? theme?.ink ?? t.color.ink : theme?.action ?? actionText);
   return (
     <Pressable
       ref={ref}
@@ -159,6 +166,7 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled, expanded }}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [

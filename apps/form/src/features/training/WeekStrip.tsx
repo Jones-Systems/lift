@@ -1,44 +1,58 @@
 // Seven cells, Monday to Sunday of the schedule's week. Sticky under the nav (Standard text only; Large text shows the
 // compact line instead). Selecting a day previews it on the Today card; the Today chip returns.
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Icon } from '../shared/icons';
-import { semanticIcon } from '../shared/icons';
+import type { Theme } from '../../coreLab/contract';
+import { useLiveDesign } from '../../coreLab/live/context';
 import type { CivilDate } from '../schedule/dates';
 import type { StripCell } from '../schedule/today';
+import { Icon, semanticIcon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import { PressFeedback, Txt } from '../shared/ui';
 import { HC } from './hubCopy';
 
-function Marker({ marker, past }: { marker: StripCell['marker']; past: boolean }) {
-  if (marker === 'planned') return <View style={[s.dot, past && s.dotPast]} />;
-  if (marker === 'done') return <Icon name={semanticIcon.success} size="status" color={t.color.success} />;
-  if (marker === 'skipped') return <View style={s.ring} />;
+function Marker({ marker, past, theme }: { marker: StripCell['marker']; past: boolean; theme?: Theme }) {
+  if (marker === 'planned') return <View style={[s.dot, theme && { backgroundColor: theme.action }, past && s.dotPast]} />;
+  if (marker === 'done') return <Icon name={semanticIcon.success} size="status" color={theme?.action ?? t.color.success} />;
+  if (marker === 'skipped') return <View style={[s.ring, theme && { borderColor: theme.muted }]} />;
   return <View style={s.markerSpace} />;
 }
 
 export function WeekStrip({ cells, selected, onSelect, onToday, testID = 'a-week-strip' }: {
   cells: readonly StripCell[]; selected: CivilDate; onSelect(date: CivilDate): void; onToday(): void; testID?: string;
 }) {
+  const theme = useLiveDesign()?.theme;
+  const [rowWidth, setRowWidth] = useState(0);
+  // Share only the space left after reserving a full touch target for each day.
+  const spare = Math.max(0, Math.floor(rowWidth) - cells.length * L.dayPicker.targetWidth);
+  const inset = Math.min(t.space.s16, Math.floor(spare / 2));
+  const gap = Math.min(L.dayPicker.gap, Math.floor((spare - 2 * inset) / Math.max(1, cells.length - 1)));
+  const selection = theme ? { backgroundColor: theme.soft } : s.cellSelected;
+  const todayRing = theme ? { borderColor: theme.action } : s.numberToday;
   const today = cells.find(cell => cell.isToday)?.date ?? null;
   const away = today !== null && selected !== today;
   return (
-    <View testID={testID} style={s.strip}>
+    <View testID={testID} style={[s.strip, theme && { backgroundColor: theme.paper, borderBottomColor: theme.line }]}>
       <View style={s.header}>
         <View style={s.spacer} />
         {away ? <PressFeedback kind="row" haptic="selection" testID="a-week-today" accessibilityLabel="Back to today" onPress={onToday}
-          style={s.chip}><Txt role="meta" tone="action">{HC.today}</Txt></PressFeedback> : null}
+          style={s.chip}><Txt role="meta" tone="action" style={theme && { color: theme.action }}>{HC.today}</Txt></PressFeedback> : null}
       </View>
-      <View style={s.cells}>
+      <View onLayout={theme ? event => setRowWidth(event.nativeEvent.layout.width) : undefined}
+        style={[s.cells, theme && { paddingHorizontal: inset, gap }]}>
         {cells.map(cell => {
           const on = cell.date === selected;
+          const tone = cell.isPast ? 'secondary' : on ? 'action' : 'ink';
           return (
             <PressFeedback key={cell.date} kind="row" haptic="selection" testID={`a-week-day-${cell.date}`} accessibilityLabel={cell.label}
-              accessibilityState={{ selected: on }} onPress={() => onSelect(cell.date)} style={[s.cell, on && s.cellSelected]}>
-              <Txt role="meta" tone="secondary">{cell.narrow}</Txt>
-              <View style={[s.number, cell.isToday && s.numberToday]}>
-                <Txt role="bodyStrong" tone={cell.isPast ? 'secondary' : on ? 'action' : 'ink'}>{cell.dayNumber}</Txt>
+              accessibilityState={{ selected: on }} onPress={() => onSelect(cell.date)} style={[s.cell, on && selection]}>
+              <Txt role="meta" tone="secondary" style={theme && { color: theme.muted }}>{cell.narrow}</Txt>
+              <View style={[s.number, cell.isToday && todayRing]}>
+                <Txt role="bodyStrong" tone={tone} style={theme && { color: tone === 'secondary' ? theme.muted : theme[tone] }}>
+                  {cell.dayNumber}
+                </Txt>
               </View>
-              <Marker marker={cell.marker} past={cell.isPast} />
+              <Marker marker={cell.marker} past={cell.isPast} theme={theme} />
             </PressFeedback>
           );
         })}

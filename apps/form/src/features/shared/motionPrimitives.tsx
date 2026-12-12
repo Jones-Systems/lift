@@ -16,6 +16,7 @@ import {
 } from './motion';
 import { useReduceMotion } from './motionProvider';
 import { actionText, light, t } from './tokens';
+import { webChoice } from './webChoice';
 
 const clamp01 = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
 
@@ -94,6 +95,7 @@ export function PressFeedback({
   };
   return (
     <AnimatedPressable
+      {...webChoice(accessibilityRole, accessibilityState)}
       {...rest}
       accessibilityRole={accessibilityRole}
       accessibilityState={isDisabled ? { ...accessibilityState, disabled: true } : accessibilityState}

@@ -704,3 +704,37 @@ test('the source hook forwards the signal while current and drops a late acknowl
   pending.resolve({ set: { ...sourceDraft(2, 8), id: 'set-2', revision: 1 }, sessionRevision: 5 }); await drain();
   assert.equal(acks.length, 1, 'a replaced owner never reports an acknowledgment');
 });
+
+test('finish waits for a matching completed revision, preserving the request after an invalid success', async () => {
+  const invalid = [completed({ id: 'unrelated' }), completed({ planId: 'other' }), completed({ planRevision: 12 }),
+    session({ revision: 5 }), completed({ revision: 4 }), completed({ revision: NaN }), null];
+  for (const response of invalid) {
+    let attempt = 0;
+    const { read, calls } = fixture({ completeWorkout: async () => ++attempt === 1 ? response : completed() });
+    await read().finish();
+    assert.equal(calls.completed.length, 0);
+    assert.equal(read().session.status, 'active');
+    assert.equal(read().complete.state.status, 'unknown');
+    await read().finish();
+    assert.equal(calls.complete.length, 2);
+    assert.deepEqual(calls.complete[1], calls.complete[0]);
+    assert.equal(calls.completed.length, 1);
+  }
+});
+
+test('a terminal readback cannot regress the active revision or switch plans', async () => {
+  let next = completed({ revision: 4 });
+  const { read, calls } = fixture({ completeWorkout: async () => { throw unknown(); }, workout: async () => next });
+  await read().finish();
+  for (const unverified of [next, completed({ planId: 'other' }), completed({ planRevision: 3 }), session({ revision: 2 })]) {
+    next = unverified;
+    await read().reconcile();
+    assert.equal(read().session.status, 'active');
+    assert.equal(read().session.revision, 4);
+    assert.equal(read().complete.state.status, 'unknown');
+    assert.equal(calls.completed.length, 0);
+  }
+  next = completed();
+  await read().reconcile();
+  assert.equal(calls.completed.length, 1);
+});

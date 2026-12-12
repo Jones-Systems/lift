@@ -4,6 +4,9 @@
 // features/shared/illustration only (never figure/exercises or figure/clip, FOUNDATION).
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { AthleteGrip, workoutGrip } from '../../coreLab/athlete/grip';
+import type { Theme } from '../../coreLab/contract';
+import { Stage } from '../../coreLab/live/workout/Stage';
 import { t } from '../shared/tokens';
 import { figureCanCelebrate, figureCycleMs, figureDemoCycles, figureMovementFor, PaperFigure } from '../shared/illustration';
 import { useReduceMotion } from '../shared/motionProvider';
@@ -19,9 +22,10 @@ const UNMATCHED_SIZE = { 200: 120, 120: 96 } as const;
 
 type FigureMode = 'demo' | 'still' | 'celebrate';
 
-export function MovementFigure({ exerciseId, exerciseName, size, presented, offscreen, arrivalKey, yieldSeq, reactionSeq, testID = 'a-workout-figure' }: {
+export function MovementFigure({ exerciseId, exerciseName, loadKg, size, presented, offscreen, arrivalKey, yieldSeq, reactionSeq, theme, testID = 'a-workout-figure' }: {
   exerciseId: string;
   exerciseName: string;
+  loadKg?: number;
   size: 200 | 120;
   /** Workout shown, app active and no sheet open. */
   presented: boolean;
@@ -33,6 +37,7 @@ export function MovementFigure({ exerciseId, exerciseName, size, presented, offs
   yieldSeq: number;
   /** Bumped by the first acknowledged set of this movement: the figure celebrates once. Null otherwise. */
   reactionSeq: number | null;
+  theme?: Theme;
   testID?: string;
 }) {
   const reduceMotion = useReduceMotion();
@@ -94,31 +99,37 @@ export function MovementFigure({ exerciseId, exerciseName, size, presented, offs
   useEffect(() => {
     if (reactionSeq === null || Object.is(seenReaction.current, reactionSeq)) return;
     seenReaction.current = reactionSeq;
-    const { movement: m, reduceMotion: reduced } = latest.current;
-    if (reduced || (m !== null && !figureCanCelebrate(m))) return;
+    const { movement: m, reduceMotion: reduced, live: visible } = latest.current;
+    if (reduced || (theme && !visible) || (m !== null && !figureCanCelebrate(m))) return;
     hold('celebrate', CELEBRATE_HOLD_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reactionSeq]);
 
   useEffect(() => clear, []);
 
-  if (!movement) {
-    return (
-      <View style={s.wrap}>
-        <PaperFigure movement="stand" state={mode === 'celebrate' ? 'celebrate' : 'still'} size={UNMATCHED_SIZE[size]} decorative testID={testID} />
-        <Txt role="meta" tone="secondary" style={s.caption}>{TC.demoNone}</Txt>
-      </View>
-    );
-  }
-
   const canReplay = mode === 'still' && !reduceMotion;
+  const width = !movement ? UNMATCHED_SIZE[size] : theme && size === 200 ? 168 : size;
+  const figure = movement ? (
+    <Pressable accessible={false} disabled={!canReplay} onPress={playDemo}>
+      <PaperFigure movement={movement} state={mode} size={width} paused={!live} label={TC.demoLabel(exerciseName)} testID={testID} />
+    </Pressable>
+  ) : (
+    <PaperFigure movement="stand" state={mode === 'celebrate' ? 'celebrate' : 'still'} size={width} decorative testID={testID} />
+  );
   return (
-    <View style={s.wrap}>
-      <Pressable accessible={false} disabled={!canReplay} onPress={playDemo}>
-        <PaperFigure movement={movement} state={mode} size={size} paused={!live} label={TC.demoLabel(exerciseName)} testID={testID} />
-      </Pressable>
-      {canReplay ? (
-        <PlainAction label={TC.demoReplay} captureId="a-workout-demo-replay" chevron={null} placement="centered" onPress={playDemo} />
+    <View style={theme ? s.live : s.wrap}>
+      {theme ? (
+        <Stage theme={theme} size={width}>
+          <AthleteGrip.Provider value={workoutGrip(movement, exerciseId, exerciseName, loadKg)}>
+            {figure}
+          </AthleteGrip.Provider>
+        </Stage>
+      ) : figure}
+      {!movement ? (
+        <Txt role="meta" tone="secondary" style={theme ? [s.caption, { color: theme.muted }] : s.caption}>{TC.demoNone}</Txt>
+      ) : canReplay ? (
+        <PlainAction label={TC.demoReplay} captureId="a-workout-demo-replay" chevron={null} placement="centered" onPress={playDemo}
+          onDark={theme?.action} />
       ) : null}
     </View>
   );
@@ -126,5 +137,6 @@ export function MovementFigure({ exerciseId, exerciseName, size, presented, offs
 
 const s = StyleSheet.create({
   wrap: { alignItems: 'center', gap: t.space.s8 },
+  live: { alignSelf: 'stretch', alignItems: 'center' },
   caption: { textAlign: 'center' },
 });

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { launchOptions, liveEdition } from './src/coreLab/launch';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -12,9 +14,21 @@ const rootFill = variantTheme?.surfaces.root.fill ?? '#FFFFFF';
 
 export default function App() {
   const fontsReady = useFormFonts();
+  const web = Platform.OS === 'web' && typeof window !== 'undefined';
+  const preview = web && window.location.href === 'about:srcdoc'
+    ? document.getElementById('root')?.getAttribute('data-form-preview') : null;
   const query = Platform.OS === 'web' && typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search)
-    : null;
+    ? new URLSearchParams(window.location.search) : null;
+  const [exitPreview, setExitPreview] = useState(false);
+  const launch = exitPreview ? null : launchOptions(preview ? new URLSearchParams(preview) : query);
+  // Keep the studio out of ordinary launches, including the original numbered editions.
+  const Studio = launch ? (require('./src/coreLab') as typeof import('./src/coreLab')).CoreLab : null;
+  // Only an explicitly built loopback web preview may inspect the account components with fixtures.
+  const inspect = web && !preview && launch && process.env.EXPO_PUBLIC_FORM_INSPECTION === '1'
+    && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) ? query?.get('inspect') : null;
+  const Inspection = inspect ? (require('./src/coreLab/inspection') as typeof import('./src/coreLab/inspection')).EditionInspection : null;
+  const edition = liveEdition();
+  const AccountEdition = edition && !launch ? (require('./src/coreLab/live') as typeof import('./src/coreLab/live')).EditionRuntime : null;
   const gallery = query?.get('gallery') === '1';
   const capture = query?.get('capture') === '3';
   const large = query?.get('device') === 'iphone-17-pro-max';
@@ -34,7 +48,9 @@ export default function App() {
       {variantTheme && Platform.OS !== 'web'
         ? <StatusBar barStyle={variantTheme.appearance === 'dark' ? 'light-content' : 'dark-content'} />
         : null}
-      {fontsReady ? (gallery ? <GalleryShell /> : <FormRuntime
+      {fontsReady ? (launch && Inspection && inspect ? <Inspection edition={launch.edition} at={inspect} />
+        : launch && Studio ? <Studio launch={launch} leave={preview ? undefined : () => setExitPreview(true)} /> : gallery ? <GalleryShell /> :
+          edition && AccountEdition ? <AccountEdition edition={edition} /> : <FormRuntime
         renderSettings={ctx => <SettingsSlot {...ctx} />}
         renderHome={ctx => <TrainingSlot {...ctx} />}
       />) : <View style={styles.fill} />}

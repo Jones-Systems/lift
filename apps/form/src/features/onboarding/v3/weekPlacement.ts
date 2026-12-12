@@ -18,6 +18,14 @@ export type WeekMove = {
 };
 
 const sorted = (days: readonly Weekday[]): Weekday[] => [...days].sort((a, b) => a - b);
+const daysAhead = (day: Weekday, start: Weekday) => (day - start + 7) % 7;
+
+/** Preserve the schedule's Monday-first order unless displaying a week starting today. */
+export function orderedWeekdays(days: readonly Weekday[], today?: Date): Weekday[] {
+  if (!today) return sorted(days);
+  const start = weekdayOf(today);
+  return [...days].sort((a, b) => daysAhead(a, start) - daysAhead(b, start));
+}
 
 /**
  * Tap a workout day to pick it up, a rest day to place it there, or the picked day again to put it down.
@@ -59,9 +67,22 @@ export function weekLongLabel(weekdays: readonly Weekday[]): string {
 export function weekDates(today: Date): Date[] {
   const start = weekdayOf(today);
   return WEEKDAYS.map(day => {
-    const ahead = (day - start + 7) % 7;
+    const ahead = daysAhead(day, start);
     return new Date(today.getFullYear(), today.getMonth(), today.getDate() + ahead, 12);
   });
+}
+
+/** Rotate only the presentation. A tap always carries the original 1–7 weekday, even across Sunday. */
+export function firstWeek(today: Date, weekdays: readonly Weekday[]) {
+  const dates = weekDates(today);
+  const days = orderedWeekdays(WEEKDAYS, today).map((day, index) => ({
+    day, date: dates[day - 1], isToday: index === 0, workout: weekdays.includes(day),
+  }));
+  const start = days[0].date;
+  const end = days[6].date;
+  const crossesYear = start.getFullYear() !== end.getFullYear();
+  const endpoint = (date: Date) => crossesYear ? `${shortDay(date)}, ${date.getFullYear()}` : shortDay(date);
+  return { days, range: `${endpoint(start)} – ${endpoint(end)}` };
 }
 
 /** "Wednesday, December 2" */

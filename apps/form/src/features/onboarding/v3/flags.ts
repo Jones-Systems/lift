@@ -2,6 +2,7 @@
 // shell mounts v3 at all; the motion flags decide which bold moments play inside it. Reduce Motion overrides
 // every motion flag: it is read live by each component, not here.
 import { Platform } from 'react-native';
+import { liveEdition } from '../../../coreLab/launch';
 
 export type OnboardingFeatures = {
   /** Welcome rep, Equipment RDL beat and the Building loop. Off: a still figure. */
@@ -29,7 +30,7 @@ let override: boolean | null = null;
  */
 export function isOnboardingV3Enabled(numberedBuild = false): boolean {
   if (override !== null) return override;
-  if (numberedBuild || process.env.EXPO_PUBLIC_FORM_ONBOARDING_V3 === '1') return true;
+  if (numberedBuild || liveEdition() || process.env.EXPO_PUBLIC_FORM_ONBOARDING_V3 === '1') return true;
   // A browser window is checked first: a host with no window never asks the platform module.
   if (typeof window !== 'undefined' && Platform.OS === 'web') {
     try { return new URLSearchParams(window.location.search).get('onboarding') === 'v3'; } catch { return false; }

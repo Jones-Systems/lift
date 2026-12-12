@@ -5,6 +5,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import type { Preferences } from '../../api/domain';
+import type { Theme } from '../../coreLab/contract';
 import { tabular, typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
 import { Icon } from '../shared/icons';
 import { FieldError } from '../shared/inline';
@@ -14,9 +15,10 @@ import { L, t, variantTheme } from '../shared/tokens';
 import { Txt } from '../shared/ui';
 import { TC } from './copy';
 import { displayLoad, formatNumber, kgFromDisplay, loadStep } from './model';
-import { maxLoadDisplay, parseLoadEntry, parseRepsEntry, type EntryResult } from './workoutView';
+import { DOCK_TILES_MAX_FONT_SCALE, maxLoadDisplay, parseLoadEntry, parseRepsEntry, type EntryResult } from './workoutView';
 
 export type ValueTileProps = {
+  theme?: Theme;
   kind: 'reps' | 'load';
   /** 'Reps' | `Weight, ${unit}` */
   label: string;
@@ -51,8 +53,8 @@ const entryText = (kind: ValueTileProps['kind'], value: number, unit: Preference
 const parseFor = (kind: ValueTileProps['kind'], text: string, unit: Preferences['loadUnit']): EntryResult =>
   (kind === 'reps' ? parseRepsEntry(text) : parseLoadEntry(text, unit));
 
-export function ValueTile({ kind, label, value, unit, disabled, full, testID, onChange, onValidityChange, onEditingChange }: ValueTileProps) {
-  const { large } = useTextScale();
+export function ValueTile({ kind, label, value, unit, disabled, full, testID, onChange, onValidityChange, onEditingChange, theme }: ValueTileProps) {
+  const { fontScale, large } = useTextScale();
   const outline = useEssentialOutline();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
@@ -109,20 +111,32 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
       return;
     }
     onValidityChange(false);
-    if (result.reason === 'empty') setMessage(null);
+    if (result.reason === 'empty') setMessage(theme ? TC.entryInvalid : null);
     else if (result.reason === 'range') setMessage(kind === 'reps' ? TC.entryRepsRange : TC.entryLoadRange(maxLoadDisplay(unit), unit));
     else setMessage(TC.entryInvalid);
   };
 
-  const sizing = [!large && !full && s.fill, full && s.full];
-  const onForest = !!workout && !disabled;
-  const controlInk = onForest ? workout.ink : t.color.ink;
+  const sizing = theme ? s.full : [!large && !full && s.fill, full && s.full];
+  const onForest = !theme && !!workout && !disabled;
+  const controlInk = theme?.ink ?? (onForest ? workout.ink : t.color.ink);
+  const stepStyle = (bound: boolean) => theme ? [s.step, s.liveStep, {
+    backgroundColor: bound || disabled ? theme.line : theme.soft, borderRadius: theme.id === 'pace' ? 12 : 24,
+  }] : onForest ? [s.step, s.forestStep] : s.step;
+  const numberStyle = theme && {
+    color: theme.ink, fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.bold,
+  };
+  const frame = theme ? [s.liveField, {
+    borderRadius: theme.radius, backgroundColor: theme.card,
+    borderColor: message ? t.color.error : editing ? theme.ink : theme.line,
+  }, outline] : [s.field, onForest && s.forest, outline, editing && s.fieldFocused, message ? s.fieldError : null, disabled && s.fieldDisabled];
   const field = (
-    <View testID={testID} style={[s.field, onForest && s.forest, outline, editing && s.fieldFocused, message ? s.fieldError : null, disabled && s.fieldDisabled]}>
-      <Txt role="meta" tone="secondary" style={onForest ? s.forestSecondary : undefined}>{label}</Txt>
-      <View style={s.row}>
+    <View testID={testID} style={frame}>
+      <Txt role={theme ? 'bodyStrong' : 'meta'} tone="secondary"
+        style={theme ? [s.liveLabel, fontScale >= DOCK_TILES_MAX_FONT_SCALE && s.stackedLabel, { color: theme.ink, fontFamily: theme.bold }]
+          : onForest ? s.forestSecondary : undefined}>{label}</Txt>
+      <View style={theme ? [s.row, s.liveRow] : s.row}>
         <PressFeedback kind="button" testID={`${testID}-decrease`} accessibilityLabel={`Decrease next set ${noun}`}
-          disabled={disabled || atMin} onPress={() => step(-1)} style={onForest ? [s.step, s.forestStep] : s.step}>
+          disabled={disabled || atMin} onPress={() => step(-1)} style={stepStyle(atMin)}>
           <Icon name="minus" size={L.icon.standard} color={controlInk} />
         </PressFeedback>
         {editing ? (
@@ -139,18 +153,20 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
             onSubmitEditing={finishEditing}
             onBlur={finishEditing}
             accessibilityLabel={label}
-            selectionColor={t.color.action}
-            style={onForest ? [typeStyles.value, tabular, s.input, s.forestNumeral] : [typeStyles.value, tabular, s.input]}
+            selectionColor={theme?.action ?? t.color.action}
+            style={theme ? [typeStyles.value, tabular, s.input, numberStyle, s.liveInput]
+              : onForest ? [typeStyles.value, tabular, s.input, s.forestNumeral] : [typeStyles.value, tabular, s.input]}
           />
         ) : (
           <Pressable testID={`${testID}-value`} accessibilityRole="button" accessibilityLabel={`${label}, ${display}`}
             accessibilityHint={TC.valueTileHint} disabled={disabled} onPress={startEditing}
-            style={({ pressed }) => [s.valueButton, pressed && (onForest ? s.forestStep : s.valuePressed)]}>
-            <Txt role="value" numberOfLines={1} adjustsFontSizeToFit style={onForest ? [s.valueText, s.forestNumeral] : s.valueText}>{display}</Txt>
+            style={({ pressed }) => [s.valueButton, pressed && (theme ? { backgroundColor: theme.soft } : onForest ? s.forestStep : s.valuePressed)]}>
+            <Txt role="value" numberOfLines={1} adjustsFontSizeToFit
+              style={theme ? [s.valueText, numberStyle] : onForest ? [s.valueText, s.forestNumeral] : s.valueText}>{display}</Txt>
           </Pressable>
         )}
         <PressFeedback kind="button" testID={`${testID}-increase`} accessibilityLabel={`Increase next set ${noun}`}
-          disabled={disabled || atMax} onPress={() => step(1)} style={onForest ? [s.step, s.forestStep] : s.step}>
+          disabled={disabled || atMax} onPress={() => step(1)} style={stepStyle(atMax)}>
           <Icon name="plus" size={L.icon.standard} color={controlInk} />
         </PressFeedback>
       </View>
@@ -168,6 +184,15 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
 const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   full: { alignSelf: 'stretch' },
+  liveField: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 4,
+    borderWidth: 1.5, padding: 3, borderCurve: 'continuous',
+  },
+  liveLabel: { flexBasis: '32%', flexGrow: 1, paddingLeft: 9 },
+  stackedLabel: { flexBasis: '100%' },
+  liveRow: { flexGrow: 1, flexBasis: 196, maxWidth: '100%' },
+  liveStep: { width: 48, height: 48 },
+  liveInput: { fontSize: 25, lineHeight: 32 },
   field: {
     minHeight: L.field.minHeight, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
     borderRadius: t.radius.field, borderCurve: 'continuous', padding: L.field.padding, backgroundColor: t.color.surface,

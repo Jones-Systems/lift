@@ -23,9 +23,11 @@ import {
   monthGroups, movementSummaries, rangeHeading, rangeLoad, rangeSince, rangeTotals, statsMovementSummaries, statsTotals,
   weeklyBarCount, type RangeId,
 } from './progressModel';
-import { MovementStatRow, RangeBar, RangeStatus, RangeSummary } from './ProgressParts';
+import { MovementStatRow, ProgressHighlight, RangeBar, RangeStatus, RangeSummary, useRangeLayout } from './ProgressParts';
 import { ResumeFeedback, isResuming, type ResumeState } from './ResumeFeedback';
-import { TodayCard } from './TodayCard';
+import { TodayCard, type TodayCardProps } from './TodayCard';
+import type { Theme } from '../../coreLab/contract';
+import { useLiveDesign } from '../../coreLab/live/context';
 import type { TrainingStartCommand } from './TrainingSlot';
 import { WeekStrip } from './WeekStrip';
 
@@ -36,13 +38,40 @@ function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: ()
   return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce action={{ label: TC.tryAgain, onPress: onRetry }} />;
 }
 
+function EditionMasthead({ theme, title }: { theme: Theme; title: string }) {
+  if (theme.id === 'pace') {
+    const { Masthead } = require('../../coreLab/pace/print') as typeof import('../../coreLab/pace/print');
+    return <Masthead title={title} />;
+  }
+  const Mark = theme.id === 'grove'
+    ? (require('../../coreLab/grove/elements') as typeof import('../../coreLab/grove/elements')).Sprig
+    : (require('../../coreLab/dawn/common') as typeof import('../../coreLab/dawn/common')).Mark;
+  return (
+    <View style={s.brand}>
+      <Mark />
+      <Txt role="sectionTitle" style={[s.shrink, { color: theme.ink, fontFamily: theme.display }]}>{title}</Txt>
+    </View>
+  );
+}
+
+function TrainingTitle({ theme, text, testID, display }: { theme?: Theme; text: string; testID: string; display?: boolean }) {
+  if (!theme) return <Title display={display} text={text} testID={testID} />;
+  return (
+    <Txt role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID}
+      style={[s.title, { color: theme.ink, fontFamily: theme.display }, theme.id === 'grove' && s.center]}>
+      {text}
+    </Txt>
+  );
+}
+
 /* ---------------- Today ---------------- */
 
-export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, active, history, stats, start, resume, entries, selectedDate,
+export function TodayScreen({ name, appMode, exercises, loadUnit, schedule, legacyPlans, activePlan, active, history, stats, start, resume, entries, selectedDate,
   canReschedule, onSelectDate, onSettings, onStart, onRetryStart, onResume, onGoToWorkout, onReschedule, onDoToday, onRestore, onOpenWeek,
   onOpenWeekly, onChoosePlan, onCreatePlan, firstPlan, onRetrySchedule, onRetryHistory }: {
   name: string; appMode: AppMode; schedule: Remote<Schedule>; legacyPlans: Plan[]; activePlan: Plan | null; active: WorkoutSession | null;
   history: Remote<History>; stats: Remote<Stats>; start: TrainingStartCommand | null; resume: ResumeState;
+  exercises?: Record<string, Exercise>; loadUnit?: Preferences['loadUnit'];
   entries: { label: string; onPress: () => void; testID: string }[];
   /** null is today. */
   selectedDate: CivilDate | null; canReschedule: boolean;
@@ -54,7 +83,12 @@ export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, 
   /** v3 only: the account has no plans at all, so Today offers Build my plan (an active workout still wins). */
   firstPlan?: { onBuild(): void };
 }) {
-  const { large } = useTextScale();
+  const { large, fontScale } = useTextScale();
+  const design = useLiveDesign();
+  const theme = design?.theme;
+  const live = design ? (require('../../coreLab/live/today') as typeof import('../../coreLab/live/today')) : null;
+  const groupEntry = live && entries.find(item => item.testID === 'a-entry-community');
+  const otherEntries = groupEntry ? entries.filter(item => item !== groupEntry) : entries;
   const view = schedule.status === 'ready' ? schedule.value : null;
   const todayDate = view?.today ?? deviceCivilToday();
   const away = view !== null && selectedDate !== null && selectedDate !== view.today;
@@ -62,49 +96,64 @@ export function TodayScreen({ name, appMode, schedule, legacyPlans, activePlan, 
   const card = withFirstPlan(resolved, !!firstPlan);
   // Nothing to schedule yet: the first-plan card is the one focal object, so the strip and the week line stay out.
   const firstPlanCard = card.kind === 'firstPlan';
+  const cardProps: TodayCardProps = {
+    card, start, resume, canReschedule, onStart, onRetryStart, onResume, onGoToWorkout, onReschedule,
+    onDoToday, onRestore, onOpenWeek, onOpenWeekly, onChoosePlan, onCreatePlan,
+    onBuildFirstPlan: firstPlan?.onBuild, onRetrySchedule,
+  };
   const strip = view && !large && !firstPlanCard ? weekStrip(view) : null;
   const compact = view && large && !firstPlanCard ? compactWeek(weekStrip(view)) : null;
   const progress = view && !firstPlanCard ? weekProgress(view) : null;
   const restful = card.kind === 'rest' || card.kind === 'noPlan' || card.kind === 'loading';
+  const dateBelow = !!theme && fontScale > 1.2;
+  const date = <Txt role="meta" tone="secondary" testID="a-today-date">{formatDay(todayDate, 'short')}</Txt>;
   return (
     <Screen testID="screen-today" sticky={strip ? (
       <WeekStrip cells={strip} selected={selectedDate ?? view?.today ?? todayDate} onSelect={date => onSelectDate(date === view?.today ? null : date)}
         onToday={() => onSelectDate(null)} />
     ) : undefined} nav={(
-      <Nav leading={<Wordmark />} trailing={(
+      <Nav leading={theme
+        ? <View testID="a-wordmark" style={s.shrink}><EditionMasthead theme={theme} title="form" /></View>
+        : <Wordmark />} trailing={(
         <View style={s.navTrail}>
-          <Txt role="meta" tone="secondary" testID="a-today-date">{formatDay(todayDate, 'short')}</Txt>
+          {!dateBelow && date}
           {/* DGR-001 (v2): the avatar opens Settings directly. */}
-          <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={onSettings} style={s.avatar}>
-            <Txt role="bodyStrong">{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
+          <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={onSettings}
+            style={[s.avatar, theme && s.liveAvatar, theme && { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
+            <Txt role="bodyStrong" style={theme && { color: theme.ink, fontFamily: theme.bold }}>
+              {(name.trim()[0] ?? '·').toUpperCase()}
+            </Txt>
           </Pressable>
         </View>
       )} />
     )}>
       <Gutter>
-        <Title display text={HC.hello(name)} testID="a-today-title" />
+        {dateBelow && date}
+        <TrainingTitle theme={theme} display text={HC.hello(name)} testID="a-today-title" />
         {restful ? <Subtitle text="Let’s make room to move." /> : null}
       </Gutter>
-      {card.kind === 'rest' || card.kind === 'noPlan' || firstPlanCard ? <Gutter style={s.gap32}><Art /></Gutter> : null}
+      {!design && (card.kind === 'rest' || card.kind === 'noPlan' || firstPlanCard) ? <Gutter style={s.gap32}><Art /></Gutter> : null}
       <Section>
         {history.status === 'error' ? <InlineStatus tone="warning" message={HC.historyUnknown} onRetry={onRetryHistory} retryLabel={HC.retry}
           testID="a-today-history-unknown" /> : null}
         <TabTransition activeKey={selectedDate ?? 'today'}>
-          <TodayCard card={card} start={start} resume={resume} canReschedule={canReschedule} onStart={onStart} onRetryStart={onRetryStart}
-            onResume={onResume} onGoToWorkout={onGoToWorkout} onReschedule={onReschedule} onDoToday={onDoToday} onRestore={onRestore}
-            onOpenWeek={onOpenWeek} onOpenWeekly={onOpenWeekly} onChoosePlan={onChoosePlan} onCreatePlan={onCreatePlan}
-            onBuildFirstPlan={firstPlan?.onBuild} onRetrySchedule={onRetrySchedule} />
+          {design && live
+            ? <live.LiveToday {...cardProps} design={design} exercises={exercises} loadUnit={loadUnit} />
+            : <TodayCard {...cardProps} />}
         </TabTransition>
       </Section>
+      {design && live && groupEntry ? (
+        <Section tight><live.GroupsEntry design={design} onPress={groupEntry.onPress} /></Section>
+      ) : null}
       {progress && progress.total > 0 ? (
         <Section tight>
           <Txt role="meta" tone="secondary" testID="a-today-week-progress">{HC.weekProgress(progress.done, progress.total)}</Txt>
           {compact && compact.text ? <Txt role="meta" tone="secondary" testID="a-today-week-compact" accessibilityLabel={compact.label}>{compact.text}</Txt> : null}
         </Section>
       ) : null}
-      {entries.length ? (
+      {otherEntries.length ? (
         <Section tight>
-          {entries.map((e, i) => <AccountRow key={e.testID} label={e.label} testID={e.testID} onPress={e.onPress} last={i === entries.length - 1} />)}
+          {otherEntries.map((e, i) => <AccountRow key={e.testID} label={e.label} testID={e.testID} onPress={e.onPress} last={i === otherEntries.length - 1} />)}
         </Section>
       ) : null}
     </Screen>
@@ -186,11 +235,14 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
 type MoreState = { state: 'idle' | 'loading'; error: ServerError | null };
 
 /** The range bar, pinned under the nav at standard text and in the page at large text, where it is three full rows. */
-function rangeHeader(range: RangeId, onRange: (range: RangeId) => void, large: boolean) {
+function useRangeHeader(range: RangeId, onRange: (range: RangeId) => void) {
+  const { theme, stacked } = useRangeLayout();
   const bar = <RangeBar value={range} onChange={onRange} />;
-  return large
-    ? { sticky: undefined, inline: <Section tight>{bar}</Section> }
-    : { sticky: <Gutter style={s.sticky}>{bar}</Gutter>, inline: null };
+  return {
+    theme,
+    sticky: stacked ? undefined : <Gutter style={[s.sticky, theme && { backgroundColor: theme.paper }]}>{bar}</Gutter>,
+    inline: stacked ? <Section tight>{bar}</Section> : null,
+  };
 }
 
 export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, range, rangePages, more, now, onRange, onRetryStats, onRetryHistory,
@@ -206,11 +258,13 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
   onRetryStats: () => void; onRetryHistory: () => void; onLoadMore: () => void;
   onOpenHistory: () => void; onOpenSession: (id: string) => void; onOpenMovement: (exerciseId: string) => void; onStartWorkout: () => void;
 }) {
-  const { large } = useTextScale();
+  const header = useRangeHeader(range, onRange);
+  const { theme } = header;
+  const headingStyle = theme && { color: theme.ink, fontFamily: theme.display };
   const advanced = appMode === 'advanced';
   const all = range === 'all';
   const clock = now ?? new Date();
-  const nav = <Nav leading={<Txt role="bodyStrong">Progress</Txt>} />;
+  const nav = <Nav leading={theme ? <EditionMasthead theme={theme} title="Progress" /> : <Txt role="bodyStrong">Progress</Txt>} />;
   const statsEmpty = stats.status === 'ready' && stats.value.completedSessions === 0 && stats.value.confirmedSets === 0;
   const historyEmpty = history.status === 'ready' && history.value.items.length === 0;
   const wholeEmpty = statsEmpty && historyEmpty;
@@ -227,12 +281,12 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
   const weeks = advanced && history.status === 'ready' && (all ? !!totals : rangeReady) && historyCovers(history.value, weeksSince)
     ? completedPerWeek(history.value.items, clock, barWeeks) : null;
   const since = rangeSince(range, clock);
-  const header = rangeHeader(range, onRange, large);
 
   return (
     <Screen testID="screen-stats" nav={nav} sticky={wholeEmpty ? undefined : header.sticky}>
-      <Gutter><Title text="Look what adds up." testID="a-progress-heading" /></Gutter>
+      <Gutter><TrainingTitle theme={theme} text="Look what adds up." testID="a-progress-heading" /></Gutter>
       {wholeEmpty ? null : header.inline}
+      <ProgressHighlight history={history} ranged={ranged} exercises={exercises} mode={appMode} unit={loadUnit} onOpenSession={onOpenSession} />
       {/* Totals */}
       {all && stats.status === 'loading' ? <Section><LoadingSkeleton /></Section> : null}
       {all && stats.status === 'error' ? (
@@ -258,13 +312,13 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
       ) : null}
       {weeks ? (
         <Section>
-          <Txt role="sectionTitle" accessibilityRole="header">{TC.weeklyTitle}</Txt>
+          <Txt role="sectionTitle" accessibilityRole="header" style={headingStyle}>{TC.weeklyTitle}</Txt>
           <WeekBars weeks={weeks} density={range === '12w' ? 'compact' : 'regular'} />
         </Section>
       ) : null}
       {movements.length ? (
         <Section>
-          <Txt role="sectionTitle" accessibilityRole="header">{TC.byMovement}</Txt>
+          <Txt role="sectionTitle" accessibilityRole="header" style={headingStyle}>{TC.byMovement}</Txt>
           {movements.map((summary, i) => (
             <MovementStatRow key={summary.exerciseId} name={exercises[summary.exerciseId]?.name ?? 'Movement'} summary={summary} mode={appMode}
               unit={loadUnit} onPress={() => onOpenMovement(summary.exerciseId)} last={i === movements.length - 1} />
@@ -274,7 +328,7 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
       {/* Recent workouts */}
       {!wholeEmpty ? (
         <Section>
-          <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
+          <Txt role="sectionTitle" accessibilityRole="header" style={headingStyle}>Recent workouts</Txt>
           {history.status === 'error' ? (
             <InlineStatus tone="error" message={HC.historyFailed} onRetry={onRetryHistory} retryLabel={HC.retry} testID="a-progress-history-error" />
           ) : null}
@@ -317,7 +371,8 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, range, rangePage
   onRange: (range: RangeId) => void; onShowAllTime: () => void;
   onBack: () => void; onOpen: (id: string) => void; onLoadMore: () => void; onRefresh: () => void; onStartWorkout: () => void;
 }) {
-  const { large } = useTextScale();
+  const header = useRangeHeader(range, onRange);
+  const { theme } = header;
   const clock = now ?? new Date();
   const all = range === 'all';
   const nav = <Nav back="Progress" onBack={onBack} />;
@@ -325,14 +380,13 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, range, rangePage
   const items = pages.status === 'ready' ? (all ? pages.value.items : ranged?.state === 'ready' ? ranged.sessions : []) : [];
   const groups = monthGroups(items);
   const heading = rangeHeading(range);
-  const header = rangeHeader(range, onRange, large);
   // A range that finds nothing is an honest answer only once its pages are known to reach its start.
   const rangeEmpty = !all && ranged?.state === 'ready' && items.length === 0;
   const blocked = !all && ranged && ranged.state !== 'ready' && ranged.state !== 'loading' && ranged.state !== 'partial-loading' ? ranged.state : null;
   const pending = !all && ranged && (ranged.state === 'loading' || ranged.state === 'partial-loading') ? ranged.state : null;
   return (
     <Screen testID="screen-history" nav={nav} sticky={pages.status === 'ready' && pages.value.items.length === 0 ? undefined : header.sticky}>
-      <Gutter><Title text="History" testID="a-history-title" /></Gutter>
+      <Gutter><TrainingTitle theme={theme} text="History" testID="a-history-title" /></Gutter>
       {pages.status === 'ready' && pages.value.items.length === 0 ? null : header.inline}
       <Section>
         <ErrorNotice remote={pages} onRetry={onRefresh} />
@@ -356,7 +410,8 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, range, rangePage
         ) : null}
         {groups.map((group) => (
           <View key={group.key}>
-            <Txt role="meta" tone="secondary" accessibilityRole="header" testID={`a-history-month-${group.key}`} style={s.month}>{group.label}</Txt>
+            <Txt role="meta" tone="secondary" accessibilityRole="header" testID={`a-history-month-${group.key}`}
+              style={[s.month, theme && { color: theme.muted, fontFamily: theme.bold }]}>{group.label}</Txt>
             {group.items.map((x, i, list) => (
               <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpen(x.id)} last={i === list.length - 1} />
             ))}
@@ -383,6 +438,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
   /** Absent (a seeded or source-shaped session): no movement opens a progress page. */
   onOpenMovement?: (exerciseId: string) => void;
 }) {
+  const theme = useLiveDesign()?.theme;
   const nav = <Nav back={backLabel} onBack={onBack} />;
   if (session.status !== 'ready') {
     return (
@@ -397,7 +453,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
   return (
     <Screen testID="screen-session" nav={nav}>
       <Gutter>
-        <Title text={x.planSnapshot.name} testID="a-session-title" />
+        <TrainingTitle theme={theme} text={x.planSnapshot.name} testID="a-session-title" />
         <MetaLine items={[sessionDate(x.startedAt), ...(minutes ? [`${minutes} min`] : []), x.status === 'completed' ? 'Completed' : TC.notFinished]} />
       </Gutter>
       {x.status === 'active' ? (
@@ -419,8 +475,8 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
           }
           return (
             <View key={o.id} style={s.movement}>
-              <View style={s.movementHead}>
-                <Txt role="bodyStrong" style={s.movementName}>{name}</Txt>
+              <View style={[s.movementHead, theme && s.wrap]}>
+                <Txt role="bodyStrong" style={[s.shrink, theme && { color: theme.ink, fontFamily: theme.bold }]}>{name}</Txt>
                 {onOpenMovement ? (
                   <PlainAction label={TC.progressLink} accessibilityLabel={TC.seeProgressFor(name)} captureId={`a-session-movement-${o.exerciseId}`}
                     chevron={null} onPress={() => onOpenMovement(o.exerciseId)} />
@@ -444,15 +500,20 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
 
 const s = StyleSheet.create({
   gap32: { marginTop: t.space.s32 },
+  title: { marginTop: L.header.titleGap, letterSpacing: -1.2 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
+  shrink: { flexShrink: 1 },
+  wrap: { flexWrap: 'wrap' },
+  center: { textAlign: 'center' },
   navTrail: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
   avatar: {
     width: L.account.avatar, height: L.account.avatar, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
     alignItems: 'center', justifyContent: 'center',
   },
+  liveAvatar: { minWidth: L.account.avatar, minHeight: L.account.avatar, width: 'auto', height: 'auto', paddingHorizontal: t.space.s4 },
   targets: { gap: t.space.s4 },
   movement: { gap: t.space.s8, paddingVertical: t.space.s12 },
   movementHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12 },
-  movementName: { flexShrink: 1 },
   sticky: { backgroundColor: t.color.canvas, paddingVertical: t.space.s8 },
   month: { paddingTop: t.space.s12, paddingBottom: t.space.s4 },
   rangeEmpty: { gap: t.space.s8, alignItems: 'flex-start' },
