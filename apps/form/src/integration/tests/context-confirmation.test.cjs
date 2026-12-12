@@ -15,7 +15,9 @@ function load(file, imports = {}) {
 const transport = load('api/transport'), { FormTransport, ApiError } = transport;
 const firstPlan = load('api/firstPlan', { './transport': transport, './trainingCodec': load('api/trainingCodec', { './transport': transport }) });
 const { FormResources } = load('api/resources', { './client': { ApiError, formApi: null }, './firstPlan': firstPlan });
-const { createContextConfirmation } = load('integration/contextConfirmation', { '../api/transport': transport });
+const { createContextConfirmation } = load('integration/contextConfirmation', {
+  '../api/transport': transport, '../features/onboarding/firstPlanRecovery': load('features/onboarding/firstPlanRecovery'),
+});
 function account() {
   return { accountId: 'original', appAccountToken: 'never-public',
     profile: { revision: 4, name: 'Original', age: null, heightCm: 170, weightKg: 75, trainingBackground: 'returning',
@@ -33,6 +35,7 @@ function receipt(confirmation = { profileRevision: 4, preferencesRevision: 7 }) 
 }
 const response = (value, status = 200) => new Response(JSON.stringify(value), { status });
 const failure = (status, code) => response({ error: { code, message: 'Synthetic failure' } }, status);
+const unavailableResponses = [[501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable']];
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 async function fixture(overrides = {}) {
   const f = { value: account(), calls: [], keys: 0, edits: [], generation: 'one', accountId: 'original',
@@ -126,12 +129,15 @@ test('unknown request refuses edit/cancel/recapture and explicit retry preserves
   assert.equal(review.cancel().status, 'unknown'); assert.equal(review.edit('goals').status, 'unknown');
   assert.equal((await f.controller.capture()).snapshot.status, 'unknown'); assert.equal(f.edits.length, 0);
   f.value.profile.revision = 90; f.value.preferences.revision = 91;
-  for (const [status, code] of [[422, 'invalid_request'], [409, 'stale_revision'], [501, 'first_plan_unavailable']]) {
-    f.post = () => failure(status, code); assert.equal((await f.controller.retry()).snapshot.status, 'unknown');
+  for (const [status, code] of [[422, 'invalid_request'], [409, 'stale_revision'], ...unavailableResponses]) {
+    f.post = () => failure(status, code);
+    const retry = await f.controller.retry();
+    assert.equal(retry.snapshot.status, 'unknown'); assert.equal(retry.snapshot.effect, 'unknown');
+    assert.equal(retry.snapshot.canRetry, true); assert.equal(retry.firstPlanUnavailable, undefined);
   }
   f.post = call => response(receipt(call.body)); assert.equal((await f.controller.retry()).snapshot.status, 'saved');
   assert.equal(f.keys, 1); assert.equal(f.calls.filter(c => c.path === '/v1/me').length, 1);
-  assert.equal(f.posts().length, 5); assert.ok(f.posts().every(c => c.key === 'original-key' && c.body.profileRevision === 4 && c.body.preferencesRevision === 7));
+  assert.equal(f.posts().length, 6); assert.ok(f.posts().every(c => c.key === 'original-key' && c.body.profileRevision === 4 && c.body.preferencesRevision === 7));
 });
 test('unknown followed by unauthorized retains liability while original auth expires and retry is denied', async () => {
   const f = await fixture(), { review } = await f.controller.capture(); f.post = () => failure(500, 'server_error');
@@ -139,10 +145,22 @@ test('unknown followed by unauthorized retains liability while original auth exp
   assert.equal(result.snapshot.status, 'stale'); assert.equal(result.snapshot.effect, 'unknown'); assert.equal(result.snapshot.canRetry, false);
   await f.controller.retry(); assert.equal(f.posts().length, 2);
 });
-test('exact initial unavailable response is unavailable with no automatic fallback', async () => {
-  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => failure(501, 'first_plan_unavailable');
+for (const [status, code] of unavailableResponses) test('initial ' + code + ' allows leaving without a fallback write', async () => {
+  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => failure(status, code);
   const result = await review.confirm(); assert.equal(result.snapshot.status, 'unavailable'); assert.equal(result.snapshot.effect, 'none');
+  assert.equal(result.firstPlanUnavailable, true); assert.equal(result.snapshot.canRetry, false);
+  await f.controller.retry(); assert.equal(f.controller.cancel().status, 'cancelled');
+  f.get = () => failure(503, 'unavailable');
+  const reload = await f.controller.capture();
+  assert.equal(reload.snapshot.status, 'unavailable'); assert.equal(reload.firstPlanUnavailable, undefined);
   assert.equal(f.posts().length, 1); assert.equal(result.receipt, undefined);
+});
+test('a different 503 or mismatched status cannot prove the first plan was not saved', async () => {
+  for (const [status, code] of [[503, 'first_plan_receipt_invalid'], [502, 'first_plan_preparation_unavailable']]) {
+    const f = await fixture(), { review } = await f.controller.capture(); f.post = () => failure(status, code);
+    const result = await review.confirm();
+    assert.equal(result.snapshot.effect, 'unknown'); assert.equal(result.firstPlanUnavailable, undefined);
+  }
 });
 test('malformed receipt is unknown through the actual decoder', async () => {
   const f = await fixture(), { review } = await f.controller.capture(); f.post = () => response({ plan: receipt().plan });

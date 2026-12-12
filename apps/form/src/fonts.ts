@@ -1,4 +1,5 @@
 import { useFonts } from 'expo-font';
+import sample from './journeys/sample/fonts.json';
 
 const fonts = {
   Bricolage700: require('../assets/fonts/Bricolage700.ttf'),
@@ -21,8 +22,11 @@ const fonts = {
   IBMPlexMono_600SemiBold: require('../assets/fonts/IBMPlexMono_600SemiBold.ttf'),
 };
 
-export function useFormFonts(): boolean {
-  const [loaded, error] = useFonts(fonts);
+// The dedicated sample build never mounts the account or the older gallery.
+const sampleFonts = Object.fromEntries(Object.entries(fonts).filter(([alias]) => sample.faces.includes(alias)));
+
+export function useFormFonts(sampleOnly = false): boolean {
+  const [loaded, error] = useFonts(sampleOnly ? sampleFonts : fonts);
   if (error) throw error;
   return loaded;
 }

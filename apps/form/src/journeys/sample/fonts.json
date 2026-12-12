@@ -1,0 +1,14 @@
+{
+  "schema": "form.sample-fonts/v1",
+  "faces": [
+    "AtkinsonNext400",
+    "AtkinsonNext600",
+    "AtkinsonNext700",
+    "SchibstedGrotesk_400Regular",
+    "SchibstedGrotesk_500Medium",
+    "SchibstedGrotesk_600SemiBold",
+    "SchibstedGrotesk_700Bold",
+    "SchibstedGrotesk_800ExtraBold",
+    "IBMPlexMono_500Medium"
+  ]
+}

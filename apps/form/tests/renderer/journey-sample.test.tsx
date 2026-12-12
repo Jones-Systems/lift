@@ -1,0 +1,216 @@
+import React from 'react';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DISABLED_API_BASE } from '../../src/api/client';
+import { FormResources } from '../../src/api/resources';
+import { FormTransport } from '../../src/api/transport';
+import { FormRuntime } from '../../src/FormRuntime';
+import { MotionProvider } from '../../src/features/shared/motionProvider';
+import { Journeys } from '../../src/journeys';
+import { resolveLaunch } from '../../src/journeys/launch';
+import { calendar } from '../../src/journeys/sample/calendar';
+import { createJournal, decode, encode, journalKey, type Scenario } from '../../src/journeys/sample/journal';
+import { initialSetup, routineFor, shorter } from '../../src/journeys/sample/routine';
+import type { Direction } from '../../src/journeys/port';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
+  randomUUID: () => require('node:crypto').randomUUID(),
+}));
+
+beforeEach(async () => { await AsyncStorage.clear(); });
+afterEach(async () => { await cleanup(); });
+
+const local = (variant: Direction | null, scenario: Scenario = 'fresh') =>
+  <MotionProvider reduceMotion><Journeys launch={{ variant, scenario, local: true }} /></MotionProvider>;
+const press = async (name: string) => fireEvent.press(await screen.findByLabelText(name));
+async function read(key: string) {
+  const raw = await AsyncStorage.getItem(key);
+  expect(raw).toBeTruthy();
+  return decode(raw!, key);
+}
+
+test('launch is opt-in and the sample query cannot switch a configured account into local mode', () => {
+  const q = (value: string) => new URLSearchParams(value);
+  expect(resolveLaunch(undefined, null, DISABLED_API_BASE)).toBeNull();
+  expect(resolveLaunch('other', q('journey=dawn&sample=week'), DISABLED_API_BASE)).toBeNull();
+  expect(resolveLaunch('form-journeys-v1', null, DISABLED_API_BASE)).toEqual({ variant: null, scenario: 'fresh', local: true });
+  expect(resolveLaunch('', q('journey=compare'), DISABLED_API_BASE + '/')).toEqual({ variant: null, scenario: 'fresh', local: true });
+  expect(resolveLaunch(undefined, q('journey=tempo&sample=week'), 'https://example.invalid')).toEqual({
+    variant: 'tempo', scenario: 'week', local: false,
+  });
+});
+
+async function mountWithoutKeychain(base: string) {
+  const load = jest.fn<() => Promise<string | null>>().mockRejectedValueOnce(new Error('Keychain unavailable'))
+    .mockResolvedValue(null);
+  const save = jest.fn(async () => {});
+  const clear = jest.fn(async () => {});
+  const request = jest.fn<typeof fetch>(async () => { throw new Error('No server'); });
+  const resources = new FormResources(new FormTransport(base, { load, save, clear }, request));
+  await render(<MotionProvider reduceMotion>
+    <FormRuntime resources={resources} renderHome={() => null} renderSettings={() => null} />
+  </MotionProvider>);
+  return { load, save, clear, request };
+}
+
+test('an unsigned offline launch offers both samples before sign-in and can retry session storage', async () => {
+  const api = await mountWithoutKeychain(DISABLED_API_BASE);
+  expect(await screen.findByLabelText('Open Harbor')).toBeTruthy();
+  expect(screen.getByLabelText('Open Tempo')).toBeTruthy();
+  expect(await AsyncStorage.getAllKeys()).toEqual([]);
+  await press('Open Harbor');
+  expect(await screen.findByLabelText('Preview my plan')).toBeTruthy();
+  await press('Return to comparison');
+  await press('Open Tempo');
+  expect(await screen.findByLabelText('Quick plan')).toBeTruthy();
+  await press('Back to comparison');
+  expect(api.load).toHaveBeenCalledTimes(1);
+  expect(api.request).not.toHaveBeenCalled();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.clear).not.toHaveBeenCalled();
+  await press('Retry sign-in');
+  expect(await screen.findByTestId('explore-journeys')).toBeTruthy();
+  expect(api.load).toHaveBeenCalledTimes(2);
+});
+
+test.each(['https://form.renderer.invalid', 'http://127.0.0.1:47621'])(
+  'a configured service at %s keeps account recovery when storage is unavailable', async base => {
+    const api = await mountWithoutKeychain(base);
+    expect(await screen.findByTestId('screen-error')).toBeTruthy();
+    expect(screen.queryByLabelText('Open Harbor')).toBeNull();
+    expect(screen.queryByLabelText('Open Tempo')).toBeNull();
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
+    expect(api.load).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('explore-journeys')).toBeNull();
+  },
+);
+
+test('sample scopes reject mismatched or damaged journals without overwriting the original', async () => {
+  const key = journalKey('harbor', 'week');
+  const original = createJournal('week', new Date(2026, 11, 12));
+  const raw = encode(original, key);
+  expect(decode(raw, key).history[0].sets).toEqual(original.history[0].sets);
+  expect(() => decode(raw, journalKey('tempo', 'week'))).toThrow();
+  expect(() => decode(raw, journalKey('harbor', 'fresh'))).toThrow();
+  original.history[0].sets.push(original.history[0].sets[0]);
+  const corrupt = encode(original, key);
+  await AsyncStorage.setItem(key, corrupt);
+  await render(local('harbor', 'week'));
+  await press('Open temporary copy');
+  await press('Start workout');
+  await press('Confirm set');
+  expect(await screen.findByLabelText('Skip rest')).toBeTruthy();
+  expect(await AsyncStorage.getItem(key)).toBe(corrupt);
+});
+
+test('a booked date requires the chosen resolution, skips survive hydration and history wins over plans', () => {
+  const date = '2026-12-07';
+  const meta = { id: 'change', createdAt: '2026-12-07T16:00:00Z', fromDate: date };
+  const move = { ...meta, kind: 'move' as const, toDate: '2026-12-09' };
+  const planned = calendar(initialSetup, [], [move], date).days;
+  expect(planned.find(d => d.date === date)?.status).toBe('planned');
+  const shifted = calendar(initialSetup, [], [{ ...move, onConflict: 'shift' }], date).days;
+  expect(shifted.find(d => d.date === date)).toBeUndefined();
+  expect(shifted.find(d => d.date === '2026-12-10')?.movedFrom).toBe('2026-12-09');
+  expect(shifted.find(d => d.date === '2026-12-11')).toBeUndefined();
+  expect(shifted.find(d => d.date === '2026-12-12')?.movedFrom).toBe('2026-12-11');
+  expect(shifted.find(d => d.date === '2026-12-15')?.movedFrom).toBe('2026-12-14');
+  const swapped = calendar(initialSetup, [], [{ ...move, onConflict: 'swap' }], date).days;
+  expect(swapped.find(d => d.date === date)?.movedFrom).toBe(move.toDate);
+  expect(swapped.find(d => d.date === move.toDate)?.movedFrom).toBe(date);
+  expect(swapped.find(d => d.date === '2026-12-14')?.status).toBe('planned');
+  const journal = createJournal('week', new Date(2026, 11, 12));
+  journal.changes = [{ ...meta, kind: 'skip' }];
+  const resumed = decode(encode(journal, 'k'), 'k');
+  expect(calendar(initialSetup, [], resumed.changes, date).days.find(d => d.date === date)?.status).toBe('skipped');
+  expect(calendar(initialSetup, resumed.history, resumed.changes, '2026-12-12').days.find(d => d.date === date)?.status).toBe('done');
+});
+
+test('short blocks rotate through a plan using only confirmed work in this week', () => {
+  const date = '2026-12-08';
+  const original = routineFor(initialSetup);
+  const first = shorter(original, [], date);
+  const session = {
+    id: 'block', startedAt: date + 'T12:00:00', completedAt: date + 'T12:05:00', routine: first,
+    sets: first.moves.map(move => ({ id: move.key, key: move.key, number: 1, kg: move.kg, reps: move.reps })),
+  };
+  const next = routineFor({ ...initialSetup, minutes: 5 }, 60, [session], date);
+  expect([...first.moves, ...next.moves].map(m => m.id)).toEqual(original.moves.map(m => m.id));
+  expect(next.moves.every(m => m.sets === 1)).toBe(true);
+  expect(shorter(original, [{ ...session, completedAt: null }], date)).toEqual(first);
+  expect(shorter(original, [session], '2026-12-14')).toEqual(first);
+  expect(shorter(original, [{ ...session, sets: session.sets.slice(0, 1) }], date).moves[0].id).toBe(first.moves[1].id);
+  expect(original.moves.every(m => m.sets === 2)).toBe(true);
+});
+
+test('an embedded first visit can try the evidence example and start a short block without writing a set', async () => {
+  await render(<MotionProvider reduceMotion><Journeys launch={{
+    variant: 'harbor', scenario: 'fresh', local: true, embedded: true,
+  }} /></MotionProvider>);
+  expect(screen.queryByLabelText('Return to comparison')).toBeNull();
+  await press('How your week adds up');
+  expect(await screen.findByText('25 minutes in all')).toBeTruthy();
+  await press('3 blocks');
+  expect(screen.getByText('15 minutes in all')).toBeTruthy();
+  await press('Try 5 min on my selected days');
+  await press('Preview my plan');
+  await press('Start now');
+  await press('Hide timer');
+  expect(screen.queryByLabelText('Hide timer')).toBeNull();
+  const value = await read(journalKey('harbor', 'fresh'));
+  expect(value.open?.routine.minutes).toBe(5);
+  expect(value.open?.sets).toHaveLength(0);
+  expect(value.setup.days).toEqual([1, 3, 5]);
+  expect(value.history).toHaveLength(0);
+});
+
+for (const variant of ['harbor', 'tempo'] as const) {
+  test(variant + ' takes a fresh visitor from setup to a confirmed set, resumes from storage and saves a partial workout', async () => {
+    const harbor = variant === 'harbor';
+    const key = journalKey(variant, 'fresh');
+    const log = harbor ? 'Confirm set' : 'Log set 1';
+    const view = await render(local(null));
+    await press(harbor ? 'Open Harbor' : 'Open Tempo');
+    await press(harbor ? 'Preview my plan' : 'Quick plan');
+    await press('Start now');
+    const loadLabel = harbor ? 'One dumbbell' : 'Weight · One dumbbell';
+    await press(loadLabel);
+    await fireEvent.press(screen.getByRole('button', { name: 'Enter exact value' }));
+    await fireEvent.changeText(screen.getByLabelText('Exact ' + loadLabel + ', lb'), '50');
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    await press(log);
+    if (harbor) expect(await screen.findByText('8 reps with 50 lb')).toBeTruthy();
+    await press('Pause rest');
+    await press(harbor ? 'Undo set' : 'Undo');
+    expect((await read(key)).open?.sets).toHaveLength(0);
+    await press(log);
+    await press('Skip rest');
+    await press(harbor ? 'Leave and resume later' : 'Return to Today and keep workout');
+    expect(await screen.findByLabelText('Resume workout')).toBeTruthy();
+    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
+    const paused = await read(key);
+    expect(paused.open?.sets).toHaveLength(1);
+    expect(paused.history).toHaveLength(0);
+    await view.unmount();
+
+    await render(local(variant));
+    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
+    await press('Resume workout');
+    await press(harbor ? 'Review & finish' : 'Finish');
+    await press('Finish workout');
+    expect(await screen.findByLabelText('View workout')).toBeTruthy();
+    expect(screen.getByLabelText('This week')).toBeTruthy();
+    const completed = await read(key);
+    expect(completed.open).toBeNull();
+    expect(completed.history).toHaveLength(1);
+    expect(completed.history[0].sets).toEqual(paused.open?.sets);
+    expect(completed.history[0].id).toBe(paused.open?.id);
+    expect(await AsyncStorage.getAllKeys()).toEqual([key]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+}
