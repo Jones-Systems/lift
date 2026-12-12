@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Box, Button, Content, Header, Section, Note, Notice, Txt, MarginRow } from './primitives';
 import { ActiveSet, Compose, ConversationEntry, DayRow, DraftPanel, Mark, Previews, Segments, SessionSummary, SetRow, StartedReason, TallyRow, Tick, WeekTally } from './components';
 import { fixtures as F } from './generatedfixtures';
-import { t, s } from './theme';
+import { t, s, useMargin } from './theme';
 import { type Action, type State, type MovementId, type Entry, confirmedCount, movements, setsFor, recordedMinutes, setText } from './model';
 export type PageProps={state:State;act:(action:Action)=>void};
 function PageNotice({state,act,page=state.screen}:PageProps&{page?:State['screen']}) {
@@ -56,10 +56,14 @@ export function Workout({state,act}:PageProps) {
    <Content><Button kind="text" label="Skip this movement" testID="c-workout-skip" onPress={()=>act({type:'skip'})}/>{state.movementIndex>0&&<Button kind="text" label={`Back to ${list[state.movementIndex-1].name}`} testID="c-workout-prev" onPress={()=>act({type:'prev'})}/>}<Button kind="text" label="Finish early and save" testID="c-workout-finish-early" disabled={!count} onPress={()=>act({type:'save'})}/>{count?<Button kind="text" label="Start over" testID="c-workout-reset" onPress={()=>act({type:'reset-open'})}/>:<Txt role="metaMd" tone="secondary">Confirm at least one set to save.</Txt>}</Content>
  </>;
 }
+// C-22. At large text sizes (stacked margin) the rail grows with its labels instead of clipping them at 80 pt: Undo
+// sits above a full-width primary, and the rail keeps its resting height as a minimum.
 export function WorkoutRail({state,act,prefix='c-workout-'}:PageProps&{prefix?:string}) {
+ const {stacked}=useMargin();
  const list=movements(state),m=list[state.movementIndex],count=state.confirmed[m.id]?.length??0,done=count>=setsFor(state,m),last=state.movementIndex===list.length-1;
- return <Box testID={prefix+'rail'} style={{height:t.layout.actionRailHeight,paddingHorizontal:t.space.lg,paddingVertical:t.space.sm,borderTopWidth:t.border.hairline,borderTopColor:t.role.line.ruling,flexDirection:'row',gap:t.space.sm,alignItems:'center',backgroundColor:t.role.surface.bar}}>
-   {state.saved?<Button label="Back to Today" kind="secondary" style={[s.flex,{alignSelf:'center'}]} testID={prefix+'back-today'} onPress={()=>act({type:'tab',screen:'today'})}/>:<>{state.lastAction==='confirm'&&<Button kind="text" label="Undo" testID={prefix+'undo'} onPress={()=>act({type:'undo-set'})}/>}<Button label={done?(last?'Finish and save':`Next: ${list[state.movementIndex+1].name}`):`Confirm set ${count+1}`} style={s.flex} testID={prefix+(done?(last?'finish':'next'):'confirm')} onPress={()=>act({type:done?(last?'save':'next'):'confirm'})}/></>}
+ const fill=stacked?undefined:s.flex;
+ return <Box testID={prefix+'rail'} style={[{paddingHorizontal:t.space.lg,paddingVertical:t.space.sm,borderTopWidth:t.border.hairline,borderTopColor:t.role.line.ruling,backgroundColor:t.role.surface.bar},stacked?{minHeight:t.layout.actionRailHeight,flexDirection:'column',gap:t.space.xs,justifyContent:'center'}:{height:t.layout.actionRailHeight,flexDirection:'row',gap:t.space.sm,alignItems:'center'}]}>
+   {state.saved?<Button label="Back to Today" kind="secondary" style={[fill,{alignSelf:stacked?'stretch':'center'}]} testID={prefix+'back-today'} onPress={()=>act({type:'tab',screen:'today'})}/>:<>{state.lastAction==='confirm'&&<Button kind="text" label="Undo" testID={prefix+'undo'} onPress={()=>act({type:'undo-set'})}/>}<Button label={done?(last?'Finish and save':`Next: ${list[state.movementIndex+1].name}`):`Confirm set ${count+1}`} style={fill} testID={prefix+(done?(last?'finish':'next'):'confirm')} onPress={()=>act({type:done?(last?'save':'next'):'confirm'})}/></>}
  </Box>;
 }
 export function Coach({state,act}:PageProps) {

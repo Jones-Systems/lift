@@ -35,8 +35,10 @@ export function installCaptureHook() {
   }
 }
 
-export function focusMarginElement(id: string) {
- const node=nodes.get(id);if(!node)return;
- if(Platform.OS==='web'){const element=node as Measurable & {focus?:()=>void};element.focus?.();return;}
- const handle=findNodeHandle(node as View);if(handle)AccessibilityInfo.setAccessibilityFocus(handle);
+/** Moves accessibility (or, on web, keyboard) focus to a mounted element; false when no such element is mounted. */
+export function focusMarginElement(id: string): boolean {
+ const node=nodes.get(id);if(!node)return false;
+ if(Platform.OS==='web'){const element=node as Measurable & {focus?:()=>void};element.focus?.();return true;}
+ const handle=findNodeHandle(node as View);if(!handle)return false;
+ AccessibilityInfo.setAccessibilityFocus(handle);return true;
 }
