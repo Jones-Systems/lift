@@ -308,7 +308,8 @@ describe('figure gallery comparison controls', () => {
         expect(screen.getByTestId(`figure-strip-${clip.id}-${index}`, { includeHiddenElements: true })).toBeTruthy();
       });
     }
-    await fireEvent.press(screen.getByText('Reduced'));
+    // The page's own Compare row, not the shared preview frame's Motion chip, which carries the same label.
+    await fireEvent.press(within(screen.getByTestId('figure-card-controls')).getByText('Reduced'));
     expect(caption()).toContain('Reduced');
     expect(screen.getByTestId('figure-card-nod')).toBeTruthy();
     expect(screen.getByTestId('figure-nod-play')).toBeTruthy();

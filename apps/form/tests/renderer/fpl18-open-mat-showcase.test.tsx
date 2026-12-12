@@ -95,13 +95,17 @@ const SECTIONS = ['system', 'color', 'type', 'data', 'controls', 'feedback', 'co
 const STANDARD = 1;
 const LARGE = tokens.accessibility.largeTextScale;
 
-let reduceMotionListener: ((enabled: boolean) => void) | undefined;
+// Every live 'reduceMotionChanged' subscriber, as AccessibilityInfo keeps them on a device: the variant's preferences
+// and each shared primitive that reads Reduce Motion without a MotionProvider above it all hear one system change.
+const reduceMotionListeners = new Set<(enabled: boolean) => void>();
+const reduceMotionChanged = (enabled: boolean) => { reduceMotionListeners.forEach((listener) => listener(enabled)); };
 
 function systemReduceMotion(enabled: boolean) {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(enabled);
   jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((event: string, callback: (value: boolean) => void) => {
-    if (event === 'reduceMotionChanged') reduceMotionListener = callback;
-    return { remove: () => undefined };
+    if (event !== 'reduceMotionChanged') return { remove: () => undefined };
+    reduceMotionListeners.add(callback);
+    return { remove: () => { reduceMotionListeners.delete(callback); } };
   }) as typeof AccessibilityInfo.addEventListener);
 }
 
@@ -122,7 +126,7 @@ const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).p
 const tap = (label: string) => fireEvent.press(screen.getByRole('button', { name: label }));
 
 beforeEach(() => {
-  reduceMotionListener = undefined;
+  reduceMotionListeners.clear();
   motion.control.frozen = false;
   reanimated.cancelAnimation.mockClear();
   jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
@@ -200,7 +204,7 @@ describe('section changes', () => {
     await rerender();
     expect(flat('a-ds-section').opacity).toBe(0);
     expect(flat('a-ds-section').transform).toEqual([{ translateY: 8 }]);
-    await act(() => reduceMotionListener?.(true));
+    await act(() => reduceMotionChanged(true));
     expect(reanimated.cancelAnimation).toHaveBeenCalled();
     expect(motion.running()).toBe(0);
     await rerender();

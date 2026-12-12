@@ -82,10 +82,14 @@ function appLoader(h, subscriptions) {
     // The plan editor reaches motion, gestures and the movement pickers; this harness does not execute it.
     ['features/plans/PlansScreens', names],
     ['features/movements/MovementLibraryScreen', names],
+    // Onboarding and cue editing reach motion primitives, Reanimated and react-native-worklets; like the other
+    // integration harnesses, this one leaves them as UI leaves because Settings HTTP evidence never executes them.
+    ['features/onboarding/OnboardingFlow', names],
+    ['features/cues/CuesScreen', names],
     ['features/account/EditSheets', names], ['features/schedule/toasts', names],
     ['features/schedule/controller', { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) }],
     ['features/shared/shellChrome', { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 }],
-    ['features/shell/ShellLayers', { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) }],
+    ['features/shell/ShellLayers', { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', RETAINED_ROUTES: new Set(['settings', 'account', 'plans', 'cues-index']), routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) }],
   ]);
   function load(name) {
     let file = path.resolve(appRoot, name);

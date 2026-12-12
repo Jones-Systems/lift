@@ -374,7 +374,7 @@ async function actualShellFixture() {
     'features/account/EditSheets.tsx': names, 'features/schedule/toasts.ts': names,
     'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
     'features/shared/shellChrome.tsx': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
-    'features/shell/ShellLayers.tsx': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
+    'features/shell/ShellLayers.tsx': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', RETAINED_ROUTES: new Set(['settings', 'account', 'plans', 'cues-index']), routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
   };
   const fixtureLoad = loader(mocks);
   const { FormRuntime } = fixtureLoad('FormRuntime.tsx'), { FormAccountApp } = fixtureLoad('features/shell/FormAccountApp.tsx');

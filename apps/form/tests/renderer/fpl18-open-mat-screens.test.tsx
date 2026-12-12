@@ -95,13 +95,17 @@ const reanimated = require('react-native-reanimated') as { cancelAnimation: jest
 const motion = reanimated.__motion;
 const scrollTo = (ScrollView.prototype as unknown as { scrollTo: jest.Mock }).scrollTo;
 
-let reduceMotionListener: ((enabled: boolean) => void) | undefined;
+// Every live 'reduceMotionChanged' subscriber, as AccessibilityInfo keeps them on a device: the variant's preferences
+// and each shared primitive that reads Reduce Motion without a MotionProvider above it all hear one system change.
+const reduceMotionListeners = new Set<(enabled: boolean) => void>();
+const reduceMotionChanged = (enabled: boolean) => { reduceMotionListeners.forEach((listener) => listener(enabled)); };
 
 function systemReduceMotion(enabled: boolean) {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(enabled);
   jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((event: string, callback: (value: boolean) => void) => {
-    if (event === 'reduceMotionChanged') reduceMotionListener = callback;
-    return { remove: () => undefined };
+    if (event !== 'reduceMotionChanged') return { remove: () => undefined };
+    reduceMotionListeners.add(callback);
+    return { remove: () => { reduceMotionListeners.delete(callback); } };
   }) as typeof AccessibilityInfo.addEventListener);
 }
 
@@ -126,7 +130,7 @@ const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID, h
 const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
 
 beforeEach(() => {
-  reduceMotionListener = undefined;
+  reduceMotionListeners.clear();
   motion.control.frozen = false;
   reanimated.cancelAnimation.mockClear();
   scrollTo.mockClear();
@@ -239,7 +243,7 @@ describe('reveals', () => {
     expect(flat('a-tab-content').transform).toEqual([{ translateY: 8 }]);
     expect(motion.running()).toBeGreaterThan(0);
 
-    await act(() => reduceMotionListener?.(true));
+    await act(() => reduceMotionChanged(true));
     expect(reanimated.cancelAnimation).toHaveBeenCalled();
     expect(motion.running()).toBe(0);
     await press('a-day-mon');
@@ -357,7 +361,7 @@ describe('haptics and scroll continuity', () => {
     await act(() => fireEvent.scroll(screen.getByTestId('a-root-scroll'), { nativeEvent: { contentOffset: { y: 500 } } }));
     await press('a-tab-progress');
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: true });
-    await act(() => reduceMotionListener?.(true));
+    await act(() => reduceMotionChanged(true));
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: false });
 
     // With Reduce Motion on, the next return-to-top never animates.

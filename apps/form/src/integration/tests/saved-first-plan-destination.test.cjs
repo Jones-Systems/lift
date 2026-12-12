@@ -213,7 +213,7 @@ function shellHarness() {
     '../account/EditSheets': names, '../schedule/toasts': names,
     '../schedule/controller': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
     '../shared/shellChrome': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
-    './ShellLayers': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) } };
+    './ShellLayers': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', RETAINED_ROUTES: new Set(['settings', 'account', 'plans', 'cues-index']), routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) } };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');
   const props = { resources, appMode: 'basic', renderHome: ctx => { home = ctx; return 'home'; }, renderSettings: () => 'settings' };
   return Object.assign(f, { render() { cursor = 0; effects = []; const tree = FormAccountApp(props); for (const effect of effects) effect(); return tree; },

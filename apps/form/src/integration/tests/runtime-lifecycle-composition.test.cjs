@@ -137,7 +137,7 @@ async function fixture() {
     'features/account/EditSheets.tsx': names, 'features/schedule/toasts.ts': names,
     'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
     'features/shared/shellChrome.tsx': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
-    'features/shell/ShellLayers.tsx': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
+    'features/shell/ShellLayers.tsx': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', RETAINED_ROUTES: new Set(['settings', 'account', 'plans', 'cues-index']), routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
     'features/shared/tokens.ts': { t: tokens, L: tokens },
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
     'account-lifecycle/native.ts': { async nativeReceiptCustody(id, baseURL) {

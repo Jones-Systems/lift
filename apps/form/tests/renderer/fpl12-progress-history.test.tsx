@@ -144,7 +144,10 @@ describe('the trend bars move from where they stand', () => {
   test('on first paint each bar grows from the baseline once, staggered by position', async () => {
     await render(trend([AUG, OCT, DEC], 'bestKg', false));
     const heights = heightsOf([AUG, OCT, DEC], 'bestKg');
-    expect(mockMotion.writes.map(({ from, to }) => [from, to])).toEqual(heights.map((h) => [0, h]));
+    // The provider's toast host settles its keyboard shift in place on mount (a write that moves nothing); the bars are
+    // the only values that move on first paint.
+    const moved = mockMotion.writes.filter(({ from, to }) => from !== to);
+    expect(moved.map(({ from, to }) => [from, to])).toEqual(heights.map((h) => [0, h]));
     expect(mockMotion.delays).toEqual([0, 1, 2].map((i) => i * motionDuration.staggerRow));
   });
 

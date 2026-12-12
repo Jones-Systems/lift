@@ -137,7 +137,7 @@ async function fixture(options = {}) {
     'features/account/EditSheets.ts': names, 'features/schedule/toasts.ts': names,
     'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
     'features/shared/shellChrome.ts': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
-    'features/shell/ShellLayers.ts': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
+    'features/shell/ShellLayers.ts': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', RETAINED_ROUTES: new Set(['settings', 'account', 'plans', 'cues-index']), routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
     // The host/controller remain actual. Only the unavailable native driver is replaced with bounded in-memory ports.
     'voice-coaching/native/driver.ts': { createFormVoiceDriver(options) {
       assert.equal(options.sharedOwnershipReady, false); assert.equal(options.nativeQualified, false);

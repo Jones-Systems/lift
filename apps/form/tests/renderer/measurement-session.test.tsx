@@ -39,6 +39,7 @@ async function mount(options: { appMode?: AppMode; entry?: 'overview' | 'choices
   });
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+  const summary = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => undefined);
   const onClose = jest.fn();
   await render(
     <MotionProvider reduceMotion={options.reduceMotion ?? true}>
@@ -46,7 +47,7 @@ async function mount(options: { appMode?: AppMode; entry?: 'overview' | 'choices
     </MotionProvider>,
   );
   return {
-    announce, onClose,
+    announce, summary, onClose,
     appState: async (next: AppStateStatus) => { await act(async () => { listeners.forEach((listener) => listener(next)); }); },
   };
 }
@@ -120,11 +121,13 @@ const CLAIM_WORDS = /\b(?:normal|typical|average|averages|range|ranges|percentil
 
 describe('field-level errors', () => {
   test('an empty commit shows each field error and the pointer, and no top notice', async () => {
-    const { announce } = await mount();
+    const { announce, summary } = await mount();
     await toMeasure();
     expect(screen.queryByTestId('body-draft-summary')).toBeNull();
 
     await press('body-measure-commit');
+    // The summary is queued behind the focus move, which lands on the next frame.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
     expect(textIn('body-construct-error')).toBe(DRAFT_ERROR_COPY.construct_missing);
     expect(textIn('body-value-error')).toBe(DRAFT_ERROR_COPY.value_missing);
@@ -132,10 +135,13 @@ describe('field-level errors', () => {
     expect(screen.queryByTestId('body-side-error')).toBeNull();
     expect(screen.queryByTestId('body-draft-error')).toBeNull();
     expect(screen.getByText(C.measure.fixAbove(3)).props.testID).toBe('body-draft-summary');
-    // Each field error announces itself; the pointer is not announced.
-    expect(announce).toHaveBeenCalledWith(DRAFT_ERROR_COPY.construct_missing);
-    expect(announce).toHaveBeenCalledWith(DRAFT_ERROR_COPY.value_missing);
+    // One queued summary, led by the highest answer that needs attention; no field error speaks on its own and the
+    // pointer is not announced.
+    expect(summary).toHaveBeenCalledTimes(1);
+    expect(summary).toHaveBeenCalledWith(C.measure.attention(3, DRAFT_ERROR_COPY.construct_missing), { queue: true });
+    for (const message of Object.values(DRAFT_ERROR_COPY)) expect(announce).not.toHaveBeenCalledWith(message);
     expect(announce).not.toHaveBeenCalledWith(C.measure.fixAbove(3));
+    expect(summary).not.toHaveBeenCalledWith(C.measure.fixAbove(3), expect.anything());
     // The label stays a plain label; the error renders under the chips.
     expect(screen.getByText(C.measure.measuredBy)).toBeTruthy();
 
