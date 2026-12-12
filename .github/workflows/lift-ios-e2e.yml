@@ -87,8 +87,22 @@ jobs:
         shell: bash
         run: |
           [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ && "$API_LOCK" =~ ^[0-9a-f]{64}$ ]] || exit 0
-          xcode="$(xcodebuild -version)" && sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)" &&
-            node="$(node --version)" && pods="$(pod --version)" || exit 0
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          xcodebuild -version > "$tmp/xcode" & p_xcode=$!
+          xcrun --sdk iphonesimulator --show-sdk-version > "$tmp/sdk" & p_sdk=$!
+          node --version > "$tmp/node" & p_node=$!
+          pod --version > "$tmp/pods" & p_pods=$!
+          ok=1
+          wait "$p_xcode" || ok=0
+          wait "$p_sdk" || ok=0
+          wait "$p_node" || ok=0
+          wait "$p_pods" || ok=0
+          [[ "$ok" == 1 ]] || exit 0
+          xcode="$(<"$tmp/xcode")"
+          sdk="$(<"$tmp/sdk")"
+          node="$(<"$tmp/node")"
+          pods="$(<"$tmp/pods")"
           for value in "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods"; do
             [[ -n "$value" ]] || exit 0
           done
@@ -103,20 +117,23 @@ jobs:
           path: |
             ~/.lift-ios-cache/npm
             ~/.lift-ios-cache/cocoapods
-            ~/.lift-ios-cache/cocoapods-repos
+            ~/.lift-ios-cache/react-native
             ~/.lift-ios-cache/expo-template
-          key: lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}
+          key: lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}
           restore-keys: |
-            lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-
+            lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-
       - name: Restore content-addressed compiler cache
         id: compiler
         if: steps.cache_keys.outputs.toolchain != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ~/.lift-ios-cache/xcode-cas
-          key: lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
+          path: |
+            ~/.lift-ios-cache/xcode-cas
+            ~/.lift-ios-cache/expo-modules-jsi
+            ~/.lift-ios-cache/metro-cache
+          key: lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
           restore-keys: |
-            lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-
+            lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-
       # Cached Maestro archive is re-verified against its full pinned SHA-256 on every read.
       - name: Restore verified Maestro CLI cache
         id: maestro_cache
@@ -144,8 +161,11 @@ jobs:
           }
           if [[ -n "$TOOLCHAIN" && ! -L "$root" && ( ! -e "$root" || -d "$root" ) ]] &&
              cache_dir_ready npm "$DOWNLOAD_MATCHED" && cache_dir_ready cocoapods "$DOWNLOAD_MATCHED" &&
-             cache_dir_ready cocoapods-repos "$DOWNLOAD_MATCHED" &&
-             cache_dir_ready expo-template "$DOWNLOAD_MATCHED" && cache_dir_ready xcode-cas "$COMPILER_MATCHED"; then
+             cache_dir_ready react-native "$DOWNLOAD_MATCHED" &&
+             cache_dir_ready expo-template "$DOWNLOAD_MATCHED" &&
+             cache_dir_ready xcode-cas "$COMPILER_MATCHED" &&
+             cache_dir_ready expo-modules-jsi "$COMPILER_MATCHED" &&
+             cache_dir_ready metro-cache "$COMPILER_MATCHED"; then
             cache_args=(--cache-root "$root")
             echo 'cache_usable=true' >> "$GITHUB_OUTPUT"
           fi
@@ -154,7 +174,7 @@ jobs:
             export LIFT_MAESTRO_CACHE_DIR="$maestro_root"
             echo 'maestro_cache_usable=true' >> "$GITHUB_OUTPUT"
           fi
-          python3 tooling/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 3 "${cache_args[@]}"
+          python3 tooling/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 "${cache_args[@]}"
       - name: Report archive restores and compiler reuse
         if: always()
         env:

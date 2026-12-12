@@ -587,8 +587,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_caches_never_restore_build_products(self):
         paths = re.findall(r"~/\.lift-ios-cache/[a-z-]+", WORKFLOW)
-        self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/cocoapods", "~/.lift-ios-cache/cocoapods-repos",
-                                             "~/.lift-ios-cache/expo-template", "~/.lift-ios-cache/npm",
+        self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/cocoapods", "~/.lift-ios-cache/expo-modules-jsi",
+                                             "~/.lift-ios-cache/expo-template", "~/.lift-ios-cache/metro-cache",
+                                             "~/.lift-ios-cache/npm", "~/.lift-ios-cache/react-native",
                                              "~/.lift-ios-cache/xcode-cas"])
         self.assertNotIn("DerivedData", WORKFLOW)
         self.assertNotIn("Build/Products", WORKFLOW)
@@ -658,13 +659,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py')", WORKFLOW)
         keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", WORKFLOW, re.M) if not k.startswith("*")]
         self.assertEqual(keys, [
-            "lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
-            "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"
+            "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-"
             "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}"])
         restore_prefixes = re.findall(r"^            (lift-ios-[^\n]+)$", WORKFLOW, re.M)
         self.assertEqual(restore_prefixes, [
-            "lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-",
-            "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"])
+            "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
+            "lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-"])
         for cache in ("downloads", "compiler"):
             self.assertIn(f"path: &{cache}_path", WORKFLOW)
             self.assertIn(f"key: &{cache}_key ", WORKFLOW)
@@ -722,19 +723,22 @@ class WorkflowTests(unittest.TestCase):
                                                   env={**env, **changes}, text=True)
                 expected = ["tooling/apps/form/scripts/ci-ios-simulator.py", "--source", "source",
                             "--output", "evidence", "--scratch-parent", folder, "--sha", env["SOURCE_SHA"],
-                            "--jobs", "3"]
+                            "--jobs", "2"]
                 self.assertEqual(command.splitlines(), expected + (["--cache-root", str(root)] if enabled else []))
             check(True)
             check(False, TOOLCHAIN="")
             (root / "xcode-cas").mkdir(parents=True)
             check(False, COMPILER_MATCHED="")
-            check(True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev")
-            (root / "npm").mkdir()
-            check(False, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev")
-            for name in ("cocoapods", "cocoapods-repos", "expo-template"):
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev")
+            for name in ("expo-modules-jsi", "metro-cache"):
                 (root / name).mkdir()
-            check(True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", DOWNLOAD_MATCHED="lift-ios-deps-v2-known-prev")
-            check(False, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", DOWNLOAD_MATCHED="lift-ios-deps-v2-known-prev", TOOLCHAIN="")
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev")
+            (root / "npm").mkdir()
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev")
+            for name in ("cocoapods", "react-native", "expo-template"):
+                (root / name).mkdir()
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev", DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev")
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev", DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev", TOOLCHAIN="")
 
     def test_restore_does_not_imply_compiler_hits_or_double_count_diagnostics(self):
         script = self.step_shell("Report archive restores and compiler reuse")

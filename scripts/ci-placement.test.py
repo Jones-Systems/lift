@@ -200,7 +200,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         step = E2E.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
         return "\n".join(line[10:] for line in step.split("\n        run: |\n", 1)[1].splitlines())
 
-    def test_e2e_shares_v2_simulator_caches_readonly_and_pins_maestro_cache(self):
+    def test_e2e_shares_v3_simulator_caches_readonly_and_pins_maestro_cache(self):
         import importlib.util
 
         spec = importlib.util.spec_from_file_location("ios_e2e", ROOT / "apps/form/scripts/ios_e2e.py")
@@ -213,17 +213,22 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
         expected_maestro_key = f"lift-maestro-v1-{e2e.MAESTRO_VERSION}-{e2e.MAESTRO_SHA256[:16]}"
         self.assertEqual(keys, [
-            "lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
-            "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"
+            "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-"
             "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}",
             expected_maestro_key,
         ])
         for key in keys[:2]:
             self.assertIn(key, SIMULATOR)
+        for path in ("~/.lift-ios-cache/react-native", "~/.lift-ios-cache/expo-modules-jsi", "~/.lift-ios-cache/metro-cache"):
+            self.assertIn(path, E2E)
+            self.assertIn(path, SIMULATOR)
+        self.assertNotIn("cocoapods-repos", E2E)
+        self.assertNotIn("cocoapods-repos", SIMULATOR)
         self.assertEqual(
             re.findall(r"^            (lift-ios-[^\n]+)$", E2E, re.M),
-            ["lift-ios-deps-v2-${{ steps.cache_keys.outputs.toolchain }}-",
-             "lift-ios-xcas-v2-${{ steps.cache_keys.outputs.toolchain }}-"],
+            ["lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
+             "lift-ios-xcas-v3-${{ steps.cache_keys.outputs.toolchain }}-"],
         )
         save_step = next(step for step in E2E.split("\n      - ") if "actions/cache/save@" in step)
         self.assertIn("path: *maestro_cache_path", save_step)
@@ -253,7 +258,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                                             env={**env, field: ""}, text=True)
             self.assertEqual(empty, "", field)
 
-    def test_e2e_build_step_guards_partial_restores_and_passes_jobs_3(self):
+    def test_e2e_build_step_guards_partial_restores_and_passes_jobs_2(self):
         import tempfile
 
         script = """python3() { printf '%s\\n' "MAESTRO_DIR=${LIFT_MAESTRO_CACHE_DIR:-}" "$@"; }\n""" + self.step_shell("Build once and run native journeys")
@@ -269,7 +274,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                 expected_maestro = f"MAESTRO_DIR={maestro_root}" if maestro_enabled else "MAESTRO_DIR="
                 expected_cmd = ["tooling/apps/form/scripts/ci-ios-simulator.py", "--mode", "e2e",
                                 "--source", "source", "--output", "evidence", "--scratch-parent", folder,
-                                "--sha", env["SOURCE_SHA"], "--jobs", "3"]
+                                "--sha", env["SOURCE_SHA"], "--jobs", "2"]
                 if cache_enabled:
                     expected_cmd.extend(["--cache-root", str(root)])
                 self.assertEqual(lines, [expected_maestro, *expected_cmd])
@@ -278,14 +283,17 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             check(False, False, TOOLCHAIN="")
             (root / "xcode-cas").mkdir(parents=True)
             check(False, True, COMPILER_MATCHED="")
-            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev")
-            maestro_root.mkdir()
-            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", MAESTRO_MATCHED="")
-            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev", MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
-            for name in ("npm", "cocoapods", "cocoapods-repos", "expo-template"):
+            check(False, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev")
+            for name in ("expo-modules-jsi", "metro-cache"):
                 (root / name).mkdir()
-            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v2-known-prev",
-                  DOWNLOAD_MATCHED="lift-ios-deps-v2-known-prev",
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev")
+            maestro_root.mkdir()
+            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev", MAESTRO_MATCHED="")
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev", MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
+            for name in ("npm", "cocoapods", "react-native", "expo-template"):
+                (root / name).mkdir()
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v3-known-prev",
+                  DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev",
                   MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
 
 
