@@ -98,7 +98,7 @@ function fixture(initial = plan(), { platform = 'ios', ...overrides } = {}) {
     if (name === '../shared/tokens') return tokens;
     if (name === '../shared/ui') return ui;
     if (name === '../onboarding/model') return { KG_PER_LB: 0.45359237 };
-    if (name === './PlanParts') return named(['DiscardSheet', 'PlanItemRow', 'PlanLengthField', 'PlanNameField', 'SheetStep']);
+    if (name === './PlanParts') return named(['DiscardSheet', 'PlanItemRow', 'PlanLengthField', 'PlanNameField', 'PlanReorderList', 'SheetStep']);
     if (name === './planCopy') return planCopy;
     if (name === './planDraft') return planDraft;
     if (name === '../movements/MovementPicker') return named(['MovementPicker']);
@@ -531,4 +531,101 @@ test('a stale answer to a rename keeps the typed name and saves it against the l
   assert.deepEqual(calls.edit.map(([base]) => base.revision), [4, 8]);
   assert.deepEqual(calls.edit.map(([, body]) => body), [{ name: 'Upper body' }, { name: 'Upper body' }]);
   assert.equal(calls.saved.length, 1);
+});
+
+/* ---------------- FPL-13: removal with Undo, what a discard loses, and taking the latest version ---------------- */
+
+const threeItems = () => plan({ items: [item(), item({ id: 'item-2', exerciseId: 'bench-press' }), item({ id: 'item-3', exerciseId: 'barbell-row' })] });
+const undoNotice = read => find(read(), node => node.type === 'Notice' && node.props.captureId === 'a-plan-removed');
+
+test('a row’s Remove takes the movement out of the draft, and Undo puts it back in its place', async () => {
+  const { read, calls } = fixture(threeItems());
+  rows(read)[1].onRemove();
+  assert.deepEqual(rows(read).map(row => row.item.id), ['item-1', 'item-3']);
+  assert.equal(undoNotice(read).text, 'Removed Bench press.');
+  undoNotice(read).action.onPress();
+  assert.deepEqual(rows(read).map(row => row.item.id), ['item-1', 'item-2', 'item-3']);
+  assert.equal(present(read, 'a-plan-removed'), false);
+  nav(read).onBack();
+  assert.equal(calls.back, 1, 'A removal that was undone is no change');
+
+  // Rows moved in between: the movement returns to the position it was removed from.
+  const moved = fixture(threeItems());
+  rows(moved.read)[1].onRemove(); rows(moved.read)[0].onMove(1);
+  assert.deepEqual(rows(moved.read).map(row => row.item.id), ['item-3', 'item-1']);
+  undoNotice(moved.read).action.onPress();
+  assert.deepEqual(rows(moved.read).map(row => row.item.id), ['item-3', 'item-2', 'item-1']);
+});
+
+test('the sheet’s Remove offers the same Undo, and a second removal replaces the first', async () => {
+  const { read } = fixture(threeItems());
+  control(read, 'a-plan-move-1').onPress(); const sheet = movement(read); sheet.onRemove(sheet.editing.item.id);
+  assert.equal(movement(read).editing, null);
+  assert.equal(undoNotice(read).text, 'Removed Goblet squat.');
+  rows(read)[0].onRemove();
+  assert.equal(undoNotice(read).text, 'Removed Bench press.');
+  undoNotice(read).action.onPress();
+  assert.deepEqual(rows(read).map(row => row.item.id), ['item-2', 'item-3']);
+});
+
+test('Done takes the Undo away, and removal is locked while the save is in flight', async () => {
+  const gate = deferred(); const { read, calls } = fixture(twoItems(), { editPlan: () => gate.promise });
+  rows(read)[0].onRemove(); const lateUndo = undoNotice(read).action.onPress;
+  done(read);
+  try {
+    assert.equal(present(read, 'a-plan-removed'), false);
+    rows(read)[0].onRemove(); lateUndo();
+    assert.deepEqual(rows(read).map(row => row.item.id), ['item-2']);
+    assert.deepEqual(calls.edit[0][1].items.map(entry => entry.id), ['item-2']);
+  } finally { gate.resolve(plan({ revision: 5, items: [twoItems().items[1]] })); await drain(); }
+  assert.equal(calls.saved.length, 1);
+});
+
+test('the discard prompt carries what would be lost and keeps its words while it leaves', async () => {
+  const { read } = fixture(twoItems());
+  stand(read, 'PlanLengthField').onChange(45); rows(read)[1].onMove(0); nav(read).onBack();
+  const sheet = stand(read, 'DiscardSheet');
+  assert.equal(sheet.reason, 'leave');
+  assert.deepEqual(sheet.changes, ['Length changed to 45 min', 'Order changed']);
+  sheet.onKeep();
+  assert.equal(stand(read, 'DiscardSheet').visible, false);
+  assert.deepEqual(stand(read, 'DiscardSheet').changes, ['Length changed to 45 min', 'Order changed']);
+});
+
+test('after a conflict the draft stays; Use latest asks first, then shows the latest version as saved', async () => {
+  const { read, calls } = fixture(plan(), {
+    editPlan: async () => { throw new ApiError(409, 'stale_revision', 'Changed'); },
+    plans: async () => ({ items: [plan({ revision: 8, name: 'Remote', minutes: 45 })] }),
+  });
+  stand(read, 'PlanNameField').onChange('Upper body'); done(read); await drain();
+  const notice = find(read(), node => node.type === 'Notice');
+  assert.equal(notice.kind, 'info'); assert.equal(notice.action.label, 'Use latest instead');
+  assert.match(notice.text, /Your edits are still here/);
+  notice.action.onPress();
+  assert.equal(stand(read, 'DiscardSheet').visible, true); assert.equal(stand(read, 'DiscardSheet').reason, 'latest');
+  assert.deepEqual(stand(read, 'DiscardSheet').changes, ['Name changed to “Upper body”']);
+  stand(read, 'DiscardSheet').onKeep();
+  assert.equal(stand(read, 'PlanNameField').value, 'Upper body');
+  find(read(), node => node.type === 'Notice').action.onPress(); stand(read, 'DiscardSheet').onDiscard();
+  assert.equal(stand(read, 'PlanNameField').value, 'Remote'); assert.equal(stand(read, 'PlanLengthField').minutes, 30 + 15);
+  assert.equal(nodes(read()).some(node => node.type === 'Notice'), false);
+  assert.equal(calls.back, 0, 'Taking the latest version stays in the editor');
+  nav(read).onBack(); assert.equal(calls.back, 1, 'The latest version is no change');
+  assert.equal(calls.edit.length, 1); assert.equal(calls.saved.length, 0);
+});
+
+test('Use latest is not offered while an unconfirmed save waits, and cannot discard a pending command', async () => {
+  let attempts = 0;
+  const { read, calls } = fixture(plan(), { editPlan: async () => {
+    if (++attempts === 1) throw unknown();
+    throw new ApiError(409, 'stale_revision', 'Changed');
+  }, plans: async () => ({ items: [plan({ revision: 8 })] }) });
+  stand(read, 'PlanNameField').onChange('Upper body'); done(read); await drain();
+  const notice = find(read(), node => node.type === 'Notice');
+  assert.equal(notice.kind, 'error'); assert.equal(notice.action.label, 'Try again');
+  nav(read).onBack(); assert.equal(stand(read, 'DiscardSheet').visible, false, 'Back cannot discard a retained command');
+  retry(read)(); await drain();
+  // The retried edit met the newer version; the command was released before Use latest is offered.
+  assert.equal(find(read(), node => node.type === 'Notice').action.label, 'Use latest instead');
+  assert.equal(calls.edit.length, 2);
 });
