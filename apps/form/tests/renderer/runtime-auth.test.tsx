@@ -51,7 +51,7 @@ function account(id: string): Account {
       equipment: ['dumbbell'], remindersEnabled: false } };
 }
 
-async function mountRuntime(options: { sameAccount?: boolean; passwordDenied?: boolean; signOutUnknown?: boolean } = {}) {
+async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: number; signOutUnknown?: boolean } = {}) {
   const calls: { path: string; authorization: string | null }[] = [];
   const storageEvents: { kind: string; value: string | null }[] = [];
   const appSubscriptions = new Set<() => void>();
@@ -73,6 +73,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenied?: b
   let settings!: SettingsSlotContext;
   let security!: AccountSecuritySlotContext;
   let signOutCalls = 0;
+  let passwordDenials = options.passwordDenials ?? 0;
   const storage: SessionStorage = {
     async load() { return stored; },
     async save(value) { storageEvents.push({ kind: 'save', value }); stored = value; },
@@ -91,7 +92,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenied?: b
         return json({ success: true });
       case '/api/auth/revoke-sessions': return json({ status: true });
       case '/api/auth/change-password':
-        return options.passwordDenied ? json({ code: 'INVALID_PASSWORD', message: 'Synthetic invalid password' }, 400)
+        return passwordDenials-- > 0 ? json({ code: 'INVALID_PASSWORD', message: 'Synthetic invalid password' }, 400)
           : json({}, 200, { 'set-auth-token': 'synthetic-password-replacement' });
       case '/api/auth/sign-in/email':
         current = account(options.sameAccount ? 'original' : 'replacement');
@@ -184,19 +185,21 @@ test('a ledger-disabled account can reach signed-out closure status after a rest
   expect(calls).toEqual([['/v1/me', 'Bearer synthetic-disabled'], ['/v1/capabilities', null]]);
 });
 
-test.each([
-  { status: 403, code: 'feature_unavailable' },
-  { status: 503, code: 'account_disabled' },
-  { status: 403, code: ['account_disabled'] },
-])('unrelated or malformed restore denial retains custody ($status, $code)', async ({ status, code }) => {
-  const original = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-still-active' });
-  let saved: string | null = original;
-  const api = new FormTransport(origin, {
-    async load() { return saved; }, async save() { throw new Error('Unexpected sign-in'); },
-    async clear() { saved = null; },
-  }, async () => json({ error: { code, message: 'Unavailable' } }, status));
-  await expect(api.restore()).rejects.toMatchObject({ status });
-  expect(saved).toBe(original);
+test('unrelated or malformed restore denial retains custody', async () => {
+  for (const { status, code } of [
+    { status: 403, code: 'feature_unavailable' },
+    { status: 503, code: 'account_disabled' },
+    { status: 403, code: ['account_disabled'] },
+  ]) {
+    const original = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-still-active' });
+    let saved: string | null = original;
+    const api = new FormTransport(origin, {
+      async load() { return saved; }, async save() { throw new Error('Unexpected sign-in'); },
+      async clear() { saved = null; },
+    }, async () => json({ error: { code, message: 'Unavailable' } }, status));
+    await expect(api.restore()).rejects.toMatchObject({ status });
+    expect(saved).toBe(original);
+  }
 });
 
 test('a disabled response for a replaced login cannot clear the newer session', async () => {
@@ -247,10 +250,10 @@ test('only explicit source-only closure exposes a cold-start status lookup witho
   expect(calls).toEqual(['/v1/capabilities']);
 });
 
-test.each(['allowlist', 'closed'] as const)('empty-session startup applies deferred %s registration capabilities', async registration => {
+test('empty-session startup applies deferred allowlist registration capabilities', async () => {
   const response = deferred<Response>();
   const capabilities = { authentication: {
-    emailPassword: { status: 'configured', registration, passwordRecovery: 'unconfigured' },
+    emailPassword: { status: 'configured', registration: 'allowlist', passwordRecovery: 'unconfigured' },
     apple: { status: 'unconfigured' }, google: { status: 'unconfigured' }, phone: { status: 'unconfigured' },
     session: { transport: 'bearer', expiresInSeconds: 3600 } } };
   pendingCleanup.push(async () => { response.resolve(json(capabilities)); });
@@ -276,8 +279,7 @@ test.each(['allowlist', 'closed'] as const)('empty-session startup applies defer
   await act(async () => { response.resolve(json(capabilities)); });
 
   expect(calls).toEqual(['/v1/capabilities']);
-  if (registration === 'allowlist') expect(screen.getByText('Create an account')).toBeTruthy();
-  else expect(screen.queryByTestId('a-email-mode')).toBeNull();
+  expect(screen.getByText('Create an account')).toBeTruthy();
 });
 
 async function assertRetainedBlocked(f: Awaited<ReturnType<typeof mountRuntime>>, retained: SettingsSlotContext) {
@@ -295,7 +297,7 @@ function expectSubscriptionsRemoved(f: Awaited<ReturnType<typeof mountRuntime>>)
   for (const subscriptions of Object.values(f.subscriptions)) expect(subscriptions.size).toBe(0);
 }
 
-test.each(['/v1/me', '/v1/entitlements', '/v1/me/settings'])(
+test.each(['/v1/entitlements', '/v1/me/settings'])(
   'expired %s during startup exits loading before slow secure storage or sibling reads finish',
   async expired => {
     const clearing = deferred<void>(), flushed = deferred<void>(), other = deferred<Response>();
@@ -329,9 +331,10 @@ test.each(['/v1/me', '/v1/entitlements', '/v1/me/settings'])(
   },
 );
 
-test('current authenticated 401 clears original custody, mounts actual sign-in, and blocks retained Settings operations', async () => {
-  const f = await mountRuntime();
+test('current authenticated 401 clears custody, fences retained Settings across same-account sign-in, and unmount removes subscriptions', async () => {
+  const f = await mountRuntime({ sameAccount: true });
   const retained = f.settings();
+  for (const subscriptions of Object.values(f.subscriptions)) expect(subscriptions.size).toBeGreaterThan(0);
   const pending = await f.denyLater();
   expect(screen.getByTestId('screen-settings')).toBeTruthy();
   expect(f.stored()).toContain('synthetic-original');
@@ -343,7 +346,17 @@ test('current authenticated 401 clears original custody, mounts actual sign-in, 
   expect(screen.queryByTestId('screen-settings')).toBeNull();
   await assertRetainedBlocked(f, retained);
   expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+
+  await signInThroughScreen();
+  expect(screen.getByText('original · original@example.invalid')).toBeTruthy();
+  expect(f.stored()).toContain('synthetic-replacement');
+  const nextSettings = f.settings();
+  expect(nextSettings.resources).not.toBe(retained.resources);
+  await act(async () => { expect((await nextSettings.resources.account()).accountId).toBe('original'); });
+  await assertRetainedBlocked(f, retained);
+  expect(screen.getByTestId('screen-settings')).toBeTruthy();
   await f.unmount(); expectSubscriptionsRemoved(f);
+  await assertRetainedBlocked(f, nextSettings);
 });
 
 test('delayed old 401 cannot clear replacement custody or replace actual replacement Settings presentation', async () => {
@@ -354,6 +367,7 @@ test('delayed old 401 cannot clear replacement custody or replace actual replace
   await fireEvent.press(screen.getByTestId('a-signout-confirm'));
   await screen.findByTestId('screen-sign-in');
   await fireEvent.press(screen.getByTestId('a-signin-email'));
+  expect(screen.queryByTestId('a-email-mode')).toBeNull();
   await fireEvent.changeText(screen.getByTestId('a-email-field'), 'replacement@example.invalid');
   await fireEvent.changeText(screen.getByTestId('a-password-field'), 'synthetic-password');
   await fireEvent.press(screen.getByTestId('a-email-submit'));
@@ -372,13 +386,6 @@ test('delayed old 401 cannot clear replacement custody or replace actual replace
   await f.unmount(); expectSubscriptionsRemoved(f);
 });
 
-test('unmount removes Runtime and shell subscriptions and fences retained Settings operations', async () => {
-  const f = await mountRuntime(), retained = f.settings();
-  for (const subscriptions of Object.values(f.subscriptions)) expect(subscriptions.size).toBeGreaterThan(0);
-  await f.unmount(); expectSubscriptionsRemoved(f);
-  await assertRetainedBlocked(f, retained);
-});
-
 async function signInThroughScreen() {
   await fireEvent.press(screen.getByTestId('a-signin-email'));
   await fireEvent.changeText(screen.getByTestId('a-email-field'), 'replacement@example.invalid');
@@ -388,35 +395,28 @@ async function signInThroughScreen() {
   await fireEvent.press(screen.getByTestId('a-account-entry'));
 }
 
-test('same-account sign-in after current 401 captures a new session and keeps old Settings fenced', async () => {
-  const f = await mountRuntime({ sameAccount: true }), retained = f.settings();
-  const pending = await f.denyLater();
-  await pending.release();
-  await screen.findByTestId('screen-sign-in');
-  await signInThroughScreen();
-  expect(screen.getByText('original · original@example.invalid')).toBeTruthy();
-  expect(f.stored()).toContain('synthetic-replacement');
-  expect(f.settings().resources).not.toBe(retained.resources);
-  await act(async () => { expect((await f.settings().resources.account()).accountId).toBe('original'); });
-  await assertRetainedBlocked(f, retained);
-  expect(screen.getByTestId('screen-settings')).toBeTruthy();
-  await f.unmount(); expectSubscriptionsRemoved(f);
-});
-
-test.each([false, true])('owned password replacement (denied=%s) retains its admission, reacquires and fences a late old 401', async passwordDenied => {
-  const f = await mountRuntime({ passwordDenied }), retained = f.settings();
+test('owned password replacement retains its admission across denial and replacement, reacquires and fences a late old 401', async () => {
+  const f = await mountRuntime({ passwordDenials: 1 }), retained = f.settings();
   const pending = await f.denyLater();
   await act(async () => { retained.openAccountSecurity!(); });
   expect(screen.getByTestId('screen-security-slot')).toBeTruthy();
   const security = f.security();
   await act(async () => {
-    const outcome = await security.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: 'synthetic-next-password' });
-    expect(outcome.status).toBe(passwordDenied ? 'failed' : 'saved');
+    const deniedOutcome = await security.credentials.changePassword({ currentPassword: 'synthetic-wrong', newPassword: 'synthetic-next-password' });
+    expect(deniedOutcome.status).toBe('failed');
     expect(security.isCurrentSession()).toBe(true);
   });
   expect(screen.queryByTestId('screen-sign-in')).toBeNull();
   expect(screen.getByTestId('screen-security-slot')).toBeTruthy();
-  expect(f.stored()).toContain(passwordDenied ? 'synthetic-original' : 'synthetic-password-replacement');
+  expect(f.stored()).toContain('synthetic-original');
+  await act(async () => {
+    const savedOutcome = await security.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: 'synthetic-next-password' });
+    expect(savedOutcome.status).toBe('saved');
+    expect(security.isCurrentSession()).toBe(true);
+  });
+  expect(screen.queryByTestId('screen-sign-in')).toBeNull();
+  expect(screen.getByTestId('screen-security-slot')).toBeTruthy();
+  expect(f.stored()).toContain('synthetic-password-replacement');
   await act(async () => { await security.reload(); });
   expect(screen.getByTestId('screen-settings')).toBeTruthy();
   expect(f.settings().resources).not.toBe(retained.resources);

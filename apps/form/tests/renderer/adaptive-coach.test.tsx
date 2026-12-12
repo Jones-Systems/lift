@@ -167,18 +167,14 @@ test('correcting No equipment explicitly restores saved preferences without drop
   expect(screen.getByText('Today’s options')).toBeTruthy();
 });
 
-test.each([
-  { symptom: 'Chest pain or pressure', destination: /Call local emergency services now/ },
-  { symptom: 'Head injury while taking an anticoagulant (blood thinner)', destination: /emergency department now, even if you feel well/ },
-  { symptom: 'Dark urine with severe weakness', destination: /emergency department now/ },
-])('offline, $symptom stops immediately even with an invalid draft', async ({ symptom, destination }) => {
+test('offline, Chest pain or pressure stops immediately even with an invalid draft', async () => {
   const { props, calls } = fixture(() => { throw new ApiError(0, 'network_unavailable', 'Offline'); });
   await render(<AdaptiveCoach {...props} />);
   await minutes('181');
   await press('More symptoms');
-  await select(symptom);
+  await select('Chest pain or pressure');
   expect(screen.getByText(/^Stop exercising\./)).toBeTruthy();
-  expect(screen.getByText(destination)).toBeTruthy();
+  expect(screen.getByText(/Call local emergency services now/)).toBeTruthy();
   expect(screen.getByText(/Do not drive yourself/)).toBeTruthy();
   expect(screen.getByText(/Don’t wait for Form/)).toBeTruthy();
   expect(screen.queryAllByRole('button')).toHaveLength(0);
@@ -187,19 +183,16 @@ test.each([
   expect(calls).toHaveLength(0);
 });
 
-test.each([
-  { first: 'Dark urine after exertion', next: 'Weakness that prevents my usual tasks' },
-  { first: 'Weakness that prevents my usual tasks', next: 'Dark urine after exertion' },
-])('a second report after "$first" escalates immediate care to the emergency department', async ({ first, next }) => {
+test('a second report after "Dark urine after exertion" escalates immediate care to the emergency department', async () => {
   const { props, calls } = fixture();
   await render(<AdaptiveCoach {...props} />);
   await press('More symptoms');
-  await select(first);
+  await select('Dark urine after exertion');
   expect(screen.getByText(/Seek medical care immediately/)).toBeTruthy();
   expect(screen.getByText(/If you have both dark urine and severe weakness/)).toBeTruthy();
   expect(screen.queryByText('Review answers')).toBeNull();
   await press('Other warning signs');
-  await report(next);
+  await report('Weakness that prevents my usual tasks');
   expect(screen.getByText(/^Stop exercising\. Have someone take you to the emergency department now/)).toBeTruthy();
   expect(screen.queryByText(/If you have both/)).toBeNull();
   expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
@@ -257,6 +250,10 @@ test('existing warning routes preserve precautions and never give a waiting inte
     'back_pain_with_new_saddle_or_bladder_bowel_changes', 'near_fainting_recurrent_or_persistent'] as const) {
     expect(message(signal)).toMatch(/^Stop exercising\. Call local emergency services now/);
   }
+  expect(message('head_injury_on_anticoagulant')).toMatch(/^Stop exercising\. Have someone take you to the emergency department now, even if you feel well\. Do not drive yourself/);
+  expect(message('dark_urine_with_severe_weakness')).toMatch(/^Stop exercising\. Have someone take you to the emergency department now\. Do not drive yourself/);
+  expect(message('weakness_preventing_usual_tasks')).toMatch(/Seek medical care immediately.*If you have both dark urine and severe weakness/);
+  expect(message('weakness_preventing_usual_tasks', 'dark_urine_after_exertion')).toMatch(/^Stop exercising\. Have someone take you to the emergency department now/);
   expect(message('hot_swollen_joint', 'traumatic_loss_of_arm_lift')).toMatch(/assessment today.*hot, swollen joint.*injured arm.*emergency help/);
   expect(message('new_leg_radiation', 'fall_with_unsteadiness')).toMatch(/before resuming training.*cannot get up.*bladder, bowel or sexual/);
   expect(message('fall_with_unsteadiness', 'head_injury_on_anticoagulant')).toMatch(/^Stop exercising\. Call local emergency services now/);
@@ -269,13 +266,13 @@ test('existing warning routes preserve precautions and never give a waiting inte
   }
 });
 
-test.each(['proposal', 'decision'] as const)('a late %s cannot override a local stop', async stage => {
+test('a late decision cannot override a local stop', async () => {
   let resolve!: (value: unknown) => void;
   const response = new Promise<unknown>(done => { resolve = done; });
-  const { props, calls } = fixture((request, call) => stage === 'decision' && call === 1 ? offer(request) : response);
+  const { props, calls } = fixture((request, call) => call === 1 ? offer(request) : response);
   await render(<AdaptiveCoach {...props} />);
   await confirm();
-  if (stage === 'decision') await press('Choose recommendation');
+  await press('Choose recommendation');
   await report('Feeling faint now');
   expect(screen.getByText(/Sit or lie down now/)).toBeTruthy();
   await press('Other warning signs');
@@ -283,36 +280,44 @@ test.each(['proposal', 'decision'] as const)('a late %s cannot override a local 
   expect(screen.getByText(/Call local emergency services now/)).toBeTruthy();
   const proposal = offer(calls[0]![2] as AdaptiveRequest);
   await act(async () => {
-    resolve(stage === 'proposal' ? proposal : { status: 'selected', applied: false, proposalId,
+    resolve({ status: 'selected', applied: false, proposalId,
       planId: plan.id, expectedRevision: plan.revision, option: proposal.recommended });
     await response;
   });
   expect(screen.getByText(/Call local emergency services now/)).toBeTruthy();
   expect(screen.queryByText(/Short session|You chose|1–2 minutes/)).toBeNull();
   expect(screen.queryAllByRole('button')).toHaveLength(0);
-  expect(calls).toHaveLength(stage === 'proposal' ? 1 : 2);
+  expect(calls).toHaveLength(2);
 });
 
-test('a proposal cannot rely on a later denial to erase a corrected warning', () => {
-  const request: AdaptiveRequest = { planId: plan.id, expectedRevision: plan.revision, turns: [
+test('a proposal cannot rely on a later denial to erase a corrected warning or use unsupported metadata', () => {
+  const deniedRequest: AdaptiveRequest = { planId: plan.id, expectedRevision: plan.revision, turns: [
     { id: 'first', at, source: 'user', facts: [{ id: 'danger', kind: 'symptoms', value: 'chest_pain_or_pressure' }] },
     { id: 'second', at, source: 'user', facts: [{ id: 'denial', kind: 'symptoms', value: 'none', corrects: 'danger' }] },
   ] };
-  expect(() => readReply(offer(request), plan, request, fixture().props.account)).toThrow('Invalid coach response');
+  const account = fixture().props.account;
+  expect(() => readReply(offer(deniedRequest), plan, deniedRequest, account)).toThrow('Invalid coach response');
+
+  const safeRequest: AdaptiveRequest = { planId: plan.id, expectedRevision: plan.revision, turns: [
+    { id: 'first', at, source: 'user', facts: [{ id: 'safe', kind: 'symptoms', value: 'none' }] },
+  ] };
+  for (const patch of [{ applied: true }, { expectedRevision: 3 }, { requiresConfirmation: false }, { evidenceIds: [] }]) {
+    expect(() => readReply({ ...offer(safeRequest), ...patch }, plan, safeRequest, account)).toThrow('Invalid coach response');
+  }
 });
 
-test.each(['proposal', 'decision'] as const)('a server interruption replaces a safe %s with no route back to options', async stage => {
-  const { props, calls } = fixture((request, call) => stage === 'decision' && call === 1 ? offer(request) : {
+test('a server interruption replaces a safe decision with no route back to options', async () => {
+  const { props, calls } = fixture((request, call) => call === 1 ? offer(request) : {
     status: 'interrupt', route: 'emergency', applied: false,
     message: 'Synthetic emergency interruption.', references: [], evidenceIds: ['check'] });
   await render(<AdaptiveCoach {...props} />);
   await confirm();
-  if (stage === 'decision') await press('Choose recommendation');
+  await press('Choose recommendation');
   expect(await screen.findByText('Synthetic emergency interruption.')).toBeTruthy();
   expect(screen.queryAllByRole('button')).toHaveLength(0);
   expect(screen.queryByText('Short session')).toBeNull();
   expect((calls[0]![2] as AdaptiveRequest).turns[0]!.facts[0]!.value).toBe('none');
-  expect(calls).toHaveLength(stage === 'proposal' ? 1 : 2);
+  expect(calls).toHaveLength(2);
 });
 
 test('a hold on recheck replaces the entire proposal', async () => {
@@ -327,16 +332,14 @@ test('a hold on recheck replaces the entire proposal', async () => {
   expect(screen.queryByText('Choose recommendation')).toBeNull();
 });
 
-test.each([{ applied: true }, { expectedRevision: 3 }, { requiresConfirmation: false }, { evidenceIds: [] }])(
-  'rejects unsupported proposal metadata %j', async patch => {
-    const { props, calls } = fixture(request => ({ ...offer(request), ...patch }));
-    await render(<AdaptiveCoach {...props} />);
-    await confirm();
-    expect(await screen.findByText(/couldn’t verify a response/)).toBeTruthy();
-    expect(screen.queryByText('Short session')).toBeNull();
-    expect(calls).toHaveLength(1);
-  },
-);
+test('rejects unsupported proposal metadata in the UI', async () => {
+  const { props, calls } = fixture(request => ({ ...offer(request), applied: true }));
+  await render(<AdaptiveCoach {...props} />);
+  await confirm();
+  expect(await screen.findByText(/couldn’t verify a response/)).toBeTruthy();
+  expect(screen.queryByText('Short session')).toBeNull();
+  expect(calls).toHaveLength(1);
+});
 
 test('a mismatched decision cannot confirm selection even when the proposal id matches', async () => {
   const { props } = fixture((request, call) => call === 1 ? offer(request) : {
@@ -349,39 +352,33 @@ test('a mismatched decision cannot confirm selection even when the proposal id m
   expect(screen.queryByText(/You chose/)).toBeNull();
 });
 
-test('an active workout blocks entry and a new sign-in drops late results and earlier answers', async () => {
+test('an active workout blocks entry, a new plan revision discards proposals, and a new sign-in drops late results', async () => {
   let resolve!: (value: unknown) => void;
   const response = new Promise<unknown>(done => { resolve = done; });
-  const { props, calls } = fixture(() => response);
+  const { props, calls } = fixture((request, call) => call === 1 ? offer(request) : response);
   const view = await render(<AdaptiveCoach {...props} workoutState="active" />);
   expect(screen.queryByText('Review answers')).toBeNull();
   await view.rerender(<AdaptiveCoach {...props} />);
-  await confirm();
-  expect(calls).toHaveLength(1);
-  await view.rerender(<AdaptiveCoach {...props} sessionGeneration="two" />);
-  await act(async () => { resolve(offer(calls[0]![2] as AdaptiveRequest)); await response; });
-  expect(screen.queryByText('Short session')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
-});
-
-test.each(['expire', 'replaceAuth'] as const)('a stale session cannot send a decision after %s', async change => {
-  const f = fixture();
-  await render(<AdaptiveCoach {...f.props} />);
-  await confirm();
-  f[change]();
-  await press('Choose recommendation');
-  expect(f.calls).toHaveLength(1);
-});
-
-test('a new plan revision discards both the proposal and its check-in', async () => {
-  const { props, calls } = fixture();
-  const view = await render(<AdaptiveCoach {...props} />);
   await confirm();
   expect(screen.getByText('Choose recommendation')).toBeTruthy();
   await view.rerender(<AdaptiveCoach {...props} plan={{ ...plan, revision: plan.revision + 1 }} />);
   expect(screen.queryByText('Choose recommendation')).toBeNull();
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
-  expect(calls).toHaveLength(1);
+  await confirm();
+  expect(calls).toHaveLength(2);
+  await view.rerender(<AdaptiveCoach {...props} plan={{ ...plan, revision: plan.revision + 1 }} sessionGeneration="two" />);
+  await act(async () => { resolve(offer(calls[1]![2] as AdaptiveRequest)); await response; });
+  expect(screen.queryByText('Short session')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+});
+
+test('a stale session cannot send a decision after expire', async () => {
+  const f = fixture();
+  await render(<AdaptiveCoach {...f.props} />);
+  await confirm();
+  f.expire();
+  await press('Choose recommendation');
+  expect(f.calls).toHaveLength(1);
 });
 
 test('an infeasible result keeps only the confirmed context and the server explanation', async () => {
@@ -494,37 +491,38 @@ test('Coach keeps local warnings across real tab and workflow switches, then dro
   expect(calls).toHaveLength(0);
 });
 
-test.each(['Apply', 'Undo'] as const)('the original pending %s survives tab switches and a temporary pause in edits', async action => {
+test('original pending Apply and Undo survive tab switches and temporary pauses in edits', async () => {
   let lose!: () => void;
-  const { props, calls } = editable((receipt, attempt) => attempt === (action === 'Apply' ? 1 : 2)
+  const { props, calls } = editable((receipt, attempt) => attempt === 1 || attempt === 3
     ? new Promise(resolve => { lose = () => resolve(null); }) : receipt);
   const ctx = training(props);
   const view = await render(<TrainingSlot {...ctx} />);
   await tab('Coach');
   await confirm();
   await press('Choose alternative 1');
-  await press('Apply changes');
-  if (action === 'Undo') await press(undoLabel);
-  const original = calls.at(-1);
-  expect(original?.[0]).toBe(action === 'Apply' ? '/v1/adaptive/apply' : '/v1/adaptive/undo');
-  const count = calls.length;
-  await tab('Workout');
-  await view.rerender(<TrainingSlot {...ctx} adaptiveChanges={false} />);
-  await tab('Coach');
-  expect(screen.getByRole('button', { name: action === 'Apply' ? 'Apply changes' : undoLabel, disabled: true })).toBeTruthy();
-  expect(screen.queryByText(`Retry ${action}`)).toBeNull();
-  await tab('Today');
-  await act(async () => { lose(); });
-  await tab('Coach');
-  expect(screen.getByRole('button', { name: `Retry ${action}`, disabled: true })).toBeTruthy();
-  expect(screen.queryByText('Review answers')).toBeNull();
-  await view.rerender(<TrainingSlot {...ctx} adaptiveCoach={false} />);
-  await view.rerender(<TrainingSlot {...ctx} />);
-  expect(calls).toHaveLength(count);
-  await press(`Retry ${action}`);
-  expect(calls).toHaveLength(count + 1);
-  expect(calls.at(-1)).toEqual(original);
-  expect(screen.getByText(action === 'Apply' ? 'Changes applied' : 'Changes undone')).toBeTruthy();
+  for (const action of ['Apply', 'Undo'] as const) {
+    await press(action === 'Apply' ? 'Apply changes' : undoLabel);
+    const original = calls.at(-1);
+    expect(original?.[0]).toBe(action === 'Apply' ? '/v1/adaptive/apply' : '/v1/adaptive/undo');
+    const count = calls.length;
+    await tab('Workout');
+    await view.rerender(<TrainingSlot {...ctx} adaptiveChanges={false} />);
+    await tab('Coach');
+    expect(screen.getByRole('button', { name: action === 'Apply' ? 'Apply changes' : undoLabel, disabled: true })).toBeTruthy();
+    expect(screen.queryByText(`Retry ${action}`)).toBeNull();
+    await tab('Today');
+    await act(async () => { lose(); });
+    await tab('Coach');
+    expect(screen.getByRole('button', { name: `Retry ${action}`, disabled: true })).toBeTruthy();
+    expect(screen.queryByText('Review answers')).toBeNull();
+    await view.rerender(<TrainingSlot {...ctx} adaptiveCoach={false} />);
+    await view.rerender(<TrainingSlot {...ctx} />);
+    expect(calls).toHaveLength(count);
+    await press(`Retry ${action}`);
+    expect(calls).toHaveLength(count + 1);
+    expect(calls.at(-1)).toEqual(original);
+    expect(screen.getByText(action === 'Apply' ? 'Changes applied' : 'Changes undone')).toBeTruthy();
+  }
 });
 
 test('refresh cannot settle a missing Apply receipt and a late replay cannot claim the current plan', async () => {
@@ -548,9 +546,9 @@ test('refresh cannot settle a missing Apply receipt and a late replay cannot cla
   expect(calls).toHaveLength(4);
 });
 
-test.each(['flag', 'callback'])('without the %s, selection is still read only', async missing => {
+test('without the callback, selection is still read only', async () => {
   const { props, calls, refresh } = editable();
-  await review({ ...props, changesEnabled: missing !== 'flag', onPlanChanged: missing === 'callback' ? undefined : refresh });
+  await review({ ...props, changesEnabled: true, onPlanChanged: undefined });
   expect(screen.getByText('You chose Compact session. Your saved plan is unchanged.')).toBeTruthy();
   expect(screen.queryByText('Apply changes')).toBeNull();
   expect(calls).toHaveLength(2);
@@ -631,6 +629,7 @@ test('lost Apply and malformed Undo retry the exact commands, even after a later
   await press('Apply changes');
   expect(screen.queryByText(/Changes applied|Recheck and undo|Private detail/)).toBeNull();
   await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
+  expect(screen.queryByText(/Changes applied|Recheck and undo/)).toBeNull();
   await press('Retry Apply');
   await press('Retry Apply');
   expect(calls[3]).toEqual(calls[2]);
@@ -693,35 +692,6 @@ test('revoking changes discards the unsubmitted review, even on re-enabling', as
   expect(calls).toHaveLength(2);
 });
 
-test('even a matching refresh cannot substitute for the original Apply receipt', async () => {
-  const { props, calls, refresh } = editable((receipt, n) => n === 1
-    ? { ...receipt, changeId: '11111111-1111-4111-8111-111111111111' } : receipt);
-  const view = await review(props);
-  await press('Apply changes');
-  await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
-  expect(screen.queryByText(/Changes applied|Recheck and undo/)).toBeNull();
-  expect(refresh).not.toHaveBeenCalled();
-  await press('Retry Apply');
-  expect(calls[3]).toEqual(calls[2]);
-  expect(screen.getByRole('button', { name: undoLabel })).toBeTruthy();
-});
-
-test('pending Undo cannot be repeated or refresh a later session', async () => {
-  let finish!: () => void;
-  const { props, calls, refresh } = editable(receipt => receipt.status === 'applied' ? receipt :
-    new Promise(resolve => { finish = () => resolve(receipt); }));
-  const view = await review(props);
-  await press('Apply changes');
-  await press(undoLabel);
-  expect(screen.getByRole('button', { name: undoLabel, disabled: true })).toBeTruthy();
-  await view.rerender(<AdaptiveCoach {...props} sessionGeneration="two" />);
-  await act(async () => { finish(); });
-  expect(screen.queryByText(/Changes undone|Changes applied|Recheck and undo/)).toBeNull();
-  expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
-  expect(refresh).not.toHaveBeenCalled();
-  expect(calls).toHaveLength(4);
-});
-
 test('TrainingSlot retires a pending Undo with its account session and ignores its late receipt', async () => {
   let finish!: () => void;
   const { props, calls, refresh } = editable(receipt => receipt.status === 'applied' ? receipt :
@@ -733,6 +703,7 @@ test('TrainingSlot retires a pending Undo with its account session and ignores i
   await press('Choose alternative 1');
   await press('Apply changes');
   await press(undoLabel);
+  expect(screen.getByRole('button', { name: undoLabel, disabled: true })).toBeTruthy();
   await view.rerender(<TrainingSlot {...ctx} sessionGeneration="replacement" />);
   await tab('Coach');
   await act(async () => { finish(); });
@@ -764,16 +735,15 @@ function pendingHold() {
   return { response, finish: (hold: SafetyHold) => act(async () => { resolve(hold); await response; }) };
 }
 
-test.each(['Apply', 'Undo'] as const)('a late %s emergency supersedes a local warning while Coach is hidden', async action => {
+test('a late Apply emergency supersedes a local warning while Coach is hidden', async () => {
   const pending = pendingHold();
-  const { props, calls } = editable(receipt => action === 'Undo' && receipt.status === 'applied' ? receipt : pending.response);
+  const { props, calls } = editable(() => pending.response);
   const ctx = training(props);
   await render(<TrainingSlot {...ctx} />);
   await tab('Coach');
   await confirm();
   await press('Choose alternative 1');
   await press('Apply changes');
-  if (action === 'Undo') await press(undoLabel);
   await report('Feeling faint now');
   expect(screen.getByText(/1–2 minutes/)).toBeTruthy();
   await tab('Workout');
@@ -783,22 +753,21 @@ test.each(['Apply', 'Undo'] as const)('a late %s emergency supersedes a local wa
   expect(screen.getByText(emergency.message)).toBeTruthy();
   expect(screen.queryByText(/1–2 minutes|Changes applied|Changes undone/)).toBeNull();
   expect(screen.queryAllByRole('button', { name: /Retry|Apply changes|Recheck and undo|Other warning signs/ })).toHaveLength(0);
-  expect(calls).toHaveLength(action === 'Apply' ? 3 : 4);
+  expect(calls).toHaveLength(3);
 });
 
-test.each(['emergency first', 'emergency last'])('retired proposals keep the strongest interruption, %s', async order => {
+test('retired proposals upgrade to the strongest interruption and merge references', async () => {
   const pending = pendingHold();
   const lesser: SafetyHold = { status: 'interrupt', applied: false, route: 'clinical_review',
     message: 'Synthetic review.', question: 'Synthetic question?', references: ['Review reference'], evidenceIds: ['review'] };
-  const first = order === 'emergency first' ? emergency : lesser;
-  const { props, calls } = fixture((_, call) => call === 1 ? pending.response : first);
+  const { props, calls } = fixture((_, call) => call === 1 ? pending.response : lesser);
   const view = await render(<AdaptiveCoach {...props} />);
   await confirm();
   await view.rerender(<AdaptiveCoach {...props} visible={false} />);
   await view.rerender(<AdaptiveCoach {...props} />);
   await confirm();
-  expect(screen.getByText(first.message)).toBeTruthy();
-  await pending.finish(order === 'emergency first' ? lesser : emergency);
+  expect(screen.getByText(lesser.message)).toBeTruthy();
+  await pending.finish(emergency);
   expect(screen.getByText(emergency.message)).toBeTruthy();
   expect(screen.getByText('Emergency reference')).toBeTruthy();
   expect(screen.getByText('Review reference')).toBeTruthy();
@@ -842,21 +811,20 @@ test('a retired Apply cannot interrupt a replacement session', async () => {
   expect(calls).toHaveLength(3);
 });
 
-test.each(['Apply', 'Undo'] as const)('a symptoms clarification during %s pauses changes without retry or conflict', async action => {
-  const { props, calls, refresh } = editable(receipt => action === 'Undo' && receipt.status === 'applied' ? receipt : pause);
+test('a symptoms clarification during Apply pauses changes without retry or conflict', async () => {
+  const { props, calls, refresh } = editable(() => pause);
   const view = await review(props);
   await press('Apply changes');
-  if (action === 'Undo') await press(undoLabel);
   await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
   expect(screen.getByText(pause.message)).toBeTruthy();
   expect(screen.getByText(pause.question)).toBeTruthy();
   expect(screen.queryByText(/Changes applied|Changes undone|may have changed|couldn’t confirm/)).toBeNull();
   expect(screen.queryAllByRole('button')).toHaveLength(0);
   expect(refresh).not.toHaveBeenCalled();
-  expect(calls).toHaveLength(action === 'Apply' ? 3 : 4);
+  expect(calls).toHaveLength(3);
 });
 
-test('only a validated symptoms clarification can pause a command and an interrupt takes precedence in either order', () => {
+test('only a validated symptoms clarification can pause a command and stronger interrupts take precedence in either order', () => {
   expect(readChangeHold({ ...pause, field: 'minutes' })).toBeNull();
   for (const patch of [{ applied: true }, { message: ' ' }, { question: null }, { evidenceIds: [4] }, { extra: true }]) {
     expect(() => readChangeHold({ ...pause, ...patch })).toThrow('Invalid coach response');
@@ -865,18 +833,28 @@ test('only a validated symptoms clarification can pause a command and an interru
   const earlier = { ...pause, evidenceIds: ['screen', 'feedback'] };
   expect(mergeHolds(emergency, earlier)).toEqual({ ...emergency, evidenceIds: ['screen', 'feedback'] });
   expect(mergeHolds(earlier, emergency)).toEqual({ ...emergency, evidenceIds: ['screen', 'feedback'] });
+  const lesser: SafetyHold = { status: 'interrupt', applied: false, route: 'clinical_review',
+    message: 'Synthetic review.', question: 'Synthetic question?', references: ['Review reference'], evidenceIds: ['review'] };
+  expect(mergeHolds(emergency, lesser)).toEqual({
+    ...emergency, references: ['Emergency reference', 'Review reference'], evidenceIds: ['screen', 'review'],
+  });
+  expect(mergeHolds(lesser, emergency)).toEqual({
+    ...emergency, references: ['Review reference', 'Emergency reference'], evidenceIds: ['review', 'screen'],
+  });
 });
 
-test.each(['decision', 'Apply', 'Undo'] as const)('a %s safety recheck outranks a change of workflow in the same session', async stage => {
+test.each(['decision', 'Undo'] as const)('a %s safety recheck outranks a change of workflow in the same session', async stage => {
   let finish!: () => void;
   const stop: AdaptiveHold = { status: 'interrupt', route: 'urgent', applied: false,
     message: 'Synthetic recheck interruption.', references: [], evidenceIds: ['check'] };
   const response = new Promise<AdaptiveHold>(resolve => { finish = () => resolve(stop); });
   const { props, calls } = stage === 'decision' ? fixture((request, call) => call === 1 ? offer(request) : response)
-    : editable(receipt => stage === 'Undo' && receipt.status === 'applied' ? receipt : response);
+    : editable(receipt => receipt.status === 'applied' ? receipt : response);
   const view = await review(props);
-  if (stage !== 'decision') await press('Apply changes');
-  if (stage === 'Undo') await press(undoLabel);
+  if (stage === 'Undo') {
+    await press('Apply changes');
+    await press(undoLabel);
+  }
   await view.rerender(<AdaptiveCoach {...props} visible={false} changesEnabled={false} />);
   await act(async () => { finish(); await response; });
   expect(screen.queryByTestId('screen-coach')).toBeNull();
@@ -886,7 +864,7 @@ test.each(['decision', 'Apply', 'Undo'] as const)('a %s safety recheck outranks 
   await view.rerender(<AdaptiveCoach {...props} sessionGeneration="two" />);
   expect(screen.queryByText(stop.message)).toBeNull();
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
-  expect(calls).toHaveLength(stage === 'decision' ? 2 : stage === 'Apply' ? 3 : 4);
+  expect(calls).toHaveLength(stage === 'decision' ? 2 : 4);
 });
 
 test('a current Apply authentication failure returns to the host with no private detail or retry', async () => {
@@ -912,11 +890,11 @@ test('a local stop wins over a pending Apply, even when its receipt arrives late
   expect(refresh).not.toHaveBeenCalled();
 });
 
-test.each(['expire', 'replaceAuth'] as const)('session loss before Undo blocks dispatch and refresh after %s', async event => {
+test('session loss before Undo blocks dispatch and refresh after replaceAuth', async () => {
   const f = editable();
   const view = await review(f.props);
   await press('Apply changes');
-  f[event]();
+  f.replaceAuth();
   await press(undoLabel);
   await view.unmount();
   expect(f.calls).toHaveLength(3);

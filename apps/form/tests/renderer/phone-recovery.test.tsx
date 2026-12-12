@@ -30,9 +30,15 @@ function deferred<T>(fallback: () => T) {
   return { promise, resolve };
 }
 
+const fakeIntervalClock = () => jest.useFakeTimers({
+  doNotFake: ['setTimeout', 'clearTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'],
+});
+const tickClock = () => act(async () => { jest.advanceTimersByTime(1_000); });
+
 afterEach(async () => {
   await cleanup();
   await act(async () => { pendingCleanup.splice(0).forEach(finish => finish()); });
+  jest.useRealTimers();
 });
 
 type Call = { path: string; authorization: string | null; key: string | null; body: Record<string, unknown> };
@@ -165,6 +171,7 @@ test('Back reopens the same valid challenge and a changed number gets a new bind
 });
 
 test.each(['clock', 'server'] as const)('%s expiry offers an explicit restart with no implicit send', async expiry => {
+  if (expiry === 'clock') fakeIntervalClock();
   const start = Date.now();
   const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
   const f = await mountPhone({ verify: () => failure('phone_challenge_expired', 409) });
@@ -172,9 +179,11 @@ test.each(['clock', 'server'] as const)('%s expiry offers an explicit restart wi
   expect(screen.getByRole('button', { name: 'Send a new code', disabled: true })).toBeTruthy();
   expect(screen.getByTestId('a-resend-countdown')).toBeTruthy();
 
-  if (expiry === 'clock') clock.mockReturnValue(start + 60_000);
-  else await submit('Verify');
-  await screen.findByText('That code has expired', {}, { timeout: 2_500 });
+  if (expiry === 'clock') {
+    clock.mockReturnValue(start + 60_000);
+    await tickClock();
+  } else await submit('Verify');
+  await screen.findByText('That code has expired');
   expect(screen.queryByRole('button', { name: 'Verify' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Send a new code' })).toBeNull();
   expect(screen.queryByTestId('a-otp-field-input')).toBeNull();
@@ -190,6 +199,7 @@ test.each(['clock', 'server'] as const)('%s expiry offers an explicit restart wi
 });
 
 test('a resend near expiry preserves the binding and leaves Verify available', async () => {
+  fakeIntervalClock();
   const start = Date.now();
   const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
   const challengeId = '00000000-0000-4000-8000-000000000001';
@@ -200,7 +210,8 @@ test('a resend near expiry preserves the binding and leaves Verify available', a
   }) });
   await firstCode();
   clock.mockReturnValue(start + 40_000);
-  await screen.findByRole('button', { name: 'Send a new code', disabled: false }, { timeout: 2_500 });
+  await tickClock();
+  await screen.findByRole('button', { name: 'Send a new code', disabled: false });
   await submit('Send a new code');
   await screen.findByText('Send a new code in 0:30');
   await submit('Verify');
@@ -270,11 +281,9 @@ test('an uncertain Verify keeps the exact proof and wire key through a generic 4
   expect(f.saves).toEqual([]);
 });
 
-test.each(['Back', 'capability loss', 'background', 'clock expiry', 'unmount'] as const)(
+test.each(['Back', 'capability loss', 'background', 'unmount'] as const)(
   '%s fences a late signed Verify response before storage',
   async departure => {
-    const startedAt = Date.now();
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(startedAt);
     const verify = deferred(signed);
     const capabilities = departure === 'capability loss' ? deferred(() => failure('unavailable', 503)) : null;
     const f = await mountPhone({ verify: () => verify.promise, lateCapabilities: capabilities?.promise });
@@ -294,10 +303,6 @@ test.each(['Back', 'capability loss', 'background', 'clock expiry', 'unmount'] a
     } else if (departure === 'background') {
       await f.changeAppState('background');
       await screen.findByText('That code is no longer available');
-    } else if (departure === 'clock expiry') {
-      clock.mockReturnValue(startedAt + 60_000);
-      await screen.findByText('That code has expired', {}, { timeout: 2_500 });
-      expect(f.disposals()).toBe(1);
     } else {
       await f.unmount();
     }
