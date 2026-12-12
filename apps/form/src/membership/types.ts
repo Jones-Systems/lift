@@ -18,6 +18,24 @@ export type MembershipState = {
   canCheckAgain: boolean;
 };
 
+export type AppleReservation = Readonly<{
+  isCurrent(): boolean;
+  dispatch(): Promise<void>;
+  cancel(): Promise<void>;
+}>;
+
+/** The signed-in shell owns this stream across visits to Settings. */
+export interface MembershipStore {
+  observe(onTransaction: (proof: StoreKitProof) => void): Promise<'payments_disabled' | 'sandbox_unconfirmed' | null>;
+  purchaseEligibility(): Promise<{ allowed: boolean; productIds: ReadonlySet<string> } | null>;
+  reserve(productId: string): Promise<AppleReservation | null>;
+  restore(): Promise<'reconciled' | 'incomplete' | 'unavailable'>;
+  unfinished(): Promise<StoreKitTransactions>;
+  accepts(proof: StoreKitProof): boolean;
+  onEntitlements(value: Entitlements): void;
+  dispose(): void;
+}
+
 export interface MembershipSession {
   account: StoreKitAccountBinding;
   generation: string;

@@ -7,8 +7,11 @@ import { CommunityResources } from './api/community';
 import { ApiError, commandKey } from './api/client';
 import type { AppMode } from './api/domain';
 import { formResources } from './api/resources';
+import { signInWithGoogle } from './api/googleSignIn';
+import { googleSignInAvailable } from './native/googleSignIn';
 import { signInWithApple } from './api/appleSignIn';
 import { BodyFlow, bodyPrivacySummary } from './body';
+import type { PhotoSession } from './body/qualifiedCapture';
 import { bindFormNativeModule } from './native/runtime';
 import type { FormSpeechNative } from './native/speech.types';
 import { createSharedVoice, type SharedVoiceScope, type SharedVoiceStandardConfiguration, type SharedVoiceStandardInvalidation } from './integration/sharedVoice';
@@ -34,6 +37,8 @@ import {
 type RuntimeProps = Omit<FormAccountAppProps,
   'commandOwnerForSession' | 'lifecycleSession' | 'speech' | 'scopedSpeech' | 'appMode' | 'resources' | 'renderBody' | 'renderActivity' | 'renderCommunity' | 'renderFeatureRequests' | 'onSessionAction'> & {
   resources?: FormAccountAppProps['resources'];
+  accountClosure?: 'source-only';
+  guidedPhotos?: boolean;
   standardNative?: SharedVoiceStandardConfiguration;
   standardTurn?: StandardClientTurnPort;
   standardTransport?: StandardCoachingTransportConfiguration;
@@ -50,7 +55,7 @@ export type ActivityRuntimeContext = FeatureSlotContext & {
 export type FeatureBoardRuntimeContext = FeatureSlotContext & { board: FeatureBoardResources };
 export type CommunityRuntimeContext = FeatureSlotContext & { community: CommunityResources };
 
-export function FormRuntime({ resources = formResources, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, ...slots }: RuntimeProps) {
+export function FormRuntime({ resources = formResources, accountClosure, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, ...slots }: RuntimeProps) {
   const bodyRenderer = useRef(renderBody);
   const bodyPresentationEnd = useRef<(() => void) | null>(null);
   if (bodyRenderer.current !== renderBody) {
@@ -64,6 +69,7 @@ export function FormRuntime({ resources = formResources, standardNative, standar
   }, []);
   const configuredStandardTurn = useMemo(() => standardTurn ?? createStandardCoachingTransport(resources.api, standardTransport),
     [resources, standardTurn, standardTransport]);
+  const [photoCleanup] = useState(() => new Set<Promise<boolean>>());
   const [accountDisposals] = useState(() => new Map<string, Set<AccountDisposal>>());
   const selectedVoiceOwners = useCallback((scope: SharedVoiceScope) =>
     [...(accountDisposals.get(scope.account.authSessionId) ?? [])].filter(entry => entry.scope &&
@@ -119,13 +125,13 @@ export function FormRuntime({ resources = formResources, standardNative, standar
     return () => { retained.delete(entry); if (!retained.size && accountDisposals.get(key) === retained) accountDisposals.delete(key); };
   }, [accountDisposals]);
   const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
-    api: resources.api, shell, receiptCustody: nativeReceiptCustody,
+    api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: accountClosure === 'source-only',
     captureResources() {
       return commandOwners.captureCleanup({ accountId: shell.accountId,
         sessionGeneration: shell.sessionKey, resources }, [...(accountDisposals.get(shell.sessionKey) ?? [])].map(entry => entry.dispose));
     },
     stopAudio: () => stopScopedVoice(shell.voiceScope, 'account_changed'),
-  }), [resources, accountDisposals, commandOwners, stopScopedVoice]);
+  }), [resources, accountDisposals, commandOwners, stopScopedVoice, accountClosure]);
   const [appMode, setAppMode] = useState<AppMode>('basic');
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
@@ -136,6 +142,7 @@ export function FormRuntime({ resources = formResources, standardNative, standar
 
   const runtimeIdentity = useMemo(() => identity ?? (resources === formResources ? {
     apple: signInWithApple,
+    ...(googleSignInAvailable() ? { google: signInWithGoogle } : {}),
     phoneFactory: (guard: import('./api/transport').AuthAttemptGuard) => createPhoneSignInAttempt(resources.api, {
       randomBytes32: () => Crypto.getRandomBytesAsync(32), isCurrentSession: guard.isCurrent,
     }),
@@ -196,12 +203,9 @@ export function FormRuntime({ resources = formResources, standardNative, standar
     renderBody={(ctx) => renderBody ? <ManualProgressBoundary
       key={ctx.sessionGeneration} ctx={ctx} render={renderBody} retainDisposal={retainDisposal}
       rendererCurrent={() => bodyRenderer.current === renderBody} retainPresentation={retainBodyPresentation}
-    /> : <BodyFlow
-      key={ctx.sessionGeneration}
-      accountId={ctx.account.accountId}
-      appMode={ctx.appMode}
-      onClose={ctx.close}
-    />}
+    /> : guidedPhotos === true ? <PhotoBoundary key={ctx.sessionGeneration} ctx={ctx}
+      retainDisposal={retainDisposal} outstanding={photoCleanup} />
+      : <BodyFlow key={ctx.sessionGeneration} accountId={ctx.account.accountId} appMode={ctx.appMode} onClose={ctx.close} />}
   />;
 }
 
@@ -213,6 +217,50 @@ type ImmediateVoiceStop = (reason: TeardownReason) => void | Promise<LocalTeardo
 type AccountDisposal = Readonly<{ dispose: () => Promise<void>; stopImmediately?: ImmediateVoiceStop }> & Partial<VoiceStopMetadata>;
 type RetainAccountDisposal = (sessionKey: string, dispose: () => Promise<void>, stopImmediately?: ImmediateVoiceStop,
   metadata?: VoiceStopMetadata) => () => void;
+
+// A photo visit belongs to the original sign-in. The camera stays unavailable until the
+// native and analysis qualifications pass. Manual entry works even during uncertain cleanup.
+function PhotoBoundary({ ctx, retainDisposal, outstanding }: {
+  ctx: FeatureSlotContext;
+  retainDisposal: RetainAccountDisposal;
+  outstanding: Set<Promise<boolean>>;
+}) {
+  const [session, setSession] = useState<PhotoSession>();
+  useEffect(() => {
+    if (outstanding.size || !ctx.isCurrentSession()) return;
+    const controller = new AbortController();
+    const pending = new Set<Promise<boolean>>();
+    const current = () => !controller.signal.aborted && ctx.isCurrentSession();
+    const stop = () => controller.abort();
+    const dispose = async () => {
+      stop();
+      // The visit's abort listener hands off cleanup synchronously.
+      const results = await Promise.all(pending);
+      if (results.includes(false)) throw new Error('Photo cleanup not confirmed');
+    };
+    const release = retainDisposal(ctx.sessionGeneration, dispose, reason => {
+      if (reason === 'account_changed') stop();
+    });
+    setSession({
+      accountId: ctx.account.accountId, sessionGeneration: ctx.sessionGeneration,
+      signal: controller.signal, isCurrentSession: current, createRequestId: commandKey,
+      retainCleanup(result) {
+        const confirmed = result.then(receipt => receipt.status === 'released', () => false);
+        pending.add(confirmed);
+        outstanding.add(confirmed);
+        void confirmed.then(ok => {
+          if (ok) { pending.delete(confirmed); outstanding.delete(confirmed); }
+        });
+      },
+    });
+    // Keep a failing release registered for account teardown, even after leaving Body.
+    return () => { void dispose().then(release, () => {}); };
+  }, [ctx.sessionGeneration, ctx.account.accountId, ctx.resources, retainDisposal, outstanding]);
+  const valid = session?.accountId === ctx.account.accountId && session.sessionGeneration === ctx.sessionGeneration
+    && session.isCurrentSession() && ctx.isCurrentSession();
+  return <BodyFlow accountId={ctx.account.accountId} appMode={ctx.appMode} onClose={ctx.close}
+    photoSession={valid ? session : undefined} />;
+}
 
 async function settleAudioStops(attempts: readonly Promise<LocalTeardownResult | void>[]): Promise<LocalTeardownResult> {
   const results = await Promise.allSettled(attempts);

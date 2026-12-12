@@ -1,0 +1,7 @@
+{
+  "name": "form-google-sign-in",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional Google identity proof for Form on iOS",
+  "license": "UNLICENSED"
+}

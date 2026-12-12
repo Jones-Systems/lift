@@ -26,6 +26,7 @@
       "tests/lifecycle-reauthentication.test.ts",
       "tests/lifecycle-wire-v2.test.ts",
       "tests/lifecycle.test.ts",
+      "tests/lifecycle/account-closure.test.ts",
       "tests/runtime-path.test.ts",
       "tests/settings.test.ts",
       "tests/source-prescription-domain.test.ts",
@@ -83,12 +84,24 @@
       "tests/grounding/packaged-form-artifact.test.ts"
     ],
     "integration": [
+      "tests/integration/adaptive-changes.test.ts",
+      "tests/integration/adaptive-context.test.ts",
+      "tests/integration/adaptive-host.test.ts",
+      "tests/integration/apple-sandbox.test.ts",
       "tests/integration/body-server.test.ts",
+      "tests/integration/closure-host.test.ts",
+      "tests/integration/closure-http.test.ts",
+      "tests/integration/coaching-http.test.ts",
+      "tests/integration/commerce-admission.test.ts",
+      "tests/integration/commerce-host.test.ts",
+      "tests/integration/commerce-http.test.ts",
+      "tests/integration/commerce-site.test.ts",
       "tests/integration/community-migrations.test.ts",
       "tests/integration/credential-server.test.ts",
       "tests/integration/domain-read.test.ts",
       "tests/integration/grounded-answer.test.ts",
       "tests/integration/request-factories.test.ts",
+      "tests/integration/starter.test.ts",
       "tests/integration/test-discovery.test.mjs",
       "tests/integration/training-context.test.ts",
       "tests/integration/training-feedback/context-association.test.ts"
@@ -102,6 +115,7 @@
     ],
     "purchases": [
       "tests/purchases/purchases.test.ts",
+      "tests/purchases/receipt-recovery.test.ts",
       "tests/purchases/reconciliation.test.ts",
       "tests/purchases/status.test.ts",
       "tests/purchases/status-codec.test.ts",
@@ -154,6 +168,7 @@
       "tests/native-settings-smoke.test.mjs"
     ],
     "planning": [
+      "tests/planning/adaptive.test.ts",
       "tests/planning/plan-revision-port.test.ts"
     ],
     "schedule": [
@@ -162,6 +177,9 @@
       "tests/schedule/item-moves.test.ts",
       "tests/schedule/resolve.test.ts",
       "tests/schedule/template.test.ts"
+    ],
+    "checkout": [
+      "tests/checkout/stripe.test.ts"
     ]
   }
 }

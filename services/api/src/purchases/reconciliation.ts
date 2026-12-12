@@ -1,11 +1,12 @@
 import type { SourceStatusReconciliationHooks } from './status-projection.js';
 import { createHash } from 'node:crypto';
-import type { HistoryResponse, JWSRenewalInfoDecodedPayload } from '@apple/app-store-server-library';
+import type { HistoryResponse } from '@apple/app-store-server-library';
 import { DomainError } from '../errors.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import type { Sqlite } from '../storage.js';
 import { accountUuid, appleTransactionId, validateAppleConfiguration } from './configuration.js';
 import { ApplePurchaseService } from './service.js';
+import { assertInstalledOwner, observeTransaction, reconcileNotification } from './notification.js';
 import { AppleProofError, type AppleSandboxConfiguration, type VerifiedAppleTransaction } from './types.js';
 import type { AppleHistoryReader, AppleReconciliationVerifier, NotificationOutcome, OwnerReconciliation,
   PurchaseBackgroundWriter, PurchaseOwner, PurchaseOwnerWriter, ReconciliationCheckpoint, ReconciliationOutcome } from './reconciliation.types.js';
@@ -23,7 +24,6 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
 const bounded = (value: unknown, size: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= size;
 function fail(code: string): never { throw new AppleProofError(code); }
-const inactive = new Set(['apple_revoked', 'apple_upgraded', 'apple_expired', 'apple_stale_proof']);
 function outcome(handle: string, status: ReconciliationOutcome['status'], reason: string | null,
   committedPage: number | null = null, transactions = 0): ReconciliationOutcome {
   return { status, handle, committedPage, transactions, reason };
@@ -44,6 +44,16 @@ function actorCopy(actor: AccountContext): AccountContext {
   return Object.freeze({ accountId: actor.accountId, authUserId: actor.authUserId, sessionId: actor.sessionId, epoch: actor.epoch });
 }
 
+export function snapshotHistoryPage(owner: PurchaseOwner, response: HistoryResponse) {
+  if (!response || response.bundleId !== owner.bundleId || response.environment !== owner.environment
+    || !Array.isArray(response.signedTransactions) || response.signedTransactions.length > 20
+    || typeof response.hasMore !== 'boolean' || !bounded(response.revision, 4096)
+    || (response.hasMore && response.signedTransactions.length === 0)) fail('apple_history_page_invalid');
+  const signed = [...response.signedTransactions];
+  if (signed.some(jws => !bounded(jws, 60_000))) fail('apple_history_page_invalid');
+  return { signed, revision: response.revision, hasMore: response.hasMore };
+}
+
 /** Trusted injection seam for synthetic tests. Runtime uses the official verifier factory in index.ts. */
 export class ApplePurchaseReconciliation {
   private readonly config: Readonly<Required<AppleSandboxConfiguration>>;
@@ -58,28 +68,12 @@ export class ApplePurchaseReconciliation {
   }
 
   private assertOwner(owner: PurchaseOwner): void {
-    if (owner.bundleId !== this.config.bundleId || owner.environment !== 'Sandbox') fail('apple_owner_mismatch');
-    const installed = this.db.prepare('SELECT account_id,bundle_id,environment FROM apple_purchase_owners WHERE original_transaction_id=?')
-      .get(owner.originalTransactionId) as { account_id: string; bundle_id: string; environment: string } | undefined;
-    if (!installed || installed.account_id !== owner.accountId || installed.bundle_id !== owner.bundleId || installed.environment !== owner.environment)
-      fail('apple_owner_mismatch');
-    const token = this.db.prepare('SELECT app_account_token FROM apple_purchase_transactions WHERE original_transaction_id=? AND account_id=? LIMIT 1')
-      .get(owner.originalTransactionId, owner.accountId) as { app_account_token: string } | undefined;
-    if (!token || token.app_account_token !== owner.appAccountToken) fail('apple_owner_mismatch');
+    assertInstalledOwner(this.db, this.config, owner);
   }
 
   private assertProofOwner(owner: PurchaseOwner, proof: VerifiedAppleTransaction): void {
     if (proof.appAccountToken?.toLowerCase() !== owner.appAccountToken || proof.originalTransactionId !== owner.originalTransactionId
       || proof.bundleId !== owner.bundleId || proof.environment !== owner.environment) fail('apple_history_owner_mismatch');
-  }
-
-  private apply(owner: PurchaseOwner, items: VerifiedItem[], assertWriter: () => void): void {
-    for (const item of items) {
-      this.assertProofOwner(owner, item.proof);
-      const decision = this.ledger.observeVerified(owner.accountId, item.jws, item.proof, assertWriter);
-      if (decision.status !== 'observed' && !inactive.has(decision.code))
-        throw new AppleProofError(decision.code, decision.status === 'unknown');
-    }
   }
 
   forOwner(originalActor: AccountContext): OwnerReconciliation {
@@ -160,7 +154,8 @@ export class ApplePurchaseReconciliation {
             if (page) {
               // A rejected item rolls back the entire page savepoint; its durable outcome still commits with no ledger effects.
               try { this.db.transaction(() => {
-                this.apply(owner, page.items, assertWriter);
+                for (const item of page.items)
+                  observeTransaction(this.ledger, owner, item, assertWriter);
                 this.ports.sourceStatus?.afterHistoryPage({owner,handle,pageIndex:expectedPage,pageDigest:page.hash,
                   transactionProofHashes:page.items.map(item=>sha(item.jws))});
                 assertWriter();
@@ -203,14 +198,7 @@ export class ApplePurchaseReconciliation {
   }
 
   private async verifyPage(owner: PurchaseOwner, response: HistoryResponse, retainHash: (hash: string) => void): Promise<Page> {
-    if (!response || response.bundleId !== owner.bundleId || response.environment !== owner.environment
-      || !Array.isArray(response.signedTransactions) || response.signedTransactions.length > 20
-      || typeof response.hasMore !== 'boolean' || !bounded(response.revision, 4096)
-      || (response.hasMore && response.signedTransactions.length === 0)) fail('apple_history_page_invalid');
-    const signed = [...response.signedTransactions];
-    const revision = response.revision;
-    const hasMore = response.hasMore;
-    if (signed.some(jws => !bounded(jws, 60_000))) fail('apple_history_page_invalid');
+    const { signed, revision, hasMore } = snapshotHistoryPage(owner, response);
     const hash = sha(JSON.stringify({ signed, revision, hasMore }));
     retainHash(hash);
     const items: VerifiedItem[] = [];
@@ -225,74 +213,7 @@ export class ApplePurchaseReconciliation {
   async ingestNotification(signedPayload: string): Promise<NotificationOutcome> {
     const background = this.ports.backgroundWriter;
     if (!background) return { status: 'unavailable', notificationId: null, reason: 'purchase_background_writer_required' };
-    let notificationId: string | null = null;
-    try {
-      if (!bounded(signedPayload, 240_000)) fail('apple_notification_invalid');
-      const notification = structuredClone(await this.verifier.notification(signedPayload));
-      if (!notification.notificationUUID || !uuid.test(notification.notificationUUID) || notification.version !== '2.0'
-        || !bounded(notification.notificationType, 100) || !Number.isSafeInteger(notification.signedDate)
-        || notification.signedDate! < 0 || notification.signedDate! > this.clock() + 60_000) fail('apple_notification_invalid');
-      notificationId = notification.notificationUUID.toLowerCase();
-      const data = notification.data;
-      if (!data || notification.summary !== undefined || notification.externalPurchaseToken !== undefined || notification.appData !== undefined
-        || data.bundleId !== this.config.bundleId || data.environment !== 'Sandbox') fail('apple_notification_scope_invalid');
-      const transactionJws = data.signedTransactionInfo;
-      const renewalJws = data.signedRenewalInfo;
-      const item = transactionJws === undefined ? undefined :
-        { jws: transactionJws, proof: await this.verifiedTransaction(transactionJws) };
-      const renewal = renewalJws === undefined ? undefined : await this.verifiedRenewal(renewalJws);
-      if (!item && !renewal) fail('apple_notification_evidence_missing');
-      const originalId = item?.proof.originalTransactionId ?? renewal!.originalTransactionId;
-      const token = item?.proof.appAccountToken ?? renewal!.appAccountToken;
-      if (typeof originalId !== 'string' || typeof token !== 'string') fail('apple_notification_owner_missing');
-      const owner = ownerCopy({ accountId: token.toLowerCase(), appAccountToken: token.toLowerCase(),
-        originalTransactionId: originalId, bundleId: data.bundleId, environment: 'Sandbox' });
-      this.assertOwner(owner);
-      if (item) this.assertProofOwner(owner, item.proof);
-      if (renewal && (renewal.originalTransactionId !== owner.originalTransactionId
-        || renewal.appAccountToken?.toLowerCase() !== owner.appAccountToken || renewal.environment !== owner.environment))
-        fail('apple_renewal_owner_mismatch');
-      const scope = background.capture(owner);
-      const assertWriter = () => {
-        scope.assertCurrent();
-        if (!this.db.inTransaction) fail('canonical_writer_unproved');
-        scope.assertWithinWrite(this.db);
-        this.assertOwner(owner);
-      };
-      scope.assertCurrent();
-      return scope.withWrite(() => {
-        assertWriter();
-        const payloadHash = sha(signedPayload);
-        const saved = this.db.prepare('SELECT payload_hash,exact_payload,outcome FROM apple_purchase_notifications WHERE notification_id=?')
-          .get(notificationId) as { payload_hash: string; exact_payload: string; outcome: string } | undefined;
-        if (saved) {
-          if (saved.payload_hash !== payloadHash || saved.exact_payload !== signedPayload) fail('apple_notification_collision');
-          assertWriter(); return JSON.parse(saved.outcome) as NotificationOutcome;
-        }
-        const policyHeld = notification.notificationType === 'REFUND_REVERSED';
-        if (item && !policyHeld) this.apply(owner, [item], assertWriter);
-        const result: NotificationOutcome = { status: policyHeld ? 'unavailable' : 'observed', notificationId,
-          reason: policyHeld ? 'apple_refund_reversal_policy_unavailable' : item ? null : 'renewal_evidence_only' };
-        this.db.prepare('INSERT INTO apple_purchase_notifications VALUES (?,?,?,?,?,?,?)')
-          .run(notificationId, payloadHash, signedPayload, owner.accountId, owner.originalTransactionId, renewalJws ?? null, JSON.stringify(result));
-        this.ports.sourceStatus?.afterNotification({owner,notificationId:notificationId!,payloadDigest:payloadHash,
-          transactionProofHashes:item ? [sha(item.jws)] : [],renewalProofHashes:renewalJws ? [sha(renewalJws)] : [],
-          reason:policyHeld ? 'refund_reversed' : 'notification_changed'});
-        assertWriter(); return result;
-      });
-    } catch (error) { const failure = reason(error); return { status: failure.status, notificationId, reason: failure.code }; }
-  }
-
-  private async verifiedTransaction(jws: string): Promise<VerifiedAppleTransaction> {
-    if (!bounded(jws, 60_000)) fail('apple_jws_invalid');
-    return { ...await this.verifier.verify(jws) };
-  }
-
-  private async verifiedRenewal(jws: string): Promise<JWSRenewalInfoDecodedPayload> {
-    if (!bounded(jws, 60_000)) fail('apple_jws_invalid');
-    const renewal = { ...await this.verifier.renewal(jws) };
-    if (!Number.isSafeInteger(renewal.signedDate) || renewal.signedDate! < 0 || renewal.signedDate! > this.clock() + 60_000)
-      fail('apple_renewal_invalid');
-    return renewal;
+    return reconcileNotification({ db: this.db, config: this.config, ledger: this.ledger, verifier: this.verifier,
+      clock: this.clock, background, storage: 'retained', sourceStatus: this.ports.sourceStatus }, signedPayload);
   }
 }

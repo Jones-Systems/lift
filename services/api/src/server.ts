@@ -15,6 +15,7 @@ import { createStandardCoachingRoutes } from './integration/standard-coaching/ro
 import type { StandardCoachingConfiguration } from './integration/standard-coaching/composition.js';
 import { readPackagedFormFollowupProjection, type PackagedFormFollowupProjection } from './grounding/packaged-form-artifact.js';
 import { createFormFollowupGroundingRetriever } from './grounding/form-artifact.js';
+import { createStarterPreparation } from './integration/first-plan/starter.js';
 import { createFirstPlanHost, type FirstPlanPreparationPort } from './integration/first-plan/index.js';
 import { buildAccountExport } from './lifecycle/export.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
@@ -48,7 +49,14 @@ import * as s from './schemas.js';
 import { openStorage, command, type CommandResult, type Sqlite, type Migration } from './storage.js';
 import { Transcription, maxWavBytes, type GrokConfig } from './transcription.js';
 import { phoneConfiguration, type PhoneConfiguration } from './phone/index.js';
-import { createAppleSandboxPurchases, validateAppleConfiguration, parseAppleDeliveryRequest, type AppleSandboxConfiguration } from './purchases/index.js';
+import { createAdaptiveContextPort, type AdaptiveContextSources } from './integration/adaptive/context.js';
+import { createAdaptiveChanges, adaptiveApplyRequestSchema, adaptiveUndoRequestSchema, createAdaptiveHost, adaptiveRequestSchema, adaptiveDecisionRequestSchema, type AdaptivePort } from './integration/adaptive/index.js';
+import { openSourceClosureStorage, type SourceClosureConfiguration } from './integration/closure/index.js';
+import { recoverAppleReceipt } from './purchases/recover-receipt.js';
+import { createAppleSandboxCheckout } from './integration/apple-sandbox/index.js';
+import { createWebOffers } from './integration/commerce/intent.js';
+import { selectTestCommerce, type TestCommerceConfiguration } from './integration/commerce/admission.js';
+import { createAppleSandboxLifecycle, type AppleSandboxLifecycleOptions, createAppleSandboxPurchases, validateAppleConfiguration, parseAppleDeliveryRequest, type AppleSandboxConfiguration } from './purchases/index.js';
 
 export type SourceTrainingConfiguration = Pick<SourceTrainingFeedbackBindings, 'registrationWithinWrite' | 'retentionAllowedWithinWrite'>;
 export type ServerConfig = {
@@ -62,6 +70,11 @@ export type ServerConfig = {
   sourceManualRetention?: 'selected-migration-23';
   sourceNutritionConversations?: { projectionBytes: Uint8Array };
   sourceFirstPlan?: FirstPlanPreparationPort;
+  starterFirstPlan?: boolean;
+  sourceAdaptive?: Pick<AdaptivePort, 'readCurrent' | 'captureContent'>;
+  reviewedAdaptive?: AdaptiveContextSources;
+  adaptiveChanges?: boolean;
+  sourceAccountClosure?: SourceClosureConfiguration;
   sourceGroundedAnswers?: { projectionBytes: Uint8Array };
   sourceStandardCoaching?: StandardCoachingConfiguration;
   moduleMigrations?: { activity: Migration; community: Migration; additions?: CommunityAdditiveMigrations };
@@ -77,6 +90,9 @@ export type ServerConfig = {
   grok?: GrokConfig;
   phone?: PhoneConfiguration;
   applePurchases?: AppleSandboxConfiguration;
+  appleLifecycle?: AppleSandboxLifecycleOptions;
+  appleSandboxCheckout?: boolean;
+  testCommerce?: TestCommerceConfiguration;
 };
 type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext } };
 type ApiContext = Context<Env>;
@@ -107,11 +123,19 @@ export async function createServer(config: ServerConfig): Promise<FormServer> {
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
 }
 async function createServerCandidate(config: ServerConfig): Promise<FormServer> {
+  if (config.adaptiveChanges === true && !config.reviewedAdaptive && !config.sourceAdaptive)
+    throw new Error('Adaptive changes require a trusted review source');
+  if (config.reviewedAdaptive && (config.sourceAdaptive || config.runtimeOwner)) {
+    throw new Error('Adaptive review requires a single context owner');
+  }
+  if (config.starterFirstPlan === true && (config.sourceFirstPlan || config.runtimeOwner)) {
+    throw new Error('A starter plan requires a single planning owner');
+  }
   const runtime = config.runtimeOwner;
   let packaged: PackagedFormFollowupProjection | undefined;
   let groundedConfiguration = config.sourceGroundedAnswers;
   if (runtime) {
-    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled) throw new Error('Runtime ownership cannot mix source injections');
+    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceAdaptive || config.sourceAccountClosure || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled) throw new Error('Runtime ownership cannot mix source injections');
     assertRuntimeOwner(runtime);
     packaged = await readPackagedFormFollowupProjection();
     assertRuntimeOwner(runtime);
@@ -132,7 +156,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   if (config.grok && (config.grok.allowCloudRequests !== true || !config.grok.apiKey || config.grok.apiKey.length > 8192))
     throw new Error('Grok requires explicit cloud-request enablement and a supplied bounded key');
   const phone = config.phone ? phoneConfiguration.parse(config.phone) : undefined;
+  if (config.appleLifecycle && (!config.applePurchases || !config.lifecycle || config.testCommerce))
+    throw new Error('Apple lifecycle requires one configured Sandbox owner and lifecycle storage');
+  if (config.appleSandboxCheckout === true && (!runtime || !config.applePurchases || config.testCommerce))
+    throw new Error('Sandbox checkout requires configured purchases and a single runtime owner');
+  const prepareCommerce = selectTestCommerce(config);
   const appleConfig = config.applePurchases ? validateAppleConfiguration(config.applePurchases) : undefined;
+  const receiptConfig = config.testCommerce
+    ? validateAppleConfiguration(config.testCommerce.configuration.apple) : appleConfig;
   if (config.moduleMigrations && !config.lifecycle) throw new DomainError(503, 'suppression_authority_required');
   if (config.sourceNutritionConversations && !config.lifecycle) throw new DomainError(503, 'nutrition_lifecycle_bindings_required');
   if (config.sourceFirstPlan && !config.lifecycle) throw new DomainError(503, 'first_plan_lifecycle_bindings_required');
@@ -162,8 +193,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   const selectedMigrations = config.sourceManualRetention ? appendSourceManualRetentionMigration(loadMigrations) : loadMigrations;
   runtime?.stage('server:before-open');
   runtime?.beforeOpen(config.dbPath);
+  const closure = await openSourceClosureStorage(config);
   let storage: Awaited<ReturnType<typeof openStorage>>;
-  try { storage = await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention); }
+  try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention); }
   catch(error) { runtime?.close(false); throw error; }
   const db = storage.db, domain = new Domain(db, ['usage-bug-training-feedback-and-source-prescription',
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
@@ -173,6 +205,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     runtime?.attachMain(db);
     if (config.lifecycle) bindSuppressionAuthority(db, config.lifecycle.ledger);
     const writer = createCanonicalAccountWriter(db), bindings = writer.lifecycle;
+    const commerce = await prepareCommerce(storage, writer,
+      actor => domain.entitlements(actor.accountId).active.includes('form_plus'));
     nutrition = runtime ? createNutritionController({ lifecycle: bindings,
       ...(packaged?.status === 'available' ? { retriever: createFormFollowupGroundingRetriever(packaged.projectionBytes) } : {}) })
       : createRetainedNutritionController({ lifecycle: bindings,
@@ -202,10 +236,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
     const adapters = [...suppliedAdapters, ...(lifecycleFactories?.adapters ?? []), ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters];
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
-    let lifecycle = config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger) : undefined;
+    const closureHost = closure?.compose(writer, adapters);
+    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger) : undefined);
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);
     const auth = createAuth(db, { baseURL: url.origin, secret: config.secret, trustedOrigins, registration,
@@ -221,6 +256,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const ledger=config.lifecycle.ledger;
       lifecycle=runtime.admit(()=>{runtime.stage('server:lifecycle');return new AccountLifecycle(db,adapters,ledger);},requestFactories.reconcileRestore);
     }
+    // An intentionally disabled source host must never fall through to the bare service.
+    const staged = closureHost ? closureHost.requests : lifecycle;
     const runtimeReadiness = () => ({ configured:!!runtime, independentActivity:!!requestFactories?.activityIntegration,
       legacyAvailable:false, legacyCoverage:'unknown', pendingBoard:config.sourceRequestFactories?.communityModules==='b2-b4-b5'||!!runtime,
       textModeration:!!config.sourceRequestFactories?.communityExtension?.textModeration,
@@ -229,6 +266,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       publicStagedLifecycle:publicLifecycle, accountDeletion:{supported:false,purge:false,complete:false},
       batchApplication:false, publication:false, providerQualification:false });
     const purchases = createAppleSandboxPurchases(db, appleConfig);
+    const capabilities = commerce?.capabilities ?? purchases.capabilities;
+    const appleCheckout = commerce ?? (config.appleSandboxCheckout === true && appleConfig
+      ? createAppleSandboxCheckout(domain, writer, appleConfig, purchases) : null);
+    const lifecycleOptions = config.appleLifecycle ?? (config.appleSandboxCheckout === true ? { environment: 'Sandbox' as const } : undefined);
+    const appleEvents = lifecycleOptions
+      ? createAppleSandboxLifecycle(db, appleConfig, writer, lifecycleOptions) : null;
+    const notification = commerce?.appleNotification ?? appleEvents?.notification;
+    const reconcile = commerce?.appleReconcile ?? appleEvents?.reconcile;
     const app = new Hono<Env>(), transcription = new Transcription(db, config.grok);
     let closing=false, activeRequests=0;
     app.use('*', async (c, next) => {
@@ -246,7 +291,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
       exposeHeaders: ['set-auth-token'], credentials: true, maxAge: 600,
     }));
-    app.use('*', (c, next) => (isTrainingFeedbackPath(c.req.path) || (c.req.method === 'POST' && c.req.path === '/v1/coaching/standard/turn') || c.req.path === '/v1/grounded-answers' || c.req.path.startsWith('/v1/body/') || c.req.path.startsWith('/v1/nutrition/conversations/') || (accountModules && isBugReportPath(c.req.path)) || (!publicLifecycle && isPublicLifecyclePath(c.req.path))) ? next() : bodyLimit({ maxSize: c.req.path === '/v1/transcriptions' ? maxWavBytes : 64 * 1024,
+    app.use('*', (c, next) => (isTrainingFeedbackPath(c.req.path) || (c.req.method === 'POST' && c.req.path === '/v1/coaching/standard/turn') || c.req.path === '/v1/grounded-answers' || c.req.path.startsWith('/v1/body/') || c.req.path.startsWith('/v1/nutrition/conversations/') || (accountModules && isBugReportPath(c.req.path)) || (!publicLifecycle && isPublicLifecyclePath(c.req.path))) ? next() : bodyLimit({
+      maxSize: c.req.path === '/v1/transcriptions' ? maxWavBytes
+        : commerce && c.req.method === 'POST' && c.req.path === '/v1/purchases/web/webhook' ? 1024 * 1024
+          : notification && c.req.method === 'POST' && c.req.path === '/v1/purchases/apple/notifications' ? 256 * 1024
+            : 64 * 1024,
       onError: context => context.json({ error: { code: 'body_too_large', message: 'The request exceeds its byte limit.' } }, 413) })(c, next));
     app.onError((error, c) => {
       if (error instanceof DomainError) return c.json({ error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } }, error.status);
@@ -261,13 +310,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       authentication: {
         emailPassword: { status: 'configured_unverified', registration: registration.mode,
           passwordRecovery: credentialMailFor(db).status(), emailChange: credentialMailFor(db).status() },
-        google: { status: config.socialProviders?.google ? 'configured_unverified' : 'unconfigured' },
+        google: config.socialProviders?.google
+          ? { status: 'configured_unverified', nativeChallenge: 'nonce-v1' }
+          : { status: 'unconfigured' },
         apple: { status: config.socialProviders?.apple ? 'configured_unverified' : 'unconfigured' },
         phone: { status: phone ? 'configured_unverified' : 'unconfigured' },
         session: { transport: 'signed_bearer_or_cookie', expiresInSeconds: 604800 },
       },
       transcription: { grok: { status: config.grok ? 'configured_unverified' : 'unconfigured' }, appleOnDevice: { status: 'client_capability_required' } },
-      purchases: { apple: purchases.capabilities(), chargesEnabled: false },
+      purchases: { apple: capabilities(), chargesEnabled: false },
       promos: { status: db.prepare('SELECT code_hash FROM promos LIMIT 1').get() ? 'configured_unverified' : 'unconfigured', chargesEnabled: false },
       units: { canonicalLoad: 'kg', canonicalHeight: 'cm', volume: 'kg-repetitions' },
     }));
@@ -276,12 +327,21 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return next();
     });
     app.on(['GET', 'POST'], '/api/auth/*', c => credentialAuthProxy(c.req.raw, { db, auth, registration, providers }));
+    // Providers authenticate signed deliveries themselves. The Stripe signature
+    // covers the exact request bytes. Never decode and reserialize the event.
+    if (commerce) app.post('/v1/purchases/web/webhook', async c => {
+      const raw = new Uint8Array(await c.req.arrayBuffer());
+      if (raw.byteLength > 1024 * 1024) return c.body(null, 413);
+      return c.body(null, await commerce.stripeWebhook(raw, c.req.header('stripe-signature')));
+    });
+    if (notification) app.post('/v1/purchases/apple/notifications', async c =>
+      c.body(null, await notification(await body(c, z.unknown()))));
     app.post('/v1/account-deletion/status', async c => {
-      if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionStatusRequest);
       const authorization = c.req.header('authorization');
       if (!authorization?.startsWith('DeletionReceipt ')) throw new DomainError(401, 'status_receipt_invalid');
-      return c.json(lifecycle.status(input.requestId, authorization.slice('DeletionReceipt '.length)));
+      return c.json(staged.status(input.requestId, authorization.slice('DeletionReceipt '.length)));
     });
     app.use('/v1/*', async (c, next) => {
       const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -402,7 +462,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       invalidateTraining(actor, [{ kind: 'plan', id: plan.id }]);
       writer.assertWithinWrite(actor);
     };
-    const firstPlan = createFirstPlanHost(domain, config.sourceFirstPlan, { writer, afterPlanWriteWithinWrite });
+    const preparation = config.sourceFirstPlan ??
+      (config.starterFirstPlan === true ? createStarterPreparation(domain) : undefined);
+    const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite });
     mountScheduleRoutes(app, { domain, writer, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });
@@ -418,29 +480,29 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation: publicLifecycle, passwordActionReauthentication: publicLifecycle,
       phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: false, exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } }));
     app.post('/v1/me/account-action-grants', async c => {
-      if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, actionGrantRequest);
-      const activeLifecycle=lifecycle;
+      const activeLifecycle = staged;
       return c.json(await activeLifecycle.issueGrant(c.get('accountContext'), input, async () => {
         const result = await auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } });
         return result.status === true;
       }), 201);
     });
     app.post('/v1/me/deletion-requests', async c => {
-      if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionRequest);
-      return c.json(lifecycle.initiate(c.get('accountContext'), c.req.header('idempotency-key'), input), 201);
+      return c.json(staged.initiate(c.get('accountContext'), c.req.header('idempotency-key'), input), 201);
     });
     app.post('/v1/me/deletion-requests/:requestId/confirm', async c => {
-      if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionConfirmation);
-      return c.json(lifecycle.confirm(c.get('accountContext'), z.uuid().parse(c.req.param('requestId')), input));
+      return c.json(staged.confirm(c.get('accountContext'), z.uuid().parse(c.req.param('requestId')), input));
     });
     app.post('/v1/me/account-export', async c => {
-      if (!publicLifecycle || !lifecycle) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, exportRequest);
       const actor = c.get('accountContext');
-      lifecycle.consumeExportGrant(actor, input.grant);
+      staged.consumeExportGrant(actor, input.grant);
       const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters);
       c.header('Content-Type', 'application/json; charset=utf-8');
       c.header('Content-Disposition', 'attachment; filename="form-account-export.json"');
@@ -469,6 +531,33 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/exercises', c => c.json({ items: domain.exercises() }));
     app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(id(c, 'exerciseId'))));
     app.get('/v1/plans', c => c.json({ items: domain.plans(account(c)) }));
+    // The user can ask for and select a proposal. Neither operation edits the plan.
+    const contextPort = config.reviewedAdaptive
+      ? createAdaptiveContextPort(domain, writer, config.reviewedAdaptive) : config.sourceAdaptive;
+    const adaptive = createAdaptiveHost(domain, {
+      ...contextPort, writer, trainingFeedback: accountModules?.trainingFeedback,
+    });
+    app.post('/v1/adaptive/propose', async c => {
+      c.header('Cache-Control', 'no-store');
+      const input = await body(c, adaptiveRequestSchema);
+      return c.json(adaptive.propose(c.get('accountContext'), input));
+    });
+    app.post('/v1/adaptive/decide', async c => {
+      c.header('Cache-Control', 'no-store');
+      const input = await body(c, adaptiveDecisionRequestSchema);
+      return c.json(adaptive.decide(c.get('accountContext'), input));
+    });
+    if (config.adaptiveChanges === true) {
+      const changes = createAdaptiveChanges(domain, writer, adaptive, afterPlanWriteWithinWrite);
+      app.post('/v1/adaptive/apply', async c => {
+        const input = await body(c, adaptiveApplyRequestSchema);
+        return c.json(changes.apply(c.get('accountContext'), input, c.req.header('idempotency-key')));
+      });
+      app.post('/v1/adaptive/undo', async c => {
+        const input = await body(c, adaptiveUndoRequestSchema);
+        return c.json(changes.undo(c.get('accountContext'), input, c.req.header('idempotency-key')));
+      });
+    }
     app.post('/v1/plans/first', async c => {
       const input = await body(c, s.firstPlanConfirmation);
       const result = await firstPlan.create(c.get('accountContext'), input, c.req.header('idempotency-key'));
@@ -526,16 +615,63 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });
     app.get('/v1/entitlements', c => {
-      const promo = domain.entitlements(account(c)), apple = purchases.entitlements(account(c));
-      return c.json({ accountId: account(c), appAccountToken: account(c), grants: [...promo.grants, ...apple.grants],
-        active: [...new Set([...promo.active, ...apple.active])], purchases: purchases.capabilities() });
+      const promo = domain.entitlements(account(c));
+      const paid = commerce ? commerce.entitlements(c.get('accountContext')) : purchases.entitlements(account(c));
+      return c.json({ accountId: account(c), appAccountToken: account(c), grants: [...promo.grants, ...paid.grants],
+        active: [...new Set([...promo.active, ...paid.active])], purchases: capabilities() });
     });
     app.post('/v1/promo-redemptions', async c => {
       const input = await body(c, s.promoRedemption);
       return receipt(c, 'promo.redeem', { code: input.code.toUpperCase() }, () => {}, () => ({ status: 201, body: domain.redeem(account(c), input.code) }));
     });
+    if (appleCheckout) {
+      app.get('/v1/purchases/apple/eligibility', c => c.json(appleCheckout.appleEligibility(c.get('accountContext'))));
+      app.post('/v1/purchases/apple/reserve', async c => {
+        const input = await body(c, z.unknown());
+        return c.json(appleCheckout.appleReserve(c.get('accountContext'), input));
+      });
+      app.post('/v1/purchases/apple/dispatch', async c => {
+        const input = await body(c, z.unknown());
+        return c.json(appleCheckout.appleDispatch(c.get('accountContext'), input));
+      });
+      app.post('/v1/purchases/apple/cancel', async c => {
+        const input = await body(c, z.unknown());
+        return c.json(appleCheckout.appleCancel(c.get('accountContext'), input));
+      });
+    }
+    if (commerce && config.testCommerce) {
+      const offers = createWebOffers(db, config.testCommerce.configuration.stripe, config.secret);
+      app.get('/v1/purchases/web/catalog', async c => {
+        const actor = c.get('accountContext');
+        return c.json(offers.catalog(actor, await commerce.catalog(actor)));
+      });
+      app.post('/v1/purchases/web/checkout', async c => {
+        const actor = c.get('accountContext');
+        const key = c.req.header('idempotency-key');
+        const selection = offers.selection(actor, await body(c, z.unknown()), key);
+        return c.json(await commerce.checkout(actor, selection.input, key, selection.verify));
+      });
+    }
+    if (reconcile) app.post('/v1/purchases/apple/reconcile', async c => {
+      const input = await body(c, z.unknown());
+      return c.json(await reconcile(c.get('accountContext'), input));
+    });
+    const restore = commerce?.appleRestore ?? appleEvents?.reconcileKnown;
+    if (restore) app.post('/v1/purchases/apple/restore', async c => {
+      await body(c, z.object({}).strict());
+      return c.json(await restore(c.get('accountContext')));
+    });
+    if (receiptConfig) app.post('/v1/purchases/apple/acknowledge', async c => {
+      const parsed = parseAppleDeliveryRequest(await body(c, z.unknown()));
+      if (!parsed) throw new DomainError(422, 'invalid_request');
+      if (c.req.header('idempotency-key') !== parsed.idempotencyKey) throw new DomainError(409, 'idempotency_mismatch');
+      if (!receiptConfig.products.some(product => product.productId === parsed.productId))
+        throw new DomainError(422, 'apple_product_not_allowed');
+      return c.json(recoverAppleReceipt(db, c.get('accountContext'), parsed, receiptConfig.bundleId));
+    });
     app.post('/v1/purchases/apple/verify', async c => {
       const input = await body(c, z.unknown());
+      if (appleCheckout) return c.json(await appleCheckout.appleVerify(c.get('accountContext'), input, c.req.header('idempotency-key')));
       const parsed = parseAppleDeliveryRequest(input);
       if (!parsed) throw new DomainError(422, 'invalid_request');
       const key = c.req.header('idempotency-key');

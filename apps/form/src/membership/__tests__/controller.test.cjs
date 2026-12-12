@@ -8,7 +8,9 @@ const PRODUCT = { id: 'synthetic.membership', displayName: 'Synthetic membership
 const PROOF = { transactionId: '100', originalTransactionId: '99', productId: PRODUCT.id, productType: 'autoRenewable',
   appAccountToken: ACCOUNT.appAccountToken, purchaseDateMs: 1, expirationDateMs: null, revocationDateMs: null,
   localVerification: 'verified', productAllowed: true, jwsRepresentation: 'synthetic.jws.receipt', source: 'purchase' };
-const entitlement = (active = []) => ({ ...ACCOUNT, grants: [], active,
+const webGrant = { id: 'web-grant', entitlement: 'form_plus', source: 'stripe', environment: 'test',
+  grantedAt: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z', active: true };
+const entitlement = (active = []) => ({ ...ACCOUNT, grants: active.length ? [{ ...webGrant }] : [], active,
   purchases: { status: 'configured_unverified', environment: 'Sandbox', chargesEnabled: false,
     verification: 'apple_jws_offline', onlineCertificateRevocation: false } });
 const deferred = () => {
@@ -93,13 +95,17 @@ test('local receipt and successful delivery alone never activate membership', as
   assert.equal(f.calls[2][2], ACCOUNT.appAccountToken);
 });
 
-test('only authoritative server active list enables membership, including website grants', async () => {
+test('website access requires matching active grants and server summary in both directions', async () => {
   const f = fixture();
-  f.session.readEntitlements = async () => ({ ...entitlement(), grants: [{ id: 'grant', entitlement: 'membership',
-    source: 'website', grantedAt: 'synthetic', expiresAt: null, environment: 'synthetic', active: true }] });
+  f.session.readEntitlements = async () => ({ ...entitlement(), grants: [webGrant] });
   await f.controller.load();
-  assert.equal(f.controller.getState().status, 'products');
-  f.session.readEntitlements = async () => entitlement(['membership']);
+  assert.equal(f.controller.getState().status, 'failed');
+  assert.equal(f.controller.getState().entitlements, null);
+  f.session.readEntitlements = async () => ({ ...entitlement(), active: ['form_plus'] });
+  await f.controller.checkAgain();
+  assert.equal(f.controller.getState().status, 'unknown');
+  assert.equal(f.controller.getState().entitlements, null);
+  f.session.readEntitlements = async () => entitlement(['form_plus']);
   await f.controller.checkAgain();
   assert.equal(f.controller.getState().status, 'active');
   assert.equal(f.controller.getState().canPurchase, false);
@@ -192,7 +198,7 @@ test('restore explicitly syncs, delivers every receipt, then reads authoritative
   await f.controller.restore();
   assert.deepEqual(f.calls.map(call => call[0]), ['restore', 'deliver', 'deliver', 'read']);
   assert.equal(f.controller.getState().status, 'restore-none');
-  f.session.readEntitlements = async () => entitlement(['membership']);
+  f.session.readEntitlements = async () => entitlement(['form_plus']);
   await f.controller.restore();
   assert.equal(f.controller.getState().status, 'active');
 });
@@ -274,7 +280,7 @@ test('promo ambiguity retains the exact payload and key; only explicit check ret
 
 test('mismatched and late server entitlement responses cannot activate another account', async () => {
   const f = fixture();
-  f.session.readEntitlements = async () => ({ ...entitlement(['membership']), accountId: 'other' });
+  f.session.readEntitlements = async () => ({ ...entitlement(['form_plus']), accountId: 'other' });
   await f.controller.load();
   assert.equal(f.controller.getState().status, 'failed');
   assert.equal(f.controller.getState().entitlements, null);
@@ -282,7 +288,7 @@ test('mismatched and late server entitlement responses cannot activate another a
   f.session.readEntitlements = () => pending.promise;
   const operation = f.controller.load();
   f.switchAccount();
-  pending.resolve(entitlement(['membership']));
+  pending.resolve(entitlement(['form_plus']));
   await operation;
   assert.equal(f.controller.getState().status, 'unavailable');
   assert.equal(f.controller.getState().entitlements, null);

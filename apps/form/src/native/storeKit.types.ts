@@ -4,17 +4,24 @@ export type StoreKitAvailability = {
   available: boolean;
   reason: 'available' | 'payments_disabled' | NativeUnavailableReason;
   configured: boolean;
+  /** Release builds require native evidence of the App Store environment before offering a test purchase. */
+  environment?: 'Sandbox' | 'Production' | 'Xcode' | 'unknown';
+  bundleId?: string;
 };
 export type StoreKitProduct = {
   id: string;
   displayName: string;
   description: string;
   displayPrice: string;
+  subscriptionPeriod?: 'week' | 'month' | 'twoMonths' | 'threeMonths' | 'sixMonths' | 'year';
+  displayPeriod?: string;
   price: string; // Decimal text; never convert prices to binary floating point for billing.
   currencyCode: string;
   type: string;
 };
+export type StoreKitPurchaseOffer = Readonly<Required<StoreKitProduct> & { environment: 'Sandbox'; bundleId: string }>;
 export type StoreKitProof = {
+  environment?: StoreKitAvailability['environment'];
   transactionId: string;
   originalTransactionId: string;
   productId: string;
@@ -38,7 +45,7 @@ export interface FormStoreKitNative {
   availability(): Promise<StoreKitAvailability>;
   configure(productIds: string[]): Promise<{ configured: true }>;
   products(productIds: string[]): Promise<{ products: StoreKitProduct[]; missingProductIds: string[] }>;
-  purchase(productId: string, appAccountToken: string): Promise<StoreKitPurchaseResult>;
+  purchase(productId: string, appAccountToken: string, expected: StoreKitPurchaseOffer): Promise<StoreKitPurchaseResult>;
   currentEntitlements(): Promise<StoreKitTransactions>;
   unfinishedTransactions(): Promise<StoreKitTransactions>;
   restore(): Promise<StoreKitTransactions>;

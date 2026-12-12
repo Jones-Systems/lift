@@ -40,13 +40,13 @@ const settings = { accountId: 'account-a', stagedAccountLifecycle: { status: 'co
   passwordActionReauthentication: true, phoneActionReauthentication: false, oauthActionReauthentication: false,
   wholeAccountDeletionComplete: false, exportMaxBytes: 16777216, billingCancellation: 'not_performed' } };
 function selection(current = () => true) { return { accountId: 'account-a', baseURL: origin, sessionKey: 'recovery-1', isCurrent: current }; }
-async function fixture(t, overrides = {}) {
+async function fixture(t, overrides = {}, respond = () => json(settings)) {
   let token = 0, epoch = 1, account = 'account-a';
   const calls = [], effects = [], custodyCalls = [];
   const storage = { value: null, async load() { return this.value; }, async save(value) { this.value = value; }, async clear() { effects.push('clear'); this.value = null; } };
   const api = new FormTransport(origin, storage, async (url, init) => {
     calls.push({ url, init });
-    return url.endsWith('/sign-in/email') ? json({}, { 'set-auth-token': `synthetic-${++token}` }) : json(settings);
+    return url.endsWith('/sign-in/email') ? json({}, { 'set-auth-token': `synthetic-${++token}` }) : respond(new URL(url).pathname, init);
   });
   await api.signIn('a@example.invalid', 'synthetic-password'); calls.length = 0;
   const shell = { accountId: 'account-a', sessionKey: 'shell:1',
@@ -210,4 +210,146 @@ test('recovery rejects a different receipt account or endpoint before status dis
   await assert.rejects(recovery.context.api.status({ ...receipt, accountId: 'account-b' }), { code: 'session_changed' });
   await assert.rejects(recovery.context.api.status({ ...receipt, baseURL: 'https://other.example.invalid' }), { code: 'session_changed' });
   assert.equal(calls, 0); recovery.dispose();
+});
+
+const configured = { ...settings, identity: { signInMethods: ['emailPassword'] } };
+const waiting = { ...disabled, phase: 'awaiting_reauthentication', disabled: false };
+const grant = { method: 'password', purpose: 'account_delete', grant: 'g'.repeat(43), expiresAt: '2099-01-01T00:00:00Z' };
+const initiatePath = '/v1/me/deletion-requests';
+const grantPath = '/v1/me/account-action-grants';
+const confirmPath = initiatePath + '/' + receipt.requestId + '/confirm';
+
+async function closureFixture(t, { saved = null, readOnly = false, responses = {}, status = () => json(disabled) } = {}) {
+  const order = [], checks = [];
+  const replies = { '/v1/me/settings': () => json(configured), [initiatePath]: () => json(waiting),
+    [grantPath]: () => json(grant), [confirmPath]: () => json(disabled), ...responses };
+  const s = await fixture(t, {
+    accountClosure: true,
+    receiptCustody: async () => ({
+      receipts: {
+        async load() { order.push('load'); return saved; },
+        async save(value) { order.push('save'); saved = value; },
+      },
+      ...(!readOnly ? { createReceipt: async () => ({ ...receipt }) } : {}),
+    }),
+    fetcher: async (url, init) => { checks.push({ url, init }); return status(); },
+  }, (path, init) => { order.push(path); return replies[path](init); });
+  const controller = createAccountLifecycleController(s.host.context);
+  t.after(() => controller.dispose());
+  await controller.initialize();
+  return { ...s, controller, order, checks, saved: () => saved };
+}
+
+test('opt-in closure persists and verifies one receipt, reauthenticates, and hands off status after local teardown', async t => {
+  const s = await closureFixture(t);
+  assert.equal(s.host.accountClosureEnabled, true);
+  assert.equal(s.controller.snapshot().deletionAvailable, true);
+  assert.equal(s.controller.snapshot().exportAvailable, false);
+  await Promise.all([s.controller.requestDeletion(), s.controller.requestDeletion()]);
+  assert.deepEqual(s.order, ['load', '/v1/me/settings', 'save', 'load', initiatePath]);
+  assert.deepEqual(s.saved(), receipt);
+  assert.equal(s.calls[1].init.headers['Idempotency-Key'], receipt.commandKey);
+  const confirmation = { policyVersion: 'form-account-lifecycle-v1', confirmation: 'delete_whole_account' };
+  assert.deepEqual(JSON.parse(s.calls[1].init.body), { ...confirmation, requestId: receipt.requestId, statusSecret: receipt.statusSecret });
+  await s.controller.confirmDeletion('synthetic', 'Delete');
+  assert.equal(s.calls.length, 2);
+  await Promise.all([s.controller.confirmDeletion('synthetic', 'DELETE'), s.controller.confirmDeletion('synthetic', 'DELETE')]);
+  assert.deepEqual(s.order.slice(5), [grantPath, confirmPath]);
+  assert.ok(s.calls.every(c => c.init.headers.Authorization === 'Bearer synthetic-1'));
+  assert.deepEqual(JSON.parse(s.calls[2].init.body), { purpose: 'account_delete', password: 'synthetic' });
+  assert.deepEqual(JSON.parse(s.calls[3].init.body), { ...confirmation, grant: grant.grant });
+  assert.equal(s.controller.snapshot().phase, 'disposed');
+  assert.equal(s.storage.value, null);
+  assert.equal(s.host.cleanupSnapshot().status, 'complete');
+  assert.deepEqual([...s.effects].sort(), ['audio', 'claim', 'clear', 'resources', 'speech']);
+  s.host.dispose();
+  const selected = s.host.recovery(selection());
+  t.after(() => selected.dispose());
+  const recovery = createAccountLifecycleController(selected.context);
+  t.after(() => recovery.dispose());
+  await recovery.initialize();
+  assert.deepEqual(recovery.snapshot().receipt, disabled);
+  assert.equal(s.checks.length, 0);
+  await recovery.checkStatus();
+  assert.equal(s.checks.length, 1);
+  assert.equal(s.checks[0].init.headers.Authorization, 'DeletionReceipt ' + receipt.statusSecret);
+  assert.equal(s.effects.filter(step => step === 'claim').length, 1);
+  assert.ok(!JSON.stringify(recovery.snapshot()).includes(receipt.statusSecret));
+});
+
+test('closure fails closed without writable custody, qualified settings or a password identity', async t => {
+  for (const options of [{ readOnly: true },
+    { responses: { '/v1/me/settings': () => json({ ...configured, accountId: 'account-b' }) } },
+    { responses: { '/v1/me/settings': () => json({ ...configured, identity: { signInMethods: ['apple'] } }) } },
+    { responses: { '/v1/me/settings': () => json({ ...configured, stagedAccountLifecycle: { initiation: true } }) } }]) {
+    const s = await closureFixture(t, options);
+    assert.equal(s.controller.snapshot().deletionAvailable, false);
+    await s.controller.requestDeletion();
+    await assert.rejects(s.host.context.api.initiate(receipt), { code: 'lifecycle_action_unavailable' });
+    await assert.rejects(s.host.context.api.grant('account_delete', 'synthetic'), { code: 'lifecycle_action_unavailable' });
+    await assert.rejects(s.host.context.api.confirm(receipt.requestId, grant.grant), { code: 'lifecycle_action_unavailable' });
+    assert.deepEqual(s.order, ['load', '/v1/me/settings']);
+    assert.deepEqual(s.effects, []);
+  }
+});
+
+test('a retained unconfirmed request requires status and fresh account eligibility before reauthentication', async t => {
+  let qualified = false;
+  const s = await closureFixture(t, { saved: receipt, status: () => json(waiting),
+    responses: { '/v1/me/settings': () => json(qualified ? configured : { accountId: receipt.accountId }) } });
+  assert.deepEqual(s.order, ['load']);
+  await s.controller.checkStatus();
+  assert.equal(s.controller.snapshot().canConfirmDeletion, false);
+  await s.controller.confirmDeletion('synthetic', 'DELETE');
+  assert.deepEqual(s.order, ['load', '/v1/me/settings']);
+  qualified = true;
+  await s.controller.checkStatus();
+  assert.equal(s.controller.snapshot().canConfirmDeletion, true);
+  await s.controller.confirmDeletion('synthetic', 'DELETE');
+  assert.deepEqual(s.order, ['load', '/v1/me/settings', '/v1/me/settings', grantPath, confirmPath]);
+  assert.equal(s.storage.value, null);
+});
+
+test('unconfirmed disable and failed receipt checks keep confirmation fenced until reconciled', async t => {
+  let valid = false;
+  const s = await closureFixture(t, { responses: {
+    [confirmPath]: () => new Response(JSON.stringify({ error: { code: 'deletion_effect_unknown' } }), { status: 503 }),
+  }, status: () => valid ? json(disabled) : new Response('{}', { status: 401 }) });
+  await s.controller.requestDeletion();
+  await s.controller.confirmDeletion('synthetic', 'DELETE');
+  assert.equal(s.controller.snapshot().phase, 'unknown');
+  await s.controller.checkStatus();
+  assert.match(s.controller.snapshot().message, /invalid or expired/);
+  assert.equal(s.controller.snapshot().canConfirmDeletion, false);
+  await s.controller.requestDeletion(); await s.controller.confirmDeletion('synthetic', 'DELETE');
+  assert.equal(s.calls.length, 4); assert.deepEqual(s.effects, []);
+  valid = true;
+  await s.controller.checkStatus();
+  assert.equal(s.calls.length, 4);
+  assert.equal(s.host.cleanupSnapshot().status, 'complete');
+});
+
+test('a switch while verifying a password cannot confirm or tear down the replacement account', async t => {
+  const gate = deferred();
+  const s = await closureFixture(t, { responses: { [grantPath]: () => gate.promise } });
+  await s.controller.requestDeletion();
+  const pending = s.controller.confirmDeletion('synthetic', 'DELETE');
+  assert.equal(s.order.at(-1), grantPath);
+  await s.api.signIn('b@example.invalid', 'synthetic-password'); s.switchShell();
+  gate.resolve(json(grant)); await pending;
+  assert.equal(s.controller.snapshot().phase, 'disposed');
+  assert.ok(!s.order.includes(confirmPath));
+  assert.deepEqual(s.effects, []);
+  assert.equal(JSON.parse(s.storage.value).token, 'synthetic-2');
+});
+
+test('leaving settings after dispatch does not lose a verified disable for the still-current account', async t => {
+  const gate = deferred(), entered = deferred();
+  const s = await closureFixture(t, { responses: { [confirmPath]: () => { entered.resolve(); return gate.promise; } } });
+  await s.controller.requestDeletion();
+  const pending = s.controller.confirmDeletion('synthetic', 'DELETE');
+  await entered.promise; s.controller.dispose();
+  gate.resolve(json(disabled)); await pending;
+  assert.equal(s.host.cleanupSnapshot().status, 'complete');
+  assert.equal(s.storage.value, null);
 });

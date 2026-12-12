@@ -188,6 +188,40 @@ function expectSubscriptionsRemoved(f: Awaited<ReturnType<typeof mountRuntime>>)
   for (const subscriptions of Object.values(f.subscriptions)) expect(subscriptions.size).toBe(0);
 }
 
+test.each(['/v1/me', '/v1/entitlements', '/v1/me/settings'])(
+  'expired %s during startup exits loading before slow secure storage or sibling reads finish',
+  async expired => {
+    const clearing = deferred<void>(), flushed = deferred<void>(), other = deferred<Response>();
+    let seenMe = false;
+    const original = account('original');
+    const api = new FormTransport(origin, {
+      async load() { return JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-original' }); },
+      async save() { throw new Error('No new session expected'); },
+      async clear() { clearing.resolve(); await flushed.promise; },
+    }, async url => {
+      const route = new URL(String(url)).pathname;
+      if (route === '/v1/me' && !seenMe) { seenMe = true; return json(original); } // restore probe
+      if (route === expired) return denied();
+      if (route === '/v1/capabilities') return json({});
+      if (expired !== '/v1/me/settings' && (route === '/v1/me' || route === '/v1/entitlements')) return other.promise;
+      if (route === '/v1/me') return json(original);
+      if (route === '/v1/entitlements') return json({ accountId: 'original', grants: [], active: [] });
+      throw new Error('Unexpected path ' + route);
+    });
+    const result = await render(<FormRuntime resources={new FormResources(api)}
+      renderSettings={ctx => <SettingsScreen {...ctx} />} />);
+    try {
+      await act(async () => { await clearing.promise; });
+      await act(async () => { other.resolve(json({})); });
+      expect(screen.queryByTestId('screen-sign-in')).toBeTruthy();
+      expect(screen.queryByTestId('screen-today')).toBeNull();
+    } finally {
+      await act(async () => { flushed.resolve(); other.resolve(json({})); });
+      await result.unmount();
+    }
+  },
+);
+
 test('current authenticated 401 clears original custody, mounts actual sign-in, and blocks retained Settings operations', async () => {
   const f = await mountRuntime();
   const retained = f.settings();

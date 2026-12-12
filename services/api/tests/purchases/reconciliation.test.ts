@@ -1,17 +1,28 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { GetTransactionHistoryVersion, type HistoryResponse, type JWSRenewalInfoDecodedPayload,
   type ResponseBodyV2DecodedPayload } from '@apple/app-store-server-library';
 import { DomainError } from '../../src/errors.js';
+import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
+import { bindSuppressionAuthority, suppressionAuthority } from '../../src/lifecycle/guards.js';
+import { lifecycleMigration } from '../../src/lifecycle/migration.js';
+import { migrations } from '../../src/storage.js';
+import { composeAppleLifecycle } from '../../src/purchases/lifecycle.js';
+import { runtimeRevocationGuard } from '../../src/purchases/notification.js';
+import { recoverAppleReceipt } from '../../src/purchases/recover-receipt.js';
+import { composeRestoreLifecycle } from '../../src/purchases/restore-status.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
 import { ApplePurchaseService } from '../../src/purchases/service.js';
 import { ApplePurchaseReconciliation } from '../../src/purchases/reconciliation.js';
 import { createAppleSandboxReconciliationVerifier } from '../../src/purchases/apple-verifier.js';
 import { createAppleHistoryReader } from '../../src/purchases/history-adapter.js';
 import { applePurchaseMigrationSql, applePurchaseReconciliationMigrationSql,
-  createAppleSandboxReconciliation } from '../../src/purchases/index.js';
+  createAppleSandboxLifecycle, createAppleSandboxPurchases, createAppleSandboxReconciliation } from '../../src/purchases/index.js';
 import { AppleProofError, type AppleSandboxConfiguration, type VerifiedAppleTransaction } from '../../src/purchases/types.js';
 import type { AppleReconciliationVerifier, PurchaseOwner, PurchaseOwnerWriter, PurchaseBackgroundWriter } from '../../src/purchases/reconciliation.types.js';
 
@@ -41,16 +52,8 @@ function count(db: Database.Database, table: string): number {
   return (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 }
 
-async function fixture(t: TestContext) {
-  const db = new Database(':memory:');
-  t.after(() => { if (db.open) db.close(); });
-  db.pragma('foreign_keys=ON'); db.pragma('synchronous=FULL');
-  db.exec('CREATE TABLE form_accounts(id TEXT PRIMARY KEY)');
-  db.prepare('INSERT INTO form_accounts VALUES (?)').run(accountA);
-  db.prepare('INSERT INTO form_accounts VALUES (?)').run(accountB);
-  db.exec(applePurchaseMigrationSql);
-  db.exec(applePurchaseReconciliationMigrationSql);
-  // Synthetic claims are deliberately not Apple-valid signed fixtures. No network or disk scratch is used.
+function proofs() {
+  // Synthetic claims are deliberately not Apple-valid signed fixtures. The verifier performs no I/O.
   const transactions = new Map<string, VerifiedAppleTransaction | Error>();
   const notifications = new Map<string, ResponseBodyV2DecodedPayload>();
   const renewals = new Map<string, JWSRenewalInfoDecodedPayload>();
@@ -94,6 +97,20 @@ async function fixture(t: TestContext) {
         ...(renewalJws === undefined ? {} : { signedRenewalInfo: renewalJws }) }, ...overrides });
     return jws;
   };
+  return { verifier, transaction, renewal, notification, notifications, counters,
+    beforeTransaction: (value: () => Promise<void>) => { beforeTransaction = value; } };
+}
+
+async function fixture(t: TestContext) {
+  const db = new Database(':memory:');
+  t.after(() => { if (db.open) db.close(); });
+  db.pragma('foreign_keys=ON'); db.pragma('synchronous=FULL');
+  db.exec('CREATE TABLE form_accounts(id TEXT PRIMARY KEY)');
+  db.prepare('INSERT INTO form_accounts VALUES (?)').run(accountA);
+  db.prepare('INSERT INTO form_accounts VALUES (?)').run(accountB);
+  db.exec(applePurchaseMigrationSql);
+  db.exec(applePurchaseReconciliationMigrationSql);
+  const { verifier, transaction, renewal, notification, notifications, counters, beforeTransaction } = proofs();
   let current: AccountContext = { ...actor };
   let disabled = false;
   let inFrame = false;
@@ -131,7 +148,7 @@ async function fixture(t: TestContext) {
   return { db, verifier, writer, background, ledger, transaction, renewal, notification, notifications, counters, build,
     service: build(), setFetch: (value: typeof fetch) => { fetch = value; },
     replaceActor: (value: AccountContext) => { current = { ...value }; }, disable: () => { disabled = true; },
-    beforeTransaction: (value: () => Promise<void>) => { beforeTransaction = value; } };
+    beforeTransaction };
 }
 
 test('unconfigured factory stays unavailable; configured runtime requires durable SQLite', async t => {
@@ -384,4 +401,504 @@ test('a writer bound to another database cannot admit owner reconciliation effec
   }, () => now);
   assert.equal((await service.forOwner(actor).reconcileOwner(owner, { handle: randomUUID(), expectedPage: 0 })).reason, 'canonical_writer_unproved');
   assert.equal(count(f.db, 'apple_purchase_transactions'), 1);
+});
+
+const liveActor = { ...actor, epoch: 0 };
+const original = { originalTransactionId: owner.originalTransactionId };
+async function lifecycleFixture(t: TestContext, db = new Database(':memory:'), seed = true) {
+  t.after(() => { if (db.open) db.close(); });
+  db.pragma('foreign_keys=ON'); db.pragma('synchronous=FULL');
+  db.exec(migrations[0]!.sql);
+  db.exec(applePurchaseMigrationSql);
+  db.exec(lifecycleMigration.sql);
+  db.prepare('INSERT INTO "user" VALUES (?,?,?,?,?,?,?)').run(actor.authUserId, 'Synthetic', 'test@example.invalid', 0, null, now, now);
+  db.prepare('INSERT INTO form_accounts VALUES (?,?,?)').run(accountA, actor.authUserId, new Date(now).toISOString());
+  db.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?)')
+    .run(actor.sessionId, Number.MAX_SAFE_INTEGER, 'synthetic', now, now, null, null, actor.authUserId);
+  let suppressed = false;
+  bindSuppressionAuthority(db, {
+    currentSequence: () => suppressed ? 1 : 0, recordDisable: () => { throw new Error('unexpected suppression'); },
+    lookup: id => suppressed && id === accountA ? { accountId: accountA, authUserId: actor.authUserId,
+      epoch: 1, sequence: 1, requestId: 'synthetic', disabledAtMs: now } : null, reconcileRestore: () => 0,
+  });
+  const writer = createCanonicalAccountWriter(db);
+  const f = proofs();
+  const ledger = new ApplePurchaseService(db, config, f.verifier, () => now);
+  const initial = { transactionId: '10001', productId: 'form.plus.month', jwsRepresentation: f.transaction(), idempotencyKey: 'initial' };
+  if (seed) assert.equal((await ledger.deliver(accountA, initial, liveActor)).status, 'delivered');
+  const compose = () => composeRestoreLifecycle(db, config, writer, { environment: 'Sandbox' }, f.verifier, () => now);
+  const next = (changes: Partial<VerifiedAppleTransaction> = {}) => {
+    const tx = { ...proof({ transactionId: '10002', purchaseDate: now - 100, ...changes }), subscriptionGroupIdentifier: '100' };
+    return f.transaction(tx);
+  };
+  return { ...f, db, writer, ledger, initial, next, compose, lifecycle: compose(), suppress: () => { suppressed = true; } };
+}
+
+test('lifecycle requires a separate Sandbox selection, durable runtime and a bound account lifecycle', async t => {
+  const f = await fixture(t);
+  for (const service of [createAppleSandboxLifecycle(f.db, undefined, f.writer, { environment: 'Sandbox' }),
+    createAppleSandboxLifecycle(f.db, config, f.writer)]) {
+    assert.equal(await service.notification({ signedPayload: 'untrusted' }), 501);
+    assert.deepEqual(await service.reconcile(actor, original), { status: 'unavailable' });
+    assert.deepEqual(await service.reconcileKnown(actor), { status: 'unavailable' });
+  }
+  assert.throws(() => createAppleSandboxLifecycle(f.db, config, f.writer, { environment: 'Sandbox' }), /durable SQLite/);
+  assert.throws(() => composeAppleLifecycle(f.db, config, f.writer, { environment: 'Sandbox' }, f.verifier), /apple_lifecycle_unavailable/);
+});
+
+test('unsupported types, contradictory status and unverified or unbound notifications have no authority', async t => {
+  const f = await lifecycleFixture(t);
+  const signedPayload = f.notification(f.next());
+  assert.equal(await f.lifecycle.notification({ signedPayload, accountId: accountB }), 400);
+  assert.equal(f.counters.notification, 0);
+  for (const payload of [
+    'unknown.payload.signature', f.notification('unknown.nested.signature'),
+    f.notification(f.next(), undefined, { notificationType: 'FUTURE_TYPE' }),
+    f.notification(f.next(), undefined, { subtype: 'FUTURE_SUBTYPE' }),
+    f.notification(f.next(), undefined, { data: { bundleId: config.bundleId, environment: 'Sandbox', status: 5, signedTransactionInfo: f.next() } }),
+    f.notification(f.next({ appAccountToken: accountB })), f.notification(f.next({ originalTransactionId: '789' })),
+    f.notification(f.next(), f.renewal({ productId: 'another.product' })),
+    f.notification(f.next(), undefined, { notificationType: 'REFUND' }),
+    f.notification(undefined, f.renewal(), { notificationType: 'REVOKE' }),
+    f.notification(f.next({ environment: 'Production' })),
+  ]) assert.equal(await f.lifecycle.notification({ signedPayload: payload }), 400);
+  const uncertain = f.notification(f.transaction(new AppleProofError('apple_verification_unavailable', true)));
+  assert.equal(await f.lifecycle.notification({ signedPayload: uncertain }), 503);
+  assert.equal(await f.lifecycle.notification({ signedPayload: f.notification(f.next(), undefined, { notificationType: 'REFUND_REVERSED' }) }), 503);
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 1);
+  assert.equal(count(f.db, 'apple_purchase_grants'), 1);
+  assert.equal(count(f.db, 'apple_purchase_observations'), 1);
+  assert.deepEqual(await f.ledger.deliver(accountB, f.initial, liveActor), { status: 'rejected', code: 'account_context_mismatch' });
+});
+
+test('Sandbox notifications commit once without a session or native finish, and revoked latest periods block older access', async t => {
+  const f = await lifecycleFixture(t);
+  f.db.prepare('DELETE FROM session WHERE id=?').run(actor.sessionId);
+  const notificationUUID = randomUUID();
+  const signedPayload = f.notification(f.next(), f.renewal(), { notificationUUID });
+  assert.equal(await f.lifecycle.notification({ signedPayload }), 200);
+  assert.equal(await f.compose().notification({ signedPayload }), 200);
+  const collision = f.notification(f.next(), undefined, { notificationUUID: notificationUUID.toUpperCase() });
+  assert.equal(await f.lifecycle.notification({ signedPayload: collision }), 400);
+  assert.deepEqual(f.db.prepare('SELECT result FROM command_receipts').all(), [{ result: '{"status":"observed"}' }]);
+  assert.equal(count(f.db, 'apple_purchase_observations'), 2);
+  assert.equal(count(f.db, 'apple_purchase_deliveries'), 1);
+  assert.equal(count(f.db, 'apple_purchase_commands'), 1);
+  assert.deepEqual(f.ledger.entitlements(accountA).grants.filter(g => g.active).map(g => g.sourceId), ['10002']);
+  const refund = f.notification(f.next({ revocationDate: now }), undefined, { notificationType: 'REFUND' });
+  assert.equal(await f.lifecycle.notification({ signedPayload: refund }), 200);
+  assert.equal(await f.lifecycle.notification({ signedPayload }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  assert.equal(await f.lifecycle.notification({ signedPayload: f.notification(f.next({ signedDate: now + 1 })) }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  const fresh = f.notification(f.next({ transactionId: '10003', purchaseDate: now }));
+  assert.equal(await f.lifecycle.notification({ signedPayload: fresh }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, ['form_plus']);
+  const revoke = f.notification(f.next({ transactionId: '10003', purchaseDate: now, revocationDate: now }), undefined, { notificationType: 'REVOKE' });
+  assert.equal(await f.lifecycle.notification({ signedPayload: revoke }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+});
+
+test('only an unambiguous current period for this bundle and allowlist can authorize access', async t => {
+  const f = await lifecycleFixture(t);
+  const otherBundle = new ApplePurchaseService(f.db, { ...config, bundleId: 'example.other' }, f.verifier, () => now);
+  const otherProduct = new ApplePurchaseService(f.db, { ...config, products: [
+    { productId: 'form.plus.year', type: 'Auto-Renewable Subscription', entitlement: 'form_plus' },
+  ] }, f.verifier, () => now);
+  assert.deepEqual(otherBundle.entitlements(accountA).active, []);
+  assert.deepEqual(otherProduct.entitlements(accountA).active, []);
+  const tied = f.notification(f.next({ purchaseDate: now - 1000 }));
+  assert.equal(await f.lifecycle.notification({ signedPayload: tied }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  const settings = f.notification(f.next({ transactionId: '10003' }), f.renewal({ autoRenewStatus: 1 }),
+    { notificationType: 'DID_CHANGE_RENEWAL_STATUS', subtype: 'AUTO_RENEW_ENABLED' });
+  assert.equal(await f.lifecycle.notification({ signedPayload: settings }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 2);
+});
+
+test('runtime storage failure rolls back the observation, and suppression during verification blocks redelivery', async t => {
+  const f = await lifecycleFixture(t);
+  const signedPayload = f.notification(f.next());
+  f.db.exec("CREATE TRIGGER reject_receipt BEFORE INSERT ON command_receipts BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
+  assert.equal(await f.lifecycle.notification({ signedPayload }), 503);
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 1);
+  f.beforeTransaction(async () => f.suppress());
+  assert.equal(await f.lifecycle.notification({ signedPayload }), 400);
+  assert.equal(count(f.db, 'command_receipts'), 0);
+  assert.equal(count(f.db, 'apple_purchase_observations'), 1);
+});
+
+test('status reconciliation uses only the verified bound pair and never converts unknown or grace into access', async t => {
+  const f = await lifecycleFixture(t);
+  const appAppleId = 42;
+  let status = 1, transaction = f.next(), renewal = f.renewal({ autoRenewStatus: 1 });
+  let offline = false, calls = 0;
+  const lifecycle = composeAppleLifecycle(f.db, config, f.writer, { environment: 'Sandbox', status: { appAppleId, client: {
+    async getAllSubscriptionStatuses(id) {
+      calls++; assert.equal(id, original.originalTransactionId);
+      if (offline) throw new Error('synthetic transport error');
+      return { appAppleId, bundleId: config.bundleId, environment: 'Sandbox', data: [{ subscriptionGroupIdentifier: '100',
+        lastTransactions: [{ ...original, status, signedTransactionInfo: transaction, signedRenewalInfo: renewal }] }] };
+    },
+  } } }, f.verifier, () => now);
+  const refresh = () => lifecycle.reconcile(liveActor, original);
+  assert.deepEqual(await f.lifecycle.reconcile(liveActor, original), { status: 'unavailable' });
+  assert.deepEqual(await lifecycle.reconcile(liveActor, { ...original, paid: true }), { status: 'rejected' });
+  assert.deepEqual(await lifecycle.reconcile({ ...liveActor, accountId: accountB }, original), { status: 'rejected' });
+  assert.equal(calls, 0);
+  const expired = f.notification(f.transaction(proof({ signedDate: now + 1, expiresDate: now - 1 })), undefined, { notificationType: 'EXPIRED' });
+  assert.equal(await f.lifecycle.notification({ signedPayload: expired }), 200);
+  for (status of [4, 5, 99]) assert.deepEqual(await refresh(), { status: 'rejected' });
+  status = 1; offline = true;
+  assert.deepEqual(await refresh(), { status: 'unknown' });
+  offline = false; renewal = f.renewal({ autoRenewStatus: 1, appAccountToken: accountB });
+  assert.deepEqual(await refresh(), { status: 'rejected' });
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  renewal = f.renewal({ autoRenewStatus: 1 });
+  assert.deepEqual(await refresh(), { status: 'observed' });
+  assert.deepEqual(f.ledger.entitlements(accountA).active, ['form_plus']);
+  status = 5; transaction = f.next({ revocationDate: now });
+  assert.deepEqual(await refresh(), { status: 'observed' });
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  status = 1; transaction = f.next({ transactionId: '10003', purchaseDate: now });
+  f.beforeTransaction(async () => { f.db.prepare('DELETE FROM session WHERE id=?').run(actor.sessionId); });
+  assert.deepEqual(await refresh(), { status: 'rejected' });
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 2);
+  assert.equal(count(f.db, 'apple_purchase_deliveries'), 1);
+});
+
+function refundStore(t: TestContext) {
+  const parent = fileURLToPath(new URL('../../../tests/purchases/.scratch/', import.meta.url));
+  mkdirSync(parent, { recursive: true, mode: 0o700 });
+  const root = mkdtempSync(join(parent, 'refund-'));
+  const handles: Database.Database[] = [];
+  const cleanup = () => {
+    for (const db of handles) if (db.open) db.close();
+    rmSync(root, { recursive: true });
+  };
+  const interrupt = () => { cleanup(); process.exit(130); };
+  const terminate = () => { cleanup(); process.exit(143); };
+  process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
+  t.after(() => { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); cleanup(); });
+  return () => {
+    const db = new Database(join(root, 'refund.sqlite'));
+    handles.push(db);
+    db.pragma('foreign_keys=ON'); db.pragma('synchronous=FULL');
+    return db;
+  };
+}
+
+test('a verified pre-owner refund fences an in-flight delivery and survives a database restart without claiming ownership', async t => {
+  const open = refundStore(t);
+  const f = await lifecycleFixture(t, open(), false);
+  const authority = suppressionAuthority(f.db);
+  const incoming = deferred<VerifiedAppleTransaction>();
+  const service = new ApplePurchaseService(f.db, config, { verify: () => incoming.promise }, () => now,
+    runtimeRevocationGuard(f.db, config.bundleId));
+  const delivery = service.deliver(accountA, f.initial, liveActor);
+  const notificationUUID = randomUUID();
+  const refund = f.notification(f.transaction(proof({ revocationDate: now })), undefined, { notificationType: 'REFUND', notificationUUID });
+  assert.equal(await f.lifecycle.notification({ signedPayload: refund }), 200);
+  incoming.resolve(proof());
+  assert.equal((await delivery).status, 'unknown');
+  assert.deepEqual(await f.lifecycle.reconcileKnown(liveActor), { status: 'unavailable' });
+  f.db.close();
+
+  const db = open();
+  bindSuppressionAuthority(db, authority);
+  const apple = createAppleSandboxPurchases(db, config);
+  assert.equal(apple.hasRevocation(accountA, f.initial.transactionId), true);
+  assert.deepEqual(await apple.deliver(accountA, f.initial, liveActor), { status: 'rejected', code: 'apple_revoked' });
+  assert.equal(apple.hasRevocation(accountA, '10002'), false);
+  assert.equal(createAppleSandboxPurchases(db, { ...config, bundleId: 'example.other' }).hasRevocation(accountA, '10001'), false);
+  let statuses = 0;
+  const restarted = composeRestoreLifecycle(db, config, createCanonicalAccountWriter(db),
+    { environment: 'Sandbox', status: { appAppleId: 42, client: {
+      async getAllSubscriptionStatuses() {
+        statuses++;
+        return { appAppleId: 42, bundleId: config.bundleId, environment: 'Sandbox', data: [{ subscriptionGroupIdentifier: '100',
+          lastTransactions: [{ ...original, status: 1, signedTransactionInfo: f.next({ transactionId: '10001', purchaseDate: now - 1000 }),
+            signedRenewalInfo: f.renewal({ autoRenewStatus: 1 }) }] }] };
+      },
+    } } }, f.verifier, () => now);
+  assert.deepEqual(await restarted.reconcileKnown(liveActor), { status: 'reconciled' });
+  assert.equal(statuses, 0);
+  assert.equal(await restarted.notification({ signedPayload: refund }), 200);
+  const collision = f.notification(f.next({ revocationDate: now }), undefined, { notificationType: 'REFUND', notificationUUID });
+  assert.equal(await restarted.notification({ signedPayload: collision }), 400);
+  assert.equal(apple.hasRevocation(accountA, '10002'), false);
+  assert.deepEqual(db.prepare('SELECT operation,result FROM command_receipts ORDER BY operation').all(), [
+    { operation: 'apple.notification.v2', result: '{"status":"observed"}' },
+    { operation: 'apple.revocation.v1', result: '{"status":"revoked"}' },
+    { operation: 'apple.subscription-period.v1', result: '{"status":"revoked"}' },
+  ]);
+  const marker = db.prepare("SELECT key,intent_hash,result FROM command_receipts WHERE operation='apple.revocation.v1'").get() as
+    { key: string; intent_hash: string; result: string };
+  assert.match(marker.key, /^[0-9a-f]{64}$/);
+  assert.match(marker.intent_hash, /^[0-9a-f]{64}$/);
+  assert.equal(marker.result, '{"status":"revoked"}');
+  for (const table of ['owners', 'transactions', 'grants', 'observations', 'commands', 'deliveries'])
+    assert.equal(count(db, 'apple_purchase_' + table), 0);
+
+  const ledger = new ApplePurchaseService(db, config, f.verifier, () => now, runtimeRevocationGuard(db, config.bundleId));
+  const later = { ...f.initial, transactionId: '10002', jwsRepresentation: f.next() };
+  assert.equal((await ledger.deliver(accountA, later, liveActor)).status, 'delivered');
+  assert.equal(await restarted.notification({ signedPayload: f.notification(f.initial.jwsRepresentation) }), 400);
+  assert.deepEqual(await restarted.reconcileKnown(liveActor), { status: 'incomplete' });
+  assert.equal(statuses, 1);
+  assert.deepEqual(ledger.entitlements(accountA).grants.map(g => g.sourceId), ['10002']);
+  assert.deepEqual(ledger.entitlements(accountA).active, ['form_plus']);
+});
+
+for (const refundFirst of [true, false]) {
+  test(`refund of 10002 ranks ahead of unexpired 10001 across restart (${refundFirst ? 'refund' : 'delivery'} first)`, async t => {
+    const open = refundStore(t);
+    const f = await lifecycleFixture(t, open(), !refundFirst);
+    const authority = suppressionAuthority(f.db);
+    const refund = f.notification(f.next({ revocationDate: now }), undefined, { notificationType: 'REFUND' });
+    if (!refundFirst) assert.deepEqual(f.ledger.entitlements(accountA).active, ['form_plus']);
+    assert.equal(await f.lifecycle.notification({ signedPayload: refund }), 200);
+    assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+    if (refundFirst) {
+      for (const table of ['owners', 'transactions', 'grants', 'observations', 'commands', 'deliveries'])
+        assert.equal(count(f.db, 'apple_purchase_' + table), 0);
+    }
+    f.db.close();
+
+    const db = open();
+    bindSuppressionAuthority(db, authority);
+    const ledger = new ApplePurchaseService(db, config, f.verifier, () => now, runtimeRevocationGuard(db, config.bundleId));
+    assert.equal((await ledger.deliver(accountA, f.initial, liveActor)).status, 'delivered');
+    assert.deepEqual(ledger.entitlements(accountA).grants.map(g => [g.sourceId, g.active]), [['10001', false]]);
+    const lifecycle = composeRestoreLifecycle(db, config, createCanonicalAccountWriter(db),
+      { environment: 'Sandbox' }, f.verifier, () => now);
+    assert.equal(await lifecycle.notification({ signedPayload: refund }), 200);
+    const tied = f.notification(f.next({ transactionId: '10004', signedDate: now + 1 }));
+    assert.equal(await lifecycle.notification({ signedPayload: tied }), 200);
+    assert.deepEqual(ledger.entitlements(accountA).active, []);
+    const next = { ...f.initial, transactionId: '10003', idempotencyKey: 'renewal',
+      jwsRepresentation: f.next({ transactionId: '10003', purchaseDate: now }) };
+    assert.equal((await ledger.deliver(accountA, next, liveActor)).status, 'delivered');
+    assert.equal(await lifecycle.notification({ signedPayload: refund }), 200);
+    assert.deepEqual(ledger.entitlements(accountA).grants.filter(g => g.active).map(g => g.sourceId), ['10003']);
+  });
+}
+
+test('only a verified matching replay can supply the missing period for a legacy transaction-only refund', async t => {
+  const f = await lifecycleFixture(t, undefined, false);
+  const notificationUUID = randomUUID();
+  const refund = f.notification(f.next({ revocationDate: now }), undefined, { notificationType: 'REFUND', notificationUUID });
+  assert.equal(await f.lifecycle.notification({ signedPayload: refund }), 200);
+  // Reproduce the earlier two-receipt format in this disposable database.
+  f.db.prepare("DELETE FROM command_receipts WHERE operation='apple.subscription-period.v1'").run();
+  assert.equal(count(f.db, 'command_receipts'), 2);
+  assert.equal((await f.ledger.deliver(accountA, f.initial, liveActor)).status, 'delivered');
+  const collision = f.notification(f.next({ revocationDate: now }), undefined, { notificationType: 'REFUND', notificationUUID });
+  assert.equal(await f.lifecycle.notification({ signedPayload: collision }), 400);
+  assert.equal(count(f.db, 'command_receipts'), 2);
+  assert.equal(await f.lifecycle.notification({ signedPayload: refund }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 1);
+  assert.equal(count(f.db, 'apple_purchase_deliveries'), 1);
+});
+
+test('pre-owner revocation ranking is isolated by account, bundle and lineage, including after a product change', async t => {
+  for (const dimension of ['account', 'bundle', 'lineage', 'product']) {
+    const f = await lifecycleFixture(t, undefined, false);
+    const refund = f.notification(f.next({ revocationDate: now }), undefined, { notificationType: 'REVOKE' });
+    assert.equal(await f.lifecycle.notification({ signedPayload: refund }), 200);
+    if (dimension === 'account') {
+      f.db.prepare('INSERT INTO "user" VALUES (?,?,?,?,?,?,?)').run('auth-b', 'Synthetic', 'other@example.invalid', 0, null, now, now);
+      f.db.prepare('INSERT INTO form_accounts VALUES (?,?,?)').run(accountB, 'auth-b', new Date(now).toISOString());
+    }
+    const tx = proof({ appAccountToken: dimension === 'account' ? accountB : accountA,
+      bundleId: dimension === 'bundle' ? 'com.form.other' : config.bundleId,
+      originalTransactionId: dimension === 'lineage' ? '80000' : owner.originalTransactionId,
+      productId: dimension === 'product' ? 'form.plus.year' : f.initial.productId });
+    const selection = { bundleId: tx.bundleId, products: [{ ...config.products[0]!, productId: tx.productId }] };
+    const ledger = new ApplePurchaseService(f.db, selection, f.verifier, () => now, runtimeRevocationGuard(f.db, tx.bundleId));
+    const request = { ...f.initial, productId: tx.productId, jwsRepresentation: f.transaction(tx) };
+    assert.equal((await ledger.deliver(tx.appAccountToken, request)).status, 'delivered');
+    assert.deepEqual(ledger.entitlements(tx.appAccountToken).active, dimension === 'product' ? [] : ['form_plus'], dimension);
+  }
+});
+
+test('unmatched denials require verified scoped claims, an active account and atomic period and notification receipts', async t => {
+  const f = await lifecycleFixture(t, undefined, false);
+  const revoke = (overrides: Partial<VerifiedAppleTransaction> = {}) =>
+    f.notification(f.transaction(proof({ revocationDate: now, ...overrides })), undefined, { notificationType: 'REVOKE' });
+  for (const signedPayload of [f.notification(f.transaction()), f.notification('unknown.nested.signature', undefined, { notificationType: 'REFUND' }),
+    revoke({ environment: 'Production' }), revoke({ bundleId: 'another.app' }), revoke({ productId: 'unknown' }),
+    revoke({ inAppOwnershipType: 'FAMILY_SHARED' }), revoke({ appAccountToken: accountB }), revoke({ revocationDate: -1 }),
+    revoke({ quantity: 2 }), revoke({ transactionId: 'invalid' })])
+    assert.equal(await f.lifecycle.notification({ signedPayload }), 400);
+  assert.equal(count(f.db, 'command_receipts'), 0);
+  f.db.exec(`CREATE TRIGGER ignore_period BEFORE INSERT ON command_receipts WHEN NEW.operation='apple.subscription-period.v1'
+    BEGIN SELECT RAISE(IGNORE); END`);
+  assert.equal(await f.lifecycle.notification({ signedPayload: revoke() }), 503);
+  assert.equal(count(f.db, 'command_receipts'), 0);
+  f.db.exec('DROP TRIGGER ignore_period');
+  f.db.exec(`CREATE TRIGGER reject_uuid BEFORE INSERT ON command_receipts WHEN NEW.operation='apple.notification.v2'
+    BEGIN SELECT RAISE(ABORT,'synthetic failure'); END`);
+  assert.equal(await f.lifecycle.notification({ signedPayload: revoke() }), 503);
+  assert.equal(count(f.db, 'command_receipts'), 0);
+  f.suppress();
+  assert.equal(await f.lifecycle.notification({ signedPayload: revoke() }), 400);
+  assert.equal(count(f.db, 'apple_purchase_owners'), 0);
+});
+
+test('first verified expiry can reconcile a reservation atomically without ownership, access or a finish receipt', async t => {
+  const open = refundStore(t);
+  const f = await lifecycleFixture(t, open(), false);
+  const expired = { ...f.initial, jwsRepresentation: f.transaction(proof({ expiresDate: now })) };
+  const ledger = new ApplePurchaseService(f.db, config, f.verifier, () => now, runtimeRevocationGuard(f.db, config.bundleId));
+  const failed = await ledger.deliver(accountA, expired, liveActor, () => { throw new Error('reservation write failed'); });
+  assert.deepEqual(failed, { status: 'unknown', code: 'purchase_storage_effect_unknown' });
+  assert.equal(count(f.db, 'command_receipts'), 0);
+
+  const evidence: unknown[] = [];
+  const result = await ledger.deliver(accountA, expired, liveActor, item => {
+    evidence.push({ ...item, withinWrite: f.db.inTransaction });
+  });
+  assert.deepEqual(result, { status: 'rejected', code: 'apple_expired' });
+  assert.deepEqual(evidence, [{ accountId: accountA, transactionId: '10001', productId: 'form.plus.month',
+    purchaseDateMs: now - 1000, expiresDateMs: now, withinWrite: true }]);
+  assert.deepEqual(ledger.entitlements(accountA), { active: [], grants: [] });
+  for (const table of ['owners', 'transactions', 'grants', 'observations', 'commands', 'deliveries'])
+    assert.equal(count(f.db, 'apple_purchase_' + table), 0);
+  assert.deepEqual(recoverAppleReceipt(f.db, liveActor, expired, config.bundleId),
+    { status: 'rejected', code: 'purchase_receipt_not_found' });
+
+  const authority = suppressionAuthority(f.db);
+  f.db.close();
+  const db = open();
+  bindSuppressionAuthority(db, authority);
+  const restarted = new ApplePurchaseService(db, config, f.verifier, () => now, runtimeRevocationGuard(db, config.bundleId));
+  assert.deepEqual(await restarted.deliver(accountA, f.initial, liveActor), { status: 'rejected', code: 'apple_stale_proof' });
+  assert.equal(count(db, 'apple_purchase_owners'), 0);
+  assert.equal(count(db, 'apple_purchase_deliveries'), 0);
+  const older = { ...f.initial, transactionId: '9999', idempotencyKey: 'prior',
+    jwsRepresentation: f.transaction(proof({ transactionId: '9999', purchaseDate: now - 2000 })) };
+  assert.equal((await restarted.deliver(accountA, older, liveActor)).status, 'delivered');
+  assert.deepEqual(restarted.entitlements(accountA).active, []);
+  const extension = { ...f.initial, jwsRepresentation: f.transaction(proof({ signedDate: now + 1 })) };
+  assert.equal((await restarted.deliver(accountA, extension, liveActor)).status, 'delivered');
+  assert.deepEqual(restarted.entitlements(accountA).grants.filter(g => g.active).map(g => g.sourceId), ['10001']);
+});
+
+test('prior delivery, ambiguous or stale periods, and missing authentication cannot reconcile an expiry', async t => {
+  const f = await lifecycleFixture(t);
+  const observed: unknown[] = [];
+  const reconcile = (item: unknown) => { observed.push(item); };
+  const expired = { ...f.initial, jwsRepresentation: f.transaction(proof({ expiresDate: now, signedDate: now + 1 })) };
+  const ledger = new ApplePurchaseService(f.db, config, f.verifier, () => now + 1, runtimeRevocationGuard(f.db, config.bundleId));
+  assert.deepEqual(await ledger.deliver(accountA, expired, liveActor, reconcile), { status: 'rejected', code: 'apple_expired' });
+  const next = { ...f.initial, transactionId: '10002', idempotencyKey: 'next',
+    jwsRepresentation: f.next({ expiresDate: now }) };
+  assert.deepEqual(await ledger.deliver(accountA, next, undefined, reconcile), { status: 'rejected', code: 'apple_expired' });
+  const stale = { ...next, jwsRepresentation: f.next({ expiresDate: now - 1, signedDate: now - 1 }) };
+  assert.deepEqual(await ledger.deliver(accountA, stale, liveActor, reconcile), { status: 'rejected', code: 'apple_expired' });
+  const tie = f.notification(f.next({ transactionId: '10003', revocationDate: now }), undefined, { notificationType: 'REFUND' });
+  assert.equal(await f.lifecycle.notification({ signedPayload: tie }), 200);
+  assert.deepEqual(await ledger.deliver(accountA, next, liveActor, reconcile), { status: 'rejected', code: 'apple_expired' });
+  assert.deepEqual(observed, []);
+  assert.equal(count(f.db, 'apple_purchase_deliveries'), 1);
+});
+
+test('an installed owner can reconcile a previously observed but never delivered period only after verified expiry', async t => {
+  const f = await lifecycleFixture(t);
+  const initial = f.next();
+  const evidence: unknown[] = [];
+  assert.equal(await f.lifecycle.notification({ signedPayload: f.notification(initial) }), 200);
+  const ledger = new ApplePurchaseService(f.db, config, f.verifier, () => now + 60_000, runtimeRevocationGuard(f.db, config.bundleId));
+  const next = { ...f.initial, transactionId: '10002', idempotencyKey: 'next', jwsRepresentation: initial };
+  assert.deepEqual(await ledger.deliver(accountA, next, liveActor, item => { evidence.push(item); }),
+    { status: 'rejected', code: 'apple_expired' });
+  assert.deepEqual(evidence, [{ accountId: accountA, transactionId: '10002', productId: next.productId,
+    purchaseDateMs: now - 100, expiresDateMs: now + 60_000 }]);
+  assert.equal(count(f.db, 'apple_purchase_deliveries'), 1);
+  assert.equal(count(f.db, 'apple_purchase_commands'), 1);
+  assert.deepEqual(ledger.entitlements(accountA).active, []);
+});
+
+test('explicit Restore finds missed renewal and refund only for the signed-in account and never creates a native delivery', async t => {
+  const f = await lifecycleFixture(t);
+  f.db.prepare('INSERT INTO "user" VALUES (?,?,?,?,?,?,?)').run('auth-b', 'Synthetic', 'other@example.invalid', 0, null, now, now);
+  f.db.prepare('INSERT INTO form_accounts VALUES (?,?,?)').run(accountB, 'auth-b', new Date(now).toISOString());
+  const other = proof({ transactionId: '90001', originalTransactionId: '90000', appAccountToken: accountB });
+  assert.equal((await f.ledger.deliver(accountB, { ...f.initial, transactionId: other.transactionId,
+    jwsRepresentation: f.transaction(other) })).status, 'delivered');
+  const calls: string[] = [];
+  let transaction = f.next(), status = 1, offline = false;
+  const lifecycle = composeRestoreLifecycle(f.db, config, f.writer, { environment: 'Sandbox', status: { appAppleId: 42, client: {
+    async getAllSubscriptionStatuses(id) {
+      calls.push(id);
+      if (offline) throw new Error('synthetic outage');
+      return { appAppleId: 42, bundleId: config.bundleId, environment: 'Sandbox', data: [{ subscriptionGroupIdentifier: '100',
+        lastTransactions: [{ ...original, status, signedTransactionInfo: transaction, signedRenewalInfo: f.renewal({ autoRenewStatus: 1 }) }] }] };
+    },
+  } } }, f.verifier, () => now);
+  const restore = () => lifecycle.reconcileKnown(liveActor);
+  assert.deepEqual(await lifecycle.reconcileKnown({ ...liveActor, accountId: accountB }), { status: 'incomplete' });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await restore(), { status: 'reconciled' });
+  assert.deepEqual(calls, ['10000']);
+  assert.deepEqual(f.ledger.entitlements(accountA).grants.filter(g => g.active).map(g => g.sourceId), ['10002']);
+  status = 5; transaction = f.next({ revocationDate: now });
+  assert.deepEqual(await restore(), { status: 'reconciled' });
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+  assert.deepEqual(f.ledger.entitlements(accountB).active, ['form_plus']);
+  offline = true;
+  assert.deepEqual(await restore(), { status: 'incomplete' });
+  offline = false; status = 1;
+  for (const changed of [{ originalTransactionId: '76543' }, { appAccountToken: accountB }]) {
+    transaction = f.next({ transactionId: '10003', ...changed });
+    assert.deepEqual(await restore(), { status: 'incomplete' });
+  }
+  transaction = f.next({ transactionId: '10003' });
+  f.beforeTransaction(async () => { f.db.prepare('DELETE FROM session WHERE id=?').run(liveActor.sessionId); });
+  assert.deepEqual(await restore(), { status: 'incomplete' });
+  assert.deepEqual(calls, Array(6).fill('10000'));
+  assert.equal(count(f.db, 'apple_purchase_owners'), 2);
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 3);
+  assert.equal(count(f.db, 'apple_purchase_deliveries'), 2);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, []);
+});
+
+test('Restore verifies V2 history for installed one-time purchases without adopting other customer transactions', async t => {
+  const f = await lifecycleFixture(t, undefined, false);
+  const product = { productId: 'form.plus.lifetime', type: 'Non-Consumable', entitlement: 'form_plus' } as const;
+  const selection = { ...config, products: [product] };
+  const tx = proof({ productId: product.productId, type: product.type });
+  delete tx.expiresDate;
+  const ledger = new ApplePurchaseService(f.db, selection, f.verifier, () => now);
+  const calls: unknown[][] = [];
+  const foreign = f.transaction({ ...tx, transactionId: '80001', originalTransactionId: '80000' });
+  const initial = f.transaction(tx);
+  let last = f.transaction({ ...tx, appAccountToken: accountB, revocationDate: now });
+  const status = { appAppleId: 42, client: { async getAllSubscriptionStatuses() { throw new Error('unexpected status'); } } };
+  const lifecycle = composeRestoreLifecycle(f.db, selection, f.writer, { environment: 'Sandbox', status: { ...status, client: {
+    ...status.client, async getTransactionHistory(...args) {
+      calls.push(args);
+      return args[1] === null ? page([foreign, initial], 'cursor', true) : page([last], 'final');
+    },
+  } } }, f.verifier, () => now);
+  const restore = () => lifecycle.reconcileKnown(liveActor);
+  assert.deepEqual(await restore(), { status: 'reconciled' });
+  assert.deepEqual(calls, []);
+  assert.equal((await ledger.deliver(accountA, { ...f.initial, productId: tx.productId,
+    jwsRepresentation: initial }, liveActor)).status, 'delivered');
+  const noHistory = composeRestoreLifecycle(f.db, selection, f.writer, { environment: 'Sandbox', status }, f.verifier, () => now);
+  assert.deepEqual(await noHistory.reconcileKnown(liveActor), { status: 'incomplete' });
+  assert.deepEqual(await restore(), { status: 'incomplete' });
+  assert.deepEqual(ledger.entitlements(accountA).active, ['form_plus']);
+  last = f.transaction({ ...tx, revocationDate: now });
+  assert.deepEqual(await restore(), { status: 'reconciled' });
+  assert.deepEqual(calls.slice(-2), [['10000', null, {}, GetTransactionHistoryVersion.V2],
+    ['10000', 'cursor', {}, GetTransactionHistoryVersion.V2]]);
+  assert.deepEqual(ledger.entitlements(accountA).active, []);
+  assert.equal(count(f.db, 'apple_purchase_transactions'), 1);
+  assert.equal(count(f.db, 'apple_purchase_owners'), 1);
+  assert.equal(count(f.db, 'apple_purchase_deliveries'), 1);
 });
