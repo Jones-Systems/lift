@@ -12,6 +12,7 @@ import { fileDigest, type FaultPoint } from '../../src/runtime-modules/files.js'
 import { moduleMigrations } from '../../src/runtime-modules/migrations.js';
 import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
+import { copySeededStorageTemplate } from '../template-db.js';
 export const origin='http://127.0.0.1:47839';
 export const password='synthetic-runtime-composition-password-12345';
 export const secret='synthetic-runtime-composition-secret-more-than-32-characters';
@@ -30,6 +31,10 @@ export async function deployment(t:TestContext):Promise<Deployment> {
   process.once('SIGINT',interrupted);process.once('SIGTERM',terminated);
   t.after(()=>{process.off('SIGINT',interrupted);process.off('SIGTERM',terminated);});
   const path=join(root,'main.sqlite');
+  await copySeededStorageTemplate(path,'runtime-seed-7',async templatePath=>{
+    const template=await createServer({dbPath:templatePath,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]}});
+    await template.close();
+  });
   const seed=await createServer({dbPath:path,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]}}); handles.add(seed);
   const configuration:RuntimeModulesConfiguration={version:1,mode:'private-modules',authorityDirectory:join(root,'authority'),authorityId:randomUUID(),ownerUid:process.getuid!(),publicLifecycle:'disabled',communityLimiter:'bounded-single-process-v1'};
   const result={root,path,configuration,close,seed}; deployments.set(result,handles); return result;

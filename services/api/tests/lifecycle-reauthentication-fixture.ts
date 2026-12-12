@@ -6,7 +6,7 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Domain } from '../src/domain.js';
-import type { Sqlite } from '../src/storage.js';
+import type { Migration, Sqlite } from '../src/storage.js';
 import { bindSuppressionAuthority, subjectEligibility } from '../src/lifecycle/guards.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
 import { suppressionLedgerSchema } from '../src/lifecycle/ledger.js';
@@ -20,7 +20,7 @@ import { createSourceAccountModules, createSourceTrainingLifecycleAdapters } fro
 import { createSourceRequestFactories } from '../src/lifecycle/request-factories.js';
 import { createManualMeasurements } from '../src/body/measurements.js';
 import type { AccountContext, LifecycleAdapter, SourceActionDelivery, SourceActionDeliveryRequest, SourceActionDeliveryResult } from '../src/lifecycle/types.js';
-import { install } from './integration/account-modules/fixture.js';
+import { copyLedgerTemplate, copyMigratedTemplate } from './template-db.js';
 import { selectSourceActionReauthenticationMigrations } from '../src/lifecycle/reauthentication-source-migrations.js';
 import { bindSourceActionContinuityWitness, createSourceActionReauthentication } from '../src/lifecycle/reauthentication-source.js';
 import type { BoundedAppleTransport, MaterialCustodian, QualifiedToken } from '../src/lifecycle/providers/types.js';
@@ -71,7 +71,7 @@ export function source26ScratchParent(home: string): string {
   return parent;
 }
 
-export function source26Fixture(t: TestContext, prefix = 26, fault: (point: string) => void = () => {}, setup: (db: Sqlite) => void = () => {}): Source26Fixture {
+export function source26Fixture(t: TestContext, prefix = 26, fault: (point: string) => void = () => {}, setup: (db: Sqlite) => void = () => {}, migrations?: readonly Migration[]): Source26Fixture {
   const root = mkdtempSync(join(source26ScratchParent(homedir()), 'fixture-'));
   const closers: (() => void)[] = [];
   const cleanup = () => {
@@ -93,7 +93,7 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
   try {
     t.after(cleanup);
     process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
-    return initializeSource26(t, { root, closers, cleanup }, prefix, fault, setup);
+    return initializeSource26(t, { root, closers, cleanup }, prefix, fault, setup, migrations);
   } catch (error) {
     try { cleanup(); } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Source26 fixture setup and cleanup failed', { cause: error });
@@ -103,7 +103,7 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
 }
 
 function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureScope,
-  prefix: number, fault: (point: string) => void, setup: (db: Sqlite) => void): Source26Fixture {
+  prefix: number, fault: (point: string) => void, setup: (db: Sqlite) => void, migrations?: readonly Migration[]): Source26Fixture {
   chmodSync(root, 0o700);
   const main = join(root, 'main'), independent = join(root, 'independent');
   let initialized = false;
@@ -143,15 +143,15 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
     if (prefix >= 26) { handle.pragma('journal_mode=WAL'); handle.pragma('synchronous=FULL'); }
     return handle;
   };
-  db = open(); install(db, selected.slice(0, prefix));
+  const chosenMigrations = migrations ?? selected.slice(0, prefix);
+  const templateKey = migrations ? `source-custom-${chosenMigrations.length}-${chosenMigrations.at(-1)?.version ?? 0}` : `source26-prefix-${prefix}`;
+  copyMigratedTemplate(path, templateKey, chosenMigrations);
+  db = open();
   const ledgerPath = join(independent, 'ledger.sqlite'), authorityId = randomUUID(), uid = process.getuid!();
+  copyLedgerTemplate(ledgerPath);
   const ledger = new Database(ledgerPath);
   try {
-    chmodSync(ledgerPath, 0o600);
-    ledger.transaction(() => {
-      ledger.exec(suppressionLedgerSchema);
-      ledger.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId);
-    })();
+    ledger.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId);
   } finally { ledger.close(); }
   const lock = new AuthorityLock(independent, uid, randomUUID()); closers.push(() => lock.release());
   const witnessFile = JsonFile.create(join(independent, 'currentness.json'), uid, witnessSchema, { version: 1, authorityId, ledgerSchemaDigest,

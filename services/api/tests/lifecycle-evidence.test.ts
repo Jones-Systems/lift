@@ -29,7 +29,7 @@ import { createSourceAccountModules, createSourceTrainingLifecycleAdapters } fro
 import { createSourceRequestFactories } from '../src/lifecycle/request-factories.js';
 import { createManualMeasurements } from '../src/body/measurements.js';
 import type { AccountContext, LifecycleAdapter, LifecycleResult } from '../src/lifecycle/types.js';
-import { install } from './integration/account-modules/fixture.js';
+import { copyLedgerTemplate, copyMigratedTemplate } from './template-db.js';
 import { withRestoreDrill } from './runtime-modules/restore-drill-fixture.js';
 import { provision, readAdmission } from './runtime-modules/fixture.js';
 
@@ -62,14 +62,17 @@ function scratch(t: TestContext): { root: string; handles: Set<Sqlite>; closers:
   return { root, handles, closers };
 }
 function file(f: ReturnType<typeof scratch>, name: string, prefix = 24): Sqlite {
-  const db: Sqlite = new Database(join(f.root, name)); f.handles.add(db); chmodSync(db.name, 0o600);
-  install(db, selected.slice(0, prefix)); return db;
+  const target = join(f.root, name);
+  copyMigratedTemplate(target, `source24-prefix-${prefix}`, selected.slice(0, prefix));
+  const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
+  return db;
 }
 function authority(f: ReturnType<typeof scratch>) {
   const directory = join(f.root, 'authority'); mkdirSync(directory, { mode: 0o700 });
   const path = join(directory, 'ledger.sqlite'), uid = process.getuid!(), authorityId = randomUUID();
-  const db = new Database(path); chmodSync(path, 0o600);
-  try { db.exec(suppressionLedgerSchema); db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
+  copyLedgerTemplate(path);
+  const db = new Database(path);
+  try { db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
   const lock = new AuthorityLock(directory, uid, randomUUID()); f.closers.push(() => lock.release());
   const witness = JsonFile.create(join(directory, 'currentness.json'), uid, witnessSchema, {
     version: 1, authorityId, ledgerSchemaDigest, revision: 0, directory: lock.directoryIdentity,
