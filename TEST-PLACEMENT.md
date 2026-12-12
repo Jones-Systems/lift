@@ -19,7 +19,7 @@ prove that a new test was selected.
 | Existing hosted | Current public runner selection, native identity and CI placement contracts; retain their existing triggers. |
 | `api-breadth` | Compile API TypeScript with `tsc`; run emitted TS tests and original MJS/CJS tests using the existing source hook. Never run the private projection build. |
 | `app-breadth` | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. |
-| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx` and the shared foundation, paper figure and gallery registry suites; onboarding remains in the existing hosted group. |
+| `app-renderer` | Jest runs the selected runtime, recovery, shared foundation, figure and gallery suites. The journey suites cover the optional app entry, onboarding, workout controls, account data, motion and results. Baseline onboarding remains in the existing hosted group. |
 | `website` | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
 | `adapter-unit` | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
 | `breadth-contract` | This runner's selection, result and lifecycle contract runs inside the breadth job. |
