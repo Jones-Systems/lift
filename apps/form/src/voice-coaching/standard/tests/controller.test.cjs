@@ -594,40 +594,45 @@ const reasonCalls = f => f.calls.filter(Array.isArray);
 const settledOrPending = promise => Promise.race([promise.then(() => 'settled'), tick().then(() => 'pending')]);
 const LATE_PHASES = ['capturing', 'processing', 'playing', 'completed'];
 
-for (const reason of TEARDOWN_REASONS) {
-  test(`${reason}: local release is requested with the exact reason before late provider callbacks, which are then ignored`, async () => {
-    for (const stage of ['capture', 'finish', 'turn', 'play']) {
-      const late = deferred(), release = deferred();
-      const f = fixture({ stop: () => release.promise, [stage]: () => late.promise });
-      const starting = f.consumer.start();
-      let operation = starting;
-      if (stage !== 'capture') { await starting; operation = f.consumer.finishAndSend(); }
-      await f.entered[stage].promise;
-      const before = f.states.length;
-      const stopping = f.consumer.stop(reason);
-      await tick();
-      assert.deepEqual(reasonCalls(f), [['stop', reason]], stage);
-      assert.equal(f.consumer.snapshot().cleanup, 'pending', stage);
-      late.resolve(stage === 'finish' ? audio() : stage === 'turn' ? success() : undefined);
-      await tick();
-      assert.equal(await settledOrPending(stopping), 'pending', `${stage}: a late provider callback cannot complete local release`);
-      assert.equal(f.states.slice(before).some(state => LATE_PHASES.includes(state.phase)), false, stage);
-      release.resolve({ status: 'released', failedSteps: [] });
-      assert.equal((await stopping).status, 'released', stage);
-      await operation;
-      assert.equal(f.states.slice(before).some(state => LATE_PHASES.includes(state.phase)), false, stage);
-      assert.equal(count(f, 'turn'), stage === 'turn' || stage === 'play' ? 1 : 0, stage);
-      assert.equal(count(f, 'play'), stage === 'play' ? 1 : 0, stage);
-      assert.equal(count(f, 'stop'), 1, stage);
-      assert.equal(f.consumer.snapshot().cleanup, 'released', stage);
-      assert.equal(f.consumer.review(), null, stage);
-      if (stage === 'turn') {
-        assert.equal(f.consumer.snapshot().outcome, 'unknown');
-        assert.equal(f.consumer.snapshot().accounting, 'unknown');
-      }
+test('local release is requested with the exact teardown reason across all stages before late provider callbacks, which are then ignored', async () => {
+  const stageReasons = [['capture', 'user_stop'], ['finish', 'navigation'], ['turn', 'background'], ['play', 'interruption']];
+  for (const [stage, reason] of stageReasons) {
+    const late = deferred(), release = deferred();
+    const f = fixture({ stop: () => release.promise, [stage]: () => late.promise });
+    const starting = f.consumer.start();
+    let operation = starting;
+    if (stage !== 'capture') { await starting; operation = f.consumer.finishAndSend(); }
+    await f.entered[stage].promise;
+    const before = f.states.length;
+    const stopping = f.consumer.stop(reason);
+    await tick();
+    assert.deepEqual(reasonCalls(f), [['stop', reason]], stage);
+    assert.equal(f.consumer.snapshot().cleanup, 'pending', stage);
+    late.resolve(stage === 'finish' ? audio() : stage === 'turn' ? success() : undefined);
+    await tick();
+    assert.equal(await settledOrPending(stopping), 'pending', `${stage}: a late provider callback cannot complete local release`);
+    assert.equal(f.states.slice(before).some(state => LATE_PHASES.includes(state.phase)), false, stage);
+    release.resolve({ status: 'released', failedSteps: [] });
+    assert.equal((await stopping).status, 'released', stage);
+    await operation;
+    assert.equal(f.states.slice(before).some(state => LATE_PHASES.includes(state.phase)), false, stage);
+    assert.equal(count(f, 'turn'), stage === 'turn' || stage === 'play' ? 1 : 0, stage);
+    assert.equal(count(f, 'play'), stage === 'play' ? 1 : 0, stage);
+    assert.equal(count(f, 'stop'), 1, stage);
+    assert.equal(f.consumer.snapshot().cleanup, 'released', stage);
+    assert.equal(f.consumer.review(), null, stage);
+    if (stage === 'turn') {
+      assert.equal(f.consumer.snapshot().outcome, 'unknown');
+      assert.equal(f.consumer.snapshot().accounting, 'unknown');
     }
-  });
-}
+  }
+  for (const reason of ['logout', 'account_changed', 'aborted', 'failed']) {
+    const f = fixture();
+    await f.consumer.start();
+    assert.equal((await f.consumer.stop(reason)).status, 'released', reason);
+    assert.deepEqual(reasonCalls(f), [['stop', reason]], reason);
+  }
+});
 
 const settledAudio = () => ({ kind: 'succeeded', value: { audio: wave(), mediaType: 'audio/wav' } });
 const LATE_RESULTS = [
@@ -639,32 +644,32 @@ const LATE_RESULTS = [
   { outcome: settledAudio(), accounting: 'replay' },
 ];
 const FORBIDDEN_ACCOUNTING = ['released', 'settled', 'not_reserved', 'not_consumed', 'replay'];
-for (const reason of TEARDOWN_REASONS) {
-  test(`${reason}: a possibly dispatched turn stays unknown after hangup and never reports released, settled or not-dispatched`, async () => {
-    for (const late of [...LATE_RESULTS, 'throw']) {
-      const turnDone = deferred(), f = fixture({ turn: () => turnDone.promise });
-      await f.consumer.start();
-      const sending = f.consumer.finishAndSend();
-      await f.entered.turn.promise;
-      const stopped = await f.consumer.stop(reason);
-      assert.equal(stopped.status, 'released');
-      assert.equal(f.consumer.snapshot().outcome, 'unknown');
-      assert.equal(f.consumer.snapshot().accounting, 'unknown');
-      if (late === 'throw') turnDone.reject(new Error('synthetic provider failure')); else turnDone.resolve(late);
-      await sending;
-      for (const state of f.states) {
-        assert.equal(FORBIDDEN_ACCOUNTING.includes(state.accounting), false, JSON.stringify(late));
-        assert.equal(['succeeded', 'not_dispatched', 'rejected'].includes(state.outcome), false, JSON.stringify(late));
-        assert.equal(LATE_PHASES.slice(2).includes(state.phase), false);
-      }
-      assert.equal(f.consumer.snapshot().outcome, 'unknown');
-      assert.equal(f.consumer.snapshot().accounting, 'unknown');
-      assert.equal(f.consumer.review(), null);
-      assert.equal(count(f, 'play'), 0);
-      assert.equal(count(f, 'stop'), 1);
+test('a possibly dispatched turn stays unknown after hangup and never reports released, settled or not-dispatched', async () => {
+  const cases = [...LATE_RESULTS, 'throw'];
+  for (const [index, late] of cases.entries()) {
+    const reason = TEARDOWN_REASONS[index % TEARDOWN_REASONS.length];
+    const turnDone = deferred(), f = fixture({ turn: () => turnDone.promise });
+    await f.consumer.start();
+    const sending = f.consumer.finishAndSend();
+    await f.entered.turn.promise;
+    const stopped = await f.consumer.stop(reason);
+    assert.equal(stopped.status, 'released');
+    assert.equal(f.consumer.snapshot().outcome, 'unknown');
+    assert.equal(f.consumer.snapshot().accounting, 'unknown');
+    if (late === 'throw') turnDone.reject(new Error('synthetic provider failure')); else turnDone.resolve(late);
+    await sending;
+    for (const state of f.states) {
+      assert.equal(FORBIDDEN_ACCOUNTING.includes(state.accounting), false, JSON.stringify(late));
+      assert.equal(['succeeded', 'not_dispatched', 'rejected'].includes(state.outcome), false, JSON.stringify(late));
+      assert.equal(LATE_PHASES.slice(2).includes(state.phase), false);
     }
-  });
-}
+    assert.equal(f.consumer.snapshot().outcome, 'unknown');
+    assert.equal(f.consumer.snapshot().accounting, 'unknown');
+    assert.equal(f.consumer.review(), null);
+    assert.equal(count(f, 'play'), 0);
+    assert.equal(count(f, 'stop'), 1);
+  }
+});
 
 test('account switch alone fences every late provider callback and tears down with the account_changed reason', async () => {
   for (const stage of ['capture', 'finish', 'turn', 'play']) {

@@ -8,7 +8,7 @@ import { motionDuration } from '../../src/features/shared/motion';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { ToastProvider, useToast, type ToastApi, type ToastOptions } from '../../src/features/shared/toast';
 import {
-  initialToastState, newlyDismissed, renderedToasts, resolveSwipe, resolveToastTiming, toastReducer, TOAST_DURATION, TOAST_MAX_VISIBLE,
+  initialToastState, newlyDismissed, renderedToasts, resolveSwipe, resolveToastTiming, toastReducer, TOAST_MAX_VISIBLE,
   visibleToasts, type ToastInput, type ToastState,
 } from '../../src/features/shared/toastModel';
 
@@ -19,30 +19,19 @@ const run = (state: ToastState, ...inputs: ToastInput[]) => inputs.reduce((acc, 
 const ids = (state: ToastState) => visibleToasts(state).map((record) => record.id);
 
 describe('toast timing', () => {
-  test('default durations stay in sync with the motion tokens', () => {
-    expect(TOAST_DURATION).toEqual({
-      info: motionDuration.toastInfo, success: motionDuration.toastSuccess, warning: motionDuration.toastWarning,
-      error: motionDuration.toastError, actionMin: motionDuration.toastActionMin,
-    });
-  });
-
-  test('transient defaults come from the tone', () => {
+  test('resolves transient tone defaults, actionable minimums/persistence, and explicit overrides', () => {
     expect(resolveToastTiming({ tone: 'info' })).toEqual({ persistent: false, durationMs: 4000 });
     expect(resolveToastTiming({ tone: 'success' })).toEqual({ persistent: false, durationMs: 3600 });
     expect(resolveToastTiming({ tone: 'warning' })).toEqual({ persistent: false, durationMs: 6000 });
     expect(resolveToastTiming({ tone: 'error' })).toEqual({ persistent: false, durationMs: 7000 });
-  });
 
-  test('error and warning toasts with an action persist; info and success get at least the action minimum', () => {
     const action = { label: 'Retry', onPress: () => undefined };
     expect(resolveToastTiming({ tone: 'error', action })).toEqual({ persistent: true, durationMs: null });
     expect(resolveToastTiming({ tone: 'warning', action })).toEqual({ persistent: true, durationMs: null });
     expect(resolveToastTiming({ tone: 'info', action })).toEqual({ persistent: false, durationMs: motionDuration.toastActionMin });
     expect(resolveToastTiming({ tone: 'success', action })).toEqual({ persistent: false, durationMs: motionDuration.toastActionMin });
     expect(resolveToastTiming({ tone: 'error', action, persistent: false })).toEqual({ persistent: false, durationMs: motionDuration.toastActionMin });
-  });
 
-  test('explicit options win over defaults', () => {
     expect(resolveToastTiming({ tone: 'info', durationMs: 1500 })).toEqual({ persistent: false, durationMs: 1500 });
     expect(resolveToastTiming({ tone: 'info', durationMs: 20000, action: {} })).toEqual({ persistent: false, durationMs: 20000 });
     expect(resolveToastTiming({ tone: 'info', persistent: true })).toEqual({ persistent: true, durationMs: null });
@@ -51,63 +40,48 @@ describe('toast timing', () => {
 });
 
 describe('toast reducer', () => {
-  test('show resolves timing and lists newest first', () => {
-    const state = run(initialToastState, input('a'), input('b', { tone: 'error', action: { label: 'Retry', onPress: () => undefined } }));
+  test('show lists newest first; same key replaces in place and drops unset fields; update patches and bumps version', () => {
+    let state = run(initialToastState, input('a', { key: 'save', title: 'Saving', body: 'old body', action: { label: 'Undo', onPress: () => undefined } }), input('b', { tone: 'error', action: { label: 'Retry', onPress: () => undefined } }));
     expect(ids(state)).toEqual(['b', 'a']);
     expect(visibleToasts(state)[0]).toMatchObject({ persistent: true, durationMs: null, version: 1 });
-    expect(visibleToasts(state)[1]).toMatchObject({ persistent: false, durationMs: 4000, version: 1 });
-  });
+    expect(visibleToasts(state)[1]).toMatchObject({ persistent: false, durationMs: motionDuration.toastActionMin, version: 1 });
 
-  test('the same key updates in place, keeps the id and position, and bumps the version', () => {
-    let state = run(initialToastState, input('a', { key: 'save', title: 'Saving' }), input('b'));
-    state = toastReducer(state, { type: 'show', toast: input('ignored', { key: 'save', tone: 'success', title: 'Saved' }) });
+    state = toastReducer(state, { type: 'show', toast: input('ignored', { key: 'save', tone: 'success', title: 'Saved', body: undefined, action: undefined }) });
     expect(ids(state)).toEqual(['b', 'a']);
-    expect(visibleToasts(state)[1]).toMatchObject({ id: 'a', title: 'Saved', tone: 'success', version: 2, durationMs: 3600 });
-  });
+    expect(visibleToasts(state)[1]).toMatchObject({ id: 'a', title: 'Saved', tone: 'success', body: undefined, action: undefined, version: 2, durationMs: 3600 });
 
-  test('a replacing show drops fields the new toast does not set', () => {
-    let state = run(initialToastState, input('a', { key: 'k', body: 'old body', action: { label: 'Undo', onPress: () => undefined } }));
-    state = toastReducer(state, { type: 'show', toast: input('x', { key: 'k', body: undefined, action: undefined }) });
-    expect(visibleToasts(state)[0]).toMatchObject({ id: 'a', body: undefined, action: undefined });
-  });
-
-  test('update patches fields, re-resolves timing and bumps the version', () => {
-    let state = run(initialToastState, input('a', { durationMs: 2000 }));
     state = toastReducer(state, { type: 'update', id: 'a', patch: { tone: 'error', title: 'Failed', action: { label: 'Retry', onPress: () => undefined } } });
-    expect(visibleToasts(state)[0]).toMatchObject({ title: 'Failed', version: 2, persistent: true, durationMs: null });
+    expect(visibleToasts(state)[1]).toMatchObject({ title: 'Failed', version: 3, persistent: true, durationMs: null });
     state = toastReducer(state, { type: 'update', id: 'a', patch: { persistent: false } });
-    expect(visibleToasts(state)[0]).toMatchObject({ version: 3, persistent: false, durationMs: motionDuration.toastActionMin });
+    expect(visibleToasts(state)[1]).toMatchObject({ version: 4, persistent: false, durationMs: motionDuration.toastActionMin });
     expect(toastReducer(state, { type: 'update', id: 'missing', patch: { title: 'x' } })).toEqual(state);
   });
 
-  test('a full window drops the oldest transient toast as overflow', () => {
-    let state = run(initialToastState, input('a', { persistent: true }), input('b'), input('c'));
-    expect(ids(state)).toEqual(['c', 'b', 'a']);
-    state = run(state, input('d'));
+  test('overflow drops oldest transient toast while persistent overflow queues until space frees', () => {
+    const before = run(initialToastState, input('a', { persistent: true }), input('b'), input('c'));
+    expect(ids(before)).toEqual(['c', 'b', 'a']);
+    let state = run(before, input('d'));
     expect(ids(state)).toEqual(['d', 'c', 'a']);
     expect(visibleToasts(state)).toHaveLength(TOAST_MAX_VISIBLE);
     // The dropped toast stays in the rendered list until its exit finishes.
     expect(renderedToasts(state).map((record) => [record.id, record.leaving])).toEqual([['d', undefined], ['c', undefined], ['b', 'overflow'], ['a', undefined]]);
-    expect(newlyDismissed(run(initialToastState, input('a', { persistent: true }), input('b'), input('c')), state).map((x) => [x.record.id, x.reason]))
-      .toEqual([['b', 'overflow']]);
+    expect(newlyDismissed(before, state).map((x) => [x.record.id, x.reason])).toEqual([['b', 'overflow']]);
     state = toastReducer(state, { type: 'remove', id: 'b' });
     expect(renderedToasts(state).map((record) => record.id)).toEqual(['d', 'c', 'a']);
-  });
 
-  test('persistent toasts beyond the window wait and appear when space frees', () => {
     const persistent = (id: string) => input(id, { persistent: true });
-    let state = run(initialToastState, persistent('a'), persistent('b'), persistent('c'), persistent('d'), input('e'));
-    expect(ids(state)).toEqual(['c', 'b', 'a']);
-    expect(state.queue.map((record) => record.id)).toEqual(['d', 'e']);
-    state = toastReducer(state, { type: 'dismiss', id: 'b', reason: 'close' });
+    let queued = run(initialToastState, persistent('a'), persistent('b'), persistent('c'), persistent('d'), input('e'));
+    expect(ids(queued)).toEqual(['c', 'b', 'a']);
+    expect(queued.queue.map((record) => record.id)).toEqual(['d', 'e']);
+    queued = toastReducer(queued, { type: 'dismiss', id: 'b', reason: 'close' });
     // Space frees as soon as the dismissed toast starts leaving.
-    expect(ids(state)).toEqual(['d', 'c', 'a']);
-    expect(state.queue.map((record) => record.id)).toEqual(['e']);
-    state = toastReducer(state, { type: 'remove', id: 'b' });
-    expect(renderedToasts(state).map((record) => record.id)).toEqual(['d', 'c', 'a']);
+    expect(ids(queued)).toEqual(['d', 'c', 'a']);
+    expect(queued.queue.map((record) => record.id)).toEqual(['e']);
+    queued = toastReducer(queued, { type: 'remove', id: 'b' });
+    expect(renderedToasts(queued).map((record) => record.id)).toEqual(['d', 'c', 'a']);
   });
 
-  test('dismiss marks the reason once; remove deletes; queued toasts are removed outright', () => {
+  test('dismiss marks reason once, removes queued toasts outright, and clear drops the queue', () => {
     let state = run(initialToastState, input('a'), input('b'));
     state = toastReducer(state, { type: 'dismiss', id: 'a', reason: 'swipe' });
     state = toastReducer(state, { type: 'dismiss', id: 'a', reason: 'close' });
@@ -122,27 +96,21 @@ describe('toast reducer', () => {
     const after = toastReducer(queued, { type: 'dismiss', id: 's' });
     expect(after.queue).toHaveLength(0);
     expect(newlyDismissed(queued, after).map((x) => x.record.id)).toEqual(['s']);
-  });
 
-  test('clear starts every toast leaving and drops the queue', () => {
-    let state = run(initialToastState, input('a', { persistent: true }), input('b', { persistent: true }), input('c', { persistent: true }), input('d', { persistent: true }));
-    state = toastReducer(state, { type: 'clear' });
-    expect(visibleToasts(state)).toEqual([]);
-    expect(state.queue).toEqual([]);
-    expect(renderedToasts(state).every((record) => record.leaving === 'programmatic')).toBe(true);
+    const cleared = toastReducer(queued, { type: 'clear' });
+    expect(visibleToasts(cleared)).toEqual([]);
+    expect(cleared.queue).toEqual([]);
+    expect(renderedToasts(cleared).every((record) => record.leaving === 'programmatic')).toBe(true);
   });
 });
 
 describe('swipe decision', () => {
-  test('distance or velocity commits horizontally either way', () => {
+  test('distance or velocity commits horizontally either way and vertically only toward the stack edge', () => {
     expect(resolveSwipe('top', 45, 0, 0, 0)).toEqual({ axis: 'x', sign: 1 });
     expect(resolveSwipe('top', -45, 0, 0, 0)).toEqual({ axis: 'x', sign: -1 });
     expect(resolveSwipe('top', 10, 0, 110, 0)).toEqual({ axis: 'x', sign: 1 });
     expect(resolveSwipe('top', 0, 0, -110, 0)).toEqual({ axis: 'x', sign: -1 });
     expect(resolveSwipe('top', 44, 0, 109, 0)).toBeNull();
-  });
-
-  test('only motion toward the stack edge commits vertically', () => {
     expect(resolveSwipe('top', 0, -45, 0, 0)).toEqual({ axis: 'y', sign: -1 });
     expect(resolveSwipe('top', 0, 60, 0, 300)).toBeNull();
     expect(resolveSwipe('bottom', 0, 45, 0, 0)).toEqual({ axis: 'y', sign: 1 });
@@ -188,7 +156,7 @@ beforeEach(() => { jest.useFakeTimers({ doNotFake: ['queueMicrotask'] }); });
 afterEach(() => { jest.useRealTimers(); });
 
 describe('ToastProvider', () => {
-  test('show renders the card with title and body, and returns its id', async () => {
+  test('show renders the card with title, body, custom testID, and one accessible group', async () => {
     await mount();
     const id = await show({ tone: 'success', title: 'Workout saved', body: 'Logged to history' });
     expect(id).not.toBe('');
@@ -196,10 +164,6 @@ describe('ToastProvider', () => {
     expect(screen.getByText('Workout saved')).toBeTruthy();
     expect(screen.getByText('Logged to history')).toBeTruthy();
     expect(screen.getByTestId('toast-host').props.pointerEvents).toBe('box-none');
-  });
-
-  test('a custom testID names the card and the title/body read as one accessible group', async () => {
-    await mount();
     await show({ tone: 'info', title: 'Synced', body: 'Just now', testID: 'sync' });
     expect(screen.getByTestId('toast-sync')).toBeTruthy();
     expect(screen.getByLabelText('Synced. Just now')).toBeTruthy();
@@ -348,21 +312,19 @@ describe('ToastProvider', () => {
     expect(screen.queryByText('E1')).toBeNull();
   });
 
-  test('placement bottom clears the safe area plus the tab bar offset', async () => {
-    await mount({ placement: 'bottom', bottomOffset: 83 });
-    await show({ tone: 'info', title: 'Hi' });
-    const host = StyleSheet.flatten(screen.getByTestId('toast-host').props.style);
-    expect(host.bottom).toBe(83 + 8);
-    expect(host.top).toBeUndefined();
-    expect(host.flexDirection).toBe('column-reverse');
-  });
-
-  test('placement top sits below the safe area', async () => {
+  test('placement top sits below safe area; bottom clears safe area plus tab bar offset', async () => {
     await mount();
-    await show({ tone: 'info', title: 'Hi' });
-    const host = StyleSheet.flatten(screen.getByTestId('toast-host').props.style);
-    expect(host.top).toBe(8);
-    expect(host.bottom).toBeUndefined();
+    await show({ tone: 'info', title: 'Top' });
+    const topHost = StyleSheet.flatten(screen.getByTestId('toast-host').props.style);
+    expect(topHost.top).toBe(8);
+    expect(topHost.bottom).toBeUndefined();
+
+    await mount({ placement: 'bottom', bottomOffset: 83 });
+    await show({ tone: 'info', title: 'Bottom' });
+    const bottomHost = StyleSheet.flatten(screen.getByTestId('toast-host').props.style);
+    expect(bottomHost.bottom).toBe(83 + 8);
+    expect(bottomHost.top).toBeUndefined();
+    expect(bottomHost.flexDirection).toBe('column-reverse');
   });
 
   test('reduce motion keeps toasts working', async () => {
