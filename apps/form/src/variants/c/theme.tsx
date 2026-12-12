@@ -22,9 +22,14 @@ export function useMarginEnvironment(width: number) {
   }, []);
   return { width, reducedMotion, webLarge, stacked:webLarge || Math.max(fontScale, PixelRatio.getFontScale()) >= t.a11y.stackedMarginScale };
 }
+// Figures line up: entries and figures are set in Plex Mono, and the Grotesk meta and label roles that carry counts,
+// minutes and set numbers ("Confirm set 2", "35 min · 5 movements") use tabular numerals, so a changing value never
+// reflows its line. Reading and display text keeps proportional figures.
+const tabularRoles: readonly string[] = ['entry', 'figure', 'meta', 'label'];
+export const isTabularRole = (role: TypeRole) => tabularRoles.some(prefix => role.startsWith(prefix));
 export function textStyle(role: TypeRole, webLarge = false): TextStyle {
   const type = t.type[role];
-  return { fontFamily:type.fontFamily, fontSize:webLarge ? t.accessibilityType[role].size : type.fontSize, lineHeight:webLarge ? t.accessibilityType[role].line_height : type.lineHeight, letterSpacing:type.letterSpacing, color:t.role.text.primary, fontVariant:role.startsWith('entry') || role.startsWith('figure') ? ['tabular-nums'] : undefined };
+  return { fontFamily:type.fontFamily, fontSize:webLarge ? t.accessibilityType[role].size : type.fontSize, lineHeight:webLarge ? t.accessibilityType[role].line_height : type.lineHeight, letterSpacing:type.letterSpacing, color:t.role.text.primary, fontVariant:isTabularRole(role) ? ['tabular-nums'] : undefined };
 }
 export const contentStyle = (stacked: boolean): ViewStyle => ({ marginLeft:stacked ? t.layout.stackedMarginContentLeft : t.layout.contentLeft, marginRight:t.layout.contentRightInset });
 export const focusStyle: ViewStyle = { outlineColor:t.role.line.focus, outlineWidth:t.border.focus, outlineOffset:t.border.focusOffset, outlineStyle:'solid' };
