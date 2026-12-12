@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { DomainError } from '../errors.js';
 import { canonical, hash, type Sqlite } from '../storage.js';
-import { assertActive, bindSuppressionAuthority, hasLifecycleSchema, suppressionAuthority, withActiveWrite } from './guards.js';
+import { assertActive, bindSuppressionAuthority, hasLifecycleSchema, prepareCached, suppressionAuthority, withActiveWrite } from './guards.js';
 import type { AccountContext, DisableRecord, LifecycleAdapter, SuppressionLedger } from './types.js';
 import { usageOwnedTables } from '../usage-limits/migration.js';
 import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
@@ -51,7 +51,7 @@ export class AccountLifecycle {
   }
   assertActive(context: AccountContext): void { assertActive(this.db, context); }
   private grant(context: AccountContext, token: string, purpose: 'account_delete' | 'account_export'): void {
-    const row = this.db.prepare('SELECT epoch,purpose,method,expires_at_ms,consumed_at_ms FROM account_action_grants WHERE token_hash=? AND account_id=? AND session_id=?')
+    const row = prepareCached(this.db, 'SELECT epoch,purpose,method,expires_at_ms,consumed_at_ms FROM account_action_grants WHERE token_hash=? AND account_id=? AND session_id=?')
       .get(hash(token), context.accountId, context.sessionId) as { epoch: number; purpose: string; method: string; expires_at_ms: number; consumed_at_ms: number | null } | undefined;
     if (!row || row.method !== 'password' || row.epoch !== context.epoch || row.purpose !== purpose || row.expires_at_ms <= this.clock() || row.consumed_at_ms !== null)
       throw new DomainError(403, 'action_grant_invalid');
@@ -59,11 +59,11 @@ export class AccountLifecycle {
   async issueGrant(context: AccountContext, input: z.infer<typeof actionGrantRequest>, verifyPassword: () => Promise<boolean>) {
     withActiveWrite(this.db, context, () => {
       const key = `form-action:${context.sessionId}`, now = this.clock();
-      const row = this.db.prepare('SELECT count,lastRequest FROM rateLimit WHERE key=?').get(key) as { count: number; lastRequest: number } | undefined;
+      const row = prepareCached(this.db, 'SELECT count,lastRequest FROM rateLimit WHERE key=?').get(key) as { count: number; lastRequest: number } | undefined;
       if (row && now - row.lastRequest < 60_000 && row.count >= 5) throw new DomainError(429, 'action_reauthentication_rate_limited');
-      this.db.prepare('INSERT INTO rateLimit(id,key,count,lastRequest) VALUES(?,?,1,?) ON CONFLICT(key) DO UPDATE SET count=?,lastRequest=?')
+      prepareCached(this.db, 'INSERT INTO rateLimit(id,key,count,lastRequest) VALUES(?,?,1,?) ON CONFLICT(key) DO UPDATE SET count=?,lastRequest=?')
         .run(hash(key), key, now, row && now - row.lastRequest < 60_000 ? row.count + 1 : 1, now);
-      if (!this.db.prepare("SELECT id FROM account WHERE userId=? AND providerId='credential' AND password IS NOT NULL").get(context.authUserId))
+      if (!prepareCached(this.db, "SELECT id FROM account WHERE userId=? AND providerId='credential' AND password IS NOT NULL").get(context.authUserId))
         throw new DomainError(501, 'action_reauthentication_unqualified');
     });
     let valid = false;
@@ -72,7 +72,7 @@ export class AccountLifecycle {
     if (!valid) throw new DomainError(403, 'action_reauthentication_failed');
     return withActiveWrite(this.db, context, () => {
       const token = randomBytes(32).toString('base64url'), now = this.clock();
-      this.db.prepare('INSERT INTO account_action_grants VALUES(?,?,?,?,?,?,?, ?,NULL)')
+      prepareCached(this.db, 'INSERT INTO account_action_grants VALUES(?,?,?,?,?,?,?, ?,NULL)')
         .run(hash(token), context.accountId, context.sessionId, context.epoch, input.purpose, 'password', now, now + 300_000);
       return { grant: token, purpose: input.purpose, expiresAt: new Date(now + 300_000).toISOString(), method: 'password' };
     });
@@ -81,18 +81,19 @@ export class AccountLifecycle {
     if (!key || !/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) throw new DomainError(400, 'idempotency_key_required');
     return withActiveWrite(this.db, context, () => {
       const fingerprint = hash(canonical({ ...input, statusSecret: hash(input.statusSecret) }));
-      const prior = this.db.prepare('SELECT * FROM account_deletion_requests WHERE account_id=?').get(context.accountId) as RequestRow | undefined;
+      const prior = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE account_id=?').get(context.accountId) as RequestRow | undefined;
       if (prior) {
         if (prior.command_key !== key || prior.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
         return this.view(prior);
       }
       const now = this.clock();
-      if (this.db.prepare('SELECT id FROM account_deletion_requests WHERE id=?').get(input.requestId)) throw new DomainError(409, 'deletion_request_conflict');
-      this.db.prepare(`INSERT INTO account_deletion_requests(id,account_id,command_key,intent_hash,policy_version,phase,requested_at_ms,status_token_hash,status_token_expires_at_ms)
+      if (prepareCached(this.db, 'SELECT id FROM account_deletion_requests WHERE id=?').get(input.requestId)) throw new DomainError(409, 'deletion_request_conflict');
+      prepareCached(this.db, `INSERT INTO account_deletion_requests(id,account_id,command_key,intent_hash,policy_version,phase,requested_at_ms,status_token_hash,status_token_expires_at_ms)
         VALUES(?,?,?,?,?,'awaiting_reauthentication',?,?,?)`).run(input.requestId, context.accountId, key, fingerprint, input.policyVersion, now, hash(input.statusSecret), now + 30 * 86400_000);
+      const insertStep = prepareCached(this.db, "INSERT INTO account_deletion_steps VALUES(?,?,'pending',NULL,NULL,NULL,?)");
       for (const category of new Set([...categories, ...this.adapters.map(x => x.category)]))
-        this.db.prepare("INSERT INTO account_deletion_steps VALUES(?,?,'pending',NULL,NULL,NULL,?)").run(input.requestId, category, now);
-      return this.view(this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=?').get(input.requestId) as RequestRow);
+        insertStep.run(input.requestId, category, now);
+      return this.view(prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=?').get(input.requestId) as RequestRow);
     });
   }
   confirm(context: AccountContext, requestId: string, input: z.infer<typeof deletionConfirmation>) {
@@ -107,7 +108,7 @@ export class AccountLifecycle {
     try {
       return this.db.transaction(() => {
         assertActive(this.db, context);
-        const row = this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=? AND account_id=?').get(requestId, context.accountId) as RequestRow | undefined;
+        const row = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=? AND account_id=?').get(requestId, context.accountId) as RequestRow | undefined;
         if (!row) throw new DomainError(404, 'not_found');
         if (row.phase !== 'awaiting_reauthentication') throw new DomainError(409, 'deletion_confirmation_unavailable');
         const verified = authority ? consumeSourceActionProof(authority, this.db, context, input.grant, 'account_delete', requestId) : null;
@@ -119,17 +120,17 @@ export class AccountLifecycle {
         const evidence = suppressionAuthority(this.db).recordDisable({ accountId: context.accountId, authUserId: context.authUserId,
           epoch: context.epoch + 1, requestId, disabledAtMs: now });
         this.applyDisable(evidence);
-        this.db.prepare("UPDATE account_deletion_requests SET phase='disabled_pending_purge',verified_at_ms=?,verification_method=?,disabled_at_ms=? WHERE id=?")
+        prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',verified_at_ms=?,verification_method=?,disabled_at_ms=? WHERE id=?")
           .run(verified?.verifiedAtMs ?? now, verified?.method ?? 'password', evidence.disabledAtMs, requestId);
         try { this.providerConfirmation?.persist(providerCapture, requestId); }
         catch { throw new Error('provider_intent_persistence_unknown'); }
+        const updateStep = prepareCached(this.db, 'UPDATE account_deletion_steps SET status=?,evidence_ref=?,updated_at_ms=? WHERE request_id=? AND category=?');
         for (const adapter of this.adapters) {
           let result;
           try { result = adapter.suppress(context.accountId, evidence.epoch); } catch { result = { status: 'unknown' as const }; }
-          this.db.prepare('UPDATE account_deletion_steps SET status=?,evidence_ref=?,updated_at_ms=? WHERE request_id=? AND category=?')
-            .run(result.status === 'complete' || result.status === 'unavailable' ? 'pending' : result.status, result.status === 'complete' ? 'access_suppressed_only' : null, now, requestId, adapter.category);
+          updateStep.run(result.status === 'complete' || result.status === 'unavailable' ? 'pending' : result.status, result.status === 'complete' ? 'access_suppressed_only' : null, now, requestId, adapter.category);
         }
-        return this.view(this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow);
+        return this.view(prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow);
       }).immediate();
     } catch (error) {
       if (error instanceof DomainError) throw error;
@@ -137,22 +138,22 @@ export class AccountLifecycle {
     }
   }
   private applyDisable(entry: DisableRecord): void {
-    const mapping = this.db.prepare('SELECT auth_user_id FROM form_accounts WHERE id=?').get(entry.accountId) as { auth_user_id: string } | undefined;
+    const mapping = prepareCached(this.db, 'SELECT auth_user_id FROM form_accounts WHERE id=?').get(entry.accountId) as { auth_user_id: string } | undefined;
     if (mapping && mapping.auth_user_id !== entry.authUserId) throw new Error('Suppression identity conflict');
     if (mapping) {
-      const current = this.db.prepare('SELECT state,epoch FROM account_lifecycle WHERE account_id=?').get(entry.accountId) as { state: string; epoch: number } | undefined;
+      const current = prepareCached(this.db, 'SELECT state,epoch FROM account_lifecycle WHERE account_id=?').get(entry.accountId) as { state: string; epoch: number } | undefined;
       if (!current || (current.state === 'active' && entry.epoch !== current.epoch + 1) || (current.state === 'disabled' && current.epoch !== entry.epoch))
         throw new Error('Suppression epoch conflict');
-      if (current.state === 'active') this.db.prepare("UPDATE account_lifecycle SET state='disabled',epoch=?,disabled_at_ms=?,suppression_seq=? WHERE account_id=?")
+      if (current.state === 'active') prepareCached(this.db, "UPDATE account_lifecycle SET state='disabled',epoch=?,disabled_at_ms=?,suppression_seq=? WHERE account_id=?")
         .run(entry.epoch, entry.disabledAtMs, entry.sequence, entry.accountId);
     }
-    this.db.prepare('DELETE FROM session WHERE userId=?').run(entry.authUserId);
+    prepareCached(this.db, 'DELETE FROM session WHERE userId=?').run(entry.authUserId);
   }
   reconcileRestore(): void {
     this.db.transaction(() => {
       suppressionAuthority(this.db).reconcileRestore(entry => {
         this.applyDisable(entry);
-        this.db.prepare("UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
+        prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
           .run(entry.disabledAtMs, entry.requestId);
         for (const adapter of this.adapters) {
           const result = adapter.suppress(entry.accountId, entry.epoch);
@@ -165,7 +166,7 @@ export class AccountLifecycle {
   consumeExportGrant(context: AccountContext, token: string): void {
     withActiveWrite(this.db, context, () => {
       this.grant(context, token, 'account_export');
-      this.db.prepare('UPDATE account_action_grants SET consumed_at_ms=? WHERE token_hash=? AND consumed_at_ms IS NULL').run(this.clock(), hash(token));
+      prepareCached(this.db, 'UPDATE account_action_grants SET consumed_at_ms=? WHERE token_hash=? AND consumed_at_ms IS NULL').run(this.clock(), hash(token));
     });
   }
   consumeSourceActionExportGrant(authority: SourceActionAuthority, context: AccountContext, token: string) {
@@ -176,35 +177,37 @@ export class AccountLifecycle {
   purgeLocal(capability: LocalPurgeAuthority) {
     return withLocalPurgeAuthority(this.db, capability, authority => {
       const { requestId, operationId } = authority;
-      const row = this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow | undefined;
+      const row = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow | undefined;
       if (!row) throw new DomainError(404, 'not_found');
       const evidence = authority;
       const attempt = this.evidenceStore?.begin(authority, this.evidenceCategories(), this.clock());
       const results: { category: string; status: import('./types.js').LifecycleResult['status'] }[] = [];
       const core = localCoreTables;
-      for (const table of core) this.db.prepare(`DELETE FROM ${table} WHERE account_id=?`).run(row.account_id);
-      this.db.prepare('DELETE FROM apple_purchase_grants WHERE account_id=?').run(row.account_id);
+      for (const table of core) prepareCached(this.db, `DELETE FROM ${table} WHERE account_id=?`).run(row.account_id);
+      prepareCached(this.db, 'DELETE FROM apple_purchase_grants WHERE account_id=?').run(row.account_id);
       // Phone-step completion covers only immutable attribution; unbound history remains unresolved.
       const phoneWhere = 'auth_user_id=@user';
       const scope = { user: evidence.authUserId };
-      this.db.prepare(`DELETE FROM phone_operations WHERE challenge_id IN(SELECT id FROM phone_challenges WHERE ${phoneWhere})`).run(scope);
-      this.db.prepare(`DELETE FROM phone_challenges WHERE ${phoneWhere}`).run(scope);
+      prepareCached(this.db, `DELETE FROM phone_operations WHERE challenge_id IN(SELECT id FROM phone_challenges WHERE ${phoneWhere})`).run(scope);
+      prepareCached(this.db, `DELETE FROM phone_challenges WHERE ${phoneWhere}`).run(scope);
       // Provider revocation material stays restricted until its separately qualified acknowledgment/retention contract.
-      this.db.prepare("DELETE FROM account WHERE userId=? AND providerId='credential'").run(evidence.authUserId);
-      this.db.prepare('DELETE FROM session WHERE userId=?').run(evidence.authUserId);
+      prepareCached(this.db, "DELETE FROM account WHERE userId=? AND providerId='credential'").run(evidence.authUserId);
+      prepareCached(this.db, 'DELETE FROM session WHERE userId=?').run(evidence.authUserId);
       let qualified = true;
+      const checkMasterLike = prepareCached(this.db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE ? LIMIT 1");
       for (const category of ['activity', 'community']) {
-        const stored = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE ? LIMIT 1").get(`${category}_%`);
+        const stored = checkMasterLike.get(`${category}_%`);
         const adapter = this.adapters.find(x => x.category === category);
         if (stored && !adapter) qualified = false;
       }
       const writer = createCanonicalAccountWriter(this.db);
+      const updatePendingStep = prepareCached(this.db, "UPDATE account_deletion_steps SET status='pending',evidence_ref=NULL,updated_at_ms=? WHERE request_id=? AND category=?");
+      const updateAdapterStep = prepareCached(this.db, 'UPDATE account_deletion_steps SET status=?,evidence_ref=?,updated_at_ms=? WHERE request_id=? AND category=?');
       for (const adapter of this.adapters) {
         if (!authority.qualifiedCategories.includes(adapter.category)) {
           qualified = false;
           results.push({ category: adapter.category, status: 'pending' });
-          this.db.prepare("UPDATE account_deletion_steps SET status='pending',evidence_ref=NULL,updated_at_ms=? WHERE request_id=? AND category=?")
-            .run(this.clock(), requestId, adapter.category);
+          updatePendingStep.run(this.clock(), requestId, adapter.category);
           continue;
         }
         const guarded = writer.guardLifecycleAdapter(adapter);
@@ -215,29 +218,30 @@ export class AccountLifecycle {
           ? 'unavailable' : residual;
         qualified &&= status === 'complete';
         results.push({ category: adapter.category, status });
-        this.db.prepare('UPDATE account_deletion_steps SET status=?,evidence_ref=?,updated_at_ms=? WHERE request_id=? AND category=?')
-          .run(status === 'unavailable' ? 'pending' : status, operationId, this.clock(), requestId, adapter.category);
+        updateAdapterStep.run(status === 'unavailable' ? 'pending' : status, operationId, this.clock(), requestId, adapter.category);
       }
-      for (const table of core) if (this.db.prepare(`SELECT 1 FROM ${table} WHERE account_id=? LIMIT 1`).get(row.account_id))
+      for (const table of core) if (prepareCached(this.db, `SELECT 1 FROM ${table} WHERE account_id=? LIMIT 1`).get(row.account_id))
         throw new DomainError(503, 'local_purge_readback_failed');
-      if (this.db.prepare(`SELECT 1 FROM phone_challenges WHERE ${phoneWhere} LIMIT 1`).get(scope))
+      if (prepareCached(this.db, `SELECT 1 FROM phone_challenges WHERE ${phoneWhere} LIMIT 1`).get(scope))
         throw new DomainError(503, 'local_purge_readback_failed');
-      this.db.prepare("UPDATE account_deletion_steps SET status='complete',evidence_ref=?,updated_at_ms=? WHERE request_id=? AND category IN('form_training_history','phone_challenges')")
+      prepareCached(this.db, "UPDATE account_deletion_steps SET status='complete',evidence_ref=?,updated_at_ms=? WHERE request_id=? AND category IN('form_training_history','phone_challenges')")
         .run(operationId, this.clock(), requestId);
-      this.db.prepare("UPDATE account_deletion_steps SET status='retained',updated_at_ms=? WHERE request_id=? AND category IN('purchase_proofs','auth_identity')")
+      prepareCached(this.db, "UPDATE account_deletion_steps SET status='retained',updated_at_ms=? WHERE request_id=? AND category IN('purchase_proofs','auth_identity')")
         .run(this.clock(), requestId);
-      this.db.prepare("UPDATE account_deletion_requests SET phase='pending_external',local_purged_at_ms=? WHERE id=?")
+      prepareCached(this.db, "UPDATE account_deletion_requests SET phase='pending_external',local_purged_at_ms=? WHERE id=?")
         .run(qualified ? this.clock() : null, requestId);
       if (attempt && this.evidenceStore) {
         results.push({ category: 'form_training_history', status: 'complete' }, { category: 'phone_challenges', status: 'complete' });
         const projection = this.evidenceStore.finish(attempt, results, this.clock(), category => this.evidenceReadback(authority.accountId, authority.authUserId, authority.epoch, category));
-        this.db.prepare('UPDATE account_deletion_requests SET local_purged_at_ms=? WHERE id=?')
+        prepareCached(this.db, 'UPDATE account_deletion_requests SET local_purged_at_ms=? WHERE id=?')
           .run(projection.localPurged ? projection.firstObservedAtMs : null, requestId);
-        for (const category of projection.completedCategories) this.db.prepare(`UPDATE account_deletion_steps SET updated_at_ms=
+        const updateStepObserved = prepareCached(this.db, `UPDATE account_deletion_steps SET updated_at_ms=
           (SELECT min(observed_at_ms) FROM account_deletion_evidence WHERE request_id=? AND category=? AND database_generation=? AND result='qualifying')
-          WHERE request_id=? AND category=?`).run(requestId, category, projection.calculation.binding.databaseGeneration, requestId, category);
+          WHERE request_id=? AND category=?`);
+        for (const category of projection.completedCategories)
+          updateStepObserved.run(requestId, category, projection.calculation.binding.databaseGeneration, requestId, category);
       }
-      const response = this.view(this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow);
+      const response = this.view(prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow);
       if (attempt) this.evidenceStore!.finalCheck(attempt, category => this.evidenceLocalAbsent(authority.accountId, authority.authUserId, category));
       return response;
     });
@@ -250,17 +254,17 @@ export class AccountLifecycle {
   }
   private evidenceLocalAbsent(accountId: string, authUserId: string, category: string): boolean {
     if (category === 'form_training_history') return !localCoreTables.some(table =>
-      this.db.prepare(`SELECT 1 FROM ${table} WHERE account_id=? LIMIT 1`).get(accountId)) &&
-      !this.db.prepare('SELECT 1 FROM apple_purchase_grants WHERE account_id=? LIMIT 1').get(accountId) &&
-      !this.db.prepare("SELECT 1 FROM account WHERE userId=? AND providerId='credential' LIMIT 1").get(authUserId) &&
-      !this.db.prepare('SELECT 1 FROM session WHERE userId=? LIMIT 1').get(authUserId);
-    if (category === 'phone_challenges') return !this.db.prepare('SELECT 1 FROM phone_challenges WHERE auth_user_id=? LIMIT 1').get(authUserId);
+      prepareCached(this.db, `SELECT 1 FROM ${table} WHERE account_id=? LIMIT 1`).get(accountId)) &&
+      !prepareCached(this.db, 'SELECT 1 FROM apple_purchase_grants WHERE account_id=? LIMIT 1').get(accountId) &&
+      !prepareCached(this.db, "SELECT 1 FROM account WHERE userId=? AND providerId='credential' LIMIT 1").get(authUserId) &&
+      !prepareCached(this.db, 'SELECT 1 FROM session WHERE userId=? LIMIT 1').get(authUserId);
+    if (category === 'phone_challenges') return !prepareCached(this.db, 'SELECT 1 FROM phone_challenges WHERE auth_user_id=? LIMIT 1').get(authUserId);
     return this.evidenceStore?.localAbsent(accountId, category) === true;
   }
   evidenceProjection(requestId: string): LocalEvidenceProjection | null {
     if (!this.evidenceStore) return null;
     const read = () => {
-      const identity = this.db.prepare(`SELECT f.id accountId,f.auth_user_id authUserId,l.epoch FROM account_deletion_requests r
+      const identity = prepareCached(this.db, `SELECT f.id accountId,f.auth_user_id authUserId,l.epoch FROM account_deletion_requests r
         JOIN form_accounts f ON f.id=r.account_id JOIN account_lifecycle l ON l.account_id=f.id WHERE r.id=?`).get(requestId) as
         { accountId: string; authUserId: string; epoch: number } | undefined;
       const suppressed = new Set(['form_training_history', 'phone_challenges']);
@@ -275,11 +279,11 @@ export class AccountLifecycle {
   status(requestId: string, secret: string) {
     try {
     if (!secretSchema.safeParse(secret).success) throw new DomainError(401, 'status_receipt_invalid');
-    suppressionAuthority(this.db);
-    const row = this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=? AND status_token_hash=? AND status_token_expires_at_ms>?')
+    const ledger = suppressionAuthority(this.db);
+    const row = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=? AND status_token_hash=? AND status_token_expires_at_ms>?')
       .get(requestId, hash(secret), this.clock()) as RequestRow | undefined;
     if (!row) throw new DomainError(401, 'status_receipt_invalid');
-    const disabled = suppressionAuthority(this.db).lookup(row.account_id);
+    const disabled = ledger.lookup(row.account_id);
     return this.view(row, disabled && row.phase === 'awaiting_reauthentication' ? 'disabled_pending_reconciliation' : undefined);
     } catch (error) {
       if (error instanceof DomainError) throw error;
@@ -287,7 +291,7 @@ export class AccountLifecycle {
     }
   }
   private view(row: RequestRow, phase?: string) {
-    const steps = this.db.prepare('SELECT category,status,retain_until_ms FROM account_deletion_steps WHERE request_id=? ORDER BY category').all(row.id) as { category: string; status: string; retain_until_ms: number | null }[];
+    const steps = prepareCached(this.db, 'SELECT category,status,retain_until_ms FROM account_deletion_steps WHERE request_id=? ORDER BY category').all(row.id) as { category: string; status: string; retain_until_ms: number | null }[];
     let projection: LocalEvidenceProjection | null = null;
     if (this.evidenceStore && row.disabled_at_ms !== null) {
       try { projection = this.evidenceProjection(row.id); } catch { /* Unproved current evidence never exposes historical success. */ }

@@ -53,27 +53,62 @@ test('occupied native fixture port fails without retaining its synthetic databas
   assert.deepEqual(new Set(readdirSync(parent).filter(x => x.startsWith('native-settings-'))), before);
 });
 
-for (const signal of ['SIGINT', 'SIGTERM']) test(`native fixture ${signal} closes listener and owned scratch`, { timeout: 10_000 }, async t => {
-  const { spawn } = await import('node:child_process');
-  const { once } = await import('node:events');
-  const { fileURLToPath } = await import('node:url');
-  const parent = new URL('../.scratch/', import.meta.url);
-  const before = new Set(readdirSync(parent).filter(x => x.startsWith('native-settings-')));
-  const child = spawn(process.execPath, ['--experimental-transform-types', '--import',
-    fileURLToPath(new URL('../scripts/integration/source-hook.mjs', import.meta.url)),
-    fileURLToPath(new URL('../scripts/native/settings-smoke.mjs', import.meta.url)), String(await freePort()), '30'],
-    { stdio: ['ignore', 'pipe', 'pipe'] });
-  t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM'); });
-  const exited = once(child, 'exit');
-  const line = await new Promise((yes, no) => {
-    let text = '';
-    child.stdout.on('data', bytes => { text += bytes; if (text.includes('\n')) yes(text.split('\n')[0]); });
-    child.once('error', no);
-    child.once('exit', () => no(new Error('Fixture exited before ready')));
-  });
-  const ready = JSON.parse(line);
+async function freePorts(count) {
+  const servers = [];
+  try {
+    for (let i = 0; i < count; i++) {
+      const server = createServer();
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      servers.push(server);
+    }
+    return servers.map(server => server.address().port);
+  } finally {
+    await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))));
+  }
+}
+
+let signalRuns;
+function runSignalsConcurrently() {
+  return signalRuns ??= (async () => {
+    const { spawn } = await import('node:child_process');
+    const { once } = await import('node:events');
+    const { fileURLToPath } = await import('node:url');
+    const parent = new URL('../.scratch/', import.meta.url);
+    const before = new Set(readdirSync(parent).filter(x => x.startsWith('native-settings-')));
+    const [sigintPort, sigtermPort] = await freePorts(2);
+    const runSignal = async (signal, port) => {
+      const child = spawn(process.execPath, ['--experimental-transform-types', '--import',
+        fileURLToPath(new URL('../scripts/integration/source-hook.mjs', import.meta.url)),
+        fileURLToPath(new URL('../scripts/native/settings-smoke.mjs', import.meta.url)), String(port), '30'],
+        { stdio: ['ignore', 'pipe', 'pipe'] });
+      try {
+        const exited = once(child, 'exit');
+        exited.catch(() => { /* handled via line promise or await exited */ });
+        const line = await new Promise((yes, no) => {
+          let text = '';
+          child.stdout.on('data', bytes => { text += bytes; if (text.includes('\n')) yes(text.split('\n')[0]); });
+          child.once('error', no);
+          child.once('exit', () => no(new Error('Fixture exited before ready')));
+        });
+        const ready = JSON.parse(line);
+        child.kill(signal);
+        const exitStatus = await exited;
+        return { ready, exitStatus };
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+      }
+    };
+    const [SIGINT, SIGTERM] = await Promise.all([runSignal('SIGINT', sigintPort), runSignal('SIGTERM', sigtermPort)]);
+    const after = new Set(readdirSync(parent).filter(x => x.startsWith('native-settings-')));
+    return { before, after, results: { SIGINT, SIGTERM } };
+  })();
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) test(`native fixture ${signal} closes listener and owned scratch`, { timeout: 10_000 }, async () => {
+  const { before, after, results } = await runSignalsConcurrently();
+  const { ready, exitStatus } = results[signal];
   assert.equal(ready.synthetic, true); assert.equal(ready.source.apiSourceSha256.length, 64);
-  child.kill(signal); assert.deepEqual(await exited, [0, null]);
-  assert.deepEqual(new Set(readdirSync(parent).filter(x => x.startsWith('native-settings-'))), before);
+  assert.deepEqual(exitStatus, [0, null]);
+  assert.deepEqual(after, before);
   await assert.rejects(fetch(ready.baseURL + '/v1/capabilities'));
 });
