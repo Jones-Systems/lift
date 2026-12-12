@@ -7,7 +7,7 @@ import type { Account, Plan, Preferences, Profile, ScheduleTemplateEntry, Schedu
 import { LoadingSkeleton } from '../../variants/a/components';
 import { parseInjury, EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, MINUTES } from '../onboarding/model';
 import type { SaveResult, SettingsEditTarget, SettingsSlotContext } from '../contract';
-import type { AcknowledgedChange, ScheduleController } from '../schedule/controller';
+import type { AcknowledgedChange, ScheduleController, ScheduleResult } from '../schedule/controller';
 import { SC } from '../schedule/copy';
 import { formatTime } from '../schedule/dates';
 import { useReceiptAfterDismiss, useSchedule } from '../schedule/useSchedule';
@@ -15,6 +15,7 @@ import { weekdayLong } from '../schedule/today';
 import { useBusy } from '../shared/commands';
 import { COPY, errorCopy } from '../shared/copy';
 import { haptic } from '../shared/motion';
+import { Entrance } from '../shared/motionPrimitives';
 import { t } from '../shared/tokens';
 import {
   ChipChoice, ChipSet, ChoiceRow, Choices, Footnote, InlineStatus, Notice, PlainAction, PrimaryAction, Segmented, Shake, Sheet,
@@ -27,10 +28,25 @@ type SaveProfile = SettingsSlotContext['saveProfile'];
 type SavePreferences = SettingsSlotContext['savePreferences'];
 
 const UNCONFIRMED = 'The result could not be confirmed. Retry this same action without changing it.';
+const DAYS_SAVED_UNCONFIRMED = 'Your days are saved. We couldn’t confirm the session length. Try again sends the same change.';
+const DAYS_SAVED_FAILED = 'Your days are saved. Session length didn’t save.';
+const DAYS_SAVED_STALE = 'Your days are saved. Session length changed on another device. We’ve loaded the latest, so check it and save again.';
+
+/** A save notice eases in (a fade under Reduce Motion) each time its message changes, so a new outcome reads as new. */
+function SaveNotice({ kind, text, retry, testID, retryID }: {
+  kind: 'info' | 'error' | 'warning'; text: string; retry?: () => void; testID?: string; retryID?: string;
+}) {
+  return (
+    <Entrance key={text} from="up">
+      <Notice kind={kind} text={text} announce captureId={testID}
+        action={retry ? { label: SC.tryAgain, captureId: retryID, onPress: retry } : null} />
+    </Entrance>
+  );
+}
 
 /* ---------------- shared save handling ---------------- */
 
-type Banner = { kind: 'info' | 'error'; text: string; retry?: () => void } | null;
+type Banner = { kind: 'info' | 'error' | 'warning'; text: string; retry?: () => void } | null;
 
 /**
  * Result handling of every edit sheet: saved closes (with a success haptic), stale reloads the fields from the latest
@@ -45,12 +61,11 @@ function useEditSave<T>(close: () => void, onStale: () => void) {
     if (result.status === 'saved') { haptic('success'); close(); }
     else if (result.status === 'stale') { onStale(); setBanner({ kind: 'info', text: COPY.stale }); }
     else if (result.status === 'unknown') {
-      setBanner({ kind: 'error', text: UNCONFIRMED, retry: () => void run(result.retry) });
-    } else setBanner({ kind: 'error', text: errorCopy(result.error) });
+      // The writer's own retry closure resends the exact payload, revision and key; it is never rebuilt from the draft.
+      setBanner({ kind: 'warning', text: UNCONFIRMED, retry: () => void run(result.retry) });
+    } else { haptic('error'); setBanner({ kind: 'error', text: errorCopy(result.error) }); }
   });
-  const notice = banner ? (
-    <Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} />
-  ) : null;
+  const notice = banner ? <SaveNotice kind={banner.kind} text={banner.text} retry={banner.retry} /> : null;
   return { busy, run, notice, clear: () => setBanner(null) };
 }
 
@@ -70,22 +85,28 @@ export function NameSheet({ visible, profile, onClose, save }: ProfileSheetProps
   const ids = sheetIds('name');
   const [draft, setDraft] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
+  const [refusals, setRefusals] = useState(0);
   const reset = () => { setDraft(null); setAttempted(false); };
   const close = () => { reset(); onClose(); };
   const { busy, run, notice, clear } = useEditSave<Profile>(close, () => { reset(); });
   const value = draft ?? profile.name;
   const trimmed = value.trim();
   const error = attempted && !trimmed ? 'Enter a name.' : null;
+  // Save and the keyboard's return key share one path: a refused submit shakes the field once and says why.
+  const submit = () => {
+    if (busy || trimmed === profile.name) return;
+    if (!trimmed) { setAttempted(true); setRefusals(count => count + 1); return; }
+    void run(() => save({ name: trimmed }));
+  };
   return (
     <Sheet visible={visible} title="What should we call you?" onClose={() => { clear(); close(); }} testID={ids.testID}
       closeTestID={ids.closeTestID}
-      actions={<SaveAction id={ids.saveID} disabled={trimmed === profile.name} loading={busy} onPress={() => {
-        if (!trimmed) { setAttempted(true); return; }
-        void run(() => save({ name: trimmed }));
-      }} />}>
+      actions={<SaveAction id={ids.saveID} disabled={trimmed === profile.name} loading={busy} onPress={submit} />}>
       {notice}
-      <TextAnswer label="Name" value={value} onChangeText={text => { setDraft(text); setAttempted(false); }} maxLength={100}
-        autoCapitalize="words" testID="a-edit-name-field" errorMessage={error} />
+      <Shake trigger={refusals || null}>
+        <TextAnswer label="Name" value={value} onChangeText={text => { setDraft(text); setAttempted(false); }} maxLength={100}
+          autoCapitalize="words" testID="a-edit-name-field" errorMessage={error} onSubmitEditing={submit} />
+      </Shake>
     </Sheet>
   );
 }
@@ -104,6 +125,7 @@ export function AgeSheet({ visible, profile, onClose, save }: ProfileSheetProps)
   const ids = sheetIds('age');
   const [draft, setDraft] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
+  const [refusals, setRefusals] = useState(0);
   const reset = () => { setDraft(null); setAttempted(false); };
   const close = () => { reset(); onClose(); };
   const { busy, run, notice, clear } = useEditSave<Profile>(close, () => { reset(); });
@@ -111,21 +133,25 @@ export function AgeSheet({ visible, profile, onClose, save }: ProfileSheetProps)
   const value = draft ?? saved;
   const age = parseAge(value);
   const error = attempted && age === null ? `Enter an age from ${AGE_MIN} to ${AGE_MAX}.` : null;
+  const submit = () => {
+    if (busy || value.trim() === saved) return;
+    if (age === null) { setAttempted(true); setRefusals(count => count + 1); return; }
+    void run(() => save({ age }));
+  };
   return (
     <Sheet visible={visible} title="Your age" onClose={() => { clear(); close(); }} testID={ids.testID} closeTestID={ids.closeTestID}
       actions={(
         <>
-          <SaveAction id={ids.saveID} disabled={value.trim() === saved} loading={busy} onPress={() => {
-            if (age === null) { setAttempted(true); return; }
-            void run(() => save({ age }));
-          }} />
+          <SaveAction id={ids.saveID} disabled={value.trim() === saved} loading={busy} onPress={submit} />
           <PlainAction label="I’d rather not say" captureId="a-edit-age-skip" chevron={null} placement="centered" disabled={busy || profile.age === null}
             onPress={() => void run(() => save({ age: null }))} />
         </>
       )}>
       {notice}
-      <TextAnswer label="Age" value={value} onChangeText={text => { setDraft(text.replace(/[^\d]/g, '')); setAttempted(false); }}
-        keyboardType="number-pad" maxLength={3} testID="a-edit-age-field" errorMessage={error} />
+      <Shake trigger={refusals || null}>
+        <TextAnswer label="Age" value={value} onChangeText={text => { setDraft(text.replace(/[^\d]/g, '')); setAttempted(false); }}
+          keyboardType="number-pad" maxLength={3} testID="a-edit-age-field" errorMessage={error} onSubmitEditing={submit} />
+      </Shake>
       <Footnote text="You can leave this unset." />
     </Sheet>
   );
@@ -148,7 +174,7 @@ export function ExperienceSheet({ visible, profile, onClose, save }: ProfileShee
       {notice}
       <Choices>
         {EXPERIENCE.map(item => <ChoiceRow key={item.value} testID={`a-edit-experience-${item.value}`} title={item.title}
-          detail={item.detail} selected={selected === item.value} onPress={() => setDraft(item.value)} />)}
+          detail={item.detail} selected={selected === item.value} disabled={busy} onPress={() => setDraft(item.value)} />)}
       </Choices>
     </Sheet>
   );
@@ -166,6 +192,7 @@ export function GoalsSheet({ visible, profile, onClose, save }: ProfileSheetProp
   const [attempted, setAttempted] = useState(false);
   const [refusals, setRefusals] = useState(0);
   const [refused, setRefused] = useState(false);
+  const [emptyRefusals, setEmptyRefusals] = useState(0);
   const reset = () => { setDraft(null); setAttempted(false); setRefused(false); };
   const close = () => { reset(); onClose(); };
   const { busy, run, notice, clear } = useEditSave<Profile>(close, reset);
@@ -182,7 +209,7 @@ export function GoalsSheet({ visible, profile, onClose, save }: ProfileSheetProp
     <Sheet visible={visible} large title="What are you training for?" onClose={() => { clear(); close(); }} testID={ids.testID}
       closeTestID={ids.closeTestID}
       actions={<SaveAction id={ids.saveID} disabled={sameSet(picked, saved) && picked.length > 0} loading={busy} onPress={() => {
-        if (picked.length === 0) { setAttempted(true); return; }
+        if (picked.length === 0) { setAttempted(true); setEmptyRefusals(count => count + 1); return; }
         void run(() => save({ goals: picked }));
       }} />}>
       {notice}
@@ -198,7 +225,9 @@ export function GoalsSheet({ visible, profile, onClose, save }: ProfileSheetProp
       <Shake trigger={refusals} testID="a-edit-goals-limit-shake">
         {refused ? <InlineStatus tone="info" message="You can pick up to 3. Deselect one first." testID="a-edit-goals-limit" /> : null}
       </Shake>
-      {error ? <InlineStatus tone="error" message={error} testID="a-edit-goals-error" /> : null}
+      <Shake trigger={emptyRefusals || null}>
+        {error ? <InlineStatus tone="error" message={error} testID="a-edit-goals-error" /> : null}
+      </Shake>
     </Sheet>
   );
 }
@@ -219,6 +248,7 @@ export function EquipmentSheet({ visible, preferences, onClose, save }: {
   const ids = sheetIds('equipment');
   const [draft, setDraft] = useState<string[] | null>(null);
   const [attempted, setAttempted] = useState(false);
+  const [refusals, setRefusals] = useState(0);
   const reset = () => { setDraft(null); setAttempted(false); };
   const close = () => { reset(); onClose(); };
   const { busy, run, notice, clear } = useEditSave<Preferences>(close, reset);
@@ -228,7 +258,7 @@ export function EquipmentSheet({ visible, preferences, onClose, save }: {
     <Sheet visible={visible} title="What equipment do you have?" onClose={() => { clear(); close(); }} testID={ids.testID}
       closeTestID={ids.closeTestID}
       actions={<SaveAction id={ids.saveID} disabled={sameSet(picked, preferences.equipment) && picked.length > 0} loading={busy} onPress={() => {
-        if (picked.length === 0) { setAttempted(true); return; }
+        if (picked.length === 0) { setAttempted(true); setRefusals(count => count + 1); return; }
         void run(() => save({ equipment: picked }));
       }} />}>
       {notice}
@@ -236,7 +266,9 @@ export function EquipmentSheet({ visible, preferences, onClose, save }: {
         {EQUIPMENT.map(item => <ChipChoice key={item.key} testID={`a-edit-equipment-${item.key}`} label={item.label}
           selected={picked.includes(item.key)} onPress={() => { setAttempted(false); setDraft(toggleEquipment(picked, item.key)); }} />)}
       </ChipSet>
-      {error ? <InlineStatus tone="error" message={error} testID="a-edit-equipment-error" /> : null}
+      <Shake trigger={refusals || null}>
+        {error ? <InlineStatus tone="error" message={error} testID="a-edit-equipment-error" /> : null}
+      </Shake>
       <Footnote text="Form uses this when it builds or changes a plan. Your saved plans stay as they are." />
     </Sheet>
   );
@@ -303,7 +335,8 @@ export function WeeklyScheduleSheet({ visible, preferences, plans, schedule, sav
   const week = snapshot.view.status === 'ready' ? snapshot.view.value : null;
   const [draft, setDraft] = useState<WeeklyDraft | null>(null);
   const [attempted, setAttempted] = useState(false);
-  const [banner, setBanner] = useState<{ kind: 'info' | 'error' | 'warning'; text: string; retry?: () => void } | null>(null);
+  const [refusals, setRefusals] = useState(0);
+  const [banner, setBanner] = useState<Banner>(null);
   /** Set once the template write was acknowledged, so a retry of the session length never resends it. */
   const [templateDone, setTemplateDone] = useState<AcknowledgedChange | null>(null);
   const { busy, run } = useBusy();
@@ -352,39 +385,48 @@ export function WeeklyScheduleSheet({ visible, preferences, plans, schedule, sav
     if (receipt) hold(receipt);
     close();
   };
+  /**
+   * The second write. Every outcome after an acknowledged template says the days are saved; an unknown keeps the
+   * writer's exact retry (and the retry's own retry), so a confirmed template is never resent.
+   */
+  const settlePreferences = (result: SaveResult<Preferences>, receipt: AcknowledgedChange | null) => {
+    if (result.status === 'saved') { finish(receipt); return; }
+    if (receipt) setTemplateDone(receipt);
+    if (result.status === 'unknown') {
+      setBanner({ kind: 'warning', text: receipt ? DAYS_SAVED_UNCONFIRMED : UNCONFIRMED,
+        retry: () => void run(async () => settlePreferences(await result.retry(), receipt)) });
+    } else if (result.status === 'stale') {
+      // Load the latest session length from the writer's answer; the chosen days stay (they may already be saved).
+      if (value) setDraft({ ...value, minutes: result.latest.sessionMinutes });
+      setBanner({ kind: 'info', text: receipt ? DAYS_SAVED_STALE : COPY.stale });
+    } else {
+      haptic('error');
+      setBanner({ kind: 'error', text: receipt ? DAYS_SAVED_FAILED : errorCopy(result.error), retry: () => void run(() => sendPreferences(receipt)) });
+    }
+  };
   const sendPreferences = async (receipt: AcknowledgedChange | null): Promise<void> => {
     if (!value) return;
     if (!prefsChanged) { finish(receipt); return; }
-    const result = await savePreferences({ trainingDaysPerWeek: days.length, sessionMinutes: value.minutes });
-    if (result.status === 'saved') { finish(receipt); return; }
-    if (receipt) setTemplateDone(receipt);
-    const retry = () => void run(() => sendPreferences(receipt));
-    if (result.status === 'unknown') setBanner({ kind: 'error', text: UNCONFIRMED, retry: () => void run(async () => {
-      const again = await result.retry();
-      if (again.status === 'saved') finish(receipt);
-      else setBanner({ kind: 'error', text: again.status === 'failed' ? errorCopy(again.error) : UNCONFIRMED, retry });
-    }) });
-    else if (result.status === 'stale') setBanner({ kind: 'info', text: COPY.stale });
-    else setBanner({ kind: 'error', text: receipt ? 'Your days are saved. Session length didn’t save.' : errorCopy(result.error), retry });
+    settlePreferences(await savePreferences({ trainingDaysPerWeek: days.length, sessionMinutes: value.minutes }), receipt);
+  };
+  /** The first write's outcome. Unknown keeps the controller's held retry, however many times it stays unconfirmed. */
+  const settleTemplate = async (result: ScheduleResult): Promise<void> => {
+    if (!schedule) return;
+    if (result.status === 'saved') { setTemplateDone(result.receipt); await sendPreferences(result.receipt); return; }
+    if (result.status === 'unknown') {
+      setBanner({ kind: 'warning', text: SC.weeklyUnknown, retry: () => void run(async () => settleTemplate(await schedule.retry())) });
+      return;
+    }
+    if (result.status === 'stale') { setDraft(null); setBanner({ kind: 'info', text: SC.stale }); return; }
+    haptic('error');
+    setBanner({ kind: 'error', text: result.status === 'failed' ? errorCopy(result.error) : SC.genericFailure });
   };
   const save = (): Promise<void> => run(async () => {
     if (!value || !week || !schedule) return;
     setBanner(null);
-    if (days.length === 0) { setAttempted(true); return; }
+    if (days.length === 0) { setAttempted(true); setRefusals(count => count + 1); return; }
     if (!templateChanged || templateDone) { await sendPreferences(templateDone); return; }
-    const result = await schedule.submit({ scope: 'weekly', template: draftTemplate(value), previous: week.template });
-    if (result.status === 'saved') { setTemplateDone(result.receipt); await sendPreferences(result.receipt); return; }
-    if (result.status === 'unknown') {
-      setBanner({ kind: 'warning', text: SC.weeklyUnknown, retry: () => void run(async () => {
-        const again = await schedule.retry();
-        if (again.status === 'saved') { setTemplateDone(again.receipt); await sendPreferences(again.receipt); }
-        else if (again.status === 'unknown') setBanner({ kind: 'warning', text: SC.weeklyUnknown });
-        else setBanner({ kind: 'error', text: again.status === 'failed' ? errorCopy(again.error) : SC.stale });
-      }) });
-      return;
-    }
-    if (result.status === 'stale') { setDraft(null); setBanner({ kind: 'info', text: SC.stale }); return; }
-    setBanner({ kind: 'error', text: result.status === 'failed' ? errorCopy(result.error) : SC.genericFailure });
+    await settleTemplate(await schedule.submit({ scope: 'weekly', template: draftTemplate(value), previous: week.template }));
   });
 
   let body: ReactNode;
@@ -406,7 +448,9 @@ export function WeeklyScheduleSheet({ visible, preferences, plans, schedule, sav
               selected={!!entry} onPress={() => toggleDay(weekday)} />;
           })}
         </Choices>
-        {attempted && days.length === 0 ? <InlineStatus tone="error" message="Pick at least one day." testID="a-edit-schedule-days-error" /> : null}
+        <Shake trigger={refusals || null}>
+          {attempted && days.length === 0 ? <InlineStatus tone="error" message="Pick at least one day." testID="a-edit-schedule-days-error" /> : null}
+        </Shake>
         {choosable.length > 1 && days.length > 0 ? (
           <View style={s.block}>
             <Txt role="sectionTitle" accessibilityRole="header">Plan for each day</Txt>
@@ -441,8 +485,8 @@ export function WeeklyScheduleSheet({ visible, preferences, plans, schedule, sav
     <Sheet visible={visible} large title="Weekly schedule" onClose={close} testID={ids.testID} closeTestID={ids.closeTestID}
       onDismissed={release}
       actions={<SaveAction id={ids.saveID} disabled={!value || !week || !changed} loading={busy} onPress={() => void save()} />}>
-      {banner ? <Notice kind={banner.kind} text={banner.text} announce captureId="a-edit-schedule-notice"
-        action={banner.retry ? { label: SC.tryAgain, onPress: banner.retry } : null} /> : null}
+      {banner ? <SaveNotice kind={banner.kind} text={banner.text} retry={banner.retry} testID="a-edit-schedule-notice"
+        retryID="a-edit-schedule-retry" /> : null}
       {body}
     </Sheet>
   );
@@ -454,6 +498,9 @@ const s = StyleSheet.create({
 });
 
 /* ---------------- the shell's set ---------------- */
+
+/** The account sheets live where motion is not loaded; the shell set supplies their saved haptic. */
+const savedHaptic = () => haptic('success');
 
 /** Every sheet rendered at once, so the native exit animation plays when `target` clears. */
 export function ShellEditSheets({ target, account, plans, schedule, savePreferences, saveProfile, onClose, onScheduleAcknowledged }: {
@@ -471,10 +518,11 @@ export function ShellEditSheets({ target, account, plans, schedule, savePreferen
       <EquipmentSheet visible={target === 'equipment'} preferences={preferences} onClose={onClose} save={savePreferences} />
       <WeeklyScheduleSheet visible={target === 'schedule'} preferences={preferences} plans={plans} schedule={schedule}
         savePreferences={savePreferences} onClose={onClose} onAcknowledged={onScheduleAcknowledged} />
-      <CoachSheet visible={target === 'coach'} preferences={preferences} onClose={onClose} save={savePreferences} />
+      <CoachSheet visible={target === 'coach'} preferences={preferences} onClose={onClose} save={savePreferences} onSaved={savedHaptic} />
       <BodySheet visible={target === 'body'} profile={profile} preferences={preferences} onClose={onClose}
-        saveProfile={saveProfile} savePreferences={savePreferences} />
-      <InjurySheet visible={target === 'workAround'} answer={parseInjury(profile.injuryHistory)} onClose={onClose} save={saveProfile} />
+        saveProfile={saveProfile} savePreferences={savePreferences} onSaved={savedHaptic} />
+      <InjurySheet visible={target === 'workAround'} answer={parseInjury(profile.injuryHistory)} onClose={onClose} save={saveProfile}
+        onSaved={savedHaptic} />
     </>
   );
 }
