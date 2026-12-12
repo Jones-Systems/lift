@@ -230,6 +230,13 @@ export const CHECKLIST: Readonly<Record<CaptureView, readonly ChecklistId[]>> = 
   side: Object.freeze(['one_person', 'full_body', 'camera_level', 'even_light', 'clothing', 'stance', 'side_facing'] as const),
 });
 
+/**
+ * The entry a person just removed, kept so one Undo can put it back where it was. It is part of this session's state
+ * and nothing else: every clear (leaving, the background, an account change) starts a new session without it, and the
+ * next change to the list or the page drops it.
+ */
+export type RemovedMeasurement = { measurement: ReportedMeasurement; index: number };
+
 export type BodySessionState = {
   accountId: string;
   /** Fences late callbacks: every clear or account change advances it, and stale actions are ignored. */
@@ -244,6 +251,8 @@ export type BodySessionState = {
   editing: string | null;
   draftErrors: DraftError[];
   measurements: ReportedMeasurement[];
+  /** The last removed entry while its Undo is still offered, or null. */
+  removed: RemovedMeasurement | null;
 };
 
 /** A user or lifecycle command; the caller stamps it with the generation it was rendered under. */
@@ -256,6 +265,7 @@ export type BodyCommand =
   | { type: 'commit_draft' }
   | { type: 'edit_measurement'; id: string }
   | { type: 'remove_measurement'; id: string }
+  | { type: 'undo_remove' }
   | { type: 'new_measurement' }
   | { type: 'clear'; reason: ClearReason };
 
@@ -267,7 +277,7 @@ export type BodyAccountAction = { type: 'account'; accountId: string };
 export function createBodySession(accountId: string, entry: BodyEntry = 'overview', generation = 0): BodySessionState {
   return {
     accountId, generation, entry, route: entry, processing: null, view: 'front', checked: [],
-    draft: emptyDraft(), editing: null, draftErrors: [], measurements: [],
+    draft: emptyDraft(), editing: null, draftErrors: [], measurements: [], removed: null,
   };
 }
 
@@ -289,7 +299,9 @@ export function bodyReducer(state: BodySessionState, action: BodyAction | BodyAc
     case 'clear':
       return createBodySession(state.accountId, state.entry, state.generation + 1);
     case 'navigate':
-      return canEnter(state, action.route) ? { ...state, route: action.route } : state;
+      // Leaving the page ends its Undo; a refused or same-page navigation changes nothing.
+      if (!canEnter(state, action.route) || action.route === state.route) return state;
+      return { ...state, route: action.route, removed: null };
     case 'choose_processing':
       return { ...state, processing: action.choice };
     case 'set_view':
@@ -305,26 +317,42 @@ export function bodyReducer(state: BodySessionState, action: BodyAction | BodyAc
       return { ...state, draft, draftErrors: [] };
     }
     case 'new_measurement':
-      return { ...state, draft: emptyDraft(), editing: null, draftErrors: [] };
+      return { ...state, draft: emptyDraft(), editing: null, draftErrors: [], removed: null };
     case 'commit_draft': {
       if (state.processing !== 'session_only') return state;
       const result = validateDraft(state.draft);
+      // A rejected commit changes no entry, so an offered Undo stays offered.
       if (!result.ok) return { ...state, draftErrors: result.errors };
       const kept = state.measurements.filter((m) => m.id !== result.measurement.id && m.id !== state.editing);
-      return { ...state, measurements: [...kept, result.measurement], draft: emptyDraft(), editing: null, draftErrors: [] };
+      return {
+        ...state, measurements: [...kept, result.measurement], draft: emptyDraft(), editing: null, draftErrors: [], removed: null,
+      };
     }
     case 'edit_measurement': {
       const found = state.measurements.find((m) => m.id === action.id);
-      return found ? { ...state, route: 'measure', draft: draftFrom(found), editing: found.id, draftErrors: [] } : state;
+      return found ? { ...state, route: 'measure', draft: draftFrom(found), editing: found.id, draftErrors: [], removed: null } : state;
     }
     case 'remove_measurement': {
+      const index = state.measurements.findIndex((m) => m.id === action.id);
       const measurements = state.measurements.filter((m) => m.id !== action.id);
       const removedEdit = state.editing === action.id;
       const route = state.route === 'results' && measurements.length === 0 ? 'measure' : state.route;
       return {
         ...state, route, measurements, editing: removedEdit ? null : state.editing,
         draft: removedEdit ? emptyDraft() : state.draft, draftErrors: [],
+        // Only the latest removal can be undone; removing something that isn't there offers nothing.
+        removed: index < 0 ? state.removed : { measurement: state.measurements[index], index },
       };
+    }
+    case 'undo_remove': {
+      const removed = state.removed;
+      if (!removed || state.processing !== 'session_only') return state;
+      // An entry for the same construct and side can't exist while Undo is offered (a commit drops the offer), but if one
+      // did, Undo would never overwrite it.
+      if (state.measurements.some((m) => m.id === removed.measurement.id)) return { ...state, removed: null };
+      const measurements = [...state.measurements];
+      measurements.splice(Math.min(removed.index, measurements.length), 0, removed.measurement);
+      return { ...state, measurements, removed: null };
     }
   }
 }
@@ -344,4 +372,4 @@ export function previousRoute(state: BodySessionState): BodyRoute | 'close' {
 /** True when the session holds anything a person entered. */
 export const holdsSessionData = (state: BodySessionState) =>
   state.processing !== null || state.measurements.length > 0 || state.checked.length > 0 || state.draft.valueText !== ''
-  || state.draft.construct !== null;
+  || state.draft.construct !== null || state.removed !== null;

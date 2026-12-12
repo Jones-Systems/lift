@@ -8,7 +8,12 @@ import {
   type BodyCommand, type BodySessionState, type MeasurementDraft,
 } from './session';
 
-export const BODY_GALLERY_FRAMES = ['body-measure-errors', 'body-results'] as const;
+/**
+ * `body-measure-errors`: a rejected commit, one quiet error per answer and the pointer. `body-measure-edit`: an
+ * existing entry open for editing, with the button naming the entry it updates. `body-measure-undo`: just after an
+ * entry was removed, with its Undo offer. `body-results`: measurements first, a raised ratio card and a recessed gap.
+ */
+export const BODY_GALLERY_FRAMES = ['body-measure-errors', 'body-measure-edit', 'body-measure-undo', 'body-results'] as const;
 export type BodyGalleryFrameId = (typeof BODY_GALLERY_FRAMES)[number];
 
 function run(state: BodySessionState, ...commands: BodyCommand[]): BodySessionState {
@@ -20,24 +25,43 @@ const entered = (patch: Partial<MeasurementDraft>): BodyCommand[] => [{ type: 'e
 /** A session-only session holding synthetic entries; `body-measure-errors` is left mid-entry with a rejected commit. */
 export function bodyGalleryState(frame: BodyGalleryFrameId): BodySessionState {
   const base = run(createBodySession('gallery-synthetic'), { type: 'choose_processing', choice: 'session_only' });
-  if (frame === 'body-measure-errors') {
-    return run(
-      base,
-      ...entered({ construct: 'stature', valueText: '170', unit: 'cm', measuredBy: 'self' }),
-      // An upper arm with no side, a length that isn't a number and no one named as the measurer.
-      { type: 'edit_draft', patch: { construct: 'upperArm', valueText: '33..5' } },
-      { type: 'commit_draft' },
-      { type: 'navigate', route: 'measure' },
-    );
+  switch (frame) {
+    case 'body-measure-errors':
+      return run(
+        base,
+        ...entered({ construct: 'stature', valueText: '170', unit: 'cm', measuredBy: 'self' }),
+        // An upper arm with no side, a length that isn't a number and no one named as the measurer.
+        { type: 'edit_draft', patch: { construct: 'upperArm', valueText: '33..5' } },
+        { type: 'commit_draft' },
+        { type: 'navigate', route: 'measure' },
+      );
+    case 'body-measure-edit':
+      return run(
+        base,
+        ...entered({ construct: 'armSpan', valueText: '178', unit: 'cm', measuredBy: 'self' }),
+        ...entered({ construct: 'stature', valueText: '175.5', unit: 'cm', measuredBy: 'self', instrument: 'stadiometer' }),
+        { type: 'navigate', route: 'measure' },
+        { type: 'edit_measurement', id: 'stature:none' },
+      );
+    case 'body-measure-undo':
+      return run(
+        base,
+        ...entered({ construct: 'armSpan', valueText: '178', unit: 'cm', measuredBy: 'self' }),
+        ...entered({ construct: 'forearm', side: 'left', valueText: '26.5', unit: 'cm', measuredBy: 'helper', instrument: 'tape' }),
+        { type: 'navigate', route: 'measure' },
+        { type: 'edit_measurement', id: 'forearm:left' },
+        { type: 'remove_measurement', id: 'forearm:left' },
+      );
+    case 'body-results':
+      return run(
+        base,
+        ...entered({ construct: 'armSpan', valueText: '178', unit: 'cm', measuredBy: 'self' }),
+        ...entered({ construct: 'stature', valueText: '175.5', unit: 'cm', measuredBy: 'self' }),
+        // A forearm with no upper arm: the second ratio card is a gap that offers to add one.
+        ...entered({ construct: 'forearm', side: 'left', valueText: '26.5', unit: 'cm', measuredBy: 'helper', instrument: 'tape' }),
+        { type: 'navigate', route: 'results' },
+      );
   }
-  return run(
-    base,
-    ...entered({ construct: 'armSpan', valueText: '178', unit: 'cm', measuredBy: 'self' }),
-    ...entered({ construct: 'stature', valueText: '175.5', unit: 'cm', measuredBy: 'self' }),
-    // A forearm with no upper arm: the second ratio card is a gap that offers to add one.
-    ...entered({ construct: 'forearm', side: 'left', valueText: '26.5', unit: 'cm', measuredBy: 'helper', instrument: 'tape' }),
-    { type: 'navigate', route: 'results' },
-  );
 }
 
 const inert = () => undefined;
@@ -50,5 +74,5 @@ export function BodyGalleryFrame({ frame, advanced = false }: { frame: BodyGalle
     state, send: inert, advanced, notice: null, close: inert, pill,
     nav: <BodyNav previous={previousRoute(state)} onBack={inert} onClose={inert} pill={pill} />,
   };
-  return frame === 'body-measure-errors' ? <BodyMeasurePage {...props} /> : <BodyResultsPage {...props} />;
+  return state.route === 'results' ? <BodyResultsPage {...props} /> : <BodyMeasurePage {...props} />;
 }

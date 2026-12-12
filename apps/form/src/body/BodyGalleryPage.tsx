@@ -1,5 +1,6 @@
-// Gallery page for the Body assessment (web: ?gallery=1&page=body-assessment). It shows the two fixture frames from
-// `BodyGallery` (the real Measure page left mid-entry with rejected answers, and the real Results page) inside the
+// Gallery page for the Body assessment (web: ?gallery=1&page=body-assessment). It shows the fixture frames from
+// `BodyGallery` (the real Measure page left mid-entry with rejected answers, open for editing an entry, and just after a
+// removal with its Undo offer, and the real Results page) inside the
 // shared preview column: a stand-in iPhone 17 or 17 Pro Max at Standard, AX2 or Large text, with Reduce Motion
 // left to the system or forced on or off. Every value is invented, every handler is inert, and nothing is read,
 // sent or kept. Each choice is also a web URL parameter.
@@ -29,7 +30,10 @@ const ALLOWED: { [K in keyof Params]: readonly string[] } = {
   chrome: ['1', '0'],
 };
 
-const FRAME_LABEL: Record<BodyGalleryFrameId, string> = { 'body-measure-errors': 'Measure with errors', 'body-results': 'Results' };
+const FRAME_LABEL: Record<BodyGalleryFrameId, string> = {
+  'body-measure-errors': 'Measure with errors', 'body-measure-edit': 'Editing an entry', 'body-measure-undo': 'Undo after removing',
+  'body-results': 'Results',
+};
 const FRAME_OPTIONS = BODY_GALLERY_FRAMES.map((value) => ({ value, label: FRAME_LABEL[value] }));
 const DETAIL_LABEL: Record<Detail, string> = { basic: 'Basic', advanced: 'Advanced' };
 const DETAIL_OPTIONS = (Object.keys(DETAIL_LABEL) as Detail[]).map((value) => ({ value, label: DETAIL_LABEL[value] }));

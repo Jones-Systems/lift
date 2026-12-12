@@ -291,3 +291,90 @@ test('session-only choice, overview, results and choices state the unchecked pho
     assert.match(text, /Form hasn’t yet checked what your phone itself may keep/, text);
   }
 });
+
+/* ---------------- session-local undo ---------------- */
+
+function removedFrom(entries, id) {
+  const s = run(withEntries(entries), { type: 'navigate', route: 'measure' }, { type: 'edit_measurement', id });
+  return run(s, { type: 'remove_measurement', id });
+}
+
+const THREE = [
+  { construct: 'armSpan', valueText: '178', measuredBy: 'self' },
+  { construct: 'stature', valueText: '175.5', measuredBy: 'self' },
+  { construct: 'forearm', side: 'left', valueText: '26.5', measuredBy: 'helper' },
+];
+
+test('removing an entry offers one Undo that puts the same entry back where it was', () => {
+  const before = withEntries(THREE);
+  const removed = removedFrom(THREE, 'stature:none');
+  assert.deepEqual(removed.measurements.map((m) => m.id), ['armSpan:none', 'forearm:left']);
+  assert.equal(removed.removed.index, 1);
+  assert.equal(removed.removed.measurement.id, 'stature:none');
+  assert.equal(removed.editing, null, 'removing the entry being edited ends the edit');
+  const restored = run(removed, { type: 'undo_remove' });
+  assert.deepEqual(restored.measurements.map((m) => m.id), before.measurements.map((m) => m.id));
+  assert.deepEqual(restored.measurements[1], before.measurements[1]);
+  assert.equal(restored.removed, null);
+  assert.equal(run(restored, { type: 'undo_remove' }), restored, 'a second Undo does nothing');
+});
+
+test('only the latest removal is offered, and removing something absent keeps the current offer', () => {
+  let s = removedFrom(THREE, 'stature:none');
+  s = run(s, { type: 'remove_measurement', id: 'armSpan:none' });
+  assert.equal(s.removed.measurement.id, 'armSpan:none');
+  assert.equal(run(s, { type: 'remove_measurement', id: 'nothing:none' }).removed, s.removed);
+  const restored = run(s, { type: 'undo_remove' });
+  assert.deepEqual(restored.measurements.map((m) => m.id), ['armSpan:none', 'forearm:left']);
+});
+
+test('the Undo offer ends with the next change to the list or the page, but not with draft edits or a rejected commit', () => {
+  const removed = removedFrom(THREE, 'stature:none');
+  const ends = [
+    [{ type: 'edit_draft', patch: { construct: 'upperArm', side: 'left', valueText: '30', measuredBy: 'self' } }, { type: 'commit_draft' }],
+    [{ type: 'edit_measurement', id: 'armSpan:none' }],
+    [{ type: 'new_measurement' }],
+    [{ type: 'navigate', route: 'results' }],
+  ];
+  for (const commands of ends) assert.equal(run(removed, ...commands).removed, null, JSON.stringify(commands));
+  const keeps = [
+    [{ type: 'edit_draft', patch: { valueText: '12' } }],
+    [{ type: 'commit_draft' }],
+    [{ type: 'navigate', route: 'measure' }],
+  ];
+  for (const commands of keeps) assert.equal(run(removed, ...commands).removed, removed.removed, JSON.stringify(commands));
+});
+
+test('every clear and an account change drop the removed entry with the session; a late Undo is ignored', () => {
+  for (const reason of LIFECYCLE) {
+    const removed = removedFrom([{ construct: 'stature', valueText: '123.4', measuredBy: 'self' }], 'stature:none');
+    assert.deepEqual(removed.measurements, []);
+    assert.equal(holdsSessionData(removed), true, 'a removed entry waiting for Undo is still session data');
+    const cleared = run(removed, { type: 'clear', reason });
+    assert.equal(cleared.removed, null, reason);
+    assert.equal(holdsSessionData(cleared), false, reason);
+    assert.doesNotMatch(JSON.stringify(cleared), /1234|123\.4/, reason);
+    assert.equal(bodyReducer(cleared, { type: 'undo_remove', generation: removed.generation }), cleared, 'stale Undo');
+    assert.deepEqual(run(cleared, { type: 'undo_remove' }).measurements, []);
+  }
+  const removed = removedFrom([{ construct: 'stature', valueText: '172', measuredBy: 'self' }], 'stature:none');
+  const switched = bodyReducer(removed, { type: 'account', accountId: ACCOUNT_B });
+  assert.equal(switched.removed, null);
+  assert.doesNotMatch(JSON.stringify(switched), /1720|172/);
+});
+
+test('Undo never overwrites an entry that already exists for the same construct and side', () => {
+  const removed = removedFrom(THREE, 'stature:none');
+  // Not reachable through the commands (a commit drops the offer); built directly to pin the guard.
+  const clash = { ...removed, measurements: [...removed.measurements, { ...removed.removed.measurement, mm: 1 }] };
+  const after = run(clash, { type: 'undo_remove' });
+  assert.equal(after.removed, null);
+  assert.deepEqual(after.measurements, clash.measurements);
+});
+
+test('a navigation that is refused or stays on the page returns the same state', () => {
+  const s = removedFrom(THREE, 'stature:none');
+  assert.equal(run(s, { type: 'navigate', route: 'measure' }), s);
+  const fresh = run(createBodySession(ACCOUNT_A), { type: 'choose_processing', choice: 'session_only' });
+  assert.equal(run(fresh, { type: 'navigate', route: 'results' }), fresh);
+});
