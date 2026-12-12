@@ -14,7 +14,6 @@ appId: com.jonessystems.form.private
 - tapOn:
     id: a-email-field-input
 - inputText: "${E2E_EMAIL}"
-- hideKeyboard
 - scrollUntilVisible:
     element:
       id: a-password-field-input
@@ -24,7 +23,8 @@ appId: com.jonessystems.form.private
 - tapOn:
     id: a-password-field-input
 - inputText: "${E2E_PASSWORD}"
-- hideKeyboard
+- tapOn:
+    id: a-email-title
 - scrollUntilVisible:
     element:
       id: a-email-submit

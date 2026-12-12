@@ -14,6 +14,7 @@ import stat
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -530,18 +531,9 @@ def execute(*, tree, scratch, output, device, env, manifest):
                     maestro_zip_sha256=MAESTRO_SHA256)
     original_error = None
     database = scratch / 'backend-data'
+    maestro_thread = None
+    maestro_install = {}
     try:
-        manifest['host_settle'] = settle_host(device=device)
-        java = children.command('java-version', ['java', '-version'])
-        match = re.search(r'version "(\d+)', java)
-        if not match or int(match.group(1)) < 17:
-            raise RuntimeError('Java 17 or newer is required')
-        manifest['java'] = java.strip()
-        binary = install_maestro(scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'))
-        version = children.command('maestro-version', [str(binary), '--version'])
-        if MAESTRO_VERSION not in version.splitlines():
-            raise RuntimeError('unexpected Maestro version')
-        manifest['maestro_reported_version'] = MAESTRO_VERSION
         ready = scratch / 'backend-ready.json'
         if database.exists() or ready.exists():
             raise RuntimeError('backend paths must be unused')
@@ -550,6 +542,33 @@ def execute(*, tree, scratch, output, device, env, manifest):
                                   '--origin', contract['api_origin'], '--control-port', str(contract['control_port']),
                                   '--allow-email', contract['account']['email'], '--root', str(database),
                                   '--ready', str(ready)])
+
+        def _install_maestro():
+            try:
+                maestro_install['binary'] = install_maestro(
+                    scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'))
+            except BaseException as exc:
+                maestro_install['error'] = exc
+
+        maestro_thread = threading.Thread(target=_install_maestro, name='install-maestro', daemon=True)
+        maestro_thread.start()
+
+        manifest['host_settle'] = settle_host(device=device)
+        java = children.command('java-version', ['java', '-version'])
+        match = re.search(r'version "(\d+)', java)
+        if not match or int(match.group(1)) < 17:
+            raise RuntimeError('Java 17 or newer is required')
+        manifest['java'] = java.strip()
+
+        maestro_thread.join()
+        if 'error' in maestro_install:
+            raise maestro_install['error']
+        binary = maestro_install['binary']
+
+        version = children.command('maestro-version', [str(binary), '--version'])
+        if MAESTRO_VERSION not in version.splitlines():
+            raise RuntimeError('unexpected Maestro version')
+        manifest['maestro_reported_version'] = MAESTRO_VERSION
         children.wait_ready('backend', ready.is_file, 60)
         state = json.loads(ready.read_text())
         control = 'http://127.0.0.1:' + str(contract['control_port'])
@@ -562,7 +581,8 @@ def execute(*, tree, scratch, output, device, env, manifest):
         variables = {'E2E_EMAIL': contract['account']['email'], 'E2E_PASSWORD': contract['account']['password'],
                      'E2E_NAME': contract['account']['name'], 'E2E_EXPECTED_NAME': contract['expected']['displayName'],
                      'E2E_EXPECTED_LOAD_UNIT': contract['expected']['loadUnit'],
-                     'E2E_CONTROL_URL': control, 'E2E_CONTROL_TOKEN': token}
+                     'E2E_CONTROL_URL': control, 'E2E_CONTROL_TOKEN': token,
+                     'E2E_SEQUENTIAL': 'true'}
         children.command('maestro', maestro_command(binary, device, tree / 'apps/form/e2e/maestro',
                                                    output, variables), timeout=1200)
         manifest['journeys_passed'] = validate_junit(output / 'junit.xml', FLOW_NAMES)
@@ -588,6 +608,8 @@ def execute(*, tree, scratch, output, device, env, manifest):
         try:
             children.cleanup(manifest, original_error)
         finally:
+            if maestro_thread is not None and maestro_thread.is_alive():
+                maestro_thread.join(timeout=1 if isinstance(original_error, (SystemExit, KeyboardInterrupt)) else 5)
             pending_error = sys.exc_info()[0] is not None or original_error is not None
             finalization_errors = []
             manifest['backend_root_removed'] = not database.exists()
