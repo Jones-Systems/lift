@@ -648,14 +648,35 @@ class JourneyContractTests(unittest.TestCase):
         row = (REPO / 'apps/form/src/features/shared/ui.tsx').read_text()
         self.assertRegex(row, r'\{label\}</Txt>\s*\{detail \?[^\n]*\n[^\n]*\n\s*\{value \?')
 
-    def test_body_footer_screens_centre_scroll_targets_clear_of_the_footer(self):
+    def test_body_footer_screens_centre_all_but_the_final_checklist_rows(self):
         # Run 39658529514 tapped a footer-covered checklist row through to body-protocol-enter.
-        for name in ('body-setup.yaml', 'body-measurement.yaml'):
+        for name, final_rows in (('body-setup.yaml', 2), ('body-measurement.yaml', 0)):
             text = (REPO / 'apps/form/e2e/maestro/helpers' / name).read_text()
             with self.subTest(helper=name):
-                self.assertGreater(text.count('scrollUntilVisible:'), 0)
-                self.assertEqual(text.count('scrollUntilVisible:'), text.count('centerElement: true'))
-                self.assertNotIn('centerElement: false', text)
+                self.assertGreater(text.count('scrollUntilVisible:'), final_rows)
+                self.assertEqual(text.count('scrollUntilVisible:'), text.count('centerElement: true') + final_rows)
+                self.assertEqual(text.count('centerElement: false'), final_rows)
+
+    def test_body_setup_checks_both_final_rows_above_the_footer_before_advancing(self):
+        # Run 48929491647 kept swiping at 100% visibility on both final rows.
+        text = (REPO / 'apps/form/e2e/maestro/helpers/body-setup.yaml').read_text()
+        self.assertNotIn('- tapOn: "Side"', text)
+        front, side = text.split('- tapOn:\n    id: body-view-side\n')
+        self.assertTrue(side.startswith('- assertVisible:\n    id: body-view-side\n    text: "radio button, checked"\n'))
+        for view, section, next_step in (
+            ('front', front, '- scrollUntilVisible:\n    element:\n      id: body-view\n    direction: UP'),
+            ('side', side, '- tapOn:\n    id: body-protocol-enter'),
+        ):
+            with self.subTest(view=view):
+                row = f'body-check-{view}_facing'
+                self.assertIn(
+                    f'- scrollUntilVisible:\n    element:\n      id: {row}\n'
+                    '      above:\n        id: body-protocol-enter\n'
+                    '    direction: DOWN\n    timeout: 20000\n    centerElement: false\n'
+                    f'- tapOn:\n    id: {row}\n    text: "checkbox, unchecked"\n'
+                    '    above:\n      id: body-protocol-enter\n'
+                    f'- assertVisible:\n    id: {row}\n    text: "checkbox, checked"\n'
+                    '    above:\n      id: body-protocol-enter\n' + next_step, section)
 
     def test_body_value_keyboard_is_dismissed_and_proved_gone_before_commit(self):
         # Run 39664906828: hideKeyboard left the decimal pad up and the commit tap typed a 0.
@@ -707,6 +728,19 @@ class JourneyContractTests(unittest.TestCase):
         tabs = (REPO / 'apps/form/src/variants/a/frame.tsx').read_text()
         self.assertIn("{ id: 'workout', label: 'Workout'", tabs)
 
+    def test_body_measurement_scrolls_once_per_list_end_and_proves_the_tape_tap(self):
+        text = (REPO / 'apps/form/e2e/maestro/helpers/body-measurement.yaml').read_text()
+        tail = text.split('- tapOn:\n    id: body-by-self\n', 1)[1]
+        self.assertNotIn('scrollUntilVisible:', tail, 'The last rows cannot reach the screen centre')
+        before, after = tail.split('- tapOn:\n    id: body-measure-commit\n')
+        self.assertEqual(before.count('- scroll\n'), 1)
+        self.assertIn('- scroll\n- tapOn:\n    id: body-tool-tape\n    above:\n      id: body-measure-commit\n', before)
+        self.assertIn('- assertVisible:\n    id: body-tool-tape\n    text: "checkbox, checked"\n', before)
+        self.assertEqual(after.count('- scroll\n'), 1)
+        self.assertIn('    text: "Review 1 measurement"\n- scroll\n', after)
+        self.assertIn('- assertVisible:\n    id: body-added-stature:none\n', after)
+        self.assertIn('    above:\n      id: a-footer-secondary\n- tapOn:\n    id: a-footer-secondary\n', after)
+
     def test_session_only_clearing_checks_match_values_inside_merged_rows(self):
         # A bare full-text "170.0 cm" never matches a merged row, so its absence proves nothing.
         text = (REPO / 'apps/form/e2e/maestro/07-body-session-only.yaml').read_text()
@@ -729,6 +763,7 @@ class JourneyContractTests(unittest.TestCase):
             'a-mode-advanced': '`a-mode-${mode}`', 'a-mode-basic': '`a-mode-${mode}`',
             'a-setlog-1': '`a-setlog-${set.setNumber}`', 'a-setlog-2': '`a-setlog-${set.setNumber}`',
             'body-construct-stature': '`body-construct-${id}`',
+            'body-view-side': '`${testID}-${item.value}`',
             'body-by-self': '`body-by-${by}`', 'body-tool-tape': '`body-tool-${tool}`',
             'body-added-stature:none': '`body-added-${m.id}`', 'body-added-.+': '`body-added-${m.id}`',
             'body-result-stature:none': '`body-result-${m.id}`', 'body-result-.+': '`body-result-${m.id}`',
@@ -768,6 +803,8 @@ class JourneyContractTests(unittest.TestCase):
         self.assertNotIn('id: a-minutes-30', flows)
         self.assertNotIn('id: a-tab-', flows)
         self.assertIn('text: "Native E2E plan,.*"', flows)
+        self.assertRegex((source_root / 'body/BodyFlow.tsx').read_text(),
+                         r"""<Segmented testID="body-view"[^>]*value: 'side'""")
         body = '\n'.join(path.read_text() for path in source_root.rglob('*')
                          if path.suffix in ('.ts', '.tsx') and '__tests__' not in path.parts)
         for fragment in ('body-check-', 'body-construct-', 'body-added-', 'body-result-', 'a-setlog-'):

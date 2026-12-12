@@ -1,6 +1,7 @@
 // The pill and a secondary text action, pinned at the thumb. The pill is Class B (`PressFeedback`); the label
 // crossfades in place and an enabled-to-disabled change animates the fill over quick 160 (colour stays under
 // Reduce Motion). The secondary action stacks under the pill at every size. Nothing here blocks input.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -90,7 +91,7 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight }: {
 const s = StyleSheet.create({
   footer: { paddingHorizontal: L.frame.gutter, paddingTop: L.footer.paddingTop, gap: L.footer.gap, backgroundColor: t.color.canvas, ...surfaceStyle('footer') },
   pill: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, paddingHorizontal: L.button.paddingX, paddingVertical: t.space.s16 },
-  pillLarge: { minHeight: 64 },
+  pillLarge: { minHeight: v3.size.pt64 },
   variantActive: { borderColor: variantTheme?.color.actionBorder, borderWidth: variantTheme?.native.buttonBorderWidth, boxShadow: light.glow.action },
   variantInactive: { borderColor: t.color.controlBorder, borderWidth: variantTheme?.native.buttonBorderWidth },
   fill: { borderRadius: t.radius.button },

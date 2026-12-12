@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../features/shared/editions.tokens';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Icon, type IconName } from '../features/shared/icons';
 import { webChoice } from '../features/shared/webChoice';
@@ -40,8 +41,8 @@ export function Tabs({ theme, current, select }: { theme: Theme; current: Tab; s
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 4, paddingVertical: 5 },
-  tab: { flexGrow: 1, alignItems: 'center', minWidth: 44, minHeight: 54, justifyContent: 'center', gap: 2 },
-  pill: { minWidth: 46, paddingVertical: 3, alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: v3.space.s4, paddingVertical: v3.space.s5 },
+  tab: { flexGrow: 1, alignItems: 'center', minWidth: v3.size.touchMinimum, minHeight: v3.size.pt54, justifyContent: 'center', gap: v3.space.s2 },
+  pill: { minWidth: v3.size.pt46, paddingVertical: v3.space.s3, alignItems: 'center', justifyContent: 'center' },
   label: { textAlign: 'center' },
 });

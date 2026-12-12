@@ -36,6 +36,8 @@ export type FormAccountAppProps = {
   openEdit?: SettingsSlotContext['openEdit'];
   renderAccountSecurity?: (ctx: AccountSecuritySlotContext) => ReactNode;
   renderMembership?: (ctx: FeatureSlotContext) => ReactNode;
+  /** The transaction observer belongs to a signed-in account, across route changes. */
+  wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode) => ReactNode;
   renderHealth?: (ctx: FeatureSlotContext) => ReactNode;
   /** Home root (training leaf). Without it the v1 today.account-entry is shown, with no workout start. */
   renderHome?: (ctx: HomeSlotContext) => ReactNode;

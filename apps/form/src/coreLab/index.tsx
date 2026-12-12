@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../features/shared/editions.tokens';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -171,5 +172,5 @@ function Layer({ visible, children }: { visible: boolean; children: ReactNode })
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0, width: '100%' },
   hidden: { display: 'none' },
-  dialog: { padding: 24, gap: 16, justifyContent: 'center', flex: 1 },
+  dialog: { padding: v3.space.s24, gap: v3.space.s16, justifyContent: 'center', flex: 1 },
 });

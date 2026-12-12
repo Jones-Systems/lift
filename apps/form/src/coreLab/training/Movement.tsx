@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { cancelAnimation, Easing, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -134,19 +135,19 @@ export function Movement({ move, loadKg = move.kg, theme, reduced, visible, shor
 
 const s = StyleSheet.create({
   panel: { flexGrow: 1, justifyContent: 'center' },
-  beside: { flexDirection: 'row', gap: 6 },
-  stage: { flexGrow: 1, minHeight: 164, maxHeight: 378, overflow: 'hidden' },
-  stageShort: { minHeight: 92, maxHeight: 270 },
+  beside: { flexDirection: 'row', gap: v3.space.s6 },
+  stage: { flexGrow: 1, minHeight: v3.size.pt164, maxHeight: v3.size.pt378, overflow: 'hidden' },
+  stageShort: { minHeight: v3.size.pt92, maxHeight: v3.size.pt270 },
   unmeasured: { opacity: 0 },
   center: { justifyContent: 'center' },
   figure: { alignItems: 'center', justifyContent: 'flex-end' },
   playback: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' },
-  sidePlayback: { minWidth: 120, justifyContent: 'center', alignItems: 'center' },
-  play: { minWidth: 76, minHeight: 44, paddingHorizontal: 12, flexDirection: 'row', gap: 6,
-    alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
-  divider: { width: 1, height: 16 },
-  sidePlay: { paddingHorizontal: 6, alignSelf: 'stretch' },
-  sideDivider: { width: '70%', height: 1 },
+  sidePlayback: { minWidth: v3.size.pt120, justifyContent: 'center', alignItems: 'center' },
+  play: { minWidth: v3.size.pt76, minHeight: v3.size.touchMinimum, paddingHorizontal: v3.space.s12, flexDirection: 'row', gap: v3.space.s6,
+    alignItems: 'center', justifyContent: 'center', borderRadius: v3.radius.r16 },
+  divider: { width: v3.size.pt1, height: v3.size.pt16 },
+  sidePlay: { paddingHorizontal: v3.space.s6, alignSelf: 'stretch' },
+  sideDivider: { width: `${v3.percent.p70}%` as const, height: v3.size.pt1 },
   note: { textAlign: 'center' },
-  noteShort: { fontSize: 14, lineHeight: 18 },
+  noteShort: { fontSize: v3.typeSize.pt14, lineHeight: v3.leading.pt18 },
 });

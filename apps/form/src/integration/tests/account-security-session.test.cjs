@@ -307,7 +307,7 @@ test('FormRuntime forwards optional account slot identities without activating a
   const supplied = { renderAccountSecurity() {}, renderMembership() {}, renderHealth() {} };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     './api/phoneSignIn': {}, './api/featureBoard': {}, './api/community': {}, './api/client': { ...transport, commandKey: () => 'key' },
-    './api/resources': { formResources: null }, './api/appleSignIn': {}, './body': {},
+    './api/resources': { formResources: null }, './api/appleSignIn': {}, './api/googleSignIn': {}, './native/googleSignIn': { googleSignInAvailable: () => false }, './body': {},
     './native/runtime': { bindFormNativeModule: () => ({}) }, './integration/sharedVoice': { createSharedVoice: () => voice },
     './account-lifecycle/native': {}, './integration/lifecycleSession': {},
     './integration/commandOwnerSession': { createCommandOwnerRegistry: () => ({ forSession: () => null }) },

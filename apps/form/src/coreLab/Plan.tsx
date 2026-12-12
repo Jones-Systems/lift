@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../features/shared/editions.tokens';
 import { PlannedGrip } from './athlete/PlannedGrip';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View, Pressable } from 'react-native';
@@ -84,11 +85,11 @@ export function Plan({ design, profile, plan, active, reduced, setDuration, edit
 }
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 22, paddingTop: 22, paddingBottom: 32, gap: 12 },
+  page: { paddingHorizontal: v3.space.s22, paddingTop: v3.space.s22, paddingBottom: v3.space.s32, gap: v3.space.s12 },
   fill: { flex: 1 }, center: { textAlign: 'center' },
   item: { borderBottomWidth: StyleSheet.hairlineWidth },
-  hint: { marginBottom: 12, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 14, gap: 6 },
-  row: { paddingVertical: 10, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  choices: { flexDirection: 'row', padding: 4, flexWrap: 'wrap' },
-  choice: { minWidth: 74, minHeight: 46, flex: 1, paddingVertical: 9, justifyContent: 'center', alignItems: 'center' },
+  hint: { marginBottom: v3.space.s12, alignItems: 'center', paddingHorizontal: v3.space.s14, paddingVertical: v3.space.s14, gap: v3.space.s6 },
+  row: { paddingVertical: v3.space.s10, minHeight: v3.size.pt68, flexDirection: 'row', alignItems: 'center', gap: v3.space.s10 },
+  choices: { flexDirection: 'row', padding: v3.space.s4, flexWrap: 'wrap' },
+  choice: { minWidth: v3.size.pt74, minHeight: v3.size.pt46, flex: 1, paddingVertical: v3.space.s9, justifyContent: 'center', alignItems: 'center' },
 });

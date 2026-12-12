@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stepPosition, type OnboardingScreenV2 } from '../../../features/onboarding/flow';
@@ -73,7 +74,7 @@ export function LiveStage(props: Props) {
     artHeight = compact ? 96 : 160;
   }
   return (
-    <View testID="a-stage" style={{ gap: 8, paddingVertical: welcome && !compact ? 16 : 6 }}>
+    <View testID="a-stage" style={{ gap: v3.space.s8, paddingVertical: welcome && !compact ? 16 : 6 }}>
       <View testID="a-figure" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Entrance testID={`live-${theme.id}-${scene.kind}`} play={scene.kind === 'ready'} from="up" distance={12}>
           <Scene {...scene} height={artHeight} reduced={scene.reduced || paused || reduce || !active} />

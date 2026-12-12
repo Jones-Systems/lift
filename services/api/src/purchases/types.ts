@@ -13,6 +13,11 @@ export type AppleDeliveryDecision =
   | { status: 'rejected'; code: string }
   | { status: 'unknown'; code: string };
 
+/** Trusted synchronous reservation reconciliation inside the delivery write. Never a finish receipt. */
+export type AppleUndeliveredExpiryHandler = (evidence: Readonly<{
+  accountId: string; transactionId: string; productId: string; purchaseDateMs: number; expiresDateMs: number;
+}>) => void;
+
 /** Only the cryptographic adapter may establish these claims in runtime composition. */
 export type VerifiedAppleTransaction = {
   transactionId: string;

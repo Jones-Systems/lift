@@ -91,6 +91,7 @@ export type SignedInOnboardingProps = {
   backToToday?: boolean;
   onUnauthenticated: () => void;
   onAccount?: (account: Account) => void;
+  onCreatePlan?: () => void;
   onDone: (result: OnboardingDone) => void;
 };
 

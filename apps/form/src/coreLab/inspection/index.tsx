@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -93,8 +94,8 @@ function Groups({ design }: { design: Direction }) {
   return (
     <SafeAreaView testID="live-groups" style={{ flex: 1, backgroundColor: theme.paper }}>
       <CommunityContext.Provider value={{ design, session: directory, go: noop, change: noop, lostAccess: () => false }}>
-        <View style={{ paddingHorizontal, paddingVertical: 4 }}><Back theme={theme} onPress={noop} /></View>
-        <ScrollView contentContainerStyle={{ gap: 20, paddingHorizontal, paddingTop: 6, paddingBottom: 48 }}>
+        <View style={{ paddingHorizontal, paddingVertical: v3.space.s4 }}><Back theme={theme} onPress={noop} /></View>
+        <ScrollView contentContainerStyle={{ gap: v3.space.s20, paddingHorizontal, paddingTop: v3.space.s6, paddingBottom: v3.space.s48 }}>
           <Directory />
         </ScrollView>
       </CommunityContext.Provider>

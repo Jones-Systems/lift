@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useId, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -169,11 +170,11 @@ export function GroupRoom({ design, reduced, room, change, back, leave, backLabe
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: 'row', borderBottomWidth: 1 },
-  tab: { minHeight: 46, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderBottomWidth: 3 },
-  tabLabel: { fontSize: 17, lineHeight: 22, textAlign: 'center' },
-  panel: { gap: 20 },
-  track: { flexDirection: 'row', gap: 6 },
-  mark: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' },
-  member: { borderBottomWidth: 1, paddingBottom: 12 },
+  tabs: { flexDirection: 'row', borderBottomWidth: v3.stroke.line },
+  tab: { minHeight: v3.size.pt46, alignItems: 'center', justifyContent: 'center', paddingVertical: v3.space.s8, borderBottomWidth: v3.stroke.heavy },
+  tabLabel: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22, textAlign: 'center' },
+  panel: { gap: v3.space.s20 },
+  track: { flexDirection: 'row', gap: v3.space.s6 },
+  mark: { flex: 1, height: v3.size.pt46, alignItems: 'center', justifyContent: 'center' },
+  member: { borderBottomWidth: v3.stroke.line, paddingBottom: v3.space.s12 },
 });

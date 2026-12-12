@@ -1,6 +1,7 @@
 // The counter above a question: "You · 1 of 8" and a progress bar. The bar is hidden from assistive tech (the
 // label already says the position). Built from `ProgressBar` and `stepPosition()`, so it stays valid until the
 // shared step-progress component lands. At Large the label sits on its own line above the bar.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { StyleSheet, View } from 'react-native';
 import { useLiveDesign } from '../../../coreLab/live/context';
 import { Txt } from '../../../variants/a/primitives';
@@ -42,9 +43,9 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
   column: { flexDirection: 'column', alignItems: 'stretch', gap: t.space.s8 },
   bar: { flex: 1 },
-  live: { paddingVertical: 8, flexWrap: 'wrap' },
-  track: { flexDirection: 'row', gap: 4, minWidth: 96 },
-  segment: { height: 6, borderRadius: 4, flex: 1 },
-  lane: { height: 8, borderRadius: 0, transform: [{ skewX: '-14deg' }] },
-  leaf: { height: 9, borderRadius: 0, borderTopLeftRadius: 8, borderBottomRightRadius: 8 },
+  live: { paddingVertical: v3.space.s8, flexWrap: 'wrap' },
+  track: { flexDirection: 'row', gap: v3.space.s4, minWidth: v3.size.pt96 },
+  segment: { height: v3.size.pt6, borderRadius: v3.radius.r4, flex: 1 },
+  lane: { height: v3.size.pt8, borderRadius: 0, transform: [{ skewX: '-14deg' }] },
+  leaf: { height: v3.size.pt9, borderRadius: 0, borderTopLeftRadius: v3.radius.r8, borderBottomRightRadius: v3.radius.r8 },
 });

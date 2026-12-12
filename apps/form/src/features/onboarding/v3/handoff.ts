@@ -15,9 +15,10 @@ export type HandoffMarker = {
   /** ISO instant. Older than `DRAFT_MAX_AGE_MS` is ignored and cleared. */
   updatedAt: string;
   stage: HandoffStage;
-  planCommand?: { key: string; profileRevision: number; preferencesRevision: number };
+  planCommand?: { key: string; profileRevision: number; preferencesRevision: number; unconfirmed?: true };
   planId?: string;
   planRevision?: number;
+  starter?: true;
   weekdays?: Weekday[];
   outcome?: 'created' | 'unavailable';
 };
@@ -86,6 +87,7 @@ export function sanitizeHandoff(value: unknown): HandoffMarker | null {
     if (!command || typeof command.key !== 'string' || !KEY_PATTERN.test(command.key) ||
       !count(command.profileRevision) || !count(command.preferencesRevision)) return null;
     marker.planCommand = { key: command.key, profileRevision: command.profileRevision as number, preferencesRevision: command.preferencesRevision as number };
+    if (command.unconfirmed === true) marker.planCommand.unconfirmed = true;
   }
   if (row.planId !== undefined) {
     if (typeof row.planId !== 'string' || !ID_PATTERN.test(row.planId)) return null;
@@ -107,6 +109,8 @@ export function sanitizeHandoff(value: unknown): HandoffMarker | null {
   }
   // A stage that records a plan needs it, and a created outcome names its plan.
   if ((marker.stage === 'schedule' || (marker.stage === 'ready' && marker.outcome !== 'unavailable')) && !marker.planId) return null;
+  if (row.starter === true && marker.planId && marker.planRevision !== undefined &&
+    (marker.stage === 'schedule' || (marker.stage === 'ready' && marker.outcome === 'created'))) marker.starter = true;
   if (marker.stage === 'plan' && !marker.planCommand) return null;
   return marker;
 }

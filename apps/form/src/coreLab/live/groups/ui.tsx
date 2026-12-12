@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Icon, type IconName } from '../../../features/shared/icons';
@@ -8,15 +9,15 @@ import { failure, useCommunity } from './session';
 
 export const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
-  stack: { gap: 12 },
-  tight: { gap: 5 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1 },
-  choice: { minHeight: 48, minWidth: 48, paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1.5,
-    alignItems: 'center', flexDirection: 'row', gap: 9, maxWidth: '100%' },
-  input: { minHeight: 54, borderWidth: 1.5, paddingVertical: 11, paddingHorizontal: 15, fontSize: 18 },
-  panel: { padding: 16, gap: 9 },
-  section: { gap: 10, borderTopWidth: 1, paddingTop: 16 },
+  stack: { gap: v3.space.s12 },
+  tight: { gap: v3.space.s5 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s8 },
+  row: { minHeight: v3.size.pt54, flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, paddingVertical: v3.space.s10, borderBottomWidth: v3.stroke.line },
+  choice: { minHeight: v3.size.pt48, minWidth: v3.size.pt48, paddingHorizontal: v3.space.s13, paddingVertical: v3.space.s11, borderWidth: v3.stroke.outline,
+    alignItems: 'center', flexDirection: 'row', gap: v3.space.s9, maxWidth: '100%' },
+  input: { minHeight: v3.size.pt54, borderWidth: v3.stroke.outline, paddingVertical: v3.space.s11, paddingHorizontal: v3.space.s15, fontSize: v3.typeSize.pt18 },
+  panel: { padding: v3.space.s16, gap: v3.space.s9 },
+  section: { gap: v3.space.s10, borderTopWidth: v3.stroke.line, paddingTop: v3.space.s16 },
 });
 
 export function Hero() {

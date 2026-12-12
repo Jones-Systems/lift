@@ -35,15 +35,16 @@ export class FormResources {
     return createSourceTrainingResources((path, method, body, key) => this.request(path, method, body, key), assertCurrent);
   }
 
-  private async request<T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
-    const current = () => this.sessionCurrent?.() ?? true;
+  private async request<T>(path: string, method = 'GET', body?: unknown, key?: string,
+    receipt?: { isCurrent(): boolean; decode(value: unknown): T }): Promise<T> {
+    const current = () => (receipt?.isCurrent() ?? true) && (this.sessionCurrent?.() ?? true);
     const changed = (originalEffectUnknown = false) => new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, originalEffectUnknown);
     if (!current()) throw changed();
     try {
       const result = await this.api.request<T>(path, method, body, key);
       if (!current()) throw changed(method !== 'GET');
-      return result;
+      return receipt ? receipt.decode(result) : result;
     } catch (error) {
       if (!current()) throw changed(method !== 'GET' ||
         (error instanceof ApiError && (error.effectUnknown || error.originalEffectUnknown)));
@@ -110,23 +111,26 @@ export class FormResources {
     const codec = await this.scheduleCodec();
     return codec.decodeSchedule(await this.request<unknown>(`/v1/schedule?${codec.scheduleQuery(from, to, zone)}`));
   };
-  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) => {
+  private async scheduleMutation<T>(path: string, method: 'PUT' | 'POST' | 'DELETE',
+    decode: (codec: typeof import('./schedule'), value: unknown) => T, body?: unknown, key?: string): Promise<T> {
+    const auth = this.api.captureAuthContext();
     const codec = await this.scheduleCodec();
-    return codec.decodeScheduleTemplateReceipt(await this.request<unknown>('/v1/schedule/template', 'PUT',
-      { expectedRevision: current.revision, zone, template }));
-  };
+    return this.request(path, method, body, key, {
+      isCurrent: () => auth.isCurrent(),
+      decode: value => decode(codec, value),
+    });
+  }
+  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) =>
+    this.scheduleMutation('/v1/schedule/template', 'PUT', (codec, value) => codec.decodeScheduleTemplateReceipt(value),
+      { expectedRevision: current.revision, zone, template });
   /** Move, skip or shift. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
-  changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) => {
-    const codec = await this.scheduleCodec();
-    return codec.decodeScheduleChangeReceipt(await this.request<unknown>('/v1/schedule/changes', 'POST',
-      { ...change, expectedRevision: current.revision, zone: current.zone }, key));
-  };
+  changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) =>
+    this.scheduleMutation('/v1/schedule/changes', 'POST', (codec, value) => codec.decodeScheduleChangeReceipt(value),
+      { ...change, expectedRevision: current.revision, zone: current.zone }, key);
   /** Undo: removing the latest change restores the previous week exactly. */
-  undoScheduleChange = async (current: Pick<Schedule, 'revision'>, changeId: string, key: string) => {
-    const codec = await this.scheduleCodec();
-    return codec.decodeScheduleUndoReceipt(await this.request<unknown>(
-      `/v1/schedule/changes/${resource(changeId)}?expectedRevision=${current.revision}`, 'DELETE', undefined, key));
-  };
+  undoScheduleChange = async (current: Pick<Schedule, 'revision'>, changeId: string, key: string) =>
+    this.scheduleMutation(`/v1/schedule/changes/${resource(changeId)}?expectedRevision=${current.revision}`, 'DELETE',
+      (codec, value) => codec.decodeScheduleUndoReceipt(value), undefined, key);
   /** Every-week exercise reorder, move or swap; pass each touched plan's current revision. The key is the move id. */
   movePlanItem = (move: PlanItemMoveInput, plans: Pick<Plan, 'id' | 'revision'>[], key: string) =>
     this.request<PlanItemMoveReceipt>('/v1/plans/item-moves', 'POST',

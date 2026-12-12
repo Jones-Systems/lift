@@ -1,6 +1,7 @@
 // The three tiles on the Body screen: Age, Height, Weight. Each opens its entry sheet. A tile shows its value
 // and unit, "Add" when nothing was given, or "Not shared" when the person skipped it. A value that just changed
 // rolls and washes `success`. Min heights only: nothing here has a fixed height.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { StyleSheet, View } from 'react-native';
 import { Txt } from '../../../variants/a/primitives';
 import { useEssentialOutline, useTextScale } from '../../../variants/a/theme';
@@ -56,11 +57,11 @@ const s = StyleSheet.create({
   stack: { gap: t.space.s12 },
   wash: { borderRadius: t.radius.field },
   tile: {
-    minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12,
+    minHeight: v3.size.pt64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12,
     paddingHorizontal: t.space.s20, paddingVertical: t.space.s12, borderRadius: t.radius.field,
     backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line,
   },
-  tileLarge: { minHeight: 72, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: t.space.s4 },
+  tileLarge: { minHeight: v3.size.pt72, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: t.space.s4 },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s4 },
   valueLarge: { alignSelf: 'flex-start' },
 });

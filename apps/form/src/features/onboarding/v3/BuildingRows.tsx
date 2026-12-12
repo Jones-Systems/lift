@@ -1,6 +1,7 @@
 // The Building rows: one per commit stage, moving only on real `CommitEvent`s. A running row shows a sweeping
 // bar (a static bar and "In progress" under Reduce Motion); a done row draws its check; a failed or unknown row
 // shakes once with a warning wash and offers its retry. The progress bar is done rows over visible rows.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Reanimated, {
@@ -134,7 +135,7 @@ function Sweep() {
 const s = StyleSheet.create({
   stack: { gap: t.space.s12 },
   wash: { borderRadius: t.radius.field },
-  row: { minHeight: 64, justifyContent: 'center', gap: t.space.s8, padding: t.space.s16, borderRadius: t.radius.field, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card'), overflow: 'hidden' },
+  row: { minHeight: v3.size.pt64, justifyContent: 'center', gap: t.space.s8, padding: t.space.s16, borderRadius: t.radius.field, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card'), overflow: 'hidden' },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
   icon: { width: L.icon.standard, height: L.icon.standard, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: t.space.s2 },

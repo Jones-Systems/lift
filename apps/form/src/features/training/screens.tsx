@@ -1,5 +1,6 @@
 // Today, workout-start, stats (Progress tab root), history and read-only session detail
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
+import { tokens as v3 } from '../shared/editions.tokens';
 import type { RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Plan, Preferences, Schedule, ScheduleDay, Stats, WorkoutSession } from '../../api/domain';
@@ -500,7 +501,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
 
 const s = StyleSheet.create({
   gap32: { marginTop: t.space.s32 },
-  title: { marginTop: L.header.titleGap, letterSpacing: -1.2 },
+  title: { marginTop: L.header.titleGap, letterSpacing: v3.tracking.tight120 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
   shrink: { flexShrink: 1 },
   wrap: { flexWrap: 'wrap' },

@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
@@ -73,19 +74,19 @@ export function AreaChip(props: ComponentProps<typeof OriginalChip>) {
 }
 
 const s = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 12, paddingHorizontal: 16, borderWidth: 1.5 },
-  compact: { gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
-  large: { minHeight: 64 },
-  rule: { borderRadius: 0, borderWidth: 0, borderBottomWidth: 2, paddingHorizontal: 10 },
-  leaf: { borderTopLeftRadius: 6, borderBottomRightRadius: 6 },
-  chip: { minHeight: 46, maxWidth: '100%', gap: 6 },
-  tile: { flexGrow: 1, flexBasis: 0, justifyContent: 'center', gap: 3, paddingHorizontal: 6 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, minHeight: v3.size.pt56, paddingVertical: v3.space.s12, paddingHorizontal: v3.space.s16, borderWidth: v3.stroke.outline },
+  compact: { gap: v3.space.s8, paddingHorizontal: v3.space.s10, paddingVertical: v3.space.s8 },
+  large: { minHeight: v3.size.pt64 },
+  rule: { borderRadius: 0, borderWidth: 0, borderBottomWidth: v3.stroke.focus, paddingHorizontal: v3.space.s10 },
+  leaf: { borderTopLeftRadius: v3.radius.r6, borderBottomRightRadius: v3.radius.r6 },
+  chip: { minHeight: v3.size.pt46, maxWidth: '100%', gap: v3.space.s6 },
+  tile: { flexGrow: 1, flexBasis: 0, justifyContent: 'center', gap: v3.space.s3, paddingHorizontal: v3.space.s6 },
   number: { fontVariant: ['tabular-nums'], textAlign: 'center' },
-  copy: { flex: 1, gap: 2 },
+  copy: { flex: 1, gap: v3.space.s2 },
   shrink: { flexShrink: 1 },
-  label: { fontSize: 18, lineHeight: 24 },
-  detail: { fontSize: 15, lineHeight: 21 },
-  mark: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderRadius: 12 },
-  box: { borderRadius: 6 },
-  bud: { borderRadius: 4, borderTopLeftRadius: 16, borderBottomRightRadius: 16 },
+  label: { fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt24 },
+  detail: { fontSize: v3.typeSize.pt15, lineHeight: v3.leading.pt21 },
+  mark: { width: v3.size.pt24, height: v3.size.pt24, alignItems: 'center', justifyContent: 'center', borderWidth: v3.stroke.outline, borderRadius: v3.radius.r12 },
+  box: { borderRadius: v3.radius.r6 },
+  bud: { borderRadius: v3.radius.r4, borderTopLeftRadius: v3.radius.r16, borderBottomRightRadius: v3.radius.r16 },
 });

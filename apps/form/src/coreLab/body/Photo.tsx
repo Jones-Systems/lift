@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Theme } from '../contract';
@@ -165,5 +166,5 @@ export function Photo({ theme, back, done, switchToManual }: PhotoProps) {
 
 const s = StyleSheet.create({
   center: { textAlign: 'center' },
-  links: { gap: 6 },
+  links: { gap: v3.space.s6 },
 });

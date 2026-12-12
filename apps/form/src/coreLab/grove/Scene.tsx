@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { memo, useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -22,7 +23,7 @@ function Flight({ height, glide, orchard }: { height: number; glide: boolean; or
   }));
   return (
     <Animated.View style={[{
-      position: 'absolute', height: height * 0.122, width: height * 0.23, left: orchard ? '46%' : '29%', top: '7%',
+      position: 'absolute', height: height * 0.122, width: height * 0.23, left: orchard ? '46%' : '29%', top: `${v3.percent.p7}%` as const,
     }, motion]}>
       <Swifts />
     </Animated.View>
@@ -57,7 +58,7 @@ function Exercise({ movement, kind, reduced, height, count }: SceneProps & { mov
   }, [demo, kind, movement, phase, practice, rep]);
 
   return (
-    <View style={{ position: 'absolute', left: '50%', marginLeft: -size / 2, bottom: '12%' }}>
+    <View style={{ position: 'absolute', left: `${v3.percent.p50}%` as const, marginLeft: -size / 2, bottom: `${v3.percent.p12}%` as const }}>
       <MotionProvider reduceMotion={reduced || kind === 'plan' || kind === 'ready'}>
         <PaperFigure movement={movement} size={size} decorative progress={progress} state={demo ? 'demo' : 'still'} />
       </MotionProvider>

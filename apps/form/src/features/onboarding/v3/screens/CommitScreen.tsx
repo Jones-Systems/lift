@@ -1,5 +1,6 @@
 // Commit: "Try it for four weeks?". The card states what the device will keep; "I'm in" saves the commitment
 // on this iPhone, the stamp draws, and the footer's pill relabels. A failed save says so inline.
+import { tokens as v3 } from '../../../shared/editions.tokens';
 import { StyleSheet, View } from 'react-native';
 import { useLiveDesign } from '../../../../coreLab/live/context';
 import { CheckMark } from '../../../../variants/a/art';
@@ -29,7 +30,7 @@ export function CommitScreen({ ctx, state, days }: { ctx: ScreenCtx; state: Comm
   const saved = state === 'saved';
   const card = theme ? {
     backgroundColor: saved ? theme.soft : theme.card, borderColor: saved ? theme.action : theme.line,
-    borderWidth: 1.5, borderRadius: theme.radius, padding: 18, gap: 12,
+    borderWidth: v3.stroke.outline, borderRadius: theme.radius, padding: v3.space.s18, gap: v3.space.s12,
   } : s.card;
   return (
     <>
@@ -44,7 +45,7 @@ export function CommitScreen({ ctx, state, days }: { ctx: ScreenCtx; state: Comm
             )}
             <Txt role="bodyStrong" style={theme && { fontFamily: theme.bold, color: theme.ink }}>{perWeek}</Txt>
             <Txt role="body" style={theme && { fontFamily: theme.body, color: theme.ink }}>{COPY.commit.span(shortDay(start), shortDay(end))}</Txt>
-            <View style={[s.captionRow, theme && { borderTopColor: theme.line, borderTopWidth: 1, paddingTop: 12 }]}>
+            <View style={[s.captionRow, theme && { borderTopColor: theme.line, borderTopWidth: v3.stroke.line, paddingTop: v3.space.s12 }]}>
               {saved ? (
                 <View testID="a-commit-stamp" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <CheckMark size={L.icon.inline} color={theme?.action ?? t.color.success} draw reduceMotion={reduce} />

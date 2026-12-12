@@ -1,6 +1,7 @@
 // Choose a movement from the catalogue for a plan: Add (a new movement) or Swap (replace one). A sheet with a search box,
 // three honest filters and the list; the info button on a row opens an About page (demo and cues) inside the same sheet,
 // never a second modal. Choosing a movement reports it and leaves everything else to the caller.
+import { tokens as v3 } from '../shared/editions.tokens';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise } from '../../api/domain';
@@ -130,7 +131,7 @@ const s = StyleSheet.create({
   page: { gap: t.space.s16 },
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line },
   rowMain: { flex: 1, minWidth: t.space.s0, minHeight: L.movementRow.minHeight, paddingVertical: L.movementRow.paddingY, gap: L.movementRow.detailGap, justifyContent: 'center' },
-  rowDisabled: { opacity: 0.6 },
+  rowDisabled: { opacity: v3.alpha.a60 },
   info: { width: L.frame.minimumTarget, height: L.frame.minimumTarget, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.small },
   pressed: { backgroundColor: t.color.selection },
 });

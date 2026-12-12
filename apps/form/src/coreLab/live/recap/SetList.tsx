@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useId, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Exercise, PerformedSet } from '../../../api/domain';
@@ -65,16 +66,16 @@ export function SetList({ theme, movements, exercises, loadUnit, rays }: {
 }
 
 const s = StyleSheet.create({
-  list: { borderTopWidth: 1 },
-  toggle: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, minHeight: 54, paddingVertical: 10 },
-  toggleText: { flexShrink: 1, fontSize: 17, lineHeight: 23 },
-  pressed: { opacity: 0.65 },
+  list: { borderTopWidth: v3.stroke.line },
+  toggle: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: v3.space.s10, minHeight: v3.size.pt54, paddingVertical: v3.space.s10 },
+  toggleText: { flexShrink: 1, fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23 },
+  pressed: { opacity: v3.alpha.a65 },
   grow: { flex: 1 },
-  legend: { marginBottom: 12 },
-  row: { flexDirection: 'row', gap: 12 },
-  details: { flex: 1, gap: 4, paddingBottom: 16 },
-  stripe: { width: 12, height: 26, marginHorizontal: 4, transform: [{ skewX: '-12deg' }] },
-  stem: { width: 20, alignItems: 'center' },
-  line: { position: 'absolute', top: 12, bottom: -12, width: 2 },
-  leaf: { width: 16, height: 13, marginTop: 6, borderTopLeftRadius: 13, borderBottomRightRadius: 13 },
+  legend: { marginBottom: v3.space.s12 },
+  row: { flexDirection: 'row', gap: v3.space.s12 },
+  details: { flex: 1, gap: v3.space.s4, paddingBottom: v3.space.s16 },
+  stripe: { width: v3.size.pt12, height: v3.size.pt26, marginHorizontal: v3.space.s4, transform: [{ skewX: '-12deg' }] },
+  stem: { width: v3.size.pt20, alignItems: 'center' },
+  line: { position: 'absolute', top: v3.offset.pt12, bottom: -v3.offset.pt12, width: v3.size.pt2 },
+  leaf: { width: v3.size.pt16, height: v3.size.pt13, marginTop: v3.space.s6, borderTopLeftRadius: v3.radius.r13, borderBottomRightRadius: v3.radius.r13 },
 });

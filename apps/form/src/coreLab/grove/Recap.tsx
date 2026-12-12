@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import type { RecapProps } from '../contract';
@@ -87,18 +88,18 @@ export function Recap({ session, reduced, profile, insight, week, onDone, onProg
 }
 
 const s = StyleSheet.create({
-  status: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s6, maxWidth: '100%' },
   shrink: { flexShrink: 1 },
   saved: { flexShrink: 1, fontFamily: theme.bold },
-  poster: { flexGrow: 1, justifyContent: 'space-evenly', paddingTop: 8, paddingBottom: 16, gap: 8 },
-  title: { fontFamily: theme.display, fontSize: 37, lineHeight: 42, letterSpacing: -1.3, color: theme.ink, textAlign: 'center' },
-  small: { fontSize: 31, lineHeight: 36 },
-  subtitle: { marginTop: 4, textAlign: 'center' },
-  legend: { paddingTop: 8 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
-  stat: { flexGrow: 1, minWidth: 82, alignItems: 'center' },
+  poster: { flexGrow: 1, justifyContent: 'space-evenly', paddingTop: v3.space.s8, paddingBottom: v3.space.s16, gap: v3.space.s8 },
+  title: { fontFamily: theme.display, fontSize: v3.typeSize.pt37, lineHeight: v3.leading.pt42, letterSpacing: v3.tracking.tight130, color: theme.ink, textAlign: 'center' },
+  small: { fontSize: v3.typeSize.pt31, lineHeight: v3.leading.pt36 },
+  subtitle: { marginTop: v3.space.s4, textAlign: 'center' },
+  legend: { paddingTop: v3.space.s8 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: v3.space.s8 },
+  stat: { flexGrow: 1, minWidth: v3.size.pt82, alignItems: 'center' },
   stacked: { flexDirection: 'column', alignItems: 'stretch', flexWrap: 'nowrap' },
-  statRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', columnGap: 12 },
-  number: { fontFamily: theme.display, color: theme.ink, fontSize: 34, lineHeight: 40, letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  comparison: { gap: 6, paddingTop: 14 },
+  statRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', columnGap: v3.space.s12 },
+  number: { fontFamily: theme.display, color: theme.ink, fontSize: v3.typeSize.pt34, lineHeight: v3.leading.pt40, letterSpacing: v3.tracking.tight100, fontVariant: ['tabular-nums'] },
+  comparison: { gap: v3.space.s6, paddingTop: v3.space.s14 },
 });

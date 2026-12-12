@@ -1,6 +1,7 @@
 // The seven-day ribbon under the stage (Equipment, Days, Length) and the dots both it and the Week card draw.
 // Both lay out on `weekGrid(contentWidth)`, so a day sits at the same x on the ribbon and on the card.
 // It is one accessibility element with no action. At Large it becomes one text line.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -91,5 +92,5 @@ const s = StyleSheet.create({
   wrap: { gap: t.space.s8 },
   ribbon: { height: RIBBON_HEIGHT, position: 'relative' },
   column: { position: 'absolute', top: 0, alignItems: 'center', gap: t.space.s2 },
-  todayRing: { borderWidth: 1.5, borderColor: t.color.controlBorder },
+  todayRing: { borderWidth: v3.stroke.outline, borderColor: t.color.controlBorder },
 });

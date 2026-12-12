@@ -2,6 +2,7 @@
 // The steppers stay, so the tap path is never removed. Typing writes only valid values to the draft; an invalid or
 // empty entry is held locally, reported through onValidityChange, and reverted on blur. A stepper pressed while
 // typing replaces the typed text with the stepped value, so the field always shows the number that will be logged.
+import { tokens as v3 } from '../shared/editions.tokens';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import type { Preferences } from '../../api/domain';
@@ -185,14 +186,14 @@ const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   full: { alignSelf: 'stretch' },
   liveField: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 4,
-    borderWidth: 1.5, padding: 3, borderCurve: 'continuous',
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: v3.space.s6, rowGap: v3.space.s4,
+    borderWidth: v3.stroke.outline, padding: v3.space.s3, borderCurve: 'continuous',
   },
-  liveLabel: { flexBasis: '32%', flexGrow: 1, paddingLeft: 9 },
+  liveLabel: { flexBasis: '32%', flexGrow: 1, paddingLeft: v3.space.s9 },
   stackedLabel: { flexBasis: '100%' },
   liveRow: { flexGrow: 1, flexBasis: 196, maxWidth: '100%' },
-  liveStep: { width: 48, height: 48 },
-  liveInput: { fontSize: 25, lineHeight: 32 },
+  liveStep: { width: v3.size.pt48, height: v3.size.pt48 },
+  liveInput: { fontSize: v3.typeSize.pt25, lineHeight: v3.leading.pt32 },
   field: {
     minHeight: L.field.minHeight, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
     borderRadius: t.radius.field, borderCurve: 'continuous', padding: L.field.padding, backgroundColor: t.color.surface,

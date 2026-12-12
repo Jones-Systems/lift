@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -105,13 +106,13 @@ export function SetMarks({ theme, label, chips, confirmed, beat, presented, redu
 }
 
 const s = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
-  slots: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, maxWidth: '100%' },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: v3.space.s12, rowGap: v3.space.s4 },
+  slots: { flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s5, maxWidth: '100%' },
   center: { justifyContent: 'center' },
   slot: {
-    minHeight: 36, minWidth: 54, paddingHorizontal: 5, borderWidth: 1,
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3,
+    minHeight: v3.size.pt36, minWidth: v3.size.pt54, paddingHorizontal: v3.space.s5, borderWidth: v3.stroke.line,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: v3.space.s3,
   },
-  current: { borderWidth: 2 },
+  current: { borderWidth: v3.stroke.focus },
   pending: { borderStyle: 'dashed' },
 });

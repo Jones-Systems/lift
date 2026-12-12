@@ -7,7 +7,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '../../..');
 const compiled = new Map();
 let sharedTransport;
-const jsx = { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) };
+const jsx = { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }), Fragment: 'Fragment' };
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const clone = value => JSON.parse(JSON.stringify(value));
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -52,17 +52,22 @@ function loader(react, key, appState) {
       if (specifier === 'react-native') return { AppState: appState, View: 'View', StyleSheet: { create: value => value } };
       if (specifier === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 0 }) };
       if (specifier.endsWith('/api/client') || (specifier === './client' && name.startsWith('api/'))) return { ...load('api/transport.ts'), commandKey: key, formApi: null };
-      if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' } } };
+      if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' }, space: { s8: 8 } } };
       // Foundation and shell seams are stubbed by name: the harness runs the real slot logic, not native motion or sheets.
       if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', ShellStack: 'ShellStack', TabTransition: 'TabTransition',
+        AccountRow: 'AccountRow', Gutter: 'Gutter', Nav: 'Nav', PlainAction: 'PlainAction', RowGroup: 'RowGroup',
+        Screen: 'Screen', Section: 'Section', StatusLine: 'StatusLine', Title: 'Title', Txt: 'Txt',
         useContinuity: () => ({ capture: async () => true, clear: () => undefined }), useToast: () => ({ show: () => 'toast' }) };
       if (specifier.endsWith('/shared/motion')) return { haptic: () => undefined };
-      if (specifier.endsWith('/shared/shellChrome')) return { focusAccessibility: () => true, useDockReporter: () => () => undefined, useHomeCovered: () => false };
+      if (specifier.endsWith('/shared/shellChrome')) return { ReturnAnchor: 'ReturnAnchor', focusAccessibility: () => true,
+        useDockReporter: () => () => undefined, useHomeCovered: () => false };
       if (specifier === '../schedule/useSchedule') return { useReceiptAfterDismiss: () => ({ hold: () => undefined, release: () => undefined }),
         useSchedule: () => ({ view: { status: 'error', error: load('features/schedule/today.ts').SCHEDULE_UNSUPPORTED }, command: null, busy: false }) };
       if (specifier === '../schedule/toasts') return { showScheduleReceipt: () => undefined, showScheduleOutcome: () => undefined, showScheduleUnknown: () => undefined };
       if (specifier === '../schedule/RescheduleSheet') return { RescheduleSheet: 'RescheduleSheet' };
       if (specifier === './CoachHub') return { CoachHub: 'CoachHub' };
+      if (specifier === '../adaptive/AdaptiveCoach') return { AdaptiveCoach: 'AdaptiveCoach' };
+      if (specifier === '../../variants/a/components') return { LoadingSkeleton: 'LoadingSkeleton' };
       if (specifier === './WeekScreen') return { WeekScreen: 'WeekScreen' };
       // Lane I3 owns the recap and the workout host; this lane only mounts them.
       if (specifier === './FinishRecap') return { FinishRecap: 'FinishRecap' };
@@ -155,7 +160,8 @@ function fixture(options = {}) {
   const acquire = resources.sourceTraining.bind(resources);
   resources.sourceTraining = async () => { acquisitions++; if (options.acquisition) await options.acquisition.promise; return acquire(); };
   const renderer = value => ({ type: 'SourcePresenter', props: { value } });
-  const ctx = { account: { accountId: 'account_1', profile: { name: 'Owner' }, preferences: { loadUnit: 'kg' } },
+  const ctx = { account: { accountId: 'account_1', profile: { name: 'Owner', goals: [], revision: 1 },
+      preferences: { loadUnit: 'kg', equipment: [], trainingDaysPerWeek: 3, revision: 1 } },
     appMode: 'basic', sessionGeneration: 'session_1', isCurrentSession: () => current && auth === 1, resources,
     storedPlans: plans, plans: plans.filter(plan => !plan.schema), activePlan: plans.find(plan => !plan.schema) ?? null, exercises: [],
     reload: async () => {}, openPlans() {}, renderSourceTraining: options.absentRenderer ? undefined : renderer,
@@ -182,6 +188,79 @@ function fixture(options = {}) {
     async start() { assert.equal(registered(plans[0]), true); navigation().startSelected(); await drain(); return workout(); },
     unmount() { current = false; home.unmount(); active.unmount(); } };
 }
+
+function checkInRow(f) {
+  const hub = hooks();
+  const { CoachHub } = loader(hub.react, unexpected)('features/training/CoachHub.tsx');
+  const props = find(f.read(), 'CoachHub').props;
+  return nodes(hub.render(() => CoachHub(props))).find(node => node.type === 'AccountRow' && node.props.testID === 'a-coach-check-in');
+}
+
+test('Coach opens the hub first, gates check-in and Apply independently, and follows the selected workout plan', async () => {
+  const first = legacyPlan(), selected = { ...first, id: 'second_plan' };
+  const f = fixture({ plans: [first, selected] });
+  const tab = id => find(f.read(), 'TabBar').props.onSelect(id);
+  const coach = () => find(f.read(), 'AdaptiveCoach').props;
+  await f.ready();
+  tab('workout'); find(f.read(), 'WorkoutStartScreen').props.onSelect(selected.id);
+  tab('coach');
+  assert.equal(checkInRow(f), undefined);
+  f.ctx.adaptiveChanges = true;
+  assert.equal(checkInRow(f), undefined);
+  f.ctx.adaptiveCoach = true; f.ctx.adaptiveChanges = false;
+  assert.equal(find(f.read(), 'AdaptiveCoach'), undefined);
+  checkInRow(f).props.onPress();
+  assert.equal(coach().workoutState, 'checking'); await drain();
+  assert.equal(coach().workoutState, 'idle'); assert.equal(coach().changesEnabled, false);
+  assert.strictEqual(coach().api, f.ctx.resources.api); assert.strictEqual(coach().plan, selected);
+  f.ctx.adaptiveChanges = true;
+  assert.equal(coach().changesEnabled, true);
+  const { onPlanChanged, onUnauthenticated, isCurrentSession } = coach();
+  let reloads = 0; f.ctx.reload = async () => { reloads++; };
+  const updated = { ...selected, revision: 2 };
+  f.ctx.plans = [first, updated]; assert.strictEqual(coach().plan, updated);
+  onPlanChanged(); assert.equal(reloads, 1);
+  f.ctx.plans = [first]; assert.equal(coach().plan, null, 'A missing selection must not silently switch plans');
+  find(f.read(), 'PlainAction').props.onPress(); assert.ok(checkInRow(f));
+  checkInRow(f).props.onPress(); await drain();
+  f.ctx.adaptiveCoach = false; assert.equal(checkInRow(f), undefined);
+  f.ctx.adaptiveCoach = true; checkInRow(f).props.onPress(); await drain();
+  tab('coach'); assert.ok(checkInRow(f));
+  assert.equal(f.calls.some(call => call.method === 'POST'), false);
+  f.expireAuth(); assert.equal(isCurrentSession(), false);
+  onPlanChanged(); onUnauthenticated(); assert.equal(reloads, 1); f.unmount();
+});
+
+test('Coach respects selected source plans and active workouts on older mixed history pages', async () => {
+  const f = fixture({ history: { items: [sessionFor(legacyPlan(), 'legacy_workout', true)], nextBefore: 'older' },
+    nextHistory: { items: [sessionFor()], nextBefore: null } });
+  f.ctx.adaptiveCoach = true;
+  await f.ready(); assert.equal(f.register()(f.plans[0]), true);
+  f.navigation().loadMore(); await drain();
+  find(f.read(), 'TabBar').props.onSelect('coach'); checkInRow(f).props.onPress(); await drain();
+  const coach = find(f.read(), 'AdaptiveCoach').props;
+  assert.deepEqual(coach.plan, sourcePlan()); assert.equal(coach.workoutState, 'active');
+  f.unmount();
+});
+
+test('Coach cannot treat a failed history refresh or a pending or unknown workout start as idle', async () => {
+  const start = deferred();
+  let reads = 0;
+  const f = fixture({ respond(call, { ApiError }) {
+    if (call.url === '/v1/history' && ++reads === 2) throw new ApiError(503, 'unavailable', 'Unavailable');
+    if (call.url === '/v1/workout-sessions') return start.promise;
+  } });
+  f.ctx.adaptiveCoach = true;
+  const tab = id => find(f.read(), 'TabBar').props.onSelect(id);
+  const state = () => find(f.read(), 'AdaptiveCoach').props.workoutState;
+  await f.ready(); tab('coach'); checkInRow(f).props.onPress(); await drain();
+  assert.equal(state(), 'unavailable');
+  tab('workout'); f.register()(f.plans[0]); f.navigation().startSelected();
+  tab('coach'); checkInRow(f).props.onPress(); await drain();
+  assert.equal(state(), 'checking');
+  start.reject(new f.ApiError(0, 'network_unavailable', 'Lost', true)); await drain();
+  assert.equal(state(), 'unavailable'); f.unmount();
+});
 
 test('saved source selection starts only on explicit action, retaining the entire detached snapshot and original retry key', async () => {
   let sends = 0;

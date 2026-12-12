@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { ComponentProps, ReactNode } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ScreenHead as OriginalHead } from '../../../features/onboarding/v3/controls';
@@ -40,12 +41,12 @@ export function ScreenHead(props: ComponentProps<typeof OriginalHead> & { welcom
 }
 
 const s = StyleSheet.create({
-  head: { paddingTop: 10, paddingBottom: 18, gap: 10 },
-  withAside: { paddingTop: 8, paddingBottom: 12, gap: 8 },
-  instruction: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 16, rowGap: 4 },
+  head: { paddingTop: v3.space.s10, paddingBottom: v3.space.s18, gap: v3.space.s10 },
+  withAside: { paddingTop: v3.space.s8, paddingBottom: v3.space.s12, gap: v3.space.s8 },
+  instruction: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: v3.space.s16, rowGap: v3.space.s4 },
   centerRow: { justifyContent: 'center' },
   center: { textAlign: 'center' },
-  eyebrow: { fontSize: 15, lineHeight: 20 },
-  body: { fontSize: 17, lineHeight: 23 },
-  intro: { fontSize: 19, lineHeight: 26 },
+  eyebrow: { fontSize: v3.typeSize.pt15, lineHeight: v3.leading.pt20 },
+  body: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23 },
+  intro: { fontSize: v3.typeSize.pt19, lineHeight: v3.leading.pt26 },
 });

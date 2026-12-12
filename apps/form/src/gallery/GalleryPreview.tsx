@@ -3,6 +3,7 @@
 // every lane gallery uses. A page that wants the same preview controls composes these instead of forking them
 // (Foundation guidance: improve the shared block, not the page).
 // Development surface only, like the rest of `src/gallery`. Nothing here sends or stores anything.
+import { tokens as v3 } from '../features/shared/editions.tokens';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -25,8 +26,8 @@ export const PREVIEW_MOTION_LABEL: Record<PreviewMotion, string> = { system: 'Sy
 export type PreviewDevice = '17' | '17-pro-max';
 /** Sizes in points. The insets are labelled stand-ins for a Dynamic Island iPhone, not measurements. */
 export const PREVIEW_DEVICES: Record<PreviewDevice, { label: string; width: number; height: number; insets: { top: number; bottom: number } }> = {
-  '17': { label: 'iPhone 17', width: 402, height: 874, insets: { top: 62, bottom: 34 } },
-  '17-pro-max': { label: 'iPhone 17 Pro Max', width: 440, height: 956, insets: { top: 62, bottom: 34 } },
+  '17': { label: 'iPhone 17', width: v3.preview.phoneWidth, height: v3.preview.phoneHeight, insets: { top: v3.preview.islandInset, bottom: v3.preview.homeInset } },
+  '17-pro-max': { label: 'iPhone 17 Pro Max', width: v3.preview.largeWidth, height: v3.preview.largeHeight, insets: { top: v3.preview.islandInset, bottom: v3.preview.homeInset } },
 };
 
 /* ---------------- URL parameters (web only) ---------------- */

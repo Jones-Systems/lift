@@ -1,0 +1,137 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { AdaptiveOption } from '../../../../../services/api/src/planning/adaptive/contracts';
+import { commandKey } from '../../api/client';
+import type { Plan } from '../../api/domain';
+import { ApiError } from '../../api/transport';
+import type { AdaptiveCoachProps } from './AdaptiveCoach';
+import {
+  readReceipt, readReply, sameMovement, validChangeId, type ChangeCommand, type ChangeReceipt, type Reply, type Selection,
+} from './replies';
+import { safeCheckIn } from './safety';
+
+type Attempt = {
+  plan: Plan;
+  option: AdaptiveOption;
+  selection: Selection;
+  profileRevision: number;
+  preferencesRevision: number;
+  command: ChangeCommand;
+};
+type Change = Attempt & (
+  | { stage: 'pending' | 'unknown' | 'blocked' | 'unauthorized' }
+  | { stage: 'confirmed'; receipt: ChangeReceipt }
+);
+
+function available(props: AdaptiveCoachProps) {
+  return props.changesEnabled === true && typeof props.onPlanChanged === 'function';
+}
+
+function sameContext(props: AdaptiveCoachProps, attempt: Attempt) {
+  const { plan, account } = props;
+  if (!plan || 'schema' in plan || plan.archived !== false || plan.id !== attempt.plan.id ||
+    account.profile.revision !== attempt.profileRevision || account.preferences.revision !== attempt.preferencesRevision) return false;
+  // The shell can still have the original plan, or it can have refreshed through this command.
+  const delta = plan.revision - attempt.plan.revision;
+  if (!Number.isSafeInteger(plan.revision) ||
+    !(delta === 0 || delta === 1 || (delta === 2 && attempt.command[0] === '/v1/adaptive/undo'))) return false;
+  const expected = delta === 1 ? attempt.option.plan : attempt.plan;
+  return plan.name === expected.name && plan.minutes === expected.minutes && plan.items.length === expected.items.length &&
+    plan.items.every((item, i) => sameMovement(item, expected.items[i]!));
+}
+
+function newKey() {
+  try { return commandKey(); }
+  catch { return ''; }
+}
+
+function uncertain(error: unknown) {
+  return !(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown ||
+    error.status === 0 || error.status === 408 || error.status >= 500;
+}
+
+// Own commands above the revision-keyed check-in. Refreshing a plan must not mint a new key or lose Undo.
+export function usePlanChange(props: AdaptiveCoachProps, current: () => boolean,
+  interrupt: (reply: Extract<Reply, { status: 'interrupt' }>) => void) {
+  const [change, setChange] = useState<Change | null>(null);
+  const owner = useRef<Change | null>(null);
+  const refreshOnExit = useRef(false);
+  const latest = useRef({ props, current });
+  useLayoutEffect(() => {
+    latest.current = { props, current };
+    if (!available(props) && owner.current?.stage === 'pending') {
+      transition({ ...owner.current, stage: 'unknown' });
+    }
+  });
+  useLayoutEffect(() => () => {
+    owner.current = null;
+    const host = latest.current;
+    if (refreshOnExit.current && host.current() && available(host.props)) host.props.onPlanChanged?.();
+  }, []);
+
+  function transition(next: Change | null) {
+    owner.current = next;
+    setChange(next);
+  }
+  function owns(expected: Change | null) {
+    return owner.current === expected && latest.current.current() && available(latest.current.props);
+  }
+  async function send(attempt: Attempt) {
+    const host = latest.current.props;
+    if (!owns(change) || host.workoutState !== 'idle' || !sameContext(host, attempt) || !safeCheckIn(attempt.selection.request)) return;
+    const [path, , input, key] = attempt.command;
+    if (!validChangeId(key) || (path === '/v1/adaptive/undo' && key === input.changeId)) {
+      transition({ ...attempt, stage: 'blocked' });
+      return;
+    }
+    const pending: Change = { ...attempt, stage: 'pending' };
+    transition(pending);
+    try {
+      const value = await host.api.request(...attempt.command);
+      if (!owns(pending)) return;
+      if (value && typeof value === 'object' && 'status' in value && value.status === 'interrupt') {
+        const reply = readReply(value, attempt.plan, attempt.selection.request, host.account);
+        if (reply.status === 'interrupt') {
+          transition(null);
+          interrupt(reply);
+          return;
+        }
+      }
+      const receipt = readReceipt(value, attempt.command);
+      refreshOnExit.current = true;
+      transition({ ...attempt, stage: 'confirmed', receipt });
+    } catch (error) {
+      if (!owns(pending)) return;
+      if (error instanceof ApiError && error.status === 401) {
+        transition({ ...attempt, stage: 'unauthorized' });
+        latest.current.props.onUnauthenticated();
+        return;
+      }
+      // A rejection of a retry cannot resolve an earlier missing receipt.
+      transition({ ...attempt, stage: change?.stage === 'unknown' || uncertain(error) ? 'unknown' : 'blocked' });
+    }
+  }
+  function apply(selection: Selection, plan: Plan, option: AdaptiveOption) {
+    if (!owns(null) || latest.current.props.plan?.revision !== plan.revision ||
+      selection.request.planId !== plan.id || selection.request.expectedRevision !== plan.revision ||
+      selection.decision.choice !== 'select' || selection.decision.optionId !== option.id || !safeCheckIn(selection.request)) return;
+    void send({ selection, plan, option, profileRevision: props.account.profile.revision,
+      preferencesRevision: props.account.preferences.revision,
+      command: ['/v1/adaptive/apply', 'POST', selection, newKey()] });
+  }
+  function undo() {
+    if (!change || !owns(change) || change.stage !== 'confirmed' || change.receipt.status !== 'applied') return;
+    const { changeId, planId, toRevision } = change.receipt;
+    void send({ ...change, command: ['/v1/adaptive/undo', 'POST', { changeId, planId, expectedRevision: toRevision }, newKey()] });
+  }
+  function leave() {
+    if (!change || !owns(change) || change.stage === 'pending') return;
+    refreshOnExit.current = false;
+    transition(null);
+    latest.current.props.onPlanChanged?.();
+  }
+  const confirmation = change && available(props) ? {
+    change, stale: !sameContext(props, change), workoutState: props.workoutState, undo, leave,
+    retry: () => { if (change.stage === 'unknown') void send(change); },
+  } : null;
+  return { apply: available(props) ? apply : undefined, confirmation, stop: () => transition(null) };
+}

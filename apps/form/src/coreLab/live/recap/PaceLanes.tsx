@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -67,8 +68,8 @@ export function PaceLanes({ sets, order, width, reduced, reps }: {
 
 const s = StyleSheet.create({
   poster: { backgroundColor: theme.ink, flexDirection: 'row', alignItems: 'center' },
-  total: { width: '45%', paddingLeft: gutter, paddingVertical: 16 },
-  number: { fontFamily: figures, color: theme.paper, letterSpacing: -2, fontVariant: ['tabular-nums'] },
+  total: { width: `${v3.percent.p45}%` as const, paddingLeft: gutter, paddingVertical: v3.space.s16 },
+  number: { fontFamily: figures, color: theme.paper, letterSpacing: v3.tracking.tight200, fontVariant: ['tabular-nums'] },
   light: { color: theme.paper },
-  track: { width: '55%', aspectRatio: 228 / 212, alignSelf: 'flex-end' },
+  track: { width: `${v3.percent.p55}%` as const, aspectRatio: 228 / 212, alignSelf: 'flex-end' },
 });

@@ -19,7 +19,7 @@ export type SessionCommand = 'signOut' | 'revokeOtherSessions' | 'revokeAllSessi
 export type SettingsRow =
   | 'profile.name' | 'profile.age' | 'profile.body' | 'profile.background' | 'profile.goals' | 'profile.injuries'
   | 'training.plans' | 'training.schedule' | 'training.equipment' | 'training.coach' | 'training.cues'
-  | 'privacy' | 'access' | 'about.sources' | 'community.privacy' | 'community.featureRequests';
+  | 'privacy' | 'access' | 'promo' | 'about.sources' | 'community.privacy' | 'community.featureRequests';
 /** The delivered shell context remains the public prop shape; no notification or generation port is invented. */
 export type SettingsScreenProps = SettingsSlotContext;
 type PreferenceChanges = Partial<Omit<Preferences, 'revision'>>;
@@ -290,7 +290,8 @@ export function createSettingsController(initial: SettingsScreenProps) {
         if (target) { if (c.openEdit) c.openEdit(target); else c.openAccount(); }
         else if (row === 'training.plans') c.openPlans();
         else if (row === 'training.cues') c.openCuesIndex?.();
-        else if (row === 'access') c.openAccess();
+        else if (row === 'access') (c.openMembership ?? c.openAccess)();
+        else if (row === 'promo' && c.openMembership) c.openAccess();
         else if (row === 'privacy') c.openBody?.();
         else if (row === 'community.privacy') c.openCommunitySettings?.();
         else if (row === 'community.featureRequests') c.openFeatureRequests?.();

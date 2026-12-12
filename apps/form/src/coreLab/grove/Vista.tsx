@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { memo, useId } from 'react';
 import { StyleSheet } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -29,7 +30,7 @@ export const Sky = memo(function Sky({ time, height }: { time: Light; height: nu
         <Rect width={420} height={166} fill={`url(#${id})`} />
       </Svg>
       <Svg width={diameter} height={diameter} viewBox="0 0 100 100"
-        style={{ position: 'absolute', left: '68%', top: '15%', marginLeft: -diameter / 2 }}>
+        style={{ position: 'absolute', left: `${v3.percent.p68}%` as const, top: `${v3.percent.p15}%` as const, marginLeft: -diameter / 2 }}>
         <Circle fill={colors.sun} cx={50} cy={50} r={49.5} />
         <Path fill="#FFE082" opacity={0.5} d="M3 64Q7 82 27 94Q62 110 89 81L95 69L43 69L61 67Z" />
       </Svg>

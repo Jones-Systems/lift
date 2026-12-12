@@ -2,6 +2,7 @@
 // this bar. The ring drains linearly on the UI thread: it is restarted from the time left on every start, resume
 // or adjustment and is never stepped per second. Status text follows the real save state of the set that started
 // the rest. No haptic anywhere: rest end is a passive event (D-1).
+import { tokens as v3 } from '../shared/editions.tokens';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -126,7 +127,7 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
       <ProgressRing testID={`${testID}-ring`} size={RING_SIZE} strokeWidth={RING_STROKE} color={ringColor}
         trackColor={theme?.line ?? (onForest ? workout?.controlBorder : t.color.line)} {...ring} />
       <Txt role="bodyStrong" testID={`${testID}-time`} style={[s.time, onForest && s.forestNumeral,
-        theme && { color: theme.ink, fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.bold, fontSize: 23, lineHeight: 28 }]}>
+        theme && { color: theme.ink, fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.bold, fontSize: v3.typeSize.pt23, lineHeight: v3.leading.pt28 }]}>
         {formatRest(rest.remainingMs)}
       </Txt>
       <Txt role="meta" tone="secondary" testID={`${testID}-status`} style={[s.status, onForest && s.forestSecondary,
@@ -186,12 +187,12 @@ export function RestBar({ store, epoch, announceKey, saveState, originSetNumber,
 }
 
 const s = StyleSheet.create({
-  liveBar: { paddingHorizontal: 6, paddingBottom: 6, gap: 2 },
-  liveHead: { flex: 1, columnGap: 8, rowGap: 2 },
-  liveTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  skip: { minHeight: 44, minWidth: 48, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
-  liveButtons: { gap: 4 },
-  liveButton: { paddingHorizontal: 2 },
+  liveBar: { paddingHorizontal: v3.space.s6, paddingBottom: v3.space.s6, gap: v3.space.s2 },
+  liveHead: { flex: 1, columnGap: v3.space.s8, rowGap: v3.space.s2 },
+  liveTop: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s4 },
+  skip: { minHeight: v3.size.touchMinimum, minWidth: v3.size.pt48, paddingHorizontal: v3.space.s6, alignItems: 'center', justifyContent: 'center' },
+  liveButtons: { gap: v3.space.s4 },
+  liveButton: { paddingHorizontal: v3.space.s2 },
   liveText: { textAlign: 'center' },
   playback: { flex: 1.55 },
   bar: { gap: t.space.s8, backgroundColor: t.color.surface, borderRadius: t.radius.field, borderCurve: 'continuous', overflow: 'hidden' },

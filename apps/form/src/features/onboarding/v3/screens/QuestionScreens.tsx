@@ -1,6 +1,7 @@
 // The six question screens before Body: name, goals, experience, equipment, days and length. Each reads the
 // draft through `ScreenCtx` and writes only through its setters; a control reports whether a press changed
 // anything (`PressOutcome`) so the selection haptic fires on a real change only.
+import { tokens as v3 } from '../../../shared/editions.tokens';
 import { useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { useLiveDesign } from '../../../../coreLab/live/context';
@@ -64,7 +65,7 @@ export function GoalsScreen({ ctx }: { ctx: ScreenCtx }) {
     <>
       <ScreenHead title={ctx.name ? COPY.goals.title(ctx.name) : COPY.goals.titleNoName} sub={COPY.goals.sub}
         aside={theme && count} titleRef={ctx.titleRef} />
-      <ScreenBody style={theme && { gap: 8 }}>
+      <ScreenBody style={theme && { gap: v3.space.s8 }}>
         {GOALS.map((goal, index) => (
           <ChoiceCard key={goal.key} multi compact testID={`a-goal-${index + 1}`}
             title={shortTitle(goal.key) ?? goal.title} detail={goal.detail}

@@ -1,5 +1,6 @@
 import { assertSourceActionAuthority, recheckSourceActionProofUse, consumeSourceActionProof, type SourceActionAuthority } from './reauthentication-proof.js';
 import { bindLocalPurgeExecutor, withLocalPurgeAuthority, type LocalPurgeAuthority } from './purge-executor.js';
+import { assertInitialClosure, closureHeld, requiresInitialClosure } from './closure-guard.js';
 import { createCanonicalAccountWriter } from '../integration/account-modules/canonical-writer.js';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -25,7 +26,7 @@ export const deletionStatusRequest = z.object({ requestId: z.uuid() }).strict();
 export const exportRequest = z.object({ grant: secretSchema }).strict();
 type RequestRow = { id: string; account_id: string; command_key: string; intent_hash: string; phase: string;
  requested_at_ms: number; disabled_at_ms: number | null; local_purged_at_ms: number | null; status_token_hash: string; status_token_expires_at_ms: number };
-const categories = ['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community'];
+export const deletionCategories = Object.freeze(['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community']);
 const localCoreTables = ['command_receipts', 'transcription_attempts', 'set_revisions', 'performed_sets', 'session_occurrences',
   'workout_sessions', 'plan_item_ids', 'plan_revisions', 'plans', 'document_revisions', 'documents', 'entitlement_grants'];
 
@@ -90,7 +91,7 @@ export class AccountLifecycle {
       if (this.db.prepare('SELECT id FROM account_deletion_requests WHERE id=?').get(input.requestId)) throw new DomainError(409, 'deletion_request_conflict');
       this.db.prepare(`INSERT INTO account_deletion_requests(id,account_id,command_key,intent_hash,policy_version,phase,requested_at_ms,status_token_hash,status_token_expires_at_ms)
         VALUES(?,?,?,?,?,'awaiting_reauthentication',?,?,?)`).run(input.requestId, context.accountId, key, fingerprint, input.policyVersion, now, hash(input.statusSecret), now + 30 * 86400_000);
-      for (const category of new Set([...categories, ...this.adapters.map(x => x.category)]))
+      for (const category of new Set([...deletionCategories, ...this.adapters.map(x => x.category)]))
         this.db.prepare("INSERT INTO account_deletion_steps VALUES(?,?,'pending',NULL,NULL,NULL,?)").run(input.requestId, category, now);
       return this.view(this.db.prepare('SELECT * FROM account_deletion_requests WHERE id=?').get(input.requestId) as RequestRow);
     });
@@ -180,6 +181,10 @@ export class AccountLifecycle {
       if (!row) throw new DomainError(404, 'not_found');
       const evidence = authority;
       const attempt = this.evidenceStore?.begin(authority, this.evidenceCategories(), this.clock());
+      if (requiresInitialClosure(this)) {
+        if (!attempt || !this.providerConfirmation) closureHeld();
+        assertInitialClosure(this.db, attempt.snapshot, this.adapters, deletionCategories, lifecyclePolicy);
+      }
       const results: { category: string; status: import('./types.js').LifecycleResult['status'] }[] = [];
       const core = localCoreTables;
       for (const table of core) this.db.prepare(`DELETE FROM ${table} WHERE account_id=?`).run(row.account_id);

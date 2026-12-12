@@ -1,5 +1,6 @@
 // Seven cells, Monday to Sunday of the schedule's week. Sticky under the nav (Standard text only; Large text shows the
 // compact line instead). Selecting a day previews it on the Today card; the Today chip returns.
+import { tokens as v3 } from '../shared/editions.tokens';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Theme } from '../../coreLab/contract';
@@ -75,7 +76,7 @@ const s = StyleSheet.create({
   number: { minWidth: t.space.s24, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.capsule, borderWidth: t.stroke.selection, borderColor: t.color.transparent },
   numberToday: { borderColor: t.color.action },
   dot: { width: L.dayPicker.statusSize / 2 + MARKER / 2, height: L.dayPicker.statusSize / 2 + MARKER / 2, borderRadius: t.radius.capsule, backgroundColor: t.color.action },
-  dotPast: { opacity: 0.6 },
+  dotPast: { opacity: v3.alpha.a60 },
   ring: { width: L.dayPicker.statusSize / 2 + MARKER / 2, height: L.dayPicker.statusSize / 2 + MARKER / 2, borderRadius: t.radius.capsule, borderWidth: t.stroke.divider, borderColor: t.color.secondary },
   markerSpace: { width: L.dayPicker.statusSize / 2 + MARKER / 2, height: L.dayPicker.statusSize / 2 + MARKER / 2 },
 });

@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -36,7 +37,7 @@ export function Choices<T extends string | number>({ theme, label, options, valu
   return (
     <View style={s.block} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       <View accessibilityRole="radiogroup" accessibilityLabel={label}
-        style={[dawn && s.tiles, grid && s.grid, pace && !pair && { borderTopWidth: 2, borderColor: theme.ink }]}>
+        style={[dawn && s.tiles, grid && s.grid, pace && !pair && { borderTopWidth: v3.stroke.focus, borderColor: theme.ink }]}>
         {options.map(({ title, icon, value: key, detail }, index) => {
           const active = value === key;
           const color = active ? theme.action : theme.ink;
@@ -76,7 +77,7 @@ export function Choices<T extends string | number>({ theme, label, options, valu
               {icon && dawn && fontScale <= 1.25 && <Icon name={icon} color={color} size={grid ? 28 : 24} />}
               <View style={[s.words, (!grid || pair) && s.fill]}>
                 <Type theme={theme} role="strong" color={color} style={[
-                  grid && numeric && s.center, numeric && { fontFamily: pace ? 'BarlowSemiCondensed700' : theme.display, fontSize: 25, lineHeight: 31 },
+                  grid && numeric && s.center, numeric && { fontFamily: pace ? 'BarlowSemiCondensed700' : theme.display, fontSize: v3.typeSize.pt25, lineHeight: v3.leading.pt31 },
                 ]}>{title}</Type>
                 {detail && !pair && <Type theme={theme} color={theme.muted}>{detail}</Type>}
                 {pace && numeric && (
@@ -165,32 +166,32 @@ export function NameField({ theme, name, change, next }: {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  block: { gap: 16 },
-  tiles: { gap: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  option: { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 12, paddingVertical: 12, paddingHorizontal: 12 },
-  tile: { borderWidth: 1.5, paddingHorizontal: 16 },
-  ruled: { borderBottomWidth: 1 },
-  groveRow: { paddingHorizontal: 16, borderTopRightRadius: 20, borderBottomLeftRadius: 20 },
-  gridItem: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, borderWidth: 1.5 },
-  pair: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 4 },
-  numberTile: { alignItems: 'center', paddingHorizontal: 4 },
-  meter: { flexDirection: 'row', marginTop: 4, height: 5 },
+  block: { gap: v3.space.s16 },
+  tiles: { gap: v3.space.s8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s8 },
+  option: { flexDirection: 'row', alignItems: 'center', minHeight: v3.size.pt56, gap: v3.space.s12, paddingVertical: v3.space.s12, paddingHorizontal: v3.space.s12 },
+  tile: { borderWidth: v3.stroke.outline, paddingHorizontal: v3.space.s16 },
+  ruled: { borderBottomWidth: v3.stroke.line },
+  groveRow: { paddingHorizontal: v3.space.s16, borderTopRightRadius: v3.radius.r20, borderBottomLeftRadius: v3.radius.r20 },
+  gridItem: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'space-between', gap: v3.space.s8, borderWidth: v3.stroke.outline },
+  pair: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: v3.space.s10, gap: v3.space.s4 },
+  numberTile: { alignItems: 'center', paddingHorizontal: v3.space.s4 },
+  meter: { flexDirection: 'row', marginTop: v3.space.s4, height: v3.size.pt5 },
   ink: { transform: [{ skewX: '-16deg' }] },
-  words: { gap: 2, maxWidth: '100%' },
-  pressed: { opacity: 0.76 },
-  index: { fontFamily: 'BarlowSemiCondensed700', fontSize: 21, lineHeight: 26, fontVariant: ['tabular-nums'] },
+  words: { gap: v3.space.s2, maxWidth: '100%' },
+  pressed: { opacity: v3.alpha.a76 },
+  index: { fontFamily: v3.font.figure, fontSize: v3.typeSize.pt21, lineHeight: v3.leading.pt26, fontVariant: ['tabular-nums'] },
   center: { textAlign: 'center' },
-  corner: { position: 'absolute', top: 12, right: 12 },
-  bud: { width: 25, height: 25, borderWidth: 1.5, borderTopLeftRadius: 16, borderBottomRightRadius: 16,
-    borderBottomLeftRadius: 5, borderTopRightRadius: 5, alignItems: 'center', justifyContent: 'center' },
-  feedback: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 4 },
-  link: { minHeight: 60, paddingVertical: 10, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  planRow: { flexGrow: 1, minHeight: 44, paddingVertical: 4, gap: 8 },
-  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4, paddingVertical: 14 },
-  rowHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
-  columns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  label: { width: 92 },
-  value: { flex: 1, fontSize: 17, lineHeight: 22 },
-  input: { minHeight: 60, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 12, fontSize: 21 },
+  corner: { position: 'absolute', top: v3.offset.pt12, right: v3.offset.pt12 },
+  bud: { width: v3.size.pt25, height: v3.size.pt25, borderWidth: v3.stroke.outline, borderTopLeftRadius: v3.radius.r16, borderBottomRightRadius: v3.radius.r16,
+    borderBottomLeftRadius: v3.radius.r5, borderTopRightRadius: v3.radius.r5, alignItems: 'center', justifyContent: 'center' },
+  feedback: { flexDirection: 'row', alignItems: 'flex-start', gap: v3.space.s8, paddingHorizontal: v3.space.s4 },
+  link: { minHeight: v3.size.pt60, paddingVertical: v3.space.s10, borderBottomWidth: v3.stroke.line, flexDirection: 'row', alignItems: 'center', gap: v3.space.s12 },
+  planRow: { flexGrow: 1, minHeight: v3.size.touchMinimum, paddingVertical: v3.space.s4, gap: v3.space.s8 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: v3.space.s4, paddingVertical: v3.space.s14 },
+  rowHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: v3.space.s8 },
+  columns: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s8 },
+  label: { width: v3.size.pt92 },
+  value: { flex: 1, fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22 },
+  input: { minHeight: v3.size.pt60, borderWidth: v3.stroke.outline, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s12, fontSize: v3.typeSize.pt21 },
 });

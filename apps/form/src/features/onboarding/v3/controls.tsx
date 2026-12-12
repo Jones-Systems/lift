@@ -2,6 +2,7 @@
 // `ChoiceRow` and `ChipChoice` fire a selection haptic before they know whether anything changed. Here `onPress`
 // answers first: a `selection` haptic fires only when the selection really changed, and a refusal (a cap) fires
 // one `warning` haptic instead, dropped when another refusal fired in the last 1200 ms.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, Text, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -202,7 +203,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: L.choice.gap, minHeight: L.choice.minHeight,
     paddingHorizontal: L.choice.paddingX, paddingVertical: L.choice.paddingY, borderRadius: t.radius.field, borderWidth: t.stroke.selection,
   },
-  cardLarge: { minHeight: 64 },
+  cardLarge: { minHeight: v3.size.pt64 },
   cardOn: { backgroundColor: variantTheme?.color.selectedFill ?? t.color.selection, borderColor: actionText },
   cardOff: { backgroundColor: t.color.surface, borderColor: unselectedBorder },
   cardText: { flex: 1, gap: t.space.s2 },
@@ -211,10 +212,10 @@ const s = StyleSheet.create({
   indicatorDot: { borderRadius: t.radius.capsule },
   indicatorOn: { backgroundColor: variantTheme?.color.selectedInk ?? t.color.action, borderColor: variantTheme?.color.selectedInk ?? t.color.action },
   tile: {
-    flexGrow: 1, flexBasis: 0, minHeight: 56, alignItems: 'center', justifyContent: 'center',
+    flexGrow: 1, flexBasis: 0, minHeight: v3.size.pt56, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: t.space.s12, paddingVertical: t.space.s12, borderRadius: t.radius.field, borderWidth: t.stroke.selection,
   },
-  tileLarge: { minHeight: 64 },
+  tileLarge: { minHeight: v3.size.pt64 },
   tileOn: { backgroundColor: t.color.action, borderColor: variantTheme?.color.actionBorder ?? t.color.action },
   tileOff: { backgroundColor: t.color.surface, borderColor: unselectedBorder },
   center: { textAlign: 'center' },
@@ -222,7 +223,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: t.layout.frame.minimumTarget,
     paddingHorizontal: t.space.s16, borderRadius: t.radius.chip, borderWidth: t.stroke.selection,
   },
-  chipLarge: { minHeight: 56 },
+  chipLarge: { minHeight: v3.size.pt56 },
   chipOn: { backgroundColor: t.color.selection, borderColor: actionText },
   chipOff: { backgroundColor: t.color.surface, borderColor: unselectedBorder },
   chipPressed: { backgroundColor: t.color.selection },

@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { launchOptions, liveEdition } from './src/coreLab/launch';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
+import type { FormAccountAppProps } from './src/features/contract';
+import { MembershipHost, membershipConfiguration, renderMembership } from './src/membership/MembershipHost';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFormFonts } from './src/fonts';
@@ -11,6 +13,23 @@ import { TrainingSlot } from './src/features/training';
 import { variantTheme } from './src/features/shared/tokens';
 
 const rootFill = variantTheme?.surfaces.root.fill ?? '#FFFFFF';
+
+const membership = Platform.OS === 'ios' ? membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP) : null;
+const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, children) => (
+  <MembershipHost key={ctx.sessionGeneration} ctx={ctx} configuration={membership} onEntitlements={changed}>
+    {children}
+  </MembershipHost>
+);
+
+// Account editions share all service gates with the original runtime.
+const accountOptions: ComponentProps<typeof FormRuntime> = {
+  ...(membership ? { renderMembership, wrapMembership } : {}),
+  guidedPhotos: Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1',
+  accountClosure: __DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined,
+  renderSettings: ctx => <SettingsSlot {...ctx} />,
+  renderHome: ctx => <TrainingSlot {...ctx} adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
+    adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />,
+};
 
 export default function App() {
   const fontsReady = useFormFonts();
@@ -50,10 +69,7 @@ export default function App() {
         : null}
       {fontsReady ? (launch && Inspection && inspect ? <Inspection edition={launch.edition} at={inspect} />
         : launch && Studio ? <Studio launch={launch} leave={preview ? undefined : () => setExitPreview(true)} /> : gallery ? <GalleryShell /> :
-          edition && AccountEdition ? <AccountEdition edition={edition} /> : <FormRuntime
-        renderSettings={ctx => <SettingsSlot {...ctx} />}
-        renderHome={ctx => <TrainingSlot {...ctx} />}
-      />) : <View style={styles.fill} />}
+          edition && AccountEdition ? <AccountEdition edition={edition} options={accountOptions} /> : <FormRuntime {...accountOptions} />) : <View style={styles.fill} />}
     </SafeAreaProvider>
   );
   if (Platform.OS !== 'web' || capture) return <GestureHandlerRootView style={styles.fill}>{frame}</GestureHandlerRootView>;

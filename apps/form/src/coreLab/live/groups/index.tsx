@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -36,7 +37,7 @@ function Binding({ design, ctx }: Props) {
   return <SafeAreaView testID="live-groups" style={[s.fill, { backgroundColor: theme.paper }]}>
     {session && session.api === ctx.community && session.current()
       ? <Community design={design} session={session} close={ctx.close} />
-      : <View style={{ padding: 20 }}>
+      : <View style={{ padding: v3.space.s20 }}>
           <Back theme={theme} onPress={ctx.close} />
           <Type theme={theme}>{session === null ? 'Community is unavailable. Return to your account and try again.' : 'Opening Community…'}</Type>
         </View>}
@@ -114,12 +115,12 @@ function Community({ design, session, close }: { design: Direction; session: Ses
   const back = previous(route);
   const exit = () => { if (session.current()) close(); };
   return <CommunityContext.Provider value={{ design, session, go, change, lostAccess }}>
-    <View style={{ paddingHorizontal, paddingVertical: 4 }}>
+    <View style={{ paddingHorizontal, paddingVertical: v3.space.s4 }}>
       <Back theme={theme} label={operation ? 'Close Community' : back?.page === 'home' ? 'Groups' : 'Back'}
         onPress={back && !operation ? () => go(back) : exit} />
     </View>
     <ScrollView key={operation ? 'operation' : view.revision} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
-      contentContainerStyle={{ gap: 20, paddingHorizontal, paddingTop: 6, paddingBottom: 48 }}>
+      contentContainerStyle={{ gap: v3.space.s20, paddingHorizontal, paddingTop: v3.space.s6, paddingBottom: v3.space.s48 }}>
       {operation ? <>
         <Heading title={operation.label} detail={operation.unknown
           ? 'Form couldn’t confirm the outcome. Closing ends this retry. Check your account before starting another change.'

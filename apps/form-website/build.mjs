@@ -1,4 +1,5 @@
-import {readFile, mkdir, writeFile, readdir, lstat} from 'node:fs/promises';
+import {readFile, mkdir, writeFile, readdir, lstat, mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {resolve, join, dirname, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash, randomUUID} from 'node:crypto';
@@ -34,6 +35,33 @@ export function validateRuntime(config) {
 export async function buildSite({output, sourceRoot = root} = {}) {
   const target = resolve(output ?? join(sourceRoot, 'build', `site-${Date.now()}-${randomUUID()}`));
   const config = validateRuntime(JSON.parse(await readFile(join(sourceRoot, 'config.json'), 'utf8')));
+  return writeSite(target, sourceRoot, config);
+}
+
+// This callback owns a disposable build and receipt. Neither config.json nor the CLI can select it.
+export async function withCheckoutTestSite(options, visit) {
+  const {createCheckoutTestAdapter} = await import('./src/checkout-test-site.mjs');
+  const adapter = createCheckoutTestAdapter(options);
+  if (typeof visit !== 'function') throw new TypeError('checkout_test_callback_required');
+  const scratch = await mkdtemp(join(tmpdir(), 'form-checkout-'));
+  try {
+    const receipt = await writeSite(join(scratch, 'site'), root, adapter.config);
+    return await visit(await adapter.bind(receipt));
+  } finally {
+    await rm(scratch, { recursive: true });
+  }
+}
+
+// A browser visit owns a fresh synthetic session, loopback listener and disposable site.
+export async function withCheckoutBrowserTestSite(visit) {
+  if (typeof visit !== 'function') throw new TypeError('checkout_test_callback_required');
+  const {createCheckoutFixture, visitCheckoutBrowser} = await import('./src/checkout-test-site.mjs');
+  const fixture = createCheckoutFixture();
+  fixture.authenticate();
+  return withCheckoutTestSite({fetchImpl: fixture.fetchImpl}, site => visitCheckoutBrowser(site, fixture, visit));
+}
+
+async function writeSite(target, sourceRoot, config) {
   const campaigns = JSON.parse(await readFile(join(sourceRoot, 'content/campaigns.json'), 'utf8'));
   const editorialRecords=await editorialPages({root: sourceRoot});
   const memberJournalRecords=await journalPages({root: sourceRoot});
@@ -45,7 +73,7 @@ export async function buildSite({output, sourceRoot = root} = {}) {
     {path:'index.html',html:chooserPage()},
     ...editorialRecords,
     ...variationPages({editorialRecords}),
-    ...accountPages(),
+    ...accountPages({ checkoutTest: config.checkout !== null }),
     ...applicationPages(),
     ...memberPages(),
     ...memberJournalRecords,
@@ -61,6 +89,7 @@ export async function buildSite({output, sourceRoot = root} = {}) {
   const publicNames = await readdir(join(sourceRoot, 'public'));
   if (Object.keys(memberAssets).some(name => !publicNames.includes(name))) throw new Error('Unsafe public asset');
   for (const name of publicNames) {
+    if (name === 'checkout-browser.mjs' || name === 'checkout-test-site.mjs') throw new Error('Unsafe public asset');
     const path = join(sourceRoot, 'public', name);
     if (Object.hasOwn(memberAssets, name)) {
       if (!(await lstat(path)).isDirectory()) throw new Error('Unsafe public asset');
@@ -88,6 +117,9 @@ export async function buildSite({output, sourceRoot = root} = {}) {
     }
     if (!(await lstat(path)).isFile() || !/^[a-zA-Z0-9_-]+\.(css|mjs|svg|ttf|txt)$/.test(name)) throw new Error('Unsafe public asset');
     files.set(`assets/${name}`, await readFile(path));
+  }
+  if (config.checkout !== null) {
+    files.set('assets/checkout-browser.mjs', await readFile(join(sourceRoot, 'src/checkout-browser.mjs')));
   }
   files.set('assets/runtime-config.json', Buffer.from(JSON.stringify(config)));
   files.set('robots.txt', Buffer.from('User-agent: *\nDisallow: /\n'));

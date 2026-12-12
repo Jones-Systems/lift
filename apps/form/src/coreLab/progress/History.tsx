@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from '../../features/onboarding/v3/weekPlacement';
@@ -155,21 +156,21 @@ export function History({ theme, workouts, weight, openRecap }: HistoryProps) {
 }
 
 const s = StyleSheet.create({
-  week: { gap: 12 },
-  between: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, alignItems: 'baseline' },
-  stack: { gap: 8 },
+  week: { gap: v3.space.s12 },
+  between: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: v3.space.s4, alignItems: 'baseline' },
+  stack: { gap: v3.space.s8 },
   ribbon: { flexDirection: 'row', justifyContent: 'space-between' },
-  day: { flex: 1, gap: 6, alignItems: 'center' },
-  dayRow: { borderBottomWidth: 1, paddingVertical: 8 },
-  stamp: { alignItems: 'center', justifyContent: 'center', width: 36, height: 36, borderWidth: 2 },
-  details: { borderTopWidth: 1, paddingVertical: 16, gap: 4 },
-  exercise: { marginTop: 14, gap: 6 },
-  result: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4 },
-  set: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8,
-    paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  recap: { marginTop: 16 },
-  month: { marginTop: 28, marginBottom: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, paddingVertical: 16 },
-  info: { flex: 1, gap: 3 },
-  pressed: { opacity: 0.65 },
+  day: { flex: 1, gap: v3.space.s6, alignItems: 'center' },
+  dayRow: { borderBottomWidth: v3.stroke.line, paddingVertical: v3.space.s8 },
+  stamp: { alignItems: 'center', justifyContent: 'center', width: v3.size.pt36, height: v3.size.pt36, borderWidth: v3.stroke.focus },
+  details: { borderTopWidth: v3.stroke.line, paddingVertical: v3.space.s16, gap: v3.space.s4 },
+  exercise: { marginTop: v3.space.s14, gap: v3.space.s6 },
+  result: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s16, rowGap: v3.space.s4 },
+  set: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: v3.space.s8,
+    paddingVertical: v3.space.s8, borderBottomWidth: StyleSheet.hairlineWidth },
+  recap: { marginTop: v3.space.s16 },
+  month: { marginTop: v3.space.s28, marginBottom: v3.space.s10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, borderTopWidth: v3.stroke.line, paddingVertical: v3.space.s16 },
+  info: { flex: 1, gap: v3.space.s3 },
+  pressed: { opacity: v3.alpha.a65 },
 });

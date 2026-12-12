@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useId, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -120,27 +121,27 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onResu
 }
 
 const styles = StyleSheet.create({
-  header: { paddingTop: 4, flexWrap: 'wrap', rowGap: 4 },
-  brand: { flexShrink: 1, color: theme.ink, fontFamily: theme.display, fontSize: 24, lineHeight: 29, letterSpacing: -0.4 },
-  saved: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
-  savedText: { flexShrink: 1, fontFamily: theme.bold, color: theme.action, fontSize: 16, lineHeight: 21 },
-  content: { paddingTop: 4, paddingBottom: 34 },
-  legend: { textAlign: 'center', fontSize: 15, lineHeight: 20, marginTop: 4 },
-  heading: { gap: 4, marginTop: 12 },
-  figures: { paddingVertical: 10, borderTopColor: theme.line, borderBottomColor: theme.line, borderTopWidth: 1, borderBottomWidth: 1, marginTop: 12, gap: 8 },
-  tightFigures: { paddingVertical: 7, marginTop: 8 },
+  header: { paddingTop: v3.space.s4, flexWrap: 'wrap', rowGap: v3.space.s4 },
+  brand: { flexShrink: 1, color: theme.ink, fontFamily: theme.display, fontSize: v3.typeSize.pt24, lineHeight: v3.leading.pt29, letterSpacing: v3.tracking.tight40 },
+  saved: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s6, maxWidth: '100%' },
+  savedText: { flexShrink: 1, fontFamily: theme.bold, color: theme.action, fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt21 },
+  content: { paddingTop: v3.space.s4, paddingBottom: v3.space.s34 },
+  legend: { textAlign: 'center', fontSize: v3.typeSize.pt15, lineHeight: v3.leading.pt20, marginTop: v3.space.s4 },
+  heading: { gap: v3.space.s4, marginTop: v3.space.s12 },
+  figures: { paddingVertical: v3.space.s10, borderTopColor: theme.line, borderBottomColor: theme.line, borderTopWidth: v3.stroke.line, borderBottomWidth: v3.stroke.line, marginTop: v3.space.s12, gap: v3.space.s8 },
+  tightFigures: { paddingVertical: v3.space.s7, marginTop: v3.space.s8 },
   across: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' },
-  stat: { gap: 2 },
-  statRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 12 },
-  value: { color: theme.ink, fontFamily: theme.display, fontSize: 34, lineHeight: 38, letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  insight: { fontFamily: theme.body, fontSize: 18, lineHeight: 25, color: theme.ink, paddingTop: 12 },
-  actions: { marginTop: 16, marginBottom: 4 },
-  dock: { paddingVertical: 10 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: 16 },
-  list: { borderTopWidth: 1, borderTopColor: theme.line },
-  week: { flexDirection: 'row', alignItems: 'center', paddingTop: 12, gap: 10 },
+  stat: { gap: v3.space.s2 },
+  statRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: v3.space.s12 },
+  value: { color: theme.ink, fontFamily: theme.display, fontSize: v3.typeSize.pt34, lineHeight: v3.leading.pt38, letterSpacing: v3.tracking.tight100, fontVariant: ['tabular-nums'] },
+  insight: { fontFamily: theme.body, fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt25, color: theme.ink, paddingTop: v3.space.s12 },
+  actions: { marginTop: v3.space.s16, marginBottom: v3.space.s4 },
+  dock: { paddingVertical: v3.space.s10 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: v3.space.s16 },
+  list: { borderTopWidth: v3.stroke.line, borderTopColor: theme.line },
+  week: { flexDirection: 'row', alignItems: 'center', paddingTop: v3.space.s12, gap: v3.space.s10 },
   listHeading: { flex: 1 },
-  disclosure: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingVertical: 10 },
+  disclosure: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s14, minHeight: v3.size.pt50, paddingVertical: v3.space.s10 },
   focus: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.action, outlineOffset: 2 },
-  movement: { marginBottom: 16, gap: 5 },
+  movement: { marginBottom: v3.space.s16, gap: v3.space.s5 },
 });

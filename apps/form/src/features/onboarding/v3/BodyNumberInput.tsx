@@ -1,6 +1,7 @@
 // Typed number entry with minus and plus steppers, for the Body sheet. Plain React Native `TextInput`, styled to
 // match `TextAnswer`, with Class A steppers (the press changes colour only; a `selection` haptic fires per step
 // that really changed the value). The steppers are one `adjustable` element so VoiceOver can swipe up and down.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { Txt } from '../../../variants/a/primitives';
@@ -72,7 +73,7 @@ const s = StyleSheet.create({
   rowLarge: { flexWrap: 'wrap' },
   flex: { flex: 1 },
   field: {
-    flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.textAnswer.minHeight, minWidth: 96,
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.textAnswer.minHeight, minWidth: v3.size.pt96,
     paddingHorizontal: t.space.s16, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
   },
   fieldFocused: { borderColor: actionText, borderWidth: t.stroke.selection },
@@ -82,7 +83,7 @@ const s = StyleSheet.create({
     width: t.layout.frame.minimumTarget, height: t.layout.frame.minimumTarget, alignItems: 'center', justifyContent: 'center',
     borderRadius: t.radius.capsule, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
   },
-  buttonLarge: { width: 56, height: 56 },
+  buttonLarge: { width: v3.size.pt56, height: v3.size.pt56 },
   buttonPressed: { backgroundColor: t.color.selection },
   buttonDisabled: { backgroundColor: t.color.disabledSurface },
 });

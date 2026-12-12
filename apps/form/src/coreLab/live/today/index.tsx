@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Plan, ScheduleDay } from '../../../api/domain';
@@ -163,15 +164,15 @@ export function GroupsEntry({ design: { Scene, theme }, onPress }: { design: Dir
 }
 
 const s = StyleSheet.create({
-  groups: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
-  groupArt: { width: 74, height: 55, overflow: 'hidden' },
-  card: { paddingVertical: 16, gap: 16, borderCurve: 'continuous' },
-  gap: { gap: 12 },
-  controls: { paddingHorizontal: 16, gap: 8 },
-  primary: { minHeight: 55, paddingHorizontal: 16, paddingVertical: 11, flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'center', gap: 12, borderCurve: 'continuous' },
+  groups: { minHeight: v3.size.pt72, flexDirection: 'row', alignItems: 'center', gap: v3.space.s10, paddingHorizontal: v3.space.s14, paddingVertical: v3.space.s12 },
+  groupArt: { width: v3.size.pt74, height: v3.size.pt55, overflow: 'hidden' },
+  card: { paddingVertical: v3.space.s16, gap: v3.space.s16, borderCurve: 'continuous' },
+  gap: { gap: v3.space.s12 },
+  controls: { paddingHorizontal: v3.space.s16, gap: v3.space.s8 },
+  primary: { minHeight: v3.size.pt55, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s11, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: v3.space.s12, borderCurve: 'continuous' },
   label: { flexShrink: 1, textAlign: 'center' },
-  pace: { minHeight: 60, paddingVertical: 14, paddingHorizontal: 22, justifyContent: 'space-between' },
-  paceLabel: { fontSize: 20, lineHeight: 26, textAlign: 'left' },
-  focus: { position: 'absolute', left: -4, right: -4, top: -4, bottom: -4, borderWidth: 2 },
+  pace: { minHeight: v3.size.pt60, paddingVertical: v3.space.s14, paddingHorizontal: v3.space.s22, justifyContent: 'space-between' },
+  paceLabel: { fontSize: v3.typeSize.pt20, lineHeight: v3.leading.pt26, textAlign: 'left' },
+  focus: { position: 'absolute', left: -v3.offset.pt4, right: -v3.offset.pt4, top: -v3.offset.pt4, bottom: -v3.offset.pt4, borderWidth: v3.stroke.focus },
 });

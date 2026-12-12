@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { StyleSheet, Text, View } from 'react-native';
 import type { WelcomeProps } from '../contract';
 import { Action, Type } from '../kit';
@@ -42,7 +43,7 @@ export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
 }
 
 const s = StyleSheet.create({
-  poster: { flexGrow: 1, justifyContent: 'space-evenly', gap: 4 },
-  heading: { fontFamily: theme.display, color: theme.ink, letterSpacing: -1.8, textAlign: 'center', paddingHorizontal: 12 },
-  lead: { fontSize: 19, lineHeight: 26, textAlign: 'center', color: theme.ink },
+  poster: { flexGrow: 1, justifyContent: 'space-evenly', gap: v3.space.s4 },
+  heading: { fontFamily: theme.display, color: theme.ink, letterSpacing: v3.tracking.tight180, textAlign: 'center', paddingHorizontal: v3.space.s12 },
+  lead: { fontSize: v3.typeSize.pt19, lineHeight: v3.leading.pt26, textAlign: 'center', color: theme.ink },
 });

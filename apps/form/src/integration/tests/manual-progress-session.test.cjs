@@ -114,7 +114,7 @@ function fixture({ customBody = true, validator, owner = true } = {}) {
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { AccessibilityInfo: {}, AppState: {
     addEventListener(_name, listener) { listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } }, 'expo-crypto': {},
     'api/client.ts': { ApiError, commandKey: () => 'synthetic-command' }, 'api/resources.ts': { formResources: null },
-    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false },
     'body/index.ts': { BodyFlow: 'DefaultBody', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
     'native/runtime.ts': { bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) },
     'integration/sharedVoice.ts': { createSharedVoice: () => voice }, 'account-lifecycle/native.ts': {},
@@ -351,7 +351,7 @@ async function actualShellFixture() {
     AppState: { addEventListener: () => ({ remove: noop }) } };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     'api/client.ts': { ApiError, commandKey: () => 'synthetic-key' }, 'api/resources.ts': { formResources: null },
-    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false },
     'body/index.ts': { BodyFlow: 'DefaultBody', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
     'native/runtime.ts': { bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) },
     'native/speech.ts': { FormSpeechAdapter: function () { return speech; } },

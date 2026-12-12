@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { WelcomeProps } from '../contract';
 import { Action } from '../kit';
@@ -26,7 +27,7 @@ export function Welcome({ reduced, onStart, onSignIn, onQuick }: WelcomeProps) {
       <View style={[styles.copy, { paddingHorizontal: gutter }]}>
         <Text accessibilityRole="header"
           style={[s.heading, styles.title, (compact || narrow) && styles.shortTitle,
-            large && { fontSize: titleSize, lineHeight: titleSize + 4, letterSpacing: -1 }]}>
+            large && { fontSize: titleSize, lineHeight: titleSize + 4, letterSpacing: v3.tracking.tight100 }]}>
           {'Step onto\nthe mat.'}
         </Text>
         <Text style={s.lead}>Build a strength plan around your week. Get guidance for every set.</Text>
@@ -41,10 +42,10 @@ export function Welcome({ reduced, onStart, onSignIn, onQuick }: WelcomeProps) {
 
 const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap' },
-  picture: { flexGrow: 1, justifyContent: 'center', paddingVertical: 8 },
-  copy: { gap: 12, justifyContent: 'center' },
-  smallBrand: { fontSize: 25, lineHeight: 31 },
-  title: { fontSize: 60, lineHeight: 64, letterSpacing: -2.2 },
-  shortTitle: { fontSize: 49, lineHeight: 51, letterSpacing: -1.8 },
-  actions: { gap: 4 },
+  picture: { flexGrow: 1, justifyContent: 'center', paddingVertical: v3.space.s8 },
+  copy: { gap: v3.space.s12, justifyContent: 'center' },
+  smallBrand: { fontSize: v3.typeSize.pt25, lineHeight: v3.leading.pt31 },
+  title: { fontSize: v3.typeSize.pt60, lineHeight: v3.leading.pt64, letterSpacing: v3.tracking.tight220 },
+  shortTitle: { fontSize: v3.typeSize.pt49, lineHeight: v3.leading.pt51, letterSpacing: v3.tracking.tight180 },
+  actions: { gap: v3.space.s4 },
 });

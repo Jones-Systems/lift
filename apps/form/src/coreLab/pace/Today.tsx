@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -150,22 +151,22 @@ function Workout(props: TodayProps & { width: number; large: boolean; compact: b
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  workout: { paddingTop: 16, paddingBottom: 12, gap: 12 },
-  compact: { paddingTop: 8, gap: 8 },
-  compactTitle: { fontSize: 28, lineHeight: 33 },
-  meta: { marginTop: 4 },
+  workout: { paddingTop: v3.space.s16, paddingBottom: v3.space.s12, gap: v3.space.s12 },
+  compact: { paddingTop: v3.space.s8, gap: v3.space.s8 },
+  compactTitle: { fontSize: v3.typeSize.pt28, lineHeight: v3.leading.pt33 },
+  meta: { marginTop: v3.space.s4 },
   spread: { flexDirection: 'row', alignItems: 'center' },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
-  stat: { width: '37%', paddingLeft: gutter },
-  statWide: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'baseline', paddingRight: gutter },
-  number: { fontFamily: figures, color: theme.ink, letterSpacing: -3, fontVariant: ['tabular-nums'] },
-  preview: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', alignItems: 'center', paddingBottom: 16 },
-  compactPreview: { paddingTop: 12, paddingBottom: 0 },
-  previewInfo: { flexShrink: 1, gap: 2 },
+  stat: { width: `${v3.percent.p37}%` as const, paddingLeft: gutter },
+  statWide: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s12, alignItems: 'baseline', paddingRight: gutter },
+  number: { fontFamily: figures, color: theme.ink, letterSpacing: v3.tracking.tight300, fontVariant: ['tabular-nums'] },
+  preview: { flexDirection: 'row', gap: v3.space.s12, justifyContent: 'space-between', alignItems: 'center', paddingBottom: v3.space.s16 },
+  compactPreview: { paddingTop: v3.space.s12, paddingBottom: 0 },
+  previewInfo: { flexShrink: 1, gap: v3.space.s2 },
   step: {
-    width: 48, height: 48, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderColor: theme.ink, borderRadius: 24,
+    width: v3.size.pt48, height: v3.size.pt48, alignItems: 'center', justifyContent: 'center',
+    borderWidth: v3.stroke.outline, borderColor: theme.ink, borderRadius: v3.radius.r24,
   },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: 16, marginTop: 4 },
-  destination: { paddingVertical: 14, minHeight: 68 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: v3.space.s16, marginTop: v3.space.s4 },
+  destination: { paddingVertical: v3.space.s14, minHeight: v3.size.pt68 },
 });

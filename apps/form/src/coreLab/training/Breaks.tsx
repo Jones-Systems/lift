@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
@@ -84,7 +85,7 @@ function Countdown({ theme, rest, viewport, compact }: Frame & { theme: Theme; r
   const toggle = !done && <LinkButton theme={theme} icon={paused ? 'play' : 'pause'}
     label={paused ? 'Resume rest' : 'Pause rest'} onPress={paused ? rest.resume : rest.pause} />;
   return (
-    <View style={[s.timer, (smallDial || large) && { gap: 6 }]}>
+    <View style={[s.timer, (smallDial || large) && { gap: v3.space.s6 }]}>
       <View style={s.dial} accessible accessibilityLabel={`${title}, ${Math.ceil(timer.remainingMs / 1000)} seconds left`}>
         <View testID="workout-rest-dial" style={large && s.row}>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -92,7 +93,7 @@ function Countdown({ theme, rest, viewport, compact }: Frame & { theme: Theme; r
               progress={paused ? remaining : 0} restartKey={rest.epoch} restartFrom={remaining}
               transition={{ durationMs: paused || done ? 0 : drive.current.remainingMs, easing: 'linear' }} />
           </View>
-          <View style={large ? s.shrink : [StyleSheet.absoluteFill, s.timerText, smallDial && { padding: 12 }]}>
+          <View style={large ? s.shrink : [StyleSheet.absoluteFill, s.timerText, smallDial && { padding: v3.space.s12 }]}>
             {!large && clock}
             <Type theme={theme} role={smallDial ? 'caption' : 'body'} color={theme.muted} style={s.center}>{title}</Type>
           </View>
@@ -216,29 +217,29 @@ export function Review({ session, design: { theme }, state }: Props) {
 }
 
 const s = StyleSheet.create({
-  section: { gap: 12 },
-  sectionCompact: { gap: 6 },
-  pausedCompact: { fontSize: 27, lineHeight: 32, letterSpacing: -0.8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  section: { gap: v3.space.s12 },
+  sectionCompact: { gap: v3.space.s6 },
+  pausedCompact: { fontSize: v3.typeSize.pt27, lineHeight: v3.leading.pt32, letterSpacing: v3.tracking.tight80 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s6 },
   shrink: { flexShrink: 1 },
-  summary: { flexGrow: 1, flexShrink: 1, flexBasis: 130, gap: 4 },
-  summaryCompact: { gap: 2 },
-  confirmation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: 16 },
-  confirmationCompact: { paddingHorizontal: 12, paddingVertical: 10 },
-  link: { minWidth: 44, minHeight: 46, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
-  linkText: { flexShrink: 1, fontSize: 17 },
+  summary: { flexGrow: 1, flexShrink: 1, flexBasis: 130, gap: v3.space.s4 },
+  summaryCompact: { gap: v3.space.s2 },
+  confirmation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: v3.space.s8, padding: v3.space.s16 },
+  confirmationCompact: { paddingHorizontal: v3.space.s12, paddingVertical: v3.space.s10 },
+  link: { minWidth: v3.size.touchMinimum, minHeight: v3.size.pt46, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: v3.space.s6 },
+  linkText: { flexShrink: 1, fontSize: v3.typeSize.pt17 },
   center: { textAlign: 'center' },
-  timer: { alignItems: 'center', gap: 20 },
+  timer: { alignItems: 'center', gap: v3.space.s20 },
   dial: { alignItems: 'center', justifyContent: 'center' },
-  timerText: { justifyContent: 'center', alignItems: 'center', padding: 20 },
-  time: { textAlign: 'center', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
-  adjustments: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
-  adjustmentsCompact: { gap: 6 },
-  adjust: { padding: 12, minHeight: 52, minWidth: 72, justifyContent: 'center', alignItems: 'center' },
-  adjustCompact: { padding: 6, minWidth: 56, minHeight: 46 },
-  upNext: { gap: 4, paddingBottom: 8 },
-  upNextCompact: { gap: 2, paddingBottom: 0 },
-  nextNameCompact: { fontSize: 20, lineHeight: 24 },
-  group: { gap: 8, paddingTop: 12, borderTopWidth: 1 },
-  setRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12 },
+  timerText: { justifyContent: 'center', alignItems: 'center', padding: v3.space.s20 },
+  time: { textAlign: 'center', letterSpacing: v3.tracking.tight150, fontVariant: ['tabular-nums'] },
+  adjustments: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: v3.space.s12 },
+  adjustmentsCompact: { gap: v3.space.s6 },
+  adjust: { padding: v3.space.s12, minHeight: v3.size.pt52, minWidth: v3.size.pt72, justifyContent: 'center', alignItems: 'center' },
+  adjustCompact: { padding: v3.space.s6, minWidth: v3.size.pt56, minHeight: v3.size.pt46 },
+  upNext: { gap: v3.space.s4, paddingBottom: v3.space.s8 },
+  upNextCompact: { gap: v3.space.s2, paddingBottom: 0 },
+  nextNameCompact: { fontSize: v3.typeSize.pt20, lineHeight: v3.leading.pt24 },
+  group: { gap: v3.space.s8, paddingTop: v3.space.s12, borderTopWidth: v3.stroke.line },
+  setRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: v3.space.s12 },
 });

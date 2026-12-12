@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -209,6 +210,6 @@ export function Coach({ design, profile, plan, reduced, active, update, back }: 
 }
 
 const s = StyleSheet.create({
-  section: { gap: 12 },
-  actions: { gap: 12 },
+  section: { gap: v3.space.s12 },
+  actions: { gap: v3.space.s12 },
 });

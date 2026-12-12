@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useEffect, useMemo, useRef } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -184,30 +185,30 @@ function LiveWeekCard({ theme, weekdays, minutes, today, picked, onCell }: WeekC
 }
 
 const s = StyleSheet.create({
-  liveCard: { paddingHorizontal: 8, paddingVertical: 14, borderWidth: 1.5, gap: 12 },
+  liveCard: { paddingHorizontal: v3.space.s8, paddingVertical: v3.space.s14, borderWidth: v3.stroke.outline, gap: v3.space.s12 },
   heading: {
-    marginHorizontal: 8, paddingBottom: 10, borderBottomWidth: 1, flexDirection: 'row',
-    alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 8,
+    marginHorizontal: v3.space.s8, paddingBottom: v3.space.s10, borderBottomWidth: v3.stroke.line, flexDirection: 'row',
+    alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: v3.space.s8,
   },
   dateRange: { maxWidth: '100%' },
   strip: { flexDirection: 'row' },
-  day: { alignItems: 'center', borderWidth: 2, borderColor: 'transparent', paddingVertical: 8 },
-  dayColumn: { flex: 1, gap: 4 },
-  dayRow: { flexDirection: 'row', minHeight: 60, gap: 12, paddingHorizontal: 8 },
-  dateNumber: { fontVariant: ['tabular-nums'], marginBottom: 4 },
-  mark: { alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 16, borderWidth: 1.5 },
-  square: { borderRadius: 7 },
-  leaf: { borderTopRightRadius: 5, borderBottomLeftRadius: 5 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 20 },
-  key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  day: { alignItems: 'center', borderWidth: v3.stroke.focus, borderColor: v3.color.transparent, paddingVertical: v3.space.s8 },
+  dayColumn: { flex: 1, gap: v3.space.s4 },
+  dayRow: { flexDirection: 'row', minHeight: v3.size.pt60, gap: v3.space.s12, paddingHorizontal: v3.space.s8 },
+  dateNumber: { fontVariant: ['tabular-nums'], marginBottom: v3.space.s4 },
+  mark: { alignItems: 'center', justifyContent: 'center', width: v3.size.pt32, height: v3.size.pt32, borderRadius: v3.radius.r16, borderWidth: v3.stroke.outline },
+  square: { borderRadius: v3.radius.r7 },
+  leaf: { borderTopRightRadius: v3.radius.r5, borderBottomLeftRadius: v3.radius.r5 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: v3.space.s20 },
+  key: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s6 },
   card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s12, gap: t.space.s8, ...surfaceStyle('card') },
-  columns: { height: 96, position: 'relative' },
+  columns: { height: v3.size.pt96, position: 'relative' },
   cell: {
-    position: 'absolute', top: 0, minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: t.space.s4,
+    position: 'absolute', top: 0, minHeight: v3.size.pt96, alignItems: 'center', justifyContent: 'center', gap: t.space.s4,
     borderRadius: t.radius.small, borderWidth: t.stroke.selection, borderColor: t.color.transparent,
   },
   row: {
-    minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: t.space.s12, paddingHorizontal: t.space.s8,
+    minHeight: v3.size.pt56, flexDirection: 'row', alignItems: 'center', gap: t.space.s12, paddingHorizontal: t.space.s8,
     borderRadius: t.radius.small, borderWidth: t.stroke.selection, borderColor: t.color.transparent,
   },
   rowText: { flex: 1 },

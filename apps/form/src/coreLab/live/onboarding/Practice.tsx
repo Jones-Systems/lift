@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useState, type Ref } from 'react';
 import { AccessibilityInfo, Keyboard, Platform, StyleSheet, View, useWindowDimensions, type Text } from 'react-native';
 import { ScreenBody } from '../../../features/onboarding/v3/controls';
@@ -86,11 +87,11 @@ export function Practice({ theme, practice, titleRef }: { theme: Theme; practice
 }
 
 const s = StyleSheet.create({
-  editor: { gap: 8, borderTopWidth: 1, paddingTop: 12 },
-  summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  editor: { gap: v3.space.s8, borderTopWidth: v3.stroke.line, paddingTop: v3.space.s12 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: v3.space.s8 },
   receipt: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 8, columnGap: 8 },
-  result: { flexDirection: 'row', gap: 8, alignItems: 'center', maxWidth: '100%' },
+    paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s8, columnGap: v3.space.s8 },
+  result: { flexDirection: 'row', gap: v3.space.s8, alignItems: 'center', maxWidth: '100%' },
   shrink: { flexShrink: 1 },
-  undo: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  undo: { minHeight: v3.size.pt48, flexDirection: 'row', alignItems: 'center', gap: v3.space.s6 },
 });

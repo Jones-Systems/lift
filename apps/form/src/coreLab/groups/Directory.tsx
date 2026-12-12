@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -192,14 +193,14 @@ export function Directory({ design, reduced, rooms, back, open, admit, cancel }:
 }
 
 const styles = StyleSheet.create({
-  aliases: { flexDirection: 'row', gap: 8 },
-  choice: { gap: 6, paddingVertical: 12, paddingHorizontal: 4, alignItems: 'center', borderWidth: 1.5 },
-  horizontal: { flexDirection: 'row', gap: 12, paddingLeft: 12, paddingRight: 30 },
-  selected: { position: 'absolute', top: 6, right: 6, borderRadius: 12, height: 21, width: 21,
+  aliases: { flexDirection: 'row', gap: v3.space.s8 },
+  choice: { gap: v3.space.s6, paddingVertical: v3.space.s12, paddingHorizontal: v3.space.s4, alignItems: 'center', borderWidth: v3.stroke.outline },
+  horizontal: { flexDirection: 'row', gap: v3.space.s12, paddingLeft: v3.space.s12, paddingRight: v3.space.s30 },
+  selected: { position: 'absolute', top: v3.offset.pt6, right: v3.offset.pt6, borderRadius: v3.radius.r12, height: v3.size.pt21, width: v3.size.pt21,
     alignItems: 'center', justifyContent: 'center' },
-  featured: { gap: 12, paddingBottom: 4 },
-  stack: { flexDirection: 'row', paddingLeft: 12 },
-  raised: { position: 'absolute', right: 10, top: -60 },
-  frame: { borderWidth: 2, borderRadius: 24, marginLeft: -12 },
-  invite: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, minHeight: 64 },
+  featured: { gap: v3.space.s12, paddingBottom: v3.space.s4 },
+  stack: { flexDirection: 'row', paddingLeft: v3.space.s12 },
+  raised: { position: 'absolute', right: v3.offset.pt10, top: -v3.offset.pt60 },
+  frame: { borderWidth: v3.stroke.focus, borderRadius: v3.radius.r24, marginLeft: -v3.space.s12 },
+  invite: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s14, padding: v3.space.s16, minHeight: v3.size.pt64 },
 });

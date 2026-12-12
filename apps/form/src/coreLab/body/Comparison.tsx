@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -81,8 +82,8 @@ export function Exercise({ theme, back, done }: Navigation) {
 }
 
 const s = StyleSheet.create({
-  graph: { padding: 16, gap: 12 },
-  label: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8, alignItems: 'baseline' },
+  graph: { padding: v3.space.s16, gap: v3.space.s12 },
+  label: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: v3.space.s8, alignItems: 'baseline' },
   number: { fontVariant: ['tabular-nums'] },
   figure: { alignItems: 'center' },
 });

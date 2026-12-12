@@ -1,6 +1,7 @@
 // Presentational pieces of the plan editor: the name field, the length chips and stepper, a movement row that can be
 // dragged, nudged or moved by VoiceOver, and the discard prompt. Everything is driven by props. Motion and gestures live
 // here, so the harness that executes PlanEditScreen for real replaces this whole module with named stand-ins.
+import { tokens as v3 } from '../shared/editions.tokens';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -204,7 +205,7 @@ const s = StyleSheet.create({
   nameInvalid: { borderBottomColor: t.color.error },
   nameInput: { flex: 1, minWidth: t.space.s0, paddingVertical: t.space.s4 },
   length: { gap: t.space.s8 },
-  disabled: { opacity: 0.5 },
+  disabled: { opacity: v3.alpha.a50 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
   stepButton: { width: L.frame.minimumTarget, height: L.frame.minimumTarget, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.small },
   tabular: { fontVariant: ['tabular-nums'], minWidth: t.space.s64, textAlign: 'center' },

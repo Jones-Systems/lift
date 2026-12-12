@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = "scripts/public-test-placement.json"
 HELPER = "scripts/run-public-breadth.py"
 CONTRACT_TEST = "scripts/run-public-breadth.test.py"
+WORKFLOW_TESTS = ("scripts/native-impact.test.py", "scripts/ci-placement.test.py", "scripts/public-boundary.test.py")
 API, APP, WEBSITE, ADAPTER = "services/api", "apps/form", "apps/form-website", "packages/chatgpt-adapter"
 GROUP_IDS = ("breadth-contract", "api-breadth", "app-breadth", "app-renderer", "website", "adapter-unit")
 EXCLUDED_DIRS = {"node_modules", "dist", ".scratch", ".expo", ".git", "__pycache__"}
@@ -87,7 +88,7 @@ def selection(root):
     public = load_public(root)
     hosted = {source for command in public.selection(root, None)["commands"]
               for source in command["test_sources"] if conventional(source)}
-    hosted.update({"scripts/native-impact.test.py", "scripts/ci-placement.test.py"})
+    hosted.update(WORKFLOW_TESTS)
     manifest = json.loads((root / MANIFEST).read_text())
     discovered = discover(root)
     breadth = partition(root, manifest, discovered, hosted)
@@ -169,7 +170,7 @@ def owned_workspace(root, install):
     with tempfile.TemporaryDirectory(prefix=".lift-breadth-", dir=root) as temporary:
         workspace = Path(temporary)
         public.copy_inputs(root, workspace, install)
-        for name in (HELPER, CONTRACT_TEST, MANIFEST, "scripts/native-impact.test.py", "scripts/ci-placement.test.py"):
+        for name in (HELPER, CONTRACT_TEST, MANIFEST, *WORKFLOW_TESTS):
             shutil.copy2(root / name, workspace / name)
         workflow = ".github/workflows/public-breadth.yml"
         (workspace / ".github/workflows").mkdir(parents=True)

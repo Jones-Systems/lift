@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView,
@@ -135,19 +136,19 @@ export function Finish({ theme, done, showExercise }: Pick<Navigation, 'theme' |
 const s = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
-  content: { flexGrow: 1, gap: 20, paddingTop: 4, paddingBottom: 16 },
-  compact: { gap: 12, paddingBottom: 8 },
-  nav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  context: { flexDirection: 'row', gap: 6, alignItems: 'center', flexShrink: 1 },
-  exit: { minHeight: 48, minWidth: 48, alignItems: 'flex-end', justifyContent: 'center', flexShrink: 1 },
-  pressed: { opacity: 0.65 },
-  copy: { gap: 8 },
-  heavy: { fontSize: 39, lineHeight: 43 },
+  content: { flexGrow: 1, gap: v3.space.s20, paddingTop: v3.space.s4, paddingBottom: v3.space.s16 },
+  compact: { gap: v3.space.s12, paddingBottom: v3.space.s8 },
+  nav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: v3.space.s8 },
+  context: { flexDirection: 'row', gap: v3.space.s6, alignItems: 'center', flexShrink: 1 },
+  exit: { minHeight: v3.size.pt48, minWidth: v3.size.pt48, alignItems: 'flex-end', justifyContent: 'center', flexShrink: 1 },
+  pressed: { opacity: v3.alpha.a65 },
+  copy: { gap: v3.space.s8 },
+  heavy: { fontSize: v3.typeSize.pt39, lineHeight: v3.leading.pt43 },
   center: { textAlign: 'center' },
-  narrow: { fontSize: 30, lineHeight: 35, letterSpacing: -0.8 },
-  accessibleTitle: { fontSize: 23, lineHeight: 28, letterSpacing: -0.4 },
-  actions: { marginTop: 'auto', gap: 6, paddingTop: 4 },
-  check: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, padding: 16, minHeight: 60 },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, minHeight: 56, borderTopWidth: 1 },
-  linkDetail: { marginTop: 4 },
+  narrow: { fontSize: v3.typeSize.pt30, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
+  accessibleTitle: { fontSize: v3.typeSize.pt23, lineHeight: v3.leading.pt28, letterSpacing: v3.tracking.tight40 },
+  actions: { marginTop: 'auto', gap: v3.space.s6, paddingTop: v3.space.s4 },
+  check: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, borderWidth: v3.stroke.outline, padding: v3.space.s16, minHeight: v3.size.pt60 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s16, paddingVertical: v3.space.s16, minHeight: v3.size.pt56, borderTopWidth: v3.stroke.line },
+  linkDetail: { marginTop: v3.space.s4 },
 });

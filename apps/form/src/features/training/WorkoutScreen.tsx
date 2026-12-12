@@ -5,6 +5,7 @@
 // can be typed, the authored PaperFigure demonstrates matched movements, a compact rest timer runs after each
 // confirm, and a check draws on a set chip only once the server has acknowledged it (I1). Nothing here changes the
 // command queue in useWorkout (I2); leaving stays gated by ActiveWorkout (I3).
+import { tokens as v3 } from '../shared/editions.tokens';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, StatusBar, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
@@ -590,14 +591,14 @@ const s = StyleSheet.create({
   centerMeta: { justifyContent: 'center', columnGap: t.space.s24 },
   plan: { maxWidth: '100%' },
   center: { textAlign: 'center' },
-  liveTitle: { marginVertical: 2 },
-  liveHeading: { fontSize: 34, lineHeight: 39, letterSpacing: -1 },
-  paceHeading: { fontSize: 32, lineHeight: 38 },
-  summary: { gap: 4 },
-  liveFigure: { marginTop: 4, alignItems: 'center' },
-  liveSection: { marginTop: 4 },
-  liveDock: { gap: 6 },
-  liveTiles: { gap: 4 },
+  liveTitle: { marginVertical: v3.space.s2 },
+  liveHeading: { fontSize: v3.typeSize.pt34, lineHeight: v3.leading.pt39, letterSpacing: v3.tracking.tight100 },
+  paceHeading: { fontSize: v3.typeSize.pt32, lineHeight: v3.leading.pt38 },
+  summary: { gap: v3.space.s4 },
+  liveFigure: { marginTop: v3.space.s4, alignItems: 'center' },
+  liveSection: { marginTop: v3.space.s4 },
+  liveDock: { gap: v3.space.s6 },
+  liveTiles: { gap: v3.space.s4 },
   flex: { flex: 1, minWidth: 0 },
   title: { marginTop: t.space.s8 },
   figure: { marginTop: t.space.s12, alignItems: 'center' },

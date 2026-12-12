@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
@@ -205,20 +206,20 @@ export function Plot(props: PlotProps) {
 }
 
 const s = StyleSheet.create({
-  tools: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
-  stackedTools: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
-  link: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tools: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: v3.space.s8, minHeight: v3.size.touchMinimum },
+  stackedTools: { flexDirection: 'column', alignItems: 'flex-start', gap: v3.space.s4 },
+  link: { minHeight: v3.size.touchMinimum, flexDirection: 'row', alignItems: 'center', gap: v3.space.s6 },
   flex: { flexShrink: 1 },
-  pressed: { opacity: 0.62 },
+  pressed: { opacity: v3.alpha.a62 },
   chart: { flexDirection: 'row' },
   column: { flex: 1, alignItems: 'center' },
-  value: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 17, lineHeight: 22, fontVariant: ['tabular-nums'] },
-  date: { textAlign: 'center', fontSize: 14, lineHeight: 18, fontVariant: ['tabular-nums'] },
-  slot: { width: 48 },
+  value: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22, fontVariant: ['tabular-nums'] },
+  date: { textAlign: 'center', fontSize: v3.typeSize.pt14, lineHeight: v3.leading.pt18, fontVariant: ['tabular-nums'] },
+  slot: { width: v3.size.pt48 },
   pageLabel: { flexShrink: 1, textAlign: 'center' },
-  pager: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  valueRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', borderBottomWidth: 1, gap: 8, minHeight: 60, padding: 8 },
-  valueColumns: { flexGrow: 1, flexShrink: 1, minWidth: '46%' },
+  pager: { width: v3.size.pt48, height: v3.size.pt48, alignItems: 'center', justifyContent: 'center' },
+  valueRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', borderBottomWidth: v3.stroke.line, gap: v3.space.s8, minHeight: v3.size.pt60, padding: v3.space.s8 },
+  valueColumns: { flexGrow: 1, flexShrink: 1, minWidth: `${v3.percent.p46}%` as const },
   fullRow: { width: '100%' },
-  check: { width: 20 },
+  check: { width: v3.size.pt20 },
 });

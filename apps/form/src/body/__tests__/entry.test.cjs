@@ -268,7 +268,7 @@ test('the new count copy is singular and plural', () => {
 const FORBIDDEN_IMPORT = /(?:features\/shared\/(?:motion|inline|icons|illustration|flowStep)|variants\/a\/capture|features\/training|react-native-(?:reanimated|gesture-handler)|expo-)/;
 const ALLOWED_IMPORT = new Set([
   'react', 'react-native', '../api/domain', '../features/shared/ui', '../features/shared/tokens', '../variants/a/theme',
-  './capabilities', './copy', './session', './entry', './BodyParts', './BodyFlow', './bodyMotion',
+  './capabilities', './copy', './session', './entry', './BodyParts', './BodyFlow', './bodyMotion', './GuidedPhotoSession', './qualifiedCapture',
 ]);
 
 test('Body source files import only what the integration harness can load', () => {

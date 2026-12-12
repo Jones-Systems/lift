@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import type { CommunityMember, CommunityPost, CommunityPostInput, CommunityResources } from '../../../api/community';
@@ -33,9 +34,9 @@ export function Group({ group, route }: { group: Room; route: GroupRoute }) {
         const selected = page === route.page;
         return <PressFeedback key={page} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }}
           onPress={() => go(room(group, page))}
-          style={[!large && s.fill, { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingVertical: 8,
-            borderBottomWidth: 3, borderBottomColor: selected ? theme.action : theme.line }]}>
-          <Type theme={theme} role="strong" color={selected ? theme.action : theme.muted} style={{ fontSize: 16 }}>{label}</Type>
+          style={[!large && s.fill, { minHeight: v3.size.pt48, alignItems: 'center', justifyContent: 'center', paddingVertical: v3.space.s8,
+            borderBottomWidth: v3.stroke.heavy, borderBottomColor: selected ? theme.action : theme.line }]}>
+          <Type theme={theme} role="strong" color={selected ? theme.action : theme.muted} style={{ fontSize: v3.typeSize.pt16 }}>{label}</Type>
         </PressFeedback>;
       })}
     </View>

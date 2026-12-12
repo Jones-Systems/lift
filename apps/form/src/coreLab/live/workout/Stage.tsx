@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { memo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
@@ -56,5 +57,5 @@ export function Stage({ theme, size, children }: { theme: Theme; size: number; c
 
 const s = StyleSheet.create({
   stage: { alignSelf: 'stretch', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-  birds: { position: 'absolute', left: '21%', top: '8%', width: '13%', height: '13%' },
+  birds: { position: 'absolute', left: `${v3.percent.p21}%` as const, top: `${v3.percent.p8}%` as const, width: `${v3.percent.p13}%` as const, height: `${v3.percent.p13}%` as const },
 });

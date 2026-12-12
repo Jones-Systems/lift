@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -130,9 +131,9 @@ export function Review({ theme, reason, profile, plan, next, proposed, locked, s
 }
 
 const s = StyleSheet.create({
-  group: { gap: 6 },
-  proposed: { gap: 16, padding: 18 },
-  movement: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10, borderTopWidth: 1 },
-  moveText: { flex: 1, gap: 2 },
-  actions: { gap: 4 },
+  group: { gap: v3.space.s6 },
+  proposed: { gap: v3.space.s16, padding: v3.space.s18 },
+  movement: { flexDirection: 'row', alignItems: 'flex-start', gap: v3.space.s12, paddingVertical: v3.space.s10, borderTopWidth: v3.stroke.line },
+  moveText: { flex: 1, gap: v3.space.s2 },
+  actions: { gap: v3.space.s4 },
 });

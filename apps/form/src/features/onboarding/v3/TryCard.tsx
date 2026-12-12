@@ -1,6 +1,7 @@
 // The practice-set card: three rep dots, a progress bar, the rep button and the set chip. Practice is never
 // saved. The bar is hidden from assistive tech: the rep button already says "n of 3". The card itself holds
 // no animation state beyond its dots; the figure is driven from `reps` by the stage.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -61,7 +62,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s16, gap: t.space.s12, ...surfaceStyle('card') },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dots: { flexDirection: 'row', gap: t.space.s8 },
-  dot: { width: 20, height: 20, borderRadius: t.radius.capsule, borderWidth: t.stroke.selection },
+  dot: { width: v3.size.pt20, height: v3.size.pt20, borderRadius: t.radius.capsule, borderWidth: t.stroke.selection },
   dotOn: { backgroundColor: actionText, borderColor: actionText },
   dotOff: { backgroundColor: t.color.surface, borderColor: t.color.controlBorder },
   chip: {
@@ -71,6 +72,6 @@ const s = StyleSheet.create({
   chipDone: { backgroundColor: t.color.selection, borderColor: actionText },
   chipRing: { width: L.icon.inline, height: L.icon.inline, borderRadius: t.radius.capsule, borderWidth: t.stroke.selection, borderColor: t.color.controlBorder },
   rep: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, backgroundColor: t.color.action, paddingHorizontal: t.space.s24 },
-  repLarge: { minHeight: 64 },
+  repLarge: { minHeight: v3.size.pt64 },
   repDone: { backgroundColor: t.color.disabledSurface },
 });

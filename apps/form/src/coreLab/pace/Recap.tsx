@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useId, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -126,25 +127,25 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onProg
 
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0, backgroundColor: theme.paper },
-  content: { flexGrow: 1, paddingBottom: 16 },
-  dock: { paddingVertical: 10 },
-  saved: { flexDirection: 'row', gap: 6, alignItems: 'center', maxWidth: '100%' },
-  savedText: { fontSize: 16, flexShrink: 1 },
-  heading: { paddingVertical: 10, gap: 4 },
-  tightHeading: { paddingTop: 2, paddingBottom: 8 },
-  compactTitle: { fontSize: 28, lineHeight: 33 },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
-  story: { paddingTop: 10, gap: 8 },
-  tightStory: { paddingTop: 6, gap: 4 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: 20 },
-  week: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 12 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 36, rowGap: 12 },
+  content: { flexGrow: 1, paddingBottom: v3.space.s16 },
+  dock: { paddingVertical: v3.space.s10 },
+  saved: { flexDirection: 'row', gap: v3.space.s6, alignItems: 'center', maxWidth: '100%' },
+  savedText: { fontSize: v3.typeSize.pt16, flexShrink: 1 },
+  heading: { paddingVertical: v3.space.s10, gap: v3.space.s4 },
+  tightHeading: { paddingTop: v3.space.s2, paddingBottom: v3.space.s8 },
+  compactTitle: { fontSize: v3.typeSize.pt28, lineHeight: v3.leading.pt33 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s12 },
+  story: { paddingTop: v3.space.s10, gap: v3.space.s8 },
+  tightStory: { paddingTop: v3.space.s6, gap: v3.space.s4 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: v3.space.s20 },
+  week: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s8, paddingTop: v3.space.s12 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s36, rowGap: v3.space.s12 },
   stacked: { flexDirection: 'column', flexWrap: 'nowrap' },
-  result: { color: theme.ink, fontFamily: figures, fontSize: 32, lineHeight: 38, fontVariant: ['tabular-nums'] },
-  row: { minHeight: 60, paddingVertical: 7 },
+  result: { color: theme.ink, fontFamily: figures, fontSize: v3.typeSize.pt32, lineHeight: v3.leading.pt38, fontVariant: ['tabular-nums'] },
+  row: { minHeight: v3.size.pt60, paddingVertical: v3.space.s7 },
   focus: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.action, outlineOffset: 2 },
   grow: { flex: 1 },
-  swatch: { width: 12, height: 28, transform: [{ skewX: '-12deg' }], marginHorizontal: 4 },
-  list: { paddingBottom: 12, paddingLeft: 32, gap: 8 },
+  swatch: { width: v3.size.pt12, height: v3.size.pt28, transform: [{ skewX: '-12deg' }], marginHorizontal: v3.space.s4 },
+  list: { paddingBottom: v3.space.s12, paddingLeft: v3.space.s32, gap: v3.space.s8 },
   set: { flexWrap: 'wrap', rowGap: 0 },
 });

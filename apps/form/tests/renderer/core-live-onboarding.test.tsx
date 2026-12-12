@@ -3,12 +3,14 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { StoredWorkoutSession } from '../../src/api/domain';
+import { ApiError } from '../../src/api/transport';
 import { AthleteEdition, studioAthlete } from '../../src/coreLab/athlete';
 import type { Direction, SceneProps } from '../../src/coreLab/contract';
 import { dawn } from '../../src/coreLab/dawn';
 import { grove } from '../../src/coreLab/grove';
 import { LiveDesign } from '../../src/coreLab/live/context';
 import { pace } from '../../src/coreLab/pace';
+import type { StoredFirstPlanCommand } from '../../src/features/onboarding/commit';
 import { DRAFT_KEY } from '../../src/features/onboarding/draft';
 import type { FirstWorkoutPort } from '../../src/features/onboarding/v3/firstWorkout';
 import { IllustrationProvider } from '../../src/features/shared/illustration';
@@ -247,10 +249,144 @@ test('Grove offers recovery without celebrating an unavailable plan, then shows 
   expect(screen.getByTestId('live-grove-ready', { includeHiddenElements: true })).toBeTruthy();
   expect(byId('a-ready-duration').props.children).toBe('30–40 min');
   expect(byId('a-ready-count').props.children).toBe('2 movements per workout');
+  expect(screen.queryByText(/editable defaults/)).toBeNull();
   expect(screen.getByText('Goblet squat')).toBeTruthy();
   expect(screen.getByText('and 1 more')).toBeTruthy();
   expect(maybeId('a-start-workout')).toBeNull();
   expect(byId('a-go-today')).toBeTruthy();
+});
+
+test.each([
+  { design: dawn, status: 422, code: 'first_plan_blocked' },
+  { design: pace, status: 422, code: 'first_plan_infeasible' },
+  { design: grove, status: 503, code: 'first_plan_preparation_unavailable' },
+])('$code offers the editor once with no plan, schedule or workout', async ({ design, status, code }) => {
+  const server = fakeServer({ name: 'Rowan' });
+  server.faults.first = [{ error: new ApiError(status, code, 'Synthetic server detail', status >= 500) }];
+  const onCreatePlan = jest.fn(), start = jest.fn<FirstWorkoutPort['start']>();
+  const { device, onAccount, onDone } = await mountFlow({
+    wrap: edition(design), mode: 'signed-in-resume', seed: draftAt('building'), reduceMotion: true,
+    account: server.account(), resources: server.resources, storedFirstPlanCommand: server.storedFirstPlanCommand,
+    schedule: server.schedule, firstWorkout: { canStart: () => true, start }, onCreatePlan,
+  });
+  await screen.findByTestId('a-ready-unavailable');
+  expect(onAccount).toHaveBeenCalledWith(server.account());
+  expect(server.account().onboarding.status).toBe('completed');
+  expect(await device.handoffs.load('acct-1')).toMatchObject({ stage: 'ready', outcome: 'unavailable', weekdays: [3, 5, 7] });
+  expect(maybeId('a-ready-plan')).toBeNull();
+  expect(maybeId('a-start-workout')).toBeNull();
+  expect(screen.queryByText('Synthetic server detail')).toBeNull();
+  expect(onCreatePlan).not.toHaveBeenCalled();
+  await press('a-make-plan');
+  await press('a-make-plan');
+  await press('a-go-today');
+  await press('a-plan-retry');
+  expect(onCreatePlan).toHaveBeenCalledTimes(1);
+  expect(onDone).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
+  expect(await device.handoffs.load('acct-1')).toBeNull();
+  expect(server.names().filter(path => path.includes('/plans') || path.includes('/schedule'))).toEqual(['POST /v1/plans/first']);
+});
+
+test('without a first-plan command the edition can open the editor and the original flow keeps the Plans handoff', async () => {
+  const server = fakeServer({ completed: true });
+  const onCreatePlan = jest.fn();
+  const options = { mode: 'first-plan-recovery' as const, reduceMotion: true, account: server.account(), resources: server.resources, onCreatePlan };
+  const live = await mountFlow({ ...options, wrap: edition(dawn) });
+  await screen.findByTestId('a-ready-unavailable');
+  expect(maybeId('a-plan-retry')).toBeNull();
+  await press('a-make-plan');
+  expect(onCreatePlan).toHaveBeenCalledTimes(1);
+  expect(live.onDone).not.toHaveBeenCalled();
+  await cleanup();
+  const original = await mountFlow(options);
+  await screen.findByTestId('a-ready-unavailable');
+  await press('a-make-plan');
+  expect(original.onDone).toHaveBeenCalledWith({ next: 'create-plan', plan: null });
+  expect(onCreatePlan).toHaveBeenCalledTimes(1);
+  expect(server.names()).toEqual(['GET /v1/me', 'GET /v1/me']);
+});
+
+test('an expired session cannot open the editor or retry a held plan', async () => {
+  const server = fakeServer({ completed: true, firstPlan: 'unavailable' });
+  let current = true;
+  const onCreatePlan = jest.fn();
+  const { device, onDone } = await mountFlow({
+    wrap: edition(grove), mode: 'first-plan-recovery', account: server.account(), resources: server.resources,
+    storedFirstPlanCommand: server.storedFirstPlanCommand, isCurrentSession: () => current, onCreatePlan, reduceMotion: true,
+  });
+  await screen.findByTestId('a-ready-unavailable');
+  current = false;
+  await press('a-make-plan');
+  await press('a-plan-retry');
+  await press('a-go-today');
+  expect(server.names()).toEqual(['GET /v1/me', 'POST /v1/plans/first']);
+  expect(await device.handoffs.load('acct-1')).toMatchObject({ stage: 'ready', outcome: 'unavailable' });
+  expect(onCreatePlan).not.toHaveBeenCalled();
+  expect(onDone).not.toHaveBeenCalled();
+});
+
+test('an uncertain starter survives relaunch and a later hold with the same key, edited week and saved defaults', async () => {
+  const server = fakeServer({ name: 'Rowan' });
+  server.faults.first = [
+    { error: new ApiError(409, 'first_plan_confirmation_stale', 'Synthetic stale confirmation') },
+    { error: new ApiError(0, 'network_error', 'Synthetic lost receipt', true), applied: true },
+    { error: new ApiError(422, 'first_plan_blocked', 'Synthetic hold') },
+  ];
+  const issue: StoredFirstPlanCommand = server.storedFirstPlanCommand;
+  const storedFirstPlanCommand: StoredFirstPlanCommand = async (confirmation, key) => {
+    const receipt = await issue(confirmation, key);
+    return { ...receipt, provenance: { ...receipt.provenance, sources: [{ id: 'form-generic-starter', revision: '1' }] } };
+  };
+  const start = jest.fn<FirstWorkoutPort['start']>(), onCreatePlan = jest.fn();
+  const options = {
+    wrap: edition(pace), reduceMotion: true, resources: server.resources, storedFirstPlanCommand,
+    schedule: server.schedule, firstWorkout: { canStart: () => true, start }, onCreatePlan,
+  };
+  const { device } = await mountFlow({
+    ...options, mode: 'signed-in-resume', seed: draftAt('building', { weekdays: [2, 4, 6] }), account: server.account(),
+  });
+  await screen.findByTestId('a-build-check');
+  const marker = await device.handoffs.load('acct-1');
+  expect(marker).toMatchObject({ stage: 'plan', weekdays: [2, 4, 6],
+    planCommand: { key: 'key-3', profileRevision: 2, preferencesRevision: 2, unconfirmed: true } });
+  await cleanup();
+  const { onDone } = await mountFlow({
+    ...options, mode: 'resume-handoff', account: server.account(), marker, handoffs: device.handoffs, drafts: device.drafts,
+  });
+  await screen.findByTestId('a-build-check');
+  expect(maybeId('a-make-plan')).toBeNull();
+  expect(maybeId('a-start-workout')).toBeNull();
+  expect(server.names()).not.toContain('GET /v1/schedule');
+  const release = server.hold('scheduleWrite');
+  await press('a-build-check');
+  await waitFor(() => expect(server.calls).toContainEqual([
+    'PUT /v1/schedule/template', 0, [2, 4, 6].map(weekday => ({ weekday, planId: FIRST_PLAN.id })),
+  ]));
+  const verified = { planId: FIRST_PLAN.id, planRevision: FIRST_PLAN.revision, starter: true, weekdays: [2, 4, 6] };
+  expect(await device.handoffs.load('acct-1')).toMatchObject({ ...verified, stage: 'schedule' });
+  expect(maybeId('a-ready-plan')).toBeNull();
+  await act(async () => { release(); });
+  await screen.findByTestId('a-ready-plan');
+  expect(byId('a-ready-days').props.children).toBe('Tue · Thu · Sat');
+  expect(screen.getByText(/editable defaults/)).toBeTruthy();
+  const ready = await device.handoffs.load('acct-1');
+  expect(ready).toMatchObject({ ...verified, stage: 'ready', outcome: 'created' });
+  const sends = server.calls.filter(call => call[0] === 'POST /v1/plans/first');
+  expect(sends.map(call => call[2])).toEqual(['key-2', 'key-3', 'key-3', 'key-3']);
+  expect(sends.slice(1)).toEqual([sends[1], sends[1], sends[1]]);
+  expect(server.state.plans).toEqual([FIRST_PLAN]);
+  expect(onDone).not.toHaveBeenCalled();
+  await cleanup();
+  const resumed = await mountFlow({
+    ...options, mode: 'resume-handoff', marker: ready, handoffs: device.handoffs, account: server.account(),
+  });
+  expect(await screen.findByText(/editable defaults/)).toBeTruthy();
+  expect(byId('a-ready-days').props.children).toBe('Tue · Thu · Sat');
+  await press('a-go-today');
+  expect(resumed.onDone).toHaveBeenCalledWith({ next: 'today', plan: FIRST_PLAN });
+  expect(start).not.toHaveBeenCalled();
+  expect(onCreatePlan).not.toHaveBeenCalled();
 });
 
 test('Dawn resumes a verified plan without inventing workout days or missing movement names', async () => {

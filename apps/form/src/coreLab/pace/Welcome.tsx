@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { StyleSheet, Text, View } from 'react-native';
 import type { WelcomeProps } from '../contract';
 import { useStudioFontScale } from '../typeScale';
@@ -40,11 +41,11 @@ export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
 }
 
 const s = StyleSheet.create({
-  poster: { flexGrow: 1, justifyContent: 'space-evenly', gap: 16, paddingTop: 12, paddingBottom: 24 },
-  copy: { gap: 16 },
+  poster: { flexGrow: 1, justifyContent: 'space-evenly', gap: v3.space.s16, paddingTop: v3.space.s12, paddingBottom: v3.space.s24 },
+  copy: { gap: v3.space.s16 },
   headline: { color: theme.ink, fontFamily: theme.display },
   emphasis: { color: theme.action },
-  actions: { gap: 8 },
-  paired: { flexDirection: 'row', gap: 20, alignItems: 'center' },
+  actions: { gap: v3.space.s8 },
+  paired: { flexDirection: 'row', gap: v3.space.s20, alignItems: 'center' },
   fill: { flex: 1 },
 });

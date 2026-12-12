@@ -2,6 +2,7 @@
 // nothing is invented. The card unfolds about its top crease on the paper hinge spring, then its rows rise in
 // with a 40 ms stagger. Reduce Motion: a 120 ms fade, no rotation, rows together. With the unfold flag off the
 // card rises 8 pt on `smooth` like any other block.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
@@ -52,7 +53,7 @@ export function ReadyCard({ summary, unfold }: { summary: ReadySummary; unfold: 
   const movementCount = summary.movements.length + summary.more;
   const card = theme ? {
     borderColor: theme.id === 'pace' ? theme.ink : theme.line, borderWidth: theme.id === 'pace' ? 2 : 1,
-    borderRadius: theme.radius, padding: 18, gap: 12, backgroundColor: theme.card,
+    borderRadius: theme.radius, padding: v3.space.s18, gap: v3.space.s12, backgroundColor: theme.card,
   } : s.card;
   const body = (
     <View testID="a-ready-plan" style={[card, outline]}>
@@ -101,12 +102,12 @@ const s = StyleSheet.create({
   card: { gap: t.space.s12, padding: t.space.s20, borderRadius: t.radius.selectedPlan, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card') },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.s12, flexWrap: 'wrap' },
   flex: { flex: 1 },
-  stacked: { gap: 4 },
+  stacked: { gap: v3.space.s4 },
   list: { gap: t.space.s8 },
-  ruled: { borderTopWidth: 1, paddingTop: 12 },
-  week: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14 },
-  movement: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  ruled: { borderTopWidth: v3.stroke.line, paddingTop: v3.space.s12 },
+  week: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, paddingVertical: v3.space.s10, paddingHorizontal: v3.space.s14 },
+  movement: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s10 },
+  dot: { width: v3.size.pt10, height: v3.size.pt10, borderRadius: v3.radius.r5 },
   lane: { borderRadius: 0, transform: [{ skewX: '-14deg' }] },
-  leaf: { borderRadius: 0, borderTopLeftRadius: 9, borderBottomRightRadius: 9 },
+  leaf: { borderRadius: 0, borderTopLeftRadius: v3.radius.r9, borderBottomRightRadius: v3.radius.r9 },
 });

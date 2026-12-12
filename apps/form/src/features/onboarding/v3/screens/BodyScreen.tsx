@@ -11,7 +11,8 @@ import { ScreenBody } from '../controls';
 import { COPY } from '../copy';
 import type { ScreenCtx } from './context';
 
-const KEY = { age: 'age', height: 'heightCm', weight: 'weightKg' } as const;
+const heightKey = 'heightCm';
+const KEY = { age: 'age', height: heightKey, weight: 'weightKg' } as const;
 
 export function bodyUnits(ctx: Pick<ScreenCtx, 'draft' | 'locale'>): BodyUnits {
   const defaults = defaultUnits(ctx.locale);

@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -145,14 +146,14 @@ const s = StyleSheet.create({
   frame: { flex: 1 },
   poster: { justifyContent: 'space-evenly' },
   picture: { flexGrow: 1, justifyContent: 'center' },
-  nav: { minHeight: 48, justifyContent: 'center', alignItems: 'flex-start' },
-  brand: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  wordmark: { fontSize: 30, lineHeight: 36, letterSpacing: -1 },
-  back: { minHeight: 46, minWidth: 46, flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 8 },
-  backLabel: { fontSize: 17, lineHeight: 24, flexShrink: 1 },
-  footer: { gap: 4, paddingTop: 8 },
-  hint: { textAlign: 'center', fontSize: 15, lineHeight: 21, marginBottom: 4 },
-  action: { minHeight: 56, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
-  quiet: { minHeight: 46 },
-  actionLabel: { fontSize: 18, lineHeight: 24, flexShrink: 1, textAlign: 'center' },
+  nav: { minHeight: v3.size.pt48, justifyContent: 'center', alignItems: 'flex-start' },
+  brand: { flexDirection: 'row', gap: v3.space.s8, alignItems: 'center' },
+  wordmark: { fontSize: v3.typeSize.pt30, lineHeight: v3.leading.pt36, letterSpacing: v3.tracking.tight100 },
+  back: { minHeight: v3.size.pt46, minWidth: v3.size.pt46, flexDirection: 'row', alignItems: 'center', gap: v3.space.s4, paddingRight: v3.space.s8 },
+  backLabel: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt24, flexShrink: 1 },
+  footer: { gap: v3.space.s4, paddingTop: v3.space.s8 },
+  hint: { textAlign: 'center', fontSize: v3.typeSize.pt15, lineHeight: v3.leading.pt21, marginBottom: v3.space.s4 },
+  action: { minHeight: v3.size.pt56, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: v3.space.s10, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s12 },
+  quiet: { minHeight: v3.size.pt46 },
+  actionLabel: { fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt24, flexShrink: 1, textAlign: 'center' },
 });

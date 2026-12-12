@@ -9,7 +9,7 @@ import { createSourceRequestFactories, type SourceRequestFactoryConfiguration } 
 import { composeAccountMigrations } from '../../src/lifecycle/composition.js';
 import { activityMigration, addCalendarDays, localDate, type ActivityEntry } from '../../src/activity/index.js';
 import { communityMigration, communityExtensionMigration, featureBoardMigrationVersion, featureBoardMigrationSql, allFalse, type GroupView, type IssuedInvitation } from '../../src/community/index.js';
-import { hash } from '../../src/storage.js';
+import { install } from './account-modules/fixture.js';
 import type { AccountContext, DisableRecord, LifecycleBindings, SuppressionLedger } from '../../src/lifecycle/types.js';
 import { DomainError } from '../../src/errors.js';
 
@@ -46,12 +46,8 @@ async function fixture(t: TestContext, run: (f: Fixture) => Promise<void>, confi
     const path = join(root, 'synthetic.sqlite');
     const seed = new Database(path);
     try {
-      seed.pragma('foreign_keys = ON');
-      seed.exec('CREATE TABLE form_migrations(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL)');
-      for (const migration of composeAccountMigrations(activityMigration, communityMigration, configuration.communityModules === 'b2-b4-b5' ? {extension:communityExtensionMigration,board:featureBoardMigration} : undefined)) {
-        seed.exec(migration.sql);
-        seed.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
-      }
+      install(seed, composeAccountMigrations(activityMigration, communityMigration,
+        configuration.communityModules === 'b2-b4-b5' ? { extension: communityExtensionMigration, board: featureBoardMigration } : undefined));
     } finally { seed.close(); }
     const disabled = new Map<string, DisableRecord>();
     const ledger: SuppressionLedger = {

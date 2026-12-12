@@ -192,6 +192,10 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       committedSequence:b.suppression.sequence,committedHeadDigest:b.suppression.headDigest});
   }
   function decode(row:ObservationRow,inv:Invocation,owner:PurchaseOwner):{b:StatusBindingV1;e:StatusEvidenceV1} {
+    const decoded=decodeRow(row,owner); validateBinding(decoded.b,inv,owner); return decoded;
+  }
+  /** Every row-local check of decode(); callers must still validate the returned binding against the live invocation. */
+  function decodeRow(row:ObservationRow,owner:PurchaseOwner):{b:StatusBindingV1;e:StatusEvidenceV1} {
     const b=parseStatusBindingV1(JSON.parse(row.binding_json)),e=parseStatusEvidenceV1(JSON.parse(row.evidence_json));
     if (serializeStatusBindingV1(b)!==row.binding_json || serializeStatusEvidenceV1(e)!==row.evidence_json || rowDigest(row)!==row.content_digest ||
       statusEvidenceIdV1(e)!==row.observation_id || statusBindingIdV1(b)!==e.bindingId || ownerDigest(owner)!==row.owner_binding_digest ||
@@ -202,7 +206,7 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       e.kind==='history'?'source-status-history-event/v1':e.kind==='notification'?'source-status-notification-event/v1':
       e.reason==='ledger_changed'?'source-status-delivery-event/v1':'source-status-outcome-event/v1';
     if (row.event_key!==digest(domain,e.requestId)) held();
-    validateBinding(b,inv,owner); return {b,e};
+    return {b,e};
   }
   function capacity(account:string,extra:number,ownCompletion=false,newClaim=false):void {
     const count=(sql:string,...args:unknown[]) => (db.prepare(sql).get(...args) as {n:number}).n;
@@ -251,7 +255,13 @@ export function createSourceStatusProjection(input:Readonly<{db:Sqlite;authority
       .all(owner.accountId,owner.originalTransactionId,kind,row.lifecycle_epoch,row.database_generation,row.schema_digest,row.continuity_digest,
         row.last_seen_at_ms,p.bindingId) as ObservationRow[];
     if (rows.length>1024) held();
-    const candidates=rows.map(r=>decode(r,inv,owner).e);
+    // Same-binding authors share one exact binding_json; validate each distinct live binding once per read, not once per row.
+    const validated=new Set<string>();
+    const candidates=rows.map(r=>{
+      const {b,e}=decodeRow(r,owner);
+      if (!validated.has(r.binding_json)) { validateBinding(b,inv,owner); validated.add(r.binding_json); }
+      return e;
+    });
     const authors=candidates.filter(e=>{
       if (e.kind==='dispatch' || e.kind==='status' || e.bindingId!==p.bindingId || e.reason!==p.reason) return false;
       if (e.kind==='history') return p.reason==='history_changed' && e.requestId===invalidationRequest(owner,{kind:'history',

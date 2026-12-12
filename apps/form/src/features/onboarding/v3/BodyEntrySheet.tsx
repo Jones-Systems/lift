@@ -3,6 +3,7 @@
 // sheet writes nothing and "Set" stays disabled until the field holds a value. The first stepper press starts
 // from the seed. Out-of-range numbers are moved to the edge of the range and the move is said aloud. Storage is
 // always centimetres and kilograms; the unit only changes how the number is typed and shown.
+import { tokens as v3 } from '../../shared/editions.tokens';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import { Txt } from '../../../variants/a/primitives';
@@ -178,7 +179,7 @@ const s = StyleSheet.create({
   set: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, backgroundColor: t.color.action, paddingHorizontal: L.button.paddingX },
   setOff: { backgroundColor: t.color.disabledSurface },
   segment: { flexDirection: 'row', gap: t.space.s4, padding: t.space.s4, borderRadius: t.radius.capsule, backgroundColor: t.color.disabledSurface, alignSelf: 'flex-start' },
-  segmentItem: { minHeight: t.layout.frame.minimumTarget, minWidth: 88, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.capsule, paddingHorizontal: t.space.s16 },
+  segmentItem: { minHeight: t.layout.frame.minimumTarget, minWidth: v3.size.pt88, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.capsule, paddingHorizontal: t.space.s16 },
   segmentOn: { backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.controlBorder },
   segmentPressed: { backgroundColor: t.color.selection },
 });

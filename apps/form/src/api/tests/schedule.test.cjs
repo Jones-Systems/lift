@@ -14,7 +14,7 @@ function compile(file, dependencies) {
   return module.exports;
 }
 const transport = compile('transport.ts', {});
-const { ApiError } = transport;
+const { ApiError, FormTransport } = transport;
 const codec = compile('schedule.ts', { './transport': transport });
 const { FormResources } = compile('resources.ts', { './client': { ApiError, formApi: null }, './firstPlan': {}, './schedule': codec });
 
@@ -146,4 +146,67 @@ test('a one-day time change and a move with a time are sent with the revision an
     { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' }, expectedRevision: 3, zone: 'UTC' }, key: 'move-key' },
     { path: '/v1/schedule/changes/change-t?expectedRevision=4', method: 'DELETE', body: undefined, key: 'undo-time' },
   ]);
+});
+
+const originalSchedule = { revision: 2, zone: 'UTC' };
+const skipChange = { kind: 'skip', fromDate: '2027-03-05' };
+const savedSkip = { id: 'original-change', createdAt: '2027-03-03T09:00:00.000Z', ...skipChange };
+const mutations = [
+  ['PUT', resources => resources.saveScheduleTemplate(originalSchedule, []), { revision: 3, zone: 'UTC', template: [] }],
+  ['POST', resources => resources.changeSchedule(originalSchedule, skipChange, 'skip-key'), { revision: 3, change: savedSkip }],
+  ['DELETE', resources => resources.undoScheduleChange(originalSchedule, savedSkip.id, 'undo-key'), { revision: 3, removed: savedSkip }],
+];
+
+for (const transition of ['sign-out', 'account replacement']) {
+  for (const timing of ['during', 'after']) {
+    test(`schedule mutation receipts stay fenced ${timing} ${transition}`, async () => {
+      for (const [method, mutate, receipt] of mutations) {
+        const dispatched = Promise.withResolvers();
+        const mutationResponse = Promise.withResolvers();
+        const authResponse = Promise.withResolvers();
+        let holdAuth = false;
+        const storage = { async load() { return null; }, async save() {}, async clear() {} };
+        const api = new FormTransport('https://form.example.invalid', storage, async (url, init) => {
+          if (new URL(url).pathname.startsWith('/api/auth/')) {
+            return holdAuth ? authResponse.promise : new Response('{}', { headers: { 'set-auth-token': 'synthetic-original' } });
+          }
+          dispatched.resolve(init);
+          return mutationResponse.promise;
+        });
+        await api.signIn('one@synthetic.invalid', 'synthetic-password');
+        const pending = mutate(new FormResources(api));
+        const request = await Promise.race([dispatched.promise, pending]);
+        assert.equal(request.method, method);
+        assert.equal(request.headers.Authorization, 'Bearer synthetic-original');
+
+        holdAuth = true;
+        const signingOut = transition === 'sign-out';
+        const changing = signingOut ? api.signOut() : api.signIn('two@synthetic.invalid', 'synthetic-password');
+        const finishAuth = () => authResponse.resolve(signingOut ? new Response('{"success":true}')
+          : new Response('{}', { headers: { 'set-auth-token': 'synthetic-replacement' } }));
+        if (timing === 'after') {
+          finishAuth();
+          await changing;
+        }
+        mutationResponse.resolve(new Response(JSON.stringify(receipt)));
+        try {
+          await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }, method);
+        } finally {
+          if (timing === 'during') {
+            finishAuth();
+            await changing;
+          }
+        }
+      }
+    });
+  }
+}
+
+test('a schedule mutation waiting on the codec cannot dispatch after an account change', async () => {
+  const f = fixture([{ revision: 3, change: savedSkip }]);
+  const resources = new FormResources(f.resources.api);
+  const pending = resources.changeSchedule(originalSchedule, skipChange, 'skip-key');
+  f.switchAccount();
+  await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: false });
+  assert.equal(f.calls.length, 0);
 });

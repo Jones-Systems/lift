@@ -1,7 +1,6 @@
+import type { ComponentProps } from 'react';
 import { FormRuntime } from '../../FormRuntime';
 import { IllustrationProvider } from '../../features/shared/illustration';
-import { TrainingSlot } from '../../features/training';
-import { SettingsSlot } from '../../settings';
 import { AthleteEdition, studioAthlete } from '../athlete';
 import type { Edition } from '../contract';
 import { dawn } from '../dawn';
@@ -13,15 +12,13 @@ import { LiveGroups } from './groups';
 const directions = { dawn, grove, pace };
 const renderers = [studioAthlete];
 
-export function EditionRuntime({ edition }: { edition: Edition }) {
+export function EditionRuntime({ edition, options }: { edition: Edition; options: ComponentProps<typeof FormRuntime> }) {
   const design = directions[edition];
   return (
     <LiveDesign.Provider value={design}>
       <AthleteEdition.Provider value={edition}>
         <IllustrationProvider renderers={renderers}>
-          <FormRuntime
-            renderSettings={ctx => <SettingsSlot {...ctx} />}
-            renderHome={ctx => <TrainingSlot {...ctx} />}
+          <FormRuntime {...options}
             renderCommunity={ctx => <LiveGroups ctx={ctx} design={design} />}
           />
         </IllustrationProvider>

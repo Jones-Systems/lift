@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -144,23 +145,23 @@ export function Note({ theme, icon, children }: { theme: Theme; icon: IconName; 
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  body: { paddingTop: 12, paddingBottom: 36, gap: 20 },
-  short: { paddingTop: 8, gap: 16 },
-  heading: { gap: 8 },
-  nav: { minHeight: 50, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
+  body: { paddingTop: v3.space.s12, paddingBottom: v3.space.s36, gap: v3.space.s20 },
+  short: { paddingTop: v3.space.s8, gap: v3.space.s16 },
+  heading: { gap: v3.space.s8 },
+  nav: { minHeight: v3.size.pt50, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
   center: { textAlign: 'center' },
-  paceTitle: { fontSize: 40, lineHeight: 43 },
-  compactTitle: { fontSize: 30, lineHeight: 35, letterSpacing: -0.8 },
-  bubble: { alignSelf: 'flex-end', maxWidth: '92%', paddingHorizontal: 18, paddingVertical: 12 },
-  tail: { borderBottomRightRadius: 4 },
-  rule: { borderTopWidth: 1.5 },
-  replies: { gap: 10 },
+  paceTitle: { fontSize: v3.typeSize.pt40, lineHeight: v3.leading.pt43 },
+  compactTitle: { fontSize: v3.typeSize.pt30, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
+  bubble: { alignSelf: 'flex-end', maxWidth: `${v3.percent.p92}%` as const, paddingHorizontal: v3.space.s18, paddingVertical: v3.space.s12 },
+  tail: { borderBottomRightRadius: v3.radius.r4 },
+  rule: { borderTopWidth: v3.stroke.outline },
+  replies: { gap: v3.space.s10 },
   reply: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58,
-    paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1.5,
+    flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, minHeight: v3.size.pt58,
+    paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s12, borderWidth: v3.stroke.outline,
   },
-  paceReply: { borderWidth: 0, borderBottomWidth: 1.5, paddingHorizontal: 4, minHeight: 64 },
-  textColumn: { flex: 1, gap: 4 },
-  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16 },
+  paceReply: { borderWidth: 0, borderBottomWidth: v3.stroke.outline, paddingHorizontal: v3.space.s4, minHeight: v3.size.pt64 },
+  textColumn: { flex: 1, gap: v3.space.s4 },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: v3.space.s12, padding: v3.space.s16 },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
 });

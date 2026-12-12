@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard, Platform, type ScrollView, View } from 'react-native';
@@ -153,7 +154,7 @@ export function Intake(props: IntakeProps) {
           title: paused ? 'Training is paused.' : 'No workout yet.',
           lead: 'You can explore Today and change your choices later.',
           art: { kind: 'community' }, hero: true,
-          children: <View style={{ gap: 16 }}>
+          children: <View style={{ gap: v3.space.s16 }}>
             <WeekStrip {...summary} />
             <WeekTotal {...summary} />
           </View>,
@@ -165,7 +166,7 @@ export function Intake(props: IntakeProps) {
           lead: `${workoutSize(plan)} in ${plan.minutes} min`,
           art: { kind: 'ready', movement: plan.moves[0].movement },
           children: (
-            <View style={{ gap: 12 }}>
+            <View style={{ gap: v3.space.s12 }}>
               <PlanDetails {...summary} />
               <Type theme={theme} color={theme.muted}>Tap a movement for a cue.</Type>
               <Movements {...summary} />

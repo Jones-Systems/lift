@@ -56,7 +56,7 @@ export type CoachHubProps = {
   today: TodayCard; exercises: Record<string, Exercise>; planForCues: Plan | null;
   weekSummary: string; planCount: number; equipmentSummary: string; coachStyle: string; activePlan: Plan | null;
   onOpenToday(): void; onReschedule?: (day: ScheduleDay, opener?: RefObject<View | null>) => void; onResume(): void;
-  onOpenCues?: (exerciseId: string) => void; onOpenCuesIndex?: () => void;
+  onOpenCheckIn?: () => void; onOpenCues?: (exerciseId: string) => void; onOpenCuesIndex?: () => void;
   onOpenWeekly?: () => void; onOpenPlans?: () => void; onEditPlan?: (planId: string) => void;
   onOpenEquipment?: () => void; onOpenCoachStyle?: () => void; onCreatePlan?: () => void;
 };
@@ -86,7 +86,9 @@ export function CoachHub(props: CoachHubProps) {
       <Gutter><Title text="Coach" /></Gutter>
       <Section tight>
         <StatusLine text={HC.coachStatus} testID="a-coach-status" />
-        <Txt role="meta" tone="secondary">{HC.coachWorks}</Txt>
+        {props.onOpenCheckIn
+          ? <AccountRow label="Session check-in" testID="a-coach-check-in" onPress={props.onOpenCheckIn} last />
+          : <Txt role="meta" tone="secondary">{HC.coachWorks}</Txt>}
       </Section>
       {todayContent ? <RowGroup heading={HC.coachToday}><View testID="a-coach-today-group">{todayContent}</View></RowGroup> : null}
       {showCues ? (

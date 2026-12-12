@@ -1,11 +1,13 @@
+import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, AppState, View } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { FormRuntime } from '../../src/FormRuntime';
-import { FormTransport, type SessionStorage } from '../../src/api/transport';
+import { FormTransport, type AuthAttemptGuard, type SessionStorage } from '../../src/api/transport';
 import { FormResources } from '../../src/api/resources';
-import type { Account } from '../../src/api/domain';
+import type { Account, Capabilities } from '../../src/api/domain';
+import { AuthFlow } from '../../src/features/auth/AuthFlow';
 import type { AccountSecuritySlotContext, SaveResult, SettingsSlotContext } from '../../src/features/contract';
 import { SettingsScreen } from '../../src/settings/SettingsScreen';
 import { BuildInfo, buildStamp } from '../../src/features/shared/BuildInfo';
@@ -172,6 +174,40 @@ afterEach(async () => {
   await act(async () => { await Promise.all(pendingCleanup.splice(0).map(finish => finish())); });
 });
 
+test('save-plan keeps Apple and email without Google nonce support, and email fences a late Apple result', async () => {
+  const capabilities: Capabilities = {
+    authentication: {
+      emailPassword: { status: 'configured', registration: 'allowlist', passwordRecovery: 'unconfigured' },
+      apple: { status: 'verified' }, google: { status: 'verified' }, phone: { status: 'unconfigured' },
+      session: { transport: 'bearer', expiresInSeconds: 3600 },
+    },
+    transcription: { grok: { status: 'unconfigured' }, appleOnDevice: { status: 'unconfigured' } },
+    purchases: { apple: { status: 'unconfigured' }, chargesEnabled: false },
+    promos: { status: 'unconfigured', chargesEnabled: false },
+  };
+  const resources = new FormResources(new FormTransport(origin, {
+    async load() { return null; }, async save() { throw new Error('Unexpected session save'); }, async clear() {},
+  }, async () => { throw new Error('No network request expected'); }));
+  const apple = deferred<void>();
+  pendingCleanup.push(async () => { apple.resolve(); });
+  let guard: AuthAttemptGuard | undefined;
+  const onAuthenticated = jest.fn();
+  await render(<AuthFlow resources={resources} capabilities={capabilities} variant="save-plan" prefillName="Rowan"
+    identity={{ apple: attempt => { guard = attempt; return apple.promise; }, google: async () => { throw new Error('Unexpected Google attempt'); } }}
+    notice="You were signed out." onAuthenticated={onAuthenticated} onRetryCapabilities={jest.fn()} />);
+  expect(screen.getByTestId('a-signin-notice')).toBeTruthy();
+  expect(screen.queryByTestId('a-signin-google')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-signin-apple'));
+  expect(guard?.isCurrent()).toBe(true);
+  expect(screen.queryByTestId('a-signin-notice')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-signin-email-link'));
+  expect(guard?.isCurrent()).toBe(false);
+  await act(async () => { apple.resolve(); });
+  expect(onAuthenticated).not.toHaveBeenCalled();
+  expect(screen.getByText('Create your account')).toBeTruthy();
+  expect(screen.getByTestId('a-name-field-input').props.value).toBe('Rowan');
+});
+
 test.each(['allowlist', 'closed'] as const)('empty-session startup applies deferred %s registration capabilities', async registration => {
   const response = deferred<Response>();
   const capabilities = { authentication: {
@@ -219,6 +255,40 @@ function expectSubscriptionsRemoved(f: Awaited<ReturnType<typeof mountRuntime>>)
   for (const subscriptions of Object.values(f.subscriptions)) expect(subscriptions.size).toBe(0);
 }
 
+test.each(['/v1/me', '/v1/entitlements', '/v1/me/settings'])(
+  'expired %s during startup exits loading before slow secure storage or sibling reads finish',
+  async expired => {
+    const clearing = deferred<void>(), flushed = deferred<void>(), other = deferred<Response>();
+    let seenMe = false;
+    const original = account('original');
+    const api = new FormTransport(origin, {
+      async load() { return JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-original' }); },
+      async save() { throw new Error('No new session expected'); },
+      async clear() { clearing.resolve(); await flushed.promise; },
+    }, async url => {
+      const route = new URL(String(url)).pathname;
+      if (route === '/v1/me' && !seenMe) { seenMe = true; return json(original); } // restore probe
+      if (route === expired) return denied();
+      if (route === '/v1/capabilities') return json({});
+      if (expired !== '/v1/me/settings' && (route === '/v1/me' || route === '/v1/entitlements')) return other.promise;
+      if (route === '/v1/me') return json(original);
+      if (route === '/v1/entitlements') return json({ accountId: 'original', grants: [], active: [] });
+      throw new Error('Unexpected path ' + route);
+    });
+    const result = await render(<FormRuntime resources={new FormResources(api)}
+      renderSettings={ctx => <SettingsScreen {...ctx} />} />);
+    try {
+      await act(async () => { await clearing.promise; });
+      await act(async () => { other.resolve(json({})); });
+      expect(screen.queryByTestId('screen-sign-in')).toBeTruthy();
+      expect(screen.queryByTestId('screen-today')).toBeNull();
+    } finally {
+      await act(async () => { flushed.resolve(); other.resolve(json({})); });
+      await result.unmount();
+    }
+  },
+);
+
 test('current authenticated 401 clears original custody, mounts actual sign-in, and blocks retained Settings operations', async () => {
   const f = await mountRuntime();
   const retained = f.settings();
@@ -243,12 +313,7 @@ test('delayed old 401 cannot clear replacement custody or replace actual replace
   await fireEvent.press(screen.getByTestId('a-sign-out'));
   await fireEvent.press(screen.getByTestId('a-signout-confirm'));
   await screen.findByTestId('screen-sign-in');
-  await fireEvent.press(screen.getByTestId('a-signin-email'));
-  await fireEvent.changeText(screen.getByTestId('a-email-field'), 'replacement@example.invalid');
-  await fireEvent.changeText(screen.getByTestId('a-password-field'), 'synthetic-password');
-  await fireEvent.press(screen.getByTestId('a-email-submit'));
-  await screen.findByTestId('screen-today');
-  await fireEvent.press(screen.getByTestId('a-account-entry'));
+  await signInThroughScreen();
   expect(screen.getByText('replacement · replacement@example.invalid')).toBeTruthy();
   const stored = f.stored(), events = [...f.storageEvents];
   expect(stored).toContain('synthetic-replacement');
@@ -271,8 +336,8 @@ test('unmount removes Runtime and shell subscriptions and fences retained Settin
 
 async function signInThroughScreen() {
   await fireEvent.press(screen.getByTestId('a-signin-email'));
-  await fireEvent.changeText(screen.getByTestId('a-email-field'), 'replacement@example.invalid');
-  await fireEvent.changeText(screen.getByTestId('a-password-field'), 'synthetic-password');
+  await fireEvent.changeText(screen.getByTestId('a-email-field-input'), 'replacement@example.invalid');
+  await fireEvent.changeText(screen.getByTestId('a-password-field-input'), 'synthetic-password');
   await fireEvent.press(screen.getByTestId('a-email-submit'));
   await screen.findByTestId('screen-today');
   await fireEvent.press(screen.getByTestId('a-account-entry'));

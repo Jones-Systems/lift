@@ -10,6 +10,38 @@ const timestamp = value => {
 };
 const coherentIdentity = value => object(value) && accountUuid(value.accountId) && value.appAccountToken === value.accountId;
 
+const webPlans = new Set(['weekly', 'monthly', 'yearly']);
+const offerLabel = value => text(value, 100) && value.trim() === value && !/[\u0000-\u001f\u007f]/.test(value);
+
+function testCatalog(value, account) {
+  const pending = object(value) && Object.hasOwn(value, 'resume');
+  const keys = ['accountId', 'environment', 'plans'];
+  if (!exactKeys(value, pending ? [...keys, 'resume'] : keys) || value.accountId !== account.accountId || value.environment !== 'test' ||
+      !Array.isArray(value.plans) || !value.plans.length || value.plans.length > webPlans.size) return [];
+  const seen = new Set();
+  for (const item of value.plans) {
+    if (!exactKeys(item, ['plan', 'label', 'priceLabel', 'intent']) || !webPlans.has(item.plan) || seen.has(item.plan) ||
+        typeof item.intent !== 'string' || !/^[a-f0-9]{64}$/.test(item.intent) ||
+        !offerLabel(item.label) || !offerLabel(item.priceLabel)) return [];
+    seen.add(item.plan);
+  }
+  // A pending checkout can only be resumed for a plan in the authenticated catalog.
+  return value.plans.filter(item => !pending || item.plan === value.resume)
+    .map(item => Object.freeze({ ...item, resume: pending }));
+}
+
+function sameOffer(a, b) {
+  return a.plan === b.plan && a.resume === b.resume && a.intent === b.intent &&
+    a.label === b.label && a.priceLabel === b.priceLabel;
+}
+
+function testCheckoutUrl(value) {
+  if (!exactKeys(value, ['url']) || !text(value.url, 8192)) throw new Error('invalid_checkout');
+  const url = new URL(value.url);
+  if (url.href !== value.url || url.origin !== 'https://checkout.stripe.com' || url.username || url.password ||
+      !/^\/c\/pay\/cs_test_[A-Za-z0-9]{1,200}$/.test(url.pathname)) throw new Error('invalid_checkout');
+  return url.href;
+}
 
 export function validateRuntimeConfig(value, browserOrigin) {
   try {
@@ -59,6 +91,11 @@ export function parseEntitlements(value, account) {
     if (grant.source === 'promo') {
       if (!exactKeys(grant, ['id', 'entitlement', 'source', 'grantedAt', 'expiresAt', 'environment', 'active']) ||
           grant.environment !== 'zero_charge' || !timestamp(grant.expiresAt)) throw new Error('invalid_entitlements');
+    } else if (grant.source === 'stripe') {
+      if (!exactKeys(grant, ['id', 'entitlement', 'source', 'grantedAt', 'expiresAt', 'environment', 'active']) ||
+          purchaseCapabilities.status !== 'configured_unverified' || grant.environment !== 'test' || !grant.active ||
+          !/^[a-f0-9]{64}$/.test(grant.id) || !timestamp(grant.expiresAt) ||
+          Date.parse(grant.expiresAt) <= Date.parse(grant.grantedAt)) throw new Error('invalid_entitlements');
     } else if (grant.source === 'apple') {
       if (!exactKeys(grant, ['id', 'entitlement', 'source', 'sourceId', 'grantedAt', 'expiresAt', 'environment', 'active']) ||
           purchaseCapabilities.status !== 'configured_unverified' || grant.environment !== 'Sandbox' ||
@@ -85,35 +122,116 @@ export function configuredSessionOptions(options) {
 }
 
 // Tests inject synthetic transports; configured source alone proves no deployed provider behavior.
-function accountAdapter({ config, browserOrigin, fetchImpl = globalThis.fetch, onChange = () => {} } = {}, synthetic = false, sessionDispatch = null) {
+function accountAdapter({ config, browserOrigin, fetchImpl = globalThis.fetch, onChange = () => {} } = {},
+  { synthetic = false, sessionDispatch = null, checkout = null } = {}) {
   const runtime = validateRuntimeConfig(config, browserOrigin);
-  const existingSession = sessionDispatch !== null;
+  const existingSession = sessionDispatch !== null || checkout !== null;
+  let checkoutAttempt = null;
   let epoch = 0, queue = Promise.resolve(), capabilities = null;
   let state = Object.freeze({ status: 'unavailable', account: null, entitlements: null, message: 'Account service is unavailable in this preview.', ...(existingSession ? { error: null } : {}) });
   const emit = (status, message, account = null, entitlements = null, error = null) => {
+    checkout?.hide();
+    if (status === 'anonymous' || (checkoutAttempt && account && (account.accountId !== checkoutAttempt.accountId || entitlements.active.length))) {
+      checkoutAttempt = null;
+    }
     state = Object.freeze({ status, message, account, entitlements, ...(existingSession ? { error } : {}) }); onChange(state); return state;
   };
   const current = ticket => ticket === epoch;
-  async function request(path, method = 'GET', body) {
+  async function request(path, method = 'GET', body, key) {
     if (!runtime || typeof fetchImpl !== 'function') throw new Error('unavailable');
     const response = await fetchImpl(`${runtime.apiBase}${path}`, { method, credentials: 'include', cache: 'no-store', redirect: 'error',
-      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(key === undefined ? {} : { 'Idempotency-Key': key }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     if (!response.ok) { const error = new Error(response.status === 401 ? 'unauthenticated' : 'request_failed'); error.status = response.status; throw error; }
     return response.json();
   }
-  const failure = (error, ticket) => current(ticket) ? emit(error.status === 401 ? 'anonymous' : 'unavailable',
-    error.status === 401 ? 'Sign in to continue. Your session may have expired.' : 'Account readback failed. Access has not been confirmed.', null, null,
-    existingSession ? Object.freeze({ code: error.code ?? error.message, status: error.status ?? null, effect: 'none' }) : null) : state;
-  async function readback(ticket) {
+  function failure(error, ticket, effect = 'none') {
+    if (!current(ticket)) return state;
+    if (error?.message === 'account_changed') checkoutAttempt = null;
+    const anonymous = error?.status === 401;
+    const signIn = checkout ? 'No test session found. Check readiness after the test adapter signs in.'
+      : 'Sign in to continue. Your session may have expired.';
+    const code = checkout ? (anonymous ? 'unauthenticated' : 'account_unconfirmed') : error?.code ?? error?.message ?? 'unavailable';
+    return emit(anonymous ? 'anonymous' : 'unavailable',
+      anonymous ? signIn : 'Account readback failed. Access has not been confirmed.', null, null,
+      existingSession ? Object.freeze({ code, status: error?.status ?? null, effect }) : null);
+  }
+  async function membership(ticket, expected) {
     const first = parseMe(await request('/v1/me'));
-    if (!current(ticket)) return state;
+    if (!current(ticket)) return null;
+    if (expected && first.accountId !== expected.accountId) throw new Error('account_changed');
     const entitlements = parseEntitlements(await request('/v1/entitlements'), first);
-    if (!current(ticket)) return state;
+    if (!current(ticket)) return null;
+    let plans = [];
+    if (checkout && entitlements.purchaseCapabilities.status === 'configured_unverified' && !entitlements.active.length) {
+      try { plans = testCatalog(await request('/v1/purchases/web/catalog'), first); }
+      catch (error) {
+        // An absent or blocked catalog must not disable ordinary account readback.
+        if (error?.status === 401 || error?.status === 403) throw error;
+      }
+      if (!current(ticket)) return null;
+    }
     const second = parseMe(await request('/v1/me'));
-    if (!current(ticket)) return state;
+    if (!current(ticket)) return null;
     if (first.accountId !== second.accountId || first.appAccountToken !== second.appAccountToken || entitlements.accountId !== second.accountId || entitlements.appAccountToken !== second.appAccountToken) throw new Error('account_changed');
-    return emit('authenticated', 'Account confirmed by the server. App continuation is not configured.', second, entitlements);
+    return { account: second, entitlements, plans };
+  }
+  async function readback(ticket) {
+    const result = await membership(ticket);
+    if (!current(ticket)) return state;
+    const { account, entitlements, plans } = result;
+    emit('authenticated', 'Account confirmed by the server. App continuation is not configured.', account, entitlements);
+    // Keep a lost create keyed to its exact offer across unavailable reads.
+    if (checkoutAttempt && plans.length && !plans.some(item => sameOffer(item, checkoutAttempt.offer))) checkoutAttempt = null;
+    const choices = checkoutAttempt && !checkoutAttempt.offer.resume
+      ? plans.filter(item => sameOffer(item, checkoutAttempt.offer)) : plans;
+    if (choices.length && current(ticket)) checkout.show(choices, offer => beginCheckout(ticket, account, offer));
+    return state;
+  }
+  async function submitCheckout(attempt, { account, entitlements }, offer) {
+    const { plan, intent, resume } = offer;
+    if (checkoutAttempt?.accountId !== account.accountId || !sameOffer(checkoutAttempt.offer, offer)) {
+      checkoutAttempt = { accountId: account.accountId, offer, key: globalThis.crypto.randomUUID() };
+    }
+    let url;
+    try {
+      const body = resume ? { plan, intent, resume: true } : { plan, intent };
+      url = testCheckoutUrl(await request('/v1/purchases/web/checkout', 'POST', body, checkoutAttempt.key));
+    } catch (error) {
+      if (!current(attempt)) return;
+      if (error?.status === 401 || error?.status === 403) return failure(error, attempt);
+      if (error?.status === 409) {
+        checkoutAttempt = null;
+        return emit('authenticated', 'Checkout is blocked. Check your existing subscriptions before trying again.', account, entitlements);
+      }
+      return emit('authenticated', 'Test checkout could not be confirmed. Check readiness before trying again.', account, entitlements,
+        Object.freeze({ code: 'checkout_unconfirmed', status: error?.status ?? null, effect: 'unknown' }));
+    }
+    if (!current(attempt)) return;
+    try {
+      const last = parseMe(await request('/v1/me'));
+      if (!current(attempt)) return;
+      if (last.accountId !== account.accountId || last.appAccountToken !== account.appAccountToken) throw new Error('account_changed');
+      checkout.open(url);
+    } catch (error) { return failure(error, attempt, 'unknown'); }
+  }
+  function beginCheckout(ticket, account, offer) {
+    if (!current(ticket)) return;
+    // Consume this set of controls synchronously, before even the first queued read.
+    const attempt = ++epoch;
+    checkout.busy();
+    return serialized(async () => {
+      if (!current(attempt)) return;
+      try {
+        const fresh = await membership(attempt, account);
+        if (!current(attempt)) return;
+        if (!fresh.plans.some(item => sameOffer(item, offer))) {
+          return emit('authenticated', 'Membership or plan availability changed. Check readiness to see current options.', fresh.account, fresh.entitlements);
+        }
+        return await submitCheckout(attempt, fresh, offer);
+      } catch (error) { return failure(error, attempt); }
+    });
   }
   function serialized(operation) {
     if (sessionDispatch) return sessionDispatch.run(operation);
@@ -165,11 +283,11 @@ function accountAdapter({ config, browserOrigin, fetchImpl = globalThis.fetch, o
     const ticket = ++epoch; emit('anonymous', 'Account details cleared. Signing out…');
     if (!runtime) return Promise.resolve(emit('unavailable', 'Account service is unavailable; no server logout was performed.'));
     return serialized(async () => {
-      if (existingSession && !current(ticket)) return state;
+      if (sessionDispatch && !current(ticket)) return state;
       try {
         const result = await request('/api/auth/sign-out', 'POST', {});
         if (!object(result) || result.success !== true) throw new Error('invalid_signout');
-        return current(ticket) ? emit('anonymous', 'Signed out. Sign in to continue.') : state;
+        return current(ticket) ? emit('anonymous', checkout ? 'Test session signed out.' : 'Signed out. Sign in to continue.') : state;
       } catch (error) {
         const message = 'Local account details cleared. Server sign-out could not be confirmed; close this browser before sharing it.';
         const detail = existingSession ? Object.freeze({ code: 'signout_unconfirmed', status: error.status ?? null, effect: 'unknown' }) : null;
@@ -180,7 +298,7 @@ function accountAdapter({ config, browserOrigin, fetchImpl = globalThis.fetch, o
     });
   }
   function clear() {
-    epoch++; capabilities = null;
+    epoch++; capabilities = null; checkoutAttempt = null;
     return emit('unavailable', 'Local account details cleared. Local clear does not perform server sign-out.');
   }
   const credentialsUnavailable = () => { throw new Error('credential_submission_unavailable'); };
@@ -196,7 +314,7 @@ export function createAccountAdapter(options) { return accountAdapter(options); 
 
 export function createConfiguredAccountAdapter(options) {
   const configured = configuredSessionOptions(options);
-  return accountAdapter(configured, false, configured.sessionDispatch);
+  return accountAdapter(configured, { sessionDispatch: configured.sessionDispatch });
 }
 
 // Explicit local contract seam; never used by the page mount or real runtime configuration.
@@ -204,10 +322,48 @@ export function createSyntheticContractAdapter(options) {
   const runtime = validateRuntimeConfig(options?.config, options?.browserOrigin);
   if (!runtime || ![runtime.apiBase, runtime.verifiedBrowserOrigin].every(origin => new URL(origin).hostname.endsWith('.invalid')) ||
       typeof options?.fetchImpl !== 'function' || options.fetchImpl === globalThis.fetch) throw new Error('synthetic_transport_required');
-  return accountAdapter(options, true);
+  return accountAdapter(options, { synthetic: true });
 }
 
-export async function mountAccount(root, { fetchImpl = globalThis.fetch, browserOrigin = globalThis.location?.origin } = {}) {
+function testCheckoutPanel(root, openCheckout) {
+  const panel = root.querySelector('[data-checkout]');
+  if (!panel || typeof globalThis.crypto?.randomUUID !== 'function') return null;
+  const choices = panel.querySelector('[data-checkout-plans]');
+  const status = panel.querySelector('[data-checkout-status]');
+  return {
+    hide() {
+      panel.hidden = true;
+      choices.replaceChildren();
+      status.textContent = '';
+    },
+    show(plans, select) {
+      choices.replaceChildren(...plans.map(offer => {
+        const button = root.ownerDocument.createElement('button');
+        button.type = 'button';
+        button.className = 'button button-outline';
+        button.setAttribute('aria-describedby', 'checkout-help checkout-status');
+        const label = root.ownerDocument.createElement('strong');
+        label.textContent = offer.resume ? `Resume ${offer.label}` : offer.label;
+        button.append(label, ' ', offer.priceLabel);
+        button.addEventListener('click', () => select(offer));
+        return button;
+      }));
+      panel.hidden = false;
+    },
+    busy() {
+      status.textContent = 'Checking your plan for test checkout. Please wait.';
+      for (const button of choices.children) button.setAttribute('aria-disabled', 'true');
+    },
+    open(url) {
+      openCheckout(url);
+      status.textContent = 'Test checkout link captured. Check readiness to review your membership.';
+    },
+  };
+}
+
+export async function mountAccount(root, {
+  fetchImpl = globalThis.fetch, browserOrigin = globalThis.location?.origin, openCheckout,
+} = {}) {
   let config = null;
   try {
     const response = await fetchImpl('/assets/runtime-config.json', { credentials: 'omit', cache: 'no-store', redirect: 'error' });
@@ -215,21 +371,28 @@ export async function mountAccount(root, { fetchImpl = globalThis.fetch, browser
   } catch {}
   const status = root.querySelector('[data-account-status]'), member = root.querySelector('[data-member]');
   const forms = [...root.querySelectorAll('form')];
-  const adapter = createAccountAdapter({ config, browserOrigin, fetchImpl, onChange(state) {
+  // A static file alone cannot opt the page into account requests or hosted navigation.
+  const checkout = fetchImpl !== globalThis.fetch && typeof openCheckout === 'function' &&
+    browserOrigin === 'https://account.example.test' && validateRuntimeConfig(config, browserOrigin) &&
+    exactKeys(config, ['apiBase', 'verifiedBrowserOrigin', 'trackingEnabled', 'checkout', 'download']) &&
+    config.apiBase === 'https://api.example.test' && !config.trackingEnabled && config.download === null &&
+    exactKeys(config.checkout, ['enabled', 'environment']) && config.checkout.enabled === true &&
+    config.checkout.environment === 'test' ? testCheckoutPanel(root, openCheckout) : null;
+  const adapter = accountAdapter({ config: checkout ? config : null, browserOrigin, fetchImpl, onChange(state) {
     status.textContent = state.message;
-    member.textContent = state.account ? `${state.account.name} · ${state.account.onboardingComplete ? 'Onboarding complete' : 'Onboarding in progress'} · ${state.entitlements.active.includes('form_plus') ? 'Form Plus entitlement confirmed' : 'No active Form Plus entitlement'}. Download and checkout are unavailable.` : '';
+    member.textContent = state.account ? `${state.account.name} · ${state.account.onboardingComplete ? 'Onboarding complete' : 'Onboarding in progress'} · ${state.entitlements.active.includes('form_plus') ? 'Form Plus entitlement confirmed' : 'No active Form Plus entitlement'}.` : '';
     member.hidden = !state.account;
     for (const form of forms) form.querySelector('fieldset').disabled = true;
-    root.querySelector('[data-signout]').disabled = !validateRuntimeConfig(config, browserOrigin);
-    root.querySelector('[data-registration]').textContent = adapter.capabilities()?.registration === 'closed' ? 'Registration is closed.' : 'Registration availability is determined by the server allowlist.';
-  } });
-  for (const form of forms) form.addEventListener('submit', async event => {
-    event.preventDefault();
-    const data = new FormData(form), input = { email: data.get('email'), password: data.get('password'), name: data.get('name') };
-    form.querySelector('[name=password]').value = '';
-    await adapter[form.dataset.auth](input);
-  });
-  root.querySelector('[data-signout]').addEventListener('click', () => { forms.forEach(form => form.reset()); adapter.signout(); });
+    root.querySelector('[data-signout]').disabled = !checkout;
+    root.querySelector('[data-registration]').textContent = 'Registration and credential entry are disabled in this preview.';
+  } }, { checkout });
+  if (checkout) {
+    const view = root.ownerDocument.defaultView;
+    view.addEventListener('pagehide', adapter.clear);
+    view.addEventListener('pageshow', event => { if (event.persisted) return adapter.refresh(); });
+  }
+  for (const form of forms) form.addEventListener('submit', event => event.preventDefault());
+  root.querySelector('[data-signout]').addEventListener('click', () => { forms.forEach(form => form.reset()); return adapter.signout(); });
   root.querySelector('[data-refresh]').addEventListener('click', () => adapter.refresh());
   await adapter.refresh();
   return adapter;
@@ -237,5 +400,6 @@ export async function mountAccount(root, { fetchImpl = globalThis.fetch, browser
 
 if (typeof document !== 'undefined') {
   const root = document.querySelector('[data-account]');
-  if (root) mountAccount(root);
+  // The disposable checkout entry owns its mount and supplies both test callbacks.
+  if (root && !root.querySelector('[data-checkout]')) mountAccount(root);
 }

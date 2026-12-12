@@ -19,7 +19,7 @@ import { useReceiptAfterDismiss, useSchedule } from '../schedule/useSchedule';
 import { useCommandKey } from '../shared/commands';
 import { haptic } from '../shared/motion';
 import { focusAccessibility, useDockReporter, useHomeCovered } from '../shared/shellChrome';
-import { ShellStack, TabTransition, useContinuity, useToast, Notice } from '../shared/ui';
+import { ShellStack, TabTransition, useContinuity, useToast, Notice, PlainAction } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
   activeFrom, commandStateFrom, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ServerError,
@@ -101,11 +101,13 @@ function freezePlan(plan: StoredPlan): StoredPlan {
   return captured;
 }
 
-export function TrainingSlot(ctx: HomeSlotContext) {
+type TrainingProps = HomeSlotContext & { adaptiveCoach?: boolean; adaptiveChanges?: boolean };
+
+export function TrainingSlot(ctx: TrainingProps) {
   return <TrainingHome key={`${ctx.account.accountId}:${ctx.sessionGeneration}`} {...ctx} />;
 }
 
-function TrainingHome(ctx: HomeSlotContext) {
+function TrainingHome(ctx: TrainingProps) {
   const design = useLiveDesign();
   const { resources, appMode, account } = ctx;
   const loadUnit = account.preferences.loadUnit;
@@ -138,6 +140,10 @@ function TrainingHome(ctx: HomeSlotContext) {
     return session && session.status === 'active' && ctx.isCurrentSession() ? session : null;
   });
   const [tab, setTab] = useState<Tab>(seeded ? 'workout' : 'today');
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  useEffect(() => {
+    if (checkInOpen && ctx.adaptiveCoach !== true) setCheckInOpen(false);
+  }, [checkInOpen, ctx.adaptiveCoach]);
   const [progress, setProgress] = useState<ProgressRoute[]>([{ name: 'stats' }]);
   const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(seeded);
   const [resumeState, setResume] = useState<ResumeState>(IDLE);
@@ -356,6 +362,7 @@ function TrainingHome(ctx: HomeSlotContext) {
       });
     }
     setResume(IDLE);
+    if (id === 'coach') setCheckInOpen(false);
     if (id === from) { if (id === 'progress' && progressRef.current.length > 1) popProgressToRoot(); return; }
     haptic('selection');
     setTab(id);
@@ -437,11 +444,36 @@ function TrainingHome(ctx: HomeSlotContext) {
   const goToWorkout = () => { if (isCurrent()) { setResume(IDLE); setTab('workout'); } };
   const todayCard = resolveToday({ view: scheduleSnapshot.view, legacyPlans: ctx.plans, activePlan: ctx.activePlan, active: activeSession });
   const recapShown = tab === 'progress' && !needsSource && route.name === 'recap' && legacySession.status === 'ready';
+  // A mixed or paged history can contain an active workout absent from the legacy view or a first-page refresh.
+  const hasActiveWorkout = () => openSession !== null || activeOwner.current !== null
+    || (history.status === 'ready' && history.value.items.some(x => x.status === 'active'));
   let screen;
-  if (tab === 'coach') {
+  if (tab === 'coach' && ctx.adaptiveCoach === true && checkInOpen) {
+    const { AdaptiveCoach } = require('../adaptive/AdaptiveCoach') as typeof import('../adaptive/AdaptiveCoach');
+    const workoutState = hasActiveWorkout() ? 'active'
+      : start?.state.status === 'unknown' || history.status === 'error' || availability === 'unavailable'
+        || (history.status === 'ready' && history.refreshError) ? 'unavailable'
+      : history.status === 'loading' || history.refreshing || availability === 'loading' || start?.state.status === 'pending' || resumeFlight.current
+        ? 'checking' : 'idle';
+    screen = <>
+      <AdaptiveCoach changesEnabled={ctx.adaptiveChanges === true}
+        onPlanChanged={() => { if (isCurrent()) void latest.current.reload(); }}
+        account={account} appMode={appMode} workoutState={workoutState}
+        plan={selectedSource ?? (selectedPlan === null ? ctx.activePlan : ctx.plans.find(p => p.id === selectedPlan) ?? null)}
+        exercises={ctx.exercises} api={resources.api} sessionGeneration={ctx.sessionGeneration}
+        isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />
+      <PlainAction label="Back to Coach" lead="chevron-left" chevron={null} placement="centered"
+        onPress={() => { if (isCurrent()) setCheckInOpen(false); }} />
+    </>;
+  } else if (tab === 'coach') {
     const summaries = coachSummaries(account.preferences, scheduleSnapshot.view);
     screen = <CoachHub today={todayCard} exercises={exercises} planForCues={todayCard.kind === 'scheduled' ? todayCard.plan : ctx.activePlan}
       activePlan={ctx.activePlan} planCount={ctx.plans.length} {...summaries}
+      onOpenCheckIn={ctx.adaptiveCoach === true ? () => {
+        if (!isCurrent() || tabRef.current !== 'coach' || latest.current.adaptiveCoach !== true) return;
+        setCheckInOpen(true);
+        if (!hasActiveWorkout() && (history.status === 'error' || (history.status === 'ready' && !history.refreshing))) void loadHistory();
+      } : undefined}
       onOpenToday={() => { if (isCurrent()) setTab('today'); }}
       onReschedule={ctx.schedule ? openReschedule : undefined}
       onResume={() => { if (todayCard.kind === 'active') void resume(todayCard.session); }}

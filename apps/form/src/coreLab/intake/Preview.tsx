@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -108,7 +109,7 @@ export function Movements({ theme, plan, profile }: SummaryProps) {
         const weight = move.weighted && move.kg > 0 ? loadLabel(move.kg, profile.unit) : 'No added weight';
         const target = `${countLabel(move.sets, 'set')} of ${move.reps} reps`;
         return (
-          <View key={move.id} style={{ borderColor: theme.line, borderBottomWidth: 1 }}>
+          <View key={move.id} style={{ borderColor: theme.line, borderBottomWidth: v3.stroke.line }}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
               accessibilityLabel={`${move.name}, ${target}, ${weight}`} testID={`intake-move-${index}`}
               accessibilityHint={open ? 'Hide movement cue' : 'Show movement cue'}
@@ -139,16 +140,16 @@ export function Movements({ theme, plan, profile }: SummaryProps) {
 
 const s = StyleSheet.create({
   quick: { flexGrow: 1 },
-  summary: { gap: 4, marginBottom: 8 },
-  planTitle: { fontSize: 23, lineHeight: 28 },
-  details: { gap: 12 },
+  summary: { gap: v3.space.s4, marginBottom: v3.space.s8 },
+  planTitle: { fontSize: v3.typeSize.pt23, lineHeight: v3.leading.pt28 },
+  details: { gap: v3.space.s12 },
   label: { flex: 1 },
-  aim: { minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center' },
-  moves: { gap: 4 },
-  row: { minHeight: 60, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  ordinal: { fontSize: 24, lineHeight: 30, fontVariant: ['tabular-nums'], minWidth: 20 },
-  main: { flex: 1, gap: 2 },
-  cue: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 16 },
+  aim: { minHeight: v3.size.pt48, flexDirection: 'row', gap: v3.space.s12, alignItems: 'center' },
+  moves: { gap: v3.space.s4 },
+  row: { minHeight: v3.size.pt60, paddingVertical: v3.space.s12, flexDirection: 'row', alignItems: 'center', gap: v3.space.s12 },
+  ordinal: { fontSize: v3.typeSize.pt24, lineHeight: v3.leading.pt30, fontVariant: ['tabular-nums'], minWidth: v3.size.pt20 },
+  main: { flex: 1, gap: v3.space.s2 },
+  cue: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, paddingBottom: v3.space.s16 },
   stacked: { flexDirection: 'column-reverse', alignItems: 'flex-start' },
   hint: { flexShrink: 1 },
 });

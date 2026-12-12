@@ -3,6 +3,8 @@
 // copy does, and it is rendered from a verified plan.
 import type { CommitStage, CommitStatus } from '../commit';
 
+const heightLabel = 'Height';
+
 export const COPY = {
   welcome: {
     title: 'Step onto the mat.',
@@ -61,7 +63,7 @@ export const COPY = {
     set: 'Set',
     close: 'Close',
     rather: 'Rather not say',
-    fieldTitle: { age: 'Age', height: 'Height', weight: 'Weight' },
+    fieldTitle: { age: 'Age', height: heightLabel, weight: 'Weight' },
     add: 'Add',
     notShared: 'Not shared',
     feet: 'ft',

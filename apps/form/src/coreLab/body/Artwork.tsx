@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
@@ -179,7 +180,7 @@ export function PoseArt({ theme, pose, marks = false, cropped = false, lowerElbo
 }
 
 const s = StyleSheet.create({
-  tape: { width: '100%', aspectRatio: 336 / 182, maxWidth: 396, alignSelf: 'center' },
-  pose: { width: '100%', aspectRatio: 336 / 292, maxWidth: 352, alignSelf: 'center' },
-  label: { position: 'absolute', marginTop: -16, height: 32, right: '71%', justifyContent: 'center' },
+  tape: { width: '100%', aspectRatio: 336 / 182, maxWidth: v3.size.pt396, alignSelf: 'center' },
+  pose: { width: '100%', aspectRatio: 336 / 292, maxWidth: v3.size.pt352, alignSelf: 'center' },
+  label: { position: 'absolute', marginTop: -v3.space.s16, height: v3.size.pt32, right: `${v3.percent.p71}%` as const, justifyContent: 'center' },
 });

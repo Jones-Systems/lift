@@ -4,6 +4,8 @@ import Foundation
 import CoreFoundation
 import UIKit
 import ImageIO
+import CoreImage
+import CoreVideo
 
 struct PhotoLease: Equatable {
   let id: String
@@ -45,6 +47,7 @@ final class FormPhotoLeaseEngine {
   let queue = DispatchQueue(label: "form.photo.capture")
   // Source guard only. A new reviewed source revision plus native qualification is required to enable it.
   private let activationEnabled = false
+  private let analysisQualified = false
   private let lifecycleLock = NSLock()
   private var lifecycleGeneration: UInt64 = 0
   private var isForeground = true
@@ -59,7 +62,8 @@ final class FormPhotoLeaseEngine {
   private var releasedScope: PhotoScope?
   private var session: AVCaptureSession?
   private var output: AVCapturePhotoOutput?
-  private var frames: [String: PhotoStoredFrame] = [:]
+  private var frames: [String: PhotoLeasedFrame] = [:]
+  private lazy var imageContext = CIContext(options: [.cacheIntermediates: false])
   private var views = Set<String>()
   private var request: PhotoRequest?
   private var interruptionObserver: NSObjectProtocol?
@@ -95,7 +99,6 @@ final class FormPhotoLeaseEngine {
     }
     let captureSession = AVCaptureSession()
     lease = requested; leaseLifecycle = stamp; leaseScope = scope; releasedLease = nil; session = captureSession
-    previews.bind(requested, scope: scope)
     captureSession.beginConfiguration()
     do {
       guard captureSession.canSetSessionPreset(.photo) else { throw failure("native_capture_unavailable") }
@@ -124,7 +127,10 @@ final class FormPhotoLeaseEngine {
       _ = self.release(requested)
     }
     leaseDeadline = deadline
-    queue.asyncAfter(deadline: .now() + 60, execute: deadline)
+    let expires = DispatchTime.now() + 60
+    previews.bind(requested, scope: scope, expires: expires)
+    guard current(requested) else { _ = release(requested); throw failure("stale_session") }
+    queue.asyncAfter(deadline: expires, execute: deadline)
     return ["leaseId": requested.id, "requestId": requested.requestID, "operationId": requested.operationID!]
   }
 
@@ -143,6 +149,14 @@ final class FormPhotoLeaseEngine {
   }
 
   private func beginCapture(_ requested: PhotoLease, view: String, replacedFrame: String?, output: AVCapturePhotoOutput, promise: Promise) {
+      let supported = output.availablePhotoPixelFormatTypes
+      let formats = [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_32BGRA]
+      guard let format = formats.first(where: { supported.contains($0) }) else {
+        promise.reject("capture_unavailable", "Uncompressed capture is unavailable.")
+        _ = release(requested)
+        return
+      }
       let delegate = PhotoRequest(lease: requested, view: view, replacedFrame: replacedFrame, promise: promise, engine: self)
       request = delegate
       let deadline = DispatchWorkItem { [weak self, weak delegate] in
@@ -152,7 +166,7 @@ final class FormPhotoLeaseEngine {
       }
       delegate.deadline = deadline
       queue.asyncAfter(deadline: .now() + 15, execute: deadline)
-      let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+      let settings = AVCapturePhotoSettings(format: [kCVPixelBufferPixelFormatTypeKey as String: format])
       settings.flashMode = .off
       output.capturePhoto(with: settings, delegate: delegate)
   }
@@ -258,7 +272,7 @@ final class FormPhotoLeaseEngine {
           let ticket = self.previews.existing(id, frame: frame, lease: requested, scope: scope) else {
           throw self.failure("preview_unavailable")
         }
-        guard let image = self.boundedPreviewImage(stored.data) else { throw self.failure("preview_unavailable") }
+        let image = UIImage(cgImage: stored.image)
         DispatchQueue.main.async { [weak self, weak view] in
           guard let self, let view, view.accepts(renderStamp),
             self.withLifecycle(stamp, { ticket.attach(image, to: view) }) else { promise.reject("stale_preview", "Preview is no longer current."); return }
@@ -268,23 +282,53 @@ final class FormPhotoLeaseEngine {
     }
   }
 
-  // Resource bound only: output thumbnail dimensions never exceed 1024 x 1024; decoder/cache/RSS behavior remains unqualified.
-  private func boundedPreviewImage(_ data: Data) -> UIImage? {
-    guard activationEnabled else { return nil }
+  // Preview and Vision share a bounded, upright raster during this lease. Cache and erasure behavior remain unqualified.
+  private func leasedImage(_ photo: AVCapturePhoto) -> CGImage? {
+    guard let pixels = photo.pixelBuffer, CVPixelBufferGetDataSize(pixels) <= 64 * 1024 * 1024,
+      let raw = photo.metadata[kCGImagePropertyOrientation as String] as? NSNumber,
+      let orientation = CGImagePropertyOrientation(rawValue: raw.uint32Value) else { return nil }
     return autoreleasepool {
-      let sourceOptions = [kCGImageSourceShouldCache as String: false] as CFDictionary
-      guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
-      let options: [String: Any] = [
-        kCGImageSourceCreateThumbnailFromImageAlways as String: true,
-        kCGImageSourceCreateThumbnailWithTransform as String: true,
-        kCGImageSourceThumbnailMaxPixelSize as String: 1024,
-        kCGImageSourceShouldAllowFloat as String: false,
-        kCGImageSourceShouldCache as String: false
-      ]
-      guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-        image.width > 0, image.height > 0, image.width <= 1024, image.height <= 1024 else { return nil }
-      return UIImage(cgImage: image)
+      let source = CIImage(cvPixelBuffer: pixels).oriented(orientation)
+      let size = source.extent.size
+      guard min(size.width, size.height) >= 320, max(size.width, size.height) <= 8192 else { return nil }
+      let scale = min(1, 1024 / max(size.width, size.height))
+      let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+      // Render now so the next capture does not depend on an outstanding camera pixel buffer.
+      guard let image = imageContext.createCGImage(scaled, from: scaled.extent,
+        format: .RGBA8, colorSpace: nil, deferred: false),
+        image.width <= 1024, image.height <= 1024 else { return nil }
+      return image
     }
+  }
+
+  // This synchronous witness never waits for camera work. Close and retake revoke the registry immediately.
+  func isAnalysisCurrent(_ value: [String: Any], consent: [String: Any], scope: [String: Any]) -> Bool {
+    guard activationEnabled, analysisQualified, lifecycleSnapshot() != nil,
+      AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
+      let pair = PhotoAnalysisPair(value, consent: consent, scope: scope) else { return false }
+    return previews.contains(pair)
+  }
+
+  func analyze(_ value: [String: Any], consent: [String: Any], scope: [String: Any]) throws -> [String: Any] {
+    guard activationEnabled, analysisQualified else { throw failure("analysis_unqualified") }
+    guard let pair = PhotoAnalysisPair(value, consent: consent, scope: scope),
+      let operation = pair.lease.operationID, request == nil, leaseScope == pair.scope,
+      let front = frames[pair.front], front.view == "front",
+      let side = frames[pair.side], side.view == "side" else { throw failure("analysis_unavailable") }
+    func checkPair() throws {
+      guard current(pair.lease), previews.contains(pair), session?.isRunning == true,
+        AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { throw failure("stale_session") }
+    }
+    try checkPair()
+    let first: [String: Any]
+    do { first = try FormPhotoVision.observe(front, id: pair.front) }
+    catch { throw failure("analysis_unavailable") }
+    try checkPair()
+    let second: [String: Any]
+    do { second = try FormPhotoVision.observe(side, id: pair.side) }
+    catch { throw failure("analysis_unavailable") }
+    try checkPair()
+    return ["leaseId": pair.lease.id, "operationId": operation, "front": first, "side": second]
   }
 
   private func cameraDescriptionPresent() -> Bool {
@@ -336,13 +380,12 @@ final class FormPhotoLeaseEngine {
   fileprivate func processed(_ photo: AVCapturePhoto, error: Error?, request: PhotoRequest) {
     queue.async { [weak self, weak request] in
       guard let self, let request, self.request === request, self.current(request.lease), !request.settled else { return }
-      guard error == nil, let data = photo.fileDataRepresentation(), data.count <= 24 * 1024 * 1024 else {
-        request.data = nil
+      guard error == nil, let image = self.leasedImage(photo) else {
+        request.image = nil
         if request.replacedFrame == nil { request.reject("photo_processing_failed"); _ = self.release(request.lease) }
         return
       }
-      // Native Data remains opaque. No URL, disk write, Photos-library save, log or upload is added here.
-      request.data = data
+      request.image = image
     }
   }
 
@@ -350,9 +393,9 @@ final class FormPhotoLeaseEngine {
     queue.async { [weak self] in
       guard let self, self.request === request else { return }
       request.deadline?.cancel(); request.deadline = nil
-      if self.current(request.lease), !request.settled, error == nil, let data = request.data {
+      if self.current(request.lease), !request.settled, error == nil, let image = request.image {
         let frame = UUID().uuidString
-        self.frames[frame] = PhotoStoredFrame(view: request.view, data: data); self.views.insert(request.view)
+        self.frames[frame] = PhotoLeasedFrame(view: request.view, image: image); self.views.insert(request.view)
         if let scope = self.leaseScope, let reference = try? PhotoFrameReference([
           "leaseId": request.lease.id, "frameId": frame, "view": request.view]) {
           self.previews.register(reference, lease: request.lease, scope: scope)
@@ -365,7 +408,7 @@ final class FormPhotoLeaseEngine {
         request.resolve(["leaseId": request.lease.id, "view": request.view, "status": "failed",
           "replacedFrameId": replaced, "reason": "capture_failed"])
       } else { request.reject("capture_cancelled") }
-      request.data = nil
+      request.image = nil
       self.request = nil
       // didFinishCapture is the terminal delegate event. Earlier cancellation alone cannot prove retirement.
       if self.leaseLifecycle == nil { _ = self.release(request.lease) }
@@ -378,7 +421,7 @@ final class FormPhotoLeaseEngine {
     previews.invalidateAll()
     leaseDeadline?.cancel(); leaseDeadline = nil
     frames.removeAll(); views.removeAll()
-    request?.data = nil; request?.reject("capture_cancelled")
+    request?.image = nil; request?.reject("capture_cancelled")
     request?.deadline?.cancel(); request?.deadline = nil
     session?.stopRunning()
     if let observer = interruptionObserver { NotificationCenter.default.removeObserver(observer) }
@@ -427,7 +470,7 @@ fileprivate final class PhotoRequest: NSObject, AVCapturePhotoCaptureDelegate {
   let replacedFrame: String?
   private let promise: Promise
   private weak var engine: FormPhotoLeaseEngine?
-  var data: Data?
+  var image: CGImage?
   var deadline: DispatchWorkItem?
   private(set) var settled = false
 

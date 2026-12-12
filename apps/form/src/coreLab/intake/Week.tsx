@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { WEEKDAY_SHORT, WEEKDAY_LONG, shortDay, longDate } from '../../features/onboarding/v3/weekPlacement';
@@ -153,18 +154,18 @@ export function Week({ theme, profile, plan, today, change, edit }: WeekProps) {
 }
 
 const s = StyleSheet.create({
-  week: { gap: 12 },
-  list: { gap: 8 },
-  strip: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  day: { flex: 1, gap: 6, alignItems: 'center' },
+  week: { gap: v3.space.s12 },
+  list: { gap: v3.space.s8 },
+  strip: { flexDirection: 'row', justifyContent: 'space-between', gap: v3.space.s4 },
+  day: { flex: 1, gap: v3.space.s6, alignItems: 'center' },
   today: { flex: 1.35 },
-  marker: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  paceMarker: { borderRadius: 5 },
-  groveMarker: { borderTopRightRadius: 4, borderBottomLeftRadius: 4 },
-  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  row: { minHeight: 49, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 8, paddingVertical: 8, gap: 4, borderBottomWidth: 1 },
+  marker: { width: v3.size.pt28, height: v3.size.pt28, borderRadius: v3.radius.r14, borderWidth: v3.stroke.outline, alignItems: 'center', justifyContent: 'center' },
+  paceMarker: { borderRadius: v3.radius.r5 },
+  groveMarker: { borderTopRightRadius: v3.radius.r4, borderBottomLeftRadius: v3.radius.r4 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: v3.space.s8 },
+  row: { minHeight: v3.size.pt49, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: v3.space.s8, paddingVertical: v3.space.s8, gap: v3.space.s4, borderBottomWidth: v3.stroke.line },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  date: { flexDirection: 'row', alignItems: 'center', gap: 12, maxWidth: '100%' },
+  date: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, maxWidth: '100%' },
   shrink: { flexShrink: 1 },
 });

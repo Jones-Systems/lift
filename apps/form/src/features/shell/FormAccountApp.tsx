@@ -103,6 +103,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [data, setData] = useState<Data>(EMPTY);
   const [routes, setRoutes] = useState<Route[]>([{ name: 'home' }]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [closureStatus, setClosureStatus] = useState<ReturnType<LifecycleHostSession['recovery']>>(null);
+  useEffect(() => () => closureStatus?.dispose(), [closureStatus]);
   const [fatal, setFatal] = useState<string | null>(null);
   /** The Settings-row editor currently open over the shell; `session` fences it to the session that opened it. */
   const [editSheet, setEditSheet] = useState<{ target: ShellEditTarget; session: string } | null>(null);
@@ -125,6 +127,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
 
   const epochRef = useRef(0);
   const authTransition = useRef<AuthTransition | null>(null);
+  const loadingAccount = useRef<{ resources: typeof resources; epoch: number; guard: AuthAttemptGuard } | null>(null);
   const [shellGeneration] = useState(commandKey);
   const mounted = useRef(true);
   const heldVoiceScope = useRef<SharedVoiceScope | null>(null);
@@ -283,6 +286,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     firstWorkout.current = null; backToToday.current = false;
     setData(EMPTY);
     transitionRoutes([{ name: 'home' }]);
+    setClosureStatus(null);
     setNotice(message);
     setPhase('signed-out');
   }, [transitionRoutes, expireVoiceScope]);
@@ -306,8 +310,15 @@ export function FormAccountApp(props: FormAccountAppProps) {
 
   useEffect(() => {
     const subscription = resources.api.subscribeAuthChanges(source => {
-      if (!mounted.current || currentResources.current !== resources || !latest.current.account ||
-        accountAuth.current?.resources !== resources || accountAuth.current.guard.isCurrent()) return;
+      if (!mounted.current || currentResources.current !== resources) return;
+      // A startup 401 invalidates the session before secure storage settles. The
+      // sibling read can fail first, and there is no installed account to evict yet.
+      const loading = loadingAccount.current;
+      if (loading?.resources === resources && loading.epoch === epochRef.current && !loading.guard.isCurrent()) {
+        signedOut(COPY.signedOut);
+        return;
+      }
+      if (!latest.current.account || accountAuth.current?.resources !== resources || accountAuth.current.guard.isCurrent()) return;
       const security = securityAdmission.current;
       if (security && source === security.credentials.replacementGuard && security.isCurrentSession()) return;
       const transition = authTransition.current;
@@ -363,19 +374,27 @@ export function FormAccountApp(props: FormAccountAppProps) {
   useEffect(() => {
     if (!props.lifecycleSession || !voiceScope) { setLifecycleBinding(null); return; }
     const { accountId, accountEpoch, authSessionId } = voiceScope.account;
-    const host = props.lifecycleSession({ accountId, sessionKey: authSessionId, voiceScope,
+    const host: LifecycleHostSession = props.lifecycleSession({ accountId, sessionKey: authSessionId, voiceScope,
       isCurrent: voiceScope.isCurrent,
       claimAccessDisabled() {
         if (!voiceScope.isCurrent() || epochRef.current !== accountEpoch || latest.current.account?.accountId !== accountId) throw sessionChanged();
         signedOut(null);
         const cleanupEpoch = epochRef.current;
-        return { isCurrent: () => mounted.current && epochRef.current === cleanupEpoch && latest.current.account === null,
-          disposeSpeech: () => speech.dispose() };
+        const ownsCleanup = () => mounted.current && currentResources.current === resources
+          && epochRef.current === cleanupEpoch && latest.current.account === null;
+        if (host.accountClosureEnabled) {
+          // Preserve the original account's receipt without rebinding an authenticated controller.
+          const status = host.recovery({ accountId, baseURL: resources.api.baseURL,
+            sessionKey: authSessionId + ':receipt', isCurrent: ownsCleanup });
+          if (ownsCleanup()) setClosureStatus(status);
+          else status?.dispose();
+        }
+        return { isCurrent: ownsCleanup, disposeSpeech: () => speech.dispose() };
       },
     });
     setLifecycleBinding({ key: authSessionId, host });
     return () => host.dispose();
-  }, [props.lifecycleSession, voiceScope, speech, signedOut]);
+  }, [props.lifecycleSession, voiceScope, speech, signedOut, resources]);
 
   /** A 401 or a settled result for `who`: acts only while that session is still the current one. */
   const unauthenticatedFor = useCallback((who: Actor) => { if (isCurrent(who)) signedOut(COPY.signedOut); }, [isCurrent, signedOut]);
@@ -445,10 +464,17 @@ export function FormAccountApp(props: FormAccountAppProps) {
     transitionRoutes([{ name: 'home' }]);
     setPhase('loading'); setFatal(null);
     const auth = resources.api.captureAuthContext();
+    const loading = { resources, epoch, guard: auth };
+    loadingAccount.current = loading;
     try {
       const [account, entitlements] = await Promise.all([resources.account(), resources.entitlements()]);
       if (!auth.isCurrent() || !isCurrent({ epoch, accountId: account.accountId })) return;
-      const settings = await resources.settings().catch(() => null);
+      const settings = await resources.settings().catch(error => {
+        // A 401 invalidates the transport guard before the account has been installed.
+        // Let the current load attempt use its signed-out path instead of abandoning the spinner.
+        if (error instanceof ApiError && error.status === 401) throw error;
+        return null;
+      });
       const who: Actor = { epoch, accountId: account.accountId };
       if (!auth.isCurrent() || !isCurrent(who)) return;
       if (entitlements.accountId !== account.accountId || (settings && settings.accountId !== account.accountId)) {
@@ -474,6 +500,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       if (!auth.isCurrent()) return;
       setFatal(errorCopy(error));
       setPhase('error');
+    } finally {
+      if (loadingAccount.current === loading) loadingAccount.current = null;
     }
   }, [resources, loadPlans, isCurrent, signedOut, transitionRoutes, expireVoiceScope]);
 
@@ -624,6 +652,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
         </Screen>
       ) };
     }
+    if (phase === 'signed-out' && closureStatus?.context.isCurrent()) {
+      const { AccountLifecycleScreen } = require('../../account-lifecycle/AccountLifecycleScreen') as typeof import('../../account-lifecycle/AccountLifecycleScreen');
+      return { covered: false, node: (
+        <AccountLifecycleScreen context={closureStatus.context} backLabel="Sign in"
+          onBack={() => { if (closureStatus.context.isCurrent()) setClosureStatus(null); }} />
+      ) };
+    }
     if (phase === 'signed-out' || !data.account || !accountSession) {
       const who = actor();
       const authProps = { resources, capabilities, identity: props.identity, notice,
@@ -653,6 +688,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
     /** Late child results for another account (or an earlier session) are dropped. */
     const commitAccount = (next: Account) => { if (currentView() && next.accountId === who.accountId) commitFor(who, (d) => ({ ...d, account: next })); };
 
+    const createPlanAfterSetup = () => {
+      if (!currentView()) return;
+      onboardingLaunch.current = null;
+      backToToday.current = false;
+      setPhase('ready');
+      transitionRoutes([{ name: 'home' }, { name: 'plans', back: 'Today' }, { name: 'plan-edit', planId: null }], currentView);
+      void reload();
+    };
     if (phase === 'onboarding' && isOnboardingV3Enabled()) {
       const launch = onboardingLaunch.current;
       const resume = launch?.phase === 'onboarding' ? launch : null;
@@ -677,7 +720,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
         <SignedInOnboarding mode={resume?.mode ?? 'signed-in-resume'} marker={resume?.mode === 'resume-handoff' ? resume.marker : null}
           account={account} resources={scopedResources} isCurrentSession={currentView} firstPlan={props.firstPlan}
           firstWorkout={props.renderHome ? { renderHome: true, renderSourceTraining: !!props.renderSourceTraining } : undefined}
-          backToToday={backToToday.current}
+          backToToday={backToToday.current} onCreatePlan={createPlanAfterSetup}
           onAccount={commitAccount} onUnauthenticated={unauthenticated} onDone={finish} />
       ) };
     }
@@ -687,6 +730,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
           firstPlanCommand={props.firstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
           notifications={props.notifications} onOpenSystemSettings={props.onOpenSystemSettings}
           onAccount={commitAccount} onUnauthenticated={unauthenticated}
+          onCreatePlan={createPlanAfterSetup}
           onDone={() => { if (currentView()) { setPhase('ready'); transitionRoutes([{ name: 'home' }], currentView); void reload(); } }} />
       ) };
     }
@@ -1066,7 +1110,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }
     const covered = screen !== null;
     const routeKey = `${route.name}:${routes.length}:${routeIdentity(route)}`;
-    return { covered, node: (
+    const content = (
       <FocusReturnProvider value={focusReturn}><View style={s.fill}>
         <HomeLayer key={`home:${sessionKey}`} covered={covered} testID="shell-home-layer">
           <HomeCoveredProvider value={covered}><DockReporterProvider value={reportDock}>{home}</DockReporterProvider></HomeCoveredProvider>
@@ -1078,7 +1122,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
           schedule={scheduleController ?? undefined} savePreferences={scopedSavePreferences} saveProfile={scopedSaveProfile}
           onClose={() => setEditSheet(null)} onOpenWeek={() => transitionRoutes([{ name: 'home' }], currentView)} />
       </View></FocusReturnProvider>
-    ) };
+    );
+    if (!props.wrapMembership || !props.renderMembership) return { covered, node: content };
+    return { covered, node: props.wrapMembership(featureCtx, entitlements => {
+      if (!currentView() || entitlements.accountId !== who.accountId) return;
+      commitFor(who, d => ({ ...d, entitlements }));
+    }, content) };
   };
 
   const { node, covered: routeCovered } = renderPhase();

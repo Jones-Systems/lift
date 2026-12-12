@@ -1,8 +1,9 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import type { CompiledClip } from '../../features/shared/figure/clip';
 import { JOINTS, RIG_CONTACTS, RIG_PARTS, solveRig } from '../../features/shared/figure/rig';
 
 // The rail and the hands share the mat's coordinate system at every figure size.
-export const CALF_RAIL = { left: 151, top: 113, palmX: 170 } as const;
+export const CALF_RAIL = { left: v3.offset.pt151, top: v3.offset.pt113, palmX: 170 } as const;
 
 const palm = RIG_CONTACTS.nearPalm;
 const wrist = RIG_PARTS[palm.part];

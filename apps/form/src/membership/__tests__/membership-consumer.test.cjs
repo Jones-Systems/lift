@@ -23,7 +23,10 @@ const PROOF = { transactionId: 'synthetic-transaction', originalTransactionId: '
   expirationDateMs: null, revocationDateMs: null, localVerification: 'verified', productAllowed: true,
   jwsRepresentation: 'synthetic.receipt', source: 'purchase' };
 const INVITE = { invitationId: 'invite-a', familyId: 'family-a', ownerAccountId: 'owner-a' };
-const entitlement = (active = []) => ({ ...ACCOUNT, grants: [], active, purchases: {
+const entitlement = (active = []) => ({ ...ACCOUNT, grants: active.map(entitlement => ({
+  id: 'synthetic-grant', source: 'apple', sourceId: '42', environment: 'Sandbox', entitlement,
+  grantedAt: '2026-01-01T00:00:00Z', expiresAt: null, active: true,
+})), active, purchases: {
   status: 'unconfigured', environment: 'Sandbox', chargesEnabled: false,
   verification: 'apple_jws_offline', onlineCertificateRevocation: false } });
 const familySnapshot = () => ({ kind: 'commercial_family', familyId: 'family-a', revision: '2', ownerAccountId: 'owner-a', totalSeats: 5,
@@ -131,12 +134,12 @@ test('purchase delegation captures the token and only server readback activates 
   const operation = f.consumer.purchase(PRODUCT.id);
   await entered.promise;
   assert.deepEqual(f.consumer.getState().membership.entitlements.active, []);
-  f.server.entitlements = entitlement(['server-membership']);
+  f.server.entitlements = entitlement(['form_plus']);
   delivery.resolve({ status: 'finished', transactionId: PROOF.transactionId, serverDeliveryId: 'server-receipt' });
   await operation;
   assert.deepEqual(f.calls.find(call => call[0] === 'purchase'), ['purchase', PRODUCT.id, ACCOUNT.appAccountToken]);
   assert.equal(f.consumer.getState().membership.status, 'active');
-  assert.deepEqual(f.consumer.getState().membership.entitlements.active, ['server-membership']);
+  assert.deepEqual(f.consumer.getState().membership.entitlements.active, ['form_plus']);
 });
 
 test('unknown purchase delegates reconciliation without replaying purchase and returns recovery copies', async () => {

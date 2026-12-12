@@ -1,5 +1,6 @@
 // The pieces of the Progress ranges and movement pages: the range bar, the range's totals, a movement row, the
 // per-workout trend, and the number that rolls. The optional highlight uses the same covered history as the range.
+import { tokens as v3 } from '../shared/editions.tokens';
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
@@ -316,7 +317,7 @@ const s = StyleSheet.create({
   period: { minHeight: L.frame.minimumTarget, justifyContent: 'center', alignItems: 'center', paddingVertical: t.space.s4 },
   segment: { flex: 1, minWidth: 0 },
   periodText: { textAlign: 'center', maxWidth: '100%' },
-  pressed: { opacity: 0.75 },
+  pressed: { opacity: v3.alpha.a75 },
   stack: { gap: t.space.s12 },
   stat: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s8, flexWrap: 'wrap' },
   statRule: { borderBottomWidth: t.stroke.divider, paddingBottom: t.space.s12, rowGap: t.space.s0 },

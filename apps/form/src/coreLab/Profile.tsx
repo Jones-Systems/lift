@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../features/shared/editions.tokens';
 import { Pressable, View, ScrollView, StyleSheet } from 'react-native';
 import { Icon, type IconName } from '../features/shared/icons';
 import { Action, Back, Type } from './kit';
@@ -53,7 +54,7 @@ export function Account({ design: { theme, Scene }, reduced, back, visit, signIn
 }
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 36, gap: 18, flexGrow: 1 },
-  row: { flexDirection: 'row', gap: 14, alignItems: 'center', minHeight: 64, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  page: { paddingHorizontal: v3.space.s22, paddingTop: v3.space.s8, paddingBottom: v3.space.s36, gap: v3.space.s18, flexGrow: 1 },
+  row: { flexDirection: 'row', gap: v3.space.s14, alignItems: 'center', minHeight: v3.size.pt64, paddingVertical: v3.space.s12, borderBottomWidth: StyleSheet.hairlineWidth },
   fill: { flex: 1 },
 });

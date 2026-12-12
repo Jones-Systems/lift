@@ -5,8 +5,10 @@ run-name: >-
 
 on:
   workflow_dispatch:
+  push:
+    branches: [build/lift]
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -18,7 +20,7 @@ concurrency:
 jobs:
   public-checks:
     name: Public app, API and portable checks
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -38,13 +40,21 @@ jobs:
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Check public boundary
+        run: |
+          python3 -B scripts/public-boundary.py
+          python3 -B scripts/public-boundary.test.py
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            services/api/package-lock.json
+            apps/form/package-lock.json
       - name: Check CI placement contract
         run: python3 -B scripts/ci-placement.test.py
       - name: Run named public groups with locked dependencies
-        run: python3 -B scripts/run-public-checks.py --install --output public-check-evidence
+        run: python3 -B scripts/run-public-checks.py --install --npm-cache "$(npm config get cache)" --output public-check-evidence
       - name: Retain selected commands and exact source evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

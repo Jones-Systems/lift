@@ -1,20 +1,15 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { Theme } from '../contract';
 
-export const theme: Theme = {
-  id: 'pace', paper: '#FFFAEF', card: '#FFFEFA', ink: '#13243D', muted: '#49566A', line: '#D9D3C7',
-  action: '#BB331F', onAction: '#FFFFFF', soft: '#FCE3D7', accent: '#A22E1C',
-  display: 'SchibstedGrotesk_900Black', body: 'AtkinsonNext400', bold: 'AtkinsonNext700', radius: 16,
-};
+export const theme: Theme = { id: 'pace', ...v3.studio.pace };
 
-export const colors = {
-  tomato: '#F15839', peach: '#FF9675', mustard: '#FFCE56', pool: '#B5E4EB', denim: '#375878',
-};
-export const figures = 'BarlowSemiCondensed700';
-export const gutter = 20;
+export const colors = v3.paceArt;
+export const figures = v3.font.figure;
+export const gutter = v3.space.s20;
 
 // Measure the actual column. A preview column can be much narrower than the window.
 export function useColumn() {
@@ -78,30 +73,30 @@ export function Link({ label, onPress, icon, testID }: ButtonProps) {
 
 export const print = StyleSheet.create({
   inset: { paddingHorizontal: gutter },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12 },
   masthead: {
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
-    columnGap: 12, paddingHorizontal: gutter, paddingTop: 4, minHeight: 56,
+    columnGap: v3.space.s12, paddingHorizontal: gutter, paddingTop: v3.space.s4, minHeight: v3.size.pt56,
   },
-  rule: { borderTopWidth: 1, borderColor: theme.line },
+  rule: { borderTopWidth: v3.stroke.line, borderColor: theme.line },
   pressed: { backgroundColor: theme.soft },
-  body: { fontFamily: theme.body, color: theme.ink, fontSize: 18, lineHeight: 25 },
-  strong: { fontFamily: theme.bold, color: theme.ink, fontSize: 18, lineHeight: 24 },
-  detail: { fontFamily: theme.body, color: theme.muted, fontSize: 16, lineHeight: 22 },
-  title: { fontFamily: theme.display, color: theme.ink, fontSize: 32, lineHeight: 38, letterSpacing: -1.1 },
+  body: { fontFamily: theme.body, color: theme.ink, fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt25 },
+  strong: { fontFamily: theme.bold, color: theme.ink, fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt24 },
+  detail: { fontFamily: theme.body, color: theme.muted, fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt22 },
+  title: { fontFamily: theme.display, color: theme.ink, fontSize: v3.typeSize.pt32, lineHeight: v3.leading.pt38, letterSpacing: v3.tracking.tight110 },
 });
 
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.paper },
-  content: { flexGrow: 1, paddingBottom: 16 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  brandText: { flexShrink: 1, color: theme.ink, fontFamily: theme.display, fontSize: 28, lineHeight: 36, letterSpacing: -1.2 },
+  content: { flexGrow: 1, paddingBottom: v3.space.s16 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s8, flexShrink: 1 },
+  brandText: { flexShrink: 1, color: theme.ink, fontFamily: theme.display, fontSize: v3.typeSize.pt28, lineHeight: v3.leading.pt36, letterSpacing: v3.tracking.tight120 },
   primary: {
-    minHeight: 60, borderRadius: theme.radius, backgroundColor: theme.action, paddingVertical: 14,
-    paddingHorizontal: 22, flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between',
+    minHeight: v3.size.pt60, borderRadius: theme.radius, backgroundColor: theme.action, paddingVertical: v3.space.s14,
+    paddingHorizontal: v3.space.s22, flexDirection: 'row', gap: v3.space.s12, alignItems: 'center', justifyContent: 'space-between',
   },
-  primaryPressed: { backgroundColor: '#932618' },
-  primaryLabel: { flexShrink: 1, color: theme.onAction, fontFamily: theme.bold, fontSize: 20, lineHeight: 26 },
-  link: { minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12 },
-  linkLabel: { flexShrink: 1, color: theme.ink, fontFamily: theme.bold, fontSize: 17, lineHeight: 24, textDecorationLine: 'underline' },
+  primaryPressed: { backgroundColor: v3.color.pacePressed },
+  primaryLabel: { flexShrink: 1, color: theme.onAction, fontFamily: theme.bold, fontSize: v3.typeSize.pt20, lineHeight: v3.leading.pt26 },
+  link: { minHeight: v3.size.pt48, minWidth: v3.size.pt48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s8, borderRadius: v3.radius.r12 },
+  linkLabel: { flexShrink: 1, color: theme.ink, fontFamily: theme.bold, fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt24, textDecorationLine: 'underline' },
 });

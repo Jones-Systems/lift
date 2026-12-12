@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { catalogSeed } from '../../src/catalog.js';
+import { Domain } from '../../src/domain.js';
+import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
+import { adaptiveCatalogKey, adaptiveExerciseKey, adaptiveReviewScope, createAdaptiveContextPort,
+  type AdaptiveAssessment, type ReviewedAdaptiveCatalog, type ReviewedPrescription } from '../../src/integration/adaptive/context.js';
+import { createAdaptiveHost } from '../../src/integration/adaptive/index.js';
+import { createConfirmedCaptureHost, type CaptureContent } from '../../src/integration/first-plan/confirmed-capture.js';
+import type { AdaptiveDecisionResult, AdaptiveProposal, AdaptiveRequest } from '../../src/planning/adaptive/index.js';
+import type { SourceRef } from '../../src/planning/constraints/index.js';
+import { prescriptionKey } from '../../src/planning/first-plan/index.js';
+import type { PlanItem, Preferences, Profile } from '../../src/schemas.js';
+import { fixture as accountFixture } from './account-modules/fixture.js';
+
+// Only the exercise identity is real. All supervision, limits and prescriptions
+// below are synthetic inputs to the integration, with no clinical authority.
+const source = (id: string): SourceRef => ({
+  id, revision: '1', locator: 'synthetic:supervised', qualification: 'qualified', currentness: 'current',
+});
+const content: CaptureContent = {
+  inventory: { id: 'questions', revision: '1', source: source('questions'),
+    questions: [{ id: 'review', revision: '1', kind: 'text', prompt: 'Synthetic review', required: true }],
+    consent: { id: 'consent', revision: '1', text: 'Synthetic permission' } },
+  permission: { id: 'policy', revision: '1', inventoryId: 'questions', inventoryRevision: '1',
+    statementId: 'consent', statementRevision: '1', decision: 'granted', retention: 'retain_confirmed_capture_and_history' },
+};
+
+function fixture(t: TestContext) {
+  const { db, one: actor, two: other, close } = accountFixture();
+  t.after(close);
+  const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
+  const row = catalogSeed.find(entry => entry.id === 'supported-row')!;
+  db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id, JSON.stringify(row));
+  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, goals: ['stronger'] });
+  domain.patchDocument<Preferences>(actor.accountId, 'preferences',
+    { expectedRevision: 0, equipment: ['dumbbells'], sessionMinutes: 30 });
+  const item: PlanItem = { id: 'row', exerciseId: row.id, setTarget: 2, repMin: 6, repMax: 8, targetKg: 1 };
+  const plan = domain.createPlan(actor.accountId, { name: 'Practice', minutes: 20, items: [item] });
+  const captureContent = { readWithinWrite: () => content };
+  const captures = createConfirmedCaptureHost(domain, writer, captureContent);
+  function confirm(key: string, wording: string) {
+    const review = captures.review(actor);
+    assert.ok(review.status === 'ready');
+    const receipt = captures.confirm(actor, key, { review: review.review, payload: {
+      consent: { decision: 'granted', statementId: 'consent', statementRevision: '1' },
+      answers: [{ questionId: 'review', questionRevision: '1', response: { state: 'answered', literal: 'Private answer' } }],
+      facts: [{ id: 'instruction', kind: 'clinician_instruction_as_reported', wording, resolution: 'reported',
+        region: 'none', side: 'none', reportedDate: null, reviewDate: null }],
+      restrictionInventory: { response: { state: 'yes', literal: 'Yes' }, instructionIds: ['instruction'] },
+    } });
+    return { ...receipt.capture.pin, sessionId: actor.sessionId };
+  }
+  const pin = confirm('original', 'Private report of a two-set limit');
+  const scope = adaptiveReviewScope(actor, pin, plan);
+  const reviewedAtMs = Date.now();
+  const measure = { key: 'planned-sets', region: 'none', side: 'none' as const, unit: 'sets' };
+  const options: AdaptiveAssessment['options'] = [
+    { id: 'usual', source: source('usual'), effort: 'steady', plan: { name: plan.name, minutes: plan.minutes, items: [item] } },
+    { id: 'short', source: source('short'), effort: 'lighter',
+      plan: { name: 'Short', minutes: 10, items: [{ ...item, setTarget: 1 }] } },
+    { id: 'extra', source: source('extra'), effort: 'steady',
+      plan: { name: 'Extra', minutes: 25, items: [{ ...item, setTarget: 3 }] } },
+  ];
+  const catalog: ReviewedAdaptiveCatalog = {
+    source: source('catalog'), expiresAtMs: reviewedAtMs + 120_000,
+    prescriptions: options.map(option => {
+      const target = option.plan.items[0]!;
+      return { exerciseKey: adaptiveExerciseKey(row), prescriptionKey: prescriptionKey(target),
+        source: source('row-review'), equipment: ['dumbbells'], contexts: 'any', purposes: ['stronger'],
+        demands: [{ ...measure, value: target.setTarget, source: source('set-count-review') }] };
+    }),
+  };
+  const assessment: AdaptiveAssessment = {
+    scope, reviewedAtMs, expiresAtMs: reviewedAtMs + 60_000, catalogKey: adaptiveCatalogKey(catalog),
+    preflight: { complete: true, source: source('assessment'), trainingState: 'clinician_plan', regions: [],
+      restrictionCoverage: { complete: true, ruleIds: ['set-limit'],
+        instructions: [{ factId: 'instruction', disposition: 'mapped', ruleIds: ['set-limit'] }] } },
+    acceptedFacts: [{ id: 'instruction', qualification: 'accepted_instruction' }],
+    rules: [{ id: 'set-limit', revision: '1', origin: 'clinician_instruction', factIds: ['instruction'],
+      source: { ...source('accepted-limit'), qualification: 'accepted_instruction' }, variantIds: 'all',
+      effect: { kind: 'require_demand', test: { ...measure, operator: 'at_most', value: 2 } } }],
+    goals: [{ id: 'stronger', priority: 'required' }],
+    constraints: { source: source('constraints'), structuredContext: null, locks: [], preferences: [] },
+    baselineSource: source('baseline'), options,
+  };
+  const current: { review: AdaptiveAssessment | null; catalog: ReviewedAdaptiveCatalog | null; now: number } =
+    { review: assessment, catalog, now: reviewedAtMs };
+  const port = createAdaptiveContextPort(domain, writer, {
+    captureContent, nowMs: () => current.now,
+    readAssessmentWithinWrite: () => current.review, readCatalogWithinWrite: () => current.catalog,
+  });
+  const host = createAdaptiveHost(domain, port);
+  const request: AdaptiveRequest = { planId: plan.id, expectedRevision: plan.revision,
+    turns: [{ id: 'today', source: 'user', at: new Date(reviewedAtMs).toISOString(),
+      facts: [{ id: 'screen', kind: 'symptoms', value: 'none' }, { id: 'budget', kind: 'minutes', value: 30 }] }] };
+  function proposal(input = request) {
+    const result = host.propose(actor, input);
+    assert.ok(result.status === 'proposed', JSON.stringify(result));
+    return result;
+  }
+  return { db, domain, actor, other, writer, plan, pin, assessment, catalog, current, port, host, request, proposal, confirm };
+}
+
+function held(result: AdaptiveProposal | AdaptiveDecisionResult, code = 'adaptive_preflight_required') {
+  assert.ok(result.status === 'unavailable', JSON.stringify(result));
+  assert.ok(result.codes.includes(code), result.codes.join(','));
+  assert.equal(result.applied, false);
+}
+
+test('supervised review binds an actual row and filters options by the captured instruction without writes', t => {
+  const { db, domain, writer, host, actor, request, plan, pin, port, proposal } = fixture(t);
+  const before = db.prepare('SELECT total_changes() AS n').get();
+  assert.throws(() => port.readCurrent(actor, pin, plan), { code: 'canonical_writer_unproved' });
+  const evidence = writer.lifecycle.withActiveWrite(actor, () => port.readCurrent(actor, pin, plan));
+  assert.ok(evidence);
+  assert.deepEqual(evidence.r1.captureFactIds, ['instruction']);
+  assert.equal(evidence.r1.snapshot.facts[0]!.source.locator,
+    `documents/confirmed-source-capture/${pin.id}/${pin.revision}#fact=instruction`);
+  assert.deepEqual(evidence.metadata.purposes, { required: ['stronger'], preferred: [] });
+  const first = proposal();
+  assert.equal(first.recommended.id, 'usual');
+  assert.equal(first.recommended.plan.items[0]!.exerciseId, 'supported-row');
+  assert.ok(first.recommended.evidenceIds.includes('set-count-review'));
+  assert.deepEqual(first.excluded, [{ optionId: 'extra', codes: ['demand_mismatch'] }]);
+  assert.doesNotMatch(JSON.stringify(first), /Private|accountId|sessionId|confirmed-source-capture/);
+  const decision = { choice: 'select', proposalId: first.proposalId, optionId: 'short' };
+  const selected = host.decide(actor, { request, decision });
+  assert.ok(selected.status === 'selected' && !selected.applied);
+  assert.equal(selected.option.plan.items[0]!.setTarget, 1);
+  const corrected: AdaptiveRequest = { ...request, turns: [...request.turns,
+    { id: 'change', source: 'user', at: request.turns[0]!.at,
+      facts: [{ id: 'shorter', kind: 'minutes', value: 10, corrects: 'budget' }] }] };
+  assert.equal(proposal(corrected).recommended.id, 'short');
+  held(host.decide(actor, { request: corrected, decision }), 'proposal_changed');
+  assert.deepEqual(domain.plan(actor.accountId, plan.id), plan);
+  assert.deepEqual(db.prepare('SELECT total_changes() AS n').get(), before);
+});
+
+test('the original review cannot follow a corrected capture, a different scope or a changed saved goal', t => {
+  const { actor, other, current, assessment, proposal, host, request, confirm, domain, plan } = fixture(t);
+  const decision = { choice: 'select', proposalId: proposal().proposalId, optionId: 'usual' };
+  const decide = () => host.decide(actor, { request, decision });
+  const { scope } = assessment;
+  for (const wrong of [{ ...scope, actor: other }, { ...scope, planKey: 'different' },
+    { ...scope, capture: { ...scope.capture, digest: '0'.repeat(64) } }]) {
+    current.review = { ...assessment, scope: wrong };
+    held(decide());
+  }
+  current.review = assessment;
+  const corrected = confirm('corrected', 'Private correction of the same report');
+  held(decide());
+  current.now = Date.now();
+  current.review = { ...assessment, reviewedAtMs: current.now, scope: adaptiveReviewScope(actor, corrected, plan) };
+  held(decide(), 'proposal_changed');
+  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 1, goals: ['independent'] });
+  held(decide(), 'capture_not_current');
+});
+
+test('review or catalog expiry, revocation and mid-read withdrawal cannot select a stale proposal', t => {
+  const { actor, current, assessment, catalog, proposal, host, request, domain, writer, port } = fixture(t);
+  const decision = { choice: 'select', proposalId: proposal().proposalId, optionId: 'usual' };
+  const decide = () => host.decide(actor, { request, decision });
+  current.now = assessment.expiresAtMs;
+  held(decide());
+  current.review = { ...assessment, expiresAtMs: catalog.expiresAtMs + 1 };
+  held(decide(), 'proposal_changed');
+  current.now = catalog.expiresAtMs;
+  held(decide());
+  current.now = assessment.reviewedAtMs;
+  current.review = null;
+  held(decide());
+  current.review = assessment;
+  current.catalog = null;
+  held(decide());
+  let reads = 0;
+  const changing = createAdaptiveHost(domain, createAdaptiveContextPort(domain, writer, {
+    captureContent: port.captureContent, readAssessmentWithinWrite: () => assessment,
+    readCatalogWithinWrite: () => ++reads === 1 ? catalog : null,
+  }));
+  assert.throws(() => changing.decide(actor, { request, decision }), { code: 'adaptive_sources_changed' });
+});
+
+test('a name, a foreign prescription or an unreviewed demand cannot stand in for the reviewed inventory', t => {
+  const { host, actor, request, current, assessment, catalog } = fixture(t);
+  const propose = () => host.propose(actor, request);
+  for (const patch of [{ acceptedFacts: [] }, { goals: [{ id: 'other', priority: 'required' as const }] },
+    { reviewedAtMs: current.now + 1 },
+    { preflight: { ...assessment.preflight, source: content.inventory.source } },
+    { preflight: { ...assessment.preflight, source: { ...source('screen'), qualification: 'unreviewed' as const } } }]) {
+    current.review = { ...assessment, ...patch };
+    held(propose());
+  }
+  current.review = { ...assessment, rules: [] };
+  held(propose(), 'restriction_coverage_incomplete');
+  const baseline = catalog.prescriptions[0]!, demand = baseline.demands[0]!;
+  function replace(patch: Partial<ReviewedPrescription>, repin = true) {
+    const updated = { ...catalog, prescriptions: [{ ...baseline, ...patch }, ...catalog.prescriptions.slice(1)] };
+    current.catalog = updated;
+    current.review = repin ? { ...assessment, catalogKey: adaptiveCatalogKey(updated) } : assessment;
+  }
+  replace({ source: source('different-review') }, false);
+  held(propose());
+  for (const patch of [{ exerciseKey: adaptiveExerciseKey(catalogSeed.find(row => row.id === 'floor-press')!) },
+    { prescriptionKey: prescriptionKey({ ...assessment.options[0]!.plan.items[0]!, targetKg: 3 }) },
+    { demands: [] }, { demands: [{ ...demand, source: { ...demand.source, currentness: 'withdrawn' as const } }] }]) {
+    replace(patch);
+    held(propose());
+  }
+  replace({ demands: [{ ...demand, unit: 'reps' }] });
+  held(propose(), 'demand_unknown');
+});

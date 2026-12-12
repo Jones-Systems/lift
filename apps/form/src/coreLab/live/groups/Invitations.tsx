@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { CommunityIssuedInvitation, CommunityMotion, CommunityPolicy } from '../../../api/community';
@@ -32,7 +33,7 @@ function Code({ group, issued }: Props) {
   return <Panel>
     <Type theme={theme} role="strong">One-time invitation · {group.name}</Type>
     <Note>Select and copy the code now. Send it privately to one person. It won’t appear again after you leave.</Note>
-    <Text selectable style={{ color: theme.ink, fontFamily: theme.body, fontSize: 18 }}>{issued.token}</Text>
+    <Text selectable style={{ color: theme.ink, fontFamily: theme.body, fontSize: v3.typeSize.pt18 }}>{issued.token}</Text>
     <Note>Expires {new Date(issued.expiresAt).toLocaleString()}</Note>
   </Panel>;
 }

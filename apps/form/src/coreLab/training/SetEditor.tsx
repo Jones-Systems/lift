@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -88,7 +89,7 @@ export function SetEditor({ theme, unit, weighted, draft, update, setUnit, onEdi
     const controls = reflow ? s.wrapStepper : stacked ? null : [s.inline, compact && s.inlineCompact];
     return (
       <View style={[stacked ? s.stack : s.row, stackWeight && s.largeLoad, compact && !stacked && s.rowCompact, reflow && s.wrapRow,
-        !reps && { borderTopWidth: 1, borderColor: theme.line }]}>
+        !reps && { borderTopWidth: v3.stroke.line, borderColor: theme.line }]}>
         <View style={[s.label, reflow && s.wrapLabel, stackWeight && s.largeLoadLabel]}>
           <Type theme={theme} role="strong">{reps ? 'Reps' : 'Weight'}</Type>
           {!reps && (
@@ -121,26 +122,26 @@ export function SetEditor({ theme, unit, weighted, draft, update, setUnit, onEdi
 }
 
 const s = StyleSheet.create({
-  editor: { gap: 8 },
-  fieldLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, alignItems: 'center', justifyContent: 'space-between' },
-  input: { minHeight: 60, padding: 8, borderWidth: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 60, columnGap: 4, justifyContent: 'space-between' },
-  rowCompact: { minHeight: 48 },
-  stack: { paddingVertical: 8, gap: 4 },
-  wrapRow: { flexWrap: 'wrap', paddingVertical: 4, rowGap: 2 },
-  largeLoad: { paddingVertical: 4, gap: 2 },
+  editor: { gap: v3.space.s8 },
+  fieldLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s8, alignItems: 'center', justifyContent: 'space-between' },
+  input: { minHeight: v3.size.pt60, padding: v3.space.s8, borderWidth: v3.stroke.focus },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: v3.size.pt60, columnGap: v3.space.s4, justifyContent: 'space-between' },
+  rowCompact: { minHeight: v3.size.pt48 },
+  stack: { paddingVertical: v3.space.s8, gap: v3.space.s4 },
+  wrapRow: { flexWrap: 'wrap', paddingVertical: v3.space.s4, rowGap: v3.space.s2 },
+  largeLoad: { paddingVertical: v3.space.s4, gap: v3.space.s2 },
   largeLoadLabel: { justifyContent: 'space-between' },
   wrapLabel: { flexBasis: '42%', flexGrow: 1 },
-  wrapStepper: { minWidth: '56%', maxWidth: '100%', flexGrow: 1 },
+  wrapStepper: { minWidth: `${v3.percent.p56}%` as const, maxWidth: '100%', flexGrow: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center' },
-  inline: { width: '60%', maxWidth: 222 },
-  inlineCompact: { width: '57%' },
-  label: { flexShrink: 1, alignItems: 'center', flexDirection: 'row', gap: 4, flexWrap: 'wrap' },
-  unit: { minHeight: 44, minWidth: 44, borderRadius: 8, gap: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  adjust: { width: 52, height: 52, justifyContent: 'center', alignItems: 'center' },
-  adjustCompact: { width: 44, height: 44 },
-  number: { flexGrow: 1, flexShrink: 1, minWidth: 44, minHeight: 52, justifyContent: 'center', alignItems: 'stretch', borderRadius: 12 },
-  numberCompact: { minHeight: 44 },
-  value: { fontSize: 32, lineHeight: 40, fontVariant: ['tabular-nums'], textAlign: 'center' },
-  valueCompact: { fontSize: 27, lineHeight: 34 },
+  inline: { width: `${v3.percent.p60}%` as const, maxWidth: v3.size.pt222 },
+  inlineCompact: { width: `${v3.percent.p57}%` as const },
+  label: { flexShrink: 1, alignItems: 'center', flexDirection: 'row', gap: v3.space.s4, flexWrap: 'wrap' },
+  unit: { minHeight: v3.size.touchMinimum, minWidth: v3.size.touchMinimum, borderRadius: v3.radius.r8, gap: v3.space.s4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  adjust: { width: v3.size.pt52, height: v3.size.pt52, justifyContent: 'center', alignItems: 'center' },
+  adjustCompact: { width: v3.size.touchMinimum, height: v3.size.touchMinimum },
+  number: { flexGrow: 1, flexShrink: 1, minWidth: v3.size.touchMinimum, minHeight: v3.size.pt52, justifyContent: 'center', alignItems: 'stretch', borderRadius: v3.radius.r12 },
+  numberCompact: { minHeight: v3.size.touchMinimum },
+  value: { fontSize: v3.typeSize.pt32, lineHeight: v3.leading.pt40, fontVariant: ['tabular-nums'], textAlign: 'center' },
+  valueCompact: { fontSize: v3.typeSize.pt27, lineHeight: v3.leading.pt34 },
 });

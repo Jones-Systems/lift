@@ -9,6 +9,7 @@ import { motionDuration } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { Entrance } from '../../../shared/motionPrimitives';
 import { InlineStatus, PlainAction } from '../../../shared/ui';
+import { STARTER_NOTICE } from '../../firstPlanRecovery';
 import { COPY } from '../copy';
 import { ScreenBody } from '../controls';
 import { startStatus, type StartState } from '../firstWorkout';
@@ -16,7 +17,7 @@ import { ReadyCard } from '../ReadyCard';
 import type { ReadySummary } from '../readyModel';
 
 export type ExitView =
-  | { kind: 'ready'; summary: ReadySummary; unfold: boolean; start?: StartState }
+  | { kind: 'ready'; summary: ReadySummary; starter?: boolean; unfold: boolean; start?: StartState }
   | { kind: 'unavailable'; canRetry: boolean }
   | { kind: 'existing' };
 
@@ -31,7 +32,7 @@ export function ReadyScreen({ view, name, titleRef, onToday }: {
     const title = design ? `${name ? `${name}, your` : 'Your'} first plan is ready!` : COPY.ready.title(name);
     return (
       <View testID="a-ready">
-        <ScreenHead display title={title} titleRef={titleRef} titleTestID="a-ready-title" />
+        <ScreenHead display title={title} sub={view.starter ? STARTER_NOTICE : undefined} titleRef={titleRef} titleTestID="a-ready-title" />
         <ScreenBody>
           <ReadyCard summary={view.summary} unfold={view.unfold} />
           {view.start ? <StartStatus start={view.start} /> : null}

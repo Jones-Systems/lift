@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { DRAFT_ERROR_COPY } from '../../body/copy';
@@ -170,11 +171,11 @@ export function Manual({ theme, back, done }: Navigation) {
 const s = StyleSheet.create({
   flex: { flex: 1 },
   center: { textAlign: 'center' },
-  segment: { padding: 4, gap: 4, flexDirection: 'row', flexWrap: 'wrap' },
-  tab: { flexBasis: 116, flexGrow: 1, minHeight: 48, borderWidth: 1.5, padding: 8, justifyContent: 'center' },
+  segment: { padding: v3.space.s4, gap: v3.space.s4, flexDirection: 'row', flexWrap: 'wrap' },
+  tab: { flexBasis: 116, flexGrow: 1, minHeight: v3.size.pt48, borderWidth: v3.stroke.outline, padding: v3.space.s8, justifyContent: 'center' },
   full: { flexBasis: '100%' },
-  field: { gap: 6 },
-  inputRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8, borderWidth: 2 },
-  input: { flex: 1, minHeight: 52, fontSize: 24, paddingVertical: 8, fontVariant: ['tabular-nums'] },
-  error: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  field: { gap: v3.space.s6 },
+  inputRow: { minHeight: v3.size.pt56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: v3.space.s16, gap: v3.space.s8, borderWidth: v3.stroke.focus },
+  input: { flex: 1, minHeight: v3.size.pt52, fontSize: v3.typeSize.pt24, paddingVertical: v3.space.s8, fontVariant: ['tabular-nums'] },
+  error: { flexDirection: 'row', gap: v3.space.s8, alignItems: 'center' },
 });

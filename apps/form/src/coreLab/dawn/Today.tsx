@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -98,15 +99,15 @@ export function Today(props: TodayProps) {
 }
 
 const styles = StyleSheet.create({
-  greeting: { fontFamily: theme.display, color: theme.ink, fontSize: 25, lineHeight: 30, letterSpacing: -0.6, flexShrink: 1 },
-  profile: { width: 48, height: 48, backgroundColor: theme.soft, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  picture: { paddingVertical: 8, flexGrow: 1, justifyContent: 'center' },
-  plan: { gap: 6 },
-  kicker: { fontFamily: theme.bold, fontSize: 17, lineHeight: 22, color: theme.action },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 5, marginTop: 4 },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
-  factText: { fontFamily: theme.body, fontSize: 17, lineHeight: 23, color: theme.muted, flexShrink: 1 },
-  actions: { marginTop: 20, gap: 2 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: 16 },
-  destinations: { marginTop: 8 },
+  greeting: { fontFamily: theme.display, color: theme.ink, fontSize: v3.typeSize.pt25, lineHeight: v3.leading.pt30, letterSpacing: v3.tracking.tight60, flexShrink: 1 },
+  profile: { width: v3.size.pt48, height: v3.size.pt48, backgroundColor: theme.soft, borderRadius: v3.radius.r24, alignItems: 'center', justifyContent: 'center' },
+  picture: { paddingVertical: v3.space.s8, flexGrow: 1, justifyContent: 'center' },
+  plan: { gap: v3.space.s6 },
+  kicker: { fontFamily: theme.bold, fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22, color: theme.action },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: v3.space.s16, rowGap: v3.space.s5, marginTop: v3.space.s4 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s5, maxWidth: '100%' },
+  factText: { fontFamily: theme.body, fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23, color: theme.muted, flexShrink: 1 },
+  actions: { marginTop: v3.space.s20, gap: v3.space.s2 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: v3.space.s16 },
+  destinations: { marginTop: v3.space.s8 },
 });

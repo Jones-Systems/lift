@@ -1,16 +1,11 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../../features/shared/icons';
-import { tokens } from '../../variants/a/tokens';
 import type { Theme } from '../contract';
 
-const { color, font } = tokens;
-export const theme: Theme = {
-  id: 'dawn', paper: '#FCFBF7', card: color.surface, ink: color.ink,
-  muted: '#48645E', line: color.line, action: color.action, onAction: color.onAction,
-  soft: color.selection, accent: '#96502D', display: font.display, body: font.textRegular, bold: font.textBold, radius: 24,
-};
+export const theme: Theme = { id: 'dawn', ...v3.studio.dawn };
 
 export function usePage() {
   const { width, height, fontScale } = useWindowDimensions();
@@ -80,18 +75,18 @@ export function duration(seconds: number) {
 
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.paper },
-  content: { flexGrow: 1, paddingTop: 8, paddingBottom: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
-  brandText: { color: theme.ink, fontFamily: theme.display, fontSize: 33, lineHeight: 39, letterSpacing: -1.4, flexShrink: 1 },
-  heading: { color: theme.ink, fontFamily: theme.display, fontSize: 39, lineHeight: 43, letterSpacing: -1.4 },
-  smallHeading: { fontSize: 32, lineHeight: 37, letterSpacing: -0.95 },
-  lead: { color: theme.muted, fontFamily: theme.body, fontSize: 19, lineHeight: 26 },
-  pressed: { opacity: 0.6 },
-  link: { minWidth: 48, minHeight: 50, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 8, paddingVertical: 8 },
-  linkText: { color: theme.action, fontFamily: theme.bold, fontSize: 17, lineHeight: 23, textAlign: 'center', flexShrink: 1 },
-  row: { borderTopColor: theme.line, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 15, minHeight: 62 },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { color: theme.ink, fontFamily: theme.bold, fontSize: 18, lineHeight: 23 },
-  detail: { color: theme.muted, fontFamily: theme.body, fontSize: 16, lineHeight: 21 },
+  content: { flexGrow: 1, paddingTop: v3.space.s8, paddingBottom: v3.space.s12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: v3.space.s12, minHeight: v3.size.pt52 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s7, flexShrink: 1 },
+  brandText: { color: theme.ink, fontFamily: theme.display, fontSize: v3.typeSize.pt33, lineHeight: v3.leading.pt39, letterSpacing: v3.tracking.tight140, flexShrink: 1 },
+  heading: { color: theme.ink, fontFamily: theme.display, fontSize: v3.typeSize.pt39, lineHeight: v3.leading.pt43, letterSpacing: v3.tracking.tight140 },
+  smallHeading: { fontSize: v3.typeSize.pt32, lineHeight: v3.leading.pt37, letterSpacing: v3.tracking.tight95 },
+  lead: { color: theme.muted, fontFamily: theme.body, fontSize: v3.typeSize.pt19, lineHeight: v3.leading.pt26 },
+  pressed: { opacity: v3.alpha.a60 },
+  link: { minWidth: v3.size.pt48, minHeight: v3.size.pt50, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: v3.space.s8, paddingVertical: v3.space.s8 },
+  linkText: { color: theme.action, fontFamily: theme.bold, fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23, textAlign: 'center', flexShrink: 1 },
+  row: { borderTopColor: theme.line, borderTopWidth: v3.stroke.line, flexDirection: 'row', alignItems: 'center', gap: v3.space.s14, paddingVertical: v3.space.s15, minHeight: v3.size.pt62 },
+  rowText: { flex: 1, gap: v3.space.s2 },
+  rowTitle: { color: theme.ink, fontFamily: theme.bold, fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt23 },
+  detail: { color: theme.muted, fontFamily: theme.body, fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt21 },
 });

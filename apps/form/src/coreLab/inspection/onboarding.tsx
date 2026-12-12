@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { View } from 'react-native';
 import type { OnboardingDraft } from '../../features/onboarding/draft';
 import type { BuildRow } from '../../features/onboarding/v3/BuildingRows';
@@ -52,7 +53,7 @@ export function InspectOnboarding({ design, at }: { design: Direction; at: strin
     <OnboardingV3 mode="fresh" account={null} resources={null} now={() => now} isCurrentSession={() => false}
       drafts={{ ...emptyStore, load: async () => draft(at) }} commitments={emptyStore} handoffs={emptyStore}
       onDone={noop} onSignInInstead={noop} renderSave={({ onBack }) => (
-        <View style={{ padding: 24 }}>
+        <View style={{ padding: v3.space.s24 }}>
           <Back theme={design.theme} onPress={onBack} />
           <Type theme={design.theme}>Inspection ends before sign-in. No answers were saved.</Type>
         </View>

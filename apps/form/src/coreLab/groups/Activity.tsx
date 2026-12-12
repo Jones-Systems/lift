@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -110,7 +111,7 @@ export function Activity({ theme, room, sharedWinId, change, compose, invite, sa
         <Action theme={theme} label="Check in" onPress={compose} testID="groups-compose" />
       </View>
       {feed.map(post => (
-        <View key={post.id} style={[styles.post, { borderBottomColor: theme.line, borderBottomWidth: 1 }]}>
+        <View key={post.id} style={[styles.post, { borderBottomColor: theme.line, borderBottomWidth: v3.stroke.line }]}>
           {post === shared && <Caption theme={theme} icon="circle-check">Your shared win</Caption>}
           {post.author === 'me' ? (
             <Note theme={theme} who={room.alias} text={post.text} own extra={
@@ -126,7 +127,7 @@ export function Activity({ theme, room, sharedWinId, change, compose, invite, sa
           )}
         </View>
       ))}
-      {room.roster.length > 0 && <View style={{ paddingTop: 16 }}>
+      {room.roster.length > 0 && <View style={{ paddingTop: v3.space.s16 }}>
         <Caption theme={theme} icon="shield-check">Members can read earlier posts and replies when they join. Use a post’s menu to flag it or block an alias.</Caption>
       </View>}
     </View>
@@ -134,10 +135,10 @@ export function Activity({ theme, room, sharedWinId, change, compose, invite, sa
 }
 
 const styles = StyleSheet.create({
-  post: { paddingTop: 20, paddingBottom: 12, gap: 8 },
-  response: { minHeight: 44, minWidth: 44, maxWidth: '100%', flexDirection: 'row', gap: 6,
-    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  reply: { gap: 4, padding: 12, marginLeft: 32, marginVertical: 4 },
-  responses: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
-  quickReply: { minHeight: 52, padding: 12, gap: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  post: { paddingTop: v3.space.s20, paddingBottom: v3.space.s12, gap: v3.space.s8 },
+  response: { minHeight: v3.size.touchMinimum, minWidth: v3.size.touchMinimum, maxWidth: '100%', flexDirection: 'row', gap: v3.space.s6,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: v3.space.s8 },
+  reply: { gap: v3.space.s4, padding: v3.space.s12, marginLeft: v3.space.s32, marginVertical: v3.space.s4 },
+  responses: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginTop: v3.space.s4 },
+  quickReply: { minHeight: v3.size.pt52, padding: v3.space.s12, gap: v3.space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

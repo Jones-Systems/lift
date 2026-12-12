@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -76,14 +77,14 @@ export function duration(seconds: number) {
 
 export const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.paper },
-  content: { flexGrow: 1, paddingTop: 4, paddingBottom: 12 },
-  header: { minHeight: 52, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  wordmark: { color: theme.ink, fontFamily: theme.display, fontSize: 29, lineHeight: 35, letterSpacing: -1.1 },
-  link: { minHeight: 48, minWidth: 48, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', maxWidth: '100%', paddingVertical: 4 },
+  content: { flexGrow: 1, paddingTop: v3.space.s4, paddingBottom: v3.space.s12 },
+  header: { minHeight: v3.size.pt52, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: v3.space.s12 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s5 },
+  wordmark: { color: theme.ink, fontFamily: theme.display, fontSize: v3.typeSize.pt29, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight110 },
+  link: { minHeight: v3.size.pt48, minWidth: v3.size.pt48, flexDirection: 'row', gap: v3.space.s6, alignItems: 'center', justifyContent: 'center', maxWidth: '100%', paddingVertical: v3.space.s4 },
   label: { fontFamily: theme.bold, flexShrink: 1, textAlign: 'center' },
-  pressed: { opacity: 0.65 },
+  pressed: { opacity: v3.alpha.a65 },
   center: { textAlign: 'center' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, justifyContent: 'center' },
-  rule: { borderTopWidth: 1, borderTopColor: theme.line },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s28, justifyContent: 'center' },
+  rule: { borderTopWidth: v3.stroke.line, borderTopColor: theme.line },
 });

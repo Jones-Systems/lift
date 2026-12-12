@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
@@ -68,7 +69,7 @@ function PaceSpread({ workout, design: { theme, Scene }, width, large, scene }: 
     <>
       <View style={[s.spread, large && s.stacked]}>
         <View style={[s.stat, large && s.wide]}>
-          <Text accessibilityLabel={metric} style={{ fontFamily: theme.bold, fontSize: 18, color: theme.ink }}>
+          <Text accessibilityLabel={metric} style={{ fontFamily: theme.bold, fontSize: v3.typeSize.pt18, color: theme.ink }}>
             <Text maxFontSizeMultiplier={1.25} style={[s.number, { fontSize: size, lineHeight: size * 1.08 }]}>{number}</Text>
             {` ${unit.join(' ')}`}
           </Text>
@@ -166,32 +167,32 @@ export function Hero({ design, summary }: HeroProps) {
 }
 
 const s = StyleSheet.create({
-  hero: { gap: 8 },
-  copy: { paddingHorizontal: 16, gap: 6 },
+  hero: { gap: v3.space.s8 },
+  copy: { paddingHorizontal: v3.space.s16, gap: v3.space.s6 },
   center: { textAlign: 'center' },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
-  pressed: { opacity: 0.65 },
-  note: { fontSize: 17, lineHeight: 23 },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 5 },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
-  groveTitle: { textAlign: 'center', fontSize: 36, lineHeight: 40, letterSpacing: -1.3 },
-  groveSmall: { fontSize: 31, lineHeight: 35, letterSpacing: -0.8 },
-  groveStatus: { textAlign: 'center', fontFamily: 'AtkinsonNext600' },
-  toggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
+  pressed: { opacity: v3.alpha.a65 },
+  note: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: v3.space.s16, rowGap: v3.space.s5 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s5, maxWidth: '100%' },
+  groveTitle: { textAlign: 'center', fontSize: v3.typeSize.pt36, lineHeight: v3.leading.pt40, letterSpacing: v3.tracking.tight130 },
+  groveSmall: { fontSize: v3.typeSize.pt31, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
+  groveStatus: { textAlign: 'center', fontFamily: v3.font.textSemibold },
+  toggle: { minHeight: v3.size.pt48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6, paddingVertical: v3.space.s6 },
   centerFacts: { justifyContent: 'center', flexShrink: 1 },
-  trailLabel: { fontFamily: 'AtkinsonNext600', textAlign: 'center' },
-  trailRow: { flexDirection: 'row', gap: 12, marginHorizontal: 8 },
-  stem: { width: 20, alignItems: 'center' },
-  line: { position: 'absolute', top: 12, bottom: -12, width: 2 },
-  leaf: { marginTop: 6, width: 16, height: 13, borderTopLeftRadius: 13, borderBottomRightRadius: 13 },
-  trailDetail: { flex: 1, gap: 2, paddingBottom: 16 },
+  trailLabel: { fontFamily: v3.font.textSemibold, textAlign: 'center' },
+  trailRow: { flexDirection: 'row', gap: v3.space.s12, marginHorizontal: v3.space.s8 },
+  stem: { width: v3.size.pt20, alignItems: 'center' },
+  line: { position: 'absolute', top: v3.offset.pt12, bottom: -v3.offset.pt12, width: v3.size.pt2 },
+  leaf: { marginTop: v3.space.s6, width: v3.size.pt16, height: v3.size.pt13, borderTopLeftRadius: v3.radius.r13, borderBottomRightRadius: v3.radius.r13 },
+  trailDetail: { flex: 1, gap: v3.space.s2, paddingBottom: v3.space.s16 },
   spread: { flexDirection: 'row', alignItems: 'center' },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
-  stat: { width: '37%', paddingLeft: 16 },
-  wide: { width: '100%', paddingRight: 16 },
-  number: { fontFamily: figures, letterSpacing: -3, fontVariant: ['tabular-nums'] },
-  preview: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
-  info: { flexShrink: 1, gap: 2 },
-  step: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderRadius: 24 },
+  stat: { width: `${v3.percent.p37}%` as const, paddingLeft: v3.space.s16 },
+  wide: { width: '100%', paddingRight: v3.space.s16 },
+  number: { fontFamily: figures, letterSpacing: v3.tracking.tight300, fontVariant: ['tabular-nums'] },
+  preview: { flexDirection: 'row', gap: v3.space.s12, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: v3.space.s16 },
+  info: { flexShrink: 1, gap: v3.space.s2 },
+  step: { width: v3.size.pt48, height: v3.size.pt48, alignItems: 'center', justifyContent: 'center', borderWidth: v3.stroke.outline, borderRadius: v3.radius.r24 },
 });

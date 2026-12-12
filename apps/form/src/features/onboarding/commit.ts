@@ -8,6 +8,7 @@ import type { Account, Exercise, Onboarding, StoredPlan } from '../../api/domain
 import type { FormResources } from '../../api/resources';
 import type { FirstPlanCommand, PlanDraft } from '../contract';
 import { serializeInjury } from './model';
+import { firstPlanGap, isGenericStarter } from './firstPlanRecovery';
 import type { DraftNotes, DraftStore, OnboardingDraft } from './draft';
 import type { Weekday } from './flow';
 
@@ -35,6 +36,7 @@ export type ScheduleTemplatePort = {
 
 /** The keyed server first-plan command that decodes both plan shapes (legacy and source). */
 export type StoredFirstPlanCommand = FormResources['createStoredFirstPlan'];
+export type PlanRequest = { key: string; confirmation: FirstPlanConfirmation };
 
 /**
  * Device-side marker hooks (v3 handoff). Each is awaited at one exact moment and may fail: the commit swallows a
@@ -44,9 +46,11 @@ export type CommitHandoff = {
   /** Awaited before the complete send, only while the account is not yet completed. */
   beforeComplete(): Promise<void>;
   /** Awaited after the plan request is captured and before it is sent; carries the exact key and confirmation. */
-  beforePlan(command: { key: string; confirmation: FirstPlanConfirmation }): Promise<void>;
+  beforePlan(command: PlanRequest): Promise<void>;
+  /** Preserve an unresolved receipt across a relaunch, including the original key and confirmation. */
+  planUnconfirmed?(command: PlanRequest): Promise<void>;
   /** Awaited once the plan is known (decoded receipt, adopted plan or created plan). */
-  planVerified(plan: StoredPlan): Promise<void>;
+  planVerified(plan: StoredPlan, starter?: boolean): Promise<void>;
 };
 
 export type CommitInput = {
@@ -73,7 +77,7 @@ export type CommitInput = {
    */
   mode?: 'new' | 'resume';
   /** resume only: the marker's in-flight plan command, resent first with the same key and confirmation. */
-  resumePlan?: { key: string; confirmation: FirstPlanConfirmation };
+  resumePlan?: PlanRequest & { unconfirmed?: boolean };
   handoff?: CommitHandoff;
 };
 export type PlanOutcome = 'created' | 'unavailable' | 'none';
@@ -122,6 +126,7 @@ type Stage<T> = {
   prepare?: () => Promise<void>;
   /** True when the request was captured earlier (a marker replay): the first send skips `prepare`. */
   prepared?: boolean;
+  onUnknown?: () => Promise<void> | undefined;
   send: () => Promise<T>;
   /** Treated like a stale revision: reload once and repeat. */
   staleCodes?: readonly string[];
@@ -152,6 +157,7 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
     emit({ stage: def.stage, status: 'running' });
     let needPrepare = !!def.prepare && !def.prepared;
     let staleLeft = 1;
+    let awaitingPlanReceipt = def.stage === 'plan' && !!def.prepared && !!input.resumePlan?.unconfirmed;
     for (;;) {
       guard();
       let phase: 'prepare' | 'send' = 'prepare';
@@ -167,13 +173,16 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
         guard();
         if (error instanceof ApiError && error.code === 'session_changed') throw new CommitStopped('session_changed');
         if (error instanceof ApiError && error.status === 401) throw new CommitStopped('unauthenticated');
-        const accepted = error instanceof ApiError ? def.accept?.(error) : null;
+        const accepted = phase === 'send' && !awaitingPlanReceipt && error instanceof ApiError ? def.accept?.(error) : null;
         if (accepted) { emit({ stage: def.stage, status: 'done' }); return accepted.value; }
-        const stale = error instanceof ApiError && phase === 'send' &&
+        const stale: boolean = phase === 'send' && !awaitingPlanReceipt && error instanceof ApiError &&
+          !error.effectUnknown && !error.originalEffectUnknown &&
           (error.code === 'stale_revision' || (def.staleCodes ?? []).includes(error.code));
         if (stale && staleLeft > 0 && def.prepare) { staleLeft -= 1; needPrepare = true; continue; }
-        const unknown = phase === 'send' && !stale &&
-          (!(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown);
+        const unknown: boolean = phase === 'send' && !stale &&
+          (awaitingPlanReceipt || !(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown);
+        if (unknown && !awaitingPlanReceipt && def.onUnknown) await hook(def.onUnknown);
+        awaitingPlanReceipt = def.stage === 'plan' && unknown;
         failure = { status: unknown ? 'unknown' : 'failed', ...(error instanceof ApiError ? { error } : {}) };
       }
       await waitForRetry(def.stage, failure);
@@ -190,18 +199,18 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
   }
 
   /**
-   * The first plan. The stored command (preferred), the legacy command or the local generator; with none the stage
-   * is skipped. `mode: 'resume'` reads the account's plans before capturing a new request, so a plan the lost
-   * response already created is adopted instead of duplicated.
+   * The first plan uses the stored command (preferred), legacy command or local generator. With none and no pending
+   * replay the stage is skipped. Resume checks for an existing plan before capturing a new request so a lost
+   * response does not lead to a duplicate.
    */
   async function planStage(state: { account: Account | null; base?: Onboarding }, mode: 'new' | 'resume'): Promise<{ plan: StoredPlan | null; outcome: PlanOutcome }> {
     const stored = input.storedFirstPlanCommand, legacy = input.firstPlanCommand, generator = input.firstPlan;
     const handoff = input.handoff;
-    if (stored || legacy) {
+    const replay = mode === 'resume' ? input.resumePlan : undefined;
+    if (stored || legacy || replay) {
       let confirmation!: FirstPlanConfirmation;
       let key = '';
       let adopted: StoredPlan | null = null;
-      const replay = mode === 'resume' ? input.resumePlan : undefined;
       if (replay) { confirmation = replay.confirmation; key = replay.key; }
       const plan = await runStage<StoredPlan | null>({
         stage: 'plan',
@@ -223,18 +232,24 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
         },
         send: async () => {
           let verified: StoredPlan;
+          let starter = false;
           if (adopted) verified = adopted;
           else {
-            verified = stored
-              ? (await stored(confirmation, key)).plan
-              : decodeFirstPlanReceipt(await legacy!(confirmation, key), confirmation).plan;
+            // A missing command cannot settle an earlier in-flight write or authorize a substitute.
+            const receipt = stored ? await stored(confirmation, key)
+              : legacy ? decodeFirstPlanReceipt(await legacy(confirmation, key), confirmation) : null;
+            if (!receipt?.plan) throw new ApiError(0, 'first_plan_response_invalid', 'The saved plan could not be confirmed.', true);
+            verified = receipt.plan;
+            starter = !!receipt.provenance && isGenericStarter(receipt.provenance);
           }
-          await hook(() => handoff?.planVerified(verified));
+          guard();
+          await hook(() => handoff?.planVerified(verified, starter));
           guard();
           return verified;
         },
-        staleCodes: ['idempotency_mismatch'],
-        accept: error => error.status === 501 && error.code === 'first_plan_unavailable' ? { value: null } : null,
+        onUnknown: () => handoff?.planUnconfirmed?.({ key, confirmation }),
+        staleCodes: ['idempotency_mismatch', 'first_plan_confirmation_stale'],
+        accept: error => firstPlanGap(error) ? { value: null } : null,
       });
       return { plan, outcome: plan ? 'created' : 'unavailable' };
     }
@@ -255,6 +270,7 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
         },
         send: async () => {
           const created = fields ? await resources.createPlan(fields, key) : null;
+          guard();
           if (created) { await hook(() => handoff?.planVerified(created)); guard(); }
           return created;
         },
@@ -262,7 +278,14 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
       return { plan, outcome: plan ? 'created' : 'unavailable' };
     }
     emit({ stage: 'plan', status: 'skipped' });
-    try { state.account = await resources.account(); } catch { state.account = state.account && state.base ? { ...state.account, onboarding: state.base } : state.account; }
+    try { state.account = await resources.account(); }
+    catch (error) {
+      guard();
+      if (error instanceof ApiError && error.code === 'session_changed') throw new CommitStopped('session_changed');
+      if (error instanceof ApiError && error.status === 401) throw new CommitStopped('unauthenticated');
+      if (!state.account || !state.base) throw error;
+      state.account = { ...state.account, onboarding: state.base };
+    }
     guard();
     return { plan: null, outcome: 'none' };
   }

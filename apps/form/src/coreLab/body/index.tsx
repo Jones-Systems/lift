@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useEffect, useState } from 'react';
 import { AppState, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -131,9 +132,9 @@ export function Body(props: BodyProps) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
-  choices: { borderBottomWidth: 1 },
+  choices: { borderBottomWidth: v3.stroke.line },
   center: { textAlign: 'center' },
-  stack: { gap: 12 },
-  continue: { minHeight: 55, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 11 },
-  note: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  stack: { gap: v3.space.s12 },
+  continue: { minHeight: v3.size.pt55, justifyContent: 'center', alignItems: 'center', paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s11 },
+  note: { flexDirection: 'row', gap: v3.space.s12, alignItems: 'flex-start' },
 });

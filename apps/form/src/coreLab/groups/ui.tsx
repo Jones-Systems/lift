@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -191,21 +192,21 @@ export function Note({ theme, who, text, own, extra }: {
 export const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
-  largeDisplay: { fontSize: 26, lineHeight: 31, letterSpacing: -0.5 },
-  nav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
-  page: { gap: 20, paddingTop: 8, paddingBottom: 44 },
-  section: { gap: 12 },
-  close: { gap: 4 },
-  row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 20 },
-  caption: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  captionIcon: { width: 18, flexShrink: 0 },
-  badge: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  link: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    minHeight: 46, minWidth: 46, maxWidth: '100%' },
-  linkLabel: { flexShrink: 1, fontSize: 16, lineHeight: 21 },
-  entry: { paddingVertical: 16, borderBottomWidth: 1 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, minHeight: 56, padding: 14 },
-  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  largeDisplay: { fontSize: v3.typeSize.pt26, lineHeight: v3.leading.pt31, letterSpacing: v3.tracking.tight50 },
+  nav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingVertical: v3.space.s4 },
+  page: { gap: v3.space.s20, paddingTop: v3.space.s8, paddingBottom: v3.space.s44 },
+  section: { gap: v3.space.s12 },
+  close: { gap: v3.space.s4 },
+  row: { flexDirection: 'row', gap: v3.space.s12, alignItems: 'center' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: v3.space.s20 },
+  caption: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s8 },
+  captionIcon: { width: v3.size.pt18, flexShrink: 0 },
+  badge: { width: v3.size.pt36, height: v3.size.pt36, alignItems: 'center', justifyContent: 'center' },
+  link: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6,
+    minHeight: v3.size.pt46, minWidth: v3.size.pt46, maxWidth: '100%' },
+  linkLabel: { flexShrink: 1, fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt21 },
+  entry: { paddingVertical: v3.space.s16, borderBottomWidth: v3.stroke.line },
+  option: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, borderWidth: v3.stroke.outline, minHeight: v3.size.pt56, padding: v3.space.s14 },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: v3.space.s12 },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
 });

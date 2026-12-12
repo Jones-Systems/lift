@@ -1,14 +1,15 @@
+import { tokens as v3 } from '../features/shared/editions.tokens';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { Icon } from '../features/shared/icons';
 import type { Theme } from './contract';
 
 const sizes = {
-  display: { fontSize: 36, lineHeight: 40, letterSpacing: -1.25 },
-  title: { fontSize: 24, lineHeight: 29, letterSpacing: -0.55 },
-  body: { fontSize: 17, lineHeight: 23 },
-  strong: { fontSize: 18, lineHeight: 24 },
-  caption: { fontSize: 15, lineHeight: 20 },
+  display: { fontSize: v3.typeSize.pt36, lineHeight: v3.leading.pt40, letterSpacing: v3.tracking.tight125 },
+  title: { fontSize: v3.typeSize.pt24, lineHeight: v3.leading.pt29, letterSpacing: v3.tracking.tight55 },
+  body: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23 },
+  strong: { fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt24 },
+  caption: { fontSize: v3.typeSize.pt15, lineHeight: v3.leading.pt20 },
 } as const;
 
 export function Type({ theme, children, role = 'body', color, style }: {
@@ -68,9 +69,9 @@ export function Tick({ theme, checked }: { theme: Theme; checked: boolean }) {
 }
 
 const s = StyleSheet.create({
-  button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 11 },
+  button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s11 },
   center: { textAlign: 'center' },
-  back: { alignSelf: 'flex-start', alignItems: 'center', flexDirection: 'row', minHeight: 46, minWidth: 46, paddingRight: 8 },
-  backText: { fontSize: 17, flexShrink: 1 },
-  tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  back: { alignSelf: 'flex-start', alignItems: 'center', flexDirection: 'row', minHeight: v3.size.pt46, minWidth: v3.size.pt46, paddingRight: v3.space.s8 },
+  backText: { fontSize: v3.typeSize.pt17, flexShrink: 1 },
+  tick: { width: v3.size.pt24, height: v3.size.pt24, borderRadius: v3.radius.r12, borderWidth: v3.stroke.outline, alignItems: 'center', justifyContent: 'center' },
 });

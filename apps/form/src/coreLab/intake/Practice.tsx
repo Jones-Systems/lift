@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -74,17 +75,17 @@ export function SampleHistory({ theme, reps }: Sample) {
 }
 
 const s = StyleSheet.create({
-  practice: { gap: 8, borderTopWidth: 1, paddingTop: 12 },
+  practice: { gap: v3.space.s8, borderTopWidth: v3.stroke.line, paddingTop: v3.space.s12 },
   shrink: { flexShrink: 1 },
   receipt: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 8, columnGap: 8 },
-  result: { flexDirection: 'row', gap: 8, alignItems: 'center', maxWidth: '100%' },
-  undo: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  explain: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, gap: 8 },
-  pressed: { opacity: 0.7 },
-  example: { gap: 16 },
-  exampleRow: { gap: 8 },
-  summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  bar: { height: 12, borderRadius: 4 },
-  block: { height: '100%', borderRadius: 4 },
+    paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s8, columnGap: v3.space.s8 },
+  result: { flexDirection: 'row', gap: v3.space.s8, alignItems: 'center', maxWidth: '100%' },
+  undo: { minHeight: v3.size.pt48, flexDirection: 'row', alignItems: 'center', gap: v3.space.s6 },
+  explain: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: v3.size.pt48, gap: v3.space.s8 },
+  pressed: { opacity: v3.alpha.a70 },
+  example: { gap: v3.space.s16 },
+  exampleRow: { gap: v3.space.s8 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: v3.space.s8 },
+  bar: { height: v3.size.pt12, borderRadius: v3.radius.r4 },
+  block: { height: '100%', borderRadius: v3.radius.r4 },
 });

@@ -10,6 +10,7 @@ import Database from 'better-sqlite3';
 import { createServer, type ServerConfig } from '../src/server.js';
 import { backupAndVerify, integrity, migrate, migrations, command } from '../src/storage.js';
 import { Domain } from '../src/domain.js';
+import { DomainError } from '../src/errors.js';
 import { ApplePurchaseService } from '../src/purchases/service.js';
 import type { VerifiedAppleTransaction } from '../src/purchases/types.js';
 import { validateWav } from '../src/transcription.js';
@@ -450,6 +451,25 @@ test('WAV and provider configuration reject broad/invalid inputs', () => {
   assert.equal(socialProviderConfiguration.safeParse({ phone: { code: '123456' } }).success, false);
 });
 
+test('server configuration rejects a short auth secret and a non-origin base URL before opening storage', async () => {
+  mkdirSync(scratchParent, { recursive: true });
+  const root = mkdtempSync(join(scratchParent, 'config-')), storage = join(root, 'unopened');
+  const dispose = () => rmSync(root, { recursive: true, force: true });
+  cleanup.add(dispose);
+  const refused = async (config: ServerConfig, message: RegExp) => {
+    const outcome = await createServer(config).then(async server => { await server.close(); return 'server started'; },
+      (error: unknown) => error instanceof Error ? error.message : String(error));
+    assert.match(outcome, message, config.baseURL);
+  };
+  try {
+    const valid: ServerConfig = { dbPath: join(storage, 'durable.sqlite'), baseURL: 'http://127.0.0.1:9', secret };
+    await refused({ ...valid, secret: secret.slice(0, 31) }, /high-entropy auth secret of at least 32 characters/);
+    for (const baseURL of ['http://127.0.0.1:9/api', 'http://user:password@127.0.0.1:9', 'http://127.0.0.1:9/?query=1',
+      'http://127.0.0.1:9/#fragment', 'ftp://127.0.0.1:9']) await refused({ ...valid, baseURL }, /exact HTTP\(S\) origin/);
+    assert.equal(existsSync(storage), false, 'rejected configuration opens no storage');
+  } finally { dispose(); cleanup.delete(dispose); }
+});
+
 test('populated additive migration backs up, isolated restore works, checksums stop drift, composite FKs deny mixing', async () => {
   mkdirSync(scratchParent, { recursive: true }); const root = mkdtempSync(join(scratchParent, 'migration-')), path = join(root, 'populated.sqlite');
   const db = new Database(path);
@@ -488,6 +508,34 @@ test('populated additive migration backs up, isolated restore works, checksums s
     assert.equal(domain.document<any>(first, 'profile').name, 'Persisted');
     await assert.rejects(migrate(db, path, [{ version: 1, sql: 'SELECT 1;' }, ...migrations.slice(1)]), /modified migration history/);
     integrity(db);
+  } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+});
+
+test('idempotency keys are exact and a command replays regardless of object key order', async () => {
+  mkdirSync(scratchParent, { recursive: true }); const root = mkdtempSync(join(scratchParent, 'command-')), path = join(root, 'commands.sqlite');
+  const db = new Database(path);
+  const dispose = () => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); };
+  cleanup.add(dispose);
+  try {
+    db.pragma('foreign_keys = ON'); db.pragma('journal_mode = WAL'); db.pragma('synchronous = FULL');
+    await migrate(db, path);
+    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,0,?,?)')
+      .run('auth-command', 'Synthetic', 'command@synthetic.invalid', Date.now(), Date.now());
+    const account = new Domain(db).account('auth-command', 'Synthetic');
+    let effects = 0;
+    const run = (key: string | undefined, intent: unknown) => command(db, account, 'synthetic.command', key, intent, () => {},
+      () => ({ status: 201, body: { effect: ++effects } }));
+    for (const key of [undefined, '', 'has space', 'semi;colon', 'path/key', 'x'.repeat(129)])
+      assert.throws(() => run(key, {}), (error: unknown) => error instanceof DomainError && error.status === 400 &&
+        error.code === 'idempotency_key_required', String(key));
+    assert.equal(effects, 0);
+    const key = 'Az09_.:-'.repeat(16);
+    const first = run(key, { b: 1, a: { list: [{ y: 1, x: 2 }], none: null } });
+    assert.deepEqual(first, { status: 201, body: { effect: 1 } });
+    assert.deepEqual(run(key, { a: { none: null, list: [{ x: 2, y: 1 }] }, b: 1 }), first);
+    assert.throws(() => run(key, { a: { none: null, list: [{ x: 2, y: 2 }] }, b: 1 }), /idempotency_mismatch/);
+    assert.equal(effects, 1);
+    assert.equal((db.prepare('SELECT count(*) AS n FROM command_receipts').get() as { n: number }).n, 1);
   } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
 });
 
@@ -913,6 +961,9 @@ test('browser origin configuration is bounded canonical HTTPS, with closed absen
   assert.equal(browserOriginsConfiguration.safeParse(['https://form.example', 'https://form.example']).success, false);
   assert.equal(browserOriginsConfiguration.safeParse(Array.from({ length: 21 }, (_, n) => `https://form${n}.example`)).success, false);
   assert.equal(browserOriginsConfiguration.safeParse({ origins: ['https://form.example'] }).success, false);
+  const sized = (length: number) => `https://${'a'.repeat(length - 'https://.example'.length)}.example`;
+  assert.equal(browserOriginsConfiguration.safeParse([sized(2048)]).success, true);
+  assert.equal(browserOriginsConfiguration.safeParse([sized(2049)]).success, false);
 });
 
 test('browser cookie/CORS contract: exact approved origin, credential headers, hostile denial and shared identity', async () => {
@@ -959,3 +1010,43 @@ test('browser cookie/CORS contract: exact approved origin, credential headers, h
     assert.equal((await f.request('/v1/me', undefined, 'GET', undefined, undefined, { origin: website, cookie })).status, 401);
   }, { trustedOrigins: [website] });
 });
+
+test('write origin guard: native bearer writes need no Origin, cookie reads are exempt, cookie POSTs need a trusted one', async () => fixture(async f => {
+  const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Native', email: emails[0], password });
+  assert.equal(signup.status, 200, JSON.stringify(signup.body));
+  const signed = signup.headers.get('set-auth-token')!, cookie = signup.headers.get('set-cookie')!.split(';')[0]!;
+  // Unlike the fixture's request helper, this sends exactly the given headers and no Origin by default.
+  const exact = async (path: string, method: string, headers: Record<string, string>, input?: unknown) => {
+    const response = await fetch(`${f.base}${path}`, { method,
+      headers: { ...headers, ...(input === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(input === undefined ? {} : { body: JSON.stringify(input) }) });
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null };
+  };
+  const native = await exact('/v1/me/preferences', 'PATCH', { authorization: `Bearer ${signed}` }, { expectedRevision: 0, appMode: 'advanced' });
+  assert.equal(native.status, 200, JSON.stringify(native.body));
+  assert.equal((await exact('/v1/me', 'GET', { cookie })).status, 200, 'safe cookie reads need no Origin');
+  for (const [headers, code] of [[{ cookie, origin: 'https://hostile.invalid' }, 'origin_not_allowed'], [{ cookie }, 'origin_required']] as const) {
+    const created = await exact('/v1/plans', 'POST', { ...headers, 'idempotency-key': `cookie-${code}` }, planBody);
+    assert.equal(created.status, 403, code); assert.equal(created.body.error.code, code);
+  }
+  assert.deepEqual((await f.request('/v1/plans', signed)).body.items, []);
+  assert.equal((await f.request('/v1/me/preferences', signed)).body.appMode, 'advanced');
+}));
+
+test('optimistic revisions also reject an expected revision ahead of the stored one', async () => fixture(async f => {
+  const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
+  assert.equal(signup.status, 200, JSON.stringify(signup.body));
+  const token = signup.headers.get('set-auth-token')!;
+  const profileAhead = await f.request('/v1/me/profile', token, 'PATCH', { expectedRevision: 1, name: 'Ahead' });
+  assert.equal(profileAhead.status, 409); assert.equal(profileAhead.body.error.code, 'stale_revision');
+  assert.deepEqual(profileAhead.body.error.details, { revision: 0 });
+  const created = await f.request('/v1/plans', token, 'POST', planBody, 'ahead-plan'); assert.equal(created.status, 201);
+  const planAhead = await f.request(`/v1/plans/${created.body.id}`, token, 'PATCH', { expectedRevision: 2, minutes: 20 });
+  assert.equal(planAhead.status, 409); assert.equal(planAhead.body.error.code, 'stale_revision');
+  assert.deepEqual(planAhead.body.error.details, { revision: 1 });
+  const profile = (await f.request('/v1/me/profile', token)).body;
+  assert.equal(profile.revision, 0); assert.notEqual(profile.name, 'Ahead');
+  const plan = (await f.request(`/v1/plans/${created.body.id}`, token)).body;
+  assert.equal(plan.revision, 1); assert.equal(plan.minutes, planBody.minutes);
+}));

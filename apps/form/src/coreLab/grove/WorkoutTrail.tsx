@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
@@ -59,12 +60,12 @@ export function WorkoutTrail({ plan, session, unit, label }: TrailProps) {
 }
 
 const s = StyleSheet.create({
-  toggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
-  label: { fontFamily: 'AtkinsonNext600', textAlign: 'center', flexShrink: 1 },
-  trail: { marginHorizontal: 8, paddingTop: 8 },
-  row: { flexDirection: 'row', gap: 12 },
-  stem: { width: 20, alignItems: 'center' },
-  line: { position: 'absolute', top: 12, bottom: -12, width: 2, backgroundColor: theme.line },
-  leaf: { marginTop: 6, width: 16, height: 13, borderTopLeftRadius: 13, borderBottomRightRadius: 13, backgroundColor: theme.action },
-  description: { flex: 1, gap: 2, paddingBottom: 16 },
+  toggle: { minHeight: v3.size.pt48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6, paddingVertical: v3.space.s6 },
+  label: { fontFamily: v3.font.textSemibold, textAlign: 'center', flexShrink: 1 },
+  trail: { marginHorizontal: v3.space.s8, paddingTop: v3.space.s8 },
+  row: { flexDirection: 'row', gap: v3.space.s12 },
+  stem: { width: v3.size.pt20, alignItems: 'center' },
+  line: { position: 'absolute', top: v3.offset.pt12, bottom: -v3.offset.pt12, width: v3.size.pt2, backgroundColor: theme.line },
+  leaf: { marginTop: v3.space.s6, width: v3.size.pt16, height: v3.size.pt13, borderTopLeftRadius: v3.radius.r13, borderBottomRightRadius: v3.radius.r13, backgroundColor: theme.action },
+  description: { flex: 1, gap: v3.space.s2, paddingBottom: v3.space.s16 },
 });

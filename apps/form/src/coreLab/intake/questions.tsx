@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { View } from 'react-native';
 import { loadLabel } from '../../features/training/model';
 import type { IntakeProps, Profile, SceneProps } from '../contract';
@@ -70,10 +71,10 @@ export function questionPage(step: Question | 'name', {
         lead: 'Choose the setup you’ll use most often.',
         art: { kind: 'today', movement: (loaded ?? first)?.movement ?? 'stand' },
         children: (
-          <View style={{ gap: 16 }}>
+          <View style={{ gap: v3.space.s16 }}>
             <Choices {...choice} label="Equipment" options={equipment} value={profile.equipment}
               change={value => patch({ equipment: value })} />
-            {weights && <View style={{ gap: 8 }}>
+            {weights && <View style={{ gap: v3.space.s8 }}>
               <Type theme={theme} role="strong">Weight units</Type>
               <Choices theme={theme} testID="unit" label="Weight units" options={units} value={unit}
                 change={value => patch({ unit: value })} />
@@ -92,7 +93,7 @@ export function questionPage(step: Question | 'name', {
         title: 'How many days a week?',
         lead: 'Start with a rhythm that fits. You can move each workout on the calendar.',
         children: (
-          <View style={{ gap: 24 }}>
+          <View style={{ gap: v3.space.s24 }}>
             <WeekStrip theme={theme} profile={profile} today={today} />
             <Choices {...choice} label="Workout days per week" options={routines.map(n => ({ value: n, title: countLabel(n, 'day') }))}
               value={days.length} change={count => {
@@ -109,7 +110,7 @@ export function questionPage(step: Question | 'name', {
         lead: 'Pick a time for each workout.',
         art: { kind: 'plan', movement: 'calf' },
         children: (
-          <View style={{ gap: 20 }}>
+          <View style={{ gap: v3.space.s20 }}>
             <Choices<Profile['minutes']> {...choice} label="Time per workout" options={lengths.map(n => ({ value: n, title: `${n} min` }))}
               value={minutes} change={value => patch({ minutes: value })}
               hint={paused ? undefined : `${workoutSize(plan)} per workout`} />

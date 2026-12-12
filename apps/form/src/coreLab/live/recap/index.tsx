@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from 'react';
 import {
   AccessibilityInfo, findNodeHandle, Platform, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent,
@@ -177,24 +178,24 @@ export function LiveRecap({
 
 const s = StyleSheet.create({
   page: { flex: 1 },
-  scroll: { flexGrow: 1, paddingBottom: 12 },
-  content: { flexGrow: 1, justifyContent: 'space-evenly', gap: 12, paddingTop: 8 },
-  heading: { gap: 4 },
-  title: { fontSize: 37, lineHeight: 43, letterSpacing: -1.3 },
-  small: { fontSize: 31, lineHeight: 38, letterSpacing: -1 },
-  line: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 },
+  scroll: { flexGrow: 1, paddingBottom: v3.space.s12 },
+  content: { flexGrow: 1, justifyContent: 'space-evenly', gap: v3.space.s12, paddingTop: v3.space.s8 },
+  heading: { gap: v3.space.s4 },
+  title: { fontSize: v3.typeSize.pt37, lineHeight: v3.leading.pt43, letterSpacing: v3.tracking.tight130 },
+  small: { fontSize: v3.typeSize.pt31, lineHeight: v3.leading.pt38, letterSpacing: v3.tracking.tight100 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s14, rowGap: v3.space.s4 },
   center: { textAlign: 'center' },
   middle: { justifyContent: 'center' },
-  summary: { gap: 10 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  summary: { gap: v3.space.s10 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s10 },
   column: { flexDirection: 'column', flexWrap: 'nowrap' },
-  rule: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 10 },
+  rule: { borderTopWidth: v3.stroke.line, borderBottomWidth: v3.stroke.line, paddingVertical: v3.space.s10 },
   stat: { flexGrow: 1, flexBasis: 65, alignItems: 'flex-start' },
   centerStat: { alignItems: 'center' },
   wide: { flexBasis: 114 },
-  stacked: { flexBasis: 'auto', flexGrow: 0, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 },
-  number: { fontSize: 34, lineHeight: 40, letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  label: { fontSize: 15 },
+  stacked: { flexBasis: 'auto', flexGrow: 0, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: v3.space.s10 },
+  number: { fontSize: v3.typeSize.pt34, lineHeight: v3.leading.pt40, letterSpacing: v3.tracking.tight100, fontVariant: ['tabular-nums'] },
+  label: { fontSize: v3.typeSize.pt15 },
   footer: { paddingTop: L.footer.paddingTop, paddingBottom: L.footer.paddingBottom },
   dock: { gap: L.footer.gap },
 });

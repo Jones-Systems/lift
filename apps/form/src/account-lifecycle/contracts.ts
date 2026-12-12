@@ -43,23 +43,31 @@ export function recoveryReceipt(value: unknown, accountId: string, baseURL: stri
 export function deletionReceipt(value: unknown, requestId: string): DeletionReceipt {
   const r = object(value);
   const awaiting = r.phase === 'awaiting_reauthentication';
-  if (r.requestId !== requestId || !['awaiting_reauthentication', 'disabled_pending_purge', 'disabled_pending_reconciliation', 'purging', 'pending_external'].includes(String(r.phase))
+  if (r.requestId !== requestId || typeof r.phase !== 'string' ||
+    !['awaiting_reauthentication', 'disabled_pending_purge', 'disabled_pending_reconciliation', 'purging', 'pending_external'].includes(r.phase)
     || r.initiated !== true || typeof r.disabled !== 'boolean' || r.disabled === awaiting
-    || typeof r.localPurged !== 'boolean' || (r.localPurged && (awaiting || !r.disabled))
+    || typeof r.localPurged !== 'boolean' || (r.localPurged && r.phase !== 'pending_external')
     || r.complete !== false || !date(r.requestedAt) || r.backupExpiryAt !== null
-    || r.billingCancellation !== 'not_performed' || r.reauthentication !== 'password_only_qualified_source' || !Array.isArray(r.steps))
+    || r.billingCancellation !== 'not_performed' || r.reauthentication !== 'password_only_qualified_source' || !Array.isArray(r.steps)
+    || r.steps.length > 256)
     throw new LifecycleError('invalid_deletion_receipt', true);
   const categories = new Set<string>();
+  const steps: DeletionReceipt['steps'][number][] = [];
   for (const raw of r.steps) {
     const step = object(raw);
-    if (typeof step.category !== 'string' || !step.category || categories.has(step.category) || !statuses.includes(String(step.status))
-      || !(step.retain_until_ms === null || (Number.isSafeInteger(step.retain_until_ms) && (step.retain_until_ms as number) >= 0)))
+    if (typeof step.category !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(step.category) || categories.has(step.category)
+      || typeof step.status !== 'string' || !statuses.includes(step.status) || (awaiting && step.status !== 'pending')
+      || !(step.retain_until_ms === null || (typeof step.retain_until_ms === 'number' && Number.isSafeInteger(step.retain_until_ms)
+        && step.retain_until_ms >= 0 && Number.isFinite(new Date(step.retain_until_ms).getTime()))))
       throw new LifecycleError('invalid_deletion_receipt', true);
     categories.add(step.category);
+    steps.push(Object.freeze({ category: step.category, status: step.status, retain_until_ms: step.retain_until_ms }));
   }
   if (!['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community'].every(c => categories.has(c)))
     throw new LifecycleError('invalid_deletion_receipt', true);
-  return r as unknown as DeletionReceipt;
+  return Object.freeze({ requestId, phase: r.phase as DeletionReceipt['phase'], initiated: true, disabled: r.disabled,
+    localPurged: r.localPurged, complete: false, requestedAt: r.requestedAt as string, backupExpiryAt: null,
+    billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source', steps: Object.freeze(steps) });
 }
 export function grantReceipt(value: unknown, purpose: 'account_export' | 'account_delete', now: number): string {
   const r = object(value);

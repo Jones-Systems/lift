@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Preferences } from '../../../api/domain';
@@ -94,15 +95,15 @@ export function LiveProgress({ theme, history, ranged, exercises, mode, unit, on
 }
 
 const s = StyleSheet.create({
-  spread: { padding: 16, gap: 4, borderWidth: 1 },
+  spread: { padding: v3.space.s16, gap: v3.space.s4, borderWidth: v3.stroke.line },
   columns: { flexDirection: 'row' },
-  value: { alignItems: 'center', minHeight: 48, justifyContent: 'center' },
+  value: { alignItems: 'center', minHeight: v3.size.pt48, justifyContent: 'center' },
   column: { flex: 1 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', borderBottomWidth: 1, paddingVertical: 6 },
-  dateLink: { maxWidth: '100%', flexDirection: 'row', gap: 4, alignItems: 'center' },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s8, justifyContent: 'space-between', borderBottomWidth: v3.stroke.line, paddingVertical: v3.space.s6 },
+  dateLink: { maxWidth: '100%', flexDirection: 'row', gap: v3.space.s4, alignItems: 'center' },
   date: { textDecorationLine: 'underline', flexShrink: 1 },
   center: { textAlign: 'center' },
-  insight: { marginTop: 8 },
-  link: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pressed: { opacity: 0.65 },
+  insight: { marginTop: v3.space.s8 },
+  link: { minHeight: v3.size.touchMinimum, flexDirection: 'row', alignItems: 'center', gap: v3.space.s4 },
+  pressed: { opacity: v3.alpha.a65 },
 });

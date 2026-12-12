@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Entrance } from '../../features/shared/motionPrimitives';
@@ -64,7 +65,7 @@ export function Share({ design, reduced, rooms, shared, change, leave, back }: P
           {rooms.map(item => {
             const post = shared.get(item.group.id);
             return post && (
-              <View key={item.group.id} style={[s.section, { padding: 16, backgroundColor: theme.soft, borderRadius: theme.radius }]}>
+              <View key={item.group.id} style={[s.section, { padding: v3.space.s16, backgroundColor: theme.soft, borderRadius: theme.radius }]}>
                 <Type theme={theme} role="strong">{item.group.title}</Type>
                 <Note theme={theme} who={item.alias} text={post.text} />
                 <Action theme={theme} kind="outline" label={shared.size === 1 ? 'View in Activity' : `View in Activity · ${item.group.title}`}
@@ -114,7 +115,7 @@ export function Share({ design, reduced, rooms, shared, change, leave, back }: P
       trailing={sent ? undefined : cancel} testID={sent ? 'groups-share-sent' : 'groups-share-review'}>
       <Heading theme={theme} title={sent ? 'Win shared' : 'Preview post'} />
       {sent && <Confirmation theme={theme} message={`Posted to ${room.group.title} in this local demo.`} />}
-      <Entrance play={!sent} distance={6} style={[s.section, { padding: 16, backgroundColor: theme.soft, borderRadius: theme.radius }]}>
+      <Entrance play={!sent} distance={6} style={[s.section, { padding: v3.space.s16, backgroundColor: theme.soft, borderRadius: theme.radius }]}>
         <Caption theme={theme} icon="lock">{audience(room, 'win')}</Caption>
         <Note theme={theme} who={room.alias} text={text} />
       </Entrance>

@@ -25,7 +25,7 @@ import { L, t } from '../../shared/tokens';
 import { TC } from '../../training/copy';
 import {
   CommitStopped, commitOnboarding, runFirstPlanOnly, runScheduleOnly,
-  type CommitEvent, type CommitHandoff, type CommitInput, type PlanOutcome, type ScheduleTemplatePort, type StoredFirstPlanCommand,
+  type CommitEvent, type CommitHandoff, type CommitInput, type PlanOutcome, type PlanRequest, type ScheduleTemplatePort, type StoredFirstPlanCommand,
 } from '../commit';
 import {
   createFlowRecorder, makeCommitment, type CommitmentStore, type DraftNotes, type DraftStore, type FlowRecorder, type OnboardingDraft,
@@ -102,6 +102,8 @@ export type OnboardingV3Props = {
   onUnauthenticated?: () => void;
   /** The account as the commit last read it. */
   onAccount?: (account: Account) => void;
+  /** Live editions can open the manual editor directly. Other hosts keep the Plans handoff. */
+  onCreatePlan?: () => void;
   onDone: (result: OnboardingDone) => void;
   now?: () => Date;
   newKey?: () => string;
@@ -117,7 +119,7 @@ export type OnboardingV3Props = {
 };
 
 type Exit =
-  | { kind: 'ready'; plan: StoredPlan; summary: ReadySummary }
+  | { kind: 'ready'; plan: StoredPlan; summary: ReadySummary; starter: boolean }
   | { kind: 'unavailable'; canRetry: boolean }
   | { kind: 'existing'; name: string };
 
@@ -143,6 +145,7 @@ type RunState = {
   nod: number;
   lastRetry: (() => void) | null;
   verified: StoredPlan | null;
+  leaving: boolean;
   celebrated: Set<string>;
   ribbonSeen: boolean;
   /** Ready's Start: one state for the whole round trip, idle again whenever a new build begins. */
@@ -219,7 +222,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     draft: boot.draft, notes: boot.notes, screen: boot.screen, history: boot.history, direction: 'forward',
     reps: 0, picked: null, weekHint: false, commitState: 'idle', rows: pendingRows(), exit: null, footerHeight: 0,
     frozen: resumeModes.includes(props.mode), started: false, runId: 0, nod: 0, lastRetry: null, verified: null,
-    celebrated: new Set(), ribbonSeen: false, start: { status: 'idle' },
+    leaving: false, celebrated: new Set(), ribbonSeen: false, start: { status: 'idle' },
   }));
   const practice = usePracticeSet();
   const practiceDone = design ? practice.confirmed : S.reps === 3;
@@ -379,13 +382,14 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     try { return props.resources ? (await props.resources.exercises()).items : []; } catch { return []; }
   }
 
-  async function showReady(plan: StoredPlan, scheduled: boolean) {
+  async function showReady(plan: StoredPlan, scheduled: boolean, starter: boolean) {
+    const run = S.runId;
     const exercises = await catalog();
-    if (!alive.current) return;
+    if (!alive.current || S.runId !== run || !props.isCurrentSession()) return;
     const summary = readySummary({
       name: ownName(), plan, exercises, weekdays: S.draft.weekdays ?? null, scheduled, injury: S.draft.answers.injury,
     });
-    S.exit = { kind: 'ready', plan, summary };
+    S.exit = { kind: 'ready', plan, summary, starter };
     // One success haptic per plan per mount; the title carries the announcement.
     if (!S.celebrated.has(plan.id)) { S.celebrated.add(plan.id); haptic('success'); }
     arrive('ready', 'forward');
@@ -429,13 +433,18 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     const weekdays: Weekday[] = [...(S.draft.weekdays ?? [])];
     const schedule = props.schedule ?? createScheduleAdapter(resources);
     const mark = (input: HandoffInput) => props.handoffs.save(account.accountId, input);
+    const markCommand = ({ key, confirmation }: PlanRequest, unconfirmed?: true) =>
+      mark({ stage: 'plan', weekdays, planCommand: { key, ...confirmation, unconfirmed } });
+    let verifiedStarter = false;
     const handoff: CommitHandoff = {
       beforeComplete: () => mark({ stage: 'complete', weekdays }),
-      beforePlan: ({ key, confirmation }) => mark({
-        stage: 'plan', weekdays,
-        planCommand: { key, profileRevision: confirmation.profileRevision, preferencesRevision: confirmation.preferencesRevision },
-      }),
-      planVerified: async plan => { S.verified = plan; await mark({ stage: 'schedule', planId: plan.id, planRevision: plan.revision, weekdays }); },
+      beforePlan: command => markCommand(command),
+      planUnconfirmed: command => markCommand(command, true),
+      planVerified: async (plan, starter = false) => {
+        S.verified = plan;
+        verifiedStarter = starter;
+        await mark({ stage: 'schedule', planId: plan.id, planRevision: plan.revision, weekdays, starter: starter || undefined });
+      },
     };
     const shared = { resources, isCurrent, newKey, storedFirstPlanCommand: props.storedFirstPlanCommand, firstPlan: props.firstPlan, schedule, handoff };
     const canRetry = !!(props.storedFirstPlanCommand || props.firstPlan);
@@ -450,14 +459,15 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     if (S.screen !== 'building') arrive('building', 'forward'); else bump();
 
     /** Settles a finished plan outcome: the marker, then Ready or Unavailable. */
-    const settle = async (outcome: PlanOutcome, plan: StoredPlan | null, scheduled: boolean) => {
+    const settle = async (outcome: PlanOutcome, plan: StoredPlan | null, scheduled: boolean, starter = verifiedStarter) => {
       if (!isCurrent()) return;
       if (outcome === 'created' && plan) {
-        await mark({ stage: 'ready', outcome: 'created', planId: plan.id, planRevision: plan.revision, weekdays }).catch(() => undefined);
-        await showReady(plan, scheduled);
+        await mark({ stage: 'ready', outcome: 'created', planId: plan.id, planRevision: plan.revision,
+          weekdays: scheduled ? weekdays : [], starter: starter || undefined }).catch(() => undefined);
+        if (isCurrent()) await showReady(plan, scheduled, starter);
       } else {
         await mark({ stage: 'ready', outcome: 'unavailable', weekdays }).catch(() => undefined);
-        if (alive.current) showUnavailable(outcome === 'unavailable' && canRetry);
+        if (isCurrent()) showUnavailable(outcome === 'unavailable' && canRetry);
       }
     };
 
@@ -466,22 +476,22 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
         const result = await commitOnboarding({
           ...shared, draft: S.draft, notes: S.notes, drafts: props.drafts, mode: 'new',
         }, onEvent);
-        if (alive.current) props.onAccount?.(result.account);
+        if (isCurrent()) props.onAccount?.(result.account);
         await settle(result.planOutcome, result.plan, result.schedule === 'done');
       } else if (kind === 'resume-handoff' && props.marker) {
         await resume(props.marker, shared, isCurrent, settle, newKey, schedule, weekdays, canRetry);
       } else {
         const result = await runFirstPlanOnly({ ...shared, weekdays }, onEvent);
-        if (alive.current) props.onAccount?.(result.account);
+        if (isCurrent()) props.onAccount?.(result.account);
         await settle(result.planOutcome, result.plan, result.schedule === 'done');
       }
     } catch (error) {
-      if (!alive.current || S.runId !== id) return;
+      if (!isCurrent()) return;
       if (error instanceof CommitStopped) {
         if (error.reason === 'unauthenticated') props.onUnauthenticated?.();
         else if (error.reason === 'already_set_up') {
           await Promise.all([props.drafts.clear().catch(() => undefined), props.handoffs.clear().catch(() => undefined)]);
-          if (!alive.current) return;
+          if (!isCurrent()) return;
           S.exit = { kind: 'existing', name: error.account?.profile.name?.trim() || ownName() };
           arrive('ready', 'forward');
         }
@@ -502,7 +512,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     marker: HandoffMarker,
     shared: Omit<CommitInput, 'draft' | 'mode'>,
     isCurrent: () => boolean,
-    settle: (outcome: PlanOutcome, plan: StoredPlan | null, scheduled: boolean) => Promise<void>,
+    settle: (outcome: PlanOutcome, plan: StoredPlan | null, scheduled: boolean, starter?: boolean) => Promise<void>,
     newKey: () => string,
     schedule: ScheduleTemplatePort,
     weekdays: Weekday[],
@@ -513,30 +523,32 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     if (!isCurrent()) return;
     const action = resolveHandoffResume(marker, plans);
     const plan = markedPlan(marker, plans);
+    const starter = !!marker.starter && marker.planRevision === plan?.revision;
     switch (action) {
       case 'exit-today':
         await props.handoffs.clear().catch(() => undefined);
-        if (alive.current) props.onDone({ plan: null, next: 'today' });
+        if (isCurrent()) props.onDone({ plan: null, next: 'today' });
         return;
       case 'unavailable':
         if (alive.current) showUnavailable(canRetry);
         return;
       case 'adopt':
-        if (plan) await showReady(plan, (marker.weekdays?.length ?? 0) > 0);
+        if (plan) await showReady(plan, (marker.weekdays?.length ?? 0) > 0, starter);
         return;
       case 'schedule-then-ready': {
         if (!plan) return;
         S.rows = S.rows.map(row => row.stage === 'schedule' || row.stage === 'plan' ? row : { ...row, status: 'skipped' });
         const done = await runScheduleOnly({ resources, isCurrent, newKey, schedule, plan, weekdays: marker.weekdays ?? weekdays }, onEvent);
-        await settle('created', plan, done === 'done');
+        await settle('created', plan, done === 'done', starter);
         return;
       }
       case 'replay-plan': {
         const resumePlan = marker.planCommand
-          ? { key: marker.planCommand.key, confirmation: captureFirstPlanConfirmation({ profileRevision: marker.planCommand.profileRevision, preferencesRevision: marker.planCommand.preferencesRevision }) }
+          ? { key: marker.planCommand.key, unconfirmed: marker.planCommand.unconfirmed,
+            confirmation: captureFirstPlanConfirmation({ profileRevision: marker.planCommand.profileRevision, preferencesRevision: marker.planCommand.preferencesRevision }) }
           : undefined;
         const result = await commitOnboarding({ ...shared, draft: S.draft, notes: S.notes, drafts: props.drafts, mode: 'resume', resumePlan }, onEvent);
-        if (alive.current) props.onAccount?.(result.account);
+        if (isCurrent()) props.onAccount?.(result.account);
         await settle(result.planOutcome, result.plan, result.schedule === 'done');
         return;
       }
@@ -558,13 +570,21 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   }
 
   function retryPlan() {
+    if (S.leaving || S.exit?.kind !== 'unavailable' || !S.exit.canRetry || !alive.current || !props.isCurrentSession()) return;
     void build('retry');
   }
 
   function leave(next: 'today' | 'create-plan') {
-    const plan = S.exit?.kind === 'ready' ? S.exit.plan : null;
+    if (!S.exit || S.leaving || S.start.status === 'pending' || !alive.current || !props.isCurrentSession()) return;
+    if (next === 'create-plan' && S.exit.kind !== 'unavailable') return;
+    S.leaving = true;
+    const plan = S.exit.kind === 'ready' ? S.exit.plan : null;
     recorder.flowFinished();
-    void props.handoffs.clear().catch(() => undefined).then(() => props.onDone({ plan: next === 'create-plan' ? null : plan, next }));
+    void props.handoffs.clear().catch(() => undefined).then(() => {
+      if (!alive.current || !props.isCurrentSession()) return;
+      if (next === 'create-plan' && design && props.onCreatePlan) props.onCreatePlan();
+      else props.onDone({ plan, next });
+    });
   }
 
   /**
@@ -573,19 +593,19 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
    */
   async function startFirstWorkout() {
     const exit = S.exit, port = props.firstWorkout;
-    if (exit?.kind !== 'ready' || !port || !port.canStart(exit.plan)) return;
+    if (S.leaving || !alive.current || !props.isCurrentSession() || exit?.kind !== 'ready' || !port || !port.canStart(exit.plan)) return;
     if (S.start.status === 'pending' || S.start.status === 'conflict') return;
     const key = S.start.status === 'unknown' ? S.start.key : (props.newKey ?? commandKey)();
     const run = S.runId;
     S.start = { status: 'pending', key };
     bump();
     await props.handoffs.clear().catch(() => undefined);
-    if (!alive.current || S.runId !== run) return;
+    if (!alive.current || S.runId !== run || !props.isCurrentSession()) return;
     let session: StoredWorkoutSession;
     try {
       session = await port.start(exit.plan, key);
     } catch (error) {
-      if (!alive.current || S.runId !== run) return;
+      if (!alive.current || S.runId !== run || !props.isCurrentSession()) return;
       const next = startFailure(error, key);
       if (next === 'unauthenticated') { props.onUnauthenticated?.(); return; }
       S.start = next;
@@ -598,7 +618,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
     if (!alive.current || S.runId !== run || !props.isCurrentSession()) return;
     // The workout's plan-name line grows from Ready's head row. The capture never throws and gives up after 250 ms.
     await continuity.capture(`today-workout:${exit.plan.id}`);
-    if (!alive.current) return;
+    if (!alive.current || S.runId !== run || !props.isCurrentSession()) return;
     recorder.flowFinished();
     props.onDone({ plan: exit.plan, next: 'start-workout', session });
   }
@@ -733,7 +753,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
         if (!exit) return null;
         const displayName = exit.kind === 'existing' ? exit.name : ownName();
         const view: ExitView = exit.kind === 'ready'
-          ? { kind: 'ready', summary: exit.summary, unfold: features.readyHingeUnfold, start: S.start }
+          ? { kind: 'ready', summary: exit.summary, starter: exit.starter, unfold: features.readyHingeUnfold, start: S.start }
           : exit.kind === 'unavailable' ? { kind: 'unavailable', canRetry: exit.canRetry } : { kind: 'existing' };
         return (
           <ReadyScreen view={view} name={displayName} titleRef={own.titleRef}

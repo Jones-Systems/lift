@@ -1,3 +1,4 @@
+import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -104,11 +105,11 @@ export function Today(props: TodayProps) {
 }
 
 const s = StyleSheet.create({
-  workout: { flexGrow: 1, justifyContent: 'space-evenly', paddingVertical: 12, rowGap: 4 },
-  title: { color: theme.ink, fontFamily: theme.display, textAlign: 'center', fontSize: 36, lineHeight: 40, letterSpacing: -1.3 },
-  small: { fontSize: 31, lineHeight: 35, letterSpacing: -0.8 },
-  status: { textAlign: 'center', fontFamily: 'AtkinsonNext600', marginBottom: 4 },
-  primary: { paddingTop: 8, marginBottom: 4 },
-  destination: { minHeight: 72, flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 14 },
-  details: { flex: 1, rowGap: 2 },
+  workout: { flexGrow: 1, justifyContent: 'space-evenly', paddingVertical: v3.space.s12, rowGap: v3.space.s4 },
+  title: { color: theme.ink, fontFamily: theme.display, textAlign: 'center', fontSize: v3.typeSize.pt36, lineHeight: v3.leading.pt40, letterSpacing: v3.tracking.tight130 },
+  small: { fontSize: v3.typeSize.pt31, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
+  status: { textAlign: 'center', fontFamily: v3.font.textSemibold, marginBottom: v3.space.s4 },
+  primary: { paddingTop: v3.space.s8, marginBottom: v3.space.s4 },
+  destination: { minHeight: v3.size.pt72, flexDirection: 'row', alignItems: 'center', paddingVertical: v3.space.s12, gap: v3.space.s14 },
+  details: { flex: 1, rowGap: v3.space.s2 },
 });
