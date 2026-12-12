@@ -682,6 +682,19 @@ class JourneyContractTests(unittest.TestCase):
         self.assertIn('<PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />', today)
         self.assertIn('<PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary"', today)
 
+    def test_body_measurement_scrolls_once_per_list_end_and_proves_the_tape_tap(self):
+        text = (REPO / 'apps/form/e2e/maestro/helpers/body-measurement.yaml').read_text()
+        tail = text.split('- tapOn:\n    id: body-by-self\n', 1)[1]
+        self.assertNotIn('scrollUntilVisible:', tail, 'The last rows cannot reach the screen centre')
+        before, after = tail.split('- tapOn:\n    id: body-measure-commit\n')
+        self.assertEqual(before.count('- scroll\n'), 1)
+        self.assertIn('- scroll\n- tapOn:\n    id: body-tool-tape\n    above:\n      id: body-measure-commit\n', before)
+        self.assertIn('- assertVisible:\n    id: body-tool-tape\n    text: "checkbox, checked"\n', before)
+        self.assertEqual(after.count('- scroll\n'), 1)
+        self.assertIn('    text: "Review 1 measurement"\n- scroll\n', after)
+        self.assertIn('- assertVisible:\n    id: body-added-stature:none\n', after)
+        self.assertIn('    above:\n      id: a-footer-secondary\n- tapOn:\n    id: a-footer-secondary\n', after)
+
     def test_session_only_clearing_checks_match_values_inside_merged_rows(self):
         # A bare full-text "170.0 cm" never matches a merged row, so its absence proves nothing.
         text = (REPO / 'apps/form/e2e/maestro/07-body-session-only.yaml').read_text()
