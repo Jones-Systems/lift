@@ -206,10 +206,12 @@ function QuantitySheet({ initial, range, label, variant, onClose, onCommit }: Sh
       }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={!web}
         style={[s.overlay, { paddingTop: insets.top }]}>
-        {/* The web modal focuses its first focusable child even when tabIndex is -1. */}
+        {/* On touch screens, closing at responder release can send the following
+            browser click to a control underneath. Consume that click on the
+            backdrop itself, without adding a stop to the modal's focus loop. */}
         {web
-          ? <View aria-hidden style={StyleSheet.absoluteFill}
-              onStartShouldSetResponder={() => true} onResponderRelease={cancel} />
+          ? <div aria-hidden="true" style={{ position: 'absolute', inset: 0, touchAction: 'manipulation', cursor: 'pointer' }}
+              onClick={event => { event.stopPropagation(); cancel(); }} />
           : <Pressable testID="quantity-backdrop" accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />}
         <View accessibilityViewIsModal onAccessibilityEscape={cancel} style={[s.panel, {
           paddingLeft: wheel.gutter + insets.left, paddingRight: wheel.gutter + insets.right,
