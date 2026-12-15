@@ -49,10 +49,19 @@ export function wheelRows(range: Range, initial: number) {
 }
 
 export const displayNumber = (value: number) => String(Number(value.toFixed(3)));
+/** Quick controls in the wheel sheet move by a plate-sized jump for loads and one rep for reps. */
+export const quickStep = ({ suffix }: Range) => suffix === 'reps' ? 1 : suffix === 'kg' ? 2.5 : 5;
+/** The row nearest a requested value, clamped to the wheel. */
+export function nearestRow(rows: number[], value: number) {
+  let best = 0;
+  for (let i = 1; i < rows.length; i++) if (Math.abs(rows[i] - value) < Math.abs(rows[best] - value)) best = i;
+  return best;
+}
 export const indexAt = (y: number, height: number, count: number) =>
   Math.max(0, Math.min(count - 1, Math.round(y / height)));
 
-export type WheelHandle = { read: () => number; focus?: () => void };
+/** `nudge` spins by a signed amount in the displayed unit; reading during a spin returns its destination. */
+export type WheelHandle = { read: () => number; nudge: (delta: number) => void; focus?: () => void };
 export type WheelProps = {
   ref: Ref<WheelHandle>;
   rows: number[];

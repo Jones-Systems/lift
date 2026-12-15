@@ -1,15 +1,19 @@
 import React, { useImperativeHandle, useLayoutEffect, useRef } from 'react';
-import { displayNumber, indexAt, type WheelProps } from './model';
+import { displayNumber, indexAt, nearestRow, type WheelProps } from './model';
 import { wheel } from './tokens';
 
 export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink, reduceMotion, onDone }: WheelProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const selected = useRef(rows.indexOf(initial));
-  const index = () => viewport.current
+  // A tap or quick control starts a smooth spin; until it lands, it is the value.
+  const pending = useRef<number | null>(null);
+  const resting = () => viewport.current
     ? indexAt(viewport.current.scrollTop, rowHeight, rows.length) : selected.current;
+  const index = () => pending.current ?? resting();
 
   useImperativeHandle(ref, () => ({
     read: () => rows[index()],
+    nudge: (delta: number) => spin(nearestRow(rows, rows[index()] + delta), !reduceMotion),
     focus: () => viewport.current?.focus({ preventScroll: true }),
   }));
 
@@ -18,6 +22,7 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
   function paint() {
     const node = viewport.current;
     if (!node) return;
+    if (pending.current !== null && Math.abs(node.scrollTop - pending.current * rowHeight) < 1) pending.current = null;
     const current = index();
     if (current !== selected.current) {
       selected.current = current;
@@ -25,7 +30,8 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
       node.setAttribute('aria-valuetext', `${rows[current]} ${suffix}`);
     }
     const offset = node.scrollTop / rowHeight;
-    for (let i = Math.max(0, current - flank - 1); i <= Math.min(rows.length - 1, current + flank + 1); i++) {
+    const near = resting();
+    for (let i = Math.max(0, near - flank - 1); i <= Math.min(rows.length - 1, near + flank + 1); i++) {
       const numeral = node.children[i].firstElementChild as HTMLElement;
       const distance = Math.min(2, Math.abs(i - offset));
       const scale = 1 - distance * (1 - wheel.scale[0]) / 2;
@@ -33,18 +39,29 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
     }
   }
 
-  function select(next: number) {
-    if (!viewport.current) return;
-    viewport.current.scrollTop = Math.max(0, Math.min(rows.length - 1, next)) * rowHeight;
+  function spin(next: number, smooth: boolean) {
+    const node = viewport.current;
+    if (!node) return;
+    const target = Math.max(0, Math.min(rows.length - 1, next));
+    if (smooth && target !== resting()) {
+      pending.current = target;
+      node.scrollTo({ top: target * rowHeight, behavior: 'smooth' });
+    } else {
+      pending.current = null;
+      node.scrollTop = target * rowHeight;
+    }
     paint();
   }
+  const select = (next: number) => spin(next, false);
+  // A drag or wheel gesture takes over from an unfinished spin.
+  const release = () => { pending.current = null; };
   useLayoutEffect(() => { select(selected.current); }, [rowHeight, flank, reduceMotion]);
 
   return (
     <div ref={viewport} role="spinbutton" aria-label={label} tabIndex={0}
       aria-valuemin={rows[0]} aria-valuemax={rows[rows.length - 1]}
       aria-valuenow={initial} aria-valuetext={`${initial} ${suffix}`}
-      onScroll={paint}
+      onScroll={paint} onPointerDown={release} onWheel={release} onTouchStart={release}
       onKeyDown={(event) => {
         const current = index();
         switch (event.key) {
@@ -64,7 +81,7 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
         scrollbarWidth: 'none', userSelect: 'none', outlineOffset: wheel.focusInset,
         maskImage: wheel.mask, WebkitMaskImage: wheel.mask }}>
       {rows.map((value, i) => (
-        <div key={value} aria-hidden onClick={() => select(i)}
+        <div key={value} aria-hidden onClick={() => spin(i, !reduceMotion)}
           style={{ height: rowHeight, scrollSnapAlign: 'center', display: 'flex', justifyContent: 'center',
             alignItems: 'center', cursor: 'pointer', fontFamily: wheel.webFont, color: ink, fontSize: wheel.digit,
             fontWeight: '700', fontVariantNumeric: 'tabular-nums' }}>

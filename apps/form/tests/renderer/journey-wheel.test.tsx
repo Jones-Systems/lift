@@ -96,6 +96,30 @@ describe('journey quantity', () => {
     expect(change.mock.calls).toEqual([[2]]);
   });
 
+  test('quick controls spin 20 to 50 lb in plate jumps, keep the starting value in view and commit only on Done', async () => {
+    const change = jest.fn();
+    await render(field(change));
+    await open();
+    expect(screen.getByText('Was 20 lb')).toBeTruthy();
+    for (let n = 0; n < 7; n++) await fireEvent.press(button('Increase by 5 lb'));
+    await fireEvent.press(button('Decrease by 5 lb'));
+    const wheel = screen.getByRole('adjustable', { name: 'Load wheel' });
+    expect(wheel.props.accessibilityValue).toMatchObject({ now: 50, text: '50 lb' });
+    expect(change).not.toHaveBeenCalled();
+    await fireEvent.press(button('Done'));
+    expect(change.mock.calls).toEqual([[50]]);
+  });
+
+  test('rep quick controls move one rep and stop at the wheel limits', async () => {
+    const change = jest.fn();
+    await render(field(change, { kind: 'reps', value: 2 }));
+    await open('Reps');
+    for (let n = 0; n < 3; n++) await fireEvent.press(button('Decrease by 1 rep'));
+    expect(screen.getByRole('adjustable', { name: 'Reps wheel' }).props.accessibilityValue.now).toBe(1);
+    await fireEvent.press(button('Done'));
+    expect(change.mock.calls).toEqual([[1]]);
+  });
+
   test('unchanged precision, cancellation, backdrop dismissal and a disabled transition never commit', async () => {
     const change = jest.fn();
     const original = 22.046226218;

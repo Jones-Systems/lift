@@ -6,7 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
-import { displayNumber, parseEntry, rangeFor, stepValue, wheelRows, type QuantityProps, type Range, type WheelHandle } from './model';
+import { displayNumber, parseEntry, quickStep, rangeFor, stepValue, wheelRows, type QuantityProps, type Range, type WheelHandle } from './model';
 import { palettes, s, wheel } from './tokens';
 import { Wheel } from './Wheel';
 
@@ -121,7 +121,7 @@ function QuantitySheet({ initial, range, label, variant, onClose, onCommit }: Sh
   const { min, max, step, suffix } = range;
   const rows = useMemo(() => wheelRows({ min, max, step, suffix }, draft), [min, max, step, suffix, draft]);
   const rowHeight = Math.ceil(wheel.row * Math.min(wheel.maxScale, Math.max(1, fontScale)));
-  const room = height - insets.top - insets.bottom - 164 * Math.max(1, fontScale);
+  const room = height - insets.top - insets.bottom - wheel.chrome * Math.max(1, fontScale);
   const flank = room >= rowHeight * 5 ? 2 : room >= rowHeight * 3 ? 1 : 0;
   const title = suffix === 'reps' ? label : `${label} · ${suffix}`;
   const separateTitle = fontScale > 1.25 || title.length * fontScale * 11 > width - 220;
@@ -173,8 +173,7 @@ function QuantitySheet({ initial, range, label, variant, onClose, onCommit }: Sh
       {entry === null ? (
         <View style={[s.viewport, { height: rowHeight * (flank * 2 + 1) }]}>
           <View pointerEvents="none" style={[s.band, { height: rowHeight, backgroundColor: band }]}>
-            <View style={[s.notch, { backgroundColor: accent }]} />
-            <View style={[s.notch, { backgroundColor: accent }]} />
+            <Text accessible={false} maxFontSizeMultiplier={wheel.maxScale} style={[s.bandUnit, { color: accent }]}>{suffix}</Text>
           </View>
           <Wheel ref={wheelRef} rows={rows} initial={draft} label={`${label} wheel`} suffix={suffix}
             flank={flank} rowHeight={rowHeight} ink={ink} reduceMotion={reduceMotion} onDone={done} />
@@ -191,6 +190,22 @@ function QuantitySheet({ initial, range, label, variant, onClose, onCommit }: Sh
           </View>
         </View>
       )}
+      {entry === null && <View style={s.quick}>
+        {([-1, 1] as const).map(direction => {
+          const amount = quickStep(range);
+          const unitText = suffix === 'reps' ? (amount === 1 ? 'rep' : 'reps') : suffix;
+          const sign = direction < 0 ? '−' : '+';
+          const button = <Pressable key={direction} accessibilityRole="button"
+            accessibilityLabel={`${direction < 0 ? 'Decrease' : 'Increase'} by ${displayNumber(amount)} ${unitText}`}
+            onPress={() => wheelRef.current?.nudge(direction * amount)}
+            style={({ pressed }) => [s.quickAction, { backgroundColor: band }, pressed && s.feedback]}>
+            <Text style={[s.quickText, { color: ink }]}>{`${sign}${displayNumber(amount)} ${unitText}`}</Text>
+          </Pressable>;
+          return direction < 0 ? button : <React.Fragment key={direction}>
+            <Text style={[s.was, { color: ink }]}>{`Was ${displayNumber(initial)} ${suffix}`}</Text>{button}
+          </React.Fragment>;
+        })}
+      </View>}
       <Pressable accessibilityRole="button" onPress={toggleEntry} style={({ pressed }) => [s.action, pressed && s.feedback]}>
         <Text style={[s.actionText, { color: accent }]}>{entry === null ? 'Enter exact value' : 'Use wheel'}</Text>
       </Pressable>

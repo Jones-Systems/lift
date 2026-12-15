@@ -6,7 +6,7 @@ export const palettes = {
 };
 
 export const wheel = {
-  row: 60, digit: 40, gutter: 20, inset: 16, maxScale: 1.8,
+  row: 60, digit: 40, gutter: 20, inset: 16, maxScale: 1.8, chrome: 220,
   webFont: 'system-ui', focusInset: -4,
   white: '#FFFFFF', muted: '#52616B', warning: '#A62F30',
   scale: [0.66, 0.81, 1, 0.81, 0.66],
@@ -44,7 +44,12 @@ export const s = StyleSheet.create({
   fill: { flex: 1 },
   band: { position: 'absolute', left: 0, right: 0, borderRadius: 18, flexDirection: 'row',
     paddingHorizontal: 18, justifyContent: 'space-between', alignItems: 'center' },
-  notch: { height: 3, width: 13, borderRadius: 2 },
+  bandUnit: { marginLeft: 'auto', fontSize: 15, fontWeight: '700' },
+  quick: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
+  quickAction: { minHeight: 48, minWidth: 96, flexGrow: 1, flexBasis: 0, paddingHorizontal: 12,
+    justifyContent: 'center', alignItems: 'center', borderRadius: 24 },
+  quickText: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  was: { fontSize: 15, fontWeight: '600', textAlign: 'center', flexShrink: 1, opacity: 0.72 },
   row: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
   digit: { textAlign: 'center', fontSize: wheel.digit, fontWeight: '700', fontVariant: ['tabular-nums'], includeFontPadding: false },
   entryArea: { flexGrow: 0, flexShrink: 1 },

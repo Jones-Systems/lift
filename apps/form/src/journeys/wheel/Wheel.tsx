@@ -1,7 +1,7 @@
 import React, { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { haptic } from '../../features/shared/motion';
-import { displayNumber, indexAt, type WheelProps } from './model';
+import { displayNumber, indexAt, nearestRow, type WheelProps } from './model';
 import { s, wheel } from './tokens';
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
@@ -16,9 +16,6 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
   const ticked = useRef(false);
   const previousHeight = useRef(rowHeight);
 
-  // Done can arrive after a scroll sample but before drag or momentum ends.
-  // Never commit a projected destination or wait for a React render to catch up.
-  useImperativeHandle(ref, () => ({ read: () => rows[observed.current] }), [rows]);
 
   const stops = useMemo(() => {
     const padding = Array<null>(flank).fill(null);
@@ -45,7 +42,7 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
     setSettled(observed.current);
   };
 
-  const select = useCallback((index: number) => {
+  const spin = useCallback((index: number, animated: boolean) => {
     if (index < 0 || index >= rows.length) return;
     // A tap or accessibility adjustment interrupts an earlier fling. Ignore its
     // trailing events until the next actual drag starts.
@@ -53,9 +50,18 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
     if (observed.current !== index) haptic('selection');
     observed.current = index;
     setSettled(index);
-    position.setValue(index * rowHeight);
-    list.current?.scrollToOffset({ offset: index * rowHeight, animated: false });
+    // An animated spin drives the depth effect from its own scroll events.
+    if (!animated) position.setValue(index * rowHeight);
+    list.current?.scrollToOffset({ offset: index * rowHeight, animated });
   }, [position, rowHeight, rows.length]);
+  const select = useCallback((index: number) => spin(index, false), [spin]);
+
+  // Done can arrive after a scroll sample but before drag or momentum ends.
+  // Never commit a projected destination or wait for a React render to catch up.
+  useImperativeHandle(ref, () => ({
+    read: () => rows[observed.current],
+    nudge: (delta: number) => spin(nearestRow(rows, rows[observed.current] + delta), !reduceMotion),
+  }), [rows, spin, reduceMotion]);
 
   useLayoutEffect(() => {
     if (previousHeight.current === rowHeight) return;
@@ -91,7 +97,7 @@ export function Wheel({ ref, rows, initial, label, suffix, rowHeight, flank, ink
           const opacity = position.interpolate({ inputRange, outputRange: wheel.opacity, extrapolate: 'clamp' });
           const scale = position.interpolate({ inputRange, outputRange: wheel.scale, extrapolate: 'clamp' });
           return (
-            <Pressable testID={`quantity-row-${item}`} accessible={false} onPress={() => select(stop)}
+            <Pressable testID={`quantity-row-${item}`} accessible={false} onPress={() => spin(stop, !reduceMotion)}
               style={[s.row, { height: rowHeight }]}>
               <Animated.Text accessible={false} adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={wheel.maxScale}
                 style={[s.digit, { color: ink, opacity }, !reduceMotion && { transform: [{ scale }] }]}>
