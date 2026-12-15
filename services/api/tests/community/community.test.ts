@@ -438,6 +438,12 @@ test('community: removal snapshots are invalidated by membership lineage changes
   assert.deepEqual(f.community.listRemovedMemberships(f.b), []); f.join(f.b);
   assert.deepEqual(f.community.listRemovedMemberships(f.b), []);
   assert.equal(f.db.prepare('SELECT 1 FROM community_removal_snapshots').get(), undefined);
+  const cascade = fixture(); t.after(() => cascade.db.close()); const removed = cascade.join(cascade.b);
+  cascade.community.removeMember(cascade.a, cascade.group.id, removed.memberId, { expectedRevision: 1 }, 'remove');
+  cascade.db.pragma('foreign_keys = ON');
+  cascade.db.prepare('DELETE FROM community_members WHERE group_id=? AND account_id=?').run(cascade.group.id, cascade.b.accountId);
+  assert.equal(cascade.db.prepare('SELECT 1 FROM community_removal_snapshots').get(), undefined);
+  assert.deepEqual(cascade.db.pragma('foreign_key_check'), []);
 });
 
 test('community: direct removal snapshot failure rolls back membership sharing and receipt atomically', t => {
@@ -488,11 +494,3 @@ test('community: removal snapshot export suppression restore and purge preserve 
   assert.deepEqual(f.community.listRemovedMemberships(f.b), []);
 });
 
-test('community: removal snapshot foreign key cascades with its canonical membership', t => {
-  const f = fixture(); t.after(() => f.db.close()); const joined = f.join(f.b);
-  f.community.removeMember(f.a, f.group.id, joined.memberId, { expectedRevision: 1 }, 'remove');
-  f.db.pragma('foreign_keys = ON');
-  f.db.prepare('DELETE FROM community_members WHERE group_id=? AND account_id=?').run(f.group.id, f.b.accountId);
-  assert.equal(f.db.prepare('SELECT 1 FROM community_removal_snapshots').get(), undefined);
-  assert.deepEqual(f.db.pragma('foreign_key_check'), []);
-});

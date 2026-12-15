@@ -48,11 +48,11 @@ test('Community rejects subject midnight during projection and a stable retry cl
   assert.equal(after.days[0]?.planAdherence, 'met');
   assert.deepEqual(crossing, { status: 'unavailable' });
 });
-for (const [name, before, after] of [
-  ['within the same subject day', '2026-10-02T16:00:00Z', '2026-10-02T16:00:01Z'],
-  ['across UTC midnight within the same subject day', '2026-10-02T23:59:59Z', '2026-10-03T00:00:00Z'],
-] as const) {
-  test(`Community preserves available projection ${name}`, t => {
+test('Community preserves available projection within the same subject day including across UTC midnight', t => {
+  for (const [name, before, after] of [
+    ['within the same subject day', '2026-10-02T16:00:00Z', '2026-10-02T16:00:01Z'],
+    ['across UTC midnight within the same subject day', '2026-10-02T23:59:59Z', '2026-10-03T00:00:00Z'],
+  ] as const) {
     let advance = false;
     const f = readerFixture(() => { if (advance) f.setNow(after); });
     t.after(() => f.db.close());
@@ -61,12 +61,12 @@ for (const [name, before, after] of [
     f.setNow(before);
     const request: CommunityReadInput = { subjectAccountId: f.subject.accountId, from: '2026-10-02', to: '2026-10-02', fields: ['planAdherence'] };
     const stable = f.reader.readDays(request);
-    if (stable.status !== 'available') assert.fail('missing stable rest-day projection');
-    assert.equal(stable.days[0]?.planAdherence, 'pending');
+    if (stable.status !== 'available') assert.fail(`missing stable rest-day projection: ${name}`);
+    assert.equal(stable.days[0]?.planAdherence, 'pending', name);
     advance = true;
-    assert.deepEqual(f.reader.readDays(request), stable);
-  });
-}
+    assert.deepEqual(f.reader.readDays(request), stable, name);
+  }
+});
 test('Community exact masks, actual not_met on protected day, known rest and no private fields', t => {
   const f = readerFixture(); t.after(() => f.db.close());
   f.service.createCalendar(f.subject, 'calendar', { timeZone: 'America/New_York', confirmed: true });

@@ -49,46 +49,34 @@ function fixture() {
     deny(error) { denial = error; }, failRead(error) { readError = error; } };
 }
 
-test('source witness reads authenticated account and actual session inside the released snapshot port', () => {
+test('source witness reads authenticated account, selected occurrence sets and empty active sessions inside the snapshot port', () => {
   const f = fixture();
   const witness = f.reader.read(context, selection);
   assert.deepEqual(f.calls, [['snapshot-enter', context], ['session', 'account-a', 'workout-a'], ['snapshot-exit']]);
   assert.deepEqual(witness.source, { accountId: 'account-a', kind: 'session', id: 'workout-a', revision: 6, itemId: 'occurrence-a' });
   assert.deepEqual(witness.occurrence, { id: 'occurrence-a', itemId: 'item-a', exerciseId: 'exercise-a' });
   assert.equal(witness.sessionStatus, 'completed');
-});
-
-test('selected occurrence retains actual set IDs, revisions and all statuses without importing other sets or targets', () => {
-  const f = fixture();
-  const witness = f.reader.read(context, selection);
   assert.deepEqual(witness.sets, [
     { id: 'set-confirmed', revision: 2, status: 'confirmed' },
     { id: 'set-draft', revision: 1, status: 'draft' },
     { id: 'set-voided', revision: 3, status: 'voided' },
   ]);
+  assert.deepEqual(Object.keys(witness).sort(), ['occurrence', 'planSnapshot', 'sessionStatus', 'sets', 'source']);
   const second = f.reader.read(context, { ...selection, occurrenceId: 'occurrence-b' });
   assert.deepEqual(second.sets, [{ id: 'set-other-occurrence', revision: 1, status: 'confirmed' }]);
   assert.equal(second.source.itemId, 'occurrence-b');
-  assert.deepEqual(Object.keys(witness).sort(), ['occurrence', 'planSnapshot', 'sessionStatus', 'sets', 'source']);
+  f.session.status = 'active';
+  f.session.sets = [];
+  const empty = f.reader.read(context, selection);
+  assert.deepEqual(empty.sets, []);
+  assert.equal(empty.sessionStatus, 'active');
 });
 
-test('missing selected occurrence never returns a witness for another occurrence', () => {
+test('missing occurrence, snapshot denial and unavailable session reads propagate without fallback', () => {
   const f = fixture();
   assert.throws(() => f.reader.read(context, { ...selection, occurrenceId: 'missing' }),
     error => error instanceof RangeError && error.message === 'feedback_occurrence_missing');
   assert.deepEqual(f.calls.at(-1), ['snapshot-exit']);
-});
-
-test('snapshot denial propagates the original error before any source read', () => {
-  const f = fixture();
-  const denied = new Error('synthetic-account-disabled');
-  f.deny(denied);
-  assert.throws(() => f.reader.read(context, selection), error => error === denied);
-  assert.deepEqual(f.calls, [['snapshot-enter', context]]);
-});
-
-test('deleted or unavailable session reads propagate without an earlier successful witness fallback', () => {
-  const f = fixture();
   const first = f.reader.read(context, selection);
   for (const message of ['synthetic-not-found', 'synthetic-session-denied']) {
     const failure = new Error(message);
@@ -96,7 +84,12 @@ test('deleted or unavailable session reads propagate without an earlier successf
     assert.throws(() => f.reader.read(context, selection), error => error === failure);
   }
   assert.equal(first.source.revision, 6);
-  assert.equal(f.calls.filter(call => call[0] === 'session').length, 3);
+  assert.equal(f.calls.filter(call => call[0] === 'session').length, 4);
+  const deniedFixture = fixture();
+  const denied = new Error('synthetic-account-disabled');
+  deniedFixture.deny(denied);
+  assert.throws(() => deniedFixture.reader.read(context, selection), error => error === denied);
+  assert.deepEqual(deniedFixture.calls, [['snapshot-enter', context]]);
 });
 
 test('completed-session corrections and voids expose new source and set revisions on every read', () => {
@@ -150,11 +143,3 @@ test('returned witness, input session and later witnesses have no shared mutable
   assert.equal(next.sets[0].revision, 2);
 });
 
-test('an occurrence without sets yields an empty source witness rather than invented work', () => {
-  const f = fixture();
-  f.session.status = 'active';
-  f.session.sets = [];
-  const witness = f.reader.read(context, selection);
-  assert.deepEqual(witness.sets, []);
-  assert.equal(witness.sessionStatus, 'active');
-});
