@@ -113,6 +113,7 @@ export const BODY_COPY = {
 
 export const UNAVAILABLE_COPY: Record<UnavailableReason, string> = {
   no_memory_only_camera_path: 'Form can’t yet take a photo without the device saving a copy, so it doesn’t take photos.',
+  requires_native_camera: 'Body Scan needs the Form iPhone app with camera access. You can still enter measurements.',
   no_qualified_method: 'No method has been tested for Form, so it doesn’t estimate lengths or angles from photos.',
   construct_not_observable: 'Photos and tape measurements can’t show these reliably, so Form doesn’t assess them.',
   no_qualified_storage_or_deletion: 'Form can’t yet store body data and fully delete it later, so these screens don’t offer saving.',
@@ -120,8 +121,8 @@ export const UNAVAILABLE_COPY: Record<UnavailableReason, string> = {
 };
 
 export const CAPABILITY_TITLES = {
-  cameraCapture: 'Photo capture',
-  automaticEstimates: 'Automatic estimates from photos',
+  cameraCapture: 'Body Scan photos',
+  automaticEstimates: 'Proportion ranges from photos',
   anatomicalAssessment: 'Femur length, hip level, pelvic tilt and posture',
   retainedMeasurements: 'Saving and progress history',
 } as const;

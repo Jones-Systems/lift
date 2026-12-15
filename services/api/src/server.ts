@@ -25,7 +25,9 @@ import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleS
 import type { AccountContext, AdultEligibility, LifecycleAdapter, LifecycleBindings, SuppressionLedger } from './lifecycle/types.js';
 import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
-import { createBodyMeasurementRoutes, createManualRetentionRoutes } from './body/routes.js';
+import { createBodyMeasurementRoutes, createBodyScanRoutes, createManualRetentionRoutes } from './body/routes.js';
+import { createBodyScans } from './body/scans.js';
+import { createMovementAssessmentRoutes, createMovementAssessments, isMovementAssessmentPath } from './movement-assessments/index.js';
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
 import { browserOriginsConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
@@ -227,6 +229,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const bodyMeasurements = config.sourceManualRetention
       ? createManualMeasurements(db, bindings, undefined, config.sourceManualRetention)
       : config.sourceBodyMeasurements?.(db, bindings);
+    // Derived scan results need account-deletion coverage. Compositions that own lifecycle erasure keep them
+    // unavailable until the lifecycle registry qualifies a body-scan category; users can always delete scans here.
+    const bodyScans = config.lifecycle ? undefined : createBodyScans(db);
+    // Derived movement assessments follow the same rule: held until lifecycle erasure qualifies a category for them.
+    const movementAssessments = config.lifecycle ? undefined : createMovementAssessments(db);
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
@@ -292,7 +299,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
       exposeHeaders: ['set-auth-token'], credentials: true, maxAge: 600,
     }));
-    app.use('*', (c, next) => (isTrainingFeedbackPath(c.req.path) || (c.req.method === 'POST' && c.req.path === '/v1/coaching/standard/turn') || c.req.path === '/v1/grounded-answers' || c.req.path.startsWith('/v1/body/') || c.req.path.startsWith('/v1/nutrition/conversations/') || (accountModules && isBugReportPath(c.req.path)) || (!publicLifecycle && isPublicLifecyclePath(c.req.path))) ? next() : bodyLimit({
+    app.use('*', (c, next) => (isTrainingFeedbackPath(c.req.path) || (c.req.method === 'POST' && c.req.path === '/v1/coaching/standard/turn') || c.req.path === '/v1/grounded-answers' || c.req.path.startsWith('/v1/body/') || isMovementAssessmentPath(c.req.path) || c.req.path.startsWith('/v1/nutrition/conversations/') || (accountModules && isBugReportPath(c.req.path)) || (!publicLifecycle && isPublicLifecyclePath(c.req.path))) ? next() : bodyLimit({
       maxSize: c.req.path === '/v1/transcriptions' ? maxWavBytes
         : commerce && c.req.method === 'POST' && c.req.path === '/v1/purchases/web/webhook' ? 1024 * 1024
           : notification && c.req.method === 'POST' && c.req.path === '/v1/purchases/apple/notifications' ? 256 * 1024
@@ -357,7 +364,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       assertPrincipalActive(db, session.user.id);
       c.set('authUserId', session.user.id);
       if (['/v1/body/', '/v1/community/', '/v1/activity/', '/v1/nutrition/conversations/', '/v1/coaching/standard/'].some(prefix => c.req.path.startsWith(prefix)) ||
-          isTrainingFeedbackPath(c.req.path) || (accountModules && isBugReportPath(c.req.path))) {
+          isMovementAssessmentPath(c.req.path) || isTrainingFeedbackPath(c.req.path) || (accountModules && isBugReportPath(c.req.path))) {
         const mapping = db.prepare('SELECT id FROM form_accounts WHERE auth_user_id=?').get(session.user.id) as { id: string } | undefined;
         if (!mapping) throw new DomainError(403, 'account_not_initialized');
         c.set('accountId', mapping.id);
@@ -439,7 +446,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       });
       mountActivityRoutes(app, { service: integration.service, context: c => c.get('activityContext') });
     } else app.all('/v1/activity/*', () => { throw new DomainError(503, 'activity_persistability_unavailable'); });
-    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention)));
+    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, !!bodyScans)));
+    app.route('/v1/body/scans', createBodyScanRoutes({
+      context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
+      ...(bodyScans ? { service: bodyScans } : {}),
+    }));
+    app.route('/v1/movement-assessments', createMovementAssessmentRoutes({
+      context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
+      ...(movementAssessments ? { service: movementAssessments } : {}),
+    }));
     app.route('/v1/body/measurements', createBodyMeasurementRoutes({
       context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
       ...(bodyMeasurements ? { serviceFor: () => bodyMeasurements } : {}),

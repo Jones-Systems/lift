@@ -1,0 +1,7 @@
+{
+  "name": "form-movement-vision",
+  "version": "0.1.0",
+  "private": true,
+  "description": "On-device movement analysis: post-clip video and live camera pose, plate tracking and kinematics",
+  "license": "UNLICENSED"
+}

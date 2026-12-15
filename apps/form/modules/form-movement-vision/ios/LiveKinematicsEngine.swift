@@ -1,0 +1,570 @@
+import CoreGraphics
+import Foundation
+
+// Deterministic, streaming per-frame movement evaluation. No model, network or randomness: the same pose and
+// bar-path frames always produce the same angles, phases, reps and summaries. Shared by clip and live analysis.
+
+/// Rep phase. `ready` is the rest position: standing for lower-first lifts, the floor or rack for lift-first ones.
+enum MovementPhase: String {
+  case noPose = "no_pose"
+  case ready
+  case eccentric
+  case concentric
+}
+
+/// Geometry for the native HUD. Coordinates are normalized to the upright frame with a top-left origin.
+struct MovementOverlay {
+  /// Skeleton bones as joint pairs; only joints above the evaluation confidence are included.
+  var bones: [(CGPoint, CGPoint)] = []
+  var joints: [CGPoint] = []
+  var inTargetZone = false
+  /// Horizontal target line (for example knee height for a squat).
+  var targetLineY: Double?
+  /// Vertical plumb line through the mid-foot or shoulder.
+  var plumbX: Double?
+  /// The current filtered bar position, when the plate is tracked.
+  var bar: CGPoint?
+  var phase = MovementPhase.noPose
+  var timestampSec = 0.0
+}
+
+/// Angles in degrees for the chosen (most visible) body side. Nil when a joint is missing.
+struct MovementAngles {
+  var kneeDeg: Double?
+  var hipDeg: Double?
+  /// Hip-to-knee segment above horizontal: positive when the hip is above the knee, 0 at parallel.
+  var thighDeg: Double?
+  /// Shoulder-to-hip segment from vertical: 0 upright, 90 horizontal.
+  var torsoLeanDeg: Double?
+  var elbowDeg: Double?
+}
+
+/// Per-rep record. Durations are seconds; metric values exist only with a calibrated plate.
+struct MovementRepSummary {
+  let index: Int
+  let startSec: Double
+  let turnaroundSec: Double
+  let endSec: Double
+  let eccentricSec: Double
+  let concentricSec: Double
+  let reachedTargetZone: Bool
+  let minKneeDeg: Double?
+  let minHipDeg: Double?
+  let maxHipDeg: Double?
+  let minThighDeg: Double?
+  let maxTorsoLeanDeg: Double?
+  let expectedMaxTorsoLeanDeg: Double?
+  let minElbowDeg: Double?
+  let maxElbowDeg: Double?
+  /// Range of motion as a fraction of the body-segment scale (scale independent).
+  let rangeOfMotionScaled: Double
+  let rangeOfMotionM: Double?
+  /// Largest horizontal bar departure from its start position, as a fraction of frame width.
+  let barDriftMaxNorm: Double?
+  let barDriftMaxM: Double?
+  let meanConcentricVelocityMps: Double?
+  let meanPoseConfidence: Double
+
+  var dictionary: [String: Any] {
+    [
+      "index": index,
+      "startSec": movementRound(startSec), "turnaroundSec": movementRound(turnaroundSec), "endSec": movementRound(endSec),
+      "eccentricSec": movementRound(eccentricSec), "concentricSec": movementRound(concentricSec),
+      "reachedTargetZone": reachedTargetZone,
+      "minKneeDeg": movementRounded(minKneeDeg, 1), "minHipDeg": movementRounded(minHipDeg, 1),
+      "maxHipDeg": movementRounded(maxHipDeg, 1), "minThighDeg": movementRounded(minThighDeg, 1),
+      "maxTorsoLeanDeg": movementRounded(maxTorsoLeanDeg, 1),
+      "expectedMaxTorsoLeanDeg": movementRounded(expectedMaxTorsoLeanDeg, 1),
+      "minElbowDeg": movementRounded(minElbowDeg, 1), "maxElbowDeg": movementRounded(maxElbowDeg, 1),
+      "rangeOfMotionScaled": movementRound(rangeOfMotionScaled), "rangeOfMotionM": movementRounded(rangeOfMotionM),
+      "barDriftMaxNorm": movementRounded(barDriftMaxNorm, 4), "barDriftMaxM": movementRounded(barDriftMaxM, 3),
+      "meanConcentricVelocityMps": movementRounded(meanConcentricVelocityMps, 3),
+      "meanPoseConfidence": movementRound(meanPoseConfidence),
+    ]
+  }
+}
+
+/// Compact state for one evaluated frame.
+struct MovementFrameSummary {
+  let timestampSec: Double
+  let phase: MovementPhase
+  let repCount: Int
+  let inTargetZone: Bool
+  let angles: MovementAngles
+  let side: String?
+  let poseConfidence: Double
+  let barSource: BarTrackSource?
+  let barDriftNorm: Double?
+  let barDriftM: Double?
+
+  var dictionary: [String: Any] {
+    [
+      "timestampSec": movementRound(timestampSec), "phase": phase.rawValue, "repCount": repCount,
+      "inTargetZone": inTargetZone,
+      "kneeDeg": movementRounded(angles.kneeDeg, 1), "hipDeg": movementRounded(angles.hipDeg, 1),
+      "thighDeg": movementRounded(angles.thighDeg, 1), "torsoLeanDeg": movementRounded(angles.torsoLeanDeg, 1),
+      "elbowDeg": movementRounded(angles.elbowDeg, 1),
+      "side": side.map { $0 as Any } ?? NSNull(), "poseConfidence": movementRound(poseConfidence),
+      "barSource": barSource.map { $0.rawValue as Any } ?? NSNull(),
+      "barDriftNorm": movementRounded(barDriftNorm, 4), "barDriftM": movementRounded(barDriftM, 3),
+    ]
+  }
+}
+
+/// Exercise-specific targets and expectations, optionally adjusted by saved Body Scan ratios. Proportions only
+/// shift expectations such as normal torso lean; they never relax a depth or lockout criterion.
+struct MovementExpectations {
+  let kind: MovementExerciseKind
+  let proportions: BodyProportionsHint?
+
+  /// Body Scan cut points, matching the app's structural notes.
+  static let shortTorsoBelow = 0.58
+  static let longThighAbove = 1.15
+  static let longShinBelow = 0.95
+
+  var expectedMaxTorsoLeanDeg: Double? {
+    let base: Double
+    switch kind {
+    case .squat: base = 45
+    case .hackSquat: base = 25
+    case .overheadPress: base = 15
+    case .rdl, .deadlift, .benchPress: return nil
+    }
+    guard kind == .squat || kind == .hackSquat else { return base }
+    var adjusted = base
+    if let torsoToLeg = proportions?.torsoToLeg, torsoToLeg < Self.shortTorsoBelow { adjusted += 8 }
+    if let femurToTibia = proportions?.femurToTibia {
+      if femurToTibia > Self.longThighAbove { adjusted += 7 } else if femurToTibia < Self.longShinBelow { adjusted -= 5 }
+    }
+    return adjusted
+  }
+
+  func inTargetZone(_ angles: MovementAngles, joints: MovementSideJoints) -> Bool {
+    switch kind {
+    case .squat, .hackSquat:
+      // Hip crease at or below the top of the knee: the thigh is at or below parallel.
+      guard let thigh = angles.thighDeg else { return false }
+      return thigh <= 0
+    case .rdl:
+      guard let hip = angles.hipDeg else { return false }
+      return hip <= 105
+    case .deadlift:
+      guard let hip = angles.hipDeg, let knee = angles.kneeDeg else { return false }
+      return hip >= 165 && knee >= 160
+    case .benchPress:
+      guard let elbow = angles.elbowDeg else { return false }
+      return elbow <= 95
+    case .overheadPress:
+      guard let elbow = angles.elbowDeg, let wrist = joints.wrist, let head = joints.head ?? joints.shoulder else { return false }
+      return elbow >= 160 && wrist.y < head.y
+    }
+  }
+
+  func targetLineY(_ joints: MovementSideJoints) -> Double? {
+    switch kind {
+    case .squat, .hackSquat, .rdl: return joints.knee.map { Double($0.y) }
+    case .deadlift: return joints.hip.map { Double($0.y) }
+    case .benchPress: return joints.shoulder.map { Double($0.y) }
+    case .overheadPress: return (joints.head ?? joints.shoulder).map { Double($0.y) }
+    }
+  }
+
+  func plumbX(_ joints: MovementSideJoints) -> Double? {
+    switch kind {
+    case .benchPress: return joints.shoulder.map { Double($0.x) }
+    default: return (joints.ankle ?? joints.hip).map { Double($0.x) }
+    }
+  }
+}
+
+/// Joints for one body side in normalized upright coordinates.
+struct MovementSideJoints {
+  var shoulder: CGPoint?
+  var elbow: CGPoint?
+  var wrist: CGPoint?
+  var hip: CGPoint?
+  var knee: CGPoint?
+  var ankle: CGPoint?
+  var head: CGPoint?
+}
+
+/// Streaming evaluator. Feed frames in timestamp order from one queue; read reps and the final summary after.
+final class LiveKinematicsEngine {
+  static let jointConfidence = 0.3
+  /// Excursion (in body-segment scales) that starts a rep, ends it, and the minimum counted range.
+  static let startExcursion = 0.06
+  static let turnaroundRetreat = 0.04
+  static let minimumRange = 0.12
+  static let restBand = 0.02
+  static let abandonAfterSec = 12.0
+
+  static let bones: [(String, String)] = [
+    ("leftShoulder", "rightShoulder"), ("leftHip", "rightHip"), ("leftShoulder", "leftHip"), ("rightShoulder", "rightHip"),
+    ("leftShoulder", "leftElbow"), ("leftElbow", "leftWrist"), ("rightShoulder", "rightElbow"), ("rightElbow", "rightWrist"),
+    ("leftHip", "leftKnee"), ("leftKnee", "leftAnkle"), ("rightHip", "rightKnee"), ("rightKnee", "rightAnkle"),
+    ("neck", "nose"),
+  ]
+
+  let kind: MovementExerciseKind
+  let expectations: MovementExpectations
+  private(set) var calibration: PlateCalibration
+  /// Upright frame width / height; normalized coordinates are scaled by it before measuring angles.
+  private var aspect = 1.0
+
+  private(set) var reps: [MovementRepSummary] = []
+  private(set) var phase = MovementPhase.noPose
+  private(set) var framesEvaluated = 0
+  private(set) var framesWithPose = 0
+  private var firstTimestamp: Double?
+  private var lastTimestamp = 0.0
+
+  private var leftScore = 0.0
+  private var rightScore = 0.0
+  private var smoothedSignal: Double?
+  private var lastSignalTime: Double?
+  private var bodyScale: Double?
+  private var restSignal: Double?
+  private var lastRestTime = 0.0
+  private var rep: RepAccumulator?
+  private var barStartX: Double?
+
+  /// Lower-first lifts move down (larger y) away from rest; lift-first lifts move up.
+  private var direction: Double { kind.startsWithEccentric ? 1 : -1 }
+
+  init(kind: MovementExerciseKind, proportions: BodyProportionsHint?, calibration: PlateCalibration = .none) {
+    self.kind = kind
+    expectations = MovementExpectations(kind: kind, proportions: proportions)
+    self.calibration = calibration
+  }
+
+  func updateCalibration(_ calibration: PlateCalibration) { self.calibration = calibration }
+
+  /// Drops any rep in progress and the rest reference. Call when the load source changes (a plate is anchored
+  /// or cleared mid-session) so a jump between joint and plate positions is never read as movement.
+  func resetLoadSignal() {
+    smoothedSignal = nil
+    lastSignalTime = nil
+    restSignal = nil
+    rep = nil
+    barStartX = nil
+    phase = framesWithPose > 0 ? .ready : .noPose
+  }
+
+  /// Evaluates one frame. `bar` is nil when no plate is being tracked.
+  @discardableResult
+  func evaluate(_ frame: MovementPoseFrame, bar: BarTrackPoint?, uprightSize: CGSize,
+    onRep: ((MovementRepSummary) -> Void)? = nil) -> (summary: MovementFrameSummary, overlay: MovementOverlay) {
+    framesEvaluated += 1
+    if firstTimestamp == nil { firstTimestamp = frame.timestampSec }
+    lastTimestamp = frame.timestampSec
+    if uprightSize.height > 0 { aspect = Double(uprightSize.width / uprightSize.height) }
+
+    let usable = frame.joints.filter { $0.value.confidence >= Self.jointConfidence }
+    if !usable.isEmpty { framesWithPose += 1 }
+    let side = chooseSide(usable)
+    let joints = sideJoints(usable, side: side)
+    let angles = measure(joints)
+    let inZone = !usable.isEmpty && expectations.inTargetZone(angles, joints: joints)
+
+    var overlay = MovementOverlay()
+    overlay.timestampSec = frame.timestampSec
+    for (a, b) in Self.bones {
+      guard let first = usable[a], let second = usable[b] else { continue }
+      overlay.bones.append((CGPoint(x: first.x, y: first.y), CGPoint(x: second.x, y: second.y)))
+    }
+    overlay.joints = usable.values.map { CGPoint(x: $0.x, y: $0.y) }
+    overlay.inTargetZone = inZone
+    overlay.targetLineY = expectations.targetLineY(joints)
+    overlay.plumbX = expectations.plumbX(joints)
+    overlay.bar = bar?.location
+
+    updateScale(joints)
+    let signal = loadSignal(joints, bar: bar)
+    advance(signal: signal, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: bar,
+      poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: onRep)
+    overlay.phase = phase
+
+    var driftNorm: Double?
+    if let barX = bar?.x, let start = barStartX ?? (phase == .ready ? barX : nil) {
+      driftNorm = barX - start
+    }
+    let summary = MovementFrameSummary(timestampSec: frame.timestampSec, phase: phase, repCount: reps.count,
+      inTargetZone: inZone, angles: angles, side: usable.isEmpty ? nil : side, poseConfidence: frame.confidence,
+      barSource: bar?.source, barDriftNorm: driftNorm, barDriftM: driftNorm.flatMap { horizontalMeters($0) })
+    return (summary, overlay)
+  }
+
+  /// Set-level summary of every completed rep.
+  func finalSummary() -> [String: Any] {
+    let eccentric = reps.map(\.eccentricSec)
+    let concentric = reps.map(\.concentricSec)
+    let drifts = reps.compactMap(\.barDriftMaxNorm)
+    let velocities = reps.compactMap(\.meanConcentricVelocityMps)
+    let duration = firstTimestamp.map { max(lastTimestamp - $0, 0) } ?? 0
+    var velocityLoss: Double?
+    if let first = velocities.first, let last = velocities.last, velocities.count >= 2, first > 0 {
+      velocityLoss = (first - last) / first
+    }
+    return [
+      "exerciseKind": kind.rawValue,
+      "repCount": reps.count,
+      "reps": reps.map(\.dictionary),
+      "repsInTargetZone": reps.filter(\.reachedTargetZone).count,
+      "meanEccentricSec": movementRounded(Self.mean(eccentric)),
+      "meanConcentricSec": movementRounded(Self.mean(concentric)),
+      "concentricSecStdDev": movementRounded(Self.standardDeviation(concentric)),
+      "maxBarDriftNorm": movementRounded(drifts.map(abs).max(), 4),
+      "maxBarDriftM": movementRounded(reps.compactMap(\.barDriftMaxM).map(abs).max(), 3),
+      "meanConcentricVelocityMps": movementRounded(Self.mean(velocities), 3),
+      "velocityLossFraction": movementRounded(velocityLoss),
+      "expectedMaxTorsoLeanDeg": movementRounded(expectations.expectedMaxTorsoLeanDeg, 1),
+      "durationSec": movementRound(duration),
+      "framesEvaluated": framesEvaluated,
+      "framesWithPose": framesWithPose,
+      "calibration": calibration.dictionary,
+    ]
+  }
+
+  // MARK: - Geometry
+
+  private func chooseSide(_ joints: [String: MovementJoint]) -> String {
+    func score(_ prefix: String) -> Double {
+      ["Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle"].reduce(0) { $0 + (joints[prefix + $1]?.confidence ?? 0) }
+    }
+    // Smoothed per-side visibility keeps the evaluated side from flickering between frames.
+    leftScore = leftScore * 0.8 + score("left") * 0.2
+    rightScore = rightScore * 0.8 + score("right") * 0.2
+    return leftScore >= rightScore ? "left" : "right"
+  }
+
+  private func sideJoints(_ joints: [String: MovementJoint], side: String) -> MovementSideJoints {
+    func point(_ name: String) -> CGPoint? { joints[side + name].map { CGPoint(x: $0.x, y: $0.y) } }
+    let head = (joints["nose"] ?? joints[side + "Ear"]).map { CGPoint(x: $0.x, y: $0.y) }
+    return MovementSideJoints(shoulder: point("Shoulder"), elbow: point("Elbow"), wrist: point("Wrist"),
+      hip: point("Hip"), knee: point("Knee"), ankle: point("Ankle"), head: head)
+  }
+
+  /// Converts a normalized point to isotropic units (frame heights) so angles are true angles.
+  private func iso(_ point: CGPoint) -> (x: Double, y: Double) { (Double(point.x) * aspect, Double(point.y)) }
+
+  private func angle(at vertex: CGPoint?, _ a: CGPoint?, _ b: CGPoint?) -> Double? {
+    guard let vertex, let a, let b else { return nil }
+    let v = iso(vertex), p = iso(a), q = iso(b)
+    let ux = p.x - v.x, uy = p.y - v.y, wx = q.x - v.x, wy = q.y - v.y
+    let lengths = hypot(ux, uy) * hypot(wx, wy)
+    guard lengths > 1e-9 else { return nil }
+    return acos(min(max((ux * wx + uy * wy) / lengths, -1), 1)) * 180 / .pi
+  }
+
+  private func distance(_ a: CGPoint?, _ b: CGPoint?) -> Double? {
+    guard let a, let b else { return nil }
+    let p = iso(a), q = iso(b)
+    return hypot(p.x - q.x, p.y - q.y)
+  }
+
+  private func measure(_ joints: MovementSideJoints) -> MovementAngles {
+    var angles = MovementAngles()
+    angles.kneeDeg = angle(at: joints.knee, joints.hip, joints.ankle)
+    angles.hipDeg = angle(at: joints.hip, joints.shoulder, joints.knee)
+    angles.elbowDeg = angle(at: joints.elbow, joints.shoulder, joints.wrist)
+    if let hip = joints.hip, let knee = joints.knee {
+      let h = iso(hip), k = iso(knee)
+      // Top-left origin: a hip above the knee has a smaller y, which is a positive thigh angle.
+      angles.thighDeg = atan2(k.y - h.y, abs(k.x - h.x)) * 180 / .pi
+    }
+    if let shoulder = joints.shoulder, let hip = joints.hip {
+      let s = iso(shoulder), h = iso(hip)
+      angles.torsoLeanDeg = atan2(abs(s.x - h.x), h.y - s.y) * 180 / .pi
+    }
+    return angles
+  }
+
+  private func updateScale(_ joints: MovementSideJoints) {
+    let segments: [Double?]
+    switch kind {
+    case .benchPress, .overheadPress: segments = [distance(joints.shoulder, joints.elbow), distance(joints.elbow, joints.wrist)]
+    default: segments = [distance(joints.shoulder, joints.hip), distance(joints.hip, joints.knee)]
+    }
+    let present = segments.compactMap { $0 }
+    guard present.count == segments.count else { return }
+    let scale = present.reduce(0, +)
+    guard scale > 0.02 else { return }
+    // Slow smoothing: segment length is a body constant, so per-frame noise should barely move it.
+    bodyScale = bodyScale.map { $0 * 0.95 + scale * 0.05 } ?? scale
+  }
+
+  /// Vertical position of the load (normalized y, larger is lower). A tracked plate wins over joints; an occluded
+  /// plate holds the previous value rather than switching sources mid-rep.
+  private func loadSignal(_ joints: MovementSideJoints, bar: BarTrackPoint?) -> Double? {
+    if let bar { return bar.y }
+    switch kind {
+    case .squat, .hackSquat: return joints.hip.map { Double($0.y) }
+    case .rdl, .deadlift: return (joints.wrist ?? joints.hip).map { Double($0.y) }
+    case .benchPress, .overheadPress: return joints.wrist.map { Double($0.y) }
+    }
+  }
+
+  private func horizontalMeters(_ normalized: Double) -> Double? {
+    guard calibration.calibrated, let ppm = calibration.pixelsPerMeter, let size = calibration.referenceSize, ppm > 0 else {
+      return nil
+    }
+    return normalized * Double(size.width) / ppm
+  }
+
+  private func verticalMeters(_ normalized: Double) -> Double? {
+    guard calibration.calibrated, let ppm = calibration.pixelsPerMeter, let size = calibration.referenceSize, ppm > 0 else {
+      return nil
+    }
+    return normalized * Double(size.height) / ppm
+  }
+
+  // MARK: - Rep state machine
+
+  private struct RepAccumulator {
+    let startSec: Double
+    var peakExcursion = 0.0
+    var peakSec: Double
+    var peakSignal: Double
+    var returning = false
+    var reachedZone = false
+    var minKnee: Double?, minHip: Double?, maxHip: Double?, minThigh: Double?, maxTorso: Double?
+    var minElbow: Double?, maxElbow: Double?
+    var barStartX: Double?
+    var maxDrift: Double?
+    var confidenceTotal = 0.0
+    var frames = 0
+
+    init(startSec: Double, signal: Double) {
+      self.startSec = startSec
+      peakSec = startSec
+      peakSignal = signal
+    }
+
+    mutating func absorb(_ angles: MovementAngles, inZone: Bool, barX: Double?, confidence: Double) {
+      reachedZone = reachedZone || inZone
+      minKnee = Self.lower(minKnee, angles.kneeDeg)
+      minHip = Self.lower(minHip, angles.hipDeg)
+      maxHip = Self.higher(maxHip, angles.hipDeg)
+      minThigh = Self.lower(minThigh, angles.thighDeg)
+      maxTorso = Self.higher(maxTorso, angles.torsoLeanDeg)
+      minElbow = Self.lower(minElbow, angles.elbowDeg)
+      maxElbow = Self.higher(maxElbow, angles.elbowDeg)
+      if let barX {
+        if barStartX == nil { barStartX = barX }
+        if let start = barStartX {
+          let drift = barX - start
+          if abs(drift) > abs(maxDrift ?? 0) { maxDrift = drift }
+        }
+      }
+      confidenceTotal += confidence
+      frames += 1
+    }
+
+    static func lower(_ a: Double?, _ b: Double?) -> Double? { guard let b else { return a }; return min(a ?? b, b) }
+    static func higher(_ a: Double?, _ b: Double?) -> Double? { guard let b else { return a }; return max(a ?? b, b) }
+  }
+
+  private func advance(signal raw: Double?, timestampSec t: Double, angles: MovementAngles, inZone: Bool,
+    bar: BarTrackPoint?, poseConfidence: Double, hasPose: Bool, onRep: ((MovementRepSummary) -> Void)?) {
+    if let raw {
+      // Exponential smoothing with a ~60 ms time constant, independent of the sampling rate.
+      let dt = lastSignalTime.map { max(t - $0, 0) } ?? 0
+      let alpha = dt > 0 ? 1 - exp(-dt / 0.06) : 1
+      smoothedSignal = smoothedSignal.map { $0 + (raw - $0) * alpha } ?? raw
+      lastSignalTime = t
+    }
+    guard let signal = smoothedSignal, let scale = bodyScale else {
+      phase = hasPose ? .ready : .noPose
+      return
+    }
+    if !hasPose && rep == nil {
+      phase = .noPose
+      return
+    }
+
+    guard var current = rep else {
+      phase = .ready
+      // Track the rest position: the highest point for lower-first lifts, the lowest for lift-first ones.
+      let rest = restSignal ?? signal
+      let excursion = direction * (signal - rest) / scale
+      if excursion < 0 || excursion <= Self.restBand {
+        restSignal = excursion < 0 ? signal : rest * 0.9 + signal * 0.1
+        lastRestTime = t
+        if let barX = bar?.x { barStartX = barX }
+      } else if excursion >= Self.startExcursion {
+        var started = RepAccumulator(startSec: lastRestTime, signal: signal)
+        started.barStartX = barStartX
+        rep = started
+        phase = kind.startsWithEccentric ? .eccentric : .concentric
+        advance(signal: nil, timestampSec: t, angles: angles, inZone: inZone, bar: bar, poseConfidence: poseConfidence,
+          hasPose: hasPose, onRep: onRep)
+      }
+      return
+    }
+
+    let rest = restSignal ?? signal
+    let excursion = direction * (signal - rest) / scale
+    current.absorb(angles, inZone: inZone, barX: bar?.x, confidence: poseConfidence)
+    if t - current.startSec > Self.abandonAfterSec {
+      // An abandoned or misread attempt is dropped rather than counted.
+      rep = nil
+      restSignal = signal
+      lastRestTime = t
+      phase = .ready
+      return
+    }
+    if !current.returning {
+      if excursion > current.peakExcursion {
+        current.peakExcursion = excursion
+        current.peakSec = t
+        current.peakSignal = signal
+      } else if current.peakExcursion - excursion >= Self.turnaroundRetreat {
+        current.returning = true
+      }
+    }
+    let firstPhase: MovementPhase = kind.startsWithEccentric ? .eccentric : .concentric
+    let secondPhase: MovementPhase = kind.startsWithEccentric ? .concentric : .eccentric
+    phase = current.returning ? secondPhase : firstPhase
+
+    let finished = current.returning && excursion <= max(Self.restBand * 2, current.peakExcursion * 0.1)
+    guard finished else {
+      rep = current
+      return
+    }
+    rep = nil
+    restSignal = signal
+    lastRestTime = t
+    phase = .ready
+    guard current.peakExcursion >= Self.minimumRange else { return }
+
+    let away = max(current.peakSec - current.startSec, 0)
+    let back = max(t - current.peakSec, 0)
+    let eccentric = kind.startsWithEccentric ? away : back
+    let concentric = kind.startsWithEccentric ? back : away
+    let romNormalized = current.peakExcursion * scale
+    let romMeters = bar != nil ? verticalMeters(romNormalized) : nil
+    let velocity = romMeters.flatMap { meters in concentric > 0.05 ? meters / concentric : nil }
+    let summary = MovementRepSummary(index: reps.count + 1, startSec: current.startSec, turnaroundSec: current.peakSec,
+      endSec: t, eccentricSec: eccentric, concentricSec: concentric, reachedTargetZone: current.reachedZone,
+      minKneeDeg: current.minKnee, minHipDeg: current.minHip, maxHipDeg: current.maxHip, minThighDeg: current.minThigh,
+      maxTorsoLeanDeg: current.maxTorso, expectedMaxTorsoLeanDeg: expectations.expectedMaxTorsoLeanDeg,
+      minElbowDeg: current.minElbow, maxElbowDeg: current.maxElbow, rangeOfMotionScaled: current.peakExcursion,
+      rangeOfMotionM: romMeters, barDriftMaxNorm: current.maxDrift, barDriftMaxM: current.maxDrift.flatMap { horizontalMeters($0) },
+      meanConcentricVelocityMps: velocity,
+      meanPoseConfidence: current.frames > 0 ? current.confidenceTotal / Double(current.frames) : 0)
+    reps.append(summary)
+    barStartX = bar?.x ?? barStartX
+    onRep?(summary)
+  }
+
+  // MARK: - Statistics
+
+  static func mean(_ values: [Double]) -> Double? {
+    values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+  }
+
+  static func standardDeviation(_ values: [Double]) -> Double? {
+    guard values.count >= 2, let mean = mean(values) else { return nil }
+    return sqrt(values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(values.count - 1))
+  }
+}
