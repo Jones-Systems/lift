@@ -1,7 +1,19 @@
-import { useCallback, useEffect, useState, type ComponentType } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactElement } from 'react';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
+import { MotionProvider } from './features/shared/motionProvider';
+import {
+  DEFAULT_PREVIEW,
+  PreviewEnvironmentProvider,
+  type ExperienceMode,
+  type PreviewEnvironment,
+  type PreviewMotion,
+  type PreviewTextScale,
+} from './features/shared/previewEnvironment';
+import { DIRECTION_LABELS, DIRECTION_NOTES, GENERIC_NOTE, PAGE_NOTES } from './gallery/notes';
+import { findGalleryPage, galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
+import { ReviewFrame } from './gallery/ReviewBar';
+import { galleryColor as C, galleryFont as F, galleryLayout as L, galleryType as T } from './gallery/tokens';
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
 import VariantB from './variants/b';
@@ -9,7 +21,6 @@ import VariantC from './variants/c';
 
 const VARIANTS: Record<DirectionId, ComponentType<VariantProps>> = { a: VariantA, b: VariantB, c: VariantC };
 const DIRECTIONS: readonly DirectionId[] = ['a', 'b', 'c'];
-const DIRECTION_NAMES: Record<DirectionId, string> = { a: 'Open Mat', b: 'Club Circuit', c: 'Margin' };
 const SCREENS: readonly ScreenId[] = ['today', 'plan', 'workout', 'coach', 'progress'];
 const SCREEN_LABELS: Record<ScreenId, string> = {
   today: 'Today',
@@ -18,9 +29,24 @@ const SCREEN_LABELS: Record<ScreenId, string> = {
   coach: 'Coach',
   progress: 'Progress',
 };
+const TOKEN_SOURCES: Record<DirectionId, string> = {
+  a: 'src/variants/a/tokens.ts',
+  b: 'src/variants/b/generatedtokens.ts',
+  c: 'src/variants/c/generatedtokens.ts',
+};
 
-/** `page` opens a registered gallery page (`?gallery=1&page=<id>`); an unknown or empty id lists the pages. */
-export type Route = { direction: DirectionId | null; screen: ScreenId; showcase: boolean; state?: string; page?: string };
+/**
+ * `page` opens a registered gallery page (`?gallery=1&page=<id>`); an unknown or empty id lists the pages.
+ * `preview` carries the review bar's Experience mode, text scale and motion (`mode`, `text`, `motion` params).
+ */
+export type Route = {
+  direction: DirectionId | null;
+  screen: ScreenId;
+  showcase: boolean;
+  state?: string;
+  page?: string;
+  preview?: PreviewEnvironment;
+};
 
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
 const IS_WEB = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -41,7 +67,34 @@ function decode(value: string): string {
   }
 }
 
-// Accepts web URLs (?direction=a&screen=today&showcase=1) and native deep links
+function flag(value: string | undefined): boolean {
+  const lower = (value ?? '').toLowerCase();
+  return lower === '1' || lower === 'true';
+}
+
+// Review-bar choices. `dt=accessibility-large` (B) and `dynamic_type=accessibility1` (C) predate the bar and
+// still open at Large AX2.
+function parsePreview(query: Map<string, string>): PreviewEnvironment {
+  const mode = (query.get('mode') ?? '').toLowerCase();
+  const text = (query.get('text') ?? '').toLowerCase();
+  const motion = (query.get('motion') ?? '').toLowerCase();
+  const legacyLarge = (query.get('dt') ?? '').toLowerCase() === 'accessibility-large'
+    || (query.get('dynamic_type') ?? '').toLowerCase() === 'accessibility1';
+  const experience: ExperienceMode = mode === 'advanced' ? 'advanced' : 'basic';
+  const textScale: PreviewTextScale = text === 'ax2' || legacyLarge ? 'ax2' : 'standard';
+  const reduced: PreviewMotion = motion === 'reduced' || motion === 'reduce' ? 'reduced' : 'full';
+  return { experience, textScale, motion: reduced };
+}
+
+function previewQuery(preview: PreviewEnvironment | undefined): string {
+  if (!preview) return '';
+  const mode = preview.experience === DEFAULT_PREVIEW.experience ? '' : `&mode=${preview.experience}`;
+  const text = preview.textScale === DEFAULT_PREVIEW.textScale ? '' : `&text=${preview.textScale}`;
+  const motion = preview.motion === DEFAULT_PREVIEW.motion ? '' : `&motion=${preview.motion}`;
+  return `${mode}${text}${motion}`;
+}
+
+// Accepts web URLs (?gallery=1&direction=a&screen=today&showcase=1) and native deep links
 // (form2directions://design-preview/a/today, or Expo Go's exp://host/--/design-preview/a/today).
 // An unknown direction opens the hub; an unknown screen falls back to Today.
 export function parseRoute(url: string | null | undefined): Route {
@@ -62,27 +115,35 @@ export function parseRoute(url: string | null | undefined): Route {
   const direction = (query.get('direction') ?? deepLink?.[1] ?? '').toLowerCase();
   const segment = (deepLink?.[2] ?? '').toLowerCase();
   const screen = (query.get('screen') ?? segment).toLowerCase();
-  const showcaseFlag = (query.get('showcase') ?? '').toLowerCase();
+  const preview = parsePreview(query);
+  const state = query.get('state') || undefined;
   const page = query.get('page');
-  if (page !== undefined) return { ...HUB, page: page.trim().toLowerCase() };
+  if (page !== undefined) {
+    return { ...HUB, page: page.trim().toLowerCase(), direction: isDirectionId(direction) ? direction : null, state, preview };
+  }
   // `&foundation=1` predates the page registry and stays as an alias for `&page=foundation`.
-  const foundationFlag = (query.get('foundation') ?? '').toLowerCase();
-  if (foundationFlag === '1' || foundationFlag === 'true' || direction === 'foundation') return { ...HUB, page: 'foundation' };
-  if (!isDirectionId(direction)) return HUB;
+  if (flag(query.get('foundation')) || direction === 'foundation') return { ...HUB, page: 'foundation', preview };
+  if (!isDirectionId(direction)) return { ...HUB, preview };
   return {
     direction,
     screen: isScreenId(screen) ? screen : 'today',
-    showcase: showcaseFlag === '1' || showcaseFlag === 'true' || segment === 'showcase',
-    state: query.get('state') || undefined,
+    showcase: flag(query.get('showcase')) || segment === 'showcase',
+    state,
+    preview,
   };
 }
 
+/** The web query for a route. Always keeps `gallery=1`, so in-gallery navigation never drops out of the gallery. */
 export function routeQuery(route: Route): string {
-  if (route.page !== undefined) return `?gallery=1&page=${encodeURIComponent(route.page)}`;
-  if (!route.direction) return '';
-  const showcase = route.showcase ? '&showcase=1' : '';
+  const preview = previewQuery(route.preview);
   const state = route.state ? `&state=${encodeURIComponent(route.state)}` : '';
-  return `?direction=${route.direction}&screen=${route.screen}${showcase}${state}`;
+  if (route.page !== undefined) {
+    const direction = route.direction ? `&direction=${route.direction}` : '';
+    return `?gallery=1&page=${encodeURIComponent(route.page)}${direction}${state}${preview}`;
+  }
+  if (!route.direction) return `?gallery=1${preview}`;
+  const showcase = route.showcase ? '&showcase=1' : '';
+  return `?gallery=1&direction=${route.direction}&screen=${route.screen}${showcase}${state}${preview}`;
 }
 
 function initialWebRoute(): Route | null {
@@ -98,8 +159,12 @@ function GalleryShellContent() {
   // Native waits for the launch URL so a deep link never flashes the hub.
   const [route, setRoute] = useState<Route | null>(initialWebRoute);
   const [mount, setMount] = useState(0);
+  // The screen the visible variant is on, so switching direction keeps the reviewer on the same screen.
+  const [visibleScreen, setVisibleScreen] = useState<ScreenId>(route?.screen ?? 'today');
+  const { width, height } = useWindowDimensions();
 
   const show = useCallback((next: Route) => {
+    setVisibleScreen(next.screen);
     setRoute(next);
     setMount((value) => value + 1);
   }, []);
@@ -124,7 +189,7 @@ function GalleryShellContent() {
 
   const open = useCallback(
     (next: Route) => {
-      if (IS_WEB) window.history.pushState(null, '', routeQuery(next) || window.location.pathname);
+      if (IS_WEB) window.history.pushState(null, '', routeQuery(next));
       show(next);
     },
     [show],
@@ -132,27 +197,88 @@ function GalleryShellContent() {
 
   const onScreenChange = useCallback(
     (screen: string) => {
-      if (!IS_WEB || !route?.direction || !isScreenId(screen)) return;
+      if (!route?.direction || route.page !== undefined || !isScreenId(screen)) return;
+      setVisibleScreen(screen);
       // Keep reload and share links on the visible screen without remounting the variant.
-      window.history.replaceState(null, '', routeQuery({ ...route, screen, state: undefined }));
+      if (IS_WEB) window.history.replaceState(null, '', routeQuery({ ...route, screen, state: undefined }));
     },
     [route],
   );
 
+  // Review-bar choices restyle in place: no remount, so the reviewer keeps their scroll and any open state.
+  const setPreview = useCallback((patch: Partial<PreviewEnvironment>) => {
+    setRoute((current) => {
+      if (!current) return current;
+      const next: Route = { ...current, preview: { ...(current.preview ?? DEFAULT_PREVIEW), ...patch } };
+      const visible = current.page === undefined && current.direction ? { ...next, screen: visibleScreen, state: undefined } : next;
+      if (IS_WEB) window.history.replaceState(null, '', routeQuery(visible));
+      return next;
+    });
+  }, [visibleScreen]);
+
+  const preview = route?.preview ?? DEFAULT_PREVIEW;
+  const motionOverride = preview.motion === 'reduced' ? true : undefined;
+  const inspector = useMemo(() => {
+    if (!route) return [];
+    const visible = route.page === undefined && route.direction ? { ...route, screen: visibleScreen } : route;
+    const rows: [string, string][] = [
+      ['Route', routeQuery(visible)],
+      ['Viewport', `${Math.round(width)} × ${Math.round(height)}`],
+      ['Experience', preview.experience === 'advanced' ? 'Advanced' : 'Basic'],
+      ['Text scale', preview.textScale === 'ax2' ? 'Large AX2 (2× text, display capped at 1.5×)' : 'Standard (follows system)'],
+      ['Motion', preview.motion === 'reduced' ? 'Reduced (forced)' : 'Full (system Reduce Motion still applies)'],
+    ];
+    if (route.direction) rows.push(['Tokens', TOKEN_SOURCES[route.direction]]);
+    rows.push(['Controls', 'src/features/shared/controls']);
+    return rows;
+  }, [route, visibleScreen, width, height, preview]);
+
   if (!route) return <View style={styles.fill} />;
-  if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
-  if (!route.direction) return <Hub onOpen={open} />;
-  const Variant = VARIANTS[route.direction];
-  return (
+  if (route.page === undefined && !route.direction) return <Hub onOpen={(next) => open({ ...next, preview: route.preview })} />;
+
+  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (
+    <ReviewFrame
+      direction={options.direction}
+      pageTitle={options.pageTitle}
+      preview={preview}
+      note={options.direction && route.page === undefined ? DIRECTION_NOTES[options.direction] : PAGE_NOTES[options.noteKey] ?? GENERIC_NOTE}
+      inspector={inspector}
+      onDirection={(direction) => open(route.page !== undefined
+        ? { ...route, direction }
+        : { ...route, direction, screen: visibleScreen, state: undefined })}
+      onPreview={setPreview}
+      onHub={() => open({ ...HUB, preview: route.preview })}
+    >
+      <PreviewEnvironmentProvider value={preview}>
+        <MotionProvider reduceMotion={motionOverride}>{content}</MotionProvider>
+      </PreviewEnvironmentProvider>
+    </ReviewFrame>
+  );
+
+  if (route.page !== undefined) {
+    const page = findGalleryPage(route.page);
+    const onOpen = (id: string) => open({ ...HUB, page: id, preview: route.preview });
+    if (!page) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={onOpen} />;
+    const direction = page.skinnable ? route.direction ?? 'a' : null;
+    return frame(
+      <GalleryPageView key={`${route.page}:${direction ?? ''}:${mount}`} id={route.page} onOpen={onOpen} direction={direction ?? 'a'} state={route.state} />,
+      { direction, pageTitle: page.title, noteKey: page.id },
+    );
+  }
+
+  const direction = route.direction as DirectionId;
+  const Variant = VARIANTS[direction];
+  return frame(
     <View style={styles.fill}>
       <Variant
-        key={`${route.direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
+        key={`${direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
         initialScreen={route.screen}
         initialState={route.state}
         showcase={route.showcase}
         onScreenChange={onScreenChange}
       />
-    </View>
+    </View>,
+    { direction, noteKey: direction },
   );
 }
 
@@ -163,38 +289,46 @@ function Hub({ onOpen }: { onOpen: (route: Route) => void }) {
         <Text accessibilityRole="header" style={styles.hubTitle}>
           Form 2 directions
         </Text>
-        <Text style={styles.hubNote}>Choose a direction to open its design system or one of its five screens.</Text>
+        <Text style={styles.hubNote}>Choose a direction to open its design system or one of its five screens. The review bar on every screen switches direction, Experience mode, text scale and motion.</Text>
         {DIRECTIONS.map((direction) => (
-          <View key={direction} style={styles.direction}>
-            <Text accessibilityRole="header" style={styles.directionTitle}>
-              {direction.toUpperCase()} · {DIRECTION_NAMES[direction]}
+          <View key={direction} style={styles.card}>
+            <Text accessibilityRole="header" style={styles.cardTitle}>
+              {DIRECTION_LABELS[direction].letter} · {DIRECTION_LABELS[direction].name}
             </Text>
+            <Text style={styles.hubNote}>{DIRECTION_NOTES[direction].intent}</Text>
             <View style={styles.choices}>
               <Choice
                 label="Design system"
+                testID={`hub-${direction}-showcase`}
                 onPress={() => onOpen({ direction, screen: 'today', showcase: true })}
               />
               {SCREENS.map((screen) => (
                 <Choice
                   key={screen}
                   label={SCREEN_LABELS[screen]}
+                  testID={`hub-${direction}-${screen}`}
                   onPress={() => onOpen({ direction, screen, showcase: false })}
                 />
               ))}
             </View>
           </View>
         ))}
-        <View style={styles.direction}>
-          <Text accessibilityRole="header" style={styles.directionTitle}>Gallery pages</Text>
-          <Text style={styles.hubNote}>Fixture-driven pages for shared components and screens.</Text>
-          <View style={styles.choices}>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Gallery pages</Text>
+          <Text style={styles.hubNote}>Fixture-driven pages for shared components, flows and screens.</Text>
+          <View style={styles.pages}>
             {galleryPages.map((page) => (
-              <Choice key={page.id} label={page.title} onPress={() => onOpen({ ...HUB, page: page.id })} />
+              <Pressable key={page.id} testID={`hub-page-${page.id}`} accessibilityRole="button" accessibilityLabel={page.title}
+                accessibilityHint={page.description} onPress={() => onOpen({ ...HUB, page: page.id })}
+                style={({ pressed }) => [styles.page, pressed && styles.choicePressed]}>
+                <Text style={styles.pageTitle}>{page.title}</Text>
+                <Text style={styles.pageNote}>{page.description}</Text>
+              </Pressable>
             ))}
           </View>
         </View>
-        <View style={styles.direction}>
-          <Text accessibilityRole="header" style={styles.directionTitle}>Original Form 2 resources</Text>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Original Form 2 resources</Text>
           <Text style={styles.hubNote}>The recovered UI system, component library and clickable app that informed these directions.</Text>
           <View style={styles.choices}>
             <Choice label="Figma UI system" onPress={() => void Linking.openURL('https://www.figma.com/design/tKZECRfc60rfdO0XMdLlsB')} />
@@ -208,9 +342,10 @@ function Hub({ onOpen }: { onOpen: (route: Route) => void }) {
   );
 }
 
-function Choice({ label, onPress }: { label: string; onPress: () => void }) {
+function Choice({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
@@ -221,23 +356,30 @@ function Choice({ label, onPress }: { label: string; onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#FFFFFF' },
-  hub: { flex: 1, backgroundColor: '#F6F6F4' },
-  hubContent: { padding: 24, gap: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  hubTitle: { fontSize: 28, fontFamily: 'AtkinsonNext700', color: '#1A1A1A' },
-  hubNote: { fontSize: 16, lineHeight: 22, fontFamily: 'AtkinsonNext400', color: '#4A4A4A' },
-  direction: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  directionTitle: { fontSize: 20, fontFamily: 'AtkinsonNext600', color: '#1A1A1A' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  fill: { flex: 1, backgroundColor: C.card },
+  hub: { flex: 1, backgroundColor: C.page },
+  hubContent: { padding: L.hubPadding, gap: L.hubGap, maxWidth: L.hubMaxWidth, width: '100%', alignSelf: 'center' },
+  hubTitle: { fontSize: T.hubTitle.fontSize, lineHeight: T.hubTitle.lineHeight, fontFamily: F.bold, color: C.ink },
+  hubNote: { fontSize: T.body.fontSize, lineHeight: T.body.lineHeight, fontFamily: F.regular, color: C.muted },
+  card: { gap: L.hubCardGap, padding: L.hubCardPadding, borderRadius: L.hubRadius, backgroundColor: C.card },
+  cardTitle: { fontSize: T.section.fontSize, lineHeight: T.section.lineHeight, fontFamily: F.semibold, color: C.ink },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: L.gutter },
   choice: {
-    minHeight: 44,
-    paddingHorizontal: 16,
+    minHeight: L.choiceMinHeight,
+    paddingHorizontal: L.choicePaddingX,
     justifyContent: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#C9C9C4',
-    backgroundColor: '#FFFFFF',
+    borderRadius: L.choiceRadius,
+    borderWidth: L.hairline,
+    borderColor: C.border,
+    backgroundColor: C.card,
   },
-  choicePressed: { backgroundColor: '#EDEDE9' },
-  choiceLabel: { fontSize: 16, fontFamily: 'AtkinsonNext400', color: '#1A1A1A' },
+  choicePressed: { backgroundColor: C.pressed },
+  choiceLabel: { fontSize: T.body.fontSize, lineHeight: T.body.lineHeight, fontFamily: F.regular, color: C.ink },
+  pages: { gap: L.gutter },
+  page: {
+    gap: L.hairline * 4, minHeight: L.choiceMinHeight, paddingVertical: L.choicePaddingY, paddingHorizontal: L.choicePaddingX,
+    borderRadius: L.choiceRadius, borderWidth: L.hairline, borderColor: C.border, backgroundColor: C.card,
+  },
+  pageTitle: { fontSize: T.page.fontSize, lineHeight: T.page.lineHeight, fontFamily: F.semibold, color: C.ink },
+  pageNote: { fontSize: T.small.fontSize, lineHeight: T.small.lineHeight, fontFamily: F.regular, color: C.muted },
 });
