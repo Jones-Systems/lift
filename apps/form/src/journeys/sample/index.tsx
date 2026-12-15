@@ -5,7 +5,7 @@ import { guides } from '../catalog';
 import { civil } from '../dates';
 import type { Direction, Draft, JourneyPort, Problem, Routine, Session } from '../port';
 import { calendar } from './calendar';
-import { createJournal, decode, encode, journalKey, validEntry, type Journal, type Scenario } from './journal';
+import { createJournal, decode, encode, journalKey, validEntry, weightRange, type Journal, type Scenario } from './journal';
 import { routineFor } from './routine';
 
 export type Recovery = {
@@ -190,6 +190,14 @@ function Profile({ variant, scenario, render, recover }: Props) {
         commit({ ...state, changes: [...state.changes, row] });
       },
       undo: state.changes.length ? () => commit({ ...state, changes: state.changes.slice(0, -1) }) : undefined,
+    },
+    body: {
+      entries: state.weights ?? [],
+      log(kg) {
+        if (!Number.isFinite(kg) || kg < weightRange.min || kg > weightRange.max) return issue('Enter a body weight between 20 and 400 kg.');
+        const rest = (state.weights ?? []).filter(row => row.date !== today);
+        commit({ ...state, weights: [...rest, { date: today, kg }].sort((a, b) => a.date.localeCompare(b.date)) });
+      },
     },
     history: state.history, historyLoading: false,
     paused: show ? null : state.open, active: show ? state.open : null,

@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { civil, dayText, shift } from '../dates';
 import type { Journey } from '../model';
 import type { Session } from '../port';
-import { completed, count, dateText, duration, numberText, periods, sessionDate, startOf, summarize, workout,
+import { BodyWeight } from './Body';
+import { completed, count, dateText, duration, periods, sessionDate, startOf, summarize, weightText, workout,
   type Period, type Workout } from './records';
 import { Overview, Strength, VolumeNote } from './Summary';
 import { Chevron, Signature } from './Trend';
@@ -39,7 +40,7 @@ function Action({ s, label, onPress, disabled }: {
 
 function Volumes({ j, s, row }: Props & { s: Styles; row: Workout }) {
   return <>{[...row.volumes].map(([basis, value]) =>
-    <Text key={basis} style={s.small}>{`${numberText(value)} ${j.data.prefs.unit}·reps · ${basis}`}</Text>)}</>;
+    <Text key={basis} style={s.meta}>{`${weightText(value)} ${j.data.prefs.unit} · ${basis}`}</Text>)}</>;
 }
 
 function Workouts({ j, s, rows }: Props & { s: Styles; rows: Workout[] }) {
@@ -59,7 +60,7 @@ function Workouts({ j, s, rows }: Props & { s: Styles; rows: Workout[] }) {
           </View>
           <Chevron s={s} />
         </View>
-        <Volumes j={j} s={s} row={row} />
+        {row.lifted > 0 && <Text style={s.small}>{`Total lifted · ${weightText(row.lifted)} ${j.data.prefs.unit}`}</Text>}
       </Pressable>)}
     </View>
     {rows.length > limit && <Action s={s} label="Show more workouts" onPress={() => setLimit(limit + 8)} />}
@@ -105,7 +106,7 @@ function Header({ s, start, today, period, select }: {
 
 export function Progress({ j }: Props) {
   const s = useStyles(j);
-  const [period, select] = useState<Period>('Month');
+  const [period, select] = useState<Period>('4 weeks');
   const { data } = j;
   const { history, receipt, prefs, historyLoading, moreHistory, active, paused } = data;
   const { zone, today = civil() } = data.schedule?.value ?? {};
@@ -135,7 +136,7 @@ export function Progress({ j }: Props) {
       {returning && <Text style={s.body}>Welcome back. Your latest workout is here.</Text>}
       {available && <>
         {s.harbor && facts}
-        <Overview key={period} j={j} s={s} rows={rows} summary={summary} />
+        <Overview key={period} j={j} s={s} rows={rows} all={all} today={today} summary={summary} />
         {!s.harbor && facts}
       </>}
       {active && !active.completedAt && <Unfinished j={j} s={s} session={active} />}
@@ -144,14 +145,15 @@ export function Progress({ j }: Props) {
         <Text style={s.section} accessibilityRole="header">{moreHistory
           ? 'No matching workouts in the loaded history.'
           : all.length ? 'No finished workouts here yet.' : 'Your first workout will appear here.'}</Text>
-        {all.length > 0 && period !== 'All'
-          ? <Action s={s} label="See all workouts" onPress={() => select('All')} />
+        {all.length > 0 && period !== 'All time'
+          ? <Action s={s} label="See all workouts" onPress={() => select('All time')} />
           : !moreHistory && <Action s={s} label="Go to Today" onPress={() => j.select('today')} />}
       </View>}
       {available && <>
         <Strength key={period} j={j} s={s} movements={summary.movements} />
-        <Workouts key={period + '-sessions'} j={j} s={s} rows={rows} />
       </>}
+      <BodyWeight key={period + '-body'} j={j} s={s} start={start} today={today} />
+      {available && <Workouts key={period + '-sessions'} j={j} s={s} rows={rows} />}
       {(moreHistory || (historyLoading && all.length > 0)) && <Action s={s} label="Load older workouts"
         disabled={historyLoading ? 'Loading workouts…' : undefined} onPress={() => moreHistory?.()} />}
     </ScrollView>
@@ -178,8 +180,11 @@ function Details({ j, s, session }: Props & { s: Styles; session: Session }) {
       ...(seconds === null ? [] : [['Elapsed', duration(seconds)] as [string, string]])]} />
     {seconds !== null && <Text style={s.meta}>Elapsed time includes rests and pauses. Active time is unavailable.</Text>}
     {!!sets.length && <View style={s.nearby}>
-      <Text accessibilityRole="header" style={s.section}>Recorded volume</Text>
-      <Volumes j={j} s={s} row={row} />
+      <Text accessibilityRole="header" style={s.section}>Total lifted</Text>
+      {row.lifted > 0 && <View style={s.flow}>
+        <Text style={s.figure}>{weightText(row.lifted)}</Text><Text style={s.label}>{j.data.prefs.unit}</Text>
+      </View>}
+      {row.volumes.size > 1 && <Volumes j={j} s={s} row={row} />}
       <VolumeNote s={s} counted={counted} sets={sets.length}
         reported={sets.some(set => set.reported?.state === 'knownValue')} />
     </View>}

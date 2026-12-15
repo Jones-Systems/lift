@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { Journey } from '../model';
-import { count, numberText, sessionDate, type summarize, type MovementHistory, type Workout } from './records';
+import { count, ledger, sessionDate, weightText, type summarize, type MovementHistory, type Workout } from './records';
 import type { Styles } from './tokens';
 import { Chevron, Trend } from './Trend';
 
@@ -18,43 +18,58 @@ export function VolumeNote({ s, counted, sets, reported }: {
     : coverage}</Text>;
 }
 
-export function Overview({ j, s, rows, summary }: Props & { rows: Workout[]; summary: Summary }) {
-  const [selected, choose] = useState<string>();
+export function Overview({ j, s, rows, all, today, summary }: Props & {
+  rows: Workout[]; all: Workout[]; today: string; summary: Summary;
+}) {
+  const unit = j.data.prefs.unit;
+  const reported = rows.some(row => row.session.sets.some(set => set.reported?.state === 'knownValue'));
+  const note = <VolumeNote s={s} counted={summary.counted} sets={summary.sets} reported={reported} />;
+  if (!summary.lifted) {
+    const points = rows.map(row => ({ row, value: row.session.sets.length }));
+    return <View style={s.block}>
+      <View style={s.plot}>
+        <View style={s.stacked}>
+          <Text accessibilityRole="header" style={s.label}>Confirmed sets</Text>
+          <View style={s.flow}>
+            <Text style={s.figure}>{String(summary.sets)}</Text>
+            <Text style={s.label}>{summary.sets === 1 ? 'set' : 'sets'}</Text>
+          </View>
+        </View>
+        <Trend j={j} s={s} points={points} label="Confirmed sets by workout" unit="sets" />
+      </View>
+      {note}
+    </View>;
+  }
+  const points = summary.liftedPoints;
+  const totals = ledger(all, today);
   const volumes = [...summary.volumes];
-  const [basis, group] = volumes.find(([name]) => name === selected) ?? volumes[0] ?? [];
-  const unit = j.data.prefs.unit + '·reps';
-  const label = group ? 'Recorded volume' : 'Confirmed sets';
-  const points = group ? group.points : rows.map(row => ({ row, value: row.session.sets.length }));
-  const value = group ? numberText(group.total) : String(summary.sets);
   return <View style={s.block}>
     <View style={s.plot}>
       <View style={s.stacked}>
-        <Text accessibilityRole="header" style={s.label}>{label}</Text>
+        <Text accessibilityRole="header" style={s.label}>Total lifted</Text>
         <View style={s.flow}>
-          <Text style={s.figure}>{value}</Text>
-          <Text style={s.label}>{group ? unit : summary.sets === 1 ? 'set' : 'sets'}</Text>
+          <Text style={s.figure}>{weightText(summary.lifted)}</Text>
+          <Text style={s.label}>{unit}</Text>
         </View>
-        {group && <Text style={s.label}>{basis}</Text>}
-        {group && <Text style={s.meta}>
-          {`${numberText(group.total / points.length)} ${unit} per workout · ${count(points.length, 'workout')}`}
-        </Text>}
+        <Text style={s.meta}>{`${weightText(summary.lifted / points.length)} ${unit} per workout · ${count(points.length, 'workout')}`}</Text>
       </View>
-      <Trend key={basis} j={j} s={s} points={points} label={`${label} by workout`} unit={group ? unit : 'sets'} />
+      <Trend j={j} s={s} points={points} label="Total lifted by workout" unit={unit} />
+    </View>
+    <View style={s.ledger}>
+      {([['This month', totals.month], ['This year', totals.year], ['All time', totals.all]] as const).map(([name, value]) =>
+        <View key={name} accessible accessibilityLabel={`${name}, ${weightText(value)} ${unit} lifted`} style={s.ledgerItem}>
+          <Text style={s.meta}>{name}</Text>
+          <Text style={s.digit}>{`${weightText(value)} ${unit}`}</Text>
+        </View>)}
     </View>
     {volumes.length > 1 && <View style={s.nearby}>
-      <Text style={s.label}>Volume by load type</Text>
-      {volumes.map(([name, data]) =>
-        <Pressable key={name} accessibilityRole="button" accessibilityLabel={`Chart ${name}, ${numberText(data.total)} ${unit}`}
-          accessibilityState={{ selected: basis === name }} onPress={() => choose(name)}
-          style={({ pressed }) => [s.option, basis === name && s.chosen, pressed && s.feedback]}>
-          <View style={s.large ? s.stacked : s.split}>
-            <Text style={s.small}>{name}</Text>
-            <Text style={s.small}>{`${numberText(data.total)} ${unit}`}</Text>
-          </View>
-        </Pressable>)}
+      <Text style={s.label}>By load type</Text>
+      {volumes.map(([name, data]) => <View key={name} style={s.large ? s.stacked : s.split}>
+        <Text style={s.small}>{name}</Text>
+        <Text style={s.small}>{`${weightText(data.total)} ${unit}`}</Text>
+      </View>)}
     </View>}
-    <VolumeNote s={s} counted={summary.counted} sets={summary.sets}
-      reported={rows.some(row => row.session.sets.some(set => set.reported?.state === 'knownValue'))} />
+    {note}
   </View>;
 }
 

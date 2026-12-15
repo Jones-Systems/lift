@@ -6,7 +6,7 @@ import { makeWeek } from '../../src/journeys/dates';
 import type { Journey } from '../../src/journeys/model';
 import type { Entry, JourneyPort, Move, Session } from '../../src/journeys/port';
 import { Progress, SessionDetail } from '../../src/journeys/progress';
-import { completed, summarize, workout } from '../../src/journeys/progress/records';
+import { completed, highlights, ledger, summarize, workout } from '../../src/journeys/progress/records';
 
 const press: Move = {
   key: 'a', id: 'press', name: 'Floor press', kind: 'weighted', loadLabel: 'Each dumbbell',
@@ -78,7 +78,9 @@ describe('Journey progress', () => {
     const { movements } = summarize(completed({ history: [c, b, a], receipt: null }, 'kg'));
     const movement = movements.get('press')!;
     expect(movement.history.map(h => h.sets.length)).toEqual([2, 2, 1]);
-    expect([...movement.series.values()].map(item => item.points.map(p => p.value))).toEqual([[12, 14], [30], [10]]);
+    // The heaviest set per workout comes first, then one maximum per workout at each rep count and basis.
+    expect([...movement.series.values()].map(item => item.points.map(p => p.value))).toEqual([[12, 30], [12, 14], [30], [10], [10]]);
+    expect([...movement.series.values()][0].metric.label).toBe('Heaviest set · Each dumbbell');
   });
 
   test('uses civil completion dates, keeps active work separate and drills into the selected chart session', async () => {
@@ -86,28 +88,35 @@ describe('Journey progress', () => {
     const friday = session('2026-12-11', [entry('f', { kg: 15 })]);
     const active = { ...session('2026-12-12'), completedAt: null };
     const j = journey({ history: [friday, sunday, session('2026-11-03'), session('2025-10-01')], active, receipt: friday });
-    await render(<Progress j={j} />);
+    const view = await render(<Progress j={j} />);
     expect(screen.getByLabelText('Workouts, 2')).toBeTruthy();
-    expect(screen.getByText('100 kg·reps per workout · 2 workouts')).toBeTruthy();
+    expect(screen.getByText('100 kg per workout · 2 workouts')).toBeTruthy();
+    expect(screen.getByLabelText('This month, 200 kg lifted')).toBeTruthy();
+    expect(screen.getByLabelText('This year, 280 kg lifted')).toBeTruthy();
+    expect(screen.getByLabelText('All time, 360 kg lifted')).toBeTruthy();
+    expect(screen.getByText('Total lifted · 120 kg')).toBeTruthy();
     expect(screen.getByText(/1 confirmed set · separate/)).toBeTruthy();
-    const trend = () => screen.getByRole('adjustable', { name: 'Recorded volume by workout' });
+    const trend = () => screen.getByRole('adjustable', { name: 'Total lifted by workout' });
     // A missing pointer coordinate must never open the latest workout by accident.
     await fireEvent(trend(), 'press', { nativeEvent: {} });
     expect(j.go).not.toHaveBeenCalled();
     expect(trend().props.accessibilityValue.now).toBe(2);
     await fireEvent.press(trend(), { nativeEvent: { locationX: 0 } });
-    expect(trend().props.accessibilityValue.text).toContain('Dec 6, 2026, 80 kg·reps');
-    await fireEvent.press(button(/Open Full body, Dec 6, 2026, 80 kg·reps/));
+    expect(trend().props.accessibilityValue.text).toContain('Dec 6, 2026, 80 kg');
+    await fireEvent.press(button(/Open Full body, Dec 6, 2026, 80 kg/));
     expect(j.go).toHaveBeenCalledWith('detail', { session: sunday });
     await fireEvent(trend(), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
     await fireEvent(trend(), 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
     expect(j.go).toHaveBeenLastCalledWith('detail', { session: friday });
-    await fireEvent.press(button('Week'));
-    expect(screen.getByLabelText('Workout, 1')).toBeTruthy();
-    await fireEvent.press(button('Year'));
+    // Four weeks ends today; twelve weeks reaches Nov 3; all time includes last year.
+    await fireEvent.press(button('12 weeks'));
     expect(screen.getByLabelText('Workouts, 3')).toBeTruthy();
-    await fireEvent.press(button('All'));
+    await fireEvent.press(button('All time'));
     expect(screen.getByLabelText('Workouts, 4')).toBeTruthy();
+    await fireEvent.press(button('4 weeks'));
+    expect(screen.getByLabelText('Workouts, 2')).toBeTruthy();
+    await view.rerender(<Progress j={journey({ history: [friday] })} />);
+    expect(screen.getByLabelText('Workout, 1')).toBeTruthy();
   });
 
   test('maps scaled web taps, drags and keyboard selection to the workout that opens', async () => {
@@ -117,7 +126,7 @@ describe('Journey progress', () => {
       const history = ['2026-12-11', '2026-12-08', '2026-12-01'].map(day => session(day));
       const j = journey({ history });
       await render(<Progress j={j} />);
-      const slider = () => screen.getByLabelText('Recorded volume by workout');
+      const slider = () => screen.getByLabelText('Total lifted by workout');
       const currentTarget = {
         getBoundingClientRect: () => ({ left: 60, width: 160 }),
         setPointerCapture: jest.fn(), hasPointerCapture: () => true,
@@ -160,7 +169,8 @@ describe('Journey progress', () => {
     j.data = { ...j.data, history: [make('2026-12-04', 12), make('2026-12-03', 9)], moreHistory: more };
     await view.rerender(<Progress j={j} />);
     expect(screen.getByText(/Partial history/)).toBeTruthy();
-    expect(screen.queryByText(/kg·reps/)).toBeNull();
+    expect(screen.queryByText(/Total lifted/)).toBeNull();
+    expect(screen.getByText('Confirmed sets')).toBeTruthy();
     await fireEvent.press(button('Choose movement, Floor press'));
     await fireEvent.press(button('Squat'));
     expect(screen.getByRole('adjustable', { name: 'Squat strength history' }).props.accessibilityValue.text).toContain('12 reps');
@@ -170,6 +180,37 @@ describe('Journey progress', () => {
     j.data = { ...j.data, historyLoading: true };
     await view.rerender(<Progress j={j} />);
     expect(button('Load older workouts').props.accessibilityState.disabled).toBe(true);
+  });
+
+  test('totals lifted weight by calendar month, year and all time, and names records only against earlier saved work', () => {
+    const rows = completed({ history: [session('2026-12-11', [entry('a', { kg: 20 })]), session('2026-11-20'),
+      session('2025-12-30')], receipt: null }, 'kg');
+    expect(ledger(rows, '2026-12-12')).toEqual({ month: 160, year: 240, all: 320 });
+    const earlier = session('2026-12-01', [entry('e', { kg: 12 })]);
+    const today = session('2026-12-12', [entry('t1', { kg: 14, reps: 6 }), entry('t2', { number: 2, kg: 16, reps: 5 })]);
+    const all = completed({ history: [earlier, today], receipt: today }, 'kg');
+    expect(highlights(today, all, 'kg')).toEqual([{ name: 'Floor press', basis: 'Each dumbbell', value: 16, reps: 5, unit: 'kg', best: 'record' }]);
+    expect(highlights(earlier, all, 'kg')[0].best).toBe('first');
+    const later = session('2026-12-13', [entry('l', { kg: 15 })]);
+    expect(highlights(later, completed({ history: [earlier, today, later], receipt: null }, 'kg'), 'kg')[0].best).toBe('steady');
+  });
+
+  test('logs body weight for today in the display unit and shows the change across the chosen range', async () => {
+    const log = jest.fn();
+    const entries = [{ date: '2026-10-05', kg: 85 }, { date: '2026-11-23', kg: 84.2 }, { date: '2026-12-07', kg: 83.6 }];
+    const j = journey({ prefs: { unit: 'lb', reducedMotion: true, largeText: false, advanced: false, rate: 1, speak: false, restSeconds: 60 },
+      body: { entries, log } });
+    const view = await render(<Progress j={j} />);
+    expect(screen.getByText('Body weight')).toBeTruthy();
+    expect(screen.getAllByText('184.3')).toHaveLength(2); // The latest reading and today's check-in field.
+    expect(screen.getByText('Last check-in Dec 7, 2026 · −1.3 lb since Nov 23, 2026')).toBeTruthy();
+    expect(screen.getByLabelText(/Body weight trend, 2 check-ins/)).toBeTruthy();
+    await fireEvent.press(button('Increase Body weight'));
+    await fireEvent.press(button('Save check-in'));
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toBeCloseTo(84.05, 1);
+    await view.rerender(<Progress j={journey({ body: undefined })} />);
+    expect(screen.queryByText('Body weight')).toBeNull();
   });
 
   test('reveals actual elapsed time, plan note and original reports without inventing volume or active time', async () => {
@@ -190,6 +231,7 @@ describe('Journey progress', () => {
     expect(screen.getByText('Practice · Timed activity')).toBeTruthy();
     expect(screen.getByText(/Separately reported loads/)).toBeTruthy();
     expect(screen.queryByText(/kg·reps|lb·reps|0 kg/)).toBeNull();
+    expect(screen.queryByText(/^Total lifted ·/)).toBeNull();
     await fireEvent.press(button('Back'));
     expect(j.back).toHaveBeenCalledTimes(1);
   });

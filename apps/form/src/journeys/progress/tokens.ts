@@ -3,6 +3,7 @@ import type { Direction } from '../port';
 
 export const chart = {
   width: 320, height: 132, short: 92, single: 52, inset: 12, grid: 1, dash: '3 5', dot: 3,
+  body: 72, bodySpread: 2, startKg: 70, startLb: 155,
   cursor: 7, halo: 12, maxDots: 24, haloOpacity: 0.16, fade: 0.4, none: 0, full: 1,
   rise: 4, stretch: '100%',
 };
@@ -48,8 +49,8 @@ function theme(variant: Direction, large: boolean) {
     title: { ...font(display, harbor ? 46 : 42, 48, harbor ? -1.65 : -1.9), color: c.ink, flexShrink: 1 },
     detailTitle: { ...font(display, 36, harbor ? 42 : 44, harbor ? -1.05 : -1.55), color: c.ink, flexShrink: 1 },
     section: { ...font(harbor ? serif : strong, harbor ? 28 : 22, harbor ? 36 : 28, -0.65), color: c.ink, flexShrink: 1 },
-    figure: { ...font(display, large ? 34 : 42, large ? 40 : 48, -1.25), color: harbor ? c.ink : c.action,
-      fontVariant: ['tabular-nums'], flexShrink: 1 },
+    // Proportional figures: tabular digits set a wide comma in the heavy grotesk ("1 , 821").
+    figure: { ...font(display, large ? 34 : 42, large ? 40 : 48, -1.25), color: harbor ? c.ink : c.action, flexShrink: 1 },
     digit: { ...font(harbor ? label : strong, 22, 28, -0.55), fontVariant: ['tabular-nums'], color: c.ink, flexShrink: 1 },
     body: { ...font(regular, large ? 21 : 17, large ? 28 : 24, -0.22), color: c.ink, flexShrink: 1 },
     label: { ...font(label, large ? 21 : 17, large ? 28 : 24, -0.28), color: c.ink, flexShrink: 1 },
@@ -76,6 +77,11 @@ function theme(variant: Direction, large: boolean) {
       gap: 12, paddingVertical: harbor ? 16 : 4, borderTopWidth: harbor ? 1 : 0,
       borderBottomWidth: harbor ? 1 : 0, borderColor: c.rule },
     fact: { maxWidth: '100%', gap: 2 },
+    ledger: { flexDirection: large ? 'column' : 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between',
+      paddingVertical: 4 },
+    ledgerItem: { gap: 2, flexGrow: 1, flexBasis: large ? 'auto' : 0, minWidth: 88 },
+    weigh: { gap: 10 },
+    weighField: { alignSelf: 'stretch', maxWidth: 320 },
     note: { borderLeftWidth: 4, borderColor: c.accent, paddingLeft: 12, gap: 4 },
     plot: { gap: 8, padding: harbor ? 0 : 16, backgroundColor: harbor ? c.canvas : c.tint,
       borderRadius: harbor ? 0 : 24, borderCurve: 'continuous' },

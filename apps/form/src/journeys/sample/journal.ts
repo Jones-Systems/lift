@@ -3,7 +3,7 @@ import type { ScheduleChange } from '../../api/domain';
 import type { Movement } from '../athlete/contract';
 import { guides } from '../catalog';
 import { civil, monday, shift } from '../dates';
-import type { Direction, Draft, Entry, Preferences, Routine, Session, Setup } from '../port';
+import type { Direction, Draft, Entry, Preferences, Routine, Session, Setup, Weighing } from '../port';
 import { asMove, initialPrefs, initialSetup, routineFor, weighted } from './routine';
 
 export type Scenario = 'fresh' | 'week';
@@ -11,6 +11,8 @@ export type Journal = {
   firstVisit: boolean; setup: Setup; prefs: Preferences; pins: Record<string, string>;
   changes: ScheduleChange[]; history: Session[]; open: Session | null;
   adjusted: { date: string; plan: Routine } | null;
+  /** Body-weight check-ins, oldest first. Journals saved before this field read as none. */
+  weights?: Weighing[];
 };
 export const journalKey = (variant: Direction, scenario: Scenario) => 'form.journeys.1.' + variant + '.' + scenario;
 
@@ -36,10 +38,19 @@ function examples(now: Date): Session[] {
   }
   return result;
 }
+/** A gentle, realistic drift for the sample week: one Monday check-in per week before today. */
+function weighIns(now: Date): Weighing[] {
+  const base = monday(civil(now));
+  const kg = [84.8, 84.6, 84.7, 84.3, 84.1, 84.2, 83.9, 83.7, 83.8, 83.5];
+  return kg.map((value, i) => ({ date: shift(base, (i - 9) * 7), kg: value })).filter(row => row.date < civil(now));
+}
 export function createJournal(scenario: Scenario, now = new Date()): Journal {
   return { firstVisit: scenario === 'fresh', setup: initialSetup, prefs: initialPrefs, pins: {},
-    changes: [], history: scenario === 'week' ? examples(now) : [], open: null, adjusted: null };
+    changes: [], history: scenario === 'week' ? examples(now) : [], open: null, adjusted: null,
+    weights: scenario === 'week' ? weighIns(now) : [] };
 }
+/** Plausible adult body weights only; anything else is a damaged journal. */
+export const weightRange = { min: 20, max: 400 };
 
 /** Rehydrate instructions from the bundled catalog, without storing text for every occurrence. */
 function packPlan(plan: Routine) {
@@ -119,5 +130,9 @@ export function decode(raw: string, scope: string): Journal {
   expectValue(ids.size === history.length && !(open && ids.has(open.id)));
   const adjusted = source.adjusted && { date: source.adjusted.date, plan: readPlan(source.adjusted.plan, setup) };
   if (adjusted) expectValue(isDate(adjusted.date));
-  return { setup, prefs, pins, adjusted, history, open, changes: changes.map(decodeScheduleChange), firstVisit };
+  const weights: Weighing[] = source.weights ?? [];
+  expectValue(Array.isArray(weights) && weights.every((row, i) => /^\d{4}-\d{2}-\d{2}$/.test(row.date) && isDate(row.date)
+    && typeof row.kg === 'number' && row.kg >= weightRange.min && row.kg <= weightRange.max && (!i || weights[i - 1].date < row.date)));
+  return { setup, prefs, pins, adjusted, history, open, changes: changes.map(decodeScheduleChange), firstVisit,
+    weights: weights.map(({ date, kg }) => ({ date, kg })) };
 }

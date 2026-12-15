@@ -64,6 +64,11 @@ export type AccountLinks = {
   unfinished?: { sessions: Session[]; resume(id: string): void };
 };
 
+/** One body-weight check-in per civil date, in kilograms. */
+export type Weighing = { date: string; kg: number };
+/** Optional body-weight log. Sample journeys keep it on this device; accounts do not offer one yet. */
+export type BodyLog = { entries: Weighing[]; log(kg: number): void };
+
 /** Presentation data only. Transport, authentication, revisions and pending command keys stay with the owner. */
 export type JourneyPort = {
   variant: Direction; name: string;
@@ -75,6 +80,7 @@ export type JourneyPort = {
   pin(exerciseId: string, cue: string): void;
   plans: Routine[]; plan: Routine | null; selectPlan(id: string): void;
   schedule?: Calendar;
+  body?: BodyLog;
   /** Only confirmed sets. Completed sessions newest first, separate from unfinished work. */
   history: Session[]; historyLoading: boolean; moreHistory?: () => void; refresh?: () => void;
   /** A resumable session may exist while no session is open. */

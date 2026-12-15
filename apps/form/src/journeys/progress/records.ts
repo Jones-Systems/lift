@@ -1,14 +1,16 @@
 import { shownLoad } from '../weight';
-import { civil, dayText, elapsed, monday } from '../dates';
+import { civil, dayText, elapsed, shift } from '../dates';
 import type { Entry, JourneyPort, Move, Session, Unit } from '../port';
 
-export const periods = ['Week', 'Month', 'Year', 'All'] as const;
+export const periods = ['4 weeks', '12 weeks', 'All time'] as const;
 export type Period = (typeof periods)[number];
 
 export const count = (n: number, singular: string) => `${n} ${singular}${n === 1 ? '' : 's'}`;
 export const numberText = (n: number) => n > 0 && n < 0.01 ? '<0.01' :
   n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 export const dateText = (day: string) => dayText(day, { month: 'short', day: 'numeric', year: 'numeric' });
+/** Totals of a hundred or more read as whole units; smaller amounts keep their precision. */
+export const weightText = (n: number) => n >= 100 ? Math.round(n).toLocaleString('en-US') : numberText(n);
 export function sessionDate(row: Workout, zone?: string) {
   const stamp = row.session.completedAt ?? row.session.startedAt;
   const time = new Date(stamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone });
@@ -22,12 +24,12 @@ export function duration(seconds: number) {
     .filter(Boolean).join(' ') || '0 sec';
 }
 
+/** Rolling ranges end today: four weeks is today and the 27 days before it. */
 export function startOf(period: Period, today: string) {
   switch (period) {
-    case 'Week': return monday(today);
-    case 'Month': return today.slice(0, 7) + '-01';
-    case 'Year': return today.slice(0, 4) + '-01-01';
-    case 'All': return '';
+    case '4 weeks': return shift(today, -27);
+    case '12 weeks': return shift(today, -83);
+    case 'All time': return '';
   }
 }
 
@@ -36,6 +38,8 @@ type Result = {
   set: Entry; text: string;
   volume?: { basis: string; amount: number };
   metric?: Metric;
+  /** The load alone, at any rep count, for a heaviest-set trend on the same basis. */
+  heaviest?: Metric;
 };
 const basisLabel = { total: 'total', perImplement: 'per implement', perSide: 'per side', assistance: 'assistance' };
 const unweighted = { bodyweight: 'Bodyweight', unloaded: 'Unloaded', timedActivity: 'Timed activity' };
@@ -78,13 +82,16 @@ function result(set: Entry, move: Move | undefined, unit: Unit): Result {
 
   return { set, text, volume: { basis, amount: value * reps },
     metric: { key: JSON.stringify([move.kind, basis, reps]), label: `Heaviest load for ${repetitions} · ${basis}`,
-      unit, value } };
+      unit, value },
+    heaviest: { key: JSON.stringify([move.kind, basis, 'heaviest']), label: `Heaviest set · ${basis}`, unit, value } };
 }
 
 export type Workout = {
   session: Session; day: string; seconds: number | null;
   groups: { move?: Move; key: string; results: Result[] }[];
   volumes: Map<string, number>; counted: number;
+  /** Total lifted: recorded load × reps across every load basis, each recorded load counted once. */
+  lifted: number;
 };
 
 export function workout(session: Session, unit: Unit, zone?: string): Workout {
@@ -107,7 +114,8 @@ export function workout(session: Session, unit: Unit, zone?: string): Workout {
   for (const group of logged) group.results.sort((a, b) => a.set.number - b.set.number);
   const date = session.completedAt ?? session.startedAt;
   const seconds = session.completedAt && Date.parse(date) >= Date.parse(session.startedAt) ? elapsed(session) : null;
-  return { session, day: civil(date, zone), seconds, groups: logged, volumes, counted };
+  const lifted = [...volumes.values()].reduce((sum, amount) => sum + amount, 0);
+  return { session, day: civil(date, zone), seconds, groups: logged, volumes, counted, lifted };
 }
 
 export function completed(data: Pick<JourneyPort, 'history' | 'receipt'>, unit: Unit, zone?: string) {
@@ -128,10 +136,12 @@ export type MovementHistory = {
 export function summarize(rows: Workout[]) {
   const volumes = new Map<string, { total: number; points: Point[] }>();
   const movements = new Map<string, MovementHistory>();
-  let sets = 0, counted = 0, seconds: number | null = 0;
+  const liftedPoints: Point[] = [];
+  let sets = 0, counted = 0, lifted = 0, seconds: number | null = 0;
   for (const row of rows) {
     sets += row.session.sets.length;
     counted += row.counted;
+    if (row.lifted > 0) { lifted += row.lifted; liftedPoints.push({ row, value: row.lifted }); }
     seconds = row.seconds === null || seconds === null ? null : seconds + row.seconds;
     for (const [basis, value] of row.volumes) {
       const group = volumes.get(basis) ?? { total: 0, points: [] as Point[] };
@@ -146,7 +156,7 @@ export function summarize(rows: Workout[]) {
       const latest = movement.history[movement.history.length - 1];
       if (latest?.row === row) latest.sets.push(...results);
       else movement.history.push({ row, sets: [...results] });
-      for (const { metric } of results) {
+      for (const result of results) for (const metric of [result.heaviest, result.metric]) {
         if (!metric) continue;
         const series = movement.series.get(metric.key) ?? { metric, points: [] as Point[] };
         movement.series.set(metric.key, series);
@@ -156,5 +166,40 @@ export function summarize(rows: Workout[]) {
       }
     }
   }
-  return { volumes, movements, sets, counted, seconds };
+  return { volumes, movements, sets, counted, seconds, lifted, liftedPoints };
+}
+
+/** Total lifted this calendar month, this calendar year and across every loaded workout. */
+export function ledger(rows: Workout[], today: string) {
+  const month = today.slice(0, 7), year = today.slice(0, 4);
+  const sum = (keep: (row: Workout) => boolean) => rows.reduce((total, row) => total + (keep(row) ? row.lifted : 0), 0);
+  return { month: sum(row => row.day.slice(0, 7) === month), year: sum(row => row.day.slice(0, 4) === year), all: sum(() => true) };
+}
+
+export type Highlight = { name: string; basis: string; value: number; reps: number; unit: Unit; best: 'record' | 'first' | 'steady' };
+/**
+ * The heaviest set for each loaded movement in one finished workout, compared with every
+ * earlier loaded workout on the same basis. Only saved sets count; nothing is projected.
+ */
+export function highlights(session: Session, rows: Workout[], unit: Unit, zone?: string): Highlight[] {
+  const current = workout(session, unit, zone);
+  const earlier = rows.filter(row => row.session.id !== session.id &&
+    Date.parse(row.session.completedAt ?? row.session.startedAt) < Date.parse(session.completedAt ?? session.startedAt));
+  const top = (groups: Workout['groups'], id: string, basis: string) => groups
+    .filter(group => group.move?.id === id).flatMap(group => group.results)
+    .filter(result => result.volume?.basis === basis && result.heaviest)
+    .reduce<Result | undefined>((best, result) => !best || result.heaviest!.value > best.heaviest!.value ? result : best, undefined);
+  const found: Highlight[] = [];
+  for (const group of current.groups) {
+    const move = group.move;
+    const basis = group.results.find(result => result.volume)?.volume?.basis;
+    if (!move || !basis || found.some(item => item.name === move.name && item.basis === basis)) continue;
+    const mine = top(current.groups, move.id, basis);
+    if (!mine) continue;
+    const before = earlier.map(row => top(row.groups, move.id, basis)?.heaviest?.value).filter((v): v is number => v !== undefined);
+    const value = mine.heaviest!.value;
+    found.push({ name: move.name, basis, value, reps: mine.set.reps ?? 0, unit,
+      best: !before.length ? 'first' : value > Math.max(...before) ? 'record' : 'steady' });
+  }
+  return found;
 }
