@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { civil, dayText, makeWeek, monday, shift, weekday } from '../dates';
 import type { Journey } from '../model';
 import type { JourneyPort } from '../port';
-import { completed, count, duration, workout } from '../progress/records';
+import { completed, count, duration, recap, setText, weightText } from '../progress/records';
 import { Bands } from './Bands';
 import { Reveal } from './Reveal';
 import { measures, motion, receiptStyle as t, s } from './tokens';
@@ -84,15 +84,37 @@ function TrainingMinutes({ j, day }: { j: Journey; day: string }) {
   </View>;
 }
 
+/** The finish in numbers: total lifted, personal records and pace, all from saved sets. */
+function Kinetic({ j, receipt }: { j: Journey; receipt: NonNullable<JourneyPort['receipt']> }) {
+  const { row, unit, records, top, first, pace, lastPace } = recap(j.data, receipt);
+  const per = (seconds: number) => duration(Math.max(1, Math.round(seconds))) + ' per set';
+  return <Reveal quiet={j.quiet} style={t.kinetic}>
+    <View testID="recap-lifted" accessible style={t.liftedRow}>
+      <T kind="display" style={s.accent}>{row.lifted > 0 ? weightText(row.lifted) : String(receipt.sets.length)}</T>
+      <T kind="label">{row.lifted > 0 ? unit + ' lifted' : receipt.sets.length === 1 ? 'set saved' : 'sets saved'}</T>
+    </View>
+    <View style={t.underline} />
+    {records.slice(0, 2).map(mark => <View key={mark.name + mark.basis} style={s.inline} accessible
+      accessibilityLabel={`Personal record, ${mark.name}, ${setText(mark)}`}>
+      <View style={t.pr}><T kind="caption">PR</T></View>
+      <T kind="label" style={s.shrink}>{mark.name} · {setText(mark)}</T>
+    </View>)}
+    {!records.length && top && <T kind="detail" style={s.muted}>{first ? 'First saved workout · ' : 'Heaviest set · '}{top.name} · {setText(top)}</T>}
+    {pace !== null && <T kind="detail" style={s.muted}>
+      {'Pace · ' + per(pace) + ', rests included' + (lastPace !== null ? ' · Last time ' + per(lastPace) : '')}
+    </T>}
+  </Reveal>;
+}
+
 export function Receipt({ j }: { j: Journey }) {
   const { width, large } = useLayout();
-  const { receipt, schedule, prefs } = j.data;
+  const { receipt, schedule } = j.data;
   const calendar = schedule?.value;
   if (!receipt?.completedAt) return <Page id="tempo-receipt">
     <T kind="page" accessibilityRole="header" style={s.top24}>No workout to display</T>
     <Action style={s.top24} label="Return to Today" onPress={j.home} />
   </Page>;
-  const row = workout(receipt, prefs.unit, calendar?.zone);
+  const { row } = recap(j.data, receipt);
   const today = calendar?.today ?? civil();
   const week = makeWeek(j.data, row.day);
   const next = calendar?.days.filter(d => d.status === 'planned' && d.date > today)
@@ -110,6 +132,7 @@ export function Receipt({ j }: { j: Journey }) {
       <T kind="page" testID="heading" accessibilityRole="header">{receipt.routine.name}, {full ? 'done.' : 'logged.'}</T>
       <T style={s.muted}>{stats.join(' · ')}</T>
     </View>
+    <Kinetic j={j} receipt={receipt} />
     {week.target > 0 ? <View style={t.art} testID="bands"><Bands days={week.target} quiet={j.quiet} /></View> : <Brand />}
     <TrainingMinutes j={j} day={row.day} />
     {j.data.account && receipt.sets.length > 0 &&

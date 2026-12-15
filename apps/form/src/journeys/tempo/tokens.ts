@@ -192,5 +192,9 @@ export const receiptStyle = StyleSheet.create({
   split: { gap: 6, paddingVertical: 8 },
   history: { gap: 8 },
   footer: { marginTop: 28, marginBottom: 12 },
+  kinetic: { gap: 8, marginTop: 16 },
+  liftedRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
+  underline: { height: 6, width: 72, borderRadius: 500, backgroundColor: color.done },
+  pr: { borderRadius: 500, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: color.done },
 });
 export const measures = { phone: 402, largeScale: 1.28, chartHeight: 124, minPeak: 32, perMinute: 2, barThickness: 8 };

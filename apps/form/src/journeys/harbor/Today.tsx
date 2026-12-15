@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { civil, clockText, dayText, elapsed, shift } from '../dates';
 import type { Day, Journey } from '../model';
 import type { Routine, Session } from '../port';
+import { count, recap, setText, weightText } from '../progress/records';
 import { Brand, Button, Copy, Footer, Round, Row, Scroll, Symbol, useHarbor, waitReason, type SymbolName } from './controls';
 import { Hero } from './Scenery';
 import { color, s, size } from './tokens';
@@ -157,6 +158,26 @@ function Stats({ receipt }: { receipt: Session }) {
   </View>;
 }
 
+/** The finish moment: what was lifted and what it meant, quietly, from saved sets only. */
+function Milestone({ j, receipt }: { j: Journey; receipt: Session }) {
+  const facts = recap(j.data, receipt);
+  const { row, unit, records, top, first } = facts;
+  const record = records[0];
+  const { target, completed } = j.week;
+  const lines = [
+    record ? `New best · ${record.name} · ${setText(record)}` : top ? `Heaviest set · ${top.name} · ${setText(top)}` : undefined,
+    first ? 'Your first saved workout. Next time, Form shows how it compares.'
+      : target > 0 && completed >= target ? 'Every planned day this week is done.' : undefined,
+  ].filter((line): line is string => !!line);
+  return <View testID="recap-milestone" accessible style={s.milestone}>
+    <View style={s.sunMark}><Symbol name="today" tint={color.action} /></View>
+    <View style={[s.fill, s.compactStack]}>
+      <Copy face="large">{row.lifted > 0 ? `You lifted ${weightText(row.lifted)} ${unit}` : `${count(receipt.sets.length, 'set')} saved`}</Copy>
+      {lines.map(line => <Copy key={line} face="small">{line}</Copy>)}
+    </View>
+  </View>;
+}
+
 export function Receipt({ j }: { j: Journey }) {
   const { receipt, name } = j.data;
   const { wide } = useHarbor();
@@ -179,6 +200,7 @@ export function Receipt({ j }: { j: Journey }) {
         </>}>
         <Copy face="title">{receipt.routine.name}</Copy>
         <Stats receipt={receipt} />
+        <Milestone j={j} receipt={receipt} />
         <Row label="View workout" icon="list" onPress={() => j.go('detail', { session: receipt })} />
         <Row label="This week" icon="plan" value={weekSummary(j)} onPress={() => j.go('week')} />
         {j.data.account && receipt.sets.length > 0 &&

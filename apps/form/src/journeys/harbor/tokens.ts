@@ -193,4 +193,7 @@ export const s = StyleSheet.create({
   index: { width: 32, height: 32, borderRadius: 100, backgroundColor: color.mist, justifyContent: 'center', alignItems: 'center' },
   item: { minHeight: 60, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   estimate: { borderLeftColor: color.sunwash, borderLeftWidth: 4, paddingLeft: 12, gap: 4 },
+  milestone: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, marginBottom: 16,
+    borderRadius: 18, borderCurve: 'continuous', backgroundColor: color.sunwash },
+  sunMark: { width: 40, height: 40, borderRadius: 100, alignItems: 'center', justifyContent: 'center', backgroundColor: color.glass },
 });

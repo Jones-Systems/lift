@@ -176,6 +176,26 @@ export function ledger(rows: Workout[], today: string) {
   return { month: sum(row => row.day.slice(0, 7) === month), year: sum(row => row.day.slice(0, 4) === year), all: sum(() => true) };
 }
 
+/** What a finished workout earned, from saved sets only: total lifted, best sets, pace and the week. */
+export function recap(data: Pick<JourneyPort, 'history' | 'receipt' | 'prefs' | 'schedule'>, session: Session) {
+  const { unit } = data.prefs;
+  const zone = data.schedule?.value?.zone;
+  const rows = completed(data, unit, zone);
+  const row = workout(session, unit, zone);
+  const marks = highlights(session, rows, unit, zone);
+  const earlier = rows.filter(item => item.session.id !== session.id &&
+    Date.parse(item.session.completedAt!) < Date.parse(session.completedAt ?? session.startedAt));
+  const pace = (item: Workout) => item.seconds !== null && item.session.sets.length ? item.seconds / item.session.sets.length : null;
+  const last = earlier.filter(item => item.session.routine.name === session.routine.name).pop();
+  return {
+    row, unit, marks, first: !earlier.length,
+    records: marks.filter(mark => mark.best === 'record'),
+    top: [...marks].sort((a, b) => b.value - a.value)[0] as Highlight | undefined,
+    pace: pace(row), lastPace: last ? pace(last) : null,
+  };
+}
+export const setText = (mark: Highlight) => `${weightText(mark.value)} ${mark.unit} × ${mark.reps}`;
+
 export type Highlight = { name: string; basis: string; value: number; reps: number; unit: Unit; best: 'record' | 'first' | 'steady' };
 /**
  * The heaviest set for each loaded movement in one finished workout, compared with every

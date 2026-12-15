@@ -205,6 +205,11 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await press('Finish workout');
     expect(await screen.findByLabelText('View workout')).toBeTruthy();
     expect(screen.getByLabelText('This week')).toBeTruthy();
+    // The finish names only saved numbers: one set of 8 reps at 50 lb.
+    expect(screen.getByText(harbor ? 'You lifted 400 lb' : '400')).toBeTruthy();
+    expect(screen.getByText(harbor ? 'Heaviest set · Goblet squat · 50 lb × 8'
+      : 'First saved workout · Goblet squat · 50 lb × 8')).toBeTruthy();
+    if (harbor) expect(screen.getByText('Your first saved workout. Next time, Form shows how it compares.')).toBeTruthy();
     const completed = await read(key);
     expect(completed.open).toBeNull();
     expect(completed.history).toHaveLength(1);
@@ -241,6 +246,21 @@ for (const variant of ['harbor', 'tempo'] as const) {
     expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();
   });
 }
+
+test('tempo names a personal record and pace only against earlier saved workouts', async () => {
+  await render(local('tempo', 'week'));
+  await press('Start workout');
+  await press('Weight · One dumbbell');
+  await fireEvent.press(screen.getByRole('button', { name: 'Enter exact value' }));
+  await fireEvent.changeText(screen.getByLabelText('Exact Weight · One dumbbell, lb'), '50');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await press('Log set 1');
+  await press('Skip rest');
+  await press('Finish');
+  await press('Finish workout');
+  expect(await screen.findByLabelText('Personal record, Goblet squat, 50 lb × 8')).toBeTruthy();
+  expect(screen.getByText(/^Pace · .+ per set, rests included · Last time .+ per set$/)).toBeTruthy();
+});
 
 test('reduced motion holds a still portrait that steps through key poses without playback keys', async () => {
   await render(local('harbor'));
