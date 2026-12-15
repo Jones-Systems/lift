@@ -23,7 +23,7 @@ import { LightBackdrop } from '../../shared/light';
 import type { Weekday } from '../flow';
 import { DEFAULT_FEATURES, type OnboardingFeatures } from './flags';
 import { advanceRep, repDriverShouldRun } from './repDriver';
-import type { StageRoom } from './stageRoom';
+import { stageCrowded, type StageRoom } from './stageRoom';
 import { useAppActive } from './useAppActive';
 import { WeekRibbon } from './WeekRibbon';
 
@@ -124,11 +124,14 @@ export function Stage({ size, movement, drive, sun = false, ribbon, paused = fal
   room?: StageRoom;
 }) {
   const reduce = useReduceMotion();
-  const { large } = useTextScale();
+  const { large, fontScale } = useTextScale();
   const appActive = useAppActive();
   const tucked = room === 'tucked';
   // A short window draws the stage at the sizes Large text uses; tucked keeps the figure's size while the band closes.
-  const [figure, open] = SIZES[large || room !== 'full' ? 'large' : 'standard'][size];
+  // Accessibility text on a short window (AX2 on a 4-inch phone) needs both savings: the figure steps down to its
+  // compact size, so the question's title is never cut in half by the footer on arrival.
+  const crowded = size !== 'hidden' && stageCrowded({ room, fontScale });
+  const [figure, open] = SIZES[large || room !== 'full' ? 'large' : 'standard'][crowded ? 'compact' : size];
   const band = tucked ? 0 : open;
   const stopped = paused || !appActive || tucked;
 

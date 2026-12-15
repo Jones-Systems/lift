@@ -3,14 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions,
   type KeyboardTypeOptions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextInputProps,
-  type ViewStyle,
+  type TextStyle, type ViewStyle,
 } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
-import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
+import { typeStyles, useEssentialOutline, useTextScale, useTypeStyle } from '../../variants/a/theme';
 import { Icon, type IconName } from './icons';
 import { BusyIndicator, FieldError } from './inline';
 import { motionDuration, motionEasing, motionScale, springConfig, timingConfig } from './motion';
@@ -36,6 +36,13 @@ export function selectionHaptic() {
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
+/**
+ * The share of the page a pinned footer may cover. At the accessibility text sizes on a 4-inch phone a footer with a
+ * reason line, the pill and a second action can reach two thirds of the screen and hide every answer above it; past
+ * this share it scrolls with the content instead, after the last answer, so nothing is ever unreachable behind it.
+ */
+const FOOTER_MAX_SHARE = 0.5;
+
 export function Screen({ nav, children, footer, testID, sticky, footerInset = 'safe-area', onScroll, scrollToTopKey, topInsetColor }: {
   nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string;
   /** Rendered as the child right after `nav` and pinned while the page scrolls. Omitted → no extra child. */
@@ -51,10 +58,21 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
   const insets = useSafeAreaInsets();
   const scroller = useRef<ScrollView>(null);
   const hasSticky = !!sticky;
+  const [pageHeight, setPageHeight] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
+  // The footer keeps its measured height in either place, so the choice settles and never flips back and forth.
+  const footerInline = !!footer && pageHeight > 0 && footerHeight > pageHeight * FOOTER_MAX_SHARE;
+  const footerNode = footer ? (
+    <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+      style={[footerInline ? s.footerInline : s.footer, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>
+      {footer}
+    </View>
+  ) : null;
   // React.Children.toArray drops a null (or boolean) nav, which moves the sticky child up to index 0.
   const stickyIndex = nav === null || typeof nav === 'boolean' ? 0 : 1;
   return (
-    <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      onLayout={(event) => setPageHeight(event.nativeEvent.layout.height)}>
       {variantTheme ? <LightBackdrop /> : null}
       <ScrollView ref={scroller} style={variantTheme ? s.scroll : s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never"
@@ -66,11 +84,11 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {hasSticky ? sticky : null}
         {children}
-        <View style={s.scrollPad} />
+        {footerInline ? footerNode : <View style={s.scrollPad} />}
       </ScrollView>
       {scrollToTopKey === undefined ? null : <ScrollToTopOnChange scroller={scroller} changeKey={scrollToTopKey} />}
       {topInsetColor ? <View pointerEvents="none" style={[s.topInset, { height: insets.top, backgroundColor: topInsetColor }]} /> : null}
-      {footer ? <View style={[s.footer, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>{footer}</View> : null}
+      {footerInline ? null : footerNode}
     </KeyboardAvoidingView>
   );
 }
@@ -461,7 +479,7 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
       <Txt role="meta" tone="secondary">{label}</Txt>
       <View style={s.fieldRow}>
         <StepButton icon="minus" label={`Decrease ${label}`} onPress={() => onStep(-1)} />
-        <Txt role="value" style={s.fieldValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
+        <FitValue value={value} boxStyle={s.fieldValue} />
         <StepButton icon="plus" label={`Increase ${label}`} onPress={() => onStep(1)} />
       </View>
     </View>
@@ -471,6 +489,39 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
     <View style={sizing}>
       {field}
       <FieldError message={errorMessage} testID={testID ? `${testID}-error` : undefined} />
+    </View>
+  );
+}
+
+/** The smallest a field figure shrinks to before it truncates, as a share of its type size. */
+const FIT_VALUE_MIN_SCALE = 0.5;
+
+/**
+ * A field's figure ("12", "22.5") on one line that shrinks rather than truncates. iOS shrinks it to its box
+ * (`adjustsFontSizeToFit`); the web has no such prop and would cut "22.5" to "2…" in a paired field on a 390 pt phone,
+ * so there a hidden twin reads the figure's natural width and the shown figure is drawn at the size that fits. Only
+ * the type size changes: the row keeps its height. The box stretches across its parent.
+ */
+export function FitValue({ value, style, boxStyle, testID }: {
+  value: string; style?: StyleProp<TextStyle>; boxStyle?: StyleProp<ViewStyle>; testID?: string;
+}) {
+  const web = Platform.OS === 'web';
+  const { style: type } = useTypeStyle('value');
+  const [box, setBox] = useState(0);
+  const [natural, setNatural] = useState(0);
+  // Layout widths come back rounded while the glyphs are not ("12" is 40.45 px in a 40 px box), and a fraction of a
+  // pixel over is enough for an ellipsis, so the figure is fitted to the box less a small slack.
+  const room = box - t.space.s2;
+  const scale = web && box > 0 && natural > room ? Math.max(FIT_VALUE_MIN_SCALE, room / natural) : 1;
+  const fitted = scale < 1 ? { fontSize: (type.fontSize ?? 0) * scale } : null;
+  return (
+    <View style={[s.fitBox, boxStyle]} onLayout={web ? (event) => setBox(event.nativeEvent.layout.width) : undefined}>
+      <Txt role="value" testID={testID} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={FIT_VALUE_MIN_SCALE}
+        style={[s.fitText, style, fitted]}>{value}</Txt>
+      {web ? (
+        <Txt role="value" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+          style={[style, s.fitMeasure]} onLayout={(event) => setNatural(event.nativeEvent.layout.width)}>{value}</Txt>
+      ) : null}
     </View>
   );
 }
@@ -733,6 +784,7 @@ const s = StyleSheet.create({
     ...surfaceStyle('footer'),
     paddingTop: L.footer.paddingTop, paddingHorizontal: L.frame.gutter,
   },
+  footerInline: { paddingTop: L.footer.paddingTop, paddingHorizontal: L.frame.gutter },
   footerStack: { gap: L.footer.gap },
   nav: {
     minHeight: L.frame.navHeight, paddingHorizontal: L.frame.gutter, flexDirection: 'row', alignItems: 'center',
@@ -849,7 +901,11 @@ const s = StyleSheet.create({
   fieldFocused: { borderWidth: t.stroke.focus, borderColor: t.color.ink, padding: t.space.s12 },
   fieldError: { borderWidth: t.stroke.focus, borderColor: t.color.error, padding: t.space.s12 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: L.field.innerGap },
-  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth, textAlign: 'center' },
+  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth },
+  fitBox: { alignSelf: 'stretch', justifyContent: 'center' },
+  fitText: { textAlign: 'center' },
+  /** Invisible twin used only to read the figure's natural width on web. */
+  fitMeasure: { position: 'absolute', top: t.space.s0, left: t.space.s0, opacity: t.opacity.hidden },
   step: {
     width: L.field.controlTarget, height: L.field.controlTarget, borderRadius: t.radius.capsule,
     backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center',

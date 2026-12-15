@@ -20,7 +20,7 @@ import { PressFeedback } from '../shared/motionPrimitives';
 import { useReduceMotion } from '../shared/motionProvider';
 import { focusAccessibility } from '../shared/shellChrome';
 import { L, t, variantTheme } from '../shared/tokens';
-import { Txt } from '../shared/ui';
+import { FitValue, Txt } from '../shared/ui';
 import { TC } from './copy';
 import { displayLoad, formatNumber, kgFromDisplay, loadStep } from './model';
 import { maxLoadDisplay, parseLoadEntry, parseRepsEntry, type EntryResult } from './workoutView';
@@ -278,8 +278,8 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, re
             accessibilityHint={held === null ? TC.valueTileHint : TC.valueTileFixHint} disabled={disabled} onPress={startEditing}
             style={({ pressed }) => [s.valueButton, pressed && (onForest ? s.forestStep : s.valuePressed)]}>
             <Reanimated.View style={[s.valueInner, tickStyle]}>
-              <Txt role="value" numberOfLines={1} adjustsFontSizeToFit testID={held === null ? undefined : `${testID}-held`}
-                style={[s.valueText, tabular, onForest && s.forestNumeral, held !== null && { color: errorInk }]}>{shown}</Txt>
+              <FitValue value={shown} testID={held === null ? undefined : `${testID}-held`}
+                style={[tabular, onForest && s.forestNumeral, held !== null && { color: errorInk }]} />
             </Reanimated.View>
           </Pressable>
         )}
@@ -335,7 +335,6 @@ const s = StyleSheet.create({
   },
   valueInner: { alignSelf: 'stretch', alignItems: 'center' },
   valuePressed: { backgroundColor: t.color.selection },
-  valueText: { textAlign: 'center' },
   input: {
     flex: 1, minWidth: L.field.valueMinWidth, minHeight: L.frame.minimumTarget, textAlign: 'center', color: t.color.ink,
     paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0,

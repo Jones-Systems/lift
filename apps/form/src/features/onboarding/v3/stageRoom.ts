@@ -20,6 +20,17 @@ export function stageRoom({ keyboard, windowHeight }: { keyboard: boolean; windo
 }
 
 /**
+ * iOS's first accessibility text size (AX1) scales body text about 1.65 times. From there, on a short window, the
+ * hero figure and a display title cannot both clear the footer, so the figure steps down to its compact size.
+ */
+export const ACCESSIBILITY_TEXT_SCALE = 1.6;
+
+/** True when the stage should give up its hero size for the question: accessibility text on a short window. */
+export function stageCrowded({ room, fontScale }: { room: StageRoom; fontScale: number }): boolean {
+  return room === 'short' && Number.isFinite(fontScale) && fontScale >= ACCESSIBILITY_TEXT_SCALE;
+}
+
+/**
  * The live room. iOS reports the keyboard as it starts to move (`keyboardWill…`), so the stage tucks in step with
  * it; Android only reports once it has moved. Web never reports a keyboard.
  */
