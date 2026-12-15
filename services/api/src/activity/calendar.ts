@@ -31,6 +31,8 @@ export function addCalendarDays(date: string, amount: number): string {
   if (!Number.isSafeInteger(amount)) throw new DomainError(422, 'invalid_calendar_offset');
   const result = new Date(`${date}T12:00:00.000Z`);
   result.setUTCDate(result.getUTCDate() + amount);
+  // Offsets past the ECMAScript time range give an invalid Date; reject them like any other out-of-range result.
+  if (!Number.isFinite(result.getTime())) throw new DomainError(422, 'invalid_activity_date');
   return assertCivilDate(result.toISOString().slice(0, 10));
 }
 export function isoWeekday(date: string): number {
@@ -70,9 +72,10 @@ export function dateRange(from: string, to: string, maxDays = 366): string[] {
   assertCivilDate(from); assertCivilDate(to);
   if (to < from) throw new DomainError(422, 'invalid_activity_range');
   const result: string[] = [];
-  for (let day = from; day <= to; day = addCalendarDays(day, 1)) {
+  // Stop on `to` before stepping, so a range ending on 9999-12-31 never computes an unsupported successor.
+  for (let day = from; ; day = addCalendarDays(day, 1)) {
     if (result.length >= maxDays) throw new DomainError(422, 'activity_range_too_large');
     result.push(day);
+    if (day === to) return result;
   }
-  return result;
 }

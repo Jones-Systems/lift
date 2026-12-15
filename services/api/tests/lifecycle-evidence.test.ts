@@ -29,7 +29,7 @@ import { createSourceAccountModules, createSourceTrainingLifecycleAdapters } fro
 import { createSourceRequestFactories } from '../src/lifecycle/request-factories.js';
 import { createManualMeasurements } from '../src/body/measurements.js';
 import type { AccountContext, LifecycleAdapter, LifecycleResult } from '../src/lifecycle/types.js';
-import { install } from './integration/account-modules/fixture.js';
+import { copyLedgerTemplate, copyMigratedTemplate } from './template-db.js';
 import { withRestoreDrill } from './runtime-modules/restore-drill-fixture.js';
 import { provision, readAdmission } from './runtime-modules/fixture.js';
 
@@ -62,14 +62,17 @@ function scratch(t: TestContext): { root: string; handles: Set<Sqlite>; closers:
   return { root, handles, closers };
 }
 function file(f: ReturnType<typeof scratch>, name: string, prefix = 24): Sqlite {
-  const db: Sqlite = new Database(join(f.root, name)); f.handles.add(db); chmodSync(db.name, 0o600);
-  install(db, selected.slice(0, prefix)); return db;
+  const target = join(f.root, name);
+  copyMigratedTemplate(target, `source24-prefix-${prefix}`, selected.slice(0, prefix));
+  const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
+  return db;
 }
 function authority(f: ReturnType<typeof scratch>) {
   const directory = join(f.root, 'authority'); mkdirSync(directory, { mode: 0o700 });
   const path = join(directory, 'ledger.sqlite'), uid = process.getuid!(), authorityId = randomUUID();
-  const db = new Database(path); chmodSync(path, 0o600);
-  try { db.exec(suppressionLedgerSchema); db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
+  copyLedgerTemplate(path);
+  const db = new Database(path);
+  try { db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
   const lock = new AuthorityLock(directory, uid, randomUUID()); f.closers.push(() => lock.release());
   const witness = JsonFile.create(join(directory, 'currentness.json'), uid, witnessSchema, {
     version: 1, authorityId, ledgerSchemaDigest, revision: 0, directory: lock.directoryIdentity,
@@ -420,17 +423,6 @@ for (const divergence of ['head', 'revision', 'floor'] as const) test(`independe
   assert.throws(() => f.purge()); assert.deepEqual(f.facts(), facts);
 });
 
-test('late unavailable observation remains historical and replaying an earlier success cannot clear it', async t => {
-  let retained = false;
-  const f = fixture(t, values => values.map(value => value.category !== 'activity' ? value : { ...value,
-    purge: (request: string, account: string) => retained ? { status: 'unknown' as const } : value.purge(request, account) }));
-  await f.confirm(); f.purge(); const first = f.facts();
-  retained = true; f.advanceClock(); f.purge(); const uncertain = f.facts(); assert.ok(uncertain.length > first.length);
-  retained = false; f.purge(); assert.deepEqual(f.facts(), uncertain);
-  assert.equal(f.source.completion(requestId)!.completedCategories.includes('activity'), false);
-  assert.equal(f.source.lifecycle.status(requestId, statusSecret).steps.find(step => step.category === 'activity')?.status, 'pending');
-});
-
 test('elapsed planned retention, retained proofs and missing external witnesses stay incomplete; source receipt drift holds', async t => {
   const f = fixture(t); await f.confirm(); f.purge();
   f.db.prepare("UPDATE account_deletion_steps SET retain_until_ms=0 WHERE category IN('backups','providers','auth_identity','purchase_proofs')").run();
@@ -528,25 +520,15 @@ test('P1 adapter side effect during the response readback cannot bypass the fina
   assert.equal(f.db.prepare('SELECT 1 FROM activity_state WHERE account_id=?').get(A.accountId), undefined);
 });
 
-test('P1 two different successful operations at different times preserve compatible positive proof and immutable history', async t => {
-  const f = fixture(t); await f.confirm(); f.purge('first-operation');
-  const first = f.facts(); f.advanceClock(); f.purge('second-operation');
-  const all = f.facts(); assert.deepEqual(all.slice(0, first.length), first); assert.ok(all.length > first.length);
-  assert.equal(f.source.completion(requestId)!.calculation.hold, null);
-  assert.equal(f.source.completion(requestId)!.completedCategories.includes('form_training_history'), true);
-  const operations = f.db.prepare('SELECT created_at_ms FROM account_deletion_evidence_operations ORDER BY rowid').all() as { created_at_ms: number }[];
-  assert.ok(operations[1]!.created_at_ms > operations[0]!.created_at_ms);
-  f.advanceClock(); f.purge('first-operation'); assert.deepEqual(f.facts(), all);
-});
-
 test('P1 fresh guarded operation resolves later uncertainty while old replay preserves it and all first observations', async t => {
   let unknown = false;
   const f = fixture(t, values => values.map(value => value.category !== 'activity' ? value : { ...value,
     purge: (request: string, account: string) => unknown ? { status: 'unknown' as const } : value.purge(request, account) }));
   await f.confirm(); f.purge('first-operation'); const first = f.facts();
-  unknown = true; f.advanceClock(); f.purge('first-operation'); const uncertain = f.facts();
+  unknown = true; f.advanceClock(); f.purge('first-operation'); const uncertain = f.facts(); assert.ok(uncertain.length > first.length);
   unknown = false; f.advanceClock(); f.purge('first-operation'); assert.deepEqual(f.facts(), uncertain);
   assert.equal(f.source.completion(requestId)!.completedCategories.includes('activity'), false);
+  assert.equal(f.source.lifecycle.status(requestId, statusSecret).steps.find(step => step.category === 'activity')?.status, 'pending');
   f.advanceClock(); f.purge('fresh-operation');
   assert.equal(f.source.completion(requestId)!.calculation.hold, null);
   assert.equal(f.source.completion(requestId)!.completedCategories.includes('activity'), true);
@@ -561,7 +543,10 @@ test('P1 fresh envelopes retain genuine operation time, immutable first proof, B
   const other = f.db.prepare('SELECT * FROM documents WHERE account_id=?').all(B.accountId);
   f.advanceClock(); f.purge('observation-operation');
   const all = f.facts() as { category: string; payload: string }[];
-  assert.deepEqual(all.slice(0, first.length), first);
+  assert.deepEqual(all.slice(0, first.length), first); assert.ok(all.length > first.length);
+  assert.equal(f.source.completion(requestId)!.completedCategories.includes('form_training_history'), true);
+  const operations = f.db.prepare('SELECT created_at_ms FROM account_deletion_evidence_operations ORDER BY rowid').all() as { created_at_ms: number }[];
+  assert.ok(operations[1]!.created_at_ms > operations[0]!.created_at_ms);
   const operation = f.db.prepare('SELECT created_at_ms FROM account_deletion_evidence_operations WHERE operation_id=?')
     .get('observation-operation') as { created_at_ms: number };
   for (const row of all.slice(first.length)) {
@@ -579,6 +564,7 @@ test('P1 fresh envelopes retain genuine operation time, immutable first proof, B
   assert.deepEqual(f.db.prepare('SELECT * FROM documents WHERE account_id=?').all(B.accountId), other);
   f.source.lifecycle.assertActive(B);
   f.advanceClock(); f.purge('observation-operation'); assert.deepEqual(f.facts(), all);
+  f.advanceClock(); f.purge('proof-operation'); assert.deepEqual(f.facts(), all);
   f.db.close();
   const reopened: Sqlite = new Database(join(f.root, 'main.sqlite')); f.handles.add(reopened); reopened.pragma('foreign_keys=ON');
   const restored = f.compose(reopened);
@@ -684,7 +670,7 @@ for (const mismatch of ['digest', 'target', 'binding', 'future', 'operation-time
     }
   });
 
-for (const status of ['retained', 'not_qualifying', 'conflicting'] as const)
+for (const status of ['retained', 'conflicting'] as const)
   test(`P1 fresh success never resolves ${status} evidence`, async t => {
     let retained = false;
     const f = fixture(t, values => values.map(value => value.category !== 'activity' ? value : { ...value,

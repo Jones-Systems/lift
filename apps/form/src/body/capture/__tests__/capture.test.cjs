@@ -3,17 +3,19 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Synthetic port only. Transpile in memory; no camera, permission, file write, timer, provider or SDK call.
 const modules = new Map();
 function load(file) {
   if (modules.has(file)) return modules.get(file);
-  const compiled = ts.transpileModule(readFileSync(join(__dirname, '..', `${file}.ts`), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', `${file}.ts`);
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
-    if (!/^\.\/(native|types|adapter|choices)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    if (!/^\.\/(native|types|adapter|choices|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
     return load(name.slice(2));
   }, mod, mod.exports);
   modules.set(file, mod.exports);
@@ -160,18 +162,17 @@ test('every lifecycle close invalidates synchronously and preserves exact cleanu
   }
 });
 
-test('failed acquire still cancels its original lease because rejection cannot prove no effect', async () => {
-  const f = fixture({ acquire: async () => { throw new Error('uncertain acquire'); } });
-  await assert.rejects(f.adapter.acquire(choice), /uncertain acquire/);
-  assert.equal(f.calls.length, 1); assert.equal(f.calls[0][0], 'cancel');
-  assert.equal(f.adapter.getState().phase, 'released');
-});
-
-test('malformed or mismatched acquire response closes its original lease', async () => {
-  for (const result of [null, { leaseId: 'wrong' }, { leaseId: 'wrong', uri: 'synthetic://forbidden' }]) {
-    const f = fixture({ acquire: async () => result });
-    await assert.rejects(f.adapter.acquire(choice), { code: 'lease_mismatch' });
-    assert.equal(f.calls[0][0], 'cancel');
+test('failed, malformed or mismatched acquire still closes its original lease', async () => {
+  const cases = [
+    [async () => { throw new Error('uncertain acquire'); }, /uncertain acquire/],
+    [async () => null, { code: 'lease_mismatch' }],
+    [async () => ({ leaseId: 'wrong' }), { code: 'lease_mismatch' }],
+    [async () => ({ leaseId: 'wrong', uri: 'synthetic://forbidden' }), { code: 'lease_mismatch' }],
+  ];
+  for (const [acquire, expected] of cases) {
+    const f = fixture({ acquire });
+    await assert.rejects(f.adapter.acquire(choice), expected);
+    assert.equal(f.calls.length, 1); assert.equal(f.calls[0][0], 'cancel');
     assert.equal(f.adapter.getState().phase, 'released');
   }
 });
@@ -194,7 +195,7 @@ test('unknown, thrown or mismatched cleanup retains lease and never retries or c
 
 test('bridge refuses URI, bytes, wrong-view and mismatched-lease results and closes original lease', async () => {
   for (const patch of [{ uri: 'synthetic://forbidden' }, { bytes: 'synthetic-bytes' },
-    { view: 'side' }, { leaseId: 'wrong' }, { frameId: '' }]) {
+    { view: 'side' }, { leaseId: 'wrong' }, { frameId: '' }, { frameId: 'synthetic://forbidden' }]) {
     const f = fixture({ capture: async (lease, view) =>
       ({ leaseId: lease.leaseId, frameId: 'synthetic-frame', view, ...patch }) });
     const lease = await f.adapter.acquire(choice);

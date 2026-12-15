@@ -5,10 +5,11 @@ from contextlib import contextmanager
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import secrets
 import selectors
+import shutil
 import signal
 import stat
 import struct
@@ -53,24 +54,49 @@ def load_contract(path):
     return data
 
 
-def install_maestro(scratch, download=urllib.request.urlretrieve):
+def install_maestro(scratch, download=urllib.request.urlretrieve, cache_dir=None, *, cache_write=True):
     archive = scratch / 'maestro.zip'
-    download(MAESTRO_URL, archive)
-    if sha256(archive) != MAESTRO_SHA256:
-        raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
+    cached = Path(cache_dir) / f'maestro-{MAESTRO_VERSION}.zip' if cache_dir else None
+    verified = False
+    if cached is not None and not cached.is_symlink() and cached.is_file():
+        try:
+            shutil.copyfile(cached, archive)
+            verified = sha256(archive) == MAESTRO_SHA256
+        except OSError:
+            archive.unlink(missing_ok=True)
+    if not verified:
+        download(MAESTRO_URL, archive)
+        if sha256(archive) != MAESTRO_SHA256:
+            raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
+        if cached is not None and cache_write:
+            try:
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                staged = cached.with_name(f'.{cached.name}.{os.getpid()}.tmp')
+                shutil.copyfile(archive, staged)
+                os.replace(staged, cached)
+            except OSError:
+                pass
     destination = scratch / 'maestro-cli'
-    destination.mkdir()
     with zipfile.ZipFile(archive) as package:
-        for item in package.infolist():
-            target = destination / item.filename
-            if not target.resolve().is_relative_to(destination.resolve()):
+        members = package.infolist()
+        paths = set()
+        for item in members:
+            path = PurePosixPath(item.filename)
+            if (path.is_absolute() or '..' in path.parts or '\\' in item.filename
+                    or re.match(r'^[A-Za-z]:', item.filename) or item.orig_filename != item.filename
+                    or not path.parts or path in paths):
                 raise ValueError('unsafe Maestro archive path')
+            paths.add(path)
             mode = item.external_attr >> 16
             if stat.S_ISLNK(mode):
                 raise ValueError('unexpected Maestro archive symlink')
-            package.extract(item, destination)
+            if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise ValueError('unexpected Maestro archive file type')
+        destination.mkdir()
+        package.extractall(destination, members)
+        for item in members:
             if not item.is_dir():
-                target.chmod(0o755 if mode & 0o111 else 0o644)
+                (destination / item.filename).chmod(0o755 if (item.external_attr >> 16) & 0o111 else 0o644)
     binary = destination / 'maestro/bin/maestro'
     if not binary.is_file():
         raise ValueError('Maestro launcher missing')
@@ -198,8 +224,10 @@ def cleanup_signals(cancelled):
                 signal.signal(sig, handler)
 
 
-HOST_SETTLE_SECONDS = 240
-HOST_SETTLE_INTERVAL = 5
+HOST_SETTLE_SECONDS = 30
+HOST_SETTLE_INTERVAL = 2
+HOST_SETTLE_PROBE_THRESHOLD_MS = 2000
+HOST_SETTLE_CONSECUTIVE_FAST = 2
 
 
 def sample_load():
@@ -209,28 +237,63 @@ def sample_load():
         return None
 
 
-def settle_host(sleep=time.sleep, clock=time.monotonic):
-    """Bounded wait for fresh-simulator background work to stop oversubscribing the host.
+def _default_host_probe(device=None, timeout=5.0):
+    command = ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'list'] if device else ['/usr/bin/true']
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=timeout, check=False)
+        elapsed_ms = round((time.monotonic() - started) * 1000, 1)
+        return elapsed_ms if completed.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
 
-    Hosted runs showed trivial JVM starts taking 18s and local API calls exceeding
-    the app's 15s request limit right after the new device booted. This never
-    fails the run; it records the samples so the effect stays measurable.
+
+def settle_host(sleep=time.sleep, clock=time.monotonic, probe=None, device=None):
+    """Bounded wait for fresh-simulator responsiveness using a real probe.
+
+    Virtualized macOS simulator runners report persistently high load averages
+    even when responsive. Probe real host/simulator scheduling latency instead
+    of waiting on loadavg <= cpus, while still recording load-average samples
+    and probe durations so the effect stays measurable. Never fails the run.
     """
     cpus = os.cpu_count() or 1
-    start, samples, settled = clock(), [], False
-    while True:
-        load, elapsed = sample_load(), round(clock() - start, 1)
-        samples.append([elapsed, load])
-        if load is None:
+    start, samples, probe_samples, consecutive_fast, settled = clock(), [], [], 0, False
+    while (elapsed := clock() - start) < HOST_SETTLE_SECONDS:
+        load = sample_load()
+        remaining_before = HOST_SETTLE_SECONDS - (clock() - start)
+        if remaining_before <= 0:
             break
-        if load <= cpus:
-            settled = True
+        try:
+            probe_ms = probe() if probe is not None else _default_host_probe(
+                device=device, timeout=min(5.0, remaining_before))
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except Exception:
+            probe_ms = None
+        samples.append([round(elapsed, 1), load])
+        probe_samples.append(probe_ms)
+        now_elapsed = clock() - start
+        if now_elapsed >= HOST_SETTLE_SECONDS:
             break
-        if elapsed >= HOST_SETTLE_SECONDS:
-            break
-        sleep(HOST_SETTLE_INTERVAL)
-    return {'cpu_count': cpus, 'threshold_load': cpus, 'settled': settled,
-            'seconds': samples[-1][0], 'samples': samples[-60:]}
+        if probe_ms is not None and probe_ms < HOST_SETTLE_PROBE_THRESHOLD_MS:
+            consecutive_fast += 1
+            if consecutive_fast >= HOST_SETTLE_CONSECUTIVE_FAST:
+                settled = True
+                break
+        else:
+            consecutive_fast = 0
+        sleep(min(HOST_SETTLE_INTERVAL, HOST_SETTLE_SECONDS - now_elapsed))
+    return {
+        'cpu_count': cpus,
+        'threshold_ms': HOST_SETTLE_PROBE_THRESHOLD_MS,
+        'settled': settled,
+        'seconds': round(clock() - start, 1),
+        'probe_ms': next((sample for sample in reversed(probe_samples) if sample is not None), None),
+        'probe_samples': probe_samples[-60:],
+        'load_average': [sample[1] for sample in samples[-60:]],
+        'samples': samples[-60:],
+    }
 
 
 def signal_group(process, signum):
@@ -327,6 +390,9 @@ class Children:
     def command(self, name, command, timeout=60):
         started = time.monotonic()
         process = self.start(name, command)
+        return self.finish_command(name, process, started, timeout)
+
+    def finish_command(self, name, process, started, timeout):
         try:
             status = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -341,6 +407,15 @@ class Children:
             self.stop(name, signal.SIGTERM, 2)
             del self.processes[name]
         return (self.output / (name + '.log')).read_text(errors='replace')
+
+    def versions(self, binary):
+        commands = [('java-version', ['java', '-version']), ('maestro-version', [str(binary), '--version'])]
+        running = []
+        for name, command in commands:
+            started = time.monotonic()
+            running.append((name, self.start(name, command), started))
+        return tuple(self.finish_command(name, process, started, timeout=max(0, started + 60 - time.monotonic()))
+                     for name, process, started in running)
 
     def maestro_timeout_diagnostic(self, process):
         report = {'schema': 'form.maestro-timeout/v1', 'state': 'unavailable'}
@@ -452,6 +527,7 @@ class Children:
 
 def maestro_command(binary, device, flows, output, variables):
     command = [str(binary), '--device', device, '--platform', 'ios', 'test',
+               '--no-reinstall-driver',
                '--format', 'JUNIT', '--output', str(output / 'junit.xml'),
                '--test-output-dir', str(output / 'maestro-results'),
                '--debug-output', str(output / 'maestro-debug'), '--flatten-debug-output']
@@ -469,14 +545,30 @@ def redact_token(output, token):
                 path.write_bytes(data.replace(token.encode(), b'[REDACTED-E2E-CONTROL-TOKEN]'))
 
 
-def execute(*, tree, scratch, output, device, env, manifest):
+def _is_fresh_ci_simulator(manifest, device):
+    boot_seconds = manifest.get('simulator_boot_seconds')
+    return (
+        manifest.get('schema') == 'form-ios-simulator/v1'
+        and manifest.get('simulator_udid') == device
+        and isinstance(boot_seconds, (int, float))
+        and not isinstance(boot_seconds, bool)
+    )
+
+
+def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=None, maestro_binary=None):
     contract_path = tree / 'apps/form/e2e/journeys.json'
     contract = load_contract(contract_path)
+    is_fresh_simulator = (
+        _is_fresh_ci_simulator(manifest, device)
+        if fresh_simulator is None
+        else bool(fresh_simulator)
+    )
+    manifest['fresh_simulator'] = is_fresh_simulator
     token = secrets.token_urlsafe(32)
     child_env = dict(env, E2E_CONTROL_TOKEN=token, MAESTRO_CLI_NO_ANALYTICS='1',
                      MAESTRO_DISABLE_UPDATE_CHECK='true', MAESTRO_API_URL='http://127.0.0.1:9',
                      XDG_STATE_HOME=str(scratch / 'maestro-state'),
-                     JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=' + str(scratch))
+                     JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=' + str(scratch) + ' -XX:TieredStopAtLevel=1')
     children = Children(tree / 'services/api', child_env, output)
     manifest['startup_seconds'] = children.durations
     manifest.update(journeys_contract_sha256=sha256(contract_path), maestro_version=MAESTRO_VERSION,
@@ -484,17 +576,6 @@ def execute(*, tree, scratch, output, device, env, manifest):
     original_error = None
     database = scratch / 'backend-data'
     try:
-        manifest['host_settle'] = settle_host()
-        java = children.command('java-version', ['java', '-version'])
-        match = re.search(r'version "(\d+)', java)
-        if not match or int(match.group(1)) < 17:
-            raise RuntimeError('Java 17 or newer is required')
-        manifest['java'] = java.strip()
-        binary = install_maestro(scratch)
-        version = children.command('maestro-version', [str(binary), '--version'])
-        if MAESTRO_VERSION not in version.splitlines():
-            raise RuntimeError('unexpected Maestro version')
-        manifest['maestro_reported_version'] = MAESTRO_VERSION
         ready = scratch / 'backend-ready.json'
         if database.exists() or ready.exists():
             raise RuntimeError('backend paths must be unused')
@@ -503,6 +584,19 @@ def execute(*, tree, scratch, output, device, env, manifest):
                                   '--origin', contract['api_origin'], '--control-port', str(contract['control_port']),
                                   '--allow-email', contract['account']['email'], '--root', str(database),
                                   '--ready', str(ready)])
+
+        binary = maestro_binary or install_maestro(
+            scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'), cache_write=False)
+        manifest['host_settle'] = settle_host(device=device)
+        java, version = children.versions(binary)
+        match = re.search(r'version "(\d+)', java)
+        if not match or int(match.group(1)) < 17:
+            raise RuntimeError('Java 17 or newer is required')
+        manifest['java'] = java.strip()
+
+        if MAESTRO_VERSION not in version.splitlines():
+            raise RuntimeError('unexpected Maestro version')
+        manifest['maestro_reported_version'] = MAESTRO_VERSION
         children.wait_ready('backend', ready.is_file, 60)
         state = json.loads(ready.read_text())
         control = 'http://127.0.0.1:' + str(contract['control_port'])
@@ -515,7 +609,9 @@ def execute(*, tree, scratch, output, device, env, manifest):
         variables = {'E2E_EMAIL': contract['account']['email'], 'E2E_PASSWORD': contract['account']['password'],
                      'E2E_NAME': contract['account']['name'], 'E2E_EXPECTED_NAME': contract['expected']['displayName'],
                      'E2E_EXPECTED_LOAD_UNIT': contract['expected']['loadUnit'],
-                     'E2E_CONTROL_URL': control, 'E2E_CONTROL_TOKEN': token}
+                     'E2E_CONTROL_URL': control, 'E2E_CONTROL_TOKEN': token,
+                     'E2E_SEQUENTIAL': 'true',
+                     'E2E_FRESH_SIMULATOR': 'true' if is_fresh_simulator else 'false'}
         children.command('maestro', maestro_command(binary, device, tree / 'apps/form/e2e/maestro',
                                                    output, variables), timeout=1200)
         manifest['journeys_passed'] = validate_junit(output / 'junit.xml', FLOW_NAMES)

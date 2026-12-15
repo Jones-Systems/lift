@@ -1,5 +1,7 @@
 import { createPhotoCapturePort, UNAVAILABLE_PHOTO_CAPTURE_PORT } from './native';
 import { snapshotCaptureChoice, snapshotCaptureScope } from './choices';
+import { measurePhotoPair } from './analysis';
+import { PHOTO_CAPTURE_QUALIFICATION, type PhotoAnalysisConsent, type PhotoAnalysisResult } from './types';
 import type { CaptureChoice, CaptureCleanup, CaptureContext, CaptureFence, CaptureFrame,
   CaptureCloseReason, CaptureLease, CaptureReadiness, CaptureState, CaptureView, PhotoCapturePort,
   CapturePermission, CapturePermissionOperation, CapturePermissionRetirement, CapturePreview, CaptureRetakeResult, CaptureScope, PhotoCaptureGuidancePort } from './types';
@@ -10,11 +12,14 @@ export class PhotoCaptureError extends Error {
 }
 const boundedId = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= 128;
+const opaqueToken = (value: unknown): value is string =>
+  boundedId(value) && !/[^A-Za-z0-9_-]/.test(value);
 
 export class FormPhotoCaptureAdapter {
   private readonly fence: CaptureFence;
   private readonly signal: AbortSignal;
   private readonly isCurrentSession: () => boolean;
+  private readonly consentCurrent: CaptureContext['isAnalysisConsentCurrent'];
   private readonly createRequestId: (() => string) | undefined;
   private readonly port: Readonly<PhotoCapturePort & PhotoCaptureGuidancePort>;
   private readonly abort = () => { void this.close('cancel'); };
@@ -22,6 +27,8 @@ export class FormPhotoCaptureAdapter {
   private phase: CaptureState['phase'] = 'idle';
   private lease: CaptureLease | null = null;
   private frames: CaptureFrame[] = [];
+  private readonly seenFrames = new Set<string>();
+  private analysis: Readonly<{ consent: PhotoAnalysisConsent; result: PhotoAnalysisResult }> | null = null;
   private previews: CapturePreview[] = [];
   private permission: CapturePermission | null = null;
   private permissionRetirement: CapturePermissionRetirement = Object.freeze({ operation: null, status: 'not_requested' });
@@ -37,6 +44,7 @@ export class FormPhotoCaptureAdapter {
     this.fence = Object.freeze({ accountId: context.accountId, generation: context.generation });
     this.signal = context.signal;
     this.isCurrentSession = context.isCurrentSession;
+    this.consentCurrent = context.isAnalysisConsentCurrent?.bind(context);
     this.createRequestId = context.createRequestId?.bind(context);
     // Copy methods so later mutation of an injected binding cannot replace the lease owner.
     this.port = createPhotoCapturePort(port);
@@ -45,10 +53,12 @@ export class FormPhotoCaptureAdapter {
   }
 
   getState(): CaptureState {
+    if (this.analysis && !this.analysisCurrent(this.analysis.consent)) void this.close('revoke');
+    const analysis = this.analysis?.result ?? null;
     return Object.freeze({ phase: this.phase, lease: this.lease,
       frames: Object.freeze([...this.frames]), previews: Object.freeze([...this.previews]),
       permission: this.permission, permissionRetirement: this.permissionRetirement,
-      previewInvalidation: this.previewInvalidation, assessment: 'unable_to_assess' });
+      previewInvalidation: this.previewInvalidation, assessment: analysis?.status ?? 'unable_to_assess', analysis });
   }
 
   async availability(): Promise<CaptureReadiness> {
@@ -93,7 +103,7 @@ export class FormPhotoCaptureAdapter {
       if (!result || typeof result !== 'object' || result.leaseId !== lease.leaseId
         || !((this.port.synthetic === true && Object.keys(result).join(',') === 'leaseId')
           || (Object.keys(result).sort().join(',') === 'leaseId,operationId,requestId'
-            && result.requestId === requestId && boundedId(result.operationId)))) throw new PhotoCaptureError('lease_mismatch');
+            && result.requestId === requestId && opaqueToken(result.operationId)))) throw new PhotoCaptureError('lease_mismatch');
       if (result.operationId) this.lease = Object.freeze({ ...lease, operationId: result.operationId });
       this.assertCurrent();
       this.phase = 'active';
@@ -118,17 +128,71 @@ export class FormPhotoCaptureAdapter {
       this.pending = pending;
       const frame = await pending;
       this.assertCurrent();
-      if (!frame || typeof frame !== 'object' || frame.leaseId !== lease.leaseId || frame.view !== view || !boundedId(frame.frameId)
-        || this.frames.some(other => other.frameId === frame.frameId)
+      if (!frame || typeof frame !== 'object' || frame.leaseId !== lease.leaseId || frame.view !== view || !opaqueToken(frame.frameId)
+        || this.seenFrames.has(frame.frameId)
         || Object.keys(frame).sort().join(',') !== 'frameId,leaseId,view') {
         throw new PhotoCaptureError('invalid_frame');
       }
       const staged = Object.freeze({ leaseId: frame.leaseId, frameId: frame.frameId, view });
+      this.seenFrames.add(staged.frameId);
       this.frames.push(staged);
       this.phase = 'active';
       return staged;
     } catch (error) { await this.close('error'); throw error; }
     finally { this.pending = null; }
+  }
+
+  private analysisCurrent(consent: PhotoAnalysisConsent): boolean {
+    try {
+      return !!this.lease && !!this.scope && !this.invalidated && !this.signal.aborted && this.isCurrentSession()
+        && this.consentCurrent?.(consent) === true
+        && this.port.isAnalysisCurrent?.(this.lease, consent, this.scope) === true && !this.invalidated;
+    } catch { return false; }
+  }
+
+  async analyze(decision: PhotoAnalysisConsent): Promise<PhotoAnalysisResult> {
+    this.assertCurrent();
+    const lease = this.lease, scope = this.scope, analyze = this.port.analyze;
+    if (this.phase !== 'active' || !lease?.operationId || !scope || !analyze || !this.port.isAnalysisCurrent) {
+      throw new PhotoCaptureError('analysis_unavailable');
+    }
+    if (this.port.synthetic !== true && !Object.values(PHOTO_CAPTURE_QUALIFICATION).every(Boolean)) {
+      throw new PhotoCaptureError('analysis_unqualified');
+    }
+    const front = this.frames.find(f => f.view === 'front'), side = this.frames.find(f => f.view === 'side');
+    if (!front || !side) throw new PhotoCaptureError('pair_required');
+    const consent: PhotoAnalysisConsent = Object.freeze({ purpose: 'on_device_ratios_v1', decision: 'allow',
+      leaseId: lease.leaseId, operationId: lease.operationId, frontFrameId: front.frameId, sideFrameId: side.frameId });
+    if (scope.choices.photos.choice !== 'session_only' || scope.choices.derived.choice !== 'session_only'
+      || !decision || Object.keys(decision).sort().join(',') !== 'decision,frontFrameId,leaseId,operationId,purpose,sideFrameId'
+      || decision.decision !== 'allow' || decision.purpose !== consent.purpose || decision.leaseId !== consent.leaseId
+      || decision.operationId !== consent.operationId || decision.frontFrameId !== consent.frontFrameId
+      || decision.sideFrameId !== consent.sideFrameId || !this.consentCurrent) {
+      throw new PhotoCaptureError('analysis_consent_required');
+    }
+    this.analysis = null;
+    this.phase = 'analyzing';
+    try {
+      const pending = Promise.resolve().then(async () => {
+        if (!this.analysisCurrent(consent)) throw new PhotoCaptureError('stale_session');
+        try { return await analyze(lease, consent, scope); }
+        catch {
+          throw new PhotoCaptureError(this.analysisCurrent(consent) ? 'analysis_unavailable' : 'stale_session');
+        }
+      });
+      this.pending = pending;
+      const response = await pending;
+      if (!this.analysisCurrent(consent)) throw new PhotoCaptureError('stale_session');
+      const result = measurePhotoPair(response, consent, this.port.synthetic === true);
+      if (!result) throw new PhotoCaptureError('invalid_analysis');
+      this.analysis = { consent, result };
+      this.phase = 'active';
+      return result;
+    } catch (error) {
+      await this.close('error');
+      if (error instanceof PhotoCaptureError) throw error;
+      throw new PhotoCaptureError('analysis_unavailable');
+    } finally { this.pending = null; }
   }
 
   async permissionStatus(scope: CaptureScope): Promise<CapturePermission> {
@@ -176,7 +240,7 @@ export class FormPhotoCaptureAdapter {
     const id = this.createRequestId ? this.createRequestId()
       : this.port.synthetic === true ? `synthetic-photo-${++sequence}` : null;
     this.assertCurrent();
-    if (!boundedId(id)) throw new PhotoCaptureError('creator_identity_unavailable');
+    if (!opaqueToken(id)) throw new PhotoCaptureError('creator_identity_unavailable');
     return id;
   }
 
@@ -208,7 +272,7 @@ export class FormPhotoCaptureAdapter {
       const value = await pending;
       this.assertCurrent();
       if (!value || Object.keys(value).sort().join(',') !== 'frameId,leaseId,previewId,view'
-        || value.leaseId !== lease.leaseId || value.frameId !== frame.frameId || value.view !== view || !boundedId(value.previewId)) {
+        || value.leaseId !== lease.leaseId || value.frameId !== frame.frameId || value.view !== view || !opaqueToken(value.previewId)) {
         throw new PhotoCaptureError('invalid_preview');
       }
       const preview = Object.freeze({ leaseId: lease.leaseId, frameId: frame.frameId, view, previewId: value.previewId });
@@ -223,6 +287,7 @@ export class FormPhotoCaptureAdapter {
     const frame = this.frames.find(value => value.view === view), lease = this.lease, scope = this.scope;
     if (this.phase !== 'active' || !frame || !lease || !scope) throw new PhotoCaptureError('retake_unavailable');
     // The obsolete selected frame and preview disappear before dispatch; the other view remains staged.
+    this.analysis = null;
     this.frames = this.frames.filter(value => value !== frame);
     this.previews = this.previews.filter(value => value.frameId !== frame.frameId);
     this.invalidatePreview(frame);
@@ -234,11 +299,13 @@ export class FormPhotoCaptureAdapter {
       this.assertCurrent();
       if (!value || value.leaseId !== lease.leaseId || value.view !== view || value.replacedFrameId !== frame.frameId
         || !((value.status === 'captured' && Object.keys(value).sort().join(',') === 'frameId,leaseId,replacedFrameId,status,view'
-          && boundedId(value.frameId) && value.frameId !== frame.frameId
-          && !this.frames.some(other => other.frameId === value.frameId))
+          && opaqueToken(value.frameId) && !this.seenFrames.has(value.frameId))
           || (value.status === 'failed' && Object.keys(value).sort().join(',') === 'leaseId,reason,replacedFrameId,status,view'
             && value.reason === 'capture_failed'))) throw new PhotoCaptureError('invalid_retake');
-      if (value.status === 'captured') this.frames.push(Object.freeze({ leaseId: lease.leaseId, frameId: value.frameId, view }));
+      if (value.status === 'captured') {
+        this.seenFrames.add(value.frameId);
+        this.frames.push(Object.freeze({ leaseId: lease.leaseId, frameId: value.frameId, view }));
+      }
       this.phase = 'active';
       return Object.freeze({ ...value });
     } catch (error) { await this.close('error'); throw error; }
@@ -258,6 +325,8 @@ export class FormPhotoCaptureAdapter {
   // Invalidate before awaiting native work. Complete release also requires original permission retirement, never erasure.
   close(_reason: CaptureCloseReason): Promise<CaptureCleanup> {
     this.invalidated = true;
+    this.analysis = null;
+    this.seenFrames.clear();
     this.frames = [];
     this.previews = [];
     this.permission = null;

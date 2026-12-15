@@ -55,32 +55,52 @@ test('local release does not wait for server acknowledgement; generation expires
   assert.deepEqual(await teardown.server, { status: 'unknown' });
 });
 
-test('capture failure still attempts every local step and blocks reacquisition', async () => {
-  const { controller, events, owner } = await setup({ stopCapture() { events.push('capture'); throw new Error('failed'); } });
-  await start(controller, transport(events));
-  const teardown = controller.stop('interruption');
-  assert.deepEqual(await teardown.local, { status: 'incomplete', failedSteps: ['stopCapture'] });
-  for (const step of ['playback', 'deactivate', 'release', 'abort', 'close']) assert.ok(events.includes(step));
-  await assert.rejects(start(controller, transport(events)), /busy/);
-  await assert.rejects(owner.acquire({ mode: 'dictation', fence: { ...account(), generation: 2 }, signal: new AbortController().signal }), /busy/);
+test('local or transport cleanup step failures still run remaining steps and block reacquisition', async () => {
+  for (const entry of [
+    { reason: 'interruption', leaseOverrides: { stopCapture() { throw new Error('failed'); } }, transportOverrides: {}, failedSteps: ['stopCapture'], expectedEvents: ['playback', 'deactivate', 'release', 'abort', 'close'], mode: 'dictation' },
+    { reason: 'background', leaseOverrides: { async deactivateAudio() { throw new Error('unproved'); } }, transportOverrides: {}, failedSteps: ['deactivateAudio'], expectedEvents: ['release'], mode: 'realtime' },
+    { reason: 'logout', leaseOverrides: { async release() { throw new Error('unproved'); } }, transportOverrides: {}, failedSteps: ['release'], expectedEvents: [], mode: 'dictation' },
+    { reason: 'logout', leaseOverrides: {}, transportOverrides: { abortPending() { throw new Error('abort failed'); }, closeTransport() { throw new Error('close failed'); } }, failedSteps: ['abortPending', 'closeTransport'], expectedEvents: ['capture', 'playback', 'deactivate', 'release'], mode: 'realtime', checkServer: true },
+  ]) {
+    const { controller, events, owner } = await setup(entry.leaseOverrides);
+    await start(controller, transport(events, entry.transportOverrides));
+    const teardown = controller.stop(entry.reason);
+    if (entry.checkServer) assert.deepEqual(await teardown.server, { status: 'acknowledged' });
+    assert.deepEqual(await teardown.local, { status: 'incomplete', failedSteps: entry.failedSteps });
+    for (const step of entry.expectedEvents) assert.ok(events.includes(step));
+    if (!entry.checkServer) {
+      await assert.rejects(start(controller, transport(events)), /busy/);
+      await assert.rejects(owner.acquire({ mode: entry.mode, fence: { ...account(), generation: 2 }, signal: new AbortController().signal }), /busy/);
+    }
+  }
 });
 
-test('late acquisition after stop is disposed exactly once; repeated stop shares results', async () => {
-  const { VoiceSessionController, ExclusiveMicOwner } = await source;
-  const acquired = deferred(), entered = deferred(), events = [];
-  let supplied;
-  const owner = new ExclusiveMicOwner({ acquire(input) { supplied = input; entered.resolve(); return acquired.promise; } });
-  const controller = new VoiceSessionController(owner, () => {});
-  const started = start(controller, transport(events));
-  await entered.promise;
-  const first = controller.stop('navigation');
-  assert.equal(controller.stop('background'), first);
-  assert.equal(supplied.signal.aborted, true);
-  acquired.resolve(lease(supplied.fence, events));
-  await assert.rejects(started, /stale/);
-  assert.equal((await first.local).status, 'released');
-  assert.equal(controller.stop('user_stop'), first);
-  assert.equal(events.filter(value => value === 'release').length, 1);
+test('late acquisition after stop or abort is disposed exactly once; repeated stop shares results', async () => {
+  for (const trigger of ['stop', 'abort']) {
+    const { VoiceSessionController, ExclusiveMicOwner } = await source;
+    const acquired = deferred(), entered = deferred(), events = [];
+    let supplied, calls = 0;
+    const owner = new ExclusiveMicOwner({ acquire(input) { ++calls; supplied = input; entered.resolve(); return acquired.promise; } });
+    const controller = new VoiceSessionController(owner, () => {});
+    const abort = new AbortController();
+    const started = start(controller, transport(events), { signal: abort.signal });
+    await entered.promise;
+    const first = trigger === 'stop' ? controller.stop('navigation') : null;
+    if (trigger === 'stop') {
+      assert.equal(controller.stop('background'), first);
+      assert.equal(supplied.signal.aborted, true);
+    } else {
+      abort.abort();
+    }
+    acquired.resolve(lease(supplied.fence, events));
+    await assert.rejects(started, /stale/);
+    const teardown = first ?? controller.stop('aborted');
+    assert.equal((await teardown.local).status, 'released');
+    if (first) assert.equal(controller.stop('user_stop'), first);
+    assert.equal(calls, 1);
+    assert.ok(events.includes('deactivate'));
+    assert.equal(events.filter(value => value === 'release').length, 1);
+  }
 });
 
 test('actual async deactivation and release remain awaited and block all modes', async () => {
@@ -104,22 +124,6 @@ test('actual async deactivation and release remain awaited and block all modes',
   const next = await start(controller, transport(events));
   assert.ok(next.generation > 1);
   await controller.stop('user_stop').local;
-});
-
-test('failed deactivation still releases, stays incomplete, and cannot reacquire', async () => {
-  const { controller, events, owner } = await setup({ async deactivateAudio() { throw new Error('unproved'); } });
-  await start(controller, transport(events));
-  const teardown = controller.stop('background');
-  assert.deepEqual(await teardown.local, { status: 'incomplete', failedSteps: ['deactivateAudio'] });
-  assert.ok(events.includes('release'));
-  await assert.rejects(owner.acquire({ mode: 'realtime', fence: { ...account(), generation: 2 }, signal: new AbortController().signal }), /busy/);
-});
-
-test('failed release is not reported as released', async () => {
-  const { controller, events } = await setup({ async release() { throw new Error('unproved'); } });
-  await start(controller, transport(events));
-  assert.deepEqual(await controller.stop('logout').local, { status: 'incomplete', failedSteps: ['release'] });
-  await assert.rejects(start(controller, transport(events)), /busy/);
 });
 
 test('concurrent acquisition is denied while the driver is pending', async () => {
@@ -161,18 +165,6 @@ test('abort before admission never acquires; account changes reject old pending 
   assert.equal(calls, 1);
 });
 
-test('transport cleanup failures do not skip audio cleanup or delay server observation', async () => {
-  const { controller, events } = await setup();
-  await start(controller, transport(events, {
-    abortPending() { throw new Error('abort failed'); },
-    closeTransport() { throw new Error('close failed'); },
-  }));
-  const teardown = controller.stop('logout');
-  assert.deepEqual(await teardown.server, { status: 'acknowledged' });
-  assert.deepEqual(await teardown.local, { status: 'incomplete', failedSteps: ['abortPending', 'closeTransport'] });
-  for (const step of ['capture', 'playback', 'deactivate', 'release']) assert.ok(events.includes(step));
-});
-
 test('fences require literal account, session, epoch and generation equality', async () => {
   const { sameVoiceFence } = await source;
   const fence = { ...account(), generation: 3 };
@@ -180,23 +172,6 @@ test('fences require literal account, session, epoch and generation equality', a
   for (const change of [{ accountId: 'b' }, { authSessionId: 's2' }, { accountEpoch: 2 }, { generation: 4 }, { generation: '3' }]) {
     assert.equal(sameVoiceFence(fence, { ...fence, ...change }), false);
   }
-});
-
-test('abort during acquisition disposes the late lease without automatic reacquisition', async () => {
-  const { VoiceSessionController, ExclusiveMicOwner } = await source;
-  const pending = deferred(), entered = deferred(), events = [];
-  let supplied, calls = 0;
-  const owner = new ExclusiveMicOwner({ acquire(input) { ++calls; supplied = input; entered.resolve(); return pending.promise; } });
-  const controller = new VoiceSessionController(owner, () => {});
-  const abort = new AbortController();
-  const started = start(controller, transport(events), { signal: abort.signal });
-  await entered.promise; abort.abort();
-  pending.resolve(lease(supplied.fence, events));
-  await assert.rejects(started, /stale/);
-  assert.equal((await controller.stop('aborted').local).status, 'released');
-  assert.equal(calls, 1);
-  assert.ok(events.includes('deactivate'));
-  assert.ok(events.includes('release'));
 });
 
 test('reentrant cleanup sees the already published idempotent stop handle', async () => {
@@ -209,26 +184,22 @@ test('reentrant cleanup sees the already published idempotent stop handle', asyn
   assert.equal(events.filter(value => value === 'release').length, 1);
 });
 
-test('a rejected driver acquisition remains unproved and blocks shared ownership', async () => {
-  const { VoiceSessionController, ExclusiveMicOwner } = await source;
-  let calls = 0;
-  const owner = new ExclusiveMicOwner({ async acquire() { ++calls; throw new Error('driver_unknown'); } });
-  const controller = new VoiceSessionController(owner, () => {});
-  await assert.rejects(start(controller, transport([])), /driver_unknown/);
-  assert.deepEqual(await controller.stop('failed').local, { status: 'incomplete', failedSteps: ['acquire'] });
-  await assert.rejects(owner.acquire({ mode: 'realtime', fence: { ...account(), generation: 2 }, signal: new AbortController().signal }), /busy/);
-  assert.equal(calls, 1);
-});
-
-test('a mismatched lease is cleaned but does not establish released ownership', async () => {
-  const { VoiceSessionController, ExclusiveMicOwner } = await source;
-  const events = [];
-  const owner = new ExclusiveMicOwner({ async acquire({ fence }) { return lease({ ...fence, accountId: 'wrong' }, events); } });
-  const controller = new VoiceSessionController(owner, () => {});
-  await assert.rejects(start(controller, transport(events)), /fence_mismatch/);
-  assert.deepEqual(await controller.stop('failed').local, { status: 'incomplete', failedSteps: ['leaseFence'] });
-  assert.ok(events.includes('release'));
-  await assert.rejects(owner.acquire({ mode: 'dictation', fence: { ...account(), generation: 2 }, signal: new AbortController().signal }), /busy/);
+test('rejected driver acquisition and mismatched lease fences remain unproved and block shared ownership', async () => {
+  for (const mode of ['reject', 'mismatch']) {
+    const { VoiceSessionController, ExclusiveMicOwner } = await source;
+    const events = []; let calls = 0;
+    const owner = new ExclusiveMicOwner({ async acquire({ fence }) {
+      ++calls;
+      if (mode === 'reject') throw new Error('driver_unknown');
+      return lease({ ...fence, accountId: 'wrong' }, events);
+    } });
+    const controller = new VoiceSessionController(owner, () => {});
+    await assert.rejects(start(controller, transport(events)), mode === 'reject' ? /driver_unknown/ : /fence_mismatch/);
+    assert.deepEqual(await controller.stop('failed').local, { status: 'incomplete', failedSteps: [mode === 'reject' ? 'acquire' : 'leaseFence'] });
+    if (mode === 'mismatch') assert.ok(events.includes('release'));
+    await assert.rejects(owner.acquire({ mode: mode === 'reject' ? 'realtime' : 'dictation', fence: { ...account(), generation: 2 }, signal: new AbortController().signal }), /busy/);
+    assert.equal(calls, 1);
+  }
 });
 
 test('stop before dispatch does not acquire and permits a later explicit start', async () => {

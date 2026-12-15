@@ -1,30 +1,35 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 const { ApiError } = (() => {
   const module = { exports: {} };
-  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../transport.ts'), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const filename = path.join(__dirname, '../transport.ts');
+  const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('module', 'exports', code)(module, module.exports);
   return module.exports;
 })();
 const moduleUnderTest = { exports: {} };
-const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../resources.ts'), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const filename = path.join(__dirname, '../resources.ts');
+const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+});
 new Function('require', 'module', 'exports', code)(name => {
   if (name === './firstPlan') {
     const decoded = { exports: {} };
-    const compiled = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../firstPlan.ts'), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
+    const filename = path.join(__dirname, '../firstPlan.ts');
+    const compiled = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+    });
     new Function('require', 'module', 'exports', compiled)(dependency => {
       if (dependency === './trainingCodec') {
         const codec = { exports: {} };
-        const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../trainingCodec.ts'), 'utf8'), {
-          compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-        }).outputText;
+        const filename = path.join(__dirname, '../trainingCodec.ts');
+        const source = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+          module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+        });
         new Function('require', 'module', 'exports', source)(name => {
           assert.equal(name, './transport'); return { ApiError };
         }, codec, codec.exports);

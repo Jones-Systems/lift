@@ -12,13 +12,16 @@ import { fileDigest, type FaultPoint } from '../../src/runtime-modules/files.js'
 import { moduleMigrations } from '../../src/runtime-modules/migrations.js';
 import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
+import { copySeededStorageTemplate } from '../template-db.js';
 export const origin='http://127.0.0.1:47839';
 export const password='synthetic-runtime-composition-password-12345';
 export const secret='synthetic-runtime-composition-secret-more-than-32-characters';
 export const emails=['runtime-one@synthetic.invalid','runtime-two@synthetic.invalid'] as const;
 export type User={token:string;actor:AccountContext};
-export type Deployment={root:string;path:string;configuration:RuntimeModulesConfiguration;close:()=>void;seed:FormServer};
-export async function deployment(t:TestContext):Promise<Deployment> {
+export type Deployment={root:string;path:string;configuration:RuntimeModulesConfiguration;close:()=>void;seed?:FormServer};
+export async function deployment(t:TestContext,options:{openSeed:true}):Promise<Deployment & {seed:FormServer}>;
+export async function deployment(t:TestContext,options?:{openSeed?:boolean}):Promise<Deployment>;
+export async function deployment(t:TestContext,options:{openSeed?:boolean}={}):Promise<Deployment> {
   const root=mkdtempSync(join(homedir(),'.form-runtime-composition-test-')); chmodSync(root,0o700);
   t.diagnostic(`ordinal63 synthetic scratch cleanup owner: ${root}`);
   const handles=new Set<FormServer>();
@@ -29,10 +32,20 @@ export async function deployment(t:TestContext):Promise<Deployment> {
   const terminated=()=>{try{close();}finally{process.exitCode=143;}};
   process.once('SIGINT',interrupted);process.once('SIGTERM',terminated);
   t.after(()=>{process.off('SIGINT',interrupted);process.off('SIGTERM',terminated);});
+  // A copied seed skips the migrations that normally create this private directory.
+  // Runtime extensions may need it before they open storage for the first time.
+  mkdirSync(join(root,'backups'),{mode:0o700});
   const path=join(root,'main.sqlite');
-  const seed=await createServer({dbPath:path,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]}}); handles.add(seed);
+  await copySeededStorageTemplate(path,'runtime-seed-7',async templatePath=>{
+    const template=await createServer({dbPath:templatePath,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]}});
+    await template.close();
+  });
+  let seed:FormServer|undefined;
+  if(options.openSeed){
+    seed=await createServer({dbPath:path,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]}}); handles.add(seed);
+  }
   const configuration:RuntimeModulesConfiguration={version:1,mode:'private-modules',authorityDirectory:join(root,'authority'),authorityId:randomUUID(),ownerUid:process.getuid!(),publicLifecycle:'disabled',communityLimiter:'bounded-single-process-v1'};
-  const result={root,path,configuration,close,seed}; deployments.set(result,handles); return result;
+  const result:Deployment={root,path,configuration,close,...(seed?{seed}:{})}; deployments.set(result,handles); return result;
 }
 const streamCancellations=new WeakMap<FormServer,Set<()=>void>>();
 export function registerStreamCancellation(server:FormServer,cancel:()=>void):()=>void {
@@ -54,7 +67,7 @@ export async function login(server:FormServer,email:string,signup=false):Promise
   return {token,actor:Object.freeze({accountId:data.accountId,...row,epoch})};
 }
 export async function provision(d:Deployment):Promise<void> {
-  await d.seed.close();
+  if(d.seed?.db.open) await d.seed.close();
   initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest});
 }
 export async function start(d:Deployment,options:{publicSynthetic?:boolean;textSynthetic?:boolean;missingLimiterSynthetic?:boolean;fault?:FaultPoint}={}):Promise<{server:FormServer;owner:RuntimeOwner}> {

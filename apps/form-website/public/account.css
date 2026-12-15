@@ -1,0 +1,27 @@
+[data-checkout] {
+  overflow-wrap: anywhere;
+}
+
+[data-checkout-plans] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+[data-checkout-plans] .button {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 12px;
+  text-align: left;
+}
+
+[data-checkout-plans] .button[aria-disabled="true"] {
+  background: var(--paper);
+  border-style: dashed;
+  color: var(--muted);
+  cursor: wait;
+}
+
+[data-checkout-status]:empty {
+  margin: 0;
+}

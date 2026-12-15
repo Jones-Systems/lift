@@ -3,13 +3,14 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const compiled = new Map();
 function load(relative, requireModule) {
   const file = resolve(__dirname, '..', relative);
-  if (!compiled.has(file)) compiled.set(file, ts.transpileModule(readFileSync(file, 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText);
+  if (!compiled.has(file)) compiled.set(file, transpileCached(ts, file, readFileSync(file, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  }));
   const module = { exports: {} };
   new Function('require', 'module', 'exports', compiled.get(file))(requireModule, module, module.exports);
   return module.exports;

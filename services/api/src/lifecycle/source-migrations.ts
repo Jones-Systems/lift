@@ -7,27 +7,39 @@ import { selectAccountModuleMigrations, appendSourceBodyMeasurementMigration, ap
 import { sourceLifecycleEvidenceMigration } from './evidence-migration.js';
 
 const digest = (sql: string) => createHash('sha256').update(sql).digest('hex');
-export function selectSourceLifecycleEvidenceMigrations(digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
+const sourceLifecycleEvidenceMigrations: readonly Migration[] = (() => {
   const source20 = selectAccountModuleMigrations({ mode: 'source-only',
-    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, runtimeMigrations, digests);
-  const source21 = appendSourceBodyMeasurementMigration(source20, digests);
-  const source22 = appendSourceReportedLoadMigration(source21, digests);
-  const source23 = appendSourceManualRetentionMigration(source22, digests);
+    modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, runtimeMigrations);
+  const source21 = appendSourceBodyMeasurementMigration(source20);
+  const source22 = appendSourceReportedLoadMigration(source21);
+  const source23 = appendSourceManualRetentionMigration(source22);
   return Object.freeze([...source23, sourceLifecycleEvidenceMigration].map(entry => Object.freeze({ ...entry })));
+})();
+export const sourceLifecycleEvidenceExpectedHistory: readonly SourceMigrationReceipt[] = Object.freeze(
+  sourceLifecycleEvidenceMigrations.map(entry => Object.freeze({ version: entry.version, checksum: digest(entry.sql) })),
+);
+export function selectSourceLifecycleEvidenceMigrations(_digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
+  return sourceLifecycleEvidenceMigrations;
 }
 export function assertSourceLifecycleEvidenceSelection(selected: readonly Migration[]): void {
-  const genuine = selectSourceLifecycleEvidenceMigrations();
-  if (selected.length !== 24 || selected.some((entry, index) => entry.version !== index + 1 || digest(entry.sql) !== digest(genuine[index]!.sql)))
+  if (selected.length !== 24 || selected.some((entry, index) => {
+    const expected = sourceLifecycleEvidenceMigrations[index]!;
+    if (entry.version !== index + 1) return true;
+    const sql = entry.sql;
+    return sql !== expected.sql && digest(sql) !== sourceLifecycleEvidenceExpectedHistory[index]!.checksum;
+  }))
     throw new Error('lifecycle_evidence_selection_invalid');
   assertSourceManualRetentionSelection(selected.slice(0, 23));
   assertSourceReportedLoadSelection(selected.slice(0, 23));
 }
 export function assertSourceLifecycleEvidenceHistory(applied: readonly SourceMigrationReceipt[], complete = false,
-  digests?: SourceMigrationHistoryDigests): void {
-  const genuine = selectSourceLifecycleEvidenceMigrations(digests);
-  if (applied.length > 24 || (complete && applied.length !== 24) || applied.some((entry, index) =>
-    entry.version !== index + 1 || entry.checksum !== SourceMigrationHistoryDigests.hash(genuine[index]!.sql, digests))) throw new Error('lifecycle_evidence_history_invalid');
-  const prefix = applied.slice(0, 23);
-  assertSourceManualRetentionHistory(prefix, complete, digests);
-  assertSourceReportedLoadHistory(prefix, complete, digests);
+  _digests?: SourceMigrationHistoryDigests): void {
+  if (applied.length > 24 || (complete && applied.length !== 24))
+    throw new Error('lifecycle_evidence_history_invalid');
+  for (let index = 0; index < applied.length; index++) {
+    const entry = applied[index]!;
+    const expected = sourceLifecycleEvidenceExpectedHistory[index]!;
+    if (entry.version !== expected.version || entry.checksum !== expected.checksum)
+      throw new Error('lifecycle_evidence_history_invalid');
+  }
 }

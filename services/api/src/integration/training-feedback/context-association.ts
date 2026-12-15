@@ -1,7 +1,8 @@
-import type { Domain } from '../../domain.js';
+import { Domain } from '../../domain.js';
 import { DomainError } from '../../errors.js';
 import { canonical, hash } from '../../storage.js';
 import { expectedRevision, preferenceFields, profileFields, type Preferences, type Profile } from '../../schemas.js';
+import { assertAccountActive, prepareCached } from '../../lifecycle/guards.js';
 import type { AccountContext } from '../../lifecycle/types.js';
 import type { ActivityService } from '../../activity/service.js';
 import type { CanonicalAccountWriter } from '../account-modules/canonical-writer.js';
@@ -25,6 +26,11 @@ export type CurrentAnalysisAssociation = Readonly<{
 const unavailable = (): never => { throw new DomainError(503, 'current_analysis_context_unavailable'); };
 const equal = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const text = (value: string) => typeof value === 'string' && value.trim().length > 0;
+const profileWithRevision = profileFields.extend({ revision: expectedRevision });
+const preferencesWithRevision = preferenceFields.extend({ revision: expectedRevision });
+const selectDocumentSql = 'SELECT revision,data FROM documents WHERE account_id=? AND kind=?';
+const nativeDocumentReader = Domain.prototype.document;
+type DocumentRow = { revision: number; data: string };
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) freeze(child);
@@ -50,13 +56,39 @@ export function captureCurrentAnalysisWithinWrite(options: CurrentAnalysisOption
     guard();
     try { return effect(); } finally { guard(); }
   }
-  function documents() {
+  const readRawPair = (): { profile: DocumentRow | undefined; preferences: DocumentRow | undefined } => read(() => {
+    assertAccountActive(domain.db, actor.accountId);
+    const stmt = prepareCached(domain.db, selectDocumentSql);
+    return {
+      profile: stmt.get(actor.accountId, 'profile') as DocumentRow | undefined,
+      preferences: stmt.get(actor.accountId, 'preferences') as DocumentRow | undefined,
+    };
+  });
+  let capturedRaw: Readonly<{ profile: Readonly<DocumentRow>; preferences: Readonly<DocumentRow> }> | null = null;
+  function documents(recordRaw = false) {
     try {
-      const profile = read(() => domain.document<Profile>(actor.accountId, 'profile'));
-      const preferences = read(() => domain.document<Preferences>(actor.accountId, 'preferences'));
-      const p = profileFields.extend({ revision: expectedRevision }).safeParse(profile);
-      const q = preferenceFields.extend({ revision: expectedRevision }).safeParse(preferences);
+      let profile: Profile & { revision: number };
+      let preferences: Preferences & { revision: number };
+      let raw: { profile: DocumentRow; preferences: DocumentRow } | null = null;
+      if (domain.document === nativeDocumentReader) {
+        const rows = readRawPair();
+        if (!rows.profile || !rows.preferences) return unavailable();
+        profile = { ...(JSON.parse(rows.profile.data) as Profile), revision: rows.profile.revision };
+        preferences = { ...(JSON.parse(rows.preferences.data) as Preferences), revision: rows.preferences.revision };
+        raw = { profile: rows.profile, preferences: rows.preferences };
+      } else {
+        profile = read(() => domain.document<Profile>(actor.accountId, 'profile'));
+        preferences = read(() => domain.document<Preferences>(actor.accountId, 'preferences'));
+      }
+      const p = profileWithRevision.safeParse(profile);
+      const q = preferencesWithRevision.safeParse(preferences);
       if (!p.success || !q.success || !equal(p.data, profile) || !equal(q.data, preferences)) return unavailable();
+      if (recordRaw && raw) {
+        capturedRaw = Object.freeze({
+          profile: Object.freeze({ revision: raw.profile.revision, data: raw.profile.data }),
+          preferences: Object.freeze({ revision: raw.preferences.revision, data: raw.preferences.data }),
+        });
+      }
       return { profile, preferences };
     } catch (error) {
       guard();
@@ -65,9 +97,19 @@ export function captureCurrentAnalysisWithinWrite(options: CurrentAnalysisOption
     }
   }
   guard();
-  const captured = freeze(structuredClone(documents()));
+  const captured = freeze(structuredClone(documents(true)));
   function current(): void {
     guard();
+    if (capturedRaw && domain.document === nativeDocumentReader) {
+      const rows = readRawPair();
+      if (rows.profile && rows.preferences &&
+          rows.profile.revision === capturedRaw.profile.revision &&
+          rows.profile.data === capturedRaw.profile.data &&
+          rows.preferences.revision === capturedRaw.preferences.revision &&
+          rows.preferences.data === capturedRaw.preferences.data) {
+        return;
+      }
+    }
     let observed: ReturnType<typeof documents>;
     try { observed = documents(); }
     catch (error) {

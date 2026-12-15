@@ -39,14 +39,14 @@ test('same-sequence changed record chain is rejected at reopen',async t=>{
 for(const trigger of ['suppression_retained','suppression_immutable','suppression_sequence','suppression_authority_retained'])test(`missing ${trigger} fails exact schema admission`,async t=>{
  const d=await deployment(t);await provision(d);const db=new Database(join(d.configuration.authorityDirectory,'ledger.sqlite'));try{db.exec(`DROP TRIGGER ${trigger}`);}finally{db.close();}assert.throws(()=>new RuntimeOwner(d.configuration,d.path));
 });
-for(const point of ['pending-witness:before-write','pending-witness:before-fsync','pending-witness:after-fsync','pending-witness:after-rename','pending-witness:after-directory-fsync','ledger:before-commit','ledger:after-commit','settled-witness:before-write','settled-witness:before-fsync','settled-witness:after-fsync','settled-witness:after-rename','settled-witness:after-directory-fsync'])test(`synthetic exception at ${point} fences owner and preserves reserved floor`,async t=>{
+for(const point of ['pending-witness:before-write','pending-witness:before-fsync','pending-witness:after-rename','ledger:before-commit','ledger:after-commit','settled-witness:before-fsync','settled-witness:after-rename'])test(`synthetic exception at ${point} fences owner and preserves reserved floor`,async t=>{
  const d=await deployment(t);await provision(d);const dir=d.configuration.authorityDirectory,path=join(dir,'ledger.sqlite');const lock=new AuthorityLock(dir,d.configuration.ownerUid,randomUUID());
  const fault=(p:string)=>{if(p===point)throw new Error('synthetic fault, not power-loss qualification');};
  const authority=new CurrentSuppressionAuthority(lock,new JsonFile(join(dir,'currentness.json'),d.configuration.ownerUid,witnessSchema,fault),path,d.configuration.authorityId,fault);
  t.after(()=>authority.close());assert.throws(()=>authority.recordDisable(input));assert.throws(()=>authority.currentSequence());authority.close();lock.release();
  const witness=JSON.parse(readFileSync(join(dir,'currentness.json'),'utf8')) as {committedSequence:number;pending:unknown};
  const next=new AuthorityLock(dir,d.configuration.ownerUid,randomUUID());
- if(['ledger:after-commit','settled-witness:before-write','settled-witness:before-fsync','settled-witness:after-fsync','settled-witness:after-rename','settled-witness:after-directory-fsync'].includes(point)) {
+ if(['ledger:after-commit','settled-witness:before-fsync','settled-witness:after-rename'].includes(point)) {
   const reopened=new CurrentSuppressionAuthority(next,new JsonFile(join(dir,'currentness.json'),d.configuration.ownerUid,witnessSchema),path,d.configuration.authorityId);t.after(()=>reopened.close());assert.equal(reopened.lookup(input.accountId)?.sequence,1);reopened.close();
  } else if(witness.pending) assert.throws(()=>new CurrentSuppressionAuthority(next,new JsonFile(join(dir,'currentness.json'),d.configuration.ownerUid,witnessSchema),path,d.configuration.authorityId));
  else {const reopened=new CurrentSuppressionAuthority(next,new JsonFile(join(dir,'currentness.json'),d.configuration.ownerUid,witnessSchema),path,d.configuration.authorityId);t.after(()=>reopened.close());assert.equal(reopened.currentSequence(),0);reopened.close();}

@@ -47,7 +47,7 @@ export function BodyGalleryFrame({ frame, advanced = false }: { frame: BodyGalle
   const state = bodyGalleryState(frame);
   const pill = inert;
   const props: BodyPageProps = {
-    state, send: inert, advanced, notice: null, close: inert, pill,
+    state, send: inert, advanced, notice: null, close: inert, pill, guided: false,
     nav: <BodyNav previous={previousRoute(state)} onBack={inert} onClose={inert} pill={pill} />,
   };
   return frame === 'body-measure-errors' ? <BodyMeasurePage {...props} /> : <BodyResultsPage {...props} />;

@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { createServer, type FormServer, type ServerConfig } from '../../src/server.js';
-import { hash, migrations } from '../../src/storage.js';
+import { migrations } from '../../src/storage.js';
 import { lifecycleMigration } from '../../src/lifecycle/migration.js';
 import type { SuppressionLedger } from '../../src/lifecycle/types.js';
 import { createManualMeasurements, manualMeasurementMigrationSql } from '../../src/body/measurements.js';
 import { formatManualRetentionHeader } from '../../src/body/manual-retention-contract.js';
 import { fullBodySourceConfiguration, selectedManualRetentionMigrations, manualRetentionGrant, manualRetentionAttempt, seedHistoricalMeasurement } from '../body/manual-retention-fixture.js';
 import { moduleMigrations, requestConfiguration } from './account-modules/fixture.js';
+import { copyMigratedTemplate, copySeededStorageTemplateWithState } from '../template-db.js';
 
 const baseURL = 'http://127.0.0.1:47833';
 const emails = ['body-one@synthetic.invalid', 'body-two@synthetic.invalid'];
@@ -21,7 +22,8 @@ const ledger: SuppressionLedger = {
   recordDisable: () => { throw new Error('Synthetic fixture does not issue disable records'); },
 };
 
-function client(backend: FormServer) {
+type SignedUpUser = { token: string; accountId: string };
+function client(backend: FormServer, preseeded?: ReadonlyMap<string, SignedUpUser>) {
   const request = async (path: string, token?: string, value?: unknown, key = 'synthetic-measurement', authority?: string) => {
     const response = await backend.handleRequest(new Request(baseURL + path, {
       method: value === undefined ? 'GET' : 'POST',
@@ -33,6 +35,8 @@ function client(backend: FormServer) {
     return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null };
   };
   const signup = async (email: string) => {
+    const existing = preseeded?.get(email);
+    if (existing) return existing;
     const response = await request('/api/auth/sign-up/email', undefined, {
       name: 'Synthetic body member', email, password: 'Synthetic-body-server-password-1234',
     });
@@ -45,9 +49,10 @@ function client(backend: FormServer) {
 }
 
 async function fixture(run: (f: ReturnType<typeof client>) => Promise<void>, enabled: boolean | 'retention' = false,
-  overrides: Partial<ServerConfig> = {}) {
+  overrides: Partial<ServerConfig> = {}, seedUsers = false) {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'body-server-'));
+  chmodSync(root, 0o700);
   let backend: FormServer | undefined;
   const cleanup = () => { try { if (backend?.db.open) backend.close(); } finally { rmSync(root, { recursive: true, force: true }); } };
   const interrupted = () => { cleanup(); process.exit(130); };
@@ -55,22 +60,47 @@ async function fixture(run: (f: ReturnType<typeof client>) => Promise<void>, ena
   process.once('SIGINT', interrupted); process.once('SIGTERM', terminated);
   try {
     const dbPath = join(root, 'synthetic.sqlite');
-    const seed = new Database(dbPath);
-    try {
-      seed.pragma('foreign_keys = ON');
-      seed.exec('CREATE TABLE form_migrations(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL)');
-      for (const migration of enabled === 'retention' ? selectedManualRetentionMigrations.filter(entry => entry.version !== 23) : migrations) {
-        seed.exec(migration.sql);
-        seed.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
-      }
-      if (enabled === true) { seed.exec(lifecycleMigration.sql); seed.exec(manualMeasurementMigrationSql); }
-    } finally { seed.close(); }
-    backend = await createServer({ dbPath, baseURL, secret: 'synthetic-body-server-secret-more-than-32-characters',
+    let preseeded: Map<string, SignedUpUser> | undefined;
+    const baseConfig = (path: string): ServerConfig => ({
+      dbPath: path, baseURL, secret: 'synthetic-body-server-secret-more-than-32-characters',
       registration: { mode: 'allowlist', emails },
       ...(enabled ? { lifecycle: { ledger }, sourceBodyMeasurements: createManualMeasurements } : {}),
       ...(enabled === 'retention' ? { moduleMigrations, sourceRequestFactories: requestConfiguration,
-        sourceAccountModules: fullBodySourceConfiguration, sourceManualRetention: 'selected-migration-23' as const } : {}), ...overrides });
-    await run(client(backend));
+        sourceAccountModules: fullBodySourceConfiguration, sourceManualRetention: 'selected-migration-23' as const } : {}),
+    });
+    if (seedUsers && enabled === true && Object.keys(overrides).length === 0) {
+      const entries = await copySeededStorageTemplateWithState<[string, SignedUpUser][]>(
+        dbPath,
+        'body-server-raw-users',
+        async templatePath => {
+          copyMigratedTemplate(templatePath, 'body-server-7', migrations);
+          const seed = new Database(templatePath);
+          try {
+            seed.pragma('foreign_keys = ON');
+            seed.transaction(() => { seed.exec(lifecycleMigration.sql); seed.exec(manualMeasurementMigrationSql); })();
+          } finally { seed.close(); }
+          const templateServer = await createServer(baseConfig(templatePath));
+          try {
+            const c = client(templateServer);
+            return [[emails[0]!, await c.signup(emails[0]!)], [emails[1]!, await c.signup(emails[1]!)]];
+          } finally { await templateServer.close(); }
+        },
+      );
+      preseeded = new Map(entries);
+    } else if (enabled === 'retention') {
+      copyMigratedTemplate(dbPath, 'body-server-22', selectedManualRetentionMigrations.filter(entry => entry.version !== 23));
+    } else if (enabled === true) {
+      copyMigratedTemplate(dbPath, 'body-server-7', migrations);
+      const seed = new Database(dbPath);
+      try {
+        seed.pragma('foreign_keys = ON');
+        seed.transaction(() => { seed.exec(lifecycleMigration.sql); seed.exec(manualMeasurementMigrationSql); })();
+      } finally { seed.close(); }
+    } else {
+      copyMigratedTemplate(dbPath, 'body-server-7', migrations);
+    }
+    backend = await createServer({ ...baseConfig(dbPath), ...overrides });
+    await run(client(backend, preseeded));
   } finally {
     process.off('SIGINT', interrupted); process.off('SIGTERM', terminated); cleanup();
   }
@@ -129,9 +159,9 @@ test('legacy raw Body factory lists deletes and replays historical rows while de
   assert.equal((await f.request(`${measurements}/${saved.id}/delete`, two.token, {}, 'foreign')).status, 404);
   assert.equal((await f.request(`${measurements}/${saved.id}/delete`, one.token, {}, 'delete')).status, 200);
   assert.equal((await f.request(measurements, one.token, input, 'legacy')).status, 404);
-}, true));
+}, true, {}, true));
 
-test('body server preserves authentication, strict inputs, size limit and current-session guards', () => fixture(async f => {
+test('body server preserves authentication, strict inputs, size limit and post-await session guards', () => fixture(async f => {
   const user = await f.signup(emails[0]!);
   assert.equal((await f.request(measurements, undefined, input)).status, 401);
   for (const extra of [{ retention: 'no_save' }, { choices: { retention: 'no_save' } }, { accountId: user.accountId }, { ownerId: user.accountId }]) {
@@ -140,22 +170,6 @@ test('body server preserves authentication, strict inputs, size limit and curren
   }
   const oversized = await f.request(measurements, user.token, { ...input, note: 'a'.repeat(4096) });
   assert.equal(oversized.status, 413); assert.equal(oversized.body.error.code, 'body_too_large');
-  f.backend.db.prepare('DELETE FROM session WHERE userId=(SELECT auth_user_id FROM form_accounts WHERE id=?)').run(user.accountId);
-  assert.equal((await f.request(measurements, user.token, input)).status, 401);
-  for (const table of ['body_manual_measurements', 'body_manual_receipts'])
-    assert.equal((f.backend.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n, 0);
-}, true));
-
-test('body factory requires lifecycle binding and rejects duplicate adapter registration', async () => {
-  await assert.rejects(fixture(async () => {}, false, { sourceBodyMeasurements: createManualMeasurements }),
-    { code: 'body_lifecycle_bindings_required' });
-  await assert.rejects(fixture(async () => {}, true, { lifecycle: {
-    ledger, createAdapters: (db, bindings) => [createManualMeasurements(db, bindings).lifecycleAdapter],
-  } }), { code: 'duplicate_module_lifecycle_adapter' });
-});
-
-test('body server rechecks the authenticated session after awaiting the measurement payload', () => fixture(async f => {
-  const user = await f.signup(emails[0]!);
   const bytes = new TextEncoder().encode(JSON.stringify(input));
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   let admitted!: () => void;
@@ -172,10 +186,19 @@ test('body server rechecks the authenticated session after awaiting the measurem
     f.backend.db.prepare('DELETE FROM session WHERE userId=(SELECT auth_user_id FROM form_accounts WHERE id=?)').run(user.accountId);
     controller.enqueue(bytes); controller.close();
     assert.equal((await result).status, 401);
+    assert.equal((await f.request(measurements, user.token, input)).status, 401);
     for (const table of ['body_manual_measurements', 'body_manual_receipts'])
       assert.equal((f.backend.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n, 0);
   } finally {
     try { controller.error(new Error('Synthetic body request cleanup')); } catch {}
     await result.catch(() => {});
   }
-}, true));
+}, true, {}, true));
+
+test('body factory requires lifecycle binding and rejects duplicate adapter registration', async () => {
+  await assert.rejects(fixture(async () => {}, false, { sourceBodyMeasurements: createManualMeasurements }),
+    { code: 'body_lifecycle_bindings_required' });
+  await assert.rejects(fixture(async () => {}, true, { lifecycle: {
+    ledger, createAdapters: (db, bindings) => [createManualMeasurements(db, bindings).lifecycleAdapter],
+  } }), { code: 'duplicate_module_lifecycle_adapter' });
+});

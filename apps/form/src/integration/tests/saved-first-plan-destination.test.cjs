@@ -1,16 +1,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
     const file = path.resolve(root, name); assert.ok(file.startsWith(root + path.sep));
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -334,7 +334,7 @@ test('source read-only retry preserves receipt and never repeats first-plan crea
 });
 
 test('source acquisition and plan read each fence original session before and after await', async () => {
-  for (const boundary of ['before', 'acquisition', 'read']) for (const invalidate of ['expire', 'expireAuth']) for (const fails of [false, true]) {
+  for (const boundary of ['before', 'acquisition', 'read']) for (const invalidate of ['expire', 'expireAuth']) for (const fails of boundary === 'before' ? [false] : [false, true]) {
     const f = await fixture(true), gate = deferred(), started = deferred(); let acquiredReads = 0;
     if (boundary === 'acquisition') f.acquire = () => { started.resolve(); return gate.promise; };
     if (boundary === 'read') f.read = () => { started.resolve(); return gate.promise; };

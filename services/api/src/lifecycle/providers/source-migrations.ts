@@ -1,23 +1,38 @@
 import { createHash } from 'node:crypto';
 import type { Migration } from '../../storage.js';
-import { selectSourceLifecycleEvidenceMigrations, assertSourceLifecycleEvidenceHistory,
-  assertSourceLifecycleEvidenceSelection } from '../source-migrations.js';
+import { selectSourceLifecycleEvidenceMigrations, assertSourceLifecycleEvidenceSelection,
+  sourceLifecycleEvidenceExpectedHistory } from '../source-migrations.js';
 import { sourceProviderRevocationMigration } from './outbox-migration.js';
-import { SourceMigrationHistoryDigests } from '../../integration/account-modules/migrations.js';
+import type { SourceMigrationHistoryDigests, SourceMigrationReceipt } from '../../integration/account-modules/migrations.js';
 const digest = (sql: string) => createHash('sha256').update(sql).digest('hex');
-export function selectSourceProviderRevocationMigrations(digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
-  return Object.freeze([...selectSourceLifecycleEvidenceMigrations(digests), sourceProviderRevocationMigration].map(entry => Object.freeze({ ...entry })));
+const sourceProviderRevocationMigrations: readonly Migration[] = Object.freeze(
+  [...selectSourceLifecycleEvidenceMigrations(), Object.freeze({ ...sourceProviderRevocationMigration })],
+);
+export const sourceProviderRevocationExpectedHistory: readonly SourceMigrationReceipt[] = Object.freeze([
+  ...sourceLifecycleEvidenceExpectedHistory,
+  Object.freeze({ version: sourceProviderRevocationMigration.version, checksum: digest(sourceProviderRevocationMigration.sql) }),
+]);
+export function selectSourceProviderRevocationMigrations(_digests: SourceMigrationHistoryDigests | undefined = undefined): readonly Migration[] {
+  return sourceProviderRevocationMigrations;
 }
 export function assertSourceProviderRevocationSelection(selected: readonly Migration[]): void {
-  const genuine = selectSourceProviderRevocationMigrations();
-  if (selected.length !== 25 || selected.some((entry, index) => entry.version !== index + 1 || digest(entry.sql) !== digest(genuine[index]!.sql)))
+  if (selected.length !== 25 || selected.some((entry, index) => {
+    const expected = sourceProviderRevocationMigrations[index]!;
+    if (entry.version !== index + 1) return true;
+    const sql = entry.sql;
+    return sql !== expected.sql && digest(sql) !== sourceProviderRevocationExpectedHistory[index]!.checksum;
+  }))
     throw new Error('provider_revocation_selection_invalid');
   assertSourceLifecycleEvidenceSelection(selected.slice(0, 24));
 }
 export function assertSourceProviderRevocationHistory(applied: readonly { version: number; checksum: string }[], complete = false,
-  digests?: SourceMigrationHistoryDigests): void {
-  const genuine = selectSourceProviderRevocationMigrations(digests);
-  if (applied.length > 25 || (complete && applied.length !== 25) || applied.some((entry, index) =>
-    entry.version !== index + 1 || entry.checksum !== SourceMigrationHistoryDigests.hash(genuine[index]!.sql, digests))) throw new Error('provider_revocation_history_invalid');
-  assertSourceLifecycleEvidenceHistory(applied.slice(0, 24), complete, digests);
+  _digests?: SourceMigrationHistoryDigests): void {
+  if (applied.length > 25 || (complete && applied.length !== 25))
+    throw new Error('provider_revocation_history_invalid');
+  for (let index = 0; index < applied.length; index++) {
+    const entry = applied[index]!;
+    const expected = sourceProviderRevocationExpectedHistory[index]!;
+    if (entry.version !== expected.version || entry.checksum !== expected.checksum)
+      throw new Error('provider_revocation_history_invalid');
+  }
 }

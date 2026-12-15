@@ -1,9 +1,19 @@
 # lift working agreements
 
 This is an intentionally public, code-only Form snapshot for simulator builds.
-Start with README.md, BUILD.md and SOURCE-SNAPSHOT.json. Lift temporarily owns day-to-day code development and hosted tests. Keep a
-matching PR on private Form for retained integration; private Form owns research
-and documents. Follow PAIRED-DEVELOPMENT.md. This is not an automatic mirror.
+Start with README.md, BUILD.md and SOURCE-SNAPSHOT.json. Follow the
+[3-Lane + Asynchronous Trunk-Sync workflow](PAIRED-DEVELOPMENT.md).
+
+- Lane 1 — Explore in Lift `var/*` or `work/*` branches and drafts without
+  Form PRs, markers or CI.
+- Lane 2 — Promote winners to `build/lift` under Lift's required checks and
+  review policy. Form pulls batched checkpoints with `tools/lift/sync.py`
+  and records `Lift-Sync: <full-sha>`.
+- Lane 3 — Keep private research, designs and overlays in Form, including
+  `docs/`, `sources/` and `configs/`.
+
+Tier 0 public-boundary violations block Lift. Form sync lag, overlays, private
+checks and Form-side conflicts are resolved in Form while Lift work continues.
 
 ## Shared guidance and agent roles
 
@@ -25,9 +35,10 @@ and existing feature-review, dependency and integration holds.
 
 Preserve notices and source provenance. Do not add private research, account or
 health data, screenshots from private accounts, credentials, signing material,
-private host settings, or the private repository's Git history. Scan every new
-export before publishing it. Keep the default API disabled unless an explicit
-public-safe configuration is selected.
+private host settings, or the private repository's Git history. Run
+`python3 -B scripts/public-boundary.py` and scan every new export before
+publishing it. Keep the default API disabled unless an explicit public-safe
+configuration is selected.
 
 Use a non-main task branch and isolated worktree, verify identity and status
 before edits, preserve other writers and declare one Git owner. Use the portable
@@ -41,20 +52,14 @@ or delete unrelated artifacts as part of a simulator build.
 ## CI placement and budget
 
 `Public app, API and portable checks` is required for routine Lift merges.
+Its first check after exact-source verification is the Tier 0 public boundary.
 `Synthetic installed-app journeys` is advisory: native E2E runs nightly,
 manually, or for relevant same-repository PRs carrying `native-e2e`. Preserve
 its exact-source evidence, assertions and cleanup when changing placement.
-The existing `Lift iOS simulator` workflow remains a paired Form qualification
-hold under PAIRED-DEVELOPMENT.md; E2E's advisory status does not release it.
-Public checks and launch retain PR `edited` events for that refresh route.
-
-For an already-authorized pair, obtain the Form PR number from its assigned
-owner before opening the Lift PR. Include the standalone `Form-PR: NUMBER`
-line in the opening Lift body, then record the reciprocal `Lift-PR: NUMBER`
-line in the Form PR. Editing the Lift body after opening restarts public checks
-and can queue another simulator run for the same head and base when the PR
-matches the simulator path filters. Follow [PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md)
-for deliberate refreshes and Form verification reruns for the current head and base.
+Lift public checks and simulator builds use PR opens, synchronizations and
+reopens, plus manual dispatch. Simulator PR runs retain their path filters.
+PR metadata edits do not queue either workflow. `Form-PR:` and `Lift-PR:`
+are optional compatibility markers for in-flight legacy pairs only.
 
 Target required-check PR-to-green latency is median 10 minutes and p90
 20 minutes, including queue time; target required-job duration is 390 seconds.
@@ -63,8 +68,9 @@ or add retries. Scope native E2E PR execution by paths and label, and cancel
 superseded qualifying runs without letting ignored events cancel active work.
 
 The `ci-placement` workflow contract is `scripts/ci-placement.test.py`, run by
-`python3 -B scripts/ci-placement.test.py` in the public job. It covers E2E
-trigger paths, PR opt-in/trust, cancellation isolation and exact-source wiring.
+`python3 -B scripts/ci-placement.test.py` in the public job. It covers workflow
+triggers, public guard placement, E2E opt-in/trust, cancellation isolation and
+exact-source wiring.
 Keep this small contract alongside the existing public groups; their runner
 and PUBLIC-TESTING.md are maintained separately.
 

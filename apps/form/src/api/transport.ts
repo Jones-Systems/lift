@@ -61,6 +61,17 @@ export interface SessionStorage {
 
 export type AuthAttemptGuard = { isCurrent(): boolean; validateResult?(data: unknown): boolean };
 
+export function googleSignInConfigured(authentication?: { apple?: { status: string }; google?: { status: string; nativeChallenge?: string } }): boolean {
+  const enabled = (status?: string) => status === 'configured_unverified' || status === 'verified';
+  return authentication?.google?.nativeChallenge === 'nonce-v1' &&
+    enabled(authentication.google.status) && enabled(authentication.apple?.status);
+}
+
+// A 32-byte, unpadded base64url challenge has two zero pad bits in its last character.
+function isGoogleNonce(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
+}
+
 export type SessionLifetimeEvidence = Readonly<{ kind: 'session_unavailable' }>;
 export type RawExchangeLimits = Readonly<{ maxEnvelopeBytes: number; deadlineMs: number }>;
 
@@ -132,6 +143,8 @@ export class FormTransport {
       throw new Error('Form requires HTTPS or its private Tailscale development endpoint.');
     }
   }
+
+  get usesHttps(): boolean { return new URL(this.baseURL).protocol === 'https:'; }
 
   /** Carries encoded wire bytes unchanged; identity, cancellation and bounds cover the entire body read. */
   async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits): Promise<string> {
@@ -303,12 +316,19 @@ export class FormTransport {
     });
     if (!current()) throw this.changed();
     if (!restored) return false;
+    const generation = this.sessionGeneration;
     try {
       await this.request('/v1/me');
       if (!current()) throw this.changed();
       return true;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return false;
+      // Suppression can commit before the main database removes the session.
+      // Release only the bearer checked by this restore so receipt lookup is reachable.
+      if (error instanceof ApiError && error.status === 403 && error.code === 'account_disabled') {
+        await this.clearSession(generation, auth);
+        return false;
+      }
       throw error;
     }
   }
@@ -341,11 +361,39 @@ export class FormTransport {
     return await this.authenticate(path, body, undefined, guard, true) as T;
   }
 
+  async googleChallenge(guard?: AuthAttemptGuard): Promise<{ nonce: string }> {
+    const context = this.captureAuthContext();
+    const current = () => context.isCurrent() && (guard?.isCurrent() ?? true);
+    if (!current()) throw this.changed();
+    if (!this.usesHttps)
+      throw new ApiError(501, 'google_unavailable', 'Google sign-in requires a secure connection.');
+    try {
+      const { data, response } = await this.perform('/api/auth/google/challenge', 'POST', {}, undefined, false, true);
+      if (!current()) throw this.changed(true);
+      if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).length !== 1
+        || !isGoogleNonce(data.nonce) || response.headers.has('set-auth-token'))
+        throw new ApiError(502, 'invalid_google_challenge', 'Google sign-in could not be started.', true);
+      return { nonce: data.nonce };
+    } catch (error) {
+      if (!current()) throw this.changed(true);
+      throw error;
+    }
+  }
+
   async signInIdentity(provider: 'apple' | 'google', proof: {
     token: string; nonce?: string;
     user?: { name?: { firstName?: string; lastName?: string }; email?: string };
   }, guard?: AuthAttemptGuard) {
-    if (!proof.token || proof.token.length > 16000) throw new ApiError(400, 'invalid_identity_proof', 'A provider identity proof is required.');
+    const token = proof?.token;
+    if (typeof token !== 'string' || !token || token.length > 16000 || /\s/.test(token))
+      throw new ApiError(400, 'invalid_identity_proof', 'A provider identity proof is required.');
+    if (provider === 'google') {
+      const nonce = proof.nonce;
+      if (!isGoogleNonce(nonce)) throw new ApiError(400, 'invalid_identity_proof', 'A Google sign-in challenge is required.');
+      if (!this.usesHttps)
+        throw new ApiError(501, 'google_unavailable', 'Google sign-in requires a secure connection.');
+      return this.authenticate('/api/auth/sign-in/social', { provider, idToken: { token, nonce } }, undefined, guard);
+    }
     // The server's pinned provider verifies signature, issuer, audience and nonce.
     return this.authenticate('/api/auth/sign-in/social', { provider, idToken: proof }, undefined, guard);
   }
@@ -604,7 +652,7 @@ export class FormTransport {
       }
       const error = data?.error && typeof data.error === 'object'
         ? data.error as { code?: unknown; message?: unknown } : data;
-      const code = String(error?.code ?? 'request_failed');
+      const code = typeof error?.code === 'string' ? error.code : 'request_failed';
       throw new ApiError(response.status, code,
         typeof error?.message === 'string' ? error.message : 'Form could not save this change.',
         method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500));

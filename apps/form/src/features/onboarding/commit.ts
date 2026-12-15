@@ -8,6 +8,7 @@ import type { Account, Exercise, Onboarding, StoredPlan } from '../../api/domain
 import type { FormResources } from '../../api/resources';
 import type { FirstPlanCommand, PlanDraft } from '../contract';
 import { serializeInjury } from './model';
+import { firstPlanGap } from './firstPlanRecovery';
 import type { DraftNotes, DraftStore, OnboardingDraft } from './draft';
 import type { Weekday } from './flow';
 
@@ -152,6 +153,7 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
     emit({ stage: def.stage, status: 'running' });
     let needPrepare = !!def.prepare && !def.prepared;
     let staleLeft = 1;
+    let awaitingPlanReceipt = false;
     for (;;) {
       guard();
       let phase: 'prepare' | 'send' = 'prepare';
@@ -167,13 +169,14 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
         guard();
         if (error instanceof ApiError && error.code === 'session_changed') throw new CommitStopped('session_changed');
         if (error instanceof ApiError && error.status === 401) throw new CommitStopped('unauthenticated');
-        const accepted = error instanceof ApiError ? def.accept?.(error) : null;
+        const accepted = phase === 'send' && !awaitingPlanReceipt && error instanceof ApiError ? def.accept?.(error) : null;
         if (accepted) { emit({ stage: def.stage, status: 'done' }); return accepted.value; }
-        const stale = error instanceof ApiError && phase === 'send' &&
+        const stale: boolean = !awaitingPlanReceipt && error instanceof ApiError && phase === 'send' &&
           (error.code === 'stale_revision' || (def.staleCodes ?? []).includes(error.code));
         if (stale && staleLeft > 0 && def.prepare) { staleLeft -= 1; needPrepare = true; continue; }
-        const unknown = phase === 'send' && !stale &&
-          (!(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown);
+        const unknown: boolean = phase === 'send' && !stale &&
+          (awaitingPlanReceipt || !(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown);
+        awaitingPlanReceipt = def.stage === 'plan' && unknown;
         failure = { status: unknown ? 'unknown' : 'failed', ...(error instanceof ApiError ? { error } : {}) };
       }
       await waitForRetry(def.stage, failure);
@@ -234,7 +237,7 @@ function stageMachine(input: StageInput, onEvent: (event: CommitEvent) => void) 
           return verified;
         },
         staleCodes: ['idempotency_mismatch'],
-        accept: error => error.status === 501 && error.code === 'first_plan_unavailable' ? { value: null } : null,
+        accept: error => firstPlanGap(error) ? { value: null } : null,
       });
       return { plan, outcome: plan ? 'created' : 'unavailable' };
     }

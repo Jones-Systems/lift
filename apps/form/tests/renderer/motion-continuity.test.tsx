@@ -59,14 +59,12 @@ function target(modes: ContinuityMode[], onPress?: () => void) {
 }
 
 describe('without a provider', () => {
-  test('capture resolves false and clear never throws', async () => {
+  test('capture resolves false, clear never throws, and source/target render with fade fallback', async () => {
     const { result } = await renderHook(() => useContinuity());
     await expect(result.current.capture('session')).resolves.toBe(false);
     expect(() => result.current.clear()).not.toThrow();
     expect(() => result.current.clear('session')).not.toThrow();
-  });
 
-  test('source and target render their children and the target fades in', async () => {
     const modes: ContinuityMode[] = [];
     await render(
       <MotionProvider reduceMotion={false}>
@@ -90,33 +88,24 @@ describe('with a provider', () => {
     expect(modes).toEqual(['fade']);
   });
 
-  test('a captured source flips the target, once, and the capture is consumed', async () => {
+  test('a captured source flips the target once while keeping it pressable, and consumes the capture', async () => {
     rects.card = CARD;
     rects['header-probe'] = HEADER;
     const handle: Handle = { current: null };
     const first: ContinuityMode[] = [];
+    const onPress = jest.fn();
     const view = await render(shell(source(handle)));
     await expect(handle.current?.capture('session')).resolves.toBe(true);
-    await view.rerender(shell(<>{source(handle)}{target(first)}</>));
+    await view.rerender(shell(<>{source(handle)}{target(first, onPress)}</>));
+    await fireEvent.press(screen.getByTestId('open'));
+    expect(onPress).toHaveBeenCalledTimes(1);
     await act(async () => {});
     expect(first).toEqual(['flip']);
 
     const second: ContinuityMode[] = [];
-    await view.rerender(shell(<>{source(handle)}{target(first)}<ContinuityTarget id="session" onTransition={(mode) => second.push(mode)}><Text>Again</Text></ContinuityTarget></>));
+    await view.rerender(shell(<>{source(handle)}{target(first, onPress)}<ContinuityTarget id="session" onTransition={(mode) => second.push(mode)}><Text>Again</Text></ContinuityTarget></>));
     await act(async () => {});
     expect(second).toEqual(['fade']);
-  });
-
-  test('the destination stays pressable while the flight runs', async () => {
-    rects.card = CARD;
-    rects['header-probe'] = HEADER;
-    const handle: Handle = { current: null };
-    const onPress = jest.fn();
-    const view = await render(shell(source(handle)));
-    await handle.current?.capture('session');
-    await view.rerender(shell(<>{source(handle)}{target([], onPress)}</>));
-    await fireEvent.press(screen.getByTestId('open'));
-    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   test('a ghost flies in the overlay and is removed after the flight', async () => {
@@ -161,37 +150,37 @@ describe('with a provider', () => {
     expect(modes).toEqual(['fade']);
   });
 
-  test.each([
-    ['a zero-size source', { card: [16, 120, 0, 0] as Quad }],
-    ['a silent source', { card: 'silent' as const }],
-  ])('%s cannot be captured', async (_name, override) => {
+  test('zero-size and silent sources cannot be captured', async () => {
     jest.useFakeTimers();
-    Object.assign(rects, override);
-    const handle: Handle = { current: null };
-    await render(shell(source(handle)));
-    const result = handle.current?.capture('session');
-    await act(async () => { jest.advanceTimersByTime(500); });
-    await expect(result).resolves.toBe(false);
+    for (const override of [{ card: [16, 120, 0, 0] as Quad }, { card: 'silent' as const }]) {
+      rects = { ...override };
+      const handle: Handle = { current: null };
+      await render(shell(source(handle)));
+      const result = handle.current?.capture('session');
+      await act(async () => { jest.advanceTimersByTime(500); });
+      await expect(result).resolves.toBe(false);
+    }
   });
 
-  test.each([
-    ['a zero-size target', { 'header-probe': [0, 60, 0, 0] as Quad }],
-    ['a silent target', { 'header-probe': 'silent' as const }],
-    ['an off-screen source', { card: [16, -400, 358, 140] as Quad, 'header-probe': HEADER }],
-  ])('%s falls back to a fade', async (_name, override) => {
+  test('zero-size target, silent target, and off-screen source fall back to a fade', async () => {
     jest.useFakeTimers();
-    rects.card = CARD;
-    Object.assign(rects, override);
-    const handle: Handle = { current: null };
-    const modes: ContinuityMode[] = [];
-    const view = await render(shell(source(handle)));
-    const captured = handle.current?.capture('session');
-    await act(async () => { jest.advanceTimersByTime(500); });
-    await captured;
-    await view.rerender(shell(<>{source(handle)}{target(modes)}</>));
-    await act(async () => { jest.advanceTimersByTime(500); });
-    expect(modes).toEqual(['fade']);
-    expect(screen.getByText('Workout header')).toBeTruthy();
+    for (const override of [
+      { 'header-probe': [0, 60, 0, 0] as Quad },
+      { 'header-probe': 'silent' as const },
+      { card: [16, -400, 358, 140] as Quad, 'header-probe': HEADER },
+    ]) {
+      rects = { card: CARD, ...override };
+      const handle: Handle = { current: null };
+      const modes: ContinuityMode[] = [];
+      const view = await render(shell(source(handle)));
+      const captured = handle.current?.capture('session');
+      await act(async () => { jest.advanceTimersByTime(500); });
+      await captured;
+      await view.rerender(shell(<>{source(handle)}{target(modes)}</>));
+      await act(async () => { jest.advanceTimersByTime(500); });
+      expect(modes).toEqual(['fade']);
+      expect(screen.getByText('Workout header')).toBeTruthy();
+    }
   });
 
   test('Reduce Motion only fades, and still consumes the capture', async () => {

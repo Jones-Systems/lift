@@ -21,14 +21,12 @@ test('draft requires review and a separate approval; reviewing never publishes',
   assert.equal(publicationStatus(approveArticle(reviewed,metadata)).publishable,true);
   assert.equal(draft.lifecycle.state,'draft');
 });
-test('changes to copy, sources, rights, authorship and provenance invalidate approval', () => {
+test('changes to copy, sources, rights, authorship, provenance and review metadata invalidate approval', () => {
   const mutations = [a => a.title += ' revised',a => a.summary += ' revised',a => a.author += ' revised',a => a.sections[0].paragraphs.push('New claim'),a => a.sections[0].checklist[0] = 'New question',a => a.sources[0].url = 'https://www.cdc.gov/another-page',a => a.sources[0].accessed = '2026-10-08',a => a.rights.statement += ' revised',a => a.provenance.note += ' revised',a => a.siteId = 'strength-beginners',a => a.created = '2026-10-08'];
   for (const mutate of mutations) {const article = approved(); mutate(article); assert.equal(publicationStatus(article).publishable,false);}
+  for (const field of ['reviewer','scope','date']) {const article = approved();article.lifecycle.review[field] = {reviewer:'Another editor',scope:'source-author-editorial',date:'2026-10-08'}[field];assert.equal(publicationStatus(article).publishable,false);}
   const reviewed = reviewArticle(fixture(),metadata); reviewed.title += ' revised';
   assert.throws(() => approveArticle(reviewed,metadata),/current reviewed/);
-});
-test('review metadata edits invalidate its bound approval', () => {
-  for (const field of ['reviewer','scope','date']) {const article = approved();article.lifecycle.review[field] = {reviewer:'Another editor',scope:'source-author-editorial',date:'2026-10-08'}[field];assert.equal(publicationStatus(article).publishable,false);}
 });
 test('missing records, pending rights and impossible dates fail closed', () => {
   const missing = approved(); delete missing.lifecycle.review;

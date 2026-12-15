@@ -229,19 +229,15 @@ test('shared identity invalidation hook replays inside the caller writer and rol
   blocked(f.service.read(f.context));
 });
 
-test('comparison changes during compute trigger conflict and rollback before another consumer can use them', t => {
-  const f = fixture(t), before = f.dump(), baseline = f.work.baseline;
-  const service = createFeedbackLedgerService({ ...f.deps, derivations: f.recipes.map(recipe => recipe.id === 'comparison' ? { ...recipe,
+test('comparison or association changes during compute or after persistence roll back every entry point', t => {
+  const f = fixture(t), request = f.command('correct', 'must roll back'), before = f.dump(), baseline = f.work.baseline;
+  const duringCompute = createFeedbackLedgerService({ ...f.deps, derivations: f.recipes.map(recipe => recipe.id === 'comparison' ? { ...recipe,
     compute() { f.domain.voidSet(f.context.accountId, baseline.selection.id, baseline.set.id, 1); return 'stale result'; } } : recipe) });
-  assert.throws(() => service.read(f.context), code('feedback_comparison_changed_during_consume'));
+  assert.throws(() => duringCompute.read(f.context), code('feedback_comparison_changed_during_consume'));
   assert.deepEqual(f.dump(), before); assert.equal(f.domain.set(f.context.accountId, baseline.selection.id, baseline.set.id).status, 'confirmed');
-});
-
-test('post-persistence comparison changes roll back public mutation, trusted mutation, duplicate replay, read and invalidation', t => {
-  const f = fixture(t), request = f.command('correct', 'must roll back'), before = f.dump();
   const faultyStore = { ...f.store, replaceWithinWrite(...args) {
     const versions = f.store.replaceWithinWrite(...args);
-    f.domain.voidSet(f.context.accountId, f.work.baseline.selection.id, f.work.baseline.set.id, 1);
+    f.domain.voidSet(f.context.accountId, baseline.selection.id, baseline.set.id, 1);
     return versions;
   } };
   const service = createFeedbackLedgerService({ ...f.deps, store: faultyStore });
@@ -250,16 +246,12 @@ test('post-persistence comparison changes roll back public mutation, trusted mut
     () => service.mutate(f.context, f.confirmation), () => service.read(f.context),
     () => f.lifecycle.withActiveWrite(f.context, () => service.invalidateWithinWrite(f.context, []))]) {
     assert.throws(operation, code('feedback_comparison_changed_during_consume')); assert.deepEqual(f.dump(), before);
-    assert.equal(f.domain.set(f.context.accountId, f.work.baseline.selection.id, f.work.baseline.set.id).revision, 1);
+    assert.equal(f.domain.set(f.context.accountId, baseline.selection.id, baseline.set.id).revision, 1);
   }
-});
-
-test('changed association after persistence also rolls back instead of preserving an earlier attestation', t => {
-  const f = fixture(t), before = f.dump();
-  const service = createFeedbackLedgerService({ ...f.deps, store: { ...f.store, replaceWithinWrite(...args) {
+  const changedAssociation = createFeedbackLedgerService({ ...f.deps, store: { ...f.store, replaceWithinWrite(...args) {
     const result = f.store.replaceWithinWrite(...args); f.advanceAssociation(); return result;
   } } });
-  assert.throws(() => service.read(f.context), code('feedback_comparison_changed_during_consume'));
+  assert.throws(() => changedAssociation.read(f.context), code('feedback_comparison_changed_during_consume'));
   assert.deepEqual(f.dump(), before);
 });
 

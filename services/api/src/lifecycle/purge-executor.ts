@@ -1,6 +1,7 @@
 import { DomainError } from '../errors.js';
 import type { Sqlite } from '../storage.js';
-import { suppressionAuthority } from './guards.js';
+import { CurrentSuppressionAuthority } from '../runtime-modules/currentness.js';
+import { boundSuppressionAuthority, prepareCached, suppressionAuthority } from './guards.js';
 import type { AccountLifecycle } from './service.js';
 import type { DisableRecord, SuppressionLedger } from './types.js';
 
@@ -27,10 +28,11 @@ function synchronous<T>(value: T): T {
 }
 function inspect(db: Sqlite, requestId: string, operationId: string): LocalPurgeFrame {
   if (!db.open || !db.inTransaction) throw new DomainError(503, 'purge_transaction_required');
-  const ledger = suppressionAuthority(db);
-  const row = db.prepare('SELECT id,account_id,phase FROM account_deletion_requests WHERE id=?').get(requestId) as
+  const ledger = boundSuppressionAuthority(db);
+  const row = prepareCached(db, 'SELECT id,account_id,phase FROM account_deletion_requests WHERE id=?').get(requestId) as
     { id: string; account_id: string; phase: string } | undefined;
   if (!row) {
+    suppressionAuthority(db);
     let restoredIntentMissing = false;
     try { ledger.reconcileRestore(record => { if (record.requestId === requestId) restoredIntentMissing = true; }); }
     catch { throw new DomainError(503, 'suppression_authority_unavailable'); }
@@ -38,16 +40,24 @@ function inspect(db: Sqlite, requestId: string, operationId: string): LocalPurge
     throw new DomainError(404, 'not_found');
   }
   let record: DisableRecord | null;
-  try { record = ledger.lookup(row.account_id); } catch { throw new DomainError(503, 'suppression_authority_unavailable'); }
+  let currentSequence: number;
+  try {
+    if (ledger instanceof CurrentSuppressionAuthority) {
+      const result = ledger.lookupWithCheckpoint(row.account_id);
+      record = result.record;
+      currentSequence = result.checkpoint.committedSequence;
+    } else {
+      record = ledger.lookup(row.account_id);
+      currentSequence = ledger.currentSequence();
+    }
+  } catch { throw new DomainError(503, 'suppression_authority_unavailable'); }
   if (!record || !['disabled_pending_purge', 'pending_external'].includes(row.phase)) throw new DomainError(409, 'suppression_required');
   if (record.requestId !== row.id || record.accountId !== row.account_id) throw new DomainError(409, 'deletion_request_mismatch');
-  const account = db.prepare('SELECT auth_user_id FROM form_accounts WHERE id=?').get(row.account_id) as { auth_user_id: string } | undefined;
-  const state = db.prepare('SELECT state,epoch,suppression_seq FROM account_lifecycle WHERE account_id=?').get(row.account_id) as
-    { state: string; epoch: number; suppression_seq: number } | undefined;
-  let currentSequence: number;
-  try { currentSequence = ledger.currentSequence(); } catch { throw new DomainError(503, 'suppression_authority_unavailable'); }
-  if (account?.auth_user_id !== record.authUserId || state?.state !== 'disabled' || state.epoch !== record.epoch ||
-      state.suppression_seq !== record.sequence || !Number.isSafeInteger(record.epoch) || record.epoch < 1 ||
+  const accountState = prepareCached(db, `SELECT f.auth_user_id,l.state,l.epoch,l.suppression_seq
+    FROM form_accounts f LEFT JOIN account_lifecycle l ON l.account_id=f.id WHERE f.id=?`).get(row.account_id) as
+    { auth_user_id: string; state: string | null; epoch: number | null; suppression_seq: number | null } | undefined;
+  if (accountState?.auth_user_id !== record.authUserId || accountState.state !== 'disabled' || accountState.epoch !== record.epoch ||
+      accountState.suppression_seq !== record.sequence || !Number.isSafeInteger(record.epoch) || record.epoch < 1 ||
       !Number.isSafeInteger(record.sequence) || record.sequence < 1 || !Number.isSafeInteger(currentSequence) || currentSequence < record.sequence)
     throw new DomainError(409, 'suppression_required');
   return Object.freeze({ db, requestId, accountId: row.account_id, authUserId: record.authUserId, epoch: record.epoch,

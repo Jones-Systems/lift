@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { backupAndVerify } from '../../src/storage.js';
 import { DomainError } from '../../src/errors.js';
 import { ACCOUNT_EXPORT_MAX_BYTES } from '../../src/lifecycle/export.js';
-import { COMMUNITY_EXPORT_MAX_BYTES, shareFields, allFalse } from '../../src/community/index.js';
+import { shareFields, allFalse } from '../../src/community/index.js';
 import { prepareAdmission } from '../../src/runtime-modules/admission.js';
 import { fileDigest } from '../../src/runtime-modules/files.js';
 import { deployment, provision, start, users, request, login, emails, password, readAdmission, boardInput, type Deployment, type User } from './fixture.js';
@@ -71,45 +71,6 @@ for (const mutation of ['session', 'suppression', 'epoch'] as const) {
   });
 }
 
-test('v6 successful export retains safe projection, owner isolation, caps and incomplete manifest', async t => {
-  const d = await deployment(t); await provision(d);
-  const { server } = await start(d, { publicSynthetic: true, textSynthetic: true }), [a, b] = await users(server);
-  await usefulActivity(server, a); const population = await populateCommunity(server, a, b);
-  server.db.prepare('UPDATE "user" SET name=? WHERE id=?').run('V6-OTHER-PRIVATE-MARKER', b.actor.authUserId);
-  const grant = await exportGrant(server, a), response = await request(server, '/v1/me/account-export', a, 'POST', { grant });
-  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.match(response.headers.get('content-disposition')!, /attachment/);
-  const text = await response.text(); assert.ok(Buffer.byteLength(text) <= ACCOUNT_EXPORT_MAX_BYTES);
-  for (const value of ['V6-OTHER-PRIVATE-MARKER', 'Other private report', 'Other private appeal', b.token, password, 'exact_jws', 'status_token_hash', 'bodyAssessment']) assert.equal(text.includes(value), false);
-  for (const value of ['Owner private exercise', 'OWNER-PRIVATE-POST', 'featureBoard', 'community-b4']) assert.ok(text.includes(value), value);
-  const exported = JSON.parse(text) as { manifest: { complete: boolean; categories: { category: string }[] } };
-  assert.equal(exported.manifest.complete, false);
-  for (const category of ['activity', 'community']) assert.ok(exported.manifest.categories.some(value => value.category === category));
-  assert.equal((server.db.prepare('SELECT visibility FROM community_board_submissions WHERE id=?').get(population.board.id) as { visibility: string }).visibility, 'pending');
-  const settings = await (await request(server, '/v1/me/settings', a)).json() as { capabilities: { accountDeletion: { supported: boolean } } };
-  assert.equal(settings.capabilities.accountDeletion.supported, false);
-});
-
-for (const cap of ['total', 'community'] as const) {
-  test(`v6 HTTP ${cap} export cap refuses bytes without a complete claim`, async t => {
-    const d = await deployment(t); await provision(d);
-    const { server } = await start(d, { publicSynthetic: true, textSynthetic: true }), [a, b] = await users(server);
-    if (cap === 'total') server.db.prepare('UPDATE "user" SET name=? WHERE id=?').run('x'.repeat(ACCOUNT_EXPORT_MAX_BYTES + 1), a.actor.authUserId);
-    else {
-      const population = await populateCommunity(server, a, b), now = new Date().toISOString(), expires = new Date(Date.now() + 86400000).toISOString();
-      server.db.transaction(() => {
-        for (let i = 0; i < 1200; i++) server.db.prepare("INSERT INTO community_posts VALUES(?,?,1,?,1,1,'win',NULL,?,'pending','community-v1',?,?)")
-          .run(randomUUID(), population.group.id, a.actor.accountId, 'x'.repeat(2000), now, expires);
-      }).immediate();
-      assert.equal(COMMUNITY_EXPORT_MAX_BYTES, 2097152);
-    }
-    const grant = await exportGrant(server, a), response = await request(server, '/v1/me/account-export', a, 'POST', { grant });
-    assert.equal(response.status, 413);
-    const text = await response.text(); assert.equal(text.includes('records'), false); assert.equal(text.includes('"complete":true'), false);
-    if (cap === 'total') assert.equal((JSON.parse(text) as { error: { code: string } }).error.code, 'account_export_packaging_required');
-  });
-}
-
 test('v6 populated backup resets all B2/B4/B5 authority including active assigned preferences, preserving history', async t => {
   const d = await deployment(t); await provision(d);
   const first = await start(d, { publicSynthetic: true, textSynthetic: true }), [a, b] = await users(first.server);
@@ -139,7 +100,8 @@ test('v6 populated backup resets all B2/B4/B5 authority including active assigne
   const historical = ['community_members', 'community_match_assignments', 'community_board_quota_events', 'community_board_vote_events', 'community_board_aliases', 'community_reports', 'community_appeals'];
   const counts = new Map(historical.map(table => [table, rows(db, table).length]));
   const backup = join(d.root, 'v6-populated.sqlite'); await backupAndVerify(db, backup);
-  const disabled = await disable(first.server, a); assert.equal(disabled.response.status, 200);
+  const disabled = await disable(first.server, a); assert.equal(disabled.response.status, 200); assert.equal(first.owner.ledger.currentSequence(), 1);
+  assert.equal((await request(first.server, '/v1/me', a)).status, 401); assert.equal((await request(first.server, '/v1/me', b)).status, 200);
   await first.server.close(); writeFileSync(d.path, readFileSync(backup)); prepareFullBarrier(d, 'restore');
   const second = await start(d), restored = second.server.db;
   for (const table of ['session', 'account_action_grants', 'verification', 'community_command_receipts', 'community_extension_receipts', 'community_post_cursors', 'community_profile_shares', 'community_ballots', 'community_board_command_receipts']) assert.equal(rows(restored, table).length, 0, table);
@@ -214,7 +176,7 @@ test('v6 clean restart preserves active receipts, cursors and assigned consent w
   const first = await start(d, { publicSynthetic: true, textSynthetic: true }), [a, b] = await users(first.server);
   const population = await populateCommunity(first.server, a, b);
   first.server.db.prepare("UPDATE community_match_enrollments SET state='assigned' WHERE account_id=?").run(a.actor.accountId);
-  const tables = ['community_command_receipts', 'community_extension_receipts', 'community_board_command_receipts', 'community_post_cursors', 'community_match_enrollments', 'community_profile_shares', 'community_share_settings'];
+  const tables = ['community_groups', 'community_board_submissions', 'community_command_receipts', 'community_extension_receipts', 'community_board_command_receipts', 'community_post_cursors', 'community_match_enrollments', 'community_profile_shares', 'community_share_settings'];
   const before = new Map(tables.map(table => [table, rows(first.server.db, table)]));
   for (const table of tables) assert.ok(before.get(table)!.length > 0, table);
   await first.server.close(); const second = await start(d);

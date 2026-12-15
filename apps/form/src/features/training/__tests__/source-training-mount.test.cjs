@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const root = path.resolve(__dirname, '../../..');
 const compiled = new Map();
@@ -41,9 +42,9 @@ function loader(react, key, appState) {
     if (!compiled.has(filename)) {
       let source = fs.readFileSync(filename, 'utf8');
       if (name.endsWith('TrainingSlot.tsx')) source += '\nexport { TrainingHome, ActiveSourceWorkout };';
-      compiled.set(filename, ts.transpileModule(source, { fileName: filename, compilerOptions: {
+      compiled.set(filename, transpileCached(ts, filename, source, {
         target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
-      } }).outputText);
+      }));
     }
     const requireModule = specifier => {
       if (specifier === 'react') return react;
@@ -432,17 +433,42 @@ test('mounted feedback pending acknowledgement and callbacks are fenced by resou
 });
 
 test('mounted v2 uncertain create and correction retain exact intent until matching fresh readback', async () => {
-  const loads = [
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'total' },
-    { state: 'knownValue', value: 0, unit: 'lb', basis: 'total' },
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'perImplement' },
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'perSide' },
-    { state: 'knownValue', value: 0, unit: 'kg', basis: 'assistance' },
-    { state: 'knownValue', value: 10, unit: 'kg', basis: 'total' },
-    { state: 'unknown', confirmed: true },
-    ...['bodyweight', 'unloaded', 'timedActivity'].map(reason => ({ state: 'notApplicable', reason })),
+  // Send every load variant, but sample readback mismatches by axis. source-model.test.cjs covers all pairs.
+  const cases = [
+    {
+      load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'total' },
+      mismatches: [
+        { state: 'knownValue', value: 10, unit: 'kg', basis: 'total' },
+        { state: 'knownValue', value: 0, unit: 'lb', basis: 'total' },
+        { state: 'knownValue', value: 0, unit: 'kg', basis: 'assistance' },
+        { state: 'unknown', confirmed: true },
+        { state: 'notApplicable', reason: 'bodyweight' },
+      ],
+    },
+    { load: { state: 'knownValue', value: 0, unit: 'lb', basis: 'total' } },
+    { load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'perImplement' } },
+    { load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'perSide' } },
+    { load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'assistance' } },
+    { load: { state: 'knownValue', value: 10, unit: 'kg', basis: 'total' } },
+    {
+      load: { state: 'unknown', confirmed: true },
+      mismatches: [
+        { state: 'knownValue', value: 0, unit: 'kg', basis: 'total' },
+        { state: 'notApplicable', reason: 'unloaded' },
+      ],
+    },
+    {
+      load: { state: 'notApplicable', reason: 'bodyweight' },
+      mismatches: [
+        { state: 'notApplicable', reason: 'timedActivity' },
+        { state: 'unknown', confirmed: true },
+        { state: 'knownValue', value: 0, unit: 'kg', basis: 'perSide' },
+      ],
+    },
+    { load: { state: 'notApplicable', reason: 'unloaded' } },
+    { load: { state: 'notApplicable', reason: 'timedActivity' } },
   ];
-  for (const load of loads) {
+  for (const { load, mismatches = [] } of cases) {
     let readback;
     const f = fixture({ respond(call, { ApiError }) {
       if (call.url.endsWith('/sets') || call.method === 'PATCH') throw new ApiError(0, 'lost', 'Lost', true);
@@ -460,7 +486,7 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       assert.equal(creates.length, 2); assert.deepEqual(creates[1], creates[0]);
       assert.deepEqual(creates[0].body, { ...original, expectedRevision: 1 });
       const saved = { ...original, id: 'saved_set', revision: 1, createdAt: date, updatedAt: date };
-      for (const other of loads.filter(other => JSON.stringify(other) !== JSON.stringify(load))) {
+      for (const other of mismatches) {
         readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, performance: { ...saved.performance, load: other } }] };
         await f.workout().workout.reconcile(); await drain();
         assert.equal(f.workout().workout.commands[0].key, command.key);
@@ -478,7 +504,7 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       assert.deepEqual(patches[0].body, { schema: original.schema, status: 'draft', performance: original.performance, expectedRevision: 1 });
       readback = { ...readback, revision: 3, sets: [{ ...saved, status: 'draft' }] };
       await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
-      for (const other of loads.filter(other => JSON.stringify(other) !== JSON.stringify(load))) {
+      for (const other of mismatches) {
         readback = { ...readback, sets: [{ ...saved, revision: 2, status: 'draft', performance: { ...saved.performance, load: other } }] };
         await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
       }

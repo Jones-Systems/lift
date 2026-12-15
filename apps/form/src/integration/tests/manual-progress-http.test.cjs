@@ -1,10 +1,12 @@
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 
 const appRoot = path.resolve(__dirname, '../..');
 const repository = path.resolve(appRoot, '../../..');
@@ -13,6 +15,7 @@ const origin = 'https://manual-progress.synthetic.invalid';
 const password = 'Synthetic-manual-progress-password-12345';
 const endpoint = '/v1/body/measurements';
 const fullSelection = Object.freeze({ mode: 'source-only', modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' });
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 };
 
 // One cache composes actual APP modules; only the native singleton client boundary is replaced.
 function appLoader() {
@@ -25,9 +28,7 @@ function appLoader() {
     if (path.relative(appRoot, file) === path.join('api', 'client.ts')) return { ...load('api/transport.ts'), formApi: null };
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       assert.ok(name.startsWith('.'), `Unexpected APP runtime dependency: ${name}`);
       return load(path.relative(appRoot, path.resolve(path.dirname(file), name)));
@@ -67,7 +68,93 @@ async function apiInputs(t) {
     importInput('integration/account-modules/migrations.js'), importInput('storage.js'),
     importInput('body/manual-retention-migration.js'), importInput('source-reported-load-migration.js'),
   ]);
-  return { ...server, ...measurements, ...migrations, ...selector, ...retention, ...reportedLoad, hash: storage.hash };
+  return { ...server, ...measurements, ...migrations, ...selector, ...retention, ...reportedLoad, hash: storage.hash, identity };
+}
+
+let templateRoot = null;
+let templatePromise = null;
+function removeTemplateRoot() {
+  if (!templateRoot) return;
+  const dir = templateRoot;
+  templateRoot = null;
+  templatePromise = null;
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+process.on('exit', removeTemplateRoot);
+after(() => {
+  const dir = templateRoot;
+  removeTemplateRoot();
+  if (dir) assert.equal(fs.existsSync(dir), false);
+});
+
+// Boot real createServer once on an empty DB, run real sign-up + /v1/me for both test accounts, and reuse a clean copy per test.
+async function seededTemplate(inputs) {
+  if (!templatePromise) {
+    templatePromise = (async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'manual-progress-http-template-'));
+      fs.chmodSync(root, 0o700);
+      templateRoot = root;
+      const dbPath = path.join(root, 'template.sqlite');
+      const records = new Map(); let sequence = 0;
+      const ledger = { currentSequence: () => sequence, lookup: id => records.get(id) ?? null,
+        reconcileRestore: apply => { for (const value of records.values()) apply(value); return sequence; },
+        recordDisable: value => { const record = { ...value, sequence: ++sequence }; records.set(value.accountId, record); return record; } };
+      let backend;
+      try {
+        backend = await inputs.createServer({ dbPath, baseURL: origin, secret: 'synthetic-manual-http-secret-longer-than-32-characters',
+          registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
+          lifecycle: { ledger }, moduleMigrations: inputs.moduleMigrations,
+          sourceRequestFactories: { mode: 'source-only', communityModules: 'b2-b4-b5' },
+          sourceAccountModules: fullSelection, sourceBodyMeasurements: inputs.createManualMeasurements,
+          sourceManualRetention: 'selected-migration-23' });
+        assert.ok(backend.migrationBackups.length > 0);
+        assert.ok(backend.migrationBackups.every(file => file.startsWith(root + path.sep)));
+        const calls = [];
+        const dispatch = async (label, url, init = {}) => {
+          const request = new Request(url, init), parsed = new URL(request.url);
+          assert.equal(parsed.origin, origin);
+          const call = { label, path: parsed.pathname + parsed.search, method: request.method,
+            authorization: request.headers.get('authorization'), status: null, authToken: null };
+          calls.push(call);
+          const response = await backend.app.fetch(request);
+          call.status = response.status;
+          call.authToken = response.headers.get('set-auth-token');
+          return response;
+        };
+        const seedAccount = async name => {
+          let envelope = null;
+          const storage = { async load() { return envelope; }, async save(value) { envelope = value; }, async clear() { envelope = null; } };
+          const api = new FormTransport(origin, storage, (url, init) => dispatch(name, url, init));
+          await api.signUp('Synthetic ' + name, name + '@synthetic.invalid', password);
+          const signup = calls.at(-1);
+          assert.equal(signup.path, '/api/auth/sign-up/email'); assert.equal(signup.method, 'POST');
+          assert.ok(signup.status >= 200 && signup.status < 300); assert.ok(signup.authToken);
+          assert.equal(JSON.parse(envelope).token, signup.authToken);
+          const resources = new FormResources(api), value = await resources.account();
+          const me = calls.at(-1);
+          assert.equal(me.path, '/v1/me'); assert.equal(me.method, 'GET'); assert.equal(me.status, 200);
+          assert.equal(me.authorization, 'Bearer ' + signup.authToken);
+          assert.ok(value.accountId);
+          return { envelope, token: signup.authToken, value };
+        };
+        const one = await seedAccount('one'), two = await seedAccount('two');
+        assert.notEqual(one.value.accountId, two.value.accountId); assert.notEqual(one.token, two.token);
+        backend.db.pragma('wal_checkpoint(TRUNCATE)');
+        backend.db.pragma('journal_mode = DELETE');
+        await backend.close(false);
+        assert.equal(backend.db.open, false);
+        fs.chmodSync(dbPath, 0o600);
+        return { identity: inputs.identity, dbPath, accounts: { one, two } };
+      } catch (error) {
+        if (backend?.db.open) { try { await backend.close(false); } catch { /* Preserve template construction error. */ } }
+        removeTemplateRoot();
+        throw error;
+      }
+    })();
+  }
+  const template = await templatePromise;
+  assert.equal(template.identity, inputs.identity);
+  return template;
 }
 
 function localRetain(controller) {
@@ -91,10 +178,14 @@ const command = (key, payload = waist) => ({ key, payload: { ...payload } });
 
 async function fixture(t, run) {
   const inputs = await apiInputs(t);
+  const template = await seededTemplate(inputs);
   t.signal.throwIfAborted();
   const parent = path.join(repository, '.scratch'); fs.mkdirSync(parent, { recursive: true });
   const ownedRoot = fs.mkdtempSync(path.join(parent, 'manual-progress-http-'));
+  fs.chmodSync(ownedRoot, 0o700);
   const dbPath = path.join(ownedRoot, 'synthetic.sqlite');
+  fs.copyFileSync(template.dbPath, dbPath);
+  fs.chmodSync(dbPath, 0o600);
   let backend, construction, cleanupResult, stopping = false;
   const requests = new Set(), operations = new Set(), presentations = new Set(), gates = new Set(), rules = new Map();
   const calls = [], registry = createCommandOwnerRegistry(validateConfirmation);
@@ -172,19 +263,19 @@ async function fixture(t, run) {
       })());
     }
     async function account(name) {
-      let envelope = null;
+      const seeded = template.accounts[name];
+      let envelope = seeded.envelope;
       const storage = { async load() { return envelope; }, async save(value) { envelope = value; }, async clear() { envelope = null; } };
       const api = new FormTransport(origin, storage, (url, init) => dispatch(name, url, init));
-      await api.signUp('Synthetic ' + name, name + '@synthetic.invalid', password);
-      const signup = calls.at(-1);
-      assert.equal(signup.path, '/api/auth/sign-up/email'); assert.equal(signup.method, 'POST');
-      assert.ok(signup.status >= 200 && signup.status < 300); assert.ok(signup.authToken);
-      assert.equal(JSON.parse(envelope).token, signup.authToken);
+      assert.equal(await api.restore(), true);
+      const restoreCall = calls.at(-1);
+      assert.equal(restoreCall.path, '/v1/me'); assert.equal(restoreCall.method, 'GET'); assert.equal(restoreCall.status, 200);
+      assert.equal(restoreCall.authorization, 'Bearer ' + seeded.token);
       const resources = new FormResources(api), value = await resources.account();
       const me = calls.at(-1);
       assert.equal(me.path, '/v1/me'); assert.equal(me.method, 'GET'); assert.equal(me.status, 200);
-      assert.equal(me.authorization, 'Bearer ' + signup.authToken);
-      assert.ok(value.accountId);
+      assert.equal(me.authorization, 'Bearer ' + seeded.token);
+      assert.equal(value.accountId, seeded.value.accountId);
       const originalAuth = api.captureAuthContext(), generation = value.accountId + ':manual-http:1';
       const host = { current: true }, current = () => host.current && originalAuth.isCurrent();
       const selection = { accountId: value.accountId, sessionGeneration: generation, resources, originalAuth, isCurrentSession: current };

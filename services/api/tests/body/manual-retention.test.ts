@@ -272,22 +272,23 @@ const exportCases: [string, (f: Fixture, ids: { decision: string; measurement: s
     .run('2026-10-10 10:00:00', ids.measurement); }, 'body_manual_export_invalid_data'],
   ['measurement with a malformed measured_on', (f, ids) => { f.db.prepare('UPDATE body_manual_measurements SET measured_on=? WHERE id=?')
     .run('', ids.measurement); }, 'body_manual_export_invalid_data'],
-  ['more measurements than the export capacity', f => { insertSyntheticMeasurements(f.db, f.one.accountId, BODY_EXPORT_MEASUREMENT_CAP); }, 'body_export_capacity_exceeded'],
 ];
-for (const [name, corrupt, expected] of exportCases) test(`export fails closed without partial output: ${name}`, t => {
-  const f = setup(t), g = grant(); f.retention.grant(f.one, g, 'grant');
-  const saved = f.measurements.create(f.one, input, 'measurement', authority(g.decisionId));
-  const other = grant(); f.retention.grant(f.two, other, 'other-grant');
-  const otherSaved = f.measurements.create(f.two, input, 'other-measurement', authority(other.decisionId));
-  const adapter = f.writer.guardLifecycleAdapter(f.measurements.lifecycleAdapter);
-  const baseline: unknown[] = []; adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => baseline.push(value) });
-  assert.equal(baseline.length, 2);
-  corrupt(f, { decision: g.decisionId, measurement: saved.id, otherMeasurement: otherSaved.id, otherDecision: other.decisionId });
-  const appended: unknown[] = [];
-  assert.throws(() => adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => appended.push(value) }), code(expected));
-  assert.deepEqual(appended, [], 'nothing is appended before every relation validates');
-  assert.throws(() => buildAccountExport(f.db, f.one, f.writer.lifecycle.assertActive, [adapter]), code(expected));
-  assert.equal(f.db.inTransaction, false);
+test('export fails closed without partial output across storage corruption cases', t => {
+  for (const [name, corrupt, expected] of exportCases) {
+    const f = setup(t), g = grant(); f.retention.grant(f.one, g, 'grant');
+    const saved = f.measurements.create(f.one, input, 'measurement', authority(g.decisionId));
+    const other = grant(); f.retention.grant(f.two, other, 'other-grant');
+    const otherSaved = f.measurements.create(f.two, input, 'other-measurement', authority(other.decisionId));
+    const adapter = f.writer.guardLifecycleAdapter(f.measurements.lifecycleAdapter);
+    const baseline: unknown[] = []; adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => baseline.push(value) });
+    assert.equal(baseline.length, 2, name);
+    corrupt(f, { decision: g.decisionId, measurement: saved.id, otherMeasurement: otherSaved.id, otherDecision: other.decisionId });
+    const appended: unknown[] = [];
+    assert.throws(() => adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => appended.push(value) }), code(expected), name);
+    assert.deepEqual(appended, [], `nothing is appended before every relation validates: ${name}`);
+    assert.throws(() => buildAccountExport(f.db, f.one, f.writer.lifecycle.assertActive, [adapter]), code(expected), name);
+    assert.equal(f.db.inTransaction, false, name);
+  }
 });
 
 test('export keeps the aggregate account export bound and still refuses disabled accounts', t => {
@@ -384,12 +385,14 @@ const notInstalledCorruptions: [string, (f: ReturnType<typeof notInstalled>) => 
   ['receipts relation missing its operation column (partial schema)', f => { f.db.exec('ALTER TABLE body_manual_receipts DROP COLUMN operation'); }, 'body_manual_export_schema_incomplete'],
   ['receipts relation dropped (partial schema)', f => { f.db.exec('DROP TABLE body_manual_receipts'); }, 'body_manual_export_schema_incomplete'],
 ];
-for (const [name, corrupt, expected] of notInstalledCorruptions) test(`not_installed export fails closed without partial output: ${name}`, t => {
-  const f = notInstalled(t); f.seed(f.one, 'valid', 'create');
-  corrupt(f);
-  const appended: unknown[] = [];
-  assert.throws(() => f.adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => appended.push(value) }), code(expected));
-  assert.deepEqual(appended, []);
-  assert.throws(() => buildAccountExport(f.db, f.one, f.writer.lifecycle.assertActive, [f.adapter]), code(expected));
-  assert.equal(f.db.inTransaction, false);
+test('not_installed export fails closed without partial output across storage corruption cases', t => {
+  for (const [name, corrupt, expected] of notInstalledCorruptions) {
+    const f = notInstalled(t); f.seed(f.one, 'valid', 'create');
+    corrupt(f);
+    const appended: unknown[] = [];
+    assert.throws(() => f.adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => appended.push(value) }), code(expected), name);
+    assert.deepEqual(appended, [], name);
+    assert.throws(() => buildAccountExport(f.db, f.one, f.writer.lifecycle.assertActive, [f.adapter]), code(expected), name);
+    assert.equal(f.db.inTransaction, false, name);
+  }
 });

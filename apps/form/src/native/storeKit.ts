@@ -1,7 +1,7 @@
 import { bindFormNativeModule, FormNativeError } from './runtime';
 import type { NativeBinding, NativeSubscription } from './runtime';
-import { isStoreKitAccountBinding, StoreKitDeliveryCoordinator } from './storeKitDelivery';
-import type { AuthenticatedStoreKitDelivery, FormStoreKitNative, StoreKitAvailability, StoreKitProof, StoreKitPurchaseResult } from './storeKit.types';
+import { StoreKitDeliveryCoordinator } from './storeKitDelivery';
+import type { AuthenticatedStoreKitDelivery, FormStoreKitNative, StoreKitAvailability, StoreKitProof } from './storeKit.types';
 
 export type * from './storeKit.types';
 export { StoreKitDeliveryCoordinator } from './storeKitDelivery';
@@ -20,7 +20,6 @@ export class FormStoreKitAdapter {
   private allowedProducts = new Set<string>();
   private updateSubscription: NativeSubscription | null = null;
   private disposed = false;
-  private purchasing = false;
 
   constructor(delivery: AuthenticatedStoreKitDelivery, binding = bindFormNativeModule<FormStoreKitNative>('FormStoreKit')) {
     this.delivery = delivery;
@@ -42,20 +41,6 @@ export class FormStoreKitAdapter {
   currentEntitlements() { this.configured(); return this.native().currentEntitlements(); }
   unfinishedTransactions() { this.configured(); return this.native().unfinishedTransactions(); }
   restore() { this.configured(); return this.native().restore(); }
-
-  async purchase(productId: string): Promise<StoreKitPurchaseResult> {
-    this.configured();
-    if (!this.allowedProducts.has(productId)) throw new FormNativeError('product_not_allowed', 'Product is not configured.');
-    if (this.purchasing) throw new FormNativeError('busy', 'Another purchase is in progress.');
-    this.purchasing = true;
-    try {
-      const account = await this.delivery.currentAccount();
-      if (!isStoreKitAccountBinding(account)) throw new FormNativeError('authentication_required', 'An authenticated account token is required.');
-      const native = this.native();
-      try { return await native.purchase(productId, account.appAccountToken); }
-      catch { return { status: 'unknown', productId, code: 'purchase_effect_unknown' }; }
-    } finally { this.purchasing = false; }
-  }
 
   /** Receiving a transaction does not submit it, apply an entitlement or finish it. */
   async observeTransactions(listener: (proof: StoreKitProof) => void): Promise<NativeSubscription> {

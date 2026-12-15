@@ -1,16 +1,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
     const file = path.resolve(root, name); assert.ok(file.startsWith(root + path.sep));
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -283,22 +283,24 @@ test('matching UUID is required before reacquisition and foreign replacementGuar
   } finally { f.dispose(); }
 });
 
-for (const name of ['Security', 'Membership', 'Health']) test(`retained Home context entry fences ${name} callbacks before held route state or rendering advances`, async () => {
-  const f = await fixture({ contextRenderer: true });
-  try {
-    let ctx;
-    if (name === 'Security') ctx = await f.enter();
-    else { f.settings()['open' + name](); f.render(); ctx = name === 'Membership' ? f.membership() : f.health(); }
-    const home = f.home(), before = f.calls.length;
-    assert.equal(ctx.isCurrentSession(), true); assert.equal(typeof home.openContextConfirmation, 'function');
-    f.holdRoutes(); home.openContextConfirmation();
-    if (name === 'Security') {
-      const result = await ctx.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: password });
-      assert.equal(f.mutations().length, 0); assert.equal(result.status, 'failed');
-    } else await ctx.resources.account().catch(() => {});
-    assert.equal(ctx.isCurrentSession(), false); assert.equal(f.calls.length, before);
-    f.flushRoutes(); assert.ok(find(f.render(), 'ContextConfirmation'));
-  } finally { f.dispose(); }
+test('retained Home context entry fences Security, Membership and Health callbacks before held route state or rendering advances', async () => {
+  for (const name of ['Security', 'Membership', 'Health']) {
+    const f = await fixture({ contextRenderer: true });
+    try {
+      let ctx;
+      if (name === 'Security') ctx = await f.enter();
+      else { f.settings()['open' + name](); f.render(); ctx = name === 'Membership' ? f.membership() : f.health(); }
+      const home = f.home(), before = f.calls.length;
+      assert.equal(ctx.isCurrentSession(), true); assert.equal(typeof home.openContextConfirmation, 'function');
+      f.holdRoutes(); home.openContextConfirmation();
+      if (name === 'Security') {
+        const result = await ctx.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: password });
+        assert.equal(f.mutations().length, 0); assert.equal(result.status, 'failed');
+      } else await ctx.resources.account().catch(() => {});
+      assert.equal(ctx.isCurrentSession(), false); assert.equal(f.calls.length, before);
+      f.flushRoutes(); assert.ok(find(f.render(), 'ContextConfirmation'));
+    } finally { f.dispose(); }
+  }
 });
 
 test('FormRuntime forwards optional account slot identities without activating a renderer', () => {
@@ -307,7 +309,7 @@ test('FormRuntime forwards optional account slot identities without activating a
   const supplied = { renderAccountSecurity() {}, renderMembership() {}, renderHealth() {} };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     './api/phoneSignIn': {}, './api/featureBoard': {}, './api/community': {}, './api/client': { ...transport, commandKey: () => 'key' },
-    './api/resources': { formResources: null }, './api/appleSignIn': {}, './body': {},
+    './api/resources': { formResources: null }, './api/appleSignIn': {}, './api/googleSignIn': {}, './native/googleSignIn': { googleSignInAvailable: () => false }, './body': {},
     './native/runtime': { bindFormNativeModule: () => ({}) }, './integration/sharedVoice': { createSharedVoice: () => voice },
     './account-lifecycle/native': {}, './integration/lifecycleSession': {},
     './integration/commandOwnerSession': { createCommandOwnerRegistry: () => ({ forSession: () => null }) },

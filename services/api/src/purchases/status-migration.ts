@@ -138,10 +138,37 @@ export const subscriptionStatusSchemaObjects = Object.freeze([
   Object.freeze({type: 'trigger', name: 'bound_apple_status_projection_update', table: 'apple_purchase_status_projection', sql: subscriptionStatusMigrationSql.slice(8404, 9427)}),
 ]);
 const normalize = (sql: string) => sql.trim().replace(/;$/, '').replace(/\s+/g, ' ');
-export function assertSubscriptionStatusSchema(db: Sqlite, installed: boolean): void {
-  const rows = db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as {type:string; name:string; tbl_name:string; sql:string|null}[];
-  const tables: readonly string[] = subscriptionStatusSchemaObjects.filter(o => o.type === 'table').map(o => o.name);
-  const related = rows.filter(r => tables.includes(r.tbl_name) || subscriptionStatusSchemaObjects.some(o => o.name === r.name));
-  if (!installed ? related.length !== 0 : related.length !== subscriptionStatusSchemaObjects.length || subscriptionStatusSchemaObjects.some(o => !related.some(r => r.type === o.type && r.name === o.name && r.tbl_name === o.table && r.sql !== null && normalize(r.sql) === normalize(o.sql))))
-    throw new DomainError(503, 'subscription_status_schema_held');
+const subscriptionStatusOwnedTables: ReadonlySet<string> = new Set(
+  subscriptionStatusSchemaObjects.filter(o => o.type === 'table').map(o => o.name),
+);
+const subscriptionStatusExpectedByName: ReadonlyMap<string, Readonly<{ type: string; table: string; rawSql: string; sql: string }>> = new Map(
+  subscriptionStatusSchemaObjects.map(o => [o.name, Object.freeze({
+    type: o.type, table: o.table, rawSql: o.sql.trim().replace(/;$/, ''), sql: normalize(o.sql),
+  })]),
+);
+export function assertSubscriptionStatusSchema(db: Sqlite, installed: boolean,
+  prefetchedRows?: readonly Readonly<{ type: string; name: string; tbl_name: string; sql: string | null }>[]): void {
+  const rows = prefetchedRows ?? db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
+    { type: string; name: string; tbl_name: string; sql: string | null }[];
+  if (!installed) {
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]!;
+      if (subscriptionStatusExpectedByName.has(r.name) || subscriptionStatusOwnedTables.has(r.tbl_name))
+        throw new DomainError(503, 'subscription_status_schema_held');
+    }
+    return;
+  }
+  let matched = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    const expected = subscriptionStatusExpectedByName.get(r.name);
+    if (!expected) {
+      if (subscriptionStatusOwnedTables.has(r.tbl_name)) throw new DomainError(503, 'subscription_status_schema_held');
+      continue;
+    }
+    if (r.type !== expected.type || r.tbl_name !== expected.table || r.sql === null || (r.sql !== expected.rawSql && normalize(r.sql) !== expected.sql))
+      throw new DomainError(503, 'subscription_status_schema_held');
+    matched++;
+  }
+  if (matched !== subscriptionStatusExpectedByName.size) throw new DomainError(503, 'subscription_status_schema_held');
 }

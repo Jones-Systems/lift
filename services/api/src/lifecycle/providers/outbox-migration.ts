@@ -116,13 +116,38 @@ export const providerRevocationSchemaObjects = Object.freeze([
   Object.freeze({ type: 'trigger', name: 'account_provider_revocation_attempts_no_delete', sql: providerRevocationMigrationSql.slice(7423, 7612).trim() }),
 ]);
 const normalize = (sql: string) => sql.trim().replace(/;$/, '').replace(/\s+/g, ' ');
-export function assertProviderRevocationSchema(db: Sqlite, installed: boolean): void {
-  const rows = db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
+const providerRevocationOwnedTables: ReadonlySet<string> = new Set([
+  'account_provider_revocation_intents',
+  'account_provider_revocation_attempts',
+]);
+const providerRevocationExpectedByName: ReadonlyMap<string, Readonly<{ type: string; rawSql: string; sql: string }>> = new Map(
+  providerRevocationSchemaObjects.map(object => [object.name, Object.freeze({
+    type: object.type, rawSql: object.sql.trim().replace(/;$/, ''), sql: normalize(object.sql),
+  })]),
+);
+export function assertProviderRevocationSchema(db: Sqlite, installed: boolean,
+  prefetchedRows?: readonly Readonly<{ type: string; name: string; tbl_name: string; sql: string | null }>[]): void {
+  const rows = prefetchedRows ?? db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").all() as
     { type: string; name: string; tbl_name: string; sql: string | null }[];
-  const related = rows.filter(row => providerRevocationSchemaObjects.some(object => object.name === row.name) ||
-    ['account_provider_revocation_intents', 'account_provider_revocation_attempts'].includes(row.tbl_name));
-  if (!installed) { if (related.length) throw new DomainError(503, 'provider_revocation_schema_held'); return; }
-  if (related.length !== providerRevocationSchemaObjects.length || providerRevocationSchemaObjects.some(object =>
-    !related.some(row => row.name === object.name && row.type === object.type && row.sql !== null && normalize(row.sql) === normalize(object.sql))))
-    throw new DomainError(503, 'provider_revocation_schema_held');
+  if (!installed) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      if (providerRevocationExpectedByName.has(row.name) || providerRevocationOwnedTables.has(row.tbl_name))
+        throw new DomainError(503, 'provider_revocation_schema_held');
+    }
+    return;
+  }
+  let matched = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    const expected = providerRevocationExpectedByName.get(row.name);
+    if (!expected) {
+      if (providerRevocationOwnedTables.has(row.tbl_name)) throw new DomainError(503, 'provider_revocation_schema_held');
+      continue;
+    }
+    if (row.type !== expected.type || row.sql === null || (row.sql !== expected.rawSql && normalize(row.sql) !== expected.sql))
+      throw new DomainError(503, 'provider_revocation_schema_held');
+    matched++;
+  }
+  if (matched !== providerRevocationExpectedByName.size) throw new DomainError(503, 'provider_revocation_schema_held');
 }

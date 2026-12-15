@@ -16,14 +16,16 @@ import { withActiveWrite } from '../../src/lifecycle/guards.js';
 
 const password = 'Synthetic-password-only-1234', nextPassword = 'Another-synthetic-password-1234';
 const emails = ['first@synthetic.invalid', 'second@synthetic.invalid'];
-async function fixture(t: TestContext, configured = true) {
+async function fixture(t: TestContext, configured = true, options: { realTiming?: boolean } = {}) {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true }); const root = mkdtempSync(join(parent, 'credentials-'));
   let backend: Awaited<ReturnType<typeof createServer>> | undefined;
   let auth: ReturnType<typeof createAuth>;
   const registration = { mode: 'allowlist' as const, emails };
+  const waits: number[] = [];
+  const wait = options.realTiming ? undefined : async (ms: number) => { waits.push(ms); };
   const listener = serve({ hostname: '127.0.0.1', port: 0, fetch: async request => {
     if (new URL(request.url).pathname.startsWith('/api/auth/')) {
-      try { const headers = new Headers(request.headers); headers.set('x-form-peer-ip', '127.0.0.1'); request = new Request(request, { headers }); return await credentialAuthProxy(request, { db: backend!.db, auth, registration, providers: [] }); }
+      try { const headers = new Headers(request.headers); headers.set('x-form-peer-ip', '127.0.0.1'); request = new Request(request, { headers }); return await credentialAuthProxy(request, { db: backend!.db, auth, registration, providers: [], ...(wait ? { wait } : {}) }); }
       catch (error) { const e = error as { status?: number; code?: string }; return Response.json({ error: { code: e.code ?? 'internal_error' } }, { status: e.status ?? 500 }); }
     }
     return backend!.handleRequest(request, '127.0.0.1');
@@ -45,7 +47,7 @@ async function fixture(t: TestContext, configured = true) {
   const signup = async (email = emails[0]!) => { const result = await request('/api/auth/sign-up/email', { email, password, name: 'Synthetic member' }); assert.equal(result.status, 200, result.text); const token = result.headers.get('set-auth-token')!; assert.ok(token); await request('/v1/me', undefined, token); return { ...result, token }; };
   const signin = async (email = emails[0]!, secret = password) => { const result = await request('/api/auth/sign-in/email', { email, password: secret }); assert.equal(result.status, 200, result.text); return result.headers.get('set-auth-token')!; };
   const clearRate = () => backend!.db.prepare('DELETE FROM rateLimit').run();
-  return { backend, auth, sent, request, signup, signin, clearRate, base };
+  return { backend, auth, sent, waits, request, signup, signin, clearRate, base };
 }
 
 test('auth allowlist and unchanged auth schema, unconfigured recovery is independent of account', async t => {
@@ -55,11 +57,12 @@ test('auth allowlist and unchanged auth schema, unconfigured recovery is indepen
   const a = await f.request('/api/auth/email-otp/request-password-reset', { email: emails[0] });
   const b = await f.request('/api/auth/email-otp/request-password-reset', { email: 'unknown@synthetic.invalid' });
   assert.equal(a.status, 501); assert.equal(a.text, b.text); assert.equal(f.sent.length, 0);
+  assert.ok(f.waits.length > 0 && f.waits.every(ms => ms > 0 && ms <= 700));
   const schema = await getMigrations(f.auth.options); for (const key of ['toBeCreated', 'toBeAdded', 'unsafeChanges', 'schemaProblems'] as const) assert.equal(schema[key].length, 0);
 });
 
 test('reset is uniform for unknown, provider-only and phone principals; eligibility prevents credential creation', async t => {
-  const f = await fixture(t); await f.signup(); const second = await f.signup(emails[1]);
+  const f = await fixture(t, true, { realTiming: true }); await f.signup(); const second = await f.signup(emails[1]);
   f.backend.db.prepare("UPDATE account SET providerId='google',password=NULL WHERE userId=?").run(second.body.user.id);
   const phoneUser = randomUUID();
   f.backend.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt,phoneNumber,phoneNumberVerified) VALUES(?,?,?,0,?,?,?,1)').run(phoneUser, 'Synthetic phone member', phoneEmail('+12025550123'), Date.now(), Date.now(), '+12025550123');
@@ -133,6 +136,7 @@ test('mail dispatch is bounded, synchronous failures are silent, and reauthentic
   const throwingMail = bindCredentialMail(f.backend.db, { status: () => 'verified', dispatch: () => { throw new Error('synthetic delivery failure'); } });
   assert.doesNotThrow(() => throwingMail.dispatch({ email: emails[0]!, otp: '12345678', type: 'forget-password' }));
   f.clearRate(); const failed = await f.request('/api/auth/email-otp/request-password-reset', { email: emails[0] }); assert.equal(failed.text, '{"success":true}');
+  assert.ok(f.waits.length > 0 && f.waits.every(ms => ms > 0 && ms <= 700));
   f.clearRate();
   for (let i = 0; i < 3; i++) assert.equal((await f.request('/api/auth/email-otp/request-email-change', { newEmail: 'new@synthetic.invalid', currentPassword: 'wrong-password' }, first.token)).status, 400);
   assert.equal((await f.request('/api/auth/email-otp/request-email-change', { newEmail: 'new@synthetic.invalid', currentPassword: password }, first.token)).status, 429);

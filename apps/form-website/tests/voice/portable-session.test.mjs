@@ -59,8 +59,8 @@ integration('actual WS08 cancel waits for the same late lease, releases tracks, 
   assert.ok(f.tracks.every(item => item.readyState === 'ended'));
 });
 
-for (const boundary of ['navigation', 'background', 'accountChanged', 'logout', 'expiry']) {
-  integration(`actual WS08 ${boundary} stops capture and rejects delayed speech/results`, async () => {
+integration('actual WS08 boundaries stop capture and reject delayed speech/results', async () => {
+  for (const boundary of ['navigation', 'background', 'accountChanged', 'logout', 'expiry']) {
     const f = fixture(), start = f.voice.start(), rejected = assert.rejects(start);
     await flush(); const audio = f.grant(); await flush(); const connection = f.connections[0];
     assert.ok(connection); assert.equal(audio.readyState, 'live');
@@ -74,8 +74,8 @@ for (const boundary of ['navigation', 'background', 'accountChanged', 'logout', 
     assert.deepEqual(f.events, []); assert.equal(f.voice.snapshot().serverStop, 'pending');
     assert.equal(f.calls.filter(value => value === 'playback').length, 1);
     assert.equal(f.calls.filter(value => value === 'audio').length, 1);
-  });
-}
+  }
+});
 
 integration('actual WS08 permission rejection retains incomplete acquisition hold without automatic retry', async () => {
   const f = fixture(), start = f.voice.start(), rejected = assert.rejects(start, /voice_permission_denied/);
@@ -195,9 +195,9 @@ integration('production standard provider preserves the actual leased fence thro
   assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] }); f.assertReleased(); assert.equal(f.revoked.length, 1);
 });
 
-for (const phase of ['response', 'play-promise']) {
-  for (const boundary of ['cancel', 'accountChanged', 'navigation', 'background', 'expiry']) {
-    integration(`production standard provider ${boundary} during ${phase} clears review and stops locally before remote completion`, async () => {
+integration('production standard provider boundaries during response or play-promise clear review and stop locally before remote completion', async () => {
+  for (const phase of ['response', 'play-promise']) {
+    for (const boundary of ['cancel', 'accountChanged', 'navigation', 'background', 'expiry']) {
       const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection);
       const rejected = assert.rejects(completed, phase === 'response' ? /voice_session_stale/ : /voice_audio_aborted/);
       await flush(); const turn = f.turns[0];
@@ -220,12 +220,12 @@ for (const phase of ['response', 'play-promise']) {
       assert.equal(connection.provider.snapshot().turnPending, false); assert.equal(f.turns.length, 1);
       assert.equal(f.elements.length, phase === 'response' ? 0 : 1); assert.deepEqual(f.events, []);
       if (audio) assert.equal(audio.plays, 1);
-    });
+    }
   }
-}
+});
 
-for (const phase of ['response', 'play-promise']) {
-  integration(`production standard provider rejects old ${phase} after same-account actual portable generation restart`, async () => {
+integration('production standard provider rejects old response or play-promise after same-account actual portable generation restart', async () => {
+  for (const phase of ['response', 'play-promise']) {
     const f = joinedFixture(), old = await f.open(), oldRun = f.finishCapture(old);
     const oldRejected = assert.rejects(oldRun, phase === 'response' ? /voice_session_stale/ : /voice_audio_aborted/); await flush(); const oldTurn = f.turns[0];
     if (phase === 'play-promise') { oldTurn.resolve(settledSpeech()); await flush(); }
@@ -247,22 +247,22 @@ for (const phase of ['response', 'play-promise']) {
     assert.equal(current.provider.snapshot().phase, 'complete');
     assert.deepEqual(await f.voice.stop().local, { status: 'released', failedSteps: [] }); f.assertReleased();
     assert.equal(f.turns.length, 2); assert.equal(f.captures.length, 2);
-  });
-}
+  }
+});
 
-for (const [name, providerOptions] of [
-  ['binder absent', { bindTurn: undefined }], ['unbound session', { bindTurn: () => null }],
-  ['disclosure absent', { assertDisclosureCurrent: undefined }], ['disclosure denied', { assertDisclosureCurrent() { throw new Error('private disclosure detail'); } }],
-  ['asynchronous binding', { bindTurn: () => Promise.reject(new Error('unproved asynchronous binding')) }],
-  ['asynchronous disclosure', { assertDisclosureCurrent: () => Promise.reject(new Error('unproved asynchronous disclosure')) }],
-  ['stop delegation absent', { requestSessionStop: undefined }], ['recorder absent', { createRecorder: undefined }],
-]) {
-  integration(`production standard provider ${name} stays unavailable before actual microphone acquisition`, async () => {
+integration('production standard provider missing or invalid prerequisites stay unavailable before actual microphone acquisition', async () => {
+  for (const [, providerOptions] of [
+    ['binder absent', { bindTurn: undefined }], ['unbound session', { bindTurn: () => null }],
+    ['disclosure absent', { assertDisclosureCurrent: undefined }], ['disclosure denied', { assertDisclosureCurrent() { throw new Error('private disclosure detail'); } }],
+    ['asynchronous binding', { bindTurn: () => Promise.reject(new Error('unproved asynchronous binding')) }],
+    ['asynchronous disclosure', { assertDisclosureCurrent: () => Promise.reject(new Error('unproved asynchronous disclosure')) }],
+    ['stop delegation absent', { requestSessionStop: undefined }], ['recorder absent', { createRecorder: undefined }],
+  ]) {
     const f = joinedFixture({ providerOptions }); await assert.rejects(f.voice.start(), /voice_provider_unavailable/);
     assert.equal(f.captures.length, 0); assert.equal(f.recorders.length, 0); assert.equal(f.turns.length, 0);
     assert.equal(f.elements.length, 0); assert.equal(f.voice.snapshot().error, 'voice_provider_unavailable');
-  });
-}
+  }
+});
 
 const reviewResults = [
   ...['not_reserved', 'replay', 'released', 'not_consumed', 'unknown', 'unresolved'].map(accounting => ({ ...settledSpeech(), accounting })),
@@ -270,8 +270,9 @@ const reviewResults = [
   { outcome: { kind: 'rejected', reason: 'synthetic synthesis failure' }, accounting: 'unknown', review: settledSpeech().review },
   { outcome: { kind: 'unknown', reason: 'synthetic unresolved turn' }, accounting: 'unresolved', review: settledSpeech().review },
 ];
-for (const result of reviewResults) {
-  integration(`production standard provider retains known review without playback for ${result.outcome.kind}+${result.accounting}`, async () => {
+integration('production standard provider retains known review without playback for non-playable or unsettled outcomes', async () => {
+  for (const template of reviewResults) {
+    const result = { ...template, review: { ...template.review } };
     const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection);
     await flush(); f.turns[0].resolve(result); assert.equal(await completed, undefined);
     const state = connection.provider.snapshot();
@@ -288,14 +289,14 @@ for (const result of reviewResults) {
     assert.equal(connection.provider.finishRecording(), completed); assert.equal(f.turns.length, 1);
     const stop = f.voice.stop(); assert.equal(connection.provider.snapshot().review, null); assert.equal(connection.provider.snapshot().phase, 'stopped');
     assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] }); f.assertReleased();
-  });
-}
+  }
+});
 
 const failedReview = () => ({ outcome: { kind: 'rejected', reason: 'synthetic synthesis failure' },
   accounting: 'unknown', review: { transcript: 'known transcript', reply: 'known reply' } });
 
-for (const boundary of ['cancel', 'accountChanged', 'navigation', 'background', 'expiry', 'dispose']) {
-  integration(`production terminal review clears synchronously on ${boundary} before server acknowledgement`, async () => {
+integration('production terminal review clears synchronously across lifecycle boundaries before server acknowledgement', async () => {
+  for (const boundary of ['cancel', 'accountChanged', 'navigation', 'background', 'expiry', 'dispose']) {
     const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection);
     await flush(); f.turns[0].resolve(failedReview()); await completed;
     assert.deepEqual(connection.provider.snapshot().review, failedReview().review);
@@ -305,18 +306,18 @@ for (const boundary of ['cancel', 'accountChanged', 'navigation', 'background', 
     assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] }); f.assertReleased();
     assert.equal(connection.provider.finishRecording(), completed); await completed;
     assert.equal(connection.provider.snapshot().review, null); assert.equal(f.elements.length, 0); assert.equal(f.turns.length, 1);
-  });
-}
+  }
+});
 
-for (const guard of ['revokeDisclosure', 'revokeBinding', 'changeAccount']) {
-  integration(`production terminal review observation enforces the original ${guard} guard`, async () => {
+integration('production terminal review observation enforces disclosure, binding, and account guards', async () => {
+  for (const guard of ['revokeDisclosure', 'revokeBinding', 'changeAccount']) {
     const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection);
     await flush(); f.turns[0].resolve(failedReview()); await completed;
     f[guard](); assert.equal(connection.provider.snapshot().review, null); assert.equal(connection.source.readyState, 'ended');
     assert.deepEqual(await f.voice.stop().local, { status: 'released', failedSteps: [] }); f.assertReleased();
     assert.equal(f.elements.length, 0); assert.equal(f.turns.length, 1);
-  });
-}
+  }
+});
 
 integration('production terminal review remains cleared across a same-account portable generation restart', async () => {
   const f = joinedFixture(), old = await f.open(), oldRun = f.finishCapture(old);
@@ -354,8 +355,8 @@ integration('production standard provider keeps pending transport cleanup and un
   closeGate.resolve(); assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] }); f.assertReleased();
 });
 
-for (const missingTerminal of [false, true]) {
-  integration(`production standard provider ${missingTerminal ? 'missing recorder terminal' : 'recorder stop failure'} holds actual session cleanup incomplete`, async () => {
+integration('production standard provider recorder stop failure or missing terminal holds actual session cleanup incomplete', async () => {
+  for (const missingTerminal of [false, true]) {
     const f = joinedFixture({ stopThrows: !missingTerminal }), connection = await f.open(), stop = f.voice.stop();
     assert.equal(connection.source.readyState, 'ended'); assert.equal(connection.provider.snapshot().review, null);
     if (missingTerminal) { f.clock.set(1050); f.clock.fire(); }
@@ -363,8 +364,8 @@ for (const missingTerminal of [false, true]) {
     assert.ok(result.failedSteps.includes('closeTransport')); assert.equal(connection.provider.snapshot().localCleanup, 'incomplete');
     assert.equal(f.turns.length, 0); assert.equal(connection.recorder.count(), 0); assert.equal(f.clock.scheduled.size, 0);
     await assert.rejects(f.voice.start(), /voice_session_busy/);
-  });
-}
+  }
+});
 
 integration('production standard provider playback cleanup failure remains incomplete and clears text immediately', async () => {
   const f = joinedFixture({ pauseThrows: true }), connection = await f.open(), completed = f.finishCapture(connection);
@@ -377,23 +378,22 @@ integration('production standard provider playback cleanup failure remains incom
   await assert.rejects(f.voice.start(), /voice_session_busy/);
 });
 
-for (const gate of ['revokeDisclosure', 'revokeBinding']) {
-  integration(`production standard provider ${gate} prevents turn dispatch after capture`, async () => {
-    const f = joinedFixture(), connection = await f.open();
-    f[gate](); const completed = connection.provider.finishRecording(), rejected = assert.rejects(completed);
-    connection.recorder.end(); await rejected; assert.deepEqual(await f.voice.stop().local, { status: 'released', failedSteps: [] });
-    assert.equal(f.turns.length, 0); assert.equal(f.elements.length, 0); f.assertReleased();
-  });
-  integration(`production standard provider ${gate} fences a pending response before review or playback`, async () => {
-    const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection), rejected = assert.rejects(completed);
-    await flush(); f[gate](); f.turns[0].resolve(settledSpeech()); await rejected;
-    assert.deepEqual(await f.voice.stop().local, { status: 'released', failedSteps: [] });
-    assert.equal(connection.provider.snapshot().review, null); assert.equal(f.elements.length, 0); f.assertReleased();
-  });
-}
+integration('production standard provider disclosure and binding revocation prevent dispatch and fence pending responses', async () => {
+  for (const gate of ['revokeDisclosure', 'revokeBinding']) {
+    const f1 = joinedFixture(), c1 = await f1.open();
+    f1[gate](); const comp1 = c1.provider.finishRecording(), rej1 = assert.rejects(comp1);
+    c1.recorder.end(); await rej1; assert.deepEqual(await f1.voice.stop().local, { status: 'released', failedSteps: [] });
+    assert.equal(f1.turns.length, 0); assert.equal(f1.elements.length, 0); f1.assertReleased();
 
-for (const failure of ['blocked', 'failed', 'duration_limit']) {
-  integration(`production playback ${failure} retains known review only after output cleanup`, async () => {
+    const f2 = joinedFixture(), c2 = await f2.open(), comp2 = f2.finishCapture(c2), rej2 = assert.rejects(comp2);
+    await flush(); f2[gate](); f2.turns[0].resolve(settledSpeech()); await rej2;
+    assert.deepEqual(await f2.voice.stop().local, { status: 'released', failedSteps: [] });
+    assert.equal(c2.provider.snapshot().review, null); assert.equal(f2.elements.length, 0); f2.assertReleased();
+  }
+});
+
+integration('production playback failures retain known review only after output cleanup', async () => {
+  for (const failure of ['blocked', 'failed', 'duration_limit']) {
     const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection);
     await flush(); f.turns[0].resolve(settledSpeech()); await flush();
     const audio = f.elements[0], queuedEnded = [...audio.listeners.get('ended')][0];
@@ -413,11 +413,11 @@ for (const failure of ['blocked', 'failed', 'duration_limit']) {
     await assert.rejects(f.voice.start(), /voice_session_busy/);
     const stop = f.voice.stop(); assert.equal(connection.provider.snapshot().review, null);
     assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] }); f.assertReleased();
-  });
-}
+  }
+});
 
-for (const failure of ['input_invalid', 'wav_invalid']) {
-  integration(`production malformed speech ${failure} clears known review and stops the actual session`, async () => {
+integration('production malformed speech inputs clear known review and stop the actual session', async () => {
+  for (const failure of ['input_invalid', 'wav_invalid']) {
     const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection);
     const rejected = assert.rejects(completed, new RegExp(`voice_playback_${failure}`));
     const result = settledSpeech();
@@ -431,8 +431,8 @@ for (const failure of ['input_invalid', 'wav_invalid']) {
     assert.equal(connection.player.snapshot().cleanup, 'none'); assert.equal(f.elements.length, 0); assert.equal(f.objects.size, 0);
     assert.equal(connection.provider.finishRecording(), completed); assert.equal(f.turns.length, 1);
     assert.deepEqual(await f.voice.stop().local, { status: 'released', failedSteps: [] }); f.assertReleased();
-  });
-}
+  }
+});
 
 integration('production standard provider snapshot clears review when the original account guard changes without a notification', async () => {
   const f = joinedFixture(), connection = await f.open(), completed = f.finishCapture(connection), rejected = assert.rejects(completed);

@@ -1,7 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
@@ -15,9 +17,7 @@ function loader(mocks = {}) {
     if (Object.hasOwn(mocks, relative)) return mocks[relative];
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -82,7 +82,7 @@ function account() {
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'direct',
       communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbell'], remindersEnabled: false } };
 }
-async function fixture() {
+async function fixture(accountClosure) {
   const dispatcher = hookDispatcher(), runtimeHooks = dispatcher.component(), shellHooks = dispatcher.component();
   const boundaries = [], listeners = new Set();
   const f = { events: [], calls: [], statusCalls: [], captures: [], hosts: [], consumers: [], speeches: [], keys: 0,
@@ -130,8 +130,8 @@ async function fixture() {
       AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove: noop }) },
       AppState: { addEventListener(_name, listener) { listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } },
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
-    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
-    'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
+    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
+    'account-lifecycle/AccountLifecycleScreen.tsx': names, 'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
     'features/cues/CuesScreen.tsx': names, 'features/movements/MovementLibraryScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
     'features/account/EditSheets.tsx': names, 'features/schedule/toasts.ts': names,
@@ -199,7 +199,7 @@ async function fixture() {
   const { FormAccountApp } = load('features/shell/FormAccountApp.tsx');
   mocks['features/index.ts'] = { FormAccountApp };
   const { FormRuntime } = load('FormRuntime.tsx');
-  const props = { resources, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
+  const props = { resources, accountClosure, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
     renderSettings: ctx => { f.settings = ctx; return 'Settings'; },
     renderCommunity: ctx => ctx, renderFeatureRequests: ctx => ctx, renderActivity: ctx => ctx,
     onBeforeVoiceExit(input) { f.events.push({ name: 'shell-exit-observer', scope: input.scope, current: current() }); } };
@@ -231,6 +231,12 @@ async function fixture() {
   f.originalScope = shell.voiceScope;
   const ctx = { account: f.home.account, appMode: 'basic', resources, sessionGeneration: shell.sessionKey,
     voiceScope: shell.voiceScope, isCurrentSession: shell.isCurrent, close: noop };
+  f.mountBody = () => {
+    const node = f.runtimeNode.props.renderBody(ctx), hooks = dispatcher.component();
+    boundaries.push(hooks);
+    hooks.render(node.type, node.props);
+    return { view: hooks.render(node.type, node.props), close: () => hooks.dispose() };
+  };
   f.community = mount(f.runtimeNode.props.renderCommunity, ctx);
   f.board = mount(f.runtimeNode.props.renderFeatureRequests, ctx);
   f.activity = mount(f.runtimeNode.props.renderActivity, ctx);
@@ -315,23 +321,25 @@ test('AUTH06 synthetic failures still attempt all actual captured resources, spe
   } finally { controller?.dispose(); selected?.dispose(); await f.dispose(); }
 });
 
-for (const field of ['accountId', 'authSessionId', 'accountEpoch']) test(`AUTH06 Runtime consumer selection requires the original ${field} as well as the other scope identities`, async () => {
-  const f = await fixture();
-  try {
-    const original = f.originalScope;
-    const scope = { ...original, account: { ...original.account,
-      [field]: field === 'accountEpoch' ? original.account.accountEpoch + 1 : 'synthetic-other' } };
-    f.runtimeNode.props.onBeforeVoiceExit({ scope, reason: 'navigation' }); await settle();
-    assert.equal(f.events.some(event => event.name === 'consumer-stop'), false);
-    assert.equal(f.events.filter(event => event.name === 'host-scope-stop').length, 1);
-    assert.equal(f.events.find(event => event.name === 'host-scope-stop').scope, scope);
-    assert.equal(f.originalHome.isCurrentSession(), true); assert.equal(f.storage.value.includes('synthetic-original'), true);
-    f.events.length = 0;
-    f.runtimeNode.props.onBeforeVoiceExit({ scope: original, reason: 'navigation' });
-    assert.equal(f.events[0].name, 'consumer-stop'); assert.equal(f.events[1].name, 'host-scope-stop');
-    assert.equal(f.events[0].current, true); await settle();
-    assert.deepEqual(attemptedResources(f), []); assert.equal(f.events.some(event => event.name === 'local-clear'), false);
-  } finally { await f.dispose(); }
+test('AUTH06 Runtime consumer selection requires matching accountId, authSessionId and accountEpoch', async () => {
+  for (const field of ['accountId', 'authSessionId', 'accountEpoch']) {
+    const f = await fixture();
+    try {
+      const original = f.originalScope;
+      const scope = { ...original, account: { ...original.account,
+        [field]: field === 'accountEpoch' ? original.account.accountEpoch + 1 : 'synthetic-other' } };
+      f.runtimeNode.props.onBeforeVoiceExit({ scope, reason: 'navigation' }); await settle();
+      assert.equal(f.events.some(event => event.name === 'consumer-stop'), false);
+      assert.equal(f.events.filter(event => event.name === 'host-scope-stop').length, 1);
+      assert.equal(f.events.find(event => event.name === 'host-scope-stop').scope, scope);
+      assert.equal(f.originalHome.isCurrentSession(), true); assert.equal(f.storage.value.includes('synthetic-original'), true);
+      f.events.length = 0;
+      f.runtimeNode.props.onBeforeVoiceExit({ scope: original, reason: 'navigation' });
+      assert.equal(f.events[0].name, 'consumer-stop'); assert.equal(f.events[1].name, 'host-scope-stop');
+      assert.equal(f.events[0].current, true); await settle();
+      assert.deepEqual(attemptedResources(f), []); assert.equal(f.events.some(event => event.name === 'local-clear'), false);
+    } finally { await f.dispose(); }
+  }
 });
 
 test('AUTH06 foreign auth before the actual shell disabled claim rejects without capturing or clearing replacement state', async () => {
@@ -393,4 +401,49 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
     assert.equal(f.events.some(event => event.name === 'local-clear'), false);
     assert.equal(JSON.parse(f.storage.value).token, 'synthetic-original');
   } finally { controller?.dispose(); await f.dispose(); }
+});
+
+test('optional account closure retains read-only status after sign-out and retires it on dismissal', async () => {
+  const f = await fixture('source-only');
+  try {
+    assert.equal(f.host.accountClosureEnabled, true);
+    f.receipt = receipt;
+    const teardown = f.host.context.onAccessDisabled();
+    f.render();
+    await teardown;
+    const view = f.render();
+    assert.equal(view.type, 'AccountLifecycleScreen');
+    const selected = view.props.context;
+    assert.equal(selected.recoveryOnly, true);
+    assert.equal(selected.actionsQualified, false);
+    assert.equal(selected.isCurrent(), true);
+    assert.equal(selected.accountId, 'original');
+    assert.notEqual(selected.sessionKey, f.originalHome.sessionGeneration);
+    assert.equal(selected.createReceipt, undefined);
+    assert.deepEqual(await selected.receipts.load(), receipt);
+    view.props.onBack();
+    assert.equal(f.render().type, 'AuthFlow');
+    assert.equal(selected.isCurrent(), false);
+  } finally { await f.dispose(); }
+});
+
+test('Body holds original-session cleanup until release and blocks a second photo session while unresolved', async () => {
+  const f = await fixture();
+  try {
+    const visit = f.mountBody(), session = visit.view.props.photoSession;
+    assert.equal(session.isCurrentSession(), true);
+    const pending = deferred();
+    session.retainCleanup(pending.promise);
+    visit.close();
+    assert.equal(session.signal.aborted, true);
+    assert.equal(session.isCurrentSession(), false);
+    const next = f.mountBody();
+    assert.equal(next.view.props.photoSession, undefined);
+    const cleanup = f.host.context.onAccessDisabled();
+    await settle();
+    assert.equal(f.host.cleanupSnapshot().status, 'pending');
+    pending.resolve({ status: 'released', failedSteps: [] });
+    await cleanup;
+    assert.equal(f.host.cleanupSnapshot().status, 'complete');
+  } finally { await f.dispose(); }
 });

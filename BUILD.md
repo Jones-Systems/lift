@@ -37,24 +37,96 @@ PYTHONDONTWRITEBYTECODE=1 python3 apps/form/scripts/ci-ios-simulator.test.py
 ```
 
 The hosted job has a 60-minute limit and its build step a 55-minute limit.
-Requests for the same source/ref serialize. A PR synchronize event cancels older
-work in that PR's existing concurrency group; edits, reopens and manual dispatch
-do not request in-progress cancellation. Do not rerun cancelled superseded heads;
-the latest exact head and current base must still finish green.
-Every PR from a branch in this repository receives an exact-head simulator
-build, including draft PRs. The Lift public checks workflow runs separately;
-its exact job name
-`Public app, API and portable checks` is required for routine Lift merges.
-The launch workflow remains the existing paired Form qualification hold;
-advisory E2E does not replace it or relax PAIRED-DEVELOPMENT.md. Both launch and
-public checks retain PR edits to support the existing Form refresh route.
+Requests for the same source/ref serialize. A PR synchronize event cancels
+older work in that PR's existing concurrency group. Reopens and manual dispatch
+preserve active runs. Use the latest exact head for native qualification.
+The workflow builds the exact head of same-repository PRs matching its path
+filters (`apps/form/**` excluding non-runtime test/doc/Maestro paths
+`apps/form/tests/**`, `apps/form/jest.config.cjs`, `apps/form/src/**/__tests__/**`,
+`apps/form/src/**/tests/**`, `apps/form/scripts/*.test.cjs`,
+`apps/form/scripts/*.test.py`, `apps/form/e2e/**`, and `apps/form/**/*.md`, plus
+`.gitattributes`, `.github/workflows/form-ios-simulator.yml`,
+`scripts/native-impact.py`, and `scripts/native-impact.test.py`), including drafts.
+API-only, website-only, unrelated package, and excluded test/doc/Maestro PRs do not
+queue a macOS runner; `scripts/ci-placement.test.py` enforces in `public-checks`
+that every non-type runtime import from included `apps/form/` sources stays covered
+by those PR path filters. PR opens, synchronizations and
+reopens trigger the public checks and eligible simulator builds. PR body edits
+and base retargeting do not queue either workflow.
+
+Shared simulator caches (`lift-ios-deps-v3-*` for `npm`, `cocoapods`,
+`react-native` Maven tarballs synced with `~/Library/Caches/ReactNative`, and
+the hash-pinned `expo-template`; `lift-ios-xcas-v5-*` for content-addressed
+Swift/Clang compilation CAS and config-namespaced `metro-cache`;
+exact-key `lift-ios-pods-v1-*` with no `restore-keys:` fallback for immutable
+atomic-generation `prebuilt-pods/<Pod>/<build-hash>/` `strip -S` archives and
+full-manifest + `arm64`-verified `expo-modules-jsi`; exact-key
+`lift-ios-simimg-v2-*` for a pre-migrated shut-down simulator data container
+with zero installed apps, zero `Library/Keychains`/`Library/TCC` state, and
+zero source-UDID/host-path references; plus exact-key `lift-maestro-v1-*`
+seeded only by `form-ios-simulator.yml`'s `seed` job)
+are read-only on PR, manual dispatch and E2E runs (with toolchain-scoped
+`restore-keys:` fallback only for download and compiler CAS caches, and no
+`restore-keys:` for `lift-ios-pods-v1-*`, `lift-ios-simimg-v2-*`, or
+`lift-maestro-v1-*`) and are seeded only by
+verified `build/lift` builds — automatically on `push` to `build/lift` for
+cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
+`apps/form/app.config.ts`, `apps/form/modules/**`,
+`apps/form/scripts/ci-ios-simulator.py`,
+`.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Built
+`DerivedData` and `Form.app` products are never restored from cache. The driver
+sets `EXPO_PRECOMPILED_FLAVOR=release` before `pod install`, runs `xcodebuild`
+with `-jobs 2`, `-showBuildTimingSummary`,
+`COMPILER_INDEX_STORE_ENABLE=NO`, Swift/Clang CAS (`SWIFT_ENABLE_COMPILE_CACHE`,
+`CLANG_ENABLE_COMPILE_CACHE`, `SWIFT_ENABLE_EXPLICIT_MODULES`,
+`SWIFT_COMPILATION_MODE=wholemodule`), `DEBUG_INFORMATION_FORMAT=dwarf` /
+`DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO`, `--prefer-offline` on cached
+`npm ci`, patches the scratch `ExpoModulesJSI` nested `xcodebuild` to
+single-arch `arm64` `dwarf` `-jobs 2`, reparses and validates patched
+`Pods.xcodeproj/project.pbxproj` before atomic replacement, enables warm
+config-namespaced Metro transforms only in default `launch` mode when no extra
+`EXPO_PUBLIC_*` variables are set, merges and atomically writes the 84-job slim
+`disabled.plist` inside a `0o700`
+`/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>` directory before
+booting a slim simulator (`--disabledJob=...` retained as defense-in-depth)
+strictly sequentially after `xcodebuild` finishes, verifies disabled jobs via
+`launchctl print-disabled system`, proves new simulator-image seeds on a fresh
+second UDID after deleting the source UDID (with one bounded consumer cold
+slim-boot fallback on pre-acceptance warm-hit failures), guards
+`simctl bootstatus -b` with one bounded retry on the `SimDeviceSet`
+`devicePair` `SIGABRT` race, confirms positive UDID absence before removing
+per-UDID temp state dirs, and overlaps owned scratch and simulator cleanup on
+every exit path.
+
+## 3-Lane + Asynchronous Trunk-Sync
+
+Lane 1 variations on Lift `var/*` and `work/*` branches use Lift builds and
+drafts with zero Form PRs, markers or CI. In Lane 2, promote winners to
+`build/lift` once Lift's required **Public app, API and portable checks** job
+passes and Lift's review and acceptance requirements are met. The job runs
+`python3 -B scripts/public-boundary.py` immediately after verifying the
+checked-out SHA and before dependency setup. Form pulls batched trunk
+checkpoints with `tools/lift/sync.py` and records `Lift-Sync: <full-sha>`.
+Lane 3 keeps private research, designs and overlays in Form's `docs/`,
+`sources/` and `configs/`.
+
+Tier 0 privacy violations block Lift. Form overlays, sync lag and Form-side
+conflicts are handled independently of Lift builds and merges.
+`Form-PR:` and `Lift-PR:` markers are optional compatibility for in-flight
+legacy pairs. See [PAIRED-DEVELOPMENT.md](PAIRED-DEVELOPMENT.md).
+
 Required-check PR-to-green targets are median 10 minutes and p90 20 minutes
 including queue time; required-job duration targets 390 seconds. These are
 measurement budgets, not weaker assertions or a change to timeout limits.
+
+## Simulator evidence
+
 Manual dispatch remains available for any pushed source revision. The read-only workflow token is
 not persisted by checkout. No private secrets or signing accounts are required.
 
-The first post-checkout identity step runs stdlib self-tests and records a
+The Linux `native-shadow` job runs the portable stdlib self-tests
+(`scripts/native-impact.test.py` and `apps/form/scripts/ci-ios-simulator.test.py`)
+before macOS allocation. On macOS, the post-checkout identity step records a
 versioned SHA-256 fingerprint of the head's app tree and root attributes, the
 checked-out tooling's driver tree, workflow, helper and self-test. A separately
 domain-separated record digest binds these inputs to explicit source/tooling/
@@ -138,8 +210,21 @@ It builds the exact source SHA once, installs it on one owned iPhone 17
 simulator, and runs five ordered Maestro journeys against the real local API.
 The fixture uses deliberately public synthetic credentials, real HTTP auth and
 SQLite, and deterministic first-plan preparation with existing catalog IDs.
-It installs API dependencies once in the archived scratch tree and runs the
-TypeScript fixture directly; it does not build private research projections.
+It installs API dependencies once in the archived scratch tree (in parallel with
+app dependencies) and runs the TypeScript fixture directly; it does not build
+private research projections. On trusted `build/lift` and `build/lift`-targeted
+PR runs, the workflow operates strictly read-only (`cache-mode: read`, zero
+cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v5-*`, exact-key
+`lift-ios-pods-v1-*` (verified `prebuilt-pods` and `expo-modules-jsi`),
+exact-key `lift-ios-simimg-v2-*`, and exact-key `lift-maestro-v1-*` caches
+seeded exclusively by `form-ios-simulator.yml`'s `seed` job, builds with
+`--jobs 2`, and
+re-verifies the cached Maestro archive against its pinned SHA-256 via
+`LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch.
+
+E2E keeps `--reset-cache` so every bundle uses the synthetic API origin.
+It never imports or publishes Metro transforms. Only ordinary launch builds
+can reuse a validated Metro cache.
 
 ```sh
 gh workflow run lift-ios-e2e.yml --repo Jones-Systems/lift \
@@ -244,8 +329,12 @@ preserves the original failure alongside cleanup errors. These are per-child
 budgets; simulator operations, file cleanup and hashing take additional time.
 They do not guarantee completion within a hosting service termination window.
 Video validation and backend-root removal are recorded even after a failed or
-cancelled journey. Any cleanup error
-fails an otherwise successful run. All scratch/database paths are invocation
+cancelled journey. Simulator shutdown and delete each get up to 120 seconds
+(1 second when cancelled), then the run must see the owned UDID absent from
+`simctl list devices -j` within 90 seconds. A shutdown/delete timeout is
+recorded in `simulator_cleanup_timeouts` and excused only by that proven
+removal; command failures and unconfirmed removal remain cleanup errors.
+Any cleanup error fails an otherwise successful run. All scratch/database paths are invocation
 owned and outside `/tmp`; retained evidence is outside scratch. Runner loss or
 SIGKILL may prevent cleanup/video finalization and cannot produce passing
 acceptance. Failure artifacts are diagnostics, not a successful run.
