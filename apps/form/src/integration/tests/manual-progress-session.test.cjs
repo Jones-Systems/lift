@@ -406,8 +406,8 @@ async function actualShellFixture() {
   return f;
 }
 
-for (const departure of ['rendered close', 'retained Home route'])
-  test(`Body pre-close actual shell ${departure} ends presentation before held cleanup and preserves original issued custody`, async () => {
+test('Body pre-close actual shell rendered close and retained Home route end presentation before held cleanup', async () => {
+  for (const departure of ['rendered close', 'retained Home route']) {
     const f = await actualShellFixture(), late = deferred(), entered = deferred(); let flight;
     try {
       const oldContext = f.openBody(), c = oldContext.createManualProgress(), owner = oldContext.commandOwner;
@@ -434,7 +434,8 @@ for (const departure of ['rendered close', 'retained Home route'])
       assert.equal(f.routes(), replacementRoutes); assert.equal(next.snapshot().active, true);
       assert.equal(nextContext.createManualProgress(), next); assert.equal(f.controllers.length, replacementControllerCount); assert.equal(f.posts().length, 1);
     } finally { late.resolve(new Response('{}')); await flight; f.dispose(); }
-  });
+  }
+});
 
 test('manual session forwards detached attempt authority only through its captured original host transport', async () => {
   let dependencies, current = true;

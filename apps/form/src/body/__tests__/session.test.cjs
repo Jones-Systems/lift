@@ -3,14 +3,16 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Compile the pure body modules in memory (no scratch files). Their imports are type-only, so each module runs alone.
 // This tests session/validation/lifecycle logic with synthetic values only; it does not test React rendering,
 // TS type correctness, native memory behavior or OS-level persistence.
 function load(file) {
-  const compiled = ts.transpileModule(readFileSync(join(__dirname, '..', file), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', file);
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
     throw new Error(`unexpected runtime import ${name} from ${file}`);
@@ -204,10 +206,11 @@ test('back from the entry page closes; choices opened from Settings closes direc
 
 /* ---------------- capabilities and consent ---------------- */
 
-test('camera, automatic and anatomical capabilities are unsupported and retention is not configured', () => {
+test('capabilities are unsupported/unconfigured except in-memory Body Scan, and Settings privacy summary stays unavailable', () => {
   const c = caps.BODY_CAPABILITIES;
-  assert.equal(c.cameraCapture.status, 'unsupported');
-  assert.equal(c.automaticEstimates.status, 'unsupported');
+  // Body Scan runs only through the native in-memory module and stays unverified on any real device.
+  assert.deepEqual(c.cameraCapture, { status: 'implemented_unverified', reason: 'requires_native_camera' });
+  assert.deepEqual(c.automaticEstimates, { status: 'implemented_unverified', reason: 'requires_native_camera' });
   assert.equal(c.anatomicalAssessment.status, 'unsupported');
   assert.equal(c.externalProcessing.status, 'unsupported');
   assert.equal(c.improvementContribution.status, 'unsupported');
@@ -215,18 +218,19 @@ test('camera, automatic and anatomical capabilities are unsupported and retentio
   assert.equal(c.retainedPhotos.status, 'unconfigured');
   assert.equal(Object.isFrozen(c) && Object.isFrozen(c.cameraCapture), true);
   for (const [id, capability] of Object.entries(c)) {
-    if (id !== 'manualSession') assert.equal(caps.isUsable(capability), false, id);
+    assert.equal(caps.isUsable(capability), ['manualSession', 'cameraCapture', 'automaticEstimates'].includes(id), id);
   }
+  const summary = caps.bodyPrivacySummary();
+  assert.equal(summary.status, 'ready');
+  assert.deepEqual([summary.photos.value, summary.derived.value, summary.improvement.value],
+    ['Not available yet', 'Not available yet', 'Not offered']);
 });
 
-test('retention gate denies silence, missing consent and every current capability', () => {
+test('retention gate denies silence, missing consent and unqualified capabilities, keeping images and derivatives separate', () => {
   const accept = { photos: 'accept', derived: 'accept', consentVersion: 'synthetic-v1' };
   assert.deepEqual(caps.retentionGate(caps.BODY_CAPABILITIES, accept), { photos: false, derived: false, reason: 'capability_unqualified' });
   assert.equal(caps.retentionGate(caps.BODY_CAPABILITIES, { ...accept, derived: null }).reason, 'choice_missing');
   assert.equal(caps.retentionGate(caps.BODY_CAPABILITIES, { ...accept, consentVersion: null }).reason, 'consent_missing');
-});
-
-test('a hypothetical qualified future still needs both explicit answers and keeps images and derivatives separate', () => {
   const q = { status: 'qualified', reason: null };
   const future = { ...caps.BODY_CAPABILITIES, cameraCapture: q, retainedPhotos: q, retainedMeasurements: q };
   assert.equal(caps.retentionGate(future, { photos: 'accept', derived: null, consentVersion: 'v' }).photos, false);
@@ -236,13 +240,6 @@ test('a hypothetical qualified future still needs both explicit answers and keep
     { photos: false, derived: true, reason: 'allowed' });
   const noCamera = { ...future, cameraCapture: caps.BODY_CAPABILITIES.cameraCapture };
   assert.equal(caps.retentionGate(noCamera, { photos: 'accept', derived: 'accept', consentVersion: 'v' }).photos, false);
-});
-
-test('Settings privacy summary shows every choice as unavailable, never chosen or on', () => {
-  const summary = caps.bodyPrivacySummary();
-  assert.equal(summary.status, 'ready');
-  assert.deepEqual([summary.photos.value, summary.derived.value, summary.improvement.value],
-    ['Not available yet', 'Not available yet', 'Not offered']);
 });
 
 /* ---------------- copy claims ---------------- */

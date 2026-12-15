@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { act, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ReduceMotion } from 'react-native-reanimated';
 import { hasIcon, Icon, iconNames, semanticIcon } from '../../src/features/shared/icons';
@@ -12,20 +12,16 @@ import { MotionProvider, useMotionState, useReduceMotion } from '../../src/featu
 afterEach(() => { jest.useRealTimers(); });
 
 describe('motion tokens', () => {
-  test('springs honour the live Reduce Motion value explicitly', () => {
+  test('springs, fades, transition durations and stagger honour Reduce Motion', () => {
     expect(springConfig('standard', false)).toMatchObject({ stiffness: 260, damping: 30, mass: 1, reduceMotion: ReduceMotion.Never });
     expect(springConfig('press', true).reduceMotion).toBe(ReduceMotion.Always);
     expect(springConfig('gentle', false, 3).velocity).toBe(3);
-  });
 
-  test('fades always play, shorter under Reduce Motion; tweens can opt to keep essential progress', () => {
     expect(fadeTiming(false)).toMatchObject({ duration: motionDuration.quick, reduceMotion: ReduceMotion.Never });
     expect(fadeTiming(true)).toMatchObject({ duration: motionDuration.reduced, reduceMotion: ReduceMotion.Never });
     expect(timingConfig(300, true).reduceMotion).toBe(ReduceMotion.Always);
     expect(timingConfig(90_000, true, undefined, true).reduceMotion).toBe(ReduceMotion.Never);
-  });
 
-  test('transition durations stay inside the 150–400 ms band and stagger is capped', () => {
     for (const key of ['quick', 'confirm', 'base', 'page', 'ceiling'] as const) {
       expect(motionDuration[key]).toBeGreaterThanOrEqual(150);
       expect(motionDuration[key]).toBeLessThanOrEqual(400);
@@ -50,13 +46,11 @@ describe('motion tokens', () => {
 });
 
 describe('useReduceMotion', () => {
-  test('a provider override wins and nested hooks share it', async () => {
-    const wrapper = ({ children }: { children: ReactNode }) => <MotionProvider reduceMotion>{children}</MotionProvider>;
-    const { result } = await renderHook(() => useMotionState(), { wrapper });
-    expect(result.current).toEqual({ reduceMotion: true, resolved: true });
-  });
+  test('honours provider override or resolves from the system and follows later changes', async () => {
+    const overrideWrapper = ({ children }: { children: ReactNode }) => <MotionProvider reduceMotion>{children}</MotionProvider>;
+    const overridden = await renderHook(() => useMotionState(), { wrapper: overrideWrapper });
+    expect(overridden.result.current).toEqual({ reduceMotion: true, resolved: true });
 
-  test('without an override it resolves from the system and follows later system changes', async () => {
     let listener: ((enabled: boolean) => void) | undefined;
     let answer: (enabled: boolean) => void = () => undefined;
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
@@ -76,26 +70,28 @@ describe('useReduceMotion', () => {
 });
 
 describe('icons', () => {
-  test('every listed icon renders and semantic choices are drawable', async () => {
-    for (const name of iconNames) await render(<Icon name={name} />);
+  test('every listed icon renders, semantic choices are drawable, and icons are decorative unless labelled', async () => {
+    await render(
+      <View>
+        {iconNames.map((name) => <Icon key={name} name={name} />)}
+        <Icon name="wifi-off" size="notice" testID="offline-glyph" accessibilityLabel="Offline" />
+        <Icon name="play" testID="play-glyph" />
+      </View>,
+    );
     for (const name of Object.values(semanticIcon)) expect(hasIcon(name)).toBe(true);
     expect(semanticIcon.retry).toBe('rotate-cw');
     expect(semanticIcon.undo).toBe('undo-2');
     expect(hasIcon('not-an-icon')).toBe(false);
-  });
 
-  test('icons are decorative unless labelled', async () => {
-    await render(<Icon name="wifi-off" size="notice" testID="offline-glyph" accessibilityLabel="Offline" />);
     const glyph = screen.getByTestId('offline-glyph');
     expect(glyph.props.accessibilityLabel).toBe('Offline');
     expect(glyph.props.accessibilityRole).toBe('image');
-    await render(<Icon name="play" testID="play-glyph" />);
     expect(screen.getByTestId('play-glyph', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
   });
 });
 
 describe('movement illustrations', () => {
-  test('map an exercise to an authored movement only where the clip shows that pattern', () => {
+  test('map authored patterns accurately and render decorative figures excluded from accessibility queries', async () => {
     expect(figureMovementFor({ exerciseId: 'goblet-squat' })).toBe('squat');
     expect(figureMovementFor('Goblet squat')).toBe('squat');
     expect(figureMovementFor('Romanian deadlift')).toBe('hinge');
@@ -103,6 +99,10 @@ describe('movement illustrations', () => {
     expect(figureMovementFor({ exerciseId: 'bench-press', name: 'Bench press' })).toBeNull();
     expect(figureMovementFor('split squat')).toBe('split');
     expect(figureMovementFor(null)).toBeNull();
+
+    await render(<MotionProvider reduceMotion><PaperFigure movement="squat" size={120} testID="art" /></MotionProvider>);
+    expect(screen.getByTestId('art', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+    expect(screen.queryByTestId('art')).toBeNull();
   });
 
   test('cover the live catalog by id, the fallback plan where the rig can show it, and never guess from a bare pattern id', () => {
@@ -141,11 +141,5 @@ describe('movement illustrations', () => {
     ]) {
       expect(figureMovementFor(name)).toBeNull();
     }
-  });
-
-  test('figures are decorative by default and excluded from accessibility queries', async () => {
-    await render(<MotionProvider reduceMotion><PaperFigure movement="squat" size={120} testID="art" /></MotionProvider>);
-    expect(screen.getByTestId('art', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
-    expect(screen.queryByTestId('art')).toBeNull();
   });
 });

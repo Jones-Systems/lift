@@ -8,7 +8,14 @@ import type { BatchSnapshot } from '../../src/community/extension-types.js';
 import { b4Fixture, syntheticCandidates, syntheticPreferences } from './b4-fixture.js';
 import { actor } from './fixture.js';
 function snapshot(count: number): BatchSnapshot { return { intent: 'accountability', language: 'en', exclusionsKnown: true, exclusionGeneration: 0, excludedPairs: [], candidates: Array.from({ length: count }, (_, i) => ({ enrollmentId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, accountId: `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`, revision: 1, generation: 1, queuedAt: '2026-10-01T00:00:00.000Z', consentAt: '2026-10-01T00:00:00.000Z', eligible: true, exclusionRevision: 0, preferences: syntheticPreferences() })) }; }
-for (const [count, sizes] of [[4, [4]], [12, [12]], [13, [7, 6]], [25, [9, 8, 8]]] as const) test(`synthetic ${count} balances without stranded tail`, () => { const input = snapshot(count), policy = sundayPolicy('2026-10-11'); const plan = planCommunityBatch(input, policy); assert.deepEqual(plan.cohorts.map(c => c.enrollmentIds.length), sizes); assert.deepEqual(planCommunityBatch(input, policy), plan); });
+test('synthetic cohorts balance 4, 12, 13 and 25 candidates without stranded tails deterministically', () => {
+ const policy = sundayPolicy('2026-10-11');
+ for (const [count, sizes] of [[4, [4]], [12, [12]], [13, [7, 6]], [25, [9, 8, 8]]] as const) {
+  const input = snapshot(count), plan = planCommunityBatch(input, policy);
+  assert.deepEqual(plan.cohorts.map(c => c.enrollmentIds.length), sizes, `count ${count}`);
+  assert.deepEqual(planCommunityBatch(input, policy), plan, `determinism ${count}`);
+ }
+});
 test('Sunday uses civil date across DST; cutoff equality moves to next Sunday', () => { assert.equal(sundayPolicy('2026-03-08').cutoffAt, '2026-03-08T21:00:00.000Z'); assert.equal(sundayPolicy('2026-11-01').cutoffAt, '2026-11-01T22:00:00.000Z'); assert.equal(nextSundayPolicy(new Date('2026-10-11T21:00:00.000Z')).cutoffLocalDate, '2026-10-18'); });
 test('no willing host, missing exclusion authority, under minimum and cutoff equality remain pending', () => {
  const policy = sundayPolicy('2026-10-11'); const input = snapshot(4);
@@ -56,7 +63,7 @@ test('matching projection exposes only the current own assignment and refreshes 
  assert.equal((f.db.prepare('SELECT member_generation FROM community_match_assignments WHERE account_id=?').get(f.member.accountId) as { member_generation: number }).member_generation, 1);
 });
 
-test('matching assignment projection rejects wrong actors and enrollment or membership generations', t => {
+test('matching assignment projection rejects wrong actors, stale generations, ended memberships and closed groups', t => {
  const f = assignedFixture(t);
  const assignment = f.db.prepare('SELECT id,enrollment_generation FROM community_match_assignments WHERE account_id=?').get(f.member.accountId) as { id: string; enrollment_generation: number };
  f.db.prepare('UPDATE community_match_assignments SET account_id=? WHERE id=?').run(f.owner.accountId, assignment.id);
@@ -66,10 +73,7 @@ test('matching assignment projection rejects wrong actors and enrollment or memb
  f.db.prepare('UPDATE community_match_assignments SET enrollment_generation=?,member_generation=member_generation+1 WHERE id=?').run(assignment.enrollment_generation, assignment.id);
  assert.equal(f.extension.readMatching(f.member).assignedGroupId, null);
  assert.equal(f.extension.readMatching(f.owner).assignedGroupId, f.assignedGroup);
-});
-
-test('matching assignment projection hides ended memberships and closed groups without rewriting enrollment', t => {
- const f = assignedFixture(t);
+ f.db.prepare('UPDATE community_match_assignments SET member_generation=member_generation-1 WHERE id=?').run(assignment.id);
  f.db.prepare("UPDATE community_members SET state='removed',alias='',ended_at=? WHERE group_id=? AND account_id=?").run(f.clock.value, f.assignedGroup, f.member.accountId);
  const ended = f.extension.readMatching(f.member); assert.equal(ended.assignedGroupId, null); assert.equal(ended.state, 'assigned');
  f.db.prepare("UPDATE community_groups SET state='closed',closed_at=?,generation=generation+1 WHERE id=?").run(f.clock.value, f.assignedGroup);

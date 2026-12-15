@@ -3,18 +3,20 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Synthetic permission and preview tokens only; all TS compilation is in memory, with no native or file-write effect.
 const modules = new Map();
 function load(file) {
   if (modules.has(file)) return modules.get(file);
-  const code = ts.transpileModule(readFileSync(join(__dirname, '..', `${file}.ts`), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', `${file}.ts`);
+  const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', code)((name) => {
-    if (!/^\.\/(native|types|adapter|choices|lifecycle|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
-    return load(name.slice(2));
+    if (!/^(\.\/(native|types|adapter|choices|lifecycle|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports); return mod.exports;
 }
@@ -69,7 +71,7 @@ test('default guidance remains unavailable without changing qualification', asyn
     assert.deepEqual(await lifecycle[operation](source()), { status: 'unavailable', reason: 'native_module_missing' });
   }
   assert.deepEqual(f.calls, []);
-  assert.equal(Object.values(PHOTO_CAPTURE_QUALIFICATION).every(flag => flag === false), true);
+  assert.deepEqual(PHOTO_CAPTURE_QUALIFICATION, { deviceCapture: true, onDeviceAnalysis: true, nativeMemory: true, noSave: true, cacheBehavior: false, vendorBehavior: false, backupBehavior: false, deletion: false });
   assert.equal(lifecycle.getScope(), null);
 });
 
@@ -217,21 +219,18 @@ test('pending permission preserves original shell/body/consent snapshots and ref
   await f.lifecycle.close('cancel');
 });
 
-test('same-account replacement shell discards an already requested OS permission callback', async () => {
-  const gate = deferred(), entered = deferred();
-  const f = fixture({ requestPermission: (_scope, id) => { entered.resolve(id); return gate.promise; } });
-  const pending = f.lifecycle.requestPermission(source()), id = await entered.promise;
-  f.relogin(); gate.resolve({ requestId: id, status: 'granted' });
-  await assert.rejects(pending, { code: 'stale_session' });
-  assert.equal(f.lifecycle.getState().permission, null); assert.equal(f.lifecycle.getScope(), null);
-  assert.deepEqual(f.calls, []);
-});
-
-test('background/unmount/auth/body/abort invalidation discards pending permission without pretending OS cancellation', async () => {
-  for (const effect of ['background', 'unmount', 'revokeAuth', 'revokeBody', 'abort']) {
+test('relogin/background/unmount/auth/body/abort invalidation discards pending permission without pretending OS cancellation', async () => {
+  for (const effect of ['relogin', 'background', 'unmount', 'revokeAuth', 'revokeBody', 'abort']) {
     const gate = deferred(), entered = deferred();
     const f = fixture({ requestPermission: (_scope, id) => { entered.resolve(id); return gate.promise; } });
     const pending = f.lifecycle.requestPermission(source()), id = await entered.promise;
+    if (effect === 'relogin') {
+      f.relogin(); gate.resolve({ requestId: id, status: 'granted' });
+      await assert.rejects(pending, { code: 'stale_session' });
+      assert.equal(f.lifecycle.getState().permission, null); assert.equal(f.lifecycle.getScope(), null);
+      assert.deepEqual(f.calls, []);
+      continue;
+    }
     if (effect === 'abort') f.controller.abort();
     else if (effect.startsWith('revoke')) f[effect]();
     const cleanup = await f.lifecycle.close(effect.startsWith('revoke') ? 'revoke' : effect === 'abort' ? 'cancel' : effect);

@@ -220,7 +220,7 @@ test('strict witness and content schemas reject malformed structure and bounded 
   assert.equal((await f.json('POST', '/witness', witness)).response.status, 422); assert.deepEqual(f.dump(), before);
 });
 
-test('edit payloads preserve bounded reported JSON and separate session scope without applying a plan edit', async t => {
+test('edit payloads preserve bounded reported JSON and HTTP witness separates session snapshot from current plan target', async t => {
   const f = fixture(t), request = await f.command('record');
   request.event.content.scope = { kind: 'session', contextId: request.expectedWitness.contextId, sessionId: f.sessions[1].id, planId: f.plan.id };
   const witness = await f.json('POST', '/witness', { scope: request.event.content.scope, selection: request.selection });
@@ -230,6 +230,11 @@ test('edit payloads preserve bounded reported JSON and separate session scope wi
   assert.deepEqual(result.body.result.current.records[0].content.payload, request.event.content.payload);
   assert.equal(result.body.result.current.records[0].content.scope.kind, 'session');
   assert.equal(f.domain.plan(f.actor.accountId, f.plan.id).revision, 1);
+  f.domain.patchPlan(f.actor.accountId, f.plan.id, { expectedRevision: 1, name: 'Current saved revision' });
+  const planScope = { kind: 'plan', contextId: request.expectedWitness.contextId, planId: f.plan.id };
+  const planWitness = await f.json('POST', '/witness', { scope: planScope, selection: request.selection });
+  assert.equal(planWitness.response.status, 200); assert.equal(planWitness.body.result.sessionSource.planSnapshot.planRevision, 1);
+  assert.equal(planWitness.body.result.targetPlan.revision, 2); assert.equal(planWitness.body.result.targetPlan.id, f.plan.id);
 });
 
 test('required bounded idempotency headers preserve changed-intent conflict without generic response caching', async t => {
@@ -273,19 +278,7 @@ test('64 KiB streaming limit, fatal UTF-8, invalid JSON and media type failures 
   assert.deepEqual(f.dump(), before);
 });
 
-test('a revoked original principal during streamed input cannot be replaced by another valid principal', async t => {
-  const f = fixture(t), request = await f.command('record'), before = f.dump(), captures = f.captures();
-  let captured, controller, cancelled = false;
-  const admitted = new Promise(resolve => { captured = resolve; }); f.onCapture(captured);
-  const stream = new ReadableStream({ start(value) { controller = value; }, cancel() { cancelled = true; } });
-  const pending = f.app.request(new Request(`http://fixture.invalid${prefix}/events`, { method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': request.event.eventId }, body: stream, duplex: 'half' }));
-  await admitted; f.revoke(); f.replacePrincipal(f.other); controller.enqueue(new TextEncoder().encode(JSON.stringify(request)));
-  const response = await pending; assert.equal(response.status, 401); assert.deepEqual(await response.json(), { error: { code: 'account_session_invalid' } });
-  assert.equal(f.captures(), captures + 1); assert.equal(cancelled, true); assert.equal(stream.locked, false); assert.deepEqual(f.dump(), before);
-});
-
-test('an active original principal stays captured when the middleware object changes during an await', async t => {
+test('streamed input retains the captured original principal and rejects revocation without substituting another', async t => {
   const f = fixture(t), request = await f.command('record'), captures = f.captures();
   let captured, controller;
   const admitted = new Promise(resolve => { captured = resolve; }); f.onCapture(captured);
@@ -296,27 +289,37 @@ test('an active original principal stays captured when the middleware object cha
   const response = await pending; assert.equal(response.status, 200); assert.equal(f.captures(), captures + 1); assert.equal(stream.locked, false);
   const saved = JSON.parse(f.db.prepare('SELECT data FROM feedback_events').get().data);
   assert.equal(saved.event.accountId, f.actor.accountId); assert.notEqual(saved.event.accountId, f.other.accountId);
+
+  f.replacePrincipal(f.actor);
+  const second = await f.command('confirm'), before = f.dump(), beforeCaptures = f.captures();
+  let secondCaptured, secondController, cancelled = false;
+  const secondAdmitted = new Promise(resolve => { secondCaptured = resolve; }); f.onCapture(secondCaptured);
+  const secondStream = new ReadableStream({ start(value) { secondController = value; }, cancel() { cancelled = true; } });
+  const secondPending = f.app.request(new Request(`http://fixture.invalid${prefix}/events`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': second.event.eventId }, body: secondStream, duplex: 'half' }));
+  await secondAdmitted; f.revoke(); f.replacePrincipal(f.other); secondController.enqueue(new TextEncoder().encode(JSON.stringify(second)));
+  const denied = await secondPending; assert.equal(denied.status, 401); assert.deepEqual(await denied.json(), { error: { code: 'account_session_invalid' } });
+  assert.equal(f.captures(), beforeCaptures + 1); assert.equal(cancelled, true); assert.equal(secondStream.locked, false); assert.deepEqual(f.dump(), before);
 });
 
-test('absent service and denied retention stay explicit while witness capture remains nonretaining', async t => {
+test('absent service, denied retention, service errors and late revocation publish only safe responses', async t => {
   const f = fixture(t), request = await f.command('record'), before = f.dump();
   const unavailable = f.appFor(null);
   assert.equal((await f.json('GET', '/', undefined, undefined, unavailable)).response.status, 503);
+  const broken = f.appFor({ ...f.training, read() { throw new Error('private stack and raw feedback'); } });
+  const unknown = await f.json('GET', '/', undefined, undefined, broken); assert.equal(unknown.response.status, 503);
+  assert.deepEqual(unknown.body, { error: { code: 'training_feedback_unavailable' } });
+  const denied = f.appFor({ ...f.training, read() { throw new DomainError(409, 'fixture_conflict', 'private details'); } });
+  assert.deepEqual((await f.json('GET', '/', undefined, undefined, denied)).body, { error: { code: 'fixture_conflict' } });
   f.denyRetention();
   for (const result of [await f.json('GET', '/'), await f.issue(request)]) {
     assert.equal(result.response.status, 503); assert.deepEqual(result.body, { error: { code: 'training_feedback_retention_unavailable' } });
   }
   assert.equal((await f.json('POST', '/witness', { scope: request.event.content.scope, selection: request.selection })).response.status, 200);
   assert.deepEqual(f.dump(), before);
-});
-
-test('HTTP witness distinguishes historical session plan revision from the current saved-plan target', async t => {
-  const f = fixture(t), request = await f.command('record');
-  f.domain.patchPlan(f.actor.accountId, f.plan.id, { expectedRevision: 1, name: 'Current saved revision' });
-  const scope = { kind: 'plan', contextId: request.expectedWitness.contextId, planId: f.plan.id };
-  const result = await f.json('POST', '/witness', { scope, selection: request.selection });
-  assert.equal(result.response.status, 200); assert.equal(result.body.result.sessionSource.planSnapshot.planRevision, 1);
-  assert.equal(result.body.result.targetPlan.revision, 2); assert.equal(result.body.result.targetPlan.id, f.plan.id);
+  const late = f.appFor({ ...f.training, read() { return { toJSON() { f.revoke(); return { privateFeedback: 'must not publish' }; } }; } });
+  const result = await f.json('GET', '/', undefined, undefined, late); assert.equal(result.response.status, 401);
+  assert.deepEqual(result.body, { error: { code: 'account_session_invalid' } });
 });
 
 test('actual module conflict after persistence returns 409 and rolls back the source correction and ledger before publication', async t => {
@@ -330,14 +333,3 @@ test('actual module conflict after persistence returns 409 and rolls back the so
   assert.deepEqual(f.dump(), before); assert.deepEqual(f.domain.document(f.actor.accountId, 'profile'), profile);
 });
 
-test('service and serialization denials publish only safe errors and recheck the original principal', async t => {
-  const f = fixture(t);
-  const broken = f.appFor({ ...f.training, read() { throw new Error('private stack and raw feedback'); } });
-  const unknown = await f.json('GET', '/', undefined, undefined, broken); assert.equal(unknown.response.status, 503);
-  assert.deepEqual(unknown.body, { error: { code: 'training_feedback_unavailable' } });
-  const denied = f.appFor({ ...f.training, read() { throw new DomainError(409, 'fixture_conflict', 'private details'); } });
-  assert.deepEqual((await f.json('GET', '/', undefined, undefined, denied)).body, { error: { code: 'fixture_conflict' } });
-  const late = f.appFor({ ...f.training, read() { return { toJSON() { f.revoke(); return { privateFeedback: 'must not publish' }; } }; } });
-  const result = await f.json('GET', '/', undefined, undefined, late); assert.equal(result.response.status, 401);
-  assert.deepEqual(result.body, { error: { code: 'account_session_invalid' } });
-});

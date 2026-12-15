@@ -125,33 +125,27 @@ test('oversized intermediate chunk stops locally, discards later data, and relea
   recorder.end(chunk('late')); await capture.cancel(); assert.equal(capture.snapshot().cleanup, 'released');
 });
 
-test('empty chunks are ignored but empty or incorrectly typed final audio is rejected', async () => {
+test('empty chunks and MIME mismatches on recorder or chunk data are rejected', async () => {
   for (const data of [new Blob(), chunk('x', 'audio/ogg'), chunk('x', '')]) {
     const f = recording(), capture = f.owner.start(f.input), recorder = f.instances[0];
     const rejected = assert.rejects(capture.result, data.size ? /voice_recording_mime_mismatch/ : /voice_recording_empty/);
     recorder.end(data); await rejected; assert.equal(capture.snapshot().cleanup, 'released');
   }
-});
-
-test('actual recorder MIME mismatch cannot be relabelled as configured WebM', async () => {
-  const f = recording({ recorder: { actualMime: 'audio/ogg' } }), capture = f.owner.start(f.input);
+  const mismatched = recording({ recorder: { actualMime: 'audio/ogg' } }), capture = mismatched.owner.start(mismatched.input);
   await assert.rejects(capture.result, /voice_recording_mime_mismatch/);
-  assert.equal(f.instances[0].starts.length, 0); assert.equal(capture.snapshot().cleanup, 'released');
+  assert.equal(mismatched.instances[0].starts.length, 0); assert.equal(capture.snapshot().cleanup, 'released');
 });
 
-test('technical duration guard discards capture and never fabricates subscription allowance', async () => {
+test('technical duration guard discards capture on timer or finish before delayed timer', async () => {
   const f = recording(), capture = f.owner.start(f.input), recorder = f.instances[0];
   recorder.emit('dataavailable', { data: chunk() }); const rejected = assert.rejects(capture.result, /voice_recording_duration_limit/);
   f.clock.set(2000); f.clock.fire(); await rejected;
   assert.equal(recorder.stops, 1); recorder.end(chunk('late')); await capture.cancel();
   assert.equal(f.clock.scheduled.size, 0); assert.equal(f.source.stops, 0);
-});
-
-test('finish cannot evade the technical duration bound before a delayed timer callback runs', async () => {
-  const f = recording(), capture = f.owner.start(f.input), recorder = f.instances[0];
-  recorder.emit('dataavailable', { data: chunk() }); f.clock.set(2000);
-  const finished = capture.finish(), rejected = assert.rejects(finished, /voice_recording_duration_limit/);
-  recorder.end(chunk()); await rejected; assert.equal(f.clock.scheduled.size, 0);
+  const early = recording(), earlyCapture = early.owner.start(early.input), earlyRecorder = early.instances[0];
+  earlyRecorder.emit('dataavailable', { data: chunk() }); early.clock.set(2000);
+  const finished = earlyCapture.finish(), earlyRejected = assert.rejects(finished, /voice_recording_duration_limit/);
+  earlyRecorder.end(chunk()); await earlyRejected; assert.equal(early.clock.scheduled.size, 0);
 });
 
 test('recording terminal cleanup removes the abort listener and permits another turn on the same leased stream', async () => {
@@ -192,21 +186,18 @@ test('account/expiry changes fence data and finish delivery without stopping sha
   }
 });
 
-test('missing stop event becomes incomplete after the watchdog and retains the recording hold', async () => {
+test('missing stop event or throwing stop becomes incomplete, clears handlers/timers and retains busy hold', async () => {
   const f = recording(), capture = f.owner.start(f.input); const result = capture.finish();
   const rejected = assert.rejects(result, /voice_recording_cleanup_incomplete/);
   f.clock.set(1050); f.clock.fire(); await rejected;
   await assert.rejects(capture.cancel(), /voice_recording_cleanup_incomplete/);
   assert.equal(capture.snapshot().cleanup, 'incomplete'); assert.equal(f.instances[0].count(), 0); assert.equal(f.clock.scheduled.size, 0);
   assert.throws(() => f.owner.start(f.input), /voice_recording_busy/);
-});
-
-test('throwing stop is incomplete, is not retried, and removes all owned handlers/timers', async () => {
-  const f = recording({ recorder: { stopThrows: true } }), capture = f.owner.start(f.input);
-  await assert.rejects(capture.finish(), /voice_recording_cleanup_incomplete/);
-  await assert.rejects(capture.cancel(), /voice_recording_cleanup_incomplete/);
-  assert.equal(f.instances[0].stops, 1); assert.equal(f.instances[0].count(), 0); assert.equal(f.clock.scheduled.size, 0);
-  assert.throws(() => f.owner.start(f.input), /voice_recording_busy/);
+  const throwing = recording({ recorder: { stopThrows: true } }), throwingCapture = throwing.owner.start(throwing.input);
+  await assert.rejects(throwingCapture.finish(), /voice_recording_cleanup_incomplete/);
+  await assert.rejects(throwingCapture.cancel(), /voice_recording_cleanup_incomplete/);
+  assert.equal(throwing.instances[0].stops, 1); assert.equal(throwing.instances[0].count(), 0); assert.equal(throwing.clock.scheduled.size, 0);
+  assert.throws(() => throwing.owner.start(throwing.input), /voice_recording_busy/);
 });
 
 test('recorder errors suppress payload, stop locally and clean up without raw error leakage', async () => {
@@ -224,7 +215,7 @@ test('concurrent recording rejects; disposal aborts its resource and permanently
   assert.throws(() => f.owner.start(f.input), /voice_recording_disposed/); assert.equal(f.clock.scheduled.size, 0);
 });
 
-test('playback validates and snapshots RIFF/WAVE bytes before URL creation, then resolves only on ended', async () => {
+test('playback validates and snapshots RIFF/WAVE bytes before URL creation, then resolves on ended and removes abort listener', async () => {
   const f = playback(), expected = new Uint8Array(f.input.speech.audio), pending = f.owner.play(f.input), element = f.instances[0];
   const blob = [...f.objects.values()][0]; assert.equal(blob.type, 'audio/wav');
   f.input.speech.audio.fill(0); assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), expected);
@@ -233,20 +224,20 @@ test('playback validates and snapshots RIFF/WAVE bytes before URL creation, then
   assert.equal(element.playing, false); assert.equal(element.src, null); assert.equal(element.count(), 0);
   assert.equal(f.objects.size, 0); assert.equal(f.revoked.length, 1); assert.equal(f.clock.scheduled.size, 0);
   assert.equal(f.owner.snapshot().cleanup, 'released'); assert.ok(f.assertions.every(value => sameFence(value, fence)));
+  const countable = playback(), signal = new Target(); signal.aborted = false;
+  const second = countable.owner.play({ ...countable.input, signal }); assert.equal(signal.count(), 1);
+  countable.instances[0].emit('ended'); await second; assert.equal(signal.count(), 0);
 });
 
-test('bounded WAV chunk traversal accepts metadata padding and imposes no PCM/sample-rate policy', async () => {
+test('WAV acceptance handles metadata padding, non-PCM formats and subarray view offsets', async () => {
   const f = playback();
   const speech = wav({ formatTag: 3, channels: 2, sampleRate: 48000, extra: [['JUNK', new Uint8Array([7])]] });
   const pending = f.owner.play({ ...f.input, speech }); f.instances[0].emit('ended'); await pending;
   assert.equal(f.objects.size, 0);
-});
-
-test('WAV view offsets are respected rather than reading unrelated backing-buffer bytes', async () => {
-  const f = playback(), speech = wav(), backing = new Uint8Array(speech.audio.length + 9);
-  backing.set(speech.audio, 4); const view = backing.subarray(4, 4 + speech.audio.length);
-  const pending = f.owner.play({ ...f.input, speech: { audio: view, mediaType: 'audio/wav' } });
-  assert.equal([...f.objects.values()][0].size, speech.audio.length); f.instances[0].emit('ended'); await pending;
+  const sliced = playback(), base = wav(), backing = new Uint8Array(base.audio.length + 9);
+  backing.set(base.audio, 4); const view = backing.subarray(4, 4 + base.audio.length);
+  const viewPending = sliced.owner.play({ ...sliced.input, speech: { audio: view, mediaType: 'audio/wav' } });
+  assert.equal([...sliced.objects.values()][0].size, base.audio.length); sliced.instances[0].emit('ended'); await viewPending;
 });
 
 test('invalid WAV envelope, signatures, declared ranges, missing format/data and truncation cause zero playback effects', async () => {
@@ -301,7 +292,7 @@ test('abort before play settlement pauses/detaches/revokes immediately and late 
   assert.deepEqual({ plays: element.plays, pauses: element.pauses, loads: element.loads }, before);
 });
 
-test('autoplay and decode failures yield bounded manual fallback and never retry', async () => {
+test('autoplay, decode, promise and synchronous play failures yield bounded manual fallback and clean up', async () => {
   for (const event of ['autoplay', 'decode', 'promise']) {
     const f = playback(), pending = f.owner.play(f.input), element = f.instances[0];
     const rejected = assert.rejects(pending, event === 'autoplay' ? /voice_playback_blocked/ : /voice_playback_failed/);
@@ -310,11 +301,8 @@ test('autoplay and decode failures yield bounded manual fallback and never retry
     await rejected; assert.equal(f.owner.snapshot().manualFallback, true); assert.equal(element.plays, 1);
     assert.equal(f.objects.size, 0); assert.equal(element.count(), 0); assert.equal(f.clock.scheduled.size, 0);
   }
-});
-
-test('synchronous play failure still releases URL, listeners and timer', async () => {
-  const f = playback({ audio: { playThrows: true } }); await assert.rejects(f.owner.play(f.input), /voice_playback_failed/);
-  assert.equal(f.objects.size, 0); assert.equal(f.instances[0].count(), 0); assert.equal(f.clock.scheduled.size, 0);
+  const sync = playback({ audio: { playThrows: true } }); await assert.rejects(sync.owner.play(sync.input), /voice_playback_failed/);
+  assert.equal(sync.objects.size, 0); assert.equal(sync.instances[0].count(), 0); assert.equal(sync.clock.scheduled.size, 0);
 });
 
 test('current fence is checked after play await and at completion for account/expiry changes', async () => {
@@ -362,10 +350,4 @@ test('playback disposal aborts once, releases resources and permanently rejects 
   await f.owner.dispose(); await rejected; await f.owner.dispose();
   assert.equal(f.instances[0].pauses, 1); assert.equal(f.objects.size, 0); assert.equal(f.clock.scheduled.size, 0);
   await assert.rejects(f.owner.play(f.input), /voice_playback_disposed/);
-});
-
-test('playback terminal cleanup removes the exact owned abort listener', async () => {
-  const f = playback(), signal = new Target(); signal.aborted = false;
-  const pending = f.owner.play({ ...f.input, signal }); assert.equal(signal.count(), 1);
-  f.instances[0].emit('ended'); await pending; assert.equal(signal.count(), 0);
 });

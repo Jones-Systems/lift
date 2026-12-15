@@ -283,22 +283,24 @@ test('matching UUID is required before reacquisition and foreign replacementGuar
   } finally { f.dispose(); }
 });
 
-for (const name of ['Security', 'Membership', 'Health']) test(`retained Home context entry fences ${name} callbacks before held route state or rendering advances`, async () => {
-  const f = await fixture({ contextRenderer: true });
-  try {
-    let ctx;
-    if (name === 'Security') ctx = await f.enter();
-    else { f.settings()['open' + name](); f.render(); ctx = name === 'Membership' ? f.membership() : f.health(); }
-    const home = f.home(), before = f.calls.length;
-    assert.equal(ctx.isCurrentSession(), true); assert.equal(typeof home.openContextConfirmation, 'function');
-    f.holdRoutes(); home.openContextConfirmation();
-    if (name === 'Security') {
-      const result = await ctx.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: password });
-      assert.equal(f.mutations().length, 0); assert.equal(result.status, 'failed');
-    } else await ctx.resources.account().catch(() => {});
-    assert.equal(ctx.isCurrentSession(), false); assert.equal(f.calls.length, before);
-    f.flushRoutes(); assert.ok(find(f.render(), 'ContextConfirmation'));
-  } finally { f.dispose(); }
+test('retained Home context entry fences Security, Membership and Health callbacks before held route state or rendering advances', async () => {
+  for (const name of ['Security', 'Membership', 'Health']) {
+    const f = await fixture({ contextRenderer: true });
+    try {
+      let ctx;
+      if (name === 'Security') ctx = await f.enter();
+      else { f.settings()['open' + name](); f.render(); ctx = name === 'Membership' ? f.membership() : f.health(); }
+      const home = f.home(), before = f.calls.length;
+      assert.equal(ctx.isCurrentSession(), true); assert.equal(typeof home.openContextConfirmation, 'function');
+      f.holdRoutes(); home.openContextConfirmation();
+      if (name === 'Security') {
+        const result = await ctx.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: password });
+        assert.equal(f.mutations().length, 0); assert.equal(result.status, 'failed');
+      } else await ctx.resources.account().catch(() => {});
+      assert.equal(ctx.isCurrentSession(), false); assert.equal(f.calls.length, before);
+      f.flushRoutes(); assert.ok(find(f.render(), 'ContextConfirmation'));
+    } finally { f.dispose(); }
+  }
 });
 
 test('FormRuntime forwards optional account slot identities without activating a renderer', () => {

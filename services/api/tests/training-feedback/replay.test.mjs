@@ -91,6 +91,11 @@ test('undo restores content but never a pre-correction confirmation or revision'
     assert.equal(undone.receipts.at(-1).cause, 'undo');
     assert.equal(replay([...events, event('confirm', revision + 1)]).derivations[0].value, 2);
   }
+  const initial = [recorded()[0], event('undo', 1, { targetEventId: 'record-0' })];
+  const initialUndone = replay(initial);
+  assert.equal(initialUndone.records[0].status, 'undone');
+  assert.equal(initialUndone.records[0].content, null);
+  assert.ok(initialUndone.derivations.every(d => d.status === 'blocked'));
 });
 
 test('undo of confirmation preserves the latest correction target but later edits fence stale undo', () => {
@@ -188,14 +193,6 @@ test('identical event retries and already-confirmed commands are unchanged; reus
   assert.deepEqual(result.receipts.map(r => r.outcome), ['changed', 'changed', 'unchanged', 'unchanged']);
   assert.equal(result.records[0].revision, 2);
   assert.equal(replay([...events, event('withdraw', 2, { eventId: events[1].eventId })]).receipts.at(-1).reason, 'event-id-conflict');
-});
-
-test('undoing initial entry removes its usable content and blocks dependencies', () => {
-  const events = [recorded()[0], event('undo', 1, { targetEventId: 'record-0' })];
-  const result = replay(events);
-  assert.equal(result.records[0].status, 'undone');
-  assert.equal(result.records[0].content, null);
-  assert.ok(result.derivations.every(d => d.status === 'blocked'));
 });
 
 test('missing sources block descendants; unrelated sources avoid invalidation', () => {

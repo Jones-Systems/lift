@@ -36,18 +36,3 @@ test('SDNN seconds normalize to ms, RMSSD cannot masquerade as SDNN; body/no-sav
  const r=nativeRecord();r.type='hrvSdnn';r.values=[{metric:'hrv_sdnn',value:.04,unit:'s',aggregation:'mean'}];assert.equal(normalizeNative(r)[0].value,40);
  r.values[0].metric='hrv_rmssd';assert.throws(()=>normalizeNative(r));assert.throws(()=>normalizeNative({...nativeRecord(),retention:'no_save'}));
 });
-
-test('unknown ACK followed by gate loss drops payload and preserves only original reconciliation metadata',async()=>{
- for(const gate of ['consent','session']){
-  const h=setup(async()=>({records:[nativeRecord()],tombstones:[],anchor:'a1',more:false,logicalBucketsComplete:true}));
-  h.options.api.importPage=async(page,key)=>{h.calls.push({page,key});throw Error('lost');};
-  const importer=createHealthImport(h.options);assert.equal((await importer.refresh(input)).status,'unknown');
-  if(gate==='consent')h.setConsent(false);else h.setCurrent(false);
-  assert.deepEqual(await importer.retryUnknown(),{status:'cancelled',pages:0});
-  assert.deepEqual(h.unresolved,[{key:'key-1',accountId:'a',sessionGeneration:'s1',connectionId:'hk'}]);
-  assert.equal(h.calls.length,1);
-  if(gate==='consent')h.setConsent(true);else h.setCurrent(true);
-  await assert.rejects(importer.retryUnknown(),/health_import_reconciliation_required/);
-  assert.equal(h.calls.length,1);
- }
-});

@@ -63,8 +63,8 @@ test('raw legacy tools/list preserves top-level OpenAI securitySchemes and compa
   } finally { await handler.close(); }
 });
 
-for (const mode of ['legacy', { pin: '2026-07-28' }]) {
-  test(`offline official SDK client reads safe records and raw metadata (${JSON.stringify(mode)})`, async () => {
+test('offline official SDK client reads safe records and raw metadata across protocol modes', async () => {
+  for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     let reads = 0;
     let rawList;
     const handler = createFormMcpHandler(options({ ports: { getWorkout: ({ identity: caller }) => {
@@ -95,8 +95,8 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
       assert.equal(invalid.isError, true);
       assert.equal(reads, 1);
     } finally { await client.close(); await handler.close(); }
-  });
-}
+  }
+});
 
 test('malformed protocol, batch and body bounds do not invoke data; GET and DELETE are stateless', async () => {
   let reads = 0;

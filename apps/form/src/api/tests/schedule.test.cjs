@@ -1,12 +1,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 function compile(file, dependencies) {
   const module = { exports: {} };
-  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const filename = path.join(__dirname, '..', file);
+  const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('require', 'module', 'exports', code)(name => {
     if (!Object.hasOwn(dependencies, name)) throw new Error(`Unexpected dependency ${name}`);
     return dependencies[name];
@@ -157,9 +159,9 @@ const mutations = [
   ['DELETE', resources => resources.undoScheduleChange(originalSchedule, savedSkip.id, 'undo-key'), { revision: 3, removed: savedSkip }],
 ];
 
-for (const transition of ['sign-out', 'account replacement']) {
-  for (const timing of ['during', 'after']) {
-    test(`schedule mutation receipts stay fenced ${timing} ${transition}`, async () => {
+test('schedule mutation receipts stay fenced during and after sign-out and account replacement', async () => {
+  for (const transition of ['sign-out', 'account replacement']) {
+    for (const timing of ['during', 'after']) {
       for (const [method, mutate, receipt] of mutations) {
         const dispatched = Promise.withResolvers();
         const mutationResponse = Promise.withResolvers();
@@ -190,7 +192,7 @@ for (const transition of ['sign-out', 'account replacement']) {
         }
         mutationResponse.resolve(new Response(JSON.stringify(receipt)));
         try {
-          await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }, method);
+          await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }, `${timing} ${transition} ${method}`);
         } finally {
           if (timing === 'during') {
             finishAuth();
@@ -198,9 +200,9 @@ for (const transition of ['sign-out', 'account replacement']) {
           }
         }
       }
-    });
+    }
   }
-}
+});
 
 test('a schedule mutation waiting on the codec cannot dispatch after an account change', async () => {
   const f = fixture([{ revision: 3, change: savedSkip }]);

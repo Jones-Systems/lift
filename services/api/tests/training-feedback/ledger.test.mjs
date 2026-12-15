@@ -134,25 +134,31 @@ function blocked(view) {
   for (const output of view.derivations) { assert.equal(output.status, 'blocked'); assert.equal(output.value, null); }
 }
 
-test('durable SQL retains distinct constructs and source qualifications; canonical writer is entered once', t => {
+test('durable SQL retains distinct constructs, immutability and source qualifications; canonical writer is entered once', t => {
   const f = fixture(t), content = f.content();
   content.payload.signals = [
     { dimension: 'rir', state: 'reported', value: 0, unit: 'repetitions', scale: 'self report' },
     { dimension: 'effort', state: 'missing', reason: 'not-reported' },
     ...['discomfort', 'weakness', 'function', 'performance', 'sensation', 'soreness'].map(dimension => ({ dimension, state: 'reported', value: false, unit: null, scale: null })),
   ];
+  const expectedPayload = structuredClone(content.payload);
   const request = f.command('record', { content }), before = f.writerStarts();
   const written = f.service.mutate(f.contexts.A, request);
   assert.equal(f.writerStarts(), before + 1); assert.equal(written.receipt.outcome, 'changed'); blocked(written.current);
+  content.payload.signals[0].value = 'caller mutation'; written.current.records[0].content.payload.signals[0].value = 'output mutation';
+  written.current.sources[0].binding.witness.sessionSource.sets[0].revision = 999;
+  const reread = f.service.read(f.contexts.A);
+  assert.equal(reread.records[0].content.payload.signals[0].value, 0);
+  assert.equal(reread.sources[0].binding.witness.sessionSource.sets[0].revision, 1);
   const result = f.issue('confirm');
-  assert.deepEqual(observed(result.current).value, content.payload);
+  assert.deepEqual(observed(result.current).value, expectedPayload);
   assert.deepEqual(result.current.records[0].content.sourceRefs, content.sourceRefs);
   assert.equal(result.current.sources[0].binding.witness.sessionSource.source.accountId, f.contexts.A.accountId);
   assert.equal(result.current.derivations.find(value => value.id === 'later').status, 'blocked');
   assert.equal(f.calls.includes('later'), false);
 });
 
-test('confirmed correction undo restores prior content and witness unconfirmed at a new revision', t => {
+test('correction, withdrawal and confirmation undo never reinstate an earlier confirmation and fence stale undo', t => {
   const f = fixture(t); confirmed(f);
   const originalWitness = f.service.read(f.contexts.A).sources[0].binding.witness;
   const correction = f.issue('correct', { content: f.content('corrected observation') }); f.issue('confirm');
@@ -161,13 +167,9 @@ test('confirmed correction undo restores prior content and witness unconfirmed a
   assert.deepEqual(undone.current.records[0].content, f.content());
   assert.deepEqual(undone.current.sources[0].binding.witness, originalWitness); blocked(undone.current);
   assert.equal(observed(f.issue('confirm').current).status, 'ready');
-});
-
-test('withdrawal undo and confirmation undo cannot reinstate an earlier confirmation', t => {
-  const f = fixture(t); confirmed(f);
   const withdrawal = f.issue('withdraw'); blocked(withdrawal.current);
-  const undo = f.issue('undo', { targetEventId: withdrawal.receipt.eventId });
-  assert.equal(undo.current.records[0].status, 'active'); assert.equal(undo.current.records[0].confirmed, false); blocked(undo.current);
+  const withdrawalUndo = f.issue('undo', { targetEventId: withdrawal.receipt.eventId });
+  assert.equal(withdrawalUndo.current.records[0].status, 'active'); assert.equal(withdrawalUndo.current.records[0].confirmed, false); blocked(withdrawalUndo.current);
   const confirmation = f.issue('confirm');
   blocked(f.issue('undo', { targetEventId: confirmation.receipt.eventId }).current);
   const later = f.issue('correct', { content: f.content('later substantive change') });
@@ -258,8 +260,9 @@ test('saved plan edits preserve historical session witness but invalidate explic
   const current = f.service.read(f.contexts.A); assert.equal(current.sources[0].state, 'changed'); blocked(current);
 });
 
-test('profile and preference changes invalidate actual context revisions without implicit promotion', t => {
+test('preference and profile edits invalidate confirmed feedback without implicit promotion', t => {
   const f = fixture(t); confirmed(f);
+  assert.equal(observed(f.service.read(f.contexts.A)).status, 'ready');
   f.domain.patchDocument(f.contexts.A.accountId, 'preferences', { expectedRevision: 0, sessionMinutes: 40 });
   blocked(f.service.read(f.contexts.A));
   f.issue('correct', { content: f.content('explicit durable feedback', f.contextScope) });
@@ -298,26 +301,23 @@ test('missing source becomes blocked while denied authentication propagates inst
   assert.throws(() => f.adapter.inventory(f.contexts.A), code('account_session_invalid'));
 });
 
-test('event, receipt and projection SQL writes roll back as one unit on a post-write failure', t => {
-  const f = fixture(t); confirmed(f);
-  const request = f.command('correct', { content: f.content('rollback-only-sentinel') }), before = f.dump();
-  const failingStore = { ...f.store, replaceWithinWrite(...args) { f.store.replaceWithinWrite(...args); throw new Error('synthetic store fault'); } };
-  const failing = createFeedbackLedgerService({ ...f.deps, store: failingStore });
-  assert.throws(() => failing.mutate(f.contexts.A, request), /synthetic store fault/);
-  assert.deepEqual(f.dump(), before);
-  assert.equal(f.service.mutate(f.contexts.A, request).receipt.outcome, 'changed');
-});
-
-test('trusted mutation port reuses an existing canonical writer and rejects use outside it', t => {
+test('trusted mutation port reuses the canonical writer and post-write or outer failures roll back atomically', t => {
   const f = fixture(t), request = f.command('record', { content: f.content() }), starts = f.writerStarts();
   assert.throws(() => f.service.mutateWithinWrite(f.contexts.A, request), code('feedback_writer_transaction_required'));
   const result = f.lifecycle.withActiveWrite(f.contexts.A, () => f.service.mutateWithinWrite(f.contexts.A, request));
   assert.equal(result.receipt.outcome, 'changed'); assert.equal(f.writerStarts(), starts + 1);
-  const correction = f.command('correct', { content: f.content('outer callback rollback') }), before = f.dump();
+  const correction = f.command('correct', { content: f.content('outer callback rollback') }), beforeOuter = f.dump();
   assert.throws(() => f.lifecycle.withActiveWrite(f.contexts.A, () => {
     f.service.mutateWithinWrite(f.contexts.A, correction); throw new Error('outer source token changed');
   }), /outer source token changed/);
-  assert.deepEqual(f.dump(), before);
+  assert.deepEqual(f.dump(), beforeOuter);
+  f.issue('confirm');
+  const postWrite = f.command('correct', { content: f.content('rollback-only-sentinel') }), beforePostWrite = f.dump();
+  const failingStore = { ...f.store, replaceWithinWrite(...args) { f.store.replaceWithinWrite(...args); throw new Error('synthetic store fault'); } };
+  const failing = createFeedbackLedgerService({ ...f.deps, store: failingStore });
+  assert.throws(() => failing.mutate(f.contexts.A, postWrite), /synthetic store fault/);
+  assert.deepEqual(f.dump(), beforePostWrite);
+  assert.equal(f.service.mutate(f.contexts.A, postWrite).receipt.outcome, 'changed');
 });
 
 test('per-record deletion is unavailable before any database write; lifecycle guards also fence store access', t => {
@@ -361,12 +361,3 @@ test('account purge requires canonical suppression and readiness, rolls back on 
   assert.equal(f.service.read(f.contexts.B).records[0].content.payload.signals[0].value, 'account-B-retained');
 });
 
-test('returned views and caller-owned content cannot mutate persisted history or witnesses', t => {
-  const f = fixture(t), content = f.content(), request = f.command('record', { content });
-  const result = f.service.mutate(f.contexts.A, request);
-  content.payload.signals[0].value = 'caller mutation'; result.current.records[0].content.payload.signals[0].value = 'output mutation';
-  result.current.sources[0].binding.witness.sessionSource.sets[0].revision = 999;
-  const reread = f.service.read(f.contexts.A);
-  assert.equal(reread.records[0].content.payload.signals[0].value, 'original qualitative observation');
-  assert.equal(reread.sources[0].binding.witness.sessionSource.sets[0].revision, 1);
-});

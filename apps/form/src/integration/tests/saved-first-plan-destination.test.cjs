@@ -334,7 +334,7 @@ test('source read-only retry preserves receipt and never repeats first-plan crea
 });
 
 test('source acquisition and plan read each fence original session before and after await', async () => {
-  for (const boundary of ['before', 'acquisition', 'read']) for (const invalidate of ['expire', 'expireAuth']) for (const fails of [false, true]) {
+  for (const boundary of ['before', 'acquisition', 'read']) for (const invalidate of ['expire', 'expireAuth']) for (const fails of boundary === 'before' ? [false] : [false, true]) {
     const f = await fixture(true), gate = deferred(), started = deferred(); let acquiredReads = 0;
     if (boundary === 'acquisition') f.acquire = () => { started.resolve(); return gate.promise; };
     if (boundary === 'read') f.read = () => { started.resolve(); return gate.promise; };

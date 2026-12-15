@@ -16,6 +16,7 @@ test('mutual block conceals profiles/posts and legacy guard denies direct policy
  f.extension.blockMember(f.a, f.group.id, b, {}, 'block'); assert.equal(f.extension.rosterProfiles(f.a, f.group.id).some(m => m.memberId === b), false); assert.equal(f.extension.rosterProfiles(f.b, f.group.id).some(m => m.memberId === f.group.memberId), false); assert.equal(f.extension.listPosts(f.a, f.group.id).length, 0);
  f.db.transaction(() => { assert.throws(() => f.extension.guardLegacy(f.a, f.group.id, 'remove', f.b.accountId)); assert.throws(() => f.extension.guardLegacy(f.a, f.group.id, 'issue_invitation')); assert.throws(() => f.extension.assertPairVisible(f.a, f.group.id, f.b.accountId)); }).immediate();
  const block = f.extension.listBlocks(f.a)[0]!; f.extension.unblock(f.a, block.id, { expectedRevision: block.revision }, 'unblock'); assert.equal(f.extension.listPosts(f.a, f.group.id).length, 0);
+ assert.equal(f.extension.blockMember(f.a, f.group.id, b, {}, 'block').active, false);
  } finally { f.db.close(); } });
 test('account-scoped safety reference reports after leave without reading old group', () => { const f = b4Fixture(); try { const reference = f.extension.safetyReference(f.b, f.group.id, 'member', f.group.memberId);
  const member = f.community.listGroups(f.b)[0]!; f.community.leave(f.b, f.group.id, {}, 'leave'); f.db.transaction(() => f.extension.afterMemberEnds(f.group.id, f.b.accountId)).immediate();
@@ -28,10 +29,6 @@ test('own export does not contain another member alias, ballot or frozen prefere
 test('canonical suppression, readback and restore keep UGC/profile/ballots/assignments private', () => { const f = b4Fixture(); try { f.extension.createPost(f.a, f.group.id, { kind: 'check_in', template: 'at_my_pace', policyVersion: 'community-v1', audiencePreviewAccepted: true }, 'post'); const adapter = createCommunityExtensionLifecycleAdapter(f.extension);
  f.db.transaction(() => { f.db.prepare("UPDATE synthetic_accounts SET state='suppressed',epoch=1 WHERE id=?").run(f.a.accountId); assert.equal(adapter.suppress(f.a.accountId, 1).status, 'complete'); assert.equal(adapter.verifySuppressed(f.a.accountId, 1).status, 'complete'); assert.equal(adapter.purge(randomUUID(), f.a.accountId).status, 'pending'); f.extension.restoreBarrier({ ready: true, suppressed: [{ accountId: f.a.accountId, epoch: 1 }] }); }).immediate();
  assert.throws(() => f.extension.readMatching(f.a)); assert.equal((f.db.prepare("SELECT count(*) n FROM community_posts WHERE state='published'").get() as { n: number }).n, 0);
- } finally { f.db.close(); } });
-test('idempotent block replay returns current unblocked state without restoring UGC', () => { const f = b4Fixture(); try { const memberId = f.community.listGroups(f.b)[0]!.memberId;
- const block = f.extension.blockMember(f.a, f.group.id, memberId, {}, 'block'); f.extension.unblock(f.a, block.id, { expectedRevision: block.revision }, 'unblock');
- assert.equal(f.extension.blockMember(f.a, f.group.id, memberId, {}, 'block').active, false);
  } finally { f.db.close(); } });
 
 test('safety reference HTTP requires strict keyed input and returns only actor-owned opaque metadata', async t => {
@@ -80,31 +77,22 @@ test('safety reference command preserves visible post lineage and never reports 
  assert.equal((f.db.prepare('SELECT count(*) n FROM community_safety_references').get() as { n: number }).n, 1);
 });
 
-test('safety reference replay rechecks block leave and actor group or target generation changes', t => {
- for (const change of ['block', 'leave', 'close', 'target-left', 'actor-generation', 'group-generation', 'target-generation']) {
+test('safety reference replay rechecks block leave missing expired and actor group or target generation changes', t => {
+ for (const change of ['block', 'leave', 'close', 'target-left', 'missing', 'expired', 'actor-generation', 'group-generation', 'target-generation']) {
   const f = b4Fixture(); t.after(() => f.db.close());
   const input = { kind: 'member', resourceId: change === 'target-left' ? f.community.listGroups(f.c)[0]!.memberId : f.group.memberId };
-  f.extension.createSafetyReference(f.b, f.group.id, input, 'reference');
+  const reference = f.extension.createSafetyReference(f.b, f.group.id, input, 'reference');
   if (change === 'block') f.extension.blockMember(f.b, f.group.id, f.group.memberId, {}, 'block');
   if (change === 'leave') f.community.leave(f.b, f.group.id, {}, 'leave');
   if (change === 'target-left') f.community.leave(f.c, f.group.id, {}, 'leave');
   if (change === 'close') f.community.closeGroup(f.a, f.group.id, { expectedRevision: 1 }, 'close');
+  if (change === 'missing') f.db.prepare('DELETE FROM community_safety_references WHERE id=?').run(reference.id);
+  if (change === 'expired') f.db.prepare('UPDATE community_safety_references SET expires_at=? WHERE id=?').run(f.clock.value, reference.id);
   if (change === 'actor-generation') f.db.prepare('UPDATE community_members SET generation=generation+1 WHERE group_id=? AND account_id=?').run(f.group.id, f.b.accountId);
   if (change === 'target-generation') f.db.prepare('UPDATE community_members SET generation=generation+1 WHERE group_id=? AND account_id=?').run(f.group.id, f.a.accountId);
   if (change === 'group-generation') f.db.prepare('UPDATE community_groups SET generation=generation+1 WHERE id=?').run(f.group.id);
-  assert.throws(() => f.extension.createSafetyReference(f.b, f.group.id, input, 'reference'), { code: ['block', 'leave', 'close', 'target-left'].includes(change) ? 'community_not_found' : 'idempotency_conflict' });
-  assert.equal((f.db.prepare('SELECT count(*) n FROM community_safety_references').get() as { n: number }).n, 1);
- }
-});
-
-test('safety reference retained receipt cannot replace a missing or expired reference', t => {
- for (const change of ['missing', 'expired']) {
-  const f = b4Fixture(); t.after(() => f.db.close()); const input = { kind: 'member', resourceId: f.group.memberId };
-  const reference = f.extension.createSafetyReference(f.b, f.group.id, input, 'reference');
-  if (change === 'missing') f.db.prepare('DELETE FROM community_safety_references WHERE id=?').run(reference.id);
-  else f.db.prepare('UPDATE community_safety_references SET expires_at=? WHERE id=?').run(f.clock.value, reference.id);
-  assert.throws(() => f.extension.createSafetyReference(f.b, f.group.id, input, 'reference'), { code: 'community_not_found' });
-  assert.equal((f.db.prepare('SELECT count(*) n FROM community_safety_references').get() as { n: number }).n, change === 'missing' ? 0 : 1);
+  assert.throws(() => f.extension.createSafetyReference(f.b, f.group.id, input, 'reference'), { code: ['block', 'leave', 'close', 'target-left', 'missing', 'expired'].includes(change) ? 'community_not_found' : 'idempotency_conflict' }, change);
+  assert.equal((f.db.prepare('SELECT count(*) n FROM community_safety_references').get() as { n: number }).n, change === 'missing' ? 0 : 1, change);
  }
 });
 

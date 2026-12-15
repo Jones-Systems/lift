@@ -57,8 +57,8 @@ test('same-key retry waits for local settlement and later rejection retains unkn
   assert.throws(() => recovery.acknowledge(), { code: 'unresolved_command' });
 });
 
-for (const mismatch of ['accountId', 'resources', 'originalAuth', 'isCurrentSession']) {
-  test(`a mismatched ${mismatch} refuses owner replacement and expires reads without disabling late reports`, () => {
+test('mismatched account, resources, auth or currentness refuses owner replacement and expires reads without disabling late reports', () => {
+  for (const mismatch of ['accountId', 'resources', 'originalAuth', 'isCurrentSession']) {
     let validations = 0;
     const f = fixture(() => { validations++; return true; }), held = f.hold('original-key');
     const changes = { accountId: 'foreign', resources: { api: {} }, originalAuth: { isCurrent: () => true }, isCurrentSession: () => true };
@@ -68,8 +68,8 @@ for (const mismatch of ['accountId', 'resources', 'originalAuth', 'isCurrentSess
     assert.throws(() => f.owner.snapshot(access(f.session)), { code: 'session_changed' });
     held.report({ status: 'confirmed', settled: true, response: { deleted: true } });
     assert.equal(validations, 1);
-  });
-}
+  }
+});
 
 test('auth expiry and shell disposal latch expiry even if guards later revive', () => {
   for (const change of ['expireAuth', 'expireShell']) {

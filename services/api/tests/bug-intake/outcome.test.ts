@@ -125,24 +125,15 @@ test('an accepted fix awaiting an actual result retains acceptance without inven
   ]) assert.throws(() => signed({ ...f.content, fix: invalidFix }), errorCode('bug_outcome_unqualified'));
 });
 
-test('a verified fix requires every required check on the exact result revision with matching artifact revision', t => {
-  const f = setup(t), fix = f.content.fix!;
-  for (const replacement of [
-    { ...fix, checks: [] },
-    { ...fix, requiredCheckIds: ['start-regression', 'missing-check'] },
-    ...(['failed', 'inconclusive'] as const).map(result => ({ ...fix, checks: [{ ...fix.checks[0]!, result }] })),
-    { ...fix, checks: [{ ...fix.checks[0]!, testedRevision: sourceRevision }] },
-    { ...fix, checks: [{ ...fix.checks[0]!, witness: ref('wrong-check-revision') }] },
-  ]) {
-    f.state.snapshot = signed({ ...f.content, fix: replacement });
-    assert.equal(f.service.outcome(f.original.id).status, 'fix_unverified');
-  }
-});
-
-test('scope expansion, rejected owner choices, uncertainty and mismatched accepted/change bindings cannot qualify a fix', t => {
+test('verified fix requires every passing check on result revision, exact bindings, bounded scope, and approving owner decision', t => {
   const f = setup(t), fix = f.content.fix!, decision = f.content.ownerDecision;
   if (decision.status !== 'recorded') assert.fail('recorded fixture decision required');
   for (const replacement of [
+    { ...f.content, fix: { ...fix, checks: [] } },
+    { ...f.content, fix: { ...fix, requiredCheckIds: ['start-regression', 'missing-check'] } },
+    ...(['failed', 'inconclusive'] as const).map(result => ({ ...f.content, fix: { ...fix, checks: [{ ...fix.checks[0]!, result }] } })),
+    { ...f.content, fix: { ...fix, checks: [{ ...fix.checks[0]!, testedRevision: sourceRevision }] } },
+    { ...f.content, fix: { ...fix, checks: [{ ...fix.checks[0]!, witness: ref('wrong-check-revision') }] } },
     { ...f.content, scopeImpact: 'scope_expansion' as const, ownerDecision: { status: 'pending' as const } },
     { ...f.content, classification: 'improvement_request' as const, ownerDecision: { status: 'pending' as const } },
     { ...f.content, ownerDecision: { ...decision, choice: 'defer' as const } },

@@ -3,15 +3,16 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 const withGoogle = require('../../../modules/form-google-sign-in/app.plugin.js');
 
 const nonce = Buffer.alloc(32, 0xfb).toString('base64url');
 const token = 'synthetic.payload.signature';
 function compile(file) {
-  return ts.transpileModule(readFileSync(join(__dirname, file), 'utf8'), {
-    fileName: file,
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText;
+  const filename = join(__dirname, file);
+  return transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
+  });
 }
 function load(source, dependencies) {
   const exports = {};

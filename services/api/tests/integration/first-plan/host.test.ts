@@ -2,25 +2,43 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Domain } from '../../../src/domain.js';
 import { DomainError } from '../../../src/errors.js';
-import { assertActive, withActiveWrite } from '../../../src/lifecycle/guards.js';
+import { assertActive, bindSuppressionAuthority, withActiveWrite } from '../../../src/lifecycle/guards.js';
+import type { AccountContext } from '../../../src/lifecycle/types.js';
 import { buildAccountExport } from '../../../src/lifecycle/export.js';
 import { createFirstPlanHost } from '../../../src/integration/first-plan/index.js';
 import { firstPlanOperation } from '../../../src/integration/first-plan/contracts.js';
 import { command } from '../../../src/storage.js';
 import type { Profile } from '../../../src/schemas.js';
-import { fixture as accountFixture } from '../account-modules/fixture.js';
+import { cloneMemoryDatabase } from '../../template-db.js';
+import { install, suppressionLedger } from '../account-modules/fixture.js';
 import { candidate, prepared } from './fixture.js';
 
 const input = { profileRevision: 0, preferencesRevision: 0 };
 const code = (expected: string) => (error: unknown) => error instanceof DomainError && error.code === expected;
 function fixture(t: TestContext) {
-  const f = accountFixture(); t.after(f.close);
-  const domain = new Domain(f.db);
-  for (const item of candidate.plan.items) f.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
-    .run(item.exerciseId, JSON.stringify({ id: item.exerciseId, name: 'Invented fixture only', cues: [], requiredConstraints: [] }));
+  const db = cloneMemoryDatabase('first-plan-host-v1', seed => {
+    install(seed);
+    const authority = suppressionLedger(); bindSuppressionAuthority(seed, authority.ledger);
+    const domain = new Domain(seed);
+    for (const id of ['one', 'two']) {
+      seed.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)').run(id, id, `${id}@synthetic.invalid`, 1, 1);
+      domain.account(id, id);
+      seed.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, 1, 1, 1);
+    }
+    for (const item of candidate.plan.items) seed.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
+      .run(item.exerciseId, JSON.stringify({ id: item.exerciseId, name: 'Invented fixture only', cues: [], requiredConstraints: [] }));
+  });
+  t.after(() => db.close());
+  const authority = suppressionLedger(); bindSuppressionAuthority(db, authority.ledger);
+  db.prepare('UPDATE session SET expiresAt=?').run(Date.now() + 600000);
+  const actor = (id: string): AccountContext => {
+    const row = db.prepare('SELECT id FROM form_accounts WHERE auth_user_id=?').get(id) as { id: string };
+    return { accountId: row.id, authUserId: id, sessionId: id, epoch: 0 };
+  };
+  const domain = new Domain(db);
   const count = (table: 'plans' | 'plan_revisions' | 'plan_item_ids' | 'command_receipts') =>
-    (f.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n;
-  return { ...f, domain, count };
+    (db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n;
+  return { db, one: actor('one'), two: actor('two'), domain, count };
 }
 
 test('missing preparation is unavailable and confirmation/body mistakes have no persistent effect', async t => {

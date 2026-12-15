@@ -19,12 +19,19 @@ afterEach(() => {
 });
 
 describe('gallery page registry', () => {
-  test('registers foundation first and the paper figure page, with unique ids', () => {
+  test('registers unique page ids with foundation first and round-trips route queries', () => {
     expect(galleryPages[0].id).toBe('foundation');
     expect(findGalleryPage('figure')?.title).toBe('Paper figure');
     expect(findGalleryPage(' Foundation ')?.id).toBe('foundation');
     expect(findGalleryPage('missing')).toBeNull();
     expect(new Set(galleryPages.map((page) => page.id)).size).toBe(galleryPages.length);
+
+    expect(parseRoute('http://localhost/?gallery=1&page=figure').page).toBe('figure');
+    expect(parseRoute('http://localhost/?gallery=1&page=Foundation&capture=3').page).toBe('foundation');
+    expect(parseRoute('http://localhost/?gallery=1&foundation=1').page).toBe('foundation');
+    expect(parseRoute('http://localhost/?gallery=1&page=').page).toBe('');
+    expect(parseRoute('http://localhost/?gallery=1&direction=a').page).toBeUndefined();
+    expect(routeQuery(parseRoute('http://localhost/?gallery=1&page=figure'))).toBe('?gallery=1&page=figure');
   });
 
   test('registers the v3 onboarding page after workout delight, with foundation still first', () => {
@@ -45,24 +52,13 @@ describe('gallery page registry', () => {
     expect(parseRoute('http://localhost/?gallery=1&page=body-assessment').page).toBe('body-assessment');
   });
 
-  test('`page` routes to a page id; `foundation=1` stays an alias; links round-trip', () => {
-    expect(parseRoute('http://localhost/?gallery=1&page=figure').page).toBe('figure');
-    expect(parseRoute('http://localhost/?gallery=1&page=Foundation&capture=3').page).toBe('foundation');
-    expect(parseRoute('http://localhost/?gallery=1&foundation=1').page).toBe('foundation');
-    expect(parseRoute('http://localhost/?gallery=1&page=').page).toBe('');
-    expect(parseRoute('http://localhost/?gallery=1&direction=a').page).toBeUndefined();
-    expect(routeQuery(parseRoute('http://localhost/?gallery=1&page=figure'))).toBe('?gallery=1&page=figure');
-  });
-
-  test('a registered id renders its page', async () => {
-    await render(<GalleryPageView id="figure" onOpen={() => undefined} />);
+  test('renders registered ids and falls back to an interactive page index for unknown ids', async () => {
+    const onOpen = jest.fn();
+    const view = await render(<GalleryPageView id="figure" onOpen={onOpen} />);
     expect(screen.getByText('Paper figure')).toBeTruthy();
     expect(screen.getByTestId('figure-card-squat')).toBeTruthy();
-  });
 
-  test('an unknown id lists the pages instead of a blank screen, and choosing one opens it', async () => {
-    const onOpen = jest.fn();
-    await render(<GalleryPageView id="nope" onOpen={onOpen} />);
+    await view.rerender(<GalleryPageView id="nope" onOpen={onOpen} />);
     expect(screen.getByTestId('gallery-page-index')).toBeTruthy();
     expect(screen.getByText(/No page is registered as “nope”/)).toBeTruthy();
     for (const page of galleryPages) expect(screen.getByTestId(`gallery-page-${page.id}`)).toBeTruthy();
@@ -72,21 +68,17 @@ describe('gallery page registry', () => {
 });
 
 describe('release native builds', () => {
-  test('the gallery is reachable on web and in native development only', () => {
+  test('gallery is unreachable in native release builds, renders null on iOS, and stays behind web ?gallery=1', async () => {
     expect(galleryReachable('web', false)).toBe(true);
     expect(galleryReachable('ios', true)).toBe(true);
     expect(galleryReachable('ios', false)).toBe(false);
     expect(galleryReachable('android', false)).toBe(false);
-  });
 
-  test('GalleryShell renders nothing on iOS when __DEV__ is false', async () => {
     setOs('ios');
     globals.__DEV__ = false;
     const { toJSON } = await render(<GalleryShell />);
     expect(toJSON()).toBeNull();
-  });
 
-  test('the app mounts the gallery only behind the web-only ?gallery=1 query', () => {
     const app = readFileSync(join(__dirname, '../../App.tsx'), 'utf8');
     expect(app).toMatch(/const query = Platform\.OS === 'web' && typeof window !== 'undefined'\s*\?\s*new URLSearchParams\(window\.location\.search\)\s*:\s*null;/);
     expect(app).toMatch(/const gallery = query\?\.get\('gallery'\) === '1';/);

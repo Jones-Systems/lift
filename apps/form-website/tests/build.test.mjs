@@ -12,7 +12,7 @@ test('runtime cannot accidentally activate providers, tracking or unaccepted acc
  for(const path of ['../leak.html','/absolute.html','foo//index.html','.git/config','assets/source.ts','assets/private.json/../index.html'])assert.throws(()=>validateOutputPath(path));
  assert.equal(validateOutputPath('journal/first-steps/index.html'),'journal/first-steps/index.html');
 });
-test('required voice assets and only the approved optional audio asset can cross the public directory boundary',async t=>{
+test('required voice assets and only the approved optional audio asset can cross the public directory boundary',async()=>{
  const fixture=await mkdtemp(join(tmpdir(),'form-web-build-voice-'));
  try{
   const sourceRoot=join(fixture,'source'),voice=join(sourceRoot,'public','voice');
@@ -53,15 +53,15 @@ test('required voice assets and only the approved optional audio asset can cross
    ['symlink optional audio asset',async()=>{await rm(join(voice,audio));await symlink(join(voice,assets[1]),join(voice,audio));},async()=>{await rm(join(voice,audio));await writeFile(join(voice,audio),audioPayload);}],
    ['symlink voice directory',async()=>{await rm(voice,{recursive:true});await symlink(join(fixture,'accepted','assets','voice'),voice);},()=>rm(voice)]
   ];
-  for(const [name,prepare,restore] of cases)await t.test(name,async()=>{
+  for(const [name,prepare,restore] of cases){
    const output=join(fixture,'rejected');
    await prepare();
    try{
-    await assert.rejects(()=>buildSite({sourceRoot,output}),/Unsafe public asset/);
-    await assert.rejects(()=>access(output),{code:'ENOENT'});
-    await assert.rejects(()=>access(`${output}.receipt.json`),{code:'ENOENT'});
+    await assert.rejects(()=>buildSite({sourceRoot,output}),/Unsafe public asset/,name);
+    await assert.rejects(()=>access(output),{code:'ENOENT'},name);
+    await assert.rejects(()=>access(`${output}.receipt.json`),{code:'ENOENT'},name);
    }finally{await restore();}
-  });
+  }
  }finally{await rm(fixture,{recursive:true,force:true});}
 });
 test('generated route graph contains real content with no missing local links or unexpected private files',async()=>{

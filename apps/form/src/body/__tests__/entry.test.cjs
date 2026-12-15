@@ -266,9 +266,12 @@ test('the new count copy is singular and plural', () => {
 // not import motion, icons, Reanimated, gesture or expo modules except through ./bodyMotion, which that harness
 // replaces with an explicit mock-only object (the guard below never reads bodyMotion.tsx itself).
 const FORBIDDEN_IMPORT = /(?:features\/shared\/(?:motion|inline|icons|illustration|flowStep)|variants\/a\/capture|features\/training|react-native-(?:reanimated|gesture-handler)|expo-)/;
+// The saved Body Scan modules (store, result rows, derived proportions) import only UI leaves, the API client the harness
+// replaces, and pure modules, so the harness loads them as they are.
 const ALLOWED_IMPORT = new Set([
-  'react', 'react-native', '../api/domain', '../features/shared/ui', '../features/shared/tokens', '../variants/a/theme',
+  'react', 'react-native', '../api/domain', '../api/bodyScans', '../features/shared/ui', '../features/shared/tokens', '../variants/a/theme',
   './capabilities', './copy', './session', './entry', './BodyParts', './BodyFlow', './bodyMotion', './GuidedPhotoSession', './qualifiedCapture',
+  './scanStore', './ScanResult', './scan/proportions',
 ]);
 
 test('Body source files import only what the integration harness can load', () => {

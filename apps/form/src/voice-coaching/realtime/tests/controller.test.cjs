@@ -152,6 +152,7 @@ test('account invalidation disposes late resources without borrowing replacement
   assert.equal((await f.controller.stop('account_changed').local).status, 'released');
   assert.equal(f.calls.filter(c => c === 'acquire').length, 1);
   assert.equal(f.calls.filter(c => c === 'peer_close').length, 1);
+  assert.equal(f.controller.observe({ type: 'response.started', responseId: 'x' }), false);
 });
 
 test('external abort fences callbacks and runs shared teardown', async () => {
@@ -178,38 +179,38 @@ const REASONS = ['user_stop', 'navigation', 'background', 'logout', 'account_cha
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const pending = promise => Promise.race([promise.then(() => 'settled'), flush().then(() => 'pending')]);
 
-for (const reason of REASONS) {
-  test(`${reason}: local microphone and playback release is requested before and independent of late provider callbacks`, async () => {
+test('every teardown reason requests local microphone and playback release before and independent of late provider callbacks', async () => {
+  for (const reason of REASONS) {
     const release = deferred(), f = fixture({ release });
-    assert.equal((await f.controller.start(f.abort.signal)).status, 'connected');
-    assert.equal(f.controller.observe({ type: 'response.started', responseId: 'r1' }), true);
-    assert.equal(f.controller.observe({ type: 'playback.started', responseId: 'r1' }), true);
-    assert.equal(f.controller.snapshot().peer.playing, true);
+    assert.equal((await f.controller.start(f.abort.signal)).status, 'connected', reason);
+    assert.equal(f.controller.observe({ type: 'response.started', responseId: 'r1' }), true, reason);
+    assert.equal(f.controller.observe({ type: 'playback.started', responseId: 'r1' }), true, reason);
+    assert.equal(f.controller.snapshot().peer.playing, true, reason);
     const stop = f.controller.stop(reason);
     // Provider events that arrive after teardown starts are fenced synchronously, before any native await settles.
-    assert.equal(f.controller.observe({ type: 'response.done', responseId: 'r1' }), false);
-    assert.equal(f.controller.observe({ type: 'response.started', responseId: 'late' }), false);
-    assert.equal(f.controller.snapshot().peer.generating, false);
-    assert.equal(f.controller.snapshot().peer.playing, false);
-    assert.deepEqual(await f.controller.interrupt(), { attempted: false, failures: [] });
+    assert.equal(f.controller.observe({ type: 'response.done', responseId: 'r1' }), false, reason);
+    assert.equal(f.controller.observe({ type: 'response.started', responseId: 'late' }), false, reason);
+    assert.equal(f.controller.snapshot().peer.generating, false, reason);
+    assert.equal(f.controller.snapshot().peer.playing, false, reason);
+    assert.deepEqual(await f.controller.interrupt(), { attempted: false, failures: [] }, reason);
     await f.releasing.promise;
-    assert.equal(await pending(stop.local), 'pending');
-    assert.equal(f.controller.observe({ type: 'playback.stopped', responseId: 'r1' }), false);
-    assert.equal(f.calls.includes('cancel'), false);
-    assert.equal(f.calls.includes('clear'), false);
+    assert.equal(await pending(stop.local), 'pending', reason);
+    assert.equal(f.controller.observe({ type: 'playback.stopped', responseId: 'r1' }), false, reason);
+    assert.equal(f.calls.includes('cancel'), false, reason);
+    assert.equal(f.calls.includes('clear'), false, reason);
     release.resolve();
-    assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] });
+    assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] }, reason);
     const order = name => f.calls.indexOf(name);
-    assert.ok(order('capture_stop') < order('deactivate') && order('playback_stop') < order('deactivate') && order('deactivate') < order('release'));
+    assert.ok(order('capture_stop') < order('deactivate') && order('playback_stop') < order('deactivate') && order('deactivate') < order('release'), reason);
     for (const name of ['capture_stop', 'playback_stop', 'deactivate', 'release', 'peer_silence', 'peer_close']) {
-      assert.deepEqual(f.reasons.filter(entry => entry[0] === name), [[name, reason]], name);
+      assert.deepEqual(f.reasons.filter(entry => entry[0] === name), [[name, reason]], `${reason}:${name}`);
     }
-    assert.equal(f.controller.observe({ type: 'response.started', responseId: 'after-release' }), false);
-    assert.equal((await f.controller.start(new AbortController().signal)).status, 'cancelled');
-    assert.equal(f.calls.filter(c => c === 'release').length, 1);
-    assert.equal(f.calls.filter(c => c === 'connect').length, 1);
-  });
-}
+    assert.equal(f.controller.observe({ type: 'response.started', responseId: 'after-release' }), false, reason);
+    assert.equal((await f.controller.start(new AbortController().signal)).status, 'cancelled', reason);
+    assert.equal(f.calls.filter(c => c === 'release').length, 1, reason);
+    assert.equal(f.calls.filter(c => c === 'connect').length, 1, reason);
+  }
+});
 
 test('server stop is acknowledged only on provider-terminal evidence and never gates local release', async () => {
   for (const [outcome, expected] of [['confirmed', 'acknowledged'], ['unknown', 'unknown'], ['reject', 'unknown']]) {
@@ -326,6 +327,7 @@ test('late callbacks from the old account never attribute to a replacement accou
   assert.equal(old.controller.observe({ type: 'playback.started', responseId: 'old-response' }), false);
   assert.deepEqual(await old.controller.interrupt(), { attempted: false, failures: [] });
   assert.equal(s.count('cancel'), 0);
+  assert.equal(s.count('release'), 0, 'invalidation alone does not pretend the hardware was released');
   assert.equal((await old.controller.stop('account_changed').local).status, 'released');
   const replacement = s.make('account-b', { epoch: 2 });
   assert.equal((await replacement.controller.start(new AbortController().signal)).status, 'connected');

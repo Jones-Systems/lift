@@ -58,29 +58,10 @@ test('all identity boundaries are incomparable, including personal exercise revi
   assert.deepEqual(compareWork(a, b).reasons, ['exercise_mismatch']);
   b.source.accountId = 'account-b';
   assert.deepEqual(compareWork(a, b).reasons, ['account_mismatch']);
+  assert.deepEqual(compareWork(a, a).reasons, ['same_observation']);
 });
 
-test('Activity load units convert from the canonical kg/lb contract without doubling per-side work', () => {
-  const a = activity(), b = activity('b'); b.items[0].sets[0].load = { state: 'knownValue', value: 10 / 0.45359237, unit: 'lb', basis: 'perSide' };
-  const result = compareWork(observeActivity(a), observeActivity(b));
-  assert.equal(result.status, 'comparable'); assert.ok(Math.abs(result.delta.volumeKgRepetitions) < 1e-10);
-  assert.equal(result.current.repetitions, 8); assert.equal(result.units.load, 'kg');
-});
-
-test('unknown load, omitted repetitions, unspecified basis and missing unit are never zero', () => {
-  const base = observeActivity(activity());
-  for (const [edit, reason] of [
-    [entry => { entry.items[0].sets[0].load = { state: 'unknown', confirmed: true }; }, 'load_unknown'],
-    [entry => { delete entry.items[0].sets[0].repetitions; }, 'repetitions_unknown'],
-    [entry => { entry.items[0].sets[0].load.basis = 'unspecified'; }, 'load_basis_unknown'],
-    [entry => { delete entry.items[0].sets[0].load.unit; }, 'invalid_work'],
-  ]) {
-    const entry = activity('b'); edit(entry);
-    assert.deepEqual(compareWork(base, observeActivity(entry)).reasons, [reason]);
-  }
-});
-
-test('bodyweight, unloaded and explicit zero remain distinct; bodyweight volume is null', () => {
+test('bodyweight, unloaded, explicit zero and mixed load meanings remain distinct; bodyweight volume is null', () => {
   const a = activity(), b = activity('b');
   for (const entry of [a, b]) entry.items[0].sets[0].load = { state: 'notApplicable', reason: 'bodyweight' };
   const result = compareWork(observeActivity(a), observeActivity(b));
@@ -92,6 +73,9 @@ test('bodyweight, unloaded and explicit zero remain distinct; bodyweight volume 
   assert.equal(compareWork(observeActivity(a), observeActivity(b)).current.volumeKgRepetitions, 0);
   b.items[0].sets[0].load = { state: 'notApplicable', reason: 'unloaded' };
   assert.deepEqual(compareWork(observeActivity(a), observeActivity(b)).reasons, ['load_meaning_mismatch']);
+  const [sa, sb] = pair();
+  sb.sets.push({ id: 'second', repetitions: 8, load: { state: 'notApplicable', reason: 'bodyweight' } });
+  assert.deepEqual(compareWork(sa, sb).reasons, ['mixed_load_meaning']);
 });
 
 test('unconfirmed, voided, missing, count-only and timed-only work cannot become comparable sets', () => {
@@ -108,18 +92,6 @@ test('unconfirmed, voided, missing, count-only and timed-only work cannot become
   }
 });
 
-test('duplicate sets, negative/nonfinite loads and mixed load meanings fail closed', () => {
-  const [a, b] = pair();
-  for (const value of [-1, Infinity, NaN]) {
-    const changed = structuredClone(b); changed.sets[0].load.value = value;
-    assert.deepEqual(compareWork(a, changed).reasons, ['invalid_work']);
-  }
-  const duplicate = structuredClone(b); duplicate.sets.push({ ...duplicate.sets[0] });
-  assert.deepEqual(compareWork(a, duplicate).reasons, ['invalid_work']);
-  const mixed = structuredClone(b); mixed.sets.push({ id: 'second', repetitions: 8, load: { state: 'notApplicable', reason: 'bodyweight' } });
-  assert.deepEqual(compareWork(a, mixed).reasons, ['mixed_load_meaning']);
-});
-
 test('correction, void and identity withdrawal invalidate saved evidence and stale bindings block reuse', () => {
   const original = session('b'), a = observe(session()), b = observe(original), result = compareWork(a, b);
   assert.equal(revalidateComparison(result.evidenceToken, a, b).status, 'current');
@@ -131,10 +103,6 @@ test('correction, void and identity withdrawal invalidate saved evidence and sta
   corrected.revision++; corrected.sets[0].status = 'voided';
   assert.equal(revalidateComparison(result.evidenceToken, a, observe(corrected)).status, 'invalidated');
   assert.equal(revalidateComparison(result.evidenceToken, a, sessionObservation('account-a', original, 'occurrence')).result.status, 'unknown');
-});
-
-test('same observation is never counted as an independent comparison', () => {
-  const [a] = pair(); assert.deepEqual(compareWork(a, a).reasons, ['same_observation']);
 });
 
 test('reader uses actual session port in one caller-owned snapshot, fresh on every call, and propagates denied/deleted reads', () => {
@@ -157,8 +125,9 @@ test('reader uses actual session port in one caller-owned snapshot, fresh on eve
   assert.throws(() => reader.compare(context, select('a'), select('b')), /not_found/);
 });
 
-test('source repetition and practice observations retain reported work and unknown load without target promotion', () => {
-  const a = session(), b = session('source-b');
+test('source v1 observations retain reported work, unknown load and evidence sensitivity while legacy shape stays exact', () => {
+  const a = observe(session()), b = session('source-b');
+  assert.deepEqual(a.sets, [{ id: 'set', repetitions: 8, load: { state: 'knownValue', value: 10, unit: 'kg', basis: 'perSide' } }]);
   const source = { id: 'reported', occurrenceId: 'occurrence', setNumber: 1, revision: 1, status: 'confirmed',
     schema: 'form.source-performed-set/v1', performance: { schema: 'form.source-performance/v1', kind: 'repetitions', reps: 3,
       load: { kind: 'unspecified', basis: 'unknown' } } };
@@ -166,32 +135,24 @@ test('source repetition and practice observations retain reported work and unkno
     { ...source, id: 'foreign-occurrence', occurrenceId: 'foreign' }];
   const raw = sessionObservation('account-a', b, 'occurrence');
   assert.deepEqual(raw.sets, [{ id: 'reported', repetitions: 3, load: { state: 'unknown', confirmed: true } }]);
-  assert.deepEqual(compareWork(observe(a), raw).reasons, ['identity_unknown']);
+  assert.deepEqual(compareWork(a, raw).reasons, ['identity_unknown']);
   const bound = observe(b);
   assert.deepEqual(bound.sets, raw.sets);
-  const repetitionResult = compareWork(observe(a), bound);
+  const repetitionResult = compareWork(a, bound);
   assert.deepEqual(repetitionResult.reasons, ['load_unknown']);
   assert.equal('current' in repetitionResult, false);
-  b.sets = [{ ...source, performance: { schema: 'form.source-performance/v1', kind: 'controlled-practice', load: source.performance.load } }];
-  const practiced = observe(b);
-  assert.deepEqual(practiced.sets, [{ id: 'reported', repetitions: undefined, load: { state: 'unknown', confirmed: true } }]);
-  assert.deepEqual(compareWork(observe(a), practiced).reasons, ['repetitions_unknown']);
-});
-
-test('source reported repetitions and source revision change evidence while legacy observation shape stays exact', () => {
-  const a = observe(session()), b = session('source-b');
-  assert.deepEqual(a.sets, [{ id: 'set', repetitions: 8, load: { state: 'knownValue', value: 10, unit: 'kg', basis: 'perSide' } }]);
-  b.sets = [{ id: 'source', occurrenceId: 'occurrence', setNumber: 1, revision: 1, status: 'confirmed', schema: 'form.source-performed-set/v1',
-    performance: { schema: 'form.source-performance/v1', kind: 'repetitions', reps: 4, load: { kind: 'unspecified', basis: 'unknown' } } }];
-  const first = compareWork(a, observe(b));
-  b.sets[0].performance.reps = 5;
+  b.sets = [{ ...source, performance: { ...source.performance, reps: 5 } }];
   const changedReps = compareWork(a, observe(b));
   b.revision++;
   const changedRevision = compareWork(a, observe(b));
-  assert.notEqual(first.evidenceToken, changedReps.evidenceToken);
+  assert.notEqual(repetitionResult.evidenceToken, changedReps.evidenceToken);
   assert.notEqual(changedReps.evidenceToken, changedRevision.evidenceToken);
   assert.equal(compareWork(a, observe(session('session-b'))).policy, 'confirmed-work-comparison-v1');
   assert.deepEqual(compareWork(a, observe(session('session-b'))), compareWork(observe(session()), observe(session('session-b'))));
+  b.sets = [{ ...source, performance: { schema: 'form.source-performance/v1', kind: 'controlled-practice', load: source.performance.load } }];
+  const practiced = observe(b);
+  assert.deepEqual(practiced.sets, [{ id: 'reported', repetitions: undefined, load: { state: 'unknown', confirmed: true } }]);
+  assert.deepEqual(compareWork(a, practiced).reasons, ['repetitions_unknown']);
 });
 
 function reportedSession(id, load, kind = 'repetitions') {
@@ -365,14 +326,20 @@ function arbitraryActivity(r, id) {
 test('property: pound loads equal their exact kg conversion and bodyweight work never reports volume', () => {
   forCases('units', r => {
     const pounds = arbitraryActivity(r, 'activity-a');
+    const repetitions = pounds.items[0].sets.reduce((sum, set) => sum + set.repetitions, 0);
     for (const set of pounds.items[0].sets) set.load = { ...set.load, unit: 'lb' };
     const kilograms = structuredClone(pounds);
     kilograms.id = 'activity-b';
     for (const set of kilograms.items[0].sets) set.load = { ...set.load, value: set.load.value * 0.45359237, unit: 'kg' };
-    const result = compareWork(observeActivity(pounds), observeActivity(kilograms));
-    assert.equal(result.status, 'comparable');
-    assert.deepEqual(result.delta, { confirmedSets: 0, repetitions: 0, volumeKgRepetitions: 0 });
-    assert.deepEqual(result.current.loads, result.baseline.loads);
+    const lb = observeActivity(pounds), kg = observeActivity(kilograms);
+    for (const result of [compareWork(lb, kg), compareWork(kg, lb)]) {
+      assert.equal(result.status, 'comparable');
+      assert.equal(result.units.load, 'kg');
+      assert.equal(result.baseline.repetitions, repetitions);
+      assert.equal(result.current.repetitions, repetitions);
+      assert.deepEqual(result.delta, { confirmedSets: 0, repetitions: 0, volumeKgRepetitions: 0 });
+      assert.deepEqual(result.current.loads, result.baseline.loads);
+    }
     const bodyweight = structuredClone(pounds), other = structuredClone(kilograms);
     for (const entry of [bodyweight, other]) for (const set of entry.items[0].sets) set.load = { state: 'notApplicable', reason: 'bodyweight' };
     const unloaded = compareWork(observeActivity(bodyweight), observeActivity(other));

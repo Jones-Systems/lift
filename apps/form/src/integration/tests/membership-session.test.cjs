@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
 const modules = new Map();
 const device = new Map();
@@ -24,9 +25,9 @@ function load(name) {
     return { ApiError: load('api/transport.ts').ApiError, formApi: {}, commandKey: randomUUID };
   }
   const module = { exports: {} }; modules.set(file, module);
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('require', 'module', 'exports', code)(name => {
     if (name === 'expo-secure-store') return secureStore;
     if (name === 'expo-crypto') return { CryptoDigestAlgorithm: { SHA256: 'sha256' },

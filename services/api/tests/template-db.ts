@@ -10,7 +10,14 @@ let templateRoot: string | null = null;
 const migratedTemplates = new Map<string, string>();
 const seededTemplates = new Map<string, Promise<string>>();
 const seededStateTemplates = new Map<string, Promise<{ templatePath: string; state: unknown }>>();
+const memoryTemplates = new Map<string, Buffer>();
 let ledgerTemplate: string | null = null;
+
+function clearSidecars(targetPath: string): void {
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    rmSync(targetPath + suffix, { force: true });
+  }
+}
 
 function checkpointTemplate(templatePath: string): void {
   const db = new Database(templatePath, { fileMustExist: true });
@@ -19,6 +26,7 @@ function checkpointTemplate(templatePath: string): void {
   } finally {
     db.close();
   }
+  clearSidecars(templatePath);
 }
 
 function rootDir(): string {
@@ -93,6 +101,7 @@ export async function copySeededStorageTemplate(
     seededTemplates.set(key, pending);
   }
   const templatePath = await pending;
+  clearSidecars(targetPath);
   copyFileSync(templatePath, targetPath);
   chmodSync(targetPath, 0o600);
 }
@@ -123,7 +132,28 @@ export async function copySeededStorageTemplateWithState<T>(
     seededStateTemplates.set(key, pending);
   }
   const { templatePath, state } = await pending;
+  clearSidecars(targetPath);
   copyFileSync(templatePath, targetPath);
   chmodSync(targetPath, 0o600);
   return structuredClone(state) as T;
+}
+
+export function cloneMemoryDatabase(
+  key: string,
+  build: (db: Database.Database) => void,
+): Database.Database {
+  let snapshot = memoryTemplates.get(key);
+  if (!snapshot) {
+    const db = new Database(':memory:');
+    try {
+      build(db);
+      snapshot = db.serialize();
+    } finally {
+      db.close();
+    }
+    memoryTemplates.set(key, snapshot);
+  }
+  const cloned = new Database(snapshot);
+  cloned.pragma('foreign_keys = ON');
+  return cloned;
 }

@@ -1,6 +1,8 @@
-// Manual measurements and guided photos have separate consent and lifetimes. These screens don't save or
-// upload entries. A shell binding alone cannot enable capture or analysis, or confirm native cleanup.
-import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+// Manual measurements and the optional Body Scan have separate consent and lifetimes. Manual entries stay on this
+// screen. Body Scan photos stay in native memory and are never saved or uploaded; only derived proportion ranges are
+// saved, and only after an explicit Save to profile. A shell binding alone cannot enable capture or analysis.
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import type { BodyScanStore } from '../api/bodyScans';
 import { AccessibilityInfo, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
 import { L, t } from '../features/shared/tokens';
@@ -17,7 +19,10 @@ import {
 import {
   BODY_COPY as C, CAPABILITY_TITLES, CHECKLIST_COPY, DRAFT_ERROR_COPY, INSTRUMENT_COPY, MEASURED_BY_COPY, UNAVAILABLE_COPY, sideLabel,
 } from './copy';
-import { useGuidedPhoto } from './GuidedPhotoSession';
+import { useGuidedPhoto, type SavedScanControls } from './GuidedPhotoSession';
+import { bodyScanStoreFor } from './scanStore';
+import { ProportionRows, StructuralNotes, confidenceLabel } from './ScanResult';
+import { savedBodyProportions } from './scan/proportions';
 import type { PhotoSession } from './qualifiedCapture';
 import {
   bodyStepDirection, bodyStepIndex, computedCount, errorsByField, isRatioGap, ratioCards, type BodyNavIntent, type RatioBar,
@@ -39,6 +44,8 @@ export type BodyFlowProps = {
   onClose: () => void;
   /** 'choices' opens the read-only body data choices page (Settings privacy rows). Default 'overview'. */
   entry?: BodyEntry;
+  /** Saved Body Scan results for this sign-in. Defaults to the Form API when a photo session is present. */
+  scans?: BodyScanStore | null;
 };
 
 const NAV_NAME: Record<BodyRoute, string> = {
@@ -54,10 +61,12 @@ const UNAVAILABLE_ROWS = ['cameraCapture', 'automaticEstimates', 'anatomicalAsse
 /** The session-only reminder shows from the protocol step on, once the explicit choice has been made. */
 const PILL_ROUTES: readonly BodyRoute[] = ['protocol', 'measure', 'results'];
 
-export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', photoSession }: BodyFlowProps) {
+export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', photoSession, scans }: BodyFlowProps) {
   const [state, dispatch] = useReducer(bodyReducer, undefined, () => createBodySession(accountId, entry));
+  const store = useMemo(() => scans !== undefined ? scans
+    : photoSession?.accountId === accountId ? bodyScanStoreFor(photoSession) : null, [scans, photoSession, accountId]);
   const { screen: photoScreen, finish: finishPhotos, ...photos } =
-    useGuidedPhoto(photoSession, { accountId, generation: state.generation });
+    useGuidedPhoto(photoSession, { accountId, generation: state.generation }, store);
   const [covered, setCovered] = useState(false);
   const [clearedNotice, setClearedNotice] = useState(false);
   const latest = useRef(state);
@@ -170,7 +179,7 @@ export type BodyPageProps = {
   seen?: Map<string, number>;
 };
 type PageProps = BodyPageProps;
-type PhotoOptions = Pick<ReturnType<typeof useGuidedPhoto>, 'allowed' | 'start' | 'message'>;
+type PhotoOptions = Pick<ReturnType<typeof useGuidedPhoto>, 'allowed' | 'start' | 'message' | 'savedScan'>;
 
 /** The real Measure and Results pages, for the fixture-only gallery frames (BodyGallery). */
 export { Measure as BodyMeasurePage, Results as BodyResultsPage };
@@ -216,7 +225,7 @@ function statusValue(advanced: boolean, capability: BodyCapability): string | nu
 /* ---------------- overview ---------------- */
 
 function Overview({ send, advanced, nav, notice, close, photos }: PageProps & { photos: PhotoOptions }) {
-  const { allowed: guided, start: startPhotos, message: photoMessage } = photos;
+  const { allowed: guided, start: startPhotos, message: photoMessage, savedScan } = photos;
   const manual = BODY_CAPABILITIES.manualSession;
   const unavailable = UNAVAILABLE_ROWS.filter(id => !guided || (id !== 'cameraCapture' && id !== 'automaticEstimates'));
   return (
@@ -229,10 +238,11 @@ function Overview({ send, advanced, nav, notice, close, photos }: PageProps & { 
       <RowGroup heading={C.overview.availableHeading}>
         <AccountRow label={C.overview.manual} detail={C.overview.manualDetail} value={statusValue(advanced, manual)} />
         <AccountRow label={C.overview.checklist} detail={C.overview.checklistDetail} last={!guided} />
-        {guided ? <AccountRow testID="body-guided-photos" label="Guided photos" onPress={startPhotos}
-          detail={startPhotos ? 'Review a front and side view, then choose whether to compare proportions on this device.' : photoMessage}
+        {guided ? <AccountRow testID="body-guided-photos" label="Body Scan" onPress={startPhotos}
+          detail={startPhotos ? 'Take a front and side photo to estimate your proportion ranges on this device. Photos are never saved.' : photoMessage}
           last /> : null}
       </RowGroup>
+      <SavedScan controls={savedScan} />
       {photoMessage && (!guided || startPhotos)
         ? <Section tight><Notice kind="info" text={photoMessage} captureId="body-photo-status" announce /></Section> : null}
       <RowGroup heading={C.overview.unavailableHeading}>
@@ -526,6 +536,47 @@ function Limits({ nav }: PageProps) {
         ))}
       </RowGroup>
     </Screen>
+  );
+}
+
+/* ---------------- saved Body Scan: derived ranges only, explicit delete ---------------- */
+
+function SavedScan({ controls }: { controls: SavedScanControls }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { saved, remove } = controls;
+  if (saved.status === 'error') {
+    return <Section tight><Notice kind="info" captureId="body-saved-scan-error" text="Your saved Body Scan couldn’t be loaded. Try again later." /></Section>;
+  }
+  if (saved.status !== 'ready' || !saved.scan) return null;
+  const proportions = savedBodyProportions(saved.scan);
+  const erase = () => {
+    if (!remove || deleting) return;
+    setDeleting(true); setFailed(false);
+    void remove().then(ok => { setDeleting(false); setConfirming(false); setFailed(!ok); });
+  };
+  return (
+    <>
+      <ProportionRows ranges={saved.scan.ranges} confidence={saved.scan.confidence} />
+      <Section tight>
+        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${saved.scan.createdAt.slice(0, 10)} · ${confidenceLabel(saved.scan.confidence)} confidence. Derived numbers only; no photos are kept.`}</Txt>
+      </Section>
+      <StructuralNotes notes={proportions.structuralNotes} />
+      <Section tight>
+        {failed ? <Notice kind="error" announce captureId="body-saved-scan-delete-failed" text="Form couldn’t confirm the delete. Try again." /> : null}
+        {confirming ? (
+          <>
+            <PlainAction captureId="body-saved-scan-delete-confirm" label={deleting ? 'Deleting…' : 'Delete permanently'} chevron={null}
+              tone="ink" disabled={deleting} onPress={erase} />
+            <PlainAction captureId="body-saved-scan-keep" label="Keep saved scan" chevron={null} disabled={deleting}
+              onPress={() => setConfirming(false)} />
+          </>
+        ) : remove ? (
+          <PlainAction captureId="body-saved-scan-delete" label="Delete saved scan" chevron={null} onPress={() => setConfirming(true)} />
+        ) : null}
+      </Section>
+    </>
   );
 }
 

@@ -293,7 +293,7 @@ test('the selected offer is refreshed by ID and a pending approval finishes afte
   expect(f.purchases).toHaveLength(1);
 });
 
-const interruptions = ['leave', 'resume', 'replace session', 'receive transaction'];
+const interruptions = ['leave', 'resume', 'replace session', 'receive transaction'] as const;
 test.each(interruptions)('an outstanding eligibility check cannot buy after %s', async action => {
   const f = await mount();
   let release!: (response: Response) => void;

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 const { pathToFileURL } = require('node:url');
 const root = path.resolve(__dirname, '../../..');
 function loader() {
@@ -12,9 +13,9 @@ function loader() {
     assert.ok(file.startsWith(root + path.sep));
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: {
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-    } }).outputText;
+    });
     new Function('require', 'module', 'exports', code)(name => {
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
       return load(path.relative(root, path.resolve(path.dirname(file), name)));

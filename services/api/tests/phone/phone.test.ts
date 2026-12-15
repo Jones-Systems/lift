@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { chmodSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { betterAuth } from 'better-auth';
 import { bearer } from 'better-auth/plugins/bearer';
@@ -14,6 +15,7 @@ import { DomainError } from '../../src/errors.js';
 import { createPhoneAuth, isPhoneEmail, phoneMigrationSql } from '../../src/phone/index.js';
 import { PhoneChallenges, phoneEmail, phoneLifetimeMs } from '../../src/phone/challenges.js';
 import { normalizePhone, ProviderUnknown, TwilioVerify, type ManagedPhoneProvider, type PhoneConfiguration } from '../../src/phone/provider.js';
+import { copySeededStorageTemplate } from '../template-db.js';
 
 const secret = 'synthetic-phone-auth-secret-never-a-real-provider-key';
 const phones = ['+12025550101', '+12025550102'];
@@ -23,21 +25,55 @@ const binding = () => randomBytes(32).toString('base64url');
 const key = () => randomUUID();
 const sid = `VE${'4'.repeat(32)}`;
 const cleanup = new Set<() => void>();
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => {
-  for (const dispose of cleanup) dispose();
-  process.exit(signal === 'SIGINT' ? 130 : 143);
-});
+let signalsAttached = false;
+const detachSignalHandlers = () => {
+  if (!signalsAttached || cleanup.size > 0) return;
+  signalsAttached = false;
+  process.off('SIGINT', onSigint);
+  process.off('SIGTERM', onSigterm);
+};
+const handleSignal = (signal: NodeJS.Signals) => {
+  process.exitCode = signal === 'SIGINT' ? 130 : 143;
+  const active = [...cleanup];
+  cleanup.clear();
+  detachSignalHandlers();
+  for (const dispose of active) {
+    try { dispose(); } catch (error) { console.error('Phone fixture cleanup failed', error); }
+  }
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+};
+const onSigint = () => handleSignal('SIGINT');
+const onSigterm = () => handleSignal('SIGTERM');
+const attachSignalHandlers = () => {
+  if (signalsAttached) return;
+  signalsAttached = true;
+  process.once('SIGINT', onSigint);
+  process.once('SIGTERM', onSigterm);
+};
 async function fixture(run: (f: { db: Sqlite; restart: () => Sqlite }) => Promise<void>) {
-  const parent = resolve('tests/phone/.scratch'); mkdirSync(parent, { recursive: true });
-  const root = mkdtempSync(join(parent, 'phone-')), path = join(root, 'durable.sqlite');
-  let db = new Database(path);
-  const dispose = () => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); };
+  const root = mkdtempSync(join(tmpdir(), 'phone-'));
+  chmodSync(root, 0o700);
+  const path = join(root, 'durable.sqlite');
+  let db: Sqlite | undefined;
+  const dispose = () => { if (db?.open) db.close(); rmSync(root, { recursive: true, force: true }); };
   cleanup.add(dispose);
+  attachSignalHandlers();
   try {
+    await copySeededStorageTemplate(path, 'phone-migrated-v1', async templatePath => {
+      const seed = new Database(templatePath);
+      try {
+        seed.pragma('foreign_keys=ON'); seed.pragma('journal_mode=WAL'); seed.pragma('synchronous=FULL');
+        await migrate(seed, templatePath);
+      } finally { seed.close(); }
+    });
+    db = new Database(path);
     db.pragma('foreign_keys=ON'); db.pragma('journal_mode=WAL'); db.pragma('synchronous=FULL');
-    await migrate(db, path);
-    await run({ db, restart: () => { db.close(); db = new Database(path); db.pragma('foreign_keys=ON'); return db; } });
-  } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+    await run({ db, restart: () => { db!.close(); db = new Database(path); db.pragma('foreign_keys=ON'); return db; } });
+  } finally {
+    try { dispose(); }
+    finally { cleanup.delete(dispose); detachSignalHandlers(); }
+    assert.equal(existsSync(root), false);
+  }
 }
 const errorCode = (code: string) => (error: unknown) => error instanceof DomainError && error.code === code;
 

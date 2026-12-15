@@ -32,18 +32,21 @@ test('legacy reads require caller transaction and lifecycle checks before and af
   f.suppress(f.contexts.A.accountId);
   assert.throws(() => f.db.transaction(() => f.legacy.listCompletedEvidence(f.contexts.A.accountId, '2026-10-01', '2026-10-09', 'UTC')).deferred(), code('account_disabled'));
 });
-for (const [name, overrides] of Object.entries({
-  extra: { transcript: 'SYNTHETIC_REJECTED' }, duplicate: { items: Array(2).fill({ id: 'same-item', exerciseId: 'floor-press', setTarget: 1, repMin: 1, repMax: 2, targetKg: 0 }) },
-  reversed: { items: [{ id: 'same-item', exerciseId: 'floor-press', setTarget: 1, repMin: 9, repMax: 2, targetKg: 0 }] },
-  nullTarget: { items: [{ id: 'same-item', exerciseId: 'floor-press', setTarget: 1, repMin: 1, repMax: 2, targetKg: null }] },
-  mapping: { items: [{ id: 'same-item', exerciseId: 'supported-row', setTarget: 1, repMin: 1, repMax: 2, targetKg: 0 }] },
-  oversize: { name: 'x'.repeat(legacyReadLimits.planBytes + 1) },
-})) {
-  test(`existing ${name} snapshot fails unavailable rather than missing or substituted`, t => {
-    const f = fixture(); t.after(() => f.db.close()); seedPlan(f.db, f.contexts.A.accountId, 'same-plan', 1, overrides);
-    assert.throws(() => f.db.transaction(() => f.legacy.readPlanRevision(f.contexts.A.accountId, 'same-plan', 1)).deferred(), invalid);
+test('existing invalid snapshots fail unavailable rather than missing or substituted', t => {
+  const f = fixture(); t.after(() => f.db.close());
+  const cases = Object.entries({
+    extra: { transcript: 'SYNTHETIC_REJECTED' }, duplicate: { items: Array(2).fill({ id: 'same-item', exerciseId: 'floor-press', setTarget: 1, repMin: 1, repMax: 2, targetKg: 0 }) },
+    reversed: { items: [{ id: 'same-item', exerciseId: 'floor-press', setTarget: 1, repMin: 9, repMax: 2, targetKg: 0 }] },
+    nullTarget: { items: [{ id: 'same-item', exerciseId: 'floor-press', setTarget: 1, repMin: 1, repMax: 2, targetKg: null }] },
+    mapping: { items: [{ id: 'same-item', exerciseId: 'supported-row', setTarget: 1, repMin: 1, repMax: 2, targetKg: 0 }] },
+    oversize: { name: 'x'.repeat(legacyReadLimits.planBytes + 1) },
   });
-}
+  for (const [index, [name, overrides]] of cases.entries()) {
+    const rev = index + 1;
+    seedPlan(f.db, f.contexts.A.accountId, 'same-plan', rev, overrides);
+    assert.throws(() => f.db.transaction(() => f.legacy.readPlanRevision(f.contexts.A.accountId, 'same-plan', rev)).deferred(), invalid, name);
+  }
+});
 test('malformed persisted JSON is unavailable under a deliberately corrupt synthetic dataset', t => {
   const f = fixture(); t.after(() => f.db.close()); seedPlan(f.db, f.contexts.A.accountId);
   f.db.pragma('ignore_check_constraints = ON');
@@ -91,18 +94,18 @@ test('latest completed sets count distinct occurrences; active/draft/void/empty 
   assert.equal(last.sessionRevision, 4); assert.equal(last.hasConfirmedPerformance, false); assert.equal(last.confirmedOccurrenceCount, 0);
   assert.ok(!('workoutMinutes' in last)); assert.ok(!('completedAt' in last));
 });
-for (const [date, zone] of [['2026-03-08', 'America/New_York'], ['2026-11-01', 'America/New_York'],
-  ['2026-10-09', 'Asia/Kathmandu'], ['2026-10-04', 'Australia/Lord_Howe']] as const) {
-  test(`civil ${date} ${zone} uses inclusive start/exclusive actual next boundary`, t => {
-    const f = fixture(); t.after(() => f.db.close()); seedPlan(f.db, f.contexts.A.accountId);
+test('civil DST and non-hour zones use inclusive start and exclusive next boundary', t => {
+  const f = fixture(); t.after(() => f.db.close()); seedPlan(f.db, f.contexts.A.accountId);
+  for (const [index, [date, zone]] of ([['2026-03-08', 'America/New_York'], ['2026-11-01', 'America/New_York'],
+    ['2026-10-09', 'Asia/Kathmandu'], ['2026-10-04', 'Australia/Lord_Howe']] as const).entries()) {
     const bounds = dayBoundaries(date, zone);
-    seedSession(f.db, f.contexts.A.accountId, 'included', bounds.dayStartAt);
-    seedSession(f.db, f.contexts.A.accountId, 'excluded-before', new Date(Date.parse(bounds.dayStartAt) - 1).toISOString());
-    seedSession(f.db, f.contexts.A.accountId, 'excluded-after', bounds.dayEndAt);
+    seedSession(f.db, f.contexts.A.accountId, `included-${index}`, bounds.dayStartAt);
+    seedSession(f.db, f.contexts.A.accountId, `excluded-before-${index}`, new Date(Date.parse(bounds.dayStartAt) - 1).toISOString());
+    seedSession(f.db, f.contexts.A.accountId, `excluded-after-${index}`, bounds.dayEndAt);
     const rows = f.db.transaction(() => f.legacy.listCompletedEvidence(f.contexts.A.accountId, date, date, zone)).deferred();
-    assert.deepEqual(rows.map(row => [row.sessionId, row.localDate]), [['included', date]]);
-  });
-}
+    assert.deepEqual(rows.map(row => [row.sessionId, row.localDate]), [[`included-${index}`, date]], `${date} ${zone}`);
+  }
+});
 test('full known history beyond 366 days remains available; skipped endpoints and invalid ranges fail', t => {
   const f = fixture(); t.after(() => f.db.close()); seedPlan(f.db, f.contexts.A.accountId);
   seedSession(f.db, f.contexts.A.accountId, 'old-session', '2020-01-01T16:00:00.000Z');
@@ -136,8 +139,8 @@ test('legacy GET reader performs no writes, opens no transaction, and rechecks e
   assert.equal(f.sql.filter(sql => /^BEGIN/.test(sql)).length, 1);
   assert.ok(!f.sql.some(sql => /^(INSERT|UPDATE|DELETE|CREATE)/.test(sql)));
 });
-for (const mode of ['sessions', 'setsPerSession', 'totalSets'] as const) {
-  test(`${mode} overflow sentinel fails the entire projection without truncation`, () => {
+test('session, per-session set and total set overflow sentinels fail without truncation', () => {
+  for (const mode of ['sessions', 'setsPerSession', 'totalSets'] as const) {
     const limits: number[] = [];
     const sessions = Array.from({ length: mode === 'sessions' ? 10_001 : mode === 'totalSets' ? 21 : 1 }, (_, i) =>
       ({ id: `session-${i}`, revision: 1, started_at: '2026-10-09T16:00:00.000Z' }));
@@ -149,9 +152,9 @@ for (const mode of ['sessions', 'setsPerSession', 'totalSets'] as const) {
       return Array.from({ length: count }, (_, i) => ({ id: `set-${i}`, occurrence_id: `occurrence-${i}`, reps: 8, matched_occurrence: `occurrence-${i}` }));
     } }; } } as unknown as Sqlite;
     const reader = createLegacyTrainingReader({ db, assertReadable() {} });
-    assert.throws(() => reader.listCompletedEvidence('form-A', '2020-01-01', '2026-10-09', 'UTC'), invalid);
-    assert.equal(limits[0], 10_001);
-    if (mode !== 'sessions') assert.ok(limits.slice(1).every(limit => limit <= 5001));
-    if (mode === 'totalSets') assert.equal(limits.at(-1), 1);
-  });
-}
+    assert.throws(() => reader.listCompletedEvidence('form-A', '2020-01-01', '2026-10-09', 'UTC'), invalid, mode);
+    assert.equal(limits[0], 10_001, mode);
+    if (mode !== 'sessions') assert.ok(limits.slice(1).every(limit => limit <= 5001), mode);
+    if (mode === 'totalSets') assert.equal(limits.at(-1), 1, mode);
+  }
+});

@@ -214,24 +214,26 @@ test('AUTH03 explicit shell Settings reacquisition keeps saved mutation across a
   } finally { controller?.dispose(); f.dispose(); }
 });
 
-for (const resource of ['account', 'settings', 'entitlements']) test(`AUTH03 mismatched ${resource} UUID cannot enter fresh Settings or replace original private cache`, async () => {
-  const f = await fixture(); let controller;
-  try {
-    const ctx = await f.enter(), generation = f.home().sessionGeneration; controller = createController(ctx);
-    await requestCode(controller); await controller.confirm(otp);
-    const key = resource + 'Read';
-    f[key] = () => json(resource === 'account' ? { ...account(), accountId: 'foreign' } : { accountId: 'foreign' });
-    await ctx.reload(); assert.ok(find(f.render(), 'Security'));
-    assert.equal(f.data().account.accountId, 'original'); assert.equal(f.data().settings.identity.email, 'original@synthetic.invalid');
-    assert.equal(f.home().sessionGeneration, generation); assert.equal(controller.snapshot().status, 'saved');
-    assert.equal(ctx.isCurrentSession(), true); assert.equal(f.confirmations().length, 1);
-    f[key] = null; await ctx.reload(); f.render(); assert.notEqual(f.home().sessionGeneration, generation);
-    assert.equal(f.settings().settings.identity.email, nextEmail); assert.equal(f.confirmations().length, 1);
-  } finally { controller?.dispose(); f.dispose(); }
+test('AUTH03 mismatched account, settings or entitlements UUID cannot enter fresh Settings or replace original private cache', async () => {
+  for (const resource of ['account', 'settings', 'entitlements']) {
+    const f = await fixture(); let controller;
+    try {
+      const ctx = await f.enter(), generation = f.home().sessionGeneration; controller = createController(ctx);
+      await requestCode(controller); await controller.confirm(otp);
+      const key = resource + 'Read';
+      f[key] = () => json(resource === 'account' ? { ...account(), accountId: 'foreign' } : { accountId: 'foreign' });
+      await ctx.reload(); assert.ok(find(f.render(), 'Security'));
+      assert.equal(f.data().account.accountId, 'original'); assert.equal(f.data().settings.identity.email, 'original@synthetic.invalid');
+      assert.equal(f.home().sessionGeneration, generation); assert.equal(controller.snapshot().status, 'saved');
+      assert.equal(ctx.isCurrentSession(), true); assert.equal(f.confirmations().length, 1);
+      f[key] = null; await ctx.reload(); f.render(); assert.notEqual(f.home().sessionGeneration, generation);
+      assert.equal(f.settings().settings.identity.email, nextEmail); assert.equal(f.confirmations().length, 1);
+    } finally { controller?.dispose(); f.dispose(); }
+  }
 });
 
-for (const phase of ['confirm', 'read']) for (const effect of ['navigation', 'unmount', 'auth'])
-  test(`AUTH03 ${effect} during ${phase} expires credential context and drops late private controller results`, async () => {
+test('AUTH03 navigation, unmount and auth change during confirm or read expire credential context and drop late results', async () => {
+  for (const phase of ['confirm', 'read']) for (const effect of ['navigation', 'unmount', 'auth']) {
     const f = await fixture(), late = deferred(); let controller, pending;
     try {
       const ctx = await f.enter();
@@ -251,7 +253,8 @@ for (const phase of ['confirm', 'read']) for (const effect of ['navigation', 'un
       assert.equal(f.calls.length, count); assert.equal(f.confirmations().length, 1); assert.equal(f.revocations().length, 0);
       if (effect === 'auth') { assert.equal(f.data().account, null); assert.equal(f.clears.length, 0); assert.ok(f.saves.includes('synthetic-foreign')); }
     } finally { late.resolve(json({ success: true })); await pending; controller?.dispose(); f.dispose(); }
-  });
+  }
+});
 
 test('AUTH03 late shell reacquisition after foreign auth cannot publish original data or clear replacement bearer', async () => {
   const f = await fixture(), late = deferred(); let controller, returning;

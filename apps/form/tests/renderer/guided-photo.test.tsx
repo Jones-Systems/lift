@@ -1,39 +1,58 @@
 import React, { useLayoutEffect } from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AppState, BackHandler, View, type AppStateStatus } from 'react-native';
 import { BodyFlow } from '../../src/body/BodyFlow';
 import type {
-  CaptureCleanup, CaptureLease, CapturePreview, CaptureScope, CaptureView, PhotoAnalysisConsent,
+  CaptureCleanup, CaptureLease, CapturePreview, CaptureScope, PhotoAnalysisConsent,
   PhotoCapturePort, PhotoCapturePreviewRenderer,
 } from '../../src/body/capture';
 import * as capture from '../../src/body/qualifiedCapture';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
+import type { BodyScanSaveInput, SavedBodyScan } from '../../src/body/scan/proportions';
+import { ApiError } from '../../src/api/transport';
 import * as native from '../../src/native/runtime';
 
 afterEach(async () => { await cleanup(); });
 
-function observation(view: CaptureView, frameId: string) {
-  const point = (x: number, y: number) => ({ x: 0.5 + x, y, confidence: 0.9 });
-  const joints: Record<string, ReturnType<typeof point>> = { nose: point(0, 0.1) };
-  for (const [name, sign] of [['left', 1], ['right', -1]] as const) {
-    const leg = sign * (view === 'front' ? 0.06 : 0.01);
-    joints[name + 'Shoulder'] = point(sign * (view === 'front' ? 0.09 : 0.01), 0.2);
-    joints[name + 'Hip'] = point(leg, 0.5);
-    joints[name + 'Knee'] = point(leg, 0.7);
-    joints[name + 'Ankle'] = point(leg, 0.9);
-    if (view === 'front') {
-      joints[name + 'Elbow'] = point(sign * 0.21, 0.2);
-      joints[name + 'Wrist'] = point(sign * 0.31, 0.2);
-    }
-  }
-  return { view, frameId, aspectRatio: 1, personAligned: true, personCount: 1, poseCount: 1, confidence: 0.9, joints };
+type ScanFixture = {
+  pair(decision: PhotoAnalysisConsent, options?: Record<string, unknown>): { side: Record<string, unknown> } & Record<string, unknown>;
+  sideTorsoFor(ratio: number): number;
+};
+// The same synthetic geometry the engine suites use; no image or person is involved.
+const scan = require('../../src/body/__tests__/scanFixture.cjs') as ScanFixture;
+const pair = (decision: PhotoAnalysisConsent, options?: Record<string, unknown>) => scan.pair(decision, options);
+
+function savedScan(id: string): SavedBodyScan {
+  const range = (value: number, low: number, high: number) => ({ value, low, high });
+  return { id, createdAt: '2026-12-15T10:00:01.000Z', schema: 'form.body-scan/v1', method: 'projected_2d_v1',
+    confidence: 'medium', minimumConfidence: 0.8, disagreement: 0.03,
+    ranges: { torsoToLeg: range(0.615, 0.55, 0.68), shoulderToHip: range(1.429, 1.28, 1.58),
+      upperArmToForearm: range(1, 0.92, 1.08), armSpanToHeight: range(0.857, 0.79, 0.93) },
+    femurToTibiaRatio: 1, capture: { motion: 'measured', maxTiltDeg: 0.5, shortEdgePx: 1200, lensType: 'rear_wide',
+      zoomFactor: 1, visionRevision: 1 }, consentedAt: '2026-12-15T10:00:00.000Z' } as SavedBodyScan;
 }
 
-function pair(decision: PhotoAnalysisConsent) {
-  return { leaseId: decision.leaseId, operationId: decision.operationId,
-    front: observation('front', decision.frontFrameId), side: observation('side', decision.sideFrameId) };
+function scanStore() {
+  const saved: SavedBodyScan[] = [];
+  let id = 0;
+  return {
+    saved,
+    latest: jest.fn(async (): Promise<SavedBodyScan | null> => saved.at(-1) ?? null),
+    list: jest.fn(async () => [...saved].reverse()),
+    save: jest.fn(async (input: BodyScanSaveInput, _key: string): Promise<SavedBodyScan> => {
+      const stored = { ...input, id: 'synthetic-scan-' + ++id, createdAt: '2026-12-15T10:00:01.000Z' } as SavedBodyScan;
+      saved.push(stored);
+      return stored;
+    }),
+    remove: jest.fn(async (removed: string, _key: string) => {
+      const index = saved.findIndex(item => item.id === removed);
+      if (index >= 0) saved.splice(index, 1);
+    }),
+    latestProportions: jest.fn(async () => null),
+  };
 }
+type Store = ReturnType<typeof scanStore>;
 
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const next = () => press('photo-next');
@@ -84,9 +103,10 @@ function fixture() {
     }, [ref]);
     return <View testID="synthetic-preview" />;
   }
-  const body = (host = session) => (
+  const scans = scanStore();
+  const body = (host = session, store: Store = scans) => (
     <MotionProvider reduceMotion>
-      <BodyFlow appMode="basic" onClose={onClose} accountId={host.accountId} photoSession={host} />
+      <BodyFlow appMode="basic" onClose={onClose} accountId={host.accountId} photoSession={host} scans={store} />
     </MotionProvider>
   );
   const listeners = new Set<(value: AppStateStatus) => void>();
@@ -100,7 +120,7 @@ function fixture() {
     await press('body-guided-photos');
     return rendered;
   }
-  return { port, renderer, session, controller, cleanups, calls, analyses, scopes, cancelled, shown, open, body, onClose,
+  return { port, renderer, session, controller, cleanups, calls, analyses, scopes, cancelled, shown, open, body, onClose, scans,
     appState: (state: AppStateStatus) => act(async () => { listeners.forEach(listener => listener(state)); }) };
 }
 
@@ -121,20 +141,22 @@ async function confirmPair() {
   expect(screen.getByTestId('photo-pair')).toBeTruthy();
 }
 
-test('a shell binding alone cannot probe the disabled camera or change manual entry', async () => {
+test('without the native module a shell binding keeps Body Scan unavailable and manual entry unchanged', async () => {
   const bind = jest.spyOn(native, 'bindFormNativeModule');
   await render(fixture().body());
+  // Body Scan is enabled, so the binding is probed; without the native module (web, Expo Go, older builds) it stays unavailable.
+  expect(bind).toHaveBeenCalledWith('FormPhotoCapture');
+  expect(screen.getAllByText(/needs the Form iPhone app with camera access/).length).toBeGreaterThan(0);
   expect(screen.queryByTestId('body-guided-photos')).toBeNull();
-  expect(screen.getByTestId('body-unavailable-cameraCapture')).toBeTruthy();
-  expect(screen.getByTestId('body-unavailable-automaticEstimates')).toBeTruthy();
-  expect(screen.getByText(/Photo capture is off because Form hasn’t verified/)).toBeTruthy();
-  expect(screen.getByText(/Form hasn’t verified a method for estimating measurements/)).toBeTruthy();
+  // Both photo rows say why they are unavailable.
+  for (const id of ['cameraCapture', 'automaticEstimates']) {
+    expect(within(screen.getByTestId(`body-unavailable-${id}`)).getByText(/needs the Form iPhone app with camera access/)).toBeTruthy();
+  }
   await press('body-continue');
   await press('body-session-only');
   await press('body-purpose-continue');
   await press('body-protocol-enter');
   expect(screen.getByTestId('body-measure')).toBeTruthy();
-  expect(bind).not.toHaveBeenCalledWith('FormPhotoCapture');
 });
 
 test('session choices, system permission, view confirmations and comparison are separate decisions', async () => {
@@ -167,14 +189,20 @@ test('session choices, system permission, view confirmations and comparison are 
     expect(scope).toEqual({ accountId: f.session.accountId, generation: 0, shellSessionGeneration: f.session.sessionGeneration,
       choices: { photos: only, derived: only } });
   }
-  expect(screen.getByText('Sample views')).toBeTruthy();
-  expect(screen.getAllByText('0.7–0.8')).toHaveLength(2);
-  expect(screen.queryByText(/\b(cm|mm|inches|kg)\b|front2|side3|request-2|preview-/i)).toBeNull();
-  expect(globalThis.fetch).not.toHaveBeenCalled();
-  await press('photo-done');
-  expect(screen.getByTestId('body-overview')).toBeTruthy();
+  // The lease and both photos are released as soon as the derived result exists.
   expect(f.cancelled).toHaveLength(1);
   expect(await f.cleanups[0]).toMatchObject({ status: 'released', erasureConfirmed: false });
+  expect(screen.getByTestId('scan-result')).toBeTruthy();
+  expect(screen.getByText('Sample views')).toBeTruthy();
+  expect(screen.getByText('0.57–0.63 High')).toBeTruthy();
+  expect(screen.getByText('0.95–1.05 High')).toBeTruthy();
+  expect(screen.getByText('Sample results can’t be saved.')).toBeTruthy();
+  expect(screen.queryByTestId('scan-save')).toBeNull();
+  expect(screen.queryByText(/\b(cm|mm|inches|kg)\b|front2|side3|request-2|preview-/i)).toBeNull();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+  await press('scan-done');
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+  expect(f.scans.save).not.toHaveBeenCalled();
   await press('body-guided-photos');
   expect(screen.getByTestId('photo-choice-photos').props.accessibilityState.checked).toBe(false);
 });
@@ -224,49 +252,94 @@ test('a mismatched preview cannot be confirmed and unknown cleanup blocks anothe
   expect(await f.cleanups[0]).toMatchObject({ status: 'unknown', lease: { leaseId: 'request-1', operationId: 'operation' } });
 });
 
-test('an unusable side view withholds numbers and its replacement needs confirmation and fresh consent', async () => {
+test('an unusable side view withholds numbers, explains the retake and starts a fresh lease', async () => {
   const f = fixture();
   f.port.analyze = async (_, decision) => {
     f.analyses.push(decision);
-    if (f.analyses.length > 1) return pair(decision);
-    return { ...pair(decision), side: { view: 'side', frameId: decision.sideFrameId, poseCount: 2, personCount: 2 } };
+    const value = pair(decision);
+    if (f.analyses.length > 1) return value;
+    return { ...value, side: { view: 'side', frameId: decision.sideFrameId, poseCount: 2, personCount: 2, capture: value.side.capture } };
   };
   await f.open();
   await confirmPair();
   await next();
-  expect(screen.getByText(/Check the side view/)).toBeTruthy();
-  expect(screen.queryByText(/\d–\d/)).toBeNull();
-  await press('photo-retake-side');
-  expect(screen.getByTestId('photo-review-side')).toBeTruthy();
+  expect(screen.getByTestId('scan-abstain')).toBeTruthy();
+  expect(screen.getByText('Make sure only you are in the frame.')).toBeTruthy();
+  expect(screen.getByText(/from the side photo\. Nothing was saved\./)).toBeTruthy();
+  expect(screen.queryByText(/\d\.\d\d–\d/)).toBeNull();
+  expect(f.cancelled.map(lease => lease.leaseId)).toEqual(['request-1']);
+  await press('scan-retake');
+  // This sign-in's choices carry over; the lease, both photos and the comparison consent are new.
+  expect(screen.getByTestId('photo-consent')).toBeTruthy();
+  expect(screen.getByTestId('photo-choice-photos').props.accessibilityState.checked).toBe(true);
   await next();
+  for (const view of ['front', 'side']) {
+    expect(screen.getByTestId('photo-capture-' + view)).toBeTruthy();
+    await next();
+    await next();
+  }
   expect(screen.getByTestId('photo-pair')).toBeTruthy();
   expect(f.analyses).toHaveLength(1);
   await next();
-  expect(f.analyses[1]).toMatchObject({ frontFrameId: 'front1', sideFrameId: 'side3' });
-  expect(screen.getByText('Ratios in the photos')).toBeTruthy();
+  expect(f.analyses[1]).toMatchObject({ frontFrameId: 'front3', sideFrameId: 'side4' });
+  expect(f.analyses[1]!.leaseId).not.toBe(f.analyses[0]!.leaseId);
+  expect(screen.getByTestId('scan-result')).toBeTruthy();
+  expect(f.cancelled).toHaveLength(2);
 });
 
-test('a failed retake drops the previous result and requires a new front view without replacing the side', async () => {
+test('a failed retake before comparing requires a new front view without replacing the side', async () => {
   const f = fixture();
   f.port.retake = async ({ leaseId }, old) => ({
     status: 'failed', reason: 'capture_failed', leaseId, view: old.view, replacedFrameId: old.frameId,
   });
   await f.open();
   await confirmPair();
-  await next();
-  expect(screen.getByText('Ratios in the photos')).toBeTruthy();
   await press('photo-retake-front');
   expect(screen.getByText(/That retake failed/)).toBeTruthy();
-  expect(screen.queryByTestId('photo-result')).toBeNull();
+  expect(screen.queryByTestId('photo-pair')).toBeNull();
   await next();
   expect(screen.getByTestId('photo-review-front')).toBeTruthy();
   await next();
-  expect(f.analyses).toHaveLength(1);
+  expect(screen.getByTestId('photo-pair')).toBeTruthy();
+  expect(f.analyses).toHaveLength(0);
   await next();
-  expect(f.analyses[1]).toMatchObject({ frontFrameId: 'front3', sideFrameId: 'side2' });
+  expect(f.analyses[0]).toMatchObject({ frontFrameId: 'front3', sideFrameId: 'side2' });
+  expect(screen.getByTestId('scan-result')).toBeTruthy();
 });
 
-test.each(['back', 'hardware-back', 'background', 'abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
+test('late analysis after back or background cannot restore a result and cleanly re-enables entry', async () => {
+  const f = fixture();
+  let reply!: () => void;
+  f.port.analyze = async (_, decision) => new Promise(resolve => { reply = () => resolve(pair(decision)); });
+  await f.open();
+  await confirmPair();
+  await next();
+  expect(screen.getByText('Comparing the two views…')).toBeTruthy();
+  await press('a-back');
+  expect(f.onClose).not.toHaveBeenCalled();
+  expect(f.cleanups).toHaveLength(1);
+  await act(async () => { reply(); });
+  expect(f.cancelled).toHaveLength(1);
+  expect(f.cancelled[0]).toMatchObject({ leaseId: 'request-1', operationId: 'operation' });
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+  expect(screen.queryByTestId('scan-result')).toBeNull();
+
+  await press('body-guided-photos');
+  await confirmPair();
+  await next();
+  expect(screen.getByText('Comparing the two views…')).toBeTruthy();
+  await f.appState('background');
+  await f.appState('active');
+  expect(f.onClose).not.toHaveBeenCalled();
+  expect(f.cleanups).toHaveLength(2);
+  await act(async () => { reply(); });
+  expect(f.cancelled).toHaveLength(2);
+  expect(f.cancelled[1]).toMatchObject({ leaseId: 'request-2', operationId: 'operation' });
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+  expect(screen.queryByTestId('scan-result')).toBeNull();
+});
+
+test.each(['hardware-back', 'abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
   const f = fixture();
   const back = jest.spyOn(BackHandler, 'addEventListener');
   let reply!: () => void;
@@ -275,12 +348,10 @@ test.each(['back', 'hardware-back', 'background', 'abort', 'sign-in', 'unmount']
   await confirmPair();
   await next();
   expect(screen.getByText('Comparing the two views…')).toBeTruthy();
-  if (action === 'back') await press('a-back');
   if (action === 'hardware-back') {
     const handler = back.mock.calls.find(([event]) => event === 'hardwareBackPress')?.[1];
     await act(async () => { expect(handler?.({ type: 'hardwareBackPress', timeStamp: 1 })).toBe(true); });
   }
-  if (action === 'background') { await f.appState('background'); await f.appState('active'); }
   if (action === 'abort') await act(async () => { f.controller.abort(); });
   if (action === 'sign-in') await mounted.rerender(f.body({ ...f.session, sessionGeneration: 'another-sign-in' }));
   if (action === 'unmount') await mounted.unmount();
@@ -291,6 +362,118 @@ test.each(['back', 'hardware-back', 'background', 'abort', 'sign-in', 'unmount']
   expect(f.cancelled[0]).toMatchObject({ leaseId: 'request-1', operationId: 'operation' });
   if (action !== 'unmount') {
     expect(screen.getByTestId('body-overview')).toBeTruthy();
-    expect(screen.queryByTestId('photo-result')).toBeNull();
+    expect(screen.queryByTestId('scan-result')).toBeNull();
   }
+});
+
+async function visionResult(f: ReturnType<typeof fixture>) {
+  delete (f.port as { synthetic?: true }).synthetic;
+  f.port.analyze = async (_, decision) => {
+    f.analyses.push(decision);
+    return pair(decision, { score: 0.8, sideTorso: scan.sideTorsoFor(0.63) });
+  };
+  await f.open();
+  await confirmPair();
+  await next();
+  expect(screen.getByTestId('scan-result')).toBeTruthy();
+}
+
+test('Save to profile keeps only derived numbers and Body shows and deletes the saved scan', async () => {
+  const f = fixture();
+  await visionResult(f);
+  expect(f.cancelled).toHaveLength(1);
+  expect(screen.getByText('Medium confidence')).toBeTruthy();
+  expect(screen.getByText('0.55–0.68 Medium')).toBeTruthy();
+  expect(screen.getByTestId('scan-note-short_arms')).toBeTruthy();
+  expect(f.scans.save).not.toHaveBeenCalled();
+  await press('scan-save');
+  expect(f.scans.save).toHaveBeenCalledTimes(1);
+  const [input, key] = f.scans.save.mock.calls[0]!;
+  expect(key).toMatch(/^request-\d+$/);
+  expect(input.ranges.torsoToLeg).toEqual({ value: 0.615, low: 0.55, high: 0.68 });
+  expect(input.confidence).toBe('medium');
+  expect(Number.isNaN(Date.parse(input.consentedAt))).toBe(false);
+  expect(Object.keys(input).sort()).toEqual(['capture', 'confidence', 'consentedAt', 'disagreement', 'femurToTibiaRatio',
+    'method', 'minimumConfidence', 'ranges', 'schema']);
+  expect(JSON.stringify(input)).not.toMatch(/photo|image|joint|frame|lease|operation|preview|deviceModel/i);
+  expect(screen.getByTestId('scan-saved')).toBeTruthy();
+  expect(screen.queryByTestId('scan-save')).toBeNull();
+  await press('scan-done');
+
+  expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
+  expect(screen.getByText('0.55–0.68 Medium')).toBeTruthy();
+  await press('body-saved-scan-delete');
+  await press('body-saved-scan-keep');
+  expect(f.scans.remove).not.toHaveBeenCalled();
+  await press('body-saved-scan-delete');
+  await press('body-saved-scan-delete-confirm');
+  expect(f.scans.remove).toHaveBeenCalledWith('synthetic-scan-1', expect.stringMatching(/^request-\d+$/));
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test('a failed save retries with the same key and payload and saves once', async () => {
+  const f = fixture();
+  const save = f.scans.save.getMockImplementation()!;
+  f.scans.save.mockImplementationOnce(async () => { throw new Error('synthetic network'); });
+  f.scans.save.mockImplementation(save);
+  await visionResult(f);
+  await press('scan-save');
+  expect(screen.getByTestId('scan-save-failed')).toBeTruthy();
+  await press('scan-save');
+  expect(f.scans.save).toHaveBeenCalledTimes(2);
+  expect(f.scans.save.mock.calls[1]).toEqual(f.scans.save.mock.calls[0]);
+  expect(f.scans.saved).toHaveLength(1);
+  expect(screen.getByTestId('scan-saved')).toBeTruthy();
+});
+
+test('saving is hidden when this server cannot keep scan results', async () => {
+  const f = fixture();
+  f.scans.latest.mockRejectedValue(new ApiError(501, 'body_scan_persistence_unavailable', 'unavailable'));
+  await visionResult(f);
+  expect(screen.queryByTestId('scan-save')).toBeNull();
+  expect(screen.getByText(/Saving isn’t available right now/)).toBeTruthy();
+  await press('scan-done');
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  expect(f.scans.save).not.toHaveBeenCalled();
+});
+
+test('a saved scan from an earlier sign-in is never shown after a sign-in change', async () => {
+  const f = fixture();
+  let reply!: (scan: SavedBodyScan) => void;
+  f.scans.latest.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+  const mounted = await render(f.body());
+  const other = scanStore();
+  await mounted.rerender(f.body({ ...f.session, sessionGeneration: 'another-sign-in' }, other));
+  await act(async () => { reply(savedScan('earlier-sign-in')); });
+  expect(other.latest).toHaveBeenCalled();
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+});
+
+test('a save that finishes after a sign-in change is not shown to the next sign-in', async () => {
+  const f = fixture();
+  let reply!: () => void;
+  const save = f.scans.save.getMockImplementation()!;
+  f.scans.save.mockImplementation((input, key) => new Promise(resolve => { reply = () => resolve(save(input, key)); }));
+  await visionResult(f);
+  await press('scan-save');
+  const other = scanStore();
+  await screen.rerender(f.body({ ...f.session, sessionGeneration: 'another-sign-in' }, other));
+  expect(screen.queryByTestId('scan-result')).toBeNull();
+  await act(async () => { reply(); });
+  expect(screen.queryByTestId('scan-saved')).toBeNull();
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+});
+
+test('backgrounding clears a finished result from the screen', async () => {
+  const f = fixture();
+  await f.open();
+  await confirmPair();
+  await next();
+  expect(screen.getByTestId('scan-result')).toBeTruthy();
+  await f.appState('background');
+  await f.appState('active');
+  expect(screen.queryByTestId('scan-result')).toBeNull();
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
 });

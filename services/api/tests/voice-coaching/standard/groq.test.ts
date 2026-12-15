@@ -111,16 +111,21 @@ test('input byte and Unicode bounds reject whole inputs without truncation or di
   assert.equal(calls, 1);
 });
 
-test('aborted or expired admission causes zero dispatch', async () => {
+test('aborted, expired, or final-check-invalidated admission causes zero dispatch', async () => {
   let calls = 0;
   const provider = createGroqStandardProvider(configuration, async () => { calls++; return completion(); });
   const aborted = scope(); aborted.abort.abort();
   const expired = scope(); expired.expire();
-  for (const { request } of [aborted, expired]) assert.equal((await provider.complete(request, { text: 'Move' })).kind, 'not_dispatched');
+  let checks = 0;
+  const base = scope().request;
+  const finalCheckExpired: CoachingRequestScope = { ...base, assertCurrent() { if (++checks === 3) throw new Error('expired'); } };
+  for (const request of [aborted.request, expired.request, finalCheckExpired]) {
+    assert.equal((await provider.complete(request, { text: 'Move' })).kind, 'not_dispatched');
+  }
   assert.equal(calls, 0);
 });
 
-test('cancellation or expiry after HTTP await stays unknown and prevents the next stage', async () => {
+test('cancellation or expiry after HTTP await or during body stream stays unknown without extra reads or next stage', async () => {
   for (const mode of ['abort', 'expire'] as const) {
     const context = scope();
     let calls = 0;
@@ -133,24 +138,46 @@ test('cancellation or expiry after HTTP await stays unknown and prevents the nex
     assert.equal(calls, 1);
     assert.equal(context.request.actor.accountId, 'original');
   }
-});
-
-test('expiry during streamed body reading cannot return a successful completion', async () => {
-  const context = scope();
+  const streamed = scope();
   const body = new ReadableStream<Uint8Array>({ pull(controller) {
-    context.expire(); controller.enqueue(new TextEncoder().encode('{"text":"Move"}')); controller.close();
+    streamed.expire(); controller.enqueue(new TextEncoder().encode('{"text":"Move"}')); controller.close();
   } }, { highWaterMark: 0 });
-  const provider = createGroqStandardProvider(configuration, async () => new Response(body));
-  assert.equal((await provider.transcribe(context.request, audio)).kind, 'unknown');
+  assert.equal((await createGroqStandardProvider(configuration, async () => new Response(body)).transcribe(streamed.request, audio)).kind, 'unknown');
+  const cancelled = scope();
+  let reads = 0, calls = 0;
+  const provider = createGroqStandardProvider(configuration, async () => {
+    calls++; cancelled.abort.abort();
+    return new Response(new ReadableStream({ pull(controller) { reads++; controller.close(); } }, { highWaterMark: 0 }));
+  });
+  const result = await provider.complete(cancelled.request, { text: 'Move' });
+  assert.equal(result.kind, 'unknown');
+  assert.deepEqual(result.metadata, unavailableMetadata('complete', 'fixture-chat-model'));
+  assert.equal((await provider.synthesize(cancelled.request, { text: 'Move' })).kind, 'not_dispatched');
+  assert.equal(reads, 0); assert.equal(calls, 1);
 });
 
-test('explicit HTTP rejection differs from ambiguous server/network failure without retry', async () => {
+test('explicit HTTP rejection differs from ambiguous server/network failure and retains qualified metadata without retry', async () => {
   for (const status of [400, 401, 429, 408, 500, 503]) {
     let calls = 0;
     const provider = createGroqStandardProvider(configuration, async () => { calls++; return new Response('private provider detail', { status }); });
     const result = await provider.complete(scope().request, { text: 'Move' });
     assert.equal(result.kind, status < 500 && status !== 408 ? 'rejected' : 'unknown');
     assert.equal(JSON.stringify(result).includes('private provider detail'), false); assert.equal(calls, 1);
+  }
+  for (const status of [400, 429, 408, 500]) {
+    let calls = 0;
+    const provider = createGroqStandardProvider(configuration, async () => {
+      calls++; return new Response(JSON.stringify({ ...metadataFixture, error: { message: 'private' } }), { status });
+    });
+    const result = await provider.complete(scope().request, { text: 'Move' });
+    assert.equal(result.kind, status === 400 || status === 429 ? 'rejected' : 'unknown');
+    assert.equal(result.metadata!.requestId, 'req_fixture'); assert.equal(result.metadata!.telemetry.promptTokens, 30);
+    assert.equal(JSON.stringify(result).includes('private'), false); assert.equal(calls, 1);
+  }
+  for (const response of [new Response('{', { status: 400 }), new Response('x'.repeat(100), { status: 400 })]) {
+    const provider = createGroqStandardProvider({ ...configuration, limits: { maxJsonBytes: 10 } }, async () => response);
+    const result = await provider.complete(scope().request, { text: 'Move' });
+    assert.equal(result.kind, 'rejected'); assert.equal(result.metadata!.telemetry.status, 'unavailable');
   }
   let calls = 0;
   const provider = createGroqStandardProvider(configuration, async () => { calls++; throw new Error('private transport detail'); });
@@ -168,14 +195,27 @@ test('timeout signals injected transport and remains unknown without retry', asy
   assert.equal(calls, 1);
 });
 
-test('malformed, overlong and token-truncated successful responses are unknown', async () => {
+test('malformed, overlong, token-truncated, and invalid-WAV responses stay unknown while retaining qualified completion metadata', async () => {
   for (const response of [new Response('{'), json({}), completion('x'.repeat(201)), completion('unfinished', 'length')]) {
     let calls = 0;
     const provider = createGroqStandardProvider(configuration, async () => { calls++; return response; });
     assert.equal((await provider.complete(scope().request, { text: 'Move' })).kind, 'unknown'); assert.equal(calls, 1);
   }
-  const provider = createGroqStandardProvider(configuration, async () => new Response('not WAV audio'));
-  assert.equal((await provider.synthesize(scope().request, { text: 'Move' })).kind, 'unknown');
+  for (const choices of [[], [{ message: { content: 'x'.repeat(201) }, finish_reason: 'stop' }],
+    [{ message: { content: 'unfinished' }, finish_reason: 'length' }]]) {
+    let calls = 0;
+    const provider = createGroqStandardProvider(configuration, async () => { calls++; return metadataResponse({ choices }); });
+    const result = await provider.complete(scope().request, { text: 'Move' });
+    assert.equal(result.kind, 'unknown'); assert.equal(calls, 1);
+    assert.equal(result.metadata!.requestId, 'req_fixture');
+    assert.equal(result.metadata!.telemetry.status, 'complete');
+    assert.equal(Object.hasOwn(result, 'value'), false);
+  }
+  const malformedWav = wav(); malformedWav[40] = 100;
+  for (const body of ['not WAV audio', malformedWav] as const) {
+    const provider = createGroqStandardProvider(configuration, async () => new Response(body));
+    assert.equal((await provider.synthesize(scope().request, { text: 'Move' })).kind, 'unknown');
+  }
 });
 
 test('response limits reject declared and streamed oversized bodies', async () => {
@@ -183,24 +223,6 @@ test('response limits reject declared and streamed oversized bodies', async () =
     const provider = createGroqStandardProvider({ ...configuration, limits: { maxJsonBytes: 20 } }, async () => response);
     assert.equal((await provider.complete(scope().request, { text: 'Move' })).kind, 'unknown');
   }
-});
-
-
-test('a scope invalidated at the final dispatch check remains not dispatched', async () => {
-  let checks = 0;
-  let calls = 0;
-  const base = scope().request;
-  const request: CoachingRequestScope = { ...base, assertCurrent() { if (++checks === 3) throw new Error('expired'); } };
-  const provider = createGroqStandardProvider(configuration, async () => { calls++; return completion(); });
-  assert.equal((await provider.complete(request, { text: 'Move' })).kind, 'not_dispatched');
-  assert.equal(calls, 0);
-});
-
-test('WAV markers alone cannot qualify an invalid successful audio response', async () => {
-  const malformed = wav();
-  malformed[40] = 100;
-  const provider = createGroqStandardProvider(configuration, async () => new Response(malformed));
-  assert.equal((await provider.synthesize(scope().request, { text: 'Move' })).kind, 'unknown');
 });
 
 
@@ -231,50 +253,46 @@ test('metadata separates requested model, reported model, request identity and r
   assert.ok(Object.isFrozen(result.metadata!.telemetry.invalidFields));
 });
 
-test('absent usage and identities stay unavailable and absent, never substituted', async () => {
-  const provider = createGroqStandardProvider(configuration, async () => completion());
-  const result = await provider.complete(scope().request, { text: 'Move' });
-  assert.deepEqual(result.metadata, unavailableMetadata('complete', 'fixture-chat-model'));
-  assert.equal(Object.hasOwn(result.metadata!, 'reportedModelId'), false);
-  assert.equal(Object.hasOwn(result.metadata!.telemetry, 'cachedPromptTokens'), false);
-});
-
-test('absent cached or total tokens remain absent and explicitly partial', async () => {
+test('absent, partial, and complete telemetry statuses reflect field presence without substitution or arithmetic enforcement', async () => {
+  const absent = await createGroqStandardProvider(configuration, async () => completion()).complete(scope().request, { text: 'Move' });
+  assert.deepEqual(absent.metadata, unavailableMetadata('complete', 'fixture-chat-model'));
+  assert.equal(Object.hasOwn(absent.metadata!, 'reportedModelId'), false);
+  assert.equal(Object.hasOwn(absent.metadata!.telemetry, 'cachedPromptTokens'), false);
   for (const usage of [
     { prompt_tokens: 30, completion_tokens: 7, total_tokens: 37 },
     { prompt_tokens: 30, completion_tokens: 7, prompt_tokens_details: { cached_tokens: 0 } },
     { prompt_tokens: 30 },
   ]) {
     const provider = createGroqStandardProvider(configuration, async () => metadataResponse({ usage }));
-    const result = await provider.complete(scope().request, { text: 'Move' });
-    const telemetry = result.metadata!.telemetry;
-    assert.equal(telemetry.status, 'partial');
-    assert.equal(telemetry.promptTokens, 30);
+    const telemetry = (await provider.complete(scope().request, { text: 'Move' })).metadata!.telemetry;
+    assert.equal(telemetry.status, 'partial'); assert.equal(telemetry.promptTokens, 30);
     assert.deepEqual(telemetry.invalidFields, []);
     assert.equal(Object.hasOwn(telemetry, 'cachedPromptTokens'), Object.hasOwn(usage, 'prompt_tokens_details'));
     assert.equal(Object.hasOwn(telemetry, 'totalTokens'), Object.hasOwn(usage, 'total_tokens'));
   }
+  const inconsistent = createGroqStandardProvider(configuration, async () => metadataResponse({ usage: {
+    prompt_tokens: 1, completion_tokens: 2, total_tokens: 99, prompt_tokens_details: { cached_tokens: 8 },
+  } }));
+  assert.deepEqual((await inconsistent.complete(scope().request, { text: 'Move' })).metadata!.telemetry, {
+    status: 'complete', promptTokens: 1, completionTokens: 2, cachedPromptTokens: 8, totalTokens: 99, invalidFields: [],
+  });
 });
 
-test('invalid supplied token counts are omitted while other valid counts survive', async () => {
+test('invalid supplied token counts and malformed usage containers are explicit while valid counts survive', async () => {
   for (const invalid of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, '7', null]) {
     const provider = createGroqStandardProvider(configuration, async () => metadataResponse({ usage: {
       prompt_tokens: 30, completion_tokens: invalid, total_tokens: 37, prompt_tokens_details: { cached_tokens: 12 },
     } }));
-    const result = await provider.complete(scope().request, { text: 'Move' });
-    assert.deepEqual(result.metadata!.telemetry, {
+    assert.deepEqual((await provider.complete(scope().request, { text: 'Move' })).metadata!.telemetry, {
       status: 'partial', promptTokens: 30, cachedPromptTokens: 12, totalTokens: 37, invalidFields: ['completionTokens'],
     });
   }
-  const provider = createGroqStandardProvider(configuration, async () => metadataResponse({ usage: {
+  const mixed = createGroqStandardProvider(configuration, async () => metadataResponse({ usage: {
     prompt_tokens: -1, completion_tokens: 0, total_tokens: '7', prompt_tokens_details: { cached_tokens: -1 },
   } }));
-  assert.deepEqual((await provider.complete(scope().request, { text: 'Move' })).metadata!.telemetry, {
+  assert.deepEqual((await mixed.complete(scope().request, { text: 'Move' })).metadata!.telemetry, {
     status: 'partial', completionTokens: 0, invalidFields: ['promptTokens', 'cachedPromptTokens', 'totalTokens'],
   });
-});
-
-test('malformed usage containers are explicit and cannot invent zero counts', async () => {
   for (const usage of [null, [], 'private detail']) {
     const provider = createGroqStandardProvider(configuration, async () => metadataResponse({ usage }));
     assert.deepEqual((await provider.complete(scope().request, { text: 'Move' })).metadata!.telemetry,
@@ -303,61 +321,6 @@ test('provider identity accepts bounded ASCII only without retaining arbitrary f
   const validId = 'a'.repeat(200);
   const provider = createGroqStandardProvider(configuration, async () => metadataResponse({ id: validId }));
   assert.equal((await provider.complete(scope().request, { text: 'Move' })).metadata!.responseId, validId);
-});
-
-test('telemetry completeness reports presence, leaving arithmetic consistency to the consumer', async () => {
-  const provider = createGroqStandardProvider(configuration, async () => metadataResponse({ usage: {
-    prompt_tokens: 1, completion_tokens: 2, total_tokens: 99, prompt_tokens_details: { cached_tokens: 8 },
-  } }));
-  assert.deepEqual((await provider.complete(scope().request, { text: 'Move' })).metadata!.telemetry, {
-    status: 'complete', promptTokens: 1, completionTokens: 2, cachedPromptTokens: 8, totalTokens: 99, invalidFields: [],
-  });
-});
-
-test('qualified metadata survives invalid completion content while outcome stays unknown', async () => {
-  for (const choices of [[], [{ message: { content: 'x'.repeat(201) }, finish_reason: 'stop' }],
-    [{ message: { content: 'unfinished' }, finish_reason: 'length' }]]) {
-    let calls = 0;
-    const provider = createGroqStandardProvider(configuration, async () => { calls++; return metadataResponse({ choices }); });
-    const result = await provider.complete(scope().request, { text: 'Move' });
-    assert.equal(result.kind, 'unknown'); assert.equal(calls, 1);
-    assert.equal(result.metadata!.requestId, 'req_fixture');
-    assert.equal(result.metadata!.telemetry.status, 'complete');
-    assert.equal(Object.hasOwn(result, 'value'), false);
-  }
-});
-
-test('provider rejection and server ambiguity retain qualified metadata without changing kind', async () => {
-  for (const status of [400, 429, 408, 500]) {
-    let calls = 0;
-    const provider = createGroqStandardProvider(configuration, async () => {
-      calls++; return new Response(JSON.stringify({ ...metadataFixture, error: { message: 'private' } }), { status });
-    });
-    const result = await provider.complete(scope().request, { text: 'Move' });
-    assert.equal(result.kind, status === 400 || status === 429 ? 'rejected' : 'unknown');
-    assert.equal(result.metadata!.requestId, 'req_fixture'); assert.equal(result.metadata!.telemetry.promptTokens, 30);
-    assert.equal(JSON.stringify(result).includes('private'), false); assert.equal(calls, 1);
-  }
-  for (const response of [new Response('{', { status: 400 }), new Response('x'.repeat(100), { status: 400 })]) {
-    const provider = createGroqStandardProvider({ ...configuration, limits: { maxJsonBytes: 10 } }, async () => response);
-    const result = await provider.complete(scope().request, { text: 'Move' });
-    assert.equal(result.kind, 'rejected'); assert.equal(result.metadata!.telemetry.status, 'unavailable');
-  }
-});
-
-test('cancellation does not read additional provider content for telemetry or advance dispatch', async () => {
-  const context = scope();
-  let reads = 0;
-  let calls = 0;
-  const provider = createGroqStandardProvider(configuration, async () => {
-    calls++; context.abort.abort();
-    return new Response(new ReadableStream({ pull(controller) { reads++; controller.close(); } }, { highWaterMark: 0 }));
-  });
-  const result = await provider.complete(context.request, { text: 'Move' });
-  assert.equal(result.kind, 'unknown');
-  assert.deepEqual(result.metadata, unavailableMetadata('complete', 'fixture-chat-model'));
-  assert.equal((await provider.synthesize(context.request, { text: 'Move' })).kind, 'not_dispatched');
-  assert.equal(reads, 0); assert.equal(calls, 1);
 });
 
 test('STT keeps only documented request identity and speech keeps units explicitly unavailable', async () => {

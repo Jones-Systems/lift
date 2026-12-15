@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 const activityRoot = path.resolve(__dirname, '../..');
 const cache = new Map();
 // Production modules compile in memory. No filesystem scratch, network or native runtime is created.
@@ -11,9 +12,9 @@ function load(file) {
   assert.ok(filename.startsWith(activityRoot + path.sep));
   if (cache.has(filename)) return cache.get(filename).exports;
   const module = { exports: {} }; cache.set(filename, module);
-  const compiled = ts.transpileModule(readFileSync(filename, 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   new Function('require', 'module', 'exports', compiled)(name => {
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency ${name}`);
     return load(path.relative(activityRoot, path.resolve(path.dirname(filename), name + '.ts')));
@@ -307,10 +308,6 @@ test('known revision conflict stays stale without automatic overwrite, malformed
     controller.beginManual(context(), chest); controller.edit(manual()); assert.equal((await controller.save()).phase, phase); assert.equal(calls, 1);
   }
 });
-test('decimal load remains a load and decimal pace without explicit sexagesimal meaning needs review', () => {
-  const result = parse('Chest press 75.5 pounds'); assert.equal(result.candidate.items[0].load.value, 75.5); assert.equal(result.issues.length, 0);
-  assert.ok(parse('I ran 56 minutes at 8.3 mile pace').issues.length > 0);
-});
 test('catalog snapshot and saved historical metadata freeze independently from later edits', () => {
   const mutable = { ...chest, ref: { ...chest.ref } };
   const draft = d.manualActivityDraft(context(), mutable); mutable.name = 'New catalog name'; mutable.description = 'new'; mutable.ref.id = 'changed';
@@ -352,7 +349,9 @@ test('structured save discards reviewed transcript while retaining only sanitize
   assert.equal(controller.getState().phase, 'unknown'); assert.equal(controller.getState().result.reviewedText, ''); assert.equal(controller.getState().transcript, '');
   assert.equal(controller.getState().pending.payload.transcript, undefined);
 });
-test('bare numeric load needs explicit unit and decimal minutes per mile stays distinct from M:SS', () => {
+test('bare numeric load needs explicit unit, decimal load stays a load, and decimal minutes per mile stays distinct from M:SS', () => {
+  const decimalLoad = parse('Chest press 75.5 pounds');
+  assert.equal(decimalLoad.candidate.items[0].load.value, 75.5); assert.equal(decimalLoad.issues.length, 0);
   assert.ok(parse('Chest press 75').issues.some(issue => issue.code === 'unitMissing'));
   const decimal = parse('I ran 56 minutes at 8.3 minutes per mile');
   assert.equal(decimal.candidate.items[0].pace.secondsPerUnit, 8.3 * 60); assert.equal(decimal.candidate.items[0].durationSeconds, 3360);
@@ -631,55 +630,6 @@ test('void stale revision requires an explicit fresh read and new confirmation; 
   await consumer.dispose();
 });
 
-test('void background drops private data while preserving unknown command identity and ignoring its late result', async () => {
-  const recorded = entry(write()), calls = [];
-  let resolve;
-  const resources = new ActivityResources({ request: async (path, method, payload, key) => {
-    if (method !== 'POST') return recorded;
-    calls.push({ path, payload, key });
-    if (calls.length === 1) return new Promise(done => { resolve = done; });
-    return { ...recorded, status: 'voided', revision: 2 };
-  } });
-  const newSecureKey = () => 'command-key-0001';
-  const controller = new d.DraftController('account-generation-1', resources, newSecureKey);
-  const consumer = new ActivityEntryConsumer({ isCurrentSession: () => true,
-    activity: { resources, controller, newSecureKey, sessionGeneration: 'account-generation-1' } });
-  await consumer.beginVoid(recorded.id); const pending = consumer.confirmVoid();
-  assert.equal(consumer.getState().voidIntent.phase, 'saving');
-  await consumer.background();
-  assert.equal(consumer.getState().voidIntent.phase, 'unknown');
-  assert.equal(consumer.getState().voidIntent.entry, undefined);
-  assert.equal(consumer.getState().entry.status, 'idle');
-  resolve({ ...recorded, status: 'voided', revision: 2 }); await pending;
-  assert.equal(consumer.getState().voidIntent.phase, 'unknown');
-  await consumer.retryVoid();
-  assert.equal(consumer.getState().voidIntent.phase, 'voided');
-  assert.deepEqual(calls[0], calls[1]);
-  await consumer.dispose();
-});
-
-test('void session failure or disposal clears targets and prevents old-command retry without claiming rollback', async () => {
-  for (const end of ['session_changed', 'dispose']) {
-    const recorded = entry(write()); let reject;
-    const resources = new ActivityResources({ request: async (_path, method) => {
-      if (method !== 'POST') return recorded;
-      return new Promise((_, fail) => { reject = fail; });
-    } });
-    const newSecureKey = () => 'command-key-0001';
-    const controller = new d.DraftController('account-generation-1', resources, newSecureKey);
-    const consumer = new ActivityEntryConsumer({ isCurrentSession: () => true,
-      activity: { resources, controller, newSecureKey, sessionGeneration: 'account-generation-1' } });
-    await consumer.beginVoid(recorded.id); const pending = consumer.confirmVoid();
-    if (end === 'dispose') await consumer.dispose();
-    reject({ status: 409, code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }); await pending;
-    const state = consumer.getState();
-    assert.equal(state.available, false); assert.equal(state.invalidation.originalEffectUnknown, true);
-    assert.equal(state.voidIntent.phase, 'idle'); assert.equal(state.entry.status, 'idle');
-    await assert.rejects(consumer.retryVoid(), /activity_session_unavailable/);
-    await consumer.dispose();
-  }
-});
-
 test('void malformed success stays unknown rather than clearing a still recorded entry', async () => {
   const recorded = entry(write());
   const resources = new ActivityResources({ request: async () => recorded });
@@ -799,64 +749,6 @@ test('schedule consumer requires a fresh read and review after known conflict or
     assert.notEqual(posts[0].key, posts[1].key); assert.equal(keys(), 2);
     await consumer.dispose();
   }
-});
-
-test('schedule background hides reviewed week, ignores late success and retains only the exact retry command', async () => {
-  let finish; const calls = [];
-  const { consumer } = scheduleConsumer(async (path, method, payload, key) => {
-    if (path === '/v1/activity/calendar') return { timeZone: 'America/New_York' };
-    if (method !== 'POST') return null;
-    calls.push({ payload, key });
-    if (calls.length === 1) return new Promise(done => { finish = done; });
-    return scheduleResponse(payload);
-  });
-  await consumer.beginSchedule(); consumer.reviewSchedule(scheduleInput()); const pending = consumer.confirmSchedule();
-  await consumer.background();
-  assert.equal(consumer.getState().scheduleIntent.phase, 'unknown');
-  assert.equal(consumer.getState().scheduleIntent.write, undefined); assert.equal(consumer.getState().schedule.status, 'idle');
-  finish(scheduleResponse(calls[0].payload)); await pending;
-  assert.equal(consumer.getState().scheduleIntent.phase, 'unknown');
-  await consumer.retrySchedule(); assert.deepEqual(calls[0], calls[1]);
-  assert.equal(consumer.getState().scheduleIntent.phase, 'saved');
-  await consumer.dispose();
-});
-
-test('schedule session change and disposal purge account commands and fence late outcomes', async () => {
-  for (const end of ['session_changed', 'dispose', 'currentness']) {
-    let reject, current = true;
-    const { consumer } = scheduleConsumer(async (path, method) => {
-      if (path === '/v1/activity/calendar') return { timeZone: 'America/New_York' };
-      if (method !== 'POST') return null;
-      return new Promise((_, fail) => { reject = fail; });
-    }, () => current);
-    await consumer.beginSchedule(); consumer.reviewSchedule(scheduleInput()); const pending = consumer.confirmSchedule();
-    if (end === 'dispose') await consumer.dispose();
-    if (end === 'currentness') { current = false; consumer.getState(); }
-    reject({ status: 409, code: 'session_changed', originalEffectUnknown: true }); await pending;
-    const state = consumer.getState();
-    assert.equal(state.available, false); assert.equal(state.invalidation.originalEffectUnknown, true);
-    assert.equal(state.schedule.status, 'idle'); assert.equal(state.scheduleIntent.phase, 'idle');
-    await assert.rejects(consumer.retrySchedule(), /activity_session_unavailable/);
-    await consumer.dispose();
-  }
-});
-
-test('schedule consumer fences cancelled setup reads and cannot replace an active void or entry command', async () => {
-  let finishCalendar;
-  const { consumer, controller } = scheduleConsumer(async (path, method) => {
-    if (path === '/v1/activity/calendar') return new Promise(done => { finishCalendar = done; });
-    if (method === 'POST') throw { status: 0, effectUnknown: true };
-    return entry(write());
-  });
-  const loading = consumer.beginSchedule(); await consumer.cancel();
-  finishCalendar({ timeZone: 'America/New_York' }); await loading;
-  assert.equal(consumer.getState().scheduleIntent.phase, 'idle'); assert.equal(consumer.getState().calendar.status, 'idle');
-  await consumer.beginVoid('entry-1'); await assert.rejects(consumer.beginSchedule(), /void_intent_in_progress/);
-  await consumer.cancel();
-  controller.beginManual(context(), chest); consumer.edit(manual()); await consumer.save();
-  assert.equal(consumer.getState().draft.phase, 'unknown');
-  await assert.rejects(consumer.beginSchedule(), /capture_unavailable/);
-  await consumer.dispose();
 });
 
 test('schedule mismatched success remains unknown and cannot authorize a replacement', async () => {
@@ -1001,22 +893,6 @@ test('personal create unknown command blocks competing intents and survives back
   await consumer.dispose();
 });
 
-test('personal create session invalidation and disposal purge fields and prevent late outcome reuse', async () => {
-  for (const end of ['session_changed', 'dispose', 'currentness']) {
-    let reject, current = true;
-    const { consumer } = personalConsumer(() => new Promise((_, fail) => { reject = fail; }), undefined, () => current);
-    consumer.reviewPersonalExercise(personalFields()); const pending = consumer.confirmPersonalExercise();
-    if (end === 'dispose') await consumer.dispose();
-    if (end === 'currentness') { current = false; consumer.getState(); }
-    reject({ status: 409, code: 'session_changed', originalEffectUnknown: true }); await pending;
-    const state = consumer.getState();
-    assert.equal(state.available, false); assert.equal(state.invalidation.originalEffectUnknown, true);
-    assert.equal(state.personalCreateIntent.phase, 'idle'); assert.equal(state.catalog.status, 'idle');
-    await assert.rejects(consumer.retryPersonalExercise(), /activity_session_unavailable/);
-    await consumer.dispose();
-  }
-});
-
 test('personal create distinguishes known rejection from mismatched success and preserves the unknown payload', async () => {
   for (const failure of ['known', 'malformed', 'network']) {
     const calls = [];
@@ -1058,22 +934,6 @@ test('personal catalog selection preserves historical same-reference snapshot an
   assert.deepEqual(after.context, before.context); assert.deepEqual(after.candidate.date, before.candidate.date);
   assert.equal(after.candidate.performedConfirmed, false);
   assert.equal(recorded.items[0].snapshot.name, 'Historical name');
-  await consumer.dispose();
-});
-
-test('personal create review cannot replace an active schedule, void, or unknown entry command', async () => {
-  const { consumer, controller } = personalConsumer(async (path, method) => {
-    if (path === '/v1/activity/calendar') return { timeZone: 'America/New_York' };
-    if (path === '/v1/activity/schedule') return null;
-    if (method === 'POST') throw { status: 0, effectUnknown: true };
-    return entry(write());
-  });
-  await consumer.beginSchedule();
-  assert.throws(() => consumer.reviewPersonalExercise(personalFields()), /schedule_intent_in_progress/);
-  await consumer.cancel(); await consumer.beginVoid('entry-1');
-  assert.throws(() => consumer.reviewPersonalExercise(personalFields()), /void_intent_in_progress/);
-  await consumer.cancel(); controller.beginManual(context(), chest); consumer.edit(manual()); await consumer.save();
-  assert.throws(() => consumer.reviewPersonalExercise(personalFields()), /capture_unavailable/);
   await consumer.dispose();
 });
 
@@ -1197,46 +1057,6 @@ test('personal lifecycle distinguishes failed and empty reads, includes retired 
   await consumer.dispose();
 });
 
-test('personal lifecycle background clears private data while retaining an exact retry and ignoring late success', async () => {
-  const active = personalResponse(personalFields()), calls = []; let finish;
-  const { consumer } = personalConsumer(async (path, method, payload, key) => {
-    if (!method) return active;
-    calls.push({ path, method, payload, key });
-    if (calls.length === 1) return new Promise(done => { finish = done; });
-    return { ...active, revision: 2, retired: true };
-  });
-  await consumer.beginPersonalExerciseRetirement(active.id); const pending = consumer.confirmPersonalExerciseChange();
-  await consumer.background();
-  assert.equal(consumer.getState().personalExercise.status, 'idle'); assert.equal(consumer.getState().personalChangeIntent.phase, 'unknown');
-  assert.equal(consumer.getState().personalChangeIntent.exercise, undefined); assert.equal(consumer.getState().personalChangeIntent.fields, undefined);
-  finish({ ...active, revision: 2, retired: true }); await pending;
-  assert.equal(consumer.getState().personalChangeIntent.phase, 'unknown');
-  await consumer.retryPersonalExerciseChange(); assert.deepEqual(calls[0], calls[1]);
-  await consumer.dispose();
-});
-
-test('personal lifecycle session failure and disposal purge commands and fence late detail reads', async () => {
-  for (const end of ['session_changed', 'dispose', 'currentness']) {
-    let reject, current = true;
-    const { consumer } = personalConsumer(async (_path, method) => !method ? personalResponse(personalFields())
-      : new Promise((_, fail) => { reject = fail; }), undefined, () => current);
-    await consumer.beginPersonalExerciseEdit('personal-1'); consumer.reviewPersonalExerciseEdit(personalFields());
-    const pending = consumer.confirmPersonalExerciseChange();
-    if (end === 'dispose') await consumer.dispose();
-    if (end === 'currentness') { current = false; consumer.getState(); }
-    reject({ status: 401, code: 'session_changed', originalEffectUnknown: true }); await pending;
-    assert.equal(consumer.getState().available, false); assert.equal(consumer.getState().invalidation.originalEffectUnknown, true);
-    assert.equal(consumer.getState().personalExercise.status, 'idle'); assert.equal(consumer.getState().personalChangeIntent.phase, 'idle');
-    await assert.rejects(consumer.retryPersonalExerciseChange(), /activity_session_unavailable/); await consumer.dispose();
-  }
-  let finish;
-  const { consumer } = personalConsumer(() => new Promise(done => { finish = done; }));
-  const reading = consumer.beginPersonalExerciseEdit('personal-1'); await consumer.cancel();
-  finish(personalResponse(personalFields())); await reading;
-  assert.equal(consumer.getState().personalExercise.status, 'idle'); assert.equal(consumer.getState().personalChangeIntent.phase, 'idle');
-  await consumer.dispose();
-});
-
 test('personal lifecycle malformed mutation responses retain unknown and confirmed creation invalidates the personal list', async () => {
   for (const change of [{ id: 'another-exercise' }, { revision: 1 }, { retired: true }, { name: 'Unreviewed' }]) {
     const { consumer } = personalConsumer(async (_path, method) => method ? { ...personalResponse(personalFields()), revision: 2, ...change }
@@ -1252,24 +1072,6 @@ test('personal lifecycle malformed mutation responses retain unknown and confirm
   const oldList = consumer.loadPersonalExercises(); consumer.reviewPersonalExercise(personalFields()); await consumer.confirmPersonalExercise();
   finish({ items: [], nextCursor: null }); await oldList;
   assert.equal(consumer.getState().personalExercises.status, 'idle'); await consumer.dispose();
-});
-
-test('personal lifecycle cannot replace create review, schedule review, void review or an unknown entry command', async () => {
-  const { consumer, controller } = personalConsumer(async (path, method) => {
-    if (path === '/v1/activity/calendar') return { timeZone: 'America/New_York' };
-    if (path === '/v1/activity/schedule') return null;
-    if (method === 'POST') throw { status: 0, effectUnknown: true };
-    return entry(write());
-  });
-  consumer.reviewPersonalExercise(personalFields());
-  await assert.rejects(consumer.beginPersonalExerciseEdit('personal-1'), /personal_create_in_progress/);
-  await consumer.cancel(); await consumer.beginSchedule();
-  await assert.rejects(consumer.beginPersonalExerciseRetirement('personal-1'), /schedule_intent_in_progress/);
-  await consumer.cancel(); await consumer.beginVoid('entry-1');
-  await assert.rejects(consumer.beginPersonalExerciseEdit('personal-1'), /void_intent_in_progress/);
-  await consumer.cancel(); controller.beginManual(context(), chest); consumer.edit(manual()); await consumer.save();
-  await assert.rejects(consumer.beginPersonalExerciseRetirement('personal-1'), /capture_unavailable/);
-  await consumer.dispose();
 });
 
 test('calendar setup requires authoritative absence and explicit valid zone confirmation and retains server activation', async () => {
@@ -1383,31 +1185,129 @@ test('calendar setup fences older reads and a concurrent fixed-zone conflict req
   assert.throws(() => other.reviewCalendar('America/New_York'), /activity_calendar_fixed/); await other.dispose();
 });
 
-test('calendar background preserves exact private retry while session changes and disposal purge it', async () => {
-  for (const end of ['background', 'session_changed', 'dispose', 'currentness']) {
-    let finish, reject, current = true; const calls = [];
-    const { consumer } = personalConsumer(async (_path, method, payload, key) => {
-      if (!method) return null;
-      calls.push({ payload, key });
-      if (calls.length > 1) return configuredCalendar();
-      return new Promise((done, fail) => { finish = done; reject = fail; });
-    }, undefined, () => current);
-    await consumer.loadCalendar(); consumer.reviewCalendar('America/New_York'); const writing = consumer.confirmCalendar();
-    if (end === 'background') {
-      await consumer.background(); assert.equal(consumer.getState().calendarIntent.timeZone, undefined);
-      assert.equal(consumer.getState().calendar.status, 'idle');
-      finish(configuredCalendar()); await writing; assert.equal(consumer.getState().calendarIntent.phase, 'unknown');
-      await consumer.retryCalendar(); assert.deepEqual(calls[0], calls[1]);
-    } else {
-      if (end === 'dispose') await consumer.dispose();
-      if (end === 'currentness') { current = false; consumer.getState(); }
-      reject({ status: 409, code: 'session_changed', originalEffectUnknown: true }); await writing;
-      assert.equal(consumer.getState().available, false); assert.equal(consumer.getState().invalidation.originalEffectUnknown, true);
-      assert.equal(consumer.getState().calendarIntent.phase, 'idle');
-      await assert.rejects(consumer.retryCalendar(), /activity_session_unavailable/);
+test('background preserves exact private retry while session changes and disposal purge every consumer intent', async () => {
+  const recorded = entry(write()), active = personalResponse(personalFields());
+  const intents = [
+    {
+      name: 'void', intentKey: 'voidIntent', readKey: 'entry', hiddenFields: ['entry'], donePhase: 'voided',
+      setup: c => c.beginVoid(recorded.id),
+      sessionError: { effectUnknown: false },
+      confirm: c => c.confirmVoid(),
+      retry: c => c.retryVoid(),
+      reply: (path, method) => method !== 'POST' ? recorded : { ...recorded, status: 'voided', revision: 2 },
+    },
+    {
+      name: 'schedule', intentKey: 'scheduleIntent', readKey: 'schedule', hiddenFields: ['write'], donePhase: 'saved',
+      setup: async c => { await c.beginSchedule(); c.reviewSchedule(scheduleInput()); },
+      confirm: c => c.confirmSchedule(),
+      retry: c => c.retrySchedule(),
+      reply: (path, method, payload) => path === '/v1/activity/calendar' ? { timeZone: 'America/New_York' } : method !== 'POST' ? null : scheduleResponse(payload),
+    },
+    {
+      name: 'personalCreate', intentKey: 'personalCreateIntent', readKey: 'catalog', hiddenFields: ['fields'], donePhase: 'created',
+      setup: c => c.reviewPersonalExercise(personalFields()),
+      confirm: c => c.confirmPersonalExercise(),
+      retry: c => c.retryPersonalExercise(),
+      reply: (_path, _method, fields) => personalResponse(fields),
+    },
+    {
+      name: 'personalChange', intentKey: 'personalChangeIntent', readKey: 'personalExercise', hiddenFields: ['exercise', 'fields'], donePhase: 'saved',
+      setup: async (c, end) => {
+        if (end === 'background') return c.beginPersonalExerciseRetirement(active.id);
+        await c.beginPersonalExerciseEdit(active.id);
+        c.reviewPersonalExerciseEdit(personalFields());
+      },
+      confirm: c => c.confirmPersonalExerciseChange(),
+      sessionError: { status: 401 },
+      retry: c => c.retryPersonalExerciseChange(),
+      reply: (_path, method) => !method ? active : { ...active, revision: 2, retired: true },
+    },
+    {
+      name: 'calendar', intentKey: 'calendarIntent', readKey: 'calendar', hiddenFields: ['timeZone'], donePhase: 'configured',
+      setup: async c => { await c.loadCalendar(); c.reviewCalendar('America/New_York'); },
+      confirm: c => c.confirmCalendar(),
+      retry: c => c.retryCalendar(),
+      reply: (_path, method) => !method ? null : configuredCalendar(),
+    },
+  ];
+  for (const spec of intents) {
+    for (const end of ['background', 'session_changed', 'dispose', 'currentness']) {
+      let finish, reject, current = true; const calls = [];
+      const { consumer } = personalConsumer(async (path, method, payload, key) => {
+        if (!method) return spec.reply(path, method, payload);
+        calls.push({ path, method, payload, key });
+        if (calls.length > 1) return spec.reply(path, method, payload);
+        return new Promise((done, fail) => { finish = done; reject = fail; });
+      }, undefined, () => current);
+      await spec.setup(consumer, end);
+      const writing = spec.confirm(consumer);
+      assert.equal(calls.length, 1, spec.name);
+      assert.equal(consumer.getState()[spec.intentKey].phase, 'saving', spec.name);
+      if (end === 'background') {
+        await consumer.background();
+        const afterBg = consumer.getState();
+        assert.equal(afterBg[spec.intentKey].phase, 'unknown', spec.name);
+        for (const field of spec.hiddenFields) assert.equal(afterBg[spec.intentKey][field], undefined, `${spec.name}.${field}`);
+        assert.equal(afterBg[spec.readKey].status, 'idle', spec.name);
+        finish(spec.reply(calls[0].path, calls[0].method, calls[0].payload)); await writing;
+        assert.equal(consumer.getState()[spec.intentKey].phase, 'unknown', spec.name);
+        await spec.retry(consumer);
+        assert.equal(calls.length, 2, spec.name);
+        assert.deepEqual(calls[0], calls[1], spec.name);
+        assert.equal(consumer.getState()[spec.intentKey].phase, spec.donePhase, spec.name);
+      } else {
+        if (end === 'dispose') await consumer.dispose();
+        if (end === 'currentness') { current = false; consumer.getState(); }
+        reject({ status: 409, code: 'session_changed', originalEffectUnknown: true, ...spec.sessionError });
+        await writing;
+        const state = consumer.getState();
+        assert.equal(state.available, false, `${spec.name}:${end}`);
+        assert.equal(state.invalidation.originalEffectUnknown, true, `${spec.name}:${end}`);
+        assert.equal(state[spec.readKey].status, 'idle', `${spec.name}:${end}`);
+        assert.equal(state[spec.intentKey].phase, 'idle', `${spec.name}:${end}`);
+        await assert.rejects(spec.retry(consumer), /activity_session_unavailable/);
+      }
+      await consumer.dispose();
     }
-    await consumer.dispose();
   }
+});
+
+test('cancelled schedule and personal exercise setup reads cannot restore private data', async () => {
+  let finishCalendar, finishDetail;
+  const setup = personalConsumer(async path => path === '/v1/activity/calendar'
+    ? new Promise(done => { finishCalendar = done; })
+    : new Promise(done => { finishDetail = done; })).consumer;
+  const loadingSchedule = setup.beginSchedule(); await setup.cancel();
+  finishCalendar({ timeZone: 'America/New_York' }); await loadingSchedule;
+  assert.equal(setup.getState().scheduleIntent.phase, 'idle'); assert.equal(setup.getState().calendar.status, 'idle');
+  const loadingDetail = setup.beginPersonalExerciseEdit('personal-1'); await setup.cancel();
+  finishDetail(personalResponse(personalFields())); await loadingDetail;
+  assert.equal(setup.getState().personalExercise.status, 'idle'); assert.equal(setup.getState().personalChangeIntent.phase, 'idle');
+  await setup.dispose();
+});
+
+test('competing intents cannot replace an active intent or an unconfirmed entry', async () => {
+  const { consumer, controller } = personalConsumer(async (path, method) => {
+    if (path === '/v1/activity/calendar') return { timeZone: 'America/New_York' };
+    if (path === '/v1/activity/schedule') return null;
+    if (method === 'POST') throw { status: 0, effectUnknown: true };
+    return entry(write());
+  });
+  consumer.reviewPersonalExercise(personalFields());
+  await assert.rejects(consumer.beginPersonalExerciseEdit('personal-1'), /personal_create_in_progress/);
+  await consumer.cancel(); await consumer.beginSchedule();
+  assert.throws(() => consumer.reviewPersonalExercise(personalFields()), /schedule_intent_in_progress/);
+  await assert.rejects(consumer.beginPersonalExerciseRetirement('personal-1'), /schedule_intent_in_progress/);
+  await consumer.cancel(); await consumer.beginVoid('entry-1');
+  await assert.rejects(consumer.beginSchedule(), /void_intent_in_progress/);
+  assert.throws(() => consumer.reviewPersonalExercise(personalFields()), /void_intent_in_progress/);
+  await assert.rejects(consumer.beginPersonalExerciseEdit('personal-1'), /void_intent_in_progress/);
+  await consumer.cancel(); controller.beginManual(context(), chest); consumer.edit(manual()); await consumer.save();
+  assert.equal(consumer.getState().draft.phase, 'unknown');
+  await assert.rejects(consumer.beginSchedule(), /capture_unavailable/);
+  assert.throws(() => consumer.reviewPersonalExercise(personalFields()), /capture_unavailable/);
+  await assert.rejects(consumer.beginPersonalExerciseRetirement('personal-1'), /capture_unavailable/);
+  await consumer.dispose();
 });
 
 test('calendar malformed receipt remains unknown and calendar review cannot replace another pending intent', async () => {

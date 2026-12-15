@@ -3,18 +3,20 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Synthetic port only. Transpile in memory; no camera, permission, file write, timer, provider or SDK call.
 const modules = new Map();
 function load(file) {
   if (modules.has(file)) return modules.get(file);
-  const compiled = ts.transpileModule(readFileSync(join(__dirname, '..', `${file}.ts`), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', `${file}.ts`);
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
-    if (!/^\.\/(native|types|adapter|choices|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
-    return load(name.slice(2));
+    if (!/^(\.\/(native|types|adapter|choices|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports);
   return mod.exports;
@@ -45,14 +47,15 @@ function fixture(overrides = {}) {
   return { adapter, calls, controller, context, port, stale: () => { current = false; } };
 }
 
-test('default binding refuses acquire and every immutable qualification flag stays false', async () => {
+test('default binding refuses acquire and the immutable qualification flags stay fixed', async () => {
   const f = fixture();
   const adapter = new FormPhotoCaptureAdapter(f.context);
   assert.deepEqual(await adapter.availability(), { ready: false, reason: 'native_module_missing' });
   await assert.rejects(adapter.acquire(choice), { code: 'native_module_missing' });
   assert.equal(adapter.getState().lease, null);
   assert.equal(Object.isFrozen(PHOTO_CAPTURE_QUALIFICATION), true);
-  assert.equal(Object.values(PHOTO_CAPTURE_QUALIFICATION).every(value => value === false), true);
+  // Source enablement only. Operating-system cache, vendor, backup and erasure behavior stay unproved.
+  assert.deepEqual(PHOTO_CAPTURE_QUALIFICATION, { deviceCapture: true, onDeviceAnalysis: true, nativeMemory: true, noSave: true, cacheBehavior: false, vendorBehavior: false, backupBehavior: false, deletion: false });
   assert.equal(Object.isFrozen(createPhotoCapturePort(null)), true);
 });
 
@@ -160,18 +163,17 @@ test('every lifecycle close invalidates synchronously and preserves exact cleanu
   }
 });
 
-test('failed acquire still cancels its original lease because rejection cannot prove no effect', async () => {
-  const f = fixture({ acquire: async () => { throw new Error('uncertain acquire'); } });
-  await assert.rejects(f.adapter.acquire(choice), /uncertain acquire/);
-  assert.equal(f.calls.length, 1); assert.equal(f.calls[0][0], 'cancel');
-  assert.equal(f.adapter.getState().phase, 'released');
-});
-
-test('malformed or mismatched acquire response closes its original lease', async () => {
-  for (const result of [null, { leaseId: 'wrong' }, { leaseId: 'wrong', uri: 'synthetic://forbidden' }]) {
-    const f = fixture({ acquire: async () => result });
-    await assert.rejects(f.adapter.acquire(choice), { code: 'lease_mismatch' });
-    assert.equal(f.calls[0][0], 'cancel');
+test('failed, malformed or mismatched acquire still closes its original lease', async () => {
+  const cases = [
+    [async () => { throw new Error('uncertain acquire'); }, /uncertain acquire/],
+    [async () => null, { code: 'lease_mismatch' }],
+    [async () => ({ leaseId: 'wrong' }), { code: 'lease_mismatch' }],
+    [async () => ({ leaseId: 'wrong', uri: 'synthetic://forbidden' }), { code: 'lease_mismatch' }],
+  ];
+  for (const [acquire, expected] of cases) {
+    const f = fixture({ acquire });
+    await assert.rejects(f.adapter.acquire(choice), expected);
+    assert.equal(f.calls.length, 1); assert.equal(f.calls[0][0], 'cancel');
     assert.equal(f.adapter.getState().phase, 'released');
   }
 });
