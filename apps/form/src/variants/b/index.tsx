@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { ControlSkinProvider, clubSkin } from '../../features/shared/controls';
 import type { VariantProps } from '../../types';
 import { Dock, TabBar } from './components';
 import { SheetLayer } from './sheet';
@@ -78,6 +79,7 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
   const page = PAGES[state.screen](state, api);
   return (
     <EnvProvider value={env}>
+      <ControlSkinProvider skin={clubSkin} large={env.stacked} reduceMotion={env.reduceMotion}>
       <View
         ref={root}
         testID={showcase ? 'b.showcase' : `b.screen.${state.screen}`}
@@ -100,6 +102,7 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
           </>
         )}
       </View>
+      </ControlSkinProvider>
     </EnvProvider>
   );
 }

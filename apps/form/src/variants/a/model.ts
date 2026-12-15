@@ -1,11 +1,24 @@
 // Open Mat local demo model. Mirrors design/form2-three-directions/a/v2/app/app.js behaviour:
 // fixed fictional fixtures, a canned local "Demo coach", and no backend, account or persistence.
 // Only an explicit Confirm set records a set; steppers, rest expiry, Finish and tab switches never do.
+// Types only: the model stays loadable on its own (scripts/check-a-model.cjs loads it with variant-local requires).
+import type { DayKey, ScheduledItem } from '../../features/shared/controls/model';
 import type { ScreenId } from '../../types';
 import { COMPOSER_LIMIT, setsOf, type DayId, type HistoryRecord, type Move, type PlanVariant } from './components';
 import { fixtures } from './generatedfixtures';
 
 export const MOVES: readonly Move[] = fixtures.moves;
+
+/* Shared-control data for Open Mat's fictional week of Oct 5–11, 2026 (today is Wednesday, Oct 7). */
+export const LEDGER_TODAY = '2026-10-07';
+export const RESCHEDULE_ITEM = 'strength-fri';
+export const RESCHEDULE_DATES = Object.fromEntries(fixtures.days.map((d) => [d.id, d.date])) as Record<DayKey, number>;
+export const RESCHEDULE_WEEK: readonly ScheduledItem[] = [
+  { id: 'strength-mon', day: 'mon', title: 'Full-body strength', duration: 31, time: { kind: 'period', period: 'morning' }, kind: 'strength' },
+  { id: 'strength-wed', day: 'wed', title: 'Full-body strength', duration: 35, time: { kind: 'any' }, kind: 'strength' },
+  { id: 'physio-thu', day: 'thu', title: 'Physio appointment', duration: 45, time: { kind: 'exact', minutes: 8 * 60 }, kind: 'commitment' },
+  { id: RESCHEDULE_ITEM, day: 'fri', title: 'Full-body strength', duration: 35, time: { kind: 'period', period: 'evening' }, kind: 'strength' },
+];
 
 /* Domain rules from handoff.yaml interactions (step-value, field-error, coach-send); not visual values. */
 const REPS_STEP = 1;
@@ -28,6 +41,8 @@ export type Confirmed = { move: number; set: number; reps: number; kg: number };
 export type NoticeState = { tab: ScreenId; kind: 'success' | 'info'; text: string; undo: boolean };
 export type ChatEntry = { who: 'user' | 'coach'; text: string };
 export type DraftError = 'reps' | 'kg' | null;
+/** What the celebration shows after Save: the record it opens and the numbers it reports. */
+export type SavedSummary = { id: string; sets: number; minutes: number; volume: number; previousVolume: number };
 
 export type State = {
   tab: ScreenId;
@@ -49,6 +64,9 @@ export type State = {
   drawCheck: string | null;
   emptyHistory: boolean;
   historyOpen: string | null;
+  /** Primary cue chosen per movement id (shared CueSelector); absent means the plan's own cue. */
+  cues: Record<string, string>;
+  saved: SavedSummary | null;
 };
 
 export function planMoves(variant: PlanVariant): Move[] {
@@ -140,7 +158,23 @@ export function initialState(): State {
     drawCheck: null,
     emptyHistory: false,
     historyOpen: null,
+    cues: {},
+    saved: null,
   };
+}
+
+/** Total lifted in confirmed sets: reps × the load as entered (the ledger's convention). */
+export function confirmedVolume(confirmed: readonly Confirmed[]): number {
+  return confirmed.reduce((sum, c) => sum + c.reps * c.kg, 0);
+}
+
+/** The same sets at last time's reps and loads (the fixture defaults): the celebration's honest comparison. */
+export function lastTimeVolume(confirmed: readonly Confirmed[], variant: PlanVariant): number {
+  const moves = planMoves(variant);
+  return confirmed.reduce((sum, c) => {
+    const m = moves[c.move];
+    return m ? sum + m.defReps * m.kg : sum;
+  }, 0);
 }
 
 /** Declared fixture states (handoff screens[].states). Unknown states fall back to the screen default. */
@@ -149,7 +183,7 @@ export const FIXTURE_STATES: Record<ScreenId, readonly string[]> = {
   plan: ['default', 'rest-day', 'changed'],
   workout: ['default', 'field-error', 'resting', 'finish-review'],
   coach: ['default', 'review', 'applied'],
-  progress: ['default', 'empty'],
+  progress: ['default', 'empty', 'saved'],
 };
 
 export function launchState(screen: ScreenId, fixture?: string): State {
@@ -182,6 +216,11 @@ export function launchState(screen: ScreenId, fixture?: string): State {
     s.notice = { tab: 'coach', kind: 'success', text: '20-minute option applied to today.', undo: true };
   }
   if (screen === 'progress' && state === 'empty') { s.history = []; s.emptyHistory = true; }
+  if (screen === 'progress' && state === 'saved') {
+    // The moment after Save: the first movement's three sets, one dumbbell step heavier than last time.
+    const confirmed = [1, 2, 3].map((set) => ({ move: 0, set, reps: first.defReps, kg: first.kg + KG_STEP * 4 }));
+    return reducer({ ...s, confirmed, session: { ...newSession(), set: 3 } }, { type: 'save' });
+  }
   return s;
 }
 
@@ -196,6 +235,9 @@ export type Action =
   | { type: 'undo-short' }
   | { type: 'start-workout' }
   | { type: 'step'; field: 'reps' | 'kg'; direction: -1 | 1 }
+  | { type: 'set-value'; field: 'reps' | 'kg'; value: number }
+  | { type: 'cue'; move: string; id: string }
+  | { type: 'dismiss-saved' }
   | { type: 'confirm-set'; now: number }
   | { type: 'end-rest' }
   | { type: 'next-set' }
@@ -219,7 +261,7 @@ export function reducer(prev: State, action: Action): State {
   const s: State = action.type === 'confirm-set' || prev.drawCheck === null ? prev : { ...prev, drawCheck: null };
   switch (action.type) {
     case 'tab':
-      return go({ ...s, notice: null }, action.to);
+      return go({ ...s, notice: null, saved: null }, action.to);
     case 'go':
       return go(s, action.to);
     case 'select-day':
@@ -251,6 +293,15 @@ export function reducer(prev: State, action: Action): State {
       const draft = action.field === 'reps' ? { ...s.draft, reps: value } : { ...s.draft, kg: value };
       return { ...s, draft: { ...draft, error: validate(draft) } };
     }
+    case 'set-value': {
+      if (s.draft[action.field] === action.value) return s;
+      const draft = action.field === 'reps' ? { ...s.draft, reps: action.value } : { ...s.draft, kg: action.value };
+      return { ...s, draft: { ...draft, error: validate(draft) } };
+    }
+    case 'cue':
+      return s.cues[action.move] === action.id ? s : { ...s, cues: { ...s.cues, [action.move]: action.id } };
+    case 'dismiss-saved':
+      return s.saved === null ? s : { ...s, saved: null, notice: null };
     case 'confirm-set': {
       const session = s.session;
       if (!session || session.status !== 'active' || validate(s.draft)) return s;
@@ -303,8 +354,11 @@ export function reducer(prev: State, action: Action): State {
         id: `w${s.history.length + 9}`, day: 'Wed, Oct 7', min: 18, sets: n, week: fixtures.thisWeek,
         partial: n < planTotals(s.plan).sets,
       };
+      const saved: SavedSummary = {
+        id: record.id, sets: n, minutes: record.min, volume: confirmedVolume(s.confirmed), previousVolume: lastTimeVolume(s.confirmed, s.plan),
+      };
       return go({
-        ...s, history: [record, ...s.history], confirmed: [], session: null, firstConfirmAnimated: false,
+        ...s, history: [record, ...s.history], confirmed: [], session: null, firstConfirmAnimated: false, saved,
         notice: { tab: 'progress', kind: 'success', text: 'Workout saved.', undo: false },
       }, 'progress');
     }

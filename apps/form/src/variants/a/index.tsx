@@ -5,13 +5,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { ControlSkinProvider, openMatSkin, useReschedule } from '../../features/shared/controls';
 import type { ScreenId, VariantProps } from '../../types';
 import { focusElement, installCaptureHook, setCaptureRoot } from './capture';
 import { SheetLayer, SimulatedChrome, TabBar, type SheetClose } from './frame';
-import { launchState, reducer, REST_TICK_MS, type Action, type State } from './model';
+import { launchState, reducer, RESCHEDULE_ITEM, RESCHEDULE_WEEK, REST_TICK_MS, type Action, type State } from './model';
 import { CoachAccessory, CoachScreen, PlanScreen, ProgressScreen, sheetFor, TodayScreen, WorkoutScreen, type Api } from './screens';
 import { Showcase } from './showcase';
-import { IS_WEB, L, PrefsContext, t, useAccessibilityPrefs } from './theme';
+import { IS_WEB, L, PrefsContext, t, useAccessibilityPrefs, useTextScale } from './theme';
 
 const SCROLL_EVENT_THROTTLE_MS = 16;
 
@@ -38,6 +39,8 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
   const bottom = IS_WEB ? L.viewport.safeBottom : insets.bottom;
   const prefs = useAccessibilityPrefs();
   const { reduceMotion } = prefs;
+  const { large } = useTextScale();
+  const reschedule = useReschedule(RESCHEDULE_WEEK, RESCHEDULE_ITEM);
   const [state, setState] = useState<State>(() => launchState(initialScreen, initialState));
   const [now, setNow] = useState(() => Date.now());
   const [composerFocused, setComposerFocused] = useState(false);
@@ -114,13 +117,14 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
     );
   }
 
-  const api: Api = { act, closeSheet, now, reduceMotion, composerFocused, setComposerFocused };
+  const api: Api = { act, closeSheet, now, reduceMotion, composerFocused, setComposerFocused, reschedule };
   const Screen = SCREENS[state.tab];
   const sheet = sheetFor(state, api);
   const tab = state.tab;
 
   return (
     <PrefsContext.Provider value={prefs}>
+      <ControlSkinProvider skin={openMatSkin} large={large} reduceMotion={reduceMotion}>
       <View ref={root} testID="a-variant-root" onLayout={(e) => setCaptureRoot(root.current, e.nativeEvent.layout.width)}
         style={[s.root, { paddingTop: top }]}>
         <StatusBar barStyle="dark-content" />
@@ -153,6 +157,7 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
         ) : null}
         <SimulatedChrome />
       </View>
+      </ControlSkinProvider>
     </PrefsContext.Provider>
   );
 }

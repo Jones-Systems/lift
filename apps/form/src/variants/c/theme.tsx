@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, PixelRatio, Platform, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { Easing } from 'react-native-reanimated';
+import { usePreviewEnvironment } from '../../features/shared/previewEnvironment';
 import { tokens as t } from './generatedtokens';
 
 export { t };
@@ -14,13 +15,15 @@ export const useMargin = () => useContext(MarginEnvironment);
 export function useMarginEnvironment(width: number) {
   const { fontScale } = useWindowDimensions();
   const [reducedMotion, setReduced] = useState(false);
-  const webLarge = Platform.OS === 'web' && typeof location !== 'undefined' && new URLSearchParams(location.search).get('dynamic_type') === 'accessibility1';
+  // The gallery's review bar can force Large AX2 and Reduced motion; both add to the URL and OS settings.
+  const preview = usePreviewEnvironment();
+  const webLarge = (Platform.OS === 'web' && typeof location !== 'undefined' && new URLSearchParams(location.search).get('dynamic_type') === 'accessibility1') || preview?.textScale === 'ax2';
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
     return () => sub.remove();
   }, []);
-  return { width, reducedMotion, webLarge, stacked:webLarge || Math.max(fontScale, PixelRatio.getFontScale()) >= t.a11y.stackedMarginScale };
+  return { width, reducedMotion: reducedMotion || preview?.motion === 'reduced', webLarge, stacked:webLarge || Math.max(fontScale, PixelRatio.getFontScale()) >= t.a11y.stackedMarginScale };
 }
 export function textStyle(role: TypeRole, webLarge = false): TextStyle {
   const type = t.type[role];
