@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
-  AccountRow, ChoiceRow, Choices, Eyebrow, Gutter, Nav, Notice, PlainAction, RowGroup, Screen, Section,
-  StepFooter, Subtitle, Title, Txt,
+  ChoiceRow, Choices, Eyebrow, Gutter, Nav, Notice, PlainAction, Screen, Section, StepFooter, Subtitle, Title, Txt,
 } from '../features/shared/ui';
 import type {
   CaptureChoiceSource, CaptureCloseReason, CapturePreview, CaptureView, PhotoAnalysisConsent, PhotoAnalysisResult,
@@ -14,14 +13,18 @@ type Props = {
   Preview: PhotoBinding['Preview'];
   current(): boolean;
   decide(consent: PhotoAnalysisConsent | null): void;
+  /** Hands the derived result to the host, which releases the camera lease and photos immediately. */
+  complete(result: PhotoAnalysisResult): void;
   end(reason: CaptureCloseReason, issue?: string): void;
+  /** A retake keeps the session choices already made for this sign-in. */
+  consented?: boolean;
 };
 type Page =
   | { step: 'consent'; photos: boolean; derived: boolean }
   | { step: 'permission' }
   | { step: 'capture'; view: CaptureView; failed?: boolean }
   | { step: 'review'; preview: CapturePreview }
-  | { step: 'pair' | 'result' }
+  | { step: 'pair' }
   | { step: 'busy'; label: string };
 
 const unable = 'Guided photos couldn’t continue. You can still enter measurements.';
@@ -30,12 +33,12 @@ const cameraBlocked = 'Camera access is unavailable. You can still enter measure
 const permissionDenied = new Error('camera_unavailable');
 const sessionOnly = { choice: 'session_only', consentVersion: null } as const;
 const setup = {
-  front: 'Face the camera with your arms out to the sides at shoulder height. Include both wrists and your whole body.',
-  side: 'Turn sideways in the same spot. Keep the phone in place and your whole body in view.',
+  front: 'Face the camera and raise both arms straight out to the sides at shoulder height. Keep your knees straight and your whole body in view.',
+  side: 'Turn 90° in the same spot so your side faces the camera. Keep the phone where it is and your whole body in view.',
 };
 
-export function GuidedPhoto({ lifecycle, Preview, current, decide, end }: Props) {
-  const [page, setPage] = useState<Page>({ step: 'consent', photos: false, derived: false });
+export function GuidedPhoto({ lifecycle, Preview, current, decide, complete, end, consented = false }: Props) {
+  const [page, setPage] = useState<Page>({ step: 'consent', photos: consented, derived: consented });
   const latest = useRef(page);
   const confirmed = useRef<Partial<Record<CaptureView, string>>>({});
   const renderer = useRef<PhotoCapturePreviewRenderer | null>(null);
@@ -49,15 +52,6 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, end }: Props)
   useLayoutEffect(() => () => {
     if (deadline.current !== null) clearTimeout(deadline.current);
   }, []);
-
-  useLayoutEffect(() => {
-    if (page.step !== 'result') return;
-    // The camera can be interrupted while the app stays in front. Native pair validity is a synchronous witness.
-    const timer = setInterval(() => {
-      if (latest.current === page && (!current() || !lifecycle.getState().analysis)) end('revoke', expired);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [page, current, lifecycle, end]);
 
   useLayoutEffect(() => {
     if (!preview) return;
@@ -151,8 +145,11 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, end }: Props)
         operationId: lease.operationId, frontFrameId: front, sideFrameId: side,
       };
       decide(consent);
-      await lifecycle.analyze(consent);
-      return { step: 'result' };
+      const result = await lifecycle.analyze(consent);
+      if (!current() || lifecycle.getState().analysis !== result) throw new Error();
+      // The host ends this visit now, so the photos are released as soon as the numbers exist.
+      complete(result);
+      return { step: 'busy', label: 'Releasing photos…' };
     });
   }
 
@@ -172,21 +169,21 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, end }: Props)
     return (
       <Screen testID="photo-consent" nav={nav} footer={footer('Continue', () => prepare(false), !ready)}>
         <Gutter>
-          <Title text="Guided photos" />
-          <Subtitle text="Review each photo before deciding whether to compare them. Choose both options to continue, or return to Body for manual entry." />
+          <Title text="Body Scan" />
+          <Subtitle text="Two photos, front and side, give your proportion ranges. Review each photo before comparing them. Choose both options to continue, or return to Body for manual entry." />
         </Gutter>
         <Section>
           <Choices multi>
-            <ChoiceRow multi testID="photo-choice-photos" title="Use photos for this session only"
-              detail="Use the camera for a front and a side view." selected={page.photos}
+            <ChoiceRow multi testID="photo-choice-photos" title="Use photos for this scan only"
+              detail="Take a front and a side photo. They stay in memory on this phone and are never saved or uploaded." selected={page.photos}
               onPress={() => { if (latest.current === page) move({ ...page, photos: !page.photos }); }} />
-            <ChoiceRow multi testID="photo-choice-derived" title="Keep results on this screen only"
-              detail="Any comparison stays out of your history and training plan." selected={page.derived}
+            <ChoiceRow multi testID="photo-choice-derived" title="Show results on this screen"
+              detail="Proportion ranges are saved to your profile only if you tap Save afterwards." selected={page.derived}
               onPress={() => { if (latest.current === page) move({ ...page, derived: !page.derived }); }} />
           </Choices>
         </Section>
         <Section tight>
-          <Txt role="body" tone="secondary">These screens don’t save or upload photos or results. Leaving ends the session. Form can’t verify what your phone may keep, including app previews.</Txt>
+          <Txt role="body" tone="secondary">Photos are released from memory when the comparison finishes, when you leave, or when Form goes to the background. Form can’t verify what your phone may keep, including app previews.</Txt>
         </Section>
       </Screen>
     );
@@ -214,7 +211,7 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, end }: Props)
           <Subtitle text={setup[view]} />
         </Gutter>
         {page.failed ? <Section><Notice kind="error" announce text="That retake failed. Take a new photo of this view." /></Section> : null}
-        <Section><Txt role="body">Use the rear camera with only you in the frame. Wear comfortable clothes. Have someone hold the phone level and tap when you’re ready.</Txt></Section>
+        <Section><Txt role="body">Prop the phone upright at hip height, or have someone hold it level, about 2–3 m away. Use the rear camera at 1× with only you in the frame. Wear fitted clothes in even light.</Txt></Section>
       </Screen>
     );
   }
@@ -239,49 +236,11 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, end }: Props)
       <Screen testID="photo-pair" nav={nav} footer={footer('Compare these two photos', compare)}>
         <Gutter>
           <Title text="Compare these views?" />
-          <Subtitle text="If you agree, Form will look for body landmarks in the two photos you confirmed, on this device. It may be unable to show ratios." />
+          <Subtitle text="If you agree, Form will find body landmarks in the two photos you confirmed, on this device. If any check fails, it shows how to retake instead of guessing." />
         </Gutter>
         <Section>{retake('front')}{retake('side')}</Section>
       </Screen>
     );
   }
-  const result = current() ? lifecycle.getState().analysis : null;
-  return (
-    <Screen testID="photo-result" nav={nav} footer={<StepFooter testID="photo-done" label="Done" onPress={cancel} />}>
-      {result ? <Comparison result={result} /> : <Gutter><Title text={expired} /></Gutter>}
-      {result ? <Section>{retake('front')}{retake('side')}</Section> : null}
-    </Screen>
-  );
-}
-
-function Comparison({ result }: { result: PhotoAnalysisResult }) {
-  if (result.status === 'unable_to_assess') {
-    const subject = result.view === 'pair' ? 'The two views don’t line up.' : `Check the ${result.view} view.`;
-    const hint = result.reason === 'multiple_people' ? 'Make sure only you are in the frame.'
-      : result.view === 'pair' ? 'Keep the phone and your feet in the same place for both photos.' : setup[result.view];
-    return <Gutter><Title text="No comparison available" /><Subtitle text={`${subject} ${hint}`} /></Gutter>;
-  }
-  const { ratios } = result;
-  const rows = [
-    ['Shoulder width ÷ hip width', ratios.shoulderWidthToHipWidth],
-    ['Upper arm ÷ forearm', ratios.upperArmToForearm],
-    ['Wrist span ÷ nose to ankle', ratios.wristSpanToNoseAnkle],
-    ['Torso ÷ leg', ratios.torsoToLeg],
-  ] as const;
-  return (
-    <>
-      <Gutter>
-        <Eyebrow text={result.source === 'synthetic' ? 'Sample views' : 'This session only'} />
-        <Title text="Ratios in the photos" />
-        <Subtitle text="These unitless ratios describe distances in the photos. Ranges group them into tenths. They don’t show accuracy or a target. Camera angle and framing can change the ratios." />
-      </Gutter>
-      <RowGroup heading="On-screen proportions">
-        {rows.map(([label, value], i) => {
-          const lower = Math.floor(value * 10);
-          return <AccountRow key={label} label={label} value={`${(lower / 10).toFixed(1)}–${((lower + 1) / 10).toFixed(1)}`}
-            last={i === rows.length - 1} />;
-        })}
-      </RowGroup>
-    </>
-  );
+  return <Screen nav={nav}><Gutter><Txt role="body" accessibilityLiveRegion="polite">Releasing photos…</Txt></Gutter></Screen>;
 }

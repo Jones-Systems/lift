@@ -25,7 +25,8 @@ import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleS
 import type { AccountContext, AdultEligibility, LifecycleAdapter, LifecycleBindings, SuppressionLedger } from './lifecycle/types.js';
 import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
-import { createBodyMeasurementRoutes, createManualRetentionRoutes } from './body/routes.js';
+import { createBodyMeasurementRoutes, createBodyScanRoutes, createManualRetentionRoutes } from './body/routes.js';
+import { createBodyScans } from './body/scans.js';
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
 import { browserOriginsConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
@@ -227,6 +228,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const bodyMeasurements = config.sourceManualRetention
       ? createManualMeasurements(db, bindings, undefined, config.sourceManualRetention)
       : config.sourceBodyMeasurements?.(db, bindings);
+    // Derived scan results need account-deletion coverage. Compositions that own lifecycle erasure keep them
+    // unavailable until the lifecycle registry qualifies a body-scan category; users can always delete scans here.
+    const bodyScans = config.lifecycle ? undefined : createBodyScans(db);
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
@@ -439,7 +443,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       });
       mountActivityRoutes(app, { service: integration.service, context: c => c.get('activityContext') });
     } else app.all('/v1/activity/*', () => { throw new DomainError(503, 'activity_persistability_unavailable'); });
-    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention)));
+    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, !!bodyScans)));
+    app.route('/v1/body/scans', createBodyScanRoutes({
+      context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
+      ...(bodyScans ? { service: bodyScans } : {}),
+    }));
     app.route('/v1/body/measurements', createBodyMeasurementRoutes({
       context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
       ...(bodyMeasurements ? { serviceFor: () => bodyMeasurements } : {}),

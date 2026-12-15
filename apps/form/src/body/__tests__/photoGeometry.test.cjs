@@ -1,207 +1,244 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
+const { join, resolve } = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { observation, pair, sideTorsoFor, consent, ASPECT } = require('./scanFixture.cjs');
 
-function loadGeometry() {
-  const filename = join(__dirname, '../capture/analysis.ts');
-  const source = readFileSync(filename, 'utf8');
-  const code = transpileCached(ts, filename, source, {
+// Pure modules only: the analysis envelope, the scan engine and the saved-proportions shape.
+const allowed = new Set(['capture/analysis.ts', 'scan/bodyScan.ts', 'scan/proportions.ts']);
+const modules = new Map();
+function load(relative, from = join(__dirname, '..')) {
+  const filename = resolve(from, relative.endsWith('.ts') ? relative : relative + '.ts');
+  const key = filename.slice(join(__dirname, '..').length + 1);
+  if (!allowed.has(key)) throw new Error(`Unexpected geometry dependency ${relative}`);
+  if (modules.has(key)) return modules.get(key);
+  const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
   });
   const mod = { exports: {} };
-  new Function('require', 'module', 'exports', code)(name => {
-    throw new Error(`Unexpected geometry dependency ${name}`);
-  }, mod, mod.exports);
+  modules.set(key, mod.exports);
+  new Function('require', 'module', 'exports', code)(name => load(name, join(filename, '..')), mod, mod.exports);
   return mod.exports;
 }
+const { measurePhotoPair } = load('capture/analysis');
+const { RETAKE_GUIDANCE, SCAN_LIMITS, proportionRange, formatRange } = load('scan/bodyScan');
+const { bodyScanSaveInput, savedBodyProportions, structuralNotes } = load('scan/proportions');
 
-const { measurePhotoPair } = loadGeometry();
-const consent = Object.freeze({
-  purpose: 'on_device_ratios_v1', decision: 'allow', leaseId: 'synthetic-lease', operationId: 'synthetic-operation',
-  frontFrameId: 'synthetic-front', sideFrameId: 'synthetic-side',
-});
-const measure = pair => measurePhotoPair(pair, consent, true);
+const vision = value => measurePhotoPair(value, consent, false);
+const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} ≠ ${expected}`);
+// Edit one joint in image-height units (x from the midline), matching the fixture's authoring space.
+function at(obs, name, x, y, aspect = ASPECT) {
+  obs.joints[name] = { ...obs.joints[name], x: 0.5 + x / aspect, ...(y === undefined ? {} : { y }) };
+  return obs;
+}
+function withheld(result, view, reason) {
+  assert.deepEqual(result, { status: 'unable_to_assess', view, reason, guidance: RETAKE_GUIDANCE[reason] });
+  assert.ok(Object.isFrozen(result));
+}
+function range(result, id, value, low, high, display) {
+  const r = result.ranges[id];
+  close(r.value, value, id + ' value'); close(r.low, low, id + ' low'); close(r.high, high, id + ' high');
+  assert.equal(formatRange(r), display, id);
+}
 
-// A 1000-unit-high grid with x measured from the midline and y up from the bottom.
-// Names follow the subject. The subject's left arm is on the right in the unmirrored front view.
-const frontAxes = {
-  nose: [0, 900],
-  leftShoulder: [90, 800], rightShoulder: [-90, 800],
-  leftElbow: [210, 778], rightElbow: [-224, 800],
-  leftWrist: [330, 800], rightWrist: [-326, 800],
-  leftHip: [50, 500], rightHip: [-50, 500],
-  leftKnee: [50, 300], rightKnee: [-50, 300],
-  leftAnkle: [50, 100], rightAnkle: [-50, 100],
-};
-const sideAxes = {
-  nose: [40, 900],
-  leftShoulder: [12, 796], rightShoulder: [-12, 796],
-  leftHip: [10, 496], rightHip: [-10, 496],
-  leftKnee: [50, 298], rightKnee: [30, 298],
-  leftAnkle: [10, 100], rightAnkle: [-10, 100],
-};
-
-// Model the normalized bridge payload. These tests exercise JS after the native y inversion.
-function frame(view, { width = view === 'front' ? 750 : 500, mirror = false, scale = 1, dx = 0, dy = 0, edits } = {}) {
-  const axes = view === 'front' ? frontAxes : sideAxes;
-  const joints = {};
-  for (const [name, [x, y]] of Object.entries({ ...axes, ...edits })) {
-    const column = width / 2 + dx + scale * (mirror ? -x : x);
-    const rowFromBottom = 500 + dy + scale * (y - 500);
-    joints[name] = { x: column / width, y: 1 - rowFromBottom / 1000, confidence: 0.95 };
+test('a clean pair yields hand-computed High ranges for all four ratios', () => {
+  for (const variant of [{}, { mirror: true }, { capture: { widthPx: 1600, heightPx: 1200 } }]) {
+    const value = pair(consent, { front: variant, side: variant });
+    const result = vision(value);
+    assert.equal(result.status, 'estimated', JSON.stringify(result));
+    assert.equal(result.source, 'vision');
+    assert.equal(result.basis, 'projected_2d');
+    assert.equal(result.confidence, 'high');
+    close(result.minimumConfidence, 0.95, 'weakest');
+    close(result.disagreement, 0, 'disagreement');
+    // Half width = value × (0.04 + 0.20 × (1 − 0.95)) = value × 0.05.
+    range(result, 'torsoToLeg', 0.6, 0.57, 0.63, '0.57–0.63');
+    range(result, 'shoulderToHip', 0.2 / 0.14, 0.2 / 0.14 * 0.95, 0.2 / 0.14 * 1.05, '1.35–1.50');
+    range(result, 'upperArmToForearm', 1, 0.95, 1.05, '0.95–1.05');
+    range(result, 'armSpanToHeight', 0.6 / 0.7, 0.6 / 0.7 * 0.95, 0.6 / 0.7 * 1.05, '0.81–0.90');
+    close(result.femurToTibiaRatio, 1, 'femur ÷ tibia');
+    assert.deepEqual(result.capture, { motion: 'measured', maxTiltDeg: 0.5,
+      shortEdgePx: Math.min(variant.capture?.widthPx ?? 1200, variant.capture?.heightPx ?? 1600),
+      lensType: 'rear_wide', zoomFactor: 1, visionRevision: 1 });
+    assert.ok(Object.isFrozen(result) && Object.isFrozen(result.ranges) && Object.isFrozen(result.ranges.torsoToLeg));
+    assert.equal(JSON.stringify(result).includes('joints'), false);
   }
-  return {
-    view, frameId: consent[view + 'FrameId'], aspectRatio: width / 1000, joints,
-    poseCount: 1, personCount: 1, personAligned: true, confidence: 0.9,
+});
+
+test('the marginal pair passes at exactly 0.030 disagreement and 0.80 scores as 0.55–0.68 Medium', () => {
+  const result = vision(pair(consent, { score: 0.8, sideTorso: sideTorsoFor(0.63) }));
+  assert.equal(result.status, 'estimated', JSON.stringify(result));
+  assert.equal(result.confidence, 'medium');
+  close(result.disagreement, 0.03, 'disagreement');
+  // 0.615 × (0.04 + 0.20 × 0.20) + 0.030 / 2 = 0.0642.
+  range(result, 'torsoToLeg', 0.615, 0.5508, 0.6792, '0.55–0.68');
+});
+
+test('0.031 disagreement abstains even with near-perfect landmarks', () => {
+  withheld(vision(pair(consent, { score: 0.99, sideTorso: sideTorsoFor(0.631) })), 'pair', 'views_disagree');
+  withheld(vision(pair(consent, { score: 0.99, sideTorso: sideTorsoFor(0.569) })), 'pair', 'views_disagree');
+  assert.equal(vision(pair(consent, { sideTorso: sideTorsoFor(0.57) })).status, 'estimated');
+});
+
+test('High needs 0.90 landmarks, 0.015 agreement and measured leveling', () => {
+  assert.equal(vision(pair(consent, { score: 0.9, sideTorso: sideTorsoFor(0.615) })).confidence, 'high');
+  assert.equal(vision(pair(consent, { score: 0.9, sideTorso: sideTorsoFor(0.6151) })).confidence, 'medium');
+  assert.equal(vision(pair(consent, { score: 0.899 })).confidence, 'medium');
+  const unmeasured = { capture: { motion: 'unavailable', pitchDeg: null, rollDeg: null } };
+  const result = vision(pair(consent, { score: 0.99, front: unmeasured, side: unmeasured }));
+  assert.equal(result.confidence, 'medium');
+  assert.deepEqual(result.capture, { motion: 'unavailable', maxTiltDeg: null, shortEdgePx: 1200,
+    lensType: 'rear_wide', zoomFactor: 1, visionRevision: 1 });
+  // Without telemetry no tilt can be checked, so even an extreme recorded angle is impossible to supply.
+  assert.equal(vision(pair(consent, { side: { capture: { motion: 'unavailable', pitchDeg: 9, rollDeg: null } } })), null);
+});
+
+test('landmark confidence is gated at 0.80 on the required near-side chain only', () => {
+  const weak = (name, confidence, view = 'side') => {
+    const value = pair(consent); value[view].joints[name].confidence = confidence; return vision(value);
   };
-}
-
-function pair(front, side) {
-  return { leaseId: consent.leaseId, operationId: consent.operationId,
-    front: frame('front', front), side: frame('side', side) };
-}
-
-// The slanted left arm segments are 22-120-122 triangles. Each side-view leg
-// has two 40-198-202 triangles. Average arm lengths before dividing, torso ratios after.
-const expected = {
-  shoulderWidthToHipWidth: 180 / 100,
-  upperArmToForearm: (122 + 134) / (122 + 102),
-  wristSpanToNoseAnkle: 656 / 800,
-  torsoToLeg: (300 / 400 + 300 / 404) / 2,
-};
-
-function assertEstimate(input, minimumConfidence = 0.9, confidence = 'high') {
-  const result = measure(input);
-  assert.equal(result?.status, 'estimated', JSON.stringify(result));
-  const { ratios, ...metadata } = result;
-  assert.deepEqual(metadata, { status: 'estimated', source: 'synthetic', basis: 'projected_2d',
-    qualified: false, minimumConfidence, confidence });
-  assert.deepEqual(Object.keys(ratios).sort(), Object.keys(expected).sort());
-  for (const [name, value] of Object.entries(expected)) {
-    assert.ok(Number.isFinite(ratios[name]) && Math.abs(ratios[name] - value) < 1e-12,
-      `${name} expected ${value}, received ${ratios[name]}`);
+  withheld(weak('rightHip', 0.799), 'side', 'low_confidence');
+  withheld(weak('nose', 0.799), 'side', 'low_confidence');
+  withheld(weak('leftWrist', 0.799, 'front'), 'front', 'low_confidence');
+  assert.equal(weak('rightHip', 0.8).status, 'estimated');
+  // The far chain may be weak in a profile; it never lowers the reported confidence.
+  close(weak('leftKnee', 0.1).minimumConfidence, 0.95, 'far chain ignored');
+  // A left-facing profile uses the left chain.
+  const left = pair(consent);
+  for (const part of ['Shoulder', 'Hip', 'Knee', 'Ankle']) {
+    left.side.joints['left' + part].confidence = 0.95; left.side.joints['right' + part].confidence = 0.6;
   }
-}
-
-function assertRefusal(input, view, reason, message) {
-  assert.deepEqual(measure(input), { status: 'unable_to_assess', view, reason }, message);
-}
-
-test('asymmetric pixel lengths survive independent aspect, zoom, translation and horizontal reflection', () => {
-  assertEstimate(pair());
-  assertEstimate(pair({ width: 1600, mirror: true, dx: 90 }, { width: 500, dx: 90 }));
-  assertEstimate(pair({ width: 750, scale: 0.75 }, { width: 1500, scale: 0.8, mirror: true }));
-  assertEstimate(pair({ width: 2500, scale: 0.57, mirror: true }, { width: 400, scale: 0.57, mirror: true }));
+  assert.equal(vision(left).status, 'estimated');
 });
 
-test('an unconverted bottom-left y axis in either view fails upright framing', () => {
-  for (const view of ['front', 'side']) {
-    const input = pair();
-    for (const point of Object.values(input[view].joints)) point.y = 1 - point.y;
-    assertRefusal(input, view, 'poor_framing');
+test('leveling, framing margins, span and hip centering have inclusive endpoints', () => {
+  const edit = (view, change) => { const value = pair(consent); change(value[view]); return vision(value); };
+  const cases = [
+    ['side', 'not_level', o => { o.capture.pitchDeg = 3.1; }, o => { o.capture.pitchDeg = 3; }],
+    ['side', 'not_level', o => { o.capture.rollDeg = -3.1; }, o => { o.capture.rollDeg = -3; }],
+    ['front', 'not_level', o => { o.capture.pitchDeg = -3.1; }, o => { o.capture.pitchDeg = -3; }],
+    // The subject's right wrist is on the image's left edge in an unmirrored front view.
+    ['front', 'out_of_frame', o => { o.joints.rightWrist.x = 0.039; }, o => { o.joints.rightWrist.x = 0.04; }],
+    ['front', 'out_of_frame', o => { o.joints.leftWrist.x = 0.961; }, o => { o.joints.leftWrist.x = 0.96; }],
+    ['side', 'out_of_frame', o => { o.joints.nose.x = 0.039; }, o => { o.joints.nose.x = 0.04; }],
+    ['side', 'out_of_frame', o => { o.joints.nose.x = 0.961; }, o => { o.joints.nose.x = 0.96; }],
+    ['side', 'too_far', o => { o.joints.nose.y = 0.9 - 0.549; }, o => { o.joints.nose.y = 0.9 - 0.55; }],
+    ['side', 'too_close', o => { o.joints.nose.y = 0.9 - 0.851; }, o => { o.joints.nose.y = 0.9 - 0.85; }],
+    ['front', 'off_center', o => { o.capture.opticalCenter.y = 0.424; }, o => { o.capture.opticalCenter.y = 0.425; }],
+    ['side', 'off_center', o => { o.capture.opticalCenter.y = 0.626; }, o => { o.capture.opticalCenter.y = 0.625; }],
+  ];
+  for (const [view, reason, outside, boundary] of cases) {
+    withheld(edit(view, outside), view, reason);
+    assert.equal(edit(view, boundary).status, 'estimated', `${view} ${reason} boundary`);
   }
+  assert.equal(RETAKE_GUIDANCE.too_close, 'Step back so head and ankles are inside the frame.');
+  assert.equal(RETAKE_GUIDANCE.out_of_frame, 'Step back so head and ankles are inside the frame.');
+  assert.match(RETAKE_GUIDANCE.not_level, /^Level the phone vertically/);
 });
 
-test('swapping one anatomical pair breaks the front chain even in a reflected image', () => {
-  for (const joint of ['Shoulder', 'Elbow', 'Wrist', 'Hip', 'Ankle']) {
-    const input = pair({ mirror: true });
-    const j = input.front.joints;
-    const left = 'left' + joint, right = 'right' + joint;
-    [j[left], j[right]] = [j[right], j[left]];
-    assertRefusal(input, 'front', 'misaligned', joint);
-  }
+test('straight knees, upright torso, square front and a 90° side profile are required', () => {
+  const edit = (view, change) => { const value = pair(consent); change(value[view]); return vision(value); };
+  const knee = deg => 0.1875 * Math.tan((180 - deg) / 2 * Math.PI / 180);
+  withheld(edit('side', o => at(o, 'rightKnee', knee(164.9))), 'side', 'knees_bent');
+  assert.equal(edit('side', o => at(o, 'rightKnee', knee(165.1))).status, 'estimated');
+  withheld(edit('front', o => at(o, 'leftKnee', 0.07 + knee(164.9))), 'front', 'knees_bent');
+  const lean = deg => 0.225 * Math.tan(deg * Math.PI / 180);
+  withheld(edit('side', o => at(o, 'rightShoulder', lean(8.1))), 'side', 'leaning');
+  assert.equal(edit('side', o => at(o, 'rightShoulder', lean(7.9))).status, 'estimated');
+  // Shoulder width ÷ torso below 0.50 is not a square front view.
+  withheld(edit('front', o => { at(o, 'leftShoulder', 0.0562); at(o, 'rightShoulder', -0.0562); }), 'front', 'not_facing');
+  assert.equal(edit('front', o => { at(o, 'leftShoulder', 0.0563); at(o, 'rightShoulder', -0.0563); }).status, 'estimated');
+  // A visible far shoulder more than 0.30 torso lengths away is not a profile.
+  withheld(edit('side', o => at(o, 'leftShoulder', 0.0676)), 'side', 'not_side_on');
+  assert.equal(edit('side', o => at(o, 'leftShoulder', 0.0674)).status, 'estimated');
+  assert.equal(RETAKE_GUIDANCE.not_side_on, 'Turn 90° for a clean side profile.');
+  withheld(edit('front', o => { o.joints.leftWrist.y = 0.45; }), 'front', 'arms_position');
+  withheld(edit('front', o => at(o, 'leftElbow', 0.13)), 'front', 'arms_position');
 });
 
-test('front knees cannot cross or collapse between correctly labelled hips and ankles', () => {
-  for (const x of [-8, 0]) {
-    const edits = { leftKnee: [x, 300], rightKnee: [-x, 300] };
-    assertRefusal(pair({ edits }), 'front', 'misaligned', `left knee x = ${x}`);
-  }
+test('capture geometry, people and landmarks abstain before any ratio is computed', () => {
+  const edit = (view, change) => { const value = pair(consent); change(value[view]); return vision(value); };
+  for (const change of [
+    o => { o.capture.widthPx = 719; o.capture.heightPx = Math.round(719 / ASPECT); o.aspectRatio = 719 / o.capture.heightPx; },
+    o => { o.capture.zoomFactor = 2; }, o => { o.capture.zoomFactor = 0.5; }, o => { o.capture.lensType = 'other'; },
+    o => { o.aspectRatio = 1; }, o => { o.capture.visionRevision = 0; },
+  ]) withheld(edit('side', change), 'side', 'capture_geometry');
+  withheld(edit('side', o => { o.capture.deviceModel = 'iPhone15,2'; }), 'pair', 'capture_geometry');
+  withheld(edit('side', o => { o.capture.visionRevision = 2; }), 'pair', 'capture_geometry');
+  const counts = (poseCount, personCount) => o => {
+    for (const key of ['personAligned', 'aspectRatio', 'joints', 'confidence']) delete o[key];
+    o.poseCount = poseCount; o.personCount = personCount;
+  };
+  withheld(edit('side', counts(0, 0)), 'side', 'no_person');
+  withheld(edit('side', counts(1, 2)), 'side', 'multiple_people');
+  withheld(edit('front', counts(2, 1)), 'front', 'multiple_people');
+  withheld(edit('side', counts(1, 0)), 'side', 'uncertain_person');
+  withheld(edit('front', o => { o.personAligned = false; }), 'front', 'uncertain_person');
+  withheld(edit('front', o => { delete o.joints.leftElbow; }), 'front', 'missing_landmarks');
+  withheld(edit('side', o => { delete o.joints.nose; }), 'side', 'missing_landmarks');
 });
 
-test('contradictory profile knees cannot hide behind equal total leg lengths', () => {
-  // With the same level hips and ankles, the two knees are a quarter of the standing span apart vertically.
-  // One chain measures 98 + 298 and the other 298 + 98 even with a high score on every point.
-  const edits = { leftKnee: [10, 398], rightKnee: [-10, 198] };
-  assertRefusal(pair({}, { edits }), 'side', 'misaligned');
+test('malformed envelopes are invalid, never a quiet estimate', () => {
+  const edit = change => { const value = pair(consent); change(value); return vision(value); };
+  for (const change of [
+    v => { delete v.front.capture; }, v => { v.side.capture.extra = 1; }, v => { v.side.capture.pitchDeg = null; },
+    v => { v.side.capture.motion = 'guessed'; }, v => { v.side.capture.deviceModel = 'iPhone 16'; },
+    v => { v.side.capture.opticalCenter = { x: 0.5, y: 1.2 }; }, v => { v.front.capture.widthPx = 1200.5; },
+    v => { v.side.joints.leftElbow = { x: 0.5, y: 0.3, confidence: 0.9 }; }, v => { v.front.joints.nose.extra = 1; },
+    v => { v.front.uri = 'unexpected'; }, v => { v.side.view = 'front'; }, v => { v.leaseId = 'other'; },
+    v => { v.front.joints.leftHip.x = Infinity; }, v => { v.front.personCount = '1'; },
+  ]) assert.equal(edit(change), null);
+  assert.equal(measurePhotoPair(pair(consent), { ...consent, sideFrameId: consent.frontFrameId }, false), null);
+  assert.equal(observation('front', 'x').capture.motion, 'measured');
 });
 
-test('a folded arm cannot pass as extended just because both wrists are near shoulder height', () => {
-  // Consecutive outward vectors (52, -38) and (52, 84) have a negative dot product.
-  const edits = { leftElbow: [142, 762], rightElbow: [-142, 762], leftWrist: [194, 846], rightWrist: [-194, 846] };
-  assertRefusal(pair({ edits }), 'front', 'misaligned');
+test('ranges widen with weaker landmarks and round outward to hundredths', () => {
+  const limits = SCAN_LIMITS;
+  assert.equal(limits.maxDisagreement, 0.03);
+  assert.equal(limits.minScore, 0.8);
+  const exact = proportionRange(0.6, 1);
+  close(exact.low, 0.576, 'low'); close(exact.high, 0.624, 'high');
+  assert.deepEqual(exact.display, { low: 0.57, high: 0.63 });
+  // Values already on a hundredth stay there rather than widening by floating-point noise.
+  assert.deepEqual(proportionRange(0.55 / 0.96, 1).display, { low: 0.55, high: 0.6 });
+  const weaker = proportionRange(0.6, 0.8);
+  assert.ok(weaker.high - weaker.low > exact.high - exact.low);
+  assert.deepEqual(weaker.display, { low: 0.55, high: 0.65 });
 });
 
-test('reject clipped wrists, insufficient head or foot room, off-center, small and extreme-aspect views', () => {
-  for (const [view, options] of [
-    ['front', { width: 690 }], ['front', { width: 1200, dx: 161 }], ['front', { dy: 31 }],
-    ['side', { dy: -51 }], ['side', { scale: 0.56 }], ['side', { width: 399 }], ['front', { width: 2501 }],
-  ]) {
-    const input = view === 'front' ? pair(options) : pair({}, options);
-    assertRefusal(input, view, 'poor_framing', JSON.stringify(options));
-  }
-});
+test('saved proportions carry only displayed ranges and deterministic structural notes', () => {
+  const estimate = vision(pair(consent, { score: 0.8, sideTorso: sideTorsoFor(0.63) }));
+  assert.equal(bodyScanSaveInput(measurePhotoPair(pair(consent), consent, true), new Date()), null);
+  const input = bodyScanSaveInput(estimate, new Date('2026-12-15T10:00:00.000Z'));
+  assert.deepEqual(Object.keys(input).sort(), ['capture', 'confidence', 'consentedAt', 'disagreement', 'femurToTibiaRatio',
+    'method', 'minimumConfidence', 'ranges', 'schema'].sort());
+  assert.deepEqual(input.ranges.torsoToLeg, { value: 0.615, low: 0.55, high: 0.68 });
+  assert.equal(input.consentedAt, '2026-12-15T10:00:00.000Z');
+  assert.equal(input.schema, 'form.body-scan/v1');
+  assert.equal(/joint|frame|photo|pixel|image/i.test(JSON.stringify(input)), false);
 
-test('plausible individual views still need consistent scale, floor, center and projected proportions', () => {
-  assertRefusal(pair({}, { scale: 0.89 }), 'pair', 'inconsistent_pair', 'scale');
-  assertRefusal(pair({ dy: 40, scale: 0.9 }, { dy: -45, scale: 0.9 }), 'pair', 'inconsistent_pair', 'floor');
-  assertRefusal(pair({}, { width: 1600, dx: 81 }), 'pair', 'inconsistent_pair', 'center');
-  assertRefusal(pair({}, { edits: { leftHip: [10, 540], rightHip: [-10, 540] } }),
-    'pair', 'inconsistent_pair', 'torso to leg');
-  assertRefusal(pair({}, { edits: { leftHip: [30, 496], rightHip: [-30, 496] } }),
-    'pair', 'inconsistent_pair', 'hip separation relative to front');
-});
-
-test('a missing or weak profile landmark withholds all ratios even when the other side is clear', () => {
-  for (const name of ['leftShoulder', 'rightHip', 'leftKnee', 'rightAnkle']) {
-    const input = pair();
-    input.side.joints[name].confidence = 0.499;
-    assertRefusal(input, 'side', 'low_confidence', name);
-    delete input.side.joints[name];
-    assertRefusal(input, 'side', 'missing_landmarks', name);
-  }
-});
-
-test('the weakest accepted detector or landmark controls the score at both cutoffs', () => {
-  const input = pair();
-  input.front.confidence = 0.8;
-  assertEstimate(input, 0.8, 'high');
-  input.side.joints.rightKnee.confidence = 0.799;
-  assertEstimate(input, 0.799, 'medium');
-  input.side.confidence = 0.5;
-  assertEstimate(input, 0.5, 'medium');
-  input.front.joints.leftWrist.confidence = 0.499;
-  assertRefusal(input, 'front', 'low_confidence');
-});
-
-test('ambiguous detections return no numbers and contradictory envelopes are invalid', () => {
-  const input = pair();
-  input.side.personAligned = false;
-  assertRefusal(input, 'side', 'uncertain_person');
-  input.side.personAligned = true;
-  const { frameId, view } = input.front;
-  for (const [poseCount, personCount, reason] of [
-    [0, 1, 'uncertain_person'], [2, 0, 'multiple_people'], [0, 2, 'multiple_people'], [0, 0, 'no_person'],
-  ]) {
-    input.front = { frameId, view, poseCount, personCount };
-    assertRefusal(input, 'front', reason);
-    input.front.joints = {};
-    assert.equal(measure(input), null);
-  }
-});
-
-test('invalid coordinates and scales cannot be hidden by a retakable failure in the other view', () => {
-  for (const corrupt of [
-    frame => { frame.aspectRatio = 0; }, frame => { frame.aspectRatio = Infinity; },
-    frame => { frame.joints.leftKnee.x = -0.001; }, frame => { frame.joints.nose.y = 1.001; },
-    frame => { frame.joints.rightHip.y = NaN; }, frame => { frame.joints.leftAnkle.confidence = null; },
-  ]) {
-    const input = pair();
-    delete input.front.joints.rightWrist;
-    corrupt(input.side);
-    assert.equal(measure(input), null);
-  }
+  const saved = { ...input, id: '7d9f0c7e-58a4-4c3f-9d2b-111111111111', createdAt: '2026-12-15T10:00:01.000Z' };
+  const proportions = savedBodyProportions(saved);
+  assert.deepEqual(proportions, {
+    schema: 'form.body-proportions/v1', scanId: saved.id, savedAt: saved.createdAt,
+    torsoToLegRange: { low: 0.55, high: 0.68 }, torsoToLegMidpoint: 0.615, femurToTibiaRatio: 1,
+    shoulderToHip: input.ranges.shoulderToHip.value, upperArmToForearm: 1, armSpanToHeight: input.ranges.armSpanToHeight.value,
+    confidence: 'medium', structuralNotes: proportions.structuralNotes,
+  });
+  // Wrist span ÷ height 0.857 widened at 0.80 confidence stays wholly below 0.95.
+  assert.deepEqual(proportions.structuralNotes.map(note => note.id), ['short_arms']);
+  assert.ok(Object.isFrozen(proportions) && Object.isFrozen(proportions.structuralNotes));
+  const notes = (torso, femur, span) => structuralNotes({
+    ranges: { torsoToLeg: torso, armSpanToHeight: span, shoulderToHip: torso, upperArmToForearm: torso },
+    femurToTibiaRatio: femur,
+  }).map(note => `${note.id}:${note.expectation}`);
+  const r = (low, high) => ({ value: (low + high) / 2, low, high });
+  assert.deepEqual(notes(r(0.5, 0.57), 1, r(0.9, 1)), ['long_legs_relative_to_torso:more_forward_torso_lean']);
+  assert.deepEqual(notes(r(0.5, 0.58), 1, r(0.9, 1)), []);
+  assert.deepEqual(notes(r(0.69, 0.75), 1.2, r(1.06, 1.1)), ['long_torso_relative_to_legs:more_upright_torso',
+    'long_thigh_relative_to_shin:more_hip_travel', 'long_arms:shorter_pull']);
+  assert.deepEqual(notes(r(0.6, 0.65), 0.9, r(0.85, 0.94)), ['long_shin_relative_to_thigh:more_knee_travel',
+    'short_arms:longer_pull']);
 });

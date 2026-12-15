@@ -99,3 +99,36 @@ export interface FutureRetainedBodyCommand {
 }
 
 export type FutureBodyDeletionState = 'accepted' | 'pending' | 'complete' | 'failed';
+
+// Derived Body Scan result as confirmed by the user. Ratios are projected 2D estimates, never anatomical measures.
+const scanRatio = z.number().finite().gt(0).lt(5);
+const scanRange = z.object({ value: scanRatio, low: scanRatio, high: scanRatio }).strict()
+  .refine(range => range.low <= range.value && range.value <= range.high, { message: 'Range must contain its midpoint.' });
+export const bodyScanSaveRequestSchema = z.object({
+  schema: z.literal('form.body-scan/v1'),
+  method: z.literal('projected_2d_v1'),
+  confidence: z.enum(['medium', 'high']),
+  minimumConfidence: z.number().min(0.8).max(1),
+  disagreement: z.number().min(0).max(0.03),
+  ranges: z.object({
+    torsoToLeg: scanRange, shoulderToHip: scanRange, upperArmToForearm: scanRange, armSpanToHeight: scanRange,
+  }).strict(),
+  femurToTibiaRatio: scanRatio,
+  capture: z.object({
+    motion: z.enum(['measured', 'unavailable']),
+    maxTiltDeg: z.number().min(0).max(3).nullable(),
+    shortEdgePx: z.number().int().min(720).max(16384),
+    lensType: z.literal('rear_wide'),
+    zoomFactor: z.literal(1),
+    visionRevision: z.number().int().min(1).max(1000),
+  }).strict(),
+  consentedAt: z.iso.datetime({ offset: true }),
+}).strict().superRefine((scan, context) => {
+  if ((scan.capture.motion === 'measured') !== (scan.capture.maxTiltDeg !== null)) {
+    context.addIssue({ code: 'custom', message: 'Tilt is reported only with measured motion.' });
+  }
+  if (scan.confidence === 'high' && (scan.capture.motion !== 'measured' || scan.minimumConfidence < 0.9 || scan.disagreement > 0.015)) {
+    context.addIssue({ code: 'custom', message: 'High confidence requires measured leveling, 0.90 landmarks and 0.015 agreement.' });
+  }
+});
+export type BodyScanSaveRequest = z.infer<typeof bodyScanSaveRequestSchema>;
