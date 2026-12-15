@@ -1,3 +1,4 @@
+import './variation-interactions.mjs';
 const panel=document.querySelector('.demo-panel');
 if(panel){
  let completed=new Set();
