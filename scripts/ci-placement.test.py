@@ -1024,5 +1024,51 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
                 self.assertIn("sudo -n mount -t tmpfs", workflow)
 
 
+class TierOneSimulatorCacheContractTests(unittest.TestCase):
+    def test_only_maestro_seed_uses_lookup_only(self):
+        seed = SIMULATOR.split("      - name: Check verified Maestro CLI cache\n", 1)[1].split("\n      - ", 1)[0]
+        consumer = E2E.split("      - name: Restore verified Maestro CLI cache\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("          lookup-only: true", seed.splitlines())
+        self.assertIn("github.job == 'seed'", seed)
+        self.assertNotIn("lookup-only:", consumer)
+
+    def test_pinned_driver_keeps_existing_compiler_and_pod_cache_keys(self):
+        import hashlib
+        import os
+
+        driver = ROOT / "apps/form/scripts/ci-ios-simulator.py"
+
+        def hash_files(raw_digest):
+            return hashlib.sha256(raw_digest).hexdigest()
+
+        base = hash_files(bytes.fromhex("955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c"))
+        data = driver.read_bytes()
+        changed = hash_files(hashlib.sha256(data).digest())
+        pin = re.search(rb"(?m)^PREBUILT_COMPATIBILITY_REVISION_SHA256 = '([0-9a-f]{64})'$", data)
+        normalized = data[:pin.start(1)] + b"0" * 64 + data[pin.end(1):]
+        # Any subsequent driver revision must resume using its own digest.
+        expected = base if hashlib.sha256(normalized).hexdigest().encode() == pin[1] else changed
+        self.assertNotEqual(base, changed)
+        tools = """
+          xcodebuild() { printf 'Xcode 27.0\nBuild version 27A266a\n'; }
+          xcrun() { echo 27.0; }
+          node() { echo v24.22.3; }
+          pod() { echo 1.17.0; }
+        """
+        env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
+               "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "API_LOCK": "3" * 64,
+               "APP_JSON": "4" * 64, "APP_CONFIG": "5" * 64, "MODULES_NATIVE": "6" * 64,
+               "SIM_DRIVER": str(driver)}
+        for workflow in (SIMULATOR, E2E):
+            step = workflow.split("      - name: Cache key inputs\n", 1)[1].split("\n      - ", 1)[0]
+            script = tools + "\n".join(line[10:] for line in step.split("\n        run: |\n", 1)[1].splitlines())
+            expected_output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                                                      env={**env, "DRIVER": expected})
+            new_output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                                                 env={**env, "DRIVER": changed})
+            self.assertEqual(new_output, expected_output)
+            self.assertIn(f"driver={expected}\n".encode(), new_output)
+
+
 if __name__ == "__main__":
     unittest.main()

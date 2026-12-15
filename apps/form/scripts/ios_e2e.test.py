@@ -71,12 +71,37 @@ class EvidenceTests(unittest.TestCase):
         with zipfile.ZipFile(cached_zip, 'w') as package:
             package.writestr('maestro/bin/maestro', '#!/bin/sh\nexit 0\n')
         good_hash = e2e.sha256(cached_zip)
+        good_bytes = cached_zip.read_bytes()
 
         # Cache hit with matching SHA256 skips download entirely.
         scratch_hit = self.root / 'hit'
         scratch_hit.mkdir()
-        with patch.object(e2e, 'MAESTRO_SHA256', good_hash):
-            binary = e2e.install_maestro(scratch_hit, download=self.fail, cache_dir=cache)
+        digest = e2e.sha256
+
+        def verify(path):
+            self.assertEqual(path, scratch_hit / 'maestro.zip')
+            result = digest(path)
+            cached_zip.write_bytes(b'replaced after verification')
+            return result
+
+        class CheckedZip(zipfile.ZipFile):
+            def infolist(self):
+                self.checked = super().infolist()
+                return self.checked
+
+            def extractall(self, path, members):
+                if members is not self.checked:
+                    raise AssertionError('expected the validated archive members')
+                super().extractall(path, members)
+
+        with patch.object(e2e, 'MAESTRO_SHA256', good_hash), patch.object(e2e, 'sha256', side_effect=verify) as check, \
+             patch.object(e2e.zipfile, 'ZipFile', side_effect=CheckedZip) as opened, \
+             patch.object(e2e.subprocess, 'run') as external:
+            binary = e2e.install_maestro(scratch_hit, download=self.fail, cache_dir=cache, cache_write=False)
+        check.assert_called_once_with(scratch_hit / 'maestro.zip')
+        opened.assert_called_once_with(scratch_hit / 'maestro.zip')
+        external.assert_not_called()
+        self.assertEqual(binary.read_bytes(), b'#!/bin/sh\nexit 0\n')
         self.assertTrue(os.access(binary, os.X_OK))
 
         # Corrupt cache triggers fresh download, verifies SHA256, and refreshes cache.
@@ -86,8 +111,7 @@ class EvidenceTests(unittest.TestCase):
         downloaded = []
         def fresh_download(url, path):
             downloaded.append(url)
-            with zipfile.ZipFile(path, 'w') as package:
-                package.writestr('maestro/bin/maestro', '#!/bin/sh\nexit 0\n')
+            path.write_bytes(good_bytes)
         with patch.object(e2e, 'MAESTRO_SHA256', good_hash):
             binary = e2e.install_maestro(scratch_miss, download=fresh_download, cache_dir=cache)
         self.assertEqual(downloaded, [e2e.MAESTRO_URL])
@@ -633,6 +657,8 @@ finally:
                             images = output / 'maestro-debug' / flow / 'takeScreenshot'
                             images.mkdir(parents=True)
                             (images / (flow + '.png')).write_bytes(png_bytes())
+                    def versions(self, binary):
+                        return self.command('java-version', []), self.command('maestro-version', [])
                     def start(self, name, command):
                         events.append(name)
                         if name == 'backend':
@@ -670,7 +696,7 @@ finally:
                         with self.assertRaisesRegex((RuntimeError, TimeoutError), 'journey'):
                             e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device',
                                         env={'LIFT_MAESTRO_CACHE_DIR': '/tmp/maestro-cache'}, manifest=manifest)
-                install_mock.assert_called_once_with(scratch, cache_dir='/tmp/maestro-cache')
+                install_mock.assert_called_once_with(scratch, cache_dir='/tmp/maestro-cache', cache_write=False)
                 self.assertLess(events.index('backend'), events.index(('settle', 'owned-device')))
                 self.assertLess(events.index(('settle', 'owned-device')), events.index('java-version'))
                 self.assertLess(events.index('backend-ready'), events.index('recorder'))
@@ -692,9 +718,8 @@ finally:
                     self.assertEqual(manifest['video_validation']['state'], 'valid')
                     self.assertNotIn('journeys_passed', manifest)
 
-    def test_execute_overlaps_maestro_install_with_host_settle_and_cleans_up_on_install_error(self):
+    def test_execute_cleans_up_on_install_error_without_starting_host_settle(self):
         import shutil
-        import threading
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
         tree = self.root / 'overlap-source'
         (tree / 'apps/form/e2e').mkdir(parents=True)
@@ -703,7 +728,6 @@ finally:
         scratch = self.root / 'overlap-scratch'
         output = self.root / 'overlap-output'
         scratch.mkdir(); output.mkdir()
-        barrier = threading.Barrier(2, timeout=2.0)
         cleaned = []
 
         class FakeChildren:
@@ -715,31 +739,22 @@ finally:
                     (scratch / 'backend-data').mkdir()
                     (scratch / 'backend-ready.json').write_text(json.dumps({
                         'origin': contract['api_origin'], 'control_url': 'http://127.0.0.1:47622'}))
-            def command(self, name, command, timeout=60):
-                if name == 'java-version':
-                    return 'openjdk version "17.0.1"'
-                raise AssertionError('unexpected command after failed install: ' + name)
+            def versions(self, binary):
+                raise AssertionError('unexpected version check after failed install')
             def cleanup(self, manifest, error):
                 cleaned.append(type(error).__name__)
                 if (scratch / 'backend-data').exists():
                     shutil.rmtree(scratch / 'backend-data')
 
-        def overlapping_install(s, cache_dir=None):
-            barrier.wait()
-            raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
-
-        def overlapping_settle(device=None):
-            barrier.wait()
-            return {'settled': True}
-
         manifest = {}
         with patch.object(e2e, 'Children', FakeChildren), \
-             patch.object(e2e, 'install_maestro', side_effect=overlapping_install), \
-             patch.object(e2e, 'settle_host', side_effect=overlapping_settle):
+             patch.object(e2e, 'install_maestro', side_effect=ValueError('Maestro ZIP checksum mismatch')), \
+             patch.object(e2e, 'settle_host') as settle:
             with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                 e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device',
                             env={}, manifest=manifest)
         self.assertEqual(cleaned, ['ValueError'])
+        settle.assert_not_called()
         self.assertTrue(manifest['backend_root_removed'])
 
     def test_execute_gates_fresh_simulator_env_on_explicit_flag_or_ci_manifest(self):
@@ -793,6 +808,8 @@ finally:
                             images = output / 'maestro-debug' / flow / 'takeScreenshot'
                             images.mkdir(parents=True)
                             (images / (flow + '.png')).write_bytes(png_bytes())
+                    def versions(self, binary):
+                        return self.command('java-version', []), self.command('maestro-version', [])
                     def cleanup(self, manifest, error):
                         shutil.rmtree(scratch / 'backend-data')
                         (output / 'journeys.mp4').write_bytes(atom(b'ftyp', b'isom') + atom(b'mdat', b'data') + atom(b'moov', b'meta'))
@@ -918,7 +935,8 @@ class JourneyContractTests(unittest.TestCase):
         self.assertLessEqual(leave_timeout, 30000)
         self.assertRegex(prompt_cmds[1], r'^extendedWaitUntil:\n    visible: "Save Password\.\*"\n    timeout: (\d+)\n    optional: true\n$')
         prompt_timeout = int(re.search(r'timeout: (\d+)', prompt_cmds[1]).group(1))
-        self.assertLessEqual(prompt_timeout, 5000)
+        self.assertGreaterEqual(prompt_timeout, 1000)
+        self.assertLessEqual(prompt_timeout, 1500)
         self.assertIn('tapOn: "Not Now"', prompt_cmds[2])
         self.assertRegex(prompt_cmds[2], r'extendedWaitUntil:\n          notVisible: "Save Password\.\*"\n          timeout: (\d+)')
         dismiss_timeout = int(re.search(r'notVisible: "Save Password\.\*"\n          timeout: (\d+)', prompt_cmds[2]).group(1))
@@ -1103,6 +1121,112 @@ class JourneyContractTests(unittest.TestCase):
         self.assertIn('notVisible: "Delete"', quick)
         self.assertIn('id: body-measure-commit', quick)
         self.assertIn("text: 'Standing height, .*, 170\\.0 cm'", quick)
+
+
+class StartupOptimizationTests(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory(prefix='ios-e2e-startup-', dir=Path(__file__).parent)
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+
+    def test_host_settle_never_probes_after_sleep_reaches_deadline(self):
+        now = 0.0
+
+        def clock():
+            return now
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds + 0.1
+
+        def probe(*, device, timeout):
+            nonlocal now
+            if not now:
+                now += 0.1
+                return 100.0
+            self.assertLess(now, e2e.HOST_SETTLE_SECONDS)
+            self.assertLessEqual(timeout, e2e.HOST_SETTLE_SECONDS - now)
+            now += timeout
+            return None
+
+        with patch.object(e2e, '_default_host_probe', side_effect=probe) as command:
+            result = e2e.settle_host(sleep=sleep, clock=clock, device='owned-device')
+        self.assertFalse(result['settled'])
+        self.assertEqual(command.call_count, len(result['samples']))
+        self.assertEqual(result['probe_samples'], [100.0] + [None] * (command.call_count - 1))
+        self.assertEqual(result['probe_ms'], 100.0)
+        self.assertLessEqual(result['seconds'], 30.1)
+
+    def test_host_settle_rejects_fast_probe_finishing_after_deadline(self):
+        now = 0.0
+
+        def sleep(seconds):
+            nonlocal now
+            now = e2e.HOST_SETTLE_SECONDS - 0.05
+
+        def probe():
+            nonlocal now
+            now += 0.1
+            return 100.0
+
+        result = e2e.settle_host(sleep=sleep, clock=lambda: now, probe=probe)
+        self.assertFalse(result['settled'])
+        self.assertEqual(result['probe_samples'], [100.0, 100.0])
+        self.assertGreater(now, e2e.HOST_SETTLE_SECONDS)
+
+    def test_zip_members_all_checked_before_extraction(self):
+        symlink = zipfile.ZipInfo('maestro/link')
+        symlink.create_system = 3
+        symlink.external_attr = 0o120777 << 16
+        for index, (bad_member, message) in enumerate((
+                ('maestro/../bin/other', 'unsafe'), ('/absolute', 'unsafe'), (symlink, 'symlink'))):
+            with self.subTest(member=bad_member):
+                scratch = self.root / str(index)
+                scratch.mkdir()
+
+                def download(url, path):
+                    with zipfile.ZipFile(path, 'w') as archive:
+                        archive.writestr('maestro/bin/maestro', '#!/bin/sh\n')
+                        archive.writestr(bad_member, 'malformed')
+
+                with patch.object(e2e, 'sha256', return_value=e2e.MAESTRO_SHA256), \
+                     patch.object(zipfile.ZipFile, 'extractall') as extract:
+                    with self.assertRaisesRegex(ValueError, message):
+                        e2e.install_maestro(scratch, download)
+                extract.assert_not_called()
+                self.assertFalse((scratch / 'maestro-cli').exists())
+
+    def test_version_processes_are_both_started_before_waiting(self):
+        children = e2e.Children(self.root, {}, self.root)
+        java_command = ['java', '-version']
+        maestro_command = ['/owned/maestro', '--version']
+        java, maestro = object(), object()
+        launched = []
+
+        def start(name, command):
+            launched.append((name, command))
+            return {'java-version': java, 'maestro-version': maestro}[name]
+
+        def finish(name, process, started, timeout):
+            self.assertEqual(launched, [('java-version', java_command), ('maestro-version', maestro_command)])
+            self.assertGreater(timeout, 0)
+            self.assertLessEqual(timeout, 60)
+            return {java: 'openjdk version "17.0.1"', maestro: '2.11.0\n'}[process]
+
+        with patch.object(children, 'start', side_effect=start), \
+             patch.object(children, 'finish_command', side_effect=finish):
+            self.assertEqual(children.versions(Path('/owned/maestro')), ('openjdk version "17.0.1"', '2.11.0\n'))
+
+    def test_tuned_scrolls_keep_keyboard_centering(self):
+        root = REPO / 'apps/form/e2e/maestro'
+        for path in ('helpers/body-measurement-quick.yaml', '06-settings.yaml',
+                     '07-body-session-only.yaml', '03-workout-log.yaml'):
+            commands = re.split(r'(?m)^- ', (root / path).read_text())
+            for command in commands:
+                if command.startswith('scrollUntilVisible:'):
+                    self.assertIn('    speed: 85\n', command, path)
+                    if 'id: body-value-input' in command:
+                        self.assertIn('    centerElement: true\n', command)
 
 
 if __name__ == '__main__':

@@ -24,6 +24,7 @@ EXPECTED_ENTITLEMENTS = {'application-identifier': 'com.jonessystems.form.privat
                          'keychain-access-groups': ['com.jonessystems.form.private']}
 APP_INFO = {'CFBundleIdentifier': 'com.jonessystems.form.private',
             'CFBundleExecutable': 'Form', 'CFBundleSupportedPlatforms': ['iPhoneSimulator']}
+V5_BASE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
 
 
 # Native encoder output from hosted run 39348122865, source ecd1206a66443549f767858f44405b8619cf16f4.
@@ -349,6 +350,10 @@ with ci.owned_scratch(parent, {}) as scratch:
                                        scratch_parent=str(self.parent), sha='a' * 40)
                 if mode == 'e2e':
                     args.mode = mode
+                    args.cache_root = self.parent / (case + '-cache')
+                    template = args.cache_root / 'expo-template' / Path(ci.TEMPLATE_URL).name
+                    template.parent.mkdir(parents=True)
+                    template.write_bytes(b'template fixture')
                 calls, inputs = [], {}
                 def capture(command, **kwargs):
                     if command[:2] == ['git', 'rev-parse']: return args.sha
@@ -368,6 +373,10 @@ with ci.owned_scratch(parent, {}) as scratch:
                     if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
                         return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': []}}), '')
                     return subprocess.CompletedProcess(command, 0, '', '')
+                def install_maestro(*args, **kwargs):
+                    calls.append(['install-maestro'])
+                    self.assertIs(kwargs['cache_write'], False)
+                    return Path('/owned/maestro')
                 def run(command, *, cwd, env, log, **kwargs):
                     self.assertEqual(env['EXPO_PUBLIC_FORM_API_URL'],
                                      'http://127.0.0.1:47621' if mode == 'e2e' else 'http://127.0.0.1:9')
@@ -387,6 +396,10 @@ with ci.owned_scratch(parent, {}) as scratch:
                     if command[0] == 'xcodebuild':
                         if mode == 'e2e':
                             self.assertTrue(inputs, 'E2E XML and DER inputs must be configured before linking')
+                            self.assertNotIn('node-metro-shim', (cwd / 'ios/.xcode.env.local').read_text())
+                            metro = Path(env['TMPDIR']) / 'metro-cache'
+                            metro.mkdir()
+                            (metro / 'synthetic-transform').write_bytes(b'http://127.0.0.1:47621')
                         else:
                             self.assertFalse(inputs)
                         self.assertIn('CODE_SIGNING_ALLOWED=NO', command)
@@ -416,7 +429,7 @@ with ci.owned_scratch(parent, {}) as scratch:
                 actual_hash = ci.sha256
                 def digest(path):
                     if path.name == 'Form': calls.append(['hash-executable', path.read_bytes()])
-                    if path.name == 'expo-template.tgz':
+                    if path.name in ('expo-template.tgz', Path(ci.TEMPLATE_URL).name):
                         return '6b19d4235ab57c66fac699de7a2c57fe0ea277bf8a355ed45b2a37258bd93366'
                     return actual_hash(path)
                 with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
@@ -424,7 +437,9 @@ with ci.owned_scratch(parent, {}) as scratch:
                      patch.object(ci.urllib.request, 'urlretrieve'), patch.object(ci, 'sha256', side_effect=digest), \
                      patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch') as launch, \
                      patch.object(ci, 'write_simulator_disabled_jobs') as write_disabled, \
+                     patch.object(ci, 'react_native_cache_dir', return_value=self.parent / 'rn-cache'), \
                      patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
+                     patch.object(ci.e2e, 'install_maestro', side_effect=install_maestro), \
                      patch.object(ci.e2e, 'execute') as journeys, redirect_stdout(io.StringIO()):
                     if verify_failure:
                         with self.assertRaises(subprocess.CalledProcessError) as error:
@@ -460,6 +475,12 @@ with ci.owned_scratch(parent, {}) as scratch:
                     self.assertLess(calls.index(signing[-1]), hash_index)
                     self.assertLess(hash_index, zip_index)
                     self.assertLess(zip_index, install_index)
+                    boot_index = next(i for i, c in enumerate(calls) if c[:3] == ['xcrun', 'simctl', 'boot'])
+                    self.assertLess(calls.index(['install-maestro']), boot_index)
+                    self.assertEqual(journeys.call_args.kwargs['maestro_binary'], Path('/owned/maestro'))
+                    self.assertEqual(manifest['cache']['metro_cache'], 'disabled')
+                    self.assertFalse((args.cache_root / 'metro-cache').exists())
+                    self.assertNotIn('metro_cache_saved_files', manifest['cache'])
                     self.assertEqual(calls[hash_index][1], inputs['executable'])
                     self.assertEqual(manifest['signing'], 'linker-ad-hoc-simulator')
                     self.assertTrue(manifest['signing_verified'])
@@ -866,6 +887,8 @@ class CacheTests(unittest.TestCase):
             if command[:2] == ['git', 'archive']:
                 with tarfile.open(command[4], 'w') as archive:
                     archive.add(source / 'apps', arcname='apps')
+            if command[:3] == ['/bin/cp', '-cR', '-P']:
+                ci.copy_regular_tree(Path(command[3]), Path(command[4]))
             if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
                 return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
             return subprocess.CompletedProcess(command, 0, '', '')
@@ -1752,6 +1775,11 @@ class CacheTests(unittest.TestCase):
         self.assertFalse(Path(manifest['scratch_root']).exists())
         self.assertEqual(sorted(events), ['scratch', 'simulator'])
 
+    def test_live_driver_uses_v5_base_cache_digest(self):
+        actual, effective = ci._prebuilt_driver_digests(Path(ci.__file__))
+        self.assertEqual(effective, V5_BASE_DRIVER_SHA256)
+        self.assertNotEqual(effective, actual)
+
     def test_prebuilt_pods_hash_restore_patch_tamper_fallback_and_strip_save(self):
         app = self.parent / 'prebuilt-app'
         pods = app / 'ios/Pods'
@@ -1903,6 +1931,33 @@ class CacheTests(unittest.TestCase):
             h_rea_0 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
             self.assertRegex(h_svg_0, r'^[0-9a-f]{64}$')
             self.assertEqual(h_rea_0, ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'))
+
+            # Freeze the driver's input to the SHA used to generate these values with 06e68410.
+            base_driver = V5_BASE_DRIVER_SHA256
+            with patch.object(ci, '_prebuilt_driver_digests', return_value=(base_driver, base_driver)):
+                uncached = {pod: ci.compute_prebuilt_pod_hash(pod, app=app, env={}, sdk_version='27.0')
+                            for pod in ci.PREBUILT_PODS}
+                with patch.object(ci, '_extract_pbxproj_section_blocks', wraps=ci._extract_pbxproj_section_blocks) as sections, \
+                     patch.object(ci, '_extract_pbxproj_project_fingerprint', wraps=ci._extract_pbxproj_project_fingerprint) as project, \
+                     patch.object(ci, 'capture', side_effect=fake_capture) as tools:
+                    cached, _ = ci.restore_prebuilt_pods_cache(
+                        app=app, cache=cache, env={}, sdk='27.0', output=output, manifest={})
+            self.assertEqual(cached, uncached)
+            self.assertEqual(cached, {
+                'RNReanimated': 'ea00d9169b8b0037b2ffd8b7eb57ae004251df436bc0be9dfc8896c1eb41a36b',
+                'RNSVG': '7c3ccbdcac9716b1aed34e04915f35c49320b7d757b51b859e70dc43d40fb88b',
+                'RNWorklets': '9e5783dce770968cfa3373ed36312791f497089eb06031f6cf26e08e4914b3ec',
+                'RNGestureHandler': 'feddbeffc50ed7d93bd76d7a5bfd21ac5e5330a5e13a97cc6426349deb7bf8a5',
+                'react-native-safe-area-context': '12d6272f8dc5debfa62d538ff22bb422c8d94e0cb0afc666c167fa9255b4a470',
+                'ReactCodegen': 'a11817c4976d65fbd3e3f6d43f9ac764892fe1758df315ab309117d2284a6caa',
+            })
+            parsed_sections = [call.args[1] for call in sections.call_args_list]
+            self.assertEqual(len(parsed_sections), 10)
+            self.assertEqual(len(parsed_sections), len(set(parsed_sections)))
+            project.assert_called_once()
+            for compiler in ('clang', 'swiftc'):
+                self.assertEqual(sum(call.args[0] == ['xcrun', compiler, '--version']
+                                     for call in tools.call_args_list), 1)
 
             # Cross-pod headers: ReactCodegen Props.h invalidates RNSVG; RNWorklets StableApi.h invalidates RNReanimated.
             (app / ci.PREBUILT_POD_SOURCE_DIRS['ReactCodegen'] / 'Props.h').write_text('struct Props { int a; int b; };\n')
@@ -2063,6 +2118,15 @@ exports.project = path => {
             'PBXFrameworksBuildPhase': {'fw1': {'isa': 'PBXFrameworksBuildPhase', 'files': [{'value': 'l1'}]}},
             'PBXShellScriptBuildPhase': {'sh1': {'isa': 'PBXShellScriptBuildPhase', 'shellScript': '"echo codegen"'}},
         }
+        initial['PBXShellScriptBuildPhase']['sh1']['name'] = '"[CP-User] Generate Specs"'
+        expo_pods = ('ExpoModulesCore', 'ExpoFont', 'ExpoModulesWorklets', 'ExpoFileSystem')
+        for pod in expo_pods:
+            phase = pod + 'DSYM'
+            initial['PBXNativeTarget'][pod] = {'name': pod, 'buildPhases': [{'value': phase}]}
+            initial['PBXShellScriptBuildPhase'][phase] = {
+                'name': json.dumps('[Expo] Resolve ' + pod + ' dSYM source maps'),
+                'shellScript': json.dumps('echo "resolve dSYM"\n'),
+            }
         fake_pbx.write_text(json.dumps(initial))
         ci.patch_pods_xcodeproj_for_prebuilt(
             app=fake_xcode_app,
@@ -2074,12 +2138,35 @@ exports.project = path => {
         self.assertEqual(updated['PBXSourcesBuildPhase']['src1']['files'], [])
         self.assertEqual(updated['PBXHeadersBuildPhase']['hdr1']['files'], [{'value': 'h1'}])
         self.assertEqual(updated['PBXFrameworksBuildPhase']['fw1']['files'], [{'value': 'l1'}])
-        self.assertIn('sh1', updated['PBXShellScriptBuildPhase'])
+        self.assertEqual(updated['PBXShellScriptBuildPhase']['sh1']['shellScript'], '"echo codegen"')
         self.assertIn('NEWUUID1', updated['PBXShellScriptBuildPhase'])
         new_phase = updated['PBXShellScriptBuildPhase']['NEWUUID1']
         self.assertEqual(new_phase['outputPaths'], ['"$(BUILT_PRODUCTS_DIR)/$(EXECUTABLE_PATH)"'])
         self.assertIn('cp -c', json.loads(new_phase['shellScript']))
         self.assertEqual(updated['PBXNativeTarget']['t1']['buildPhases'][-1]['value'], 'NEWUUID1')
+        for pod in expo_pods:
+            script = json.loads(updated['PBXShellScriptBuildPhase'][pod + 'DSYM']['shellScript'])
+            for formats, expected in ((('dwarf', 'NO'), ''), (('dwarf-with-dsym', 'YES'), 'resolve dSYM\n'),
+                                      (('dwarf', 'YES'), 'resolve dSYM\n')):
+                result = subprocess.check_output(['/bin/sh', '-c', script], text=True, env={
+                    'DEBUG_INFORMATION_FORMAT': formats[0], 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT': formats[1],
+                })
+                self.assertEqual(result, expected)
+        self.assertIn('Generate Specs skipped: 0, Expo dSYM phases guarded: 4',
+                      (output / 'prebuilt-pods-patch.log').read_text())
+
+        generated = fake_xcode_app / 'ios/build/generated/ios/ReactCodegen'
+        generated.mkdir(parents=True)
+        (generated / 'Specs.h').write_text('// pod install generated specs\n')
+        fake_pbx.write_text(json.dumps(initial))
+        ci.patch_pods_xcodeproj_for_prebuilt(
+            app=fake_xcode_app, output=output, env=os.environ.copy(),
+            hit_archives={'ReactCodegen': Path('/cache/prebuilt-pods/ReactCodegen/hash/libReactCodegen.a')})
+        with_specs = json.loads(fake_pbx.read_text())
+        self.assertEqual(json.loads(with_specs['PBXShellScriptBuildPhase']['sh1']['shellScript']), ':\n')
+        self.assertIn({'value': 'sh1', 'comment': 'Codegen'}, with_specs['PBXNativeTarget']['t1']['buildPhases'])
+        self.assertIn('Generate Specs skipped: 1, Expo dSYM phases guarded: 4',
+                      (output / 'prebuilt-pods-patch.log').read_text())
         # Zero leftover temp files in Pods.xcodeproj.
         self.assertEqual([p.name for p in fake_pbx.parent.iterdir()], ['project.pbxproj'])
 
@@ -2276,6 +2363,133 @@ exports.project = path => {
                     self.assertEqual(manifest['status'], 'failed')
                     self.assertEqual(created, [udids[0]])
                     self.assertNotIn('sim_image_fallback', manifest['cache'])
+
+
+    def test_e2e_ignores_warm_seed_and_preserves_reset_cache(self):
+        api_url = 'http://127.0.0.1:47621'
+        cache = self.parent / 'cache'
+        seed = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent) / 'client'
+        seed.parent.mkdir(parents=True)
+        marker = b'http://127.0.0.1:9 form.private.session.v1'
+        seed.write_bytes(marker)
+        scratch = self.parent / 'scratch'
+        scratch.mkdir()
+        fake_node = self.parent / 'node'
+        fake_node.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        fake_node.chmod(0o700)
+        manifest = {'api_url': api_url}
+        with patch.object(ci, 'copy_metro_tree') as restore:
+            node, source = ci.prepare_metro_cache(
+                app=self.parent, scratch=scratch, cache=cache, mode='e2e', cache_mode='read',
+                manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node=str(fake_node))
+        restore.assert_not_called()
+        self.assertEqual(manifest['cache']['metro_cache'], 'disabled')
+        self.assertIsNone(source)
+        self.assertFalse((scratch / 'metro-cache').exists())
+        self.assertEqual(seed.read_bytes(), marker)
+        args = ['cli.js', 'export:embed', '--reset-cache']
+        self.assertEqual(subprocess.check_output([node, *args], text=True).splitlines(), args)
+
+    def test_failed_metro_copy_with_cleanup_denied_leaves_active_path_clean(self):
+        cache = self.parent / 'cache'
+        src = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent)
+        src.mkdir(parents=True)
+        (src / 'safe').write_text('real transform')
+        scratch = self.parent / 'scratch'
+        scratch.mkdir()
+        active = scratch / 'metro-cache'
+        api_url = 'http://127.0.0.1:9'
+        manifest = {'api_url': api_url}
+
+        def fail_copy(command, **kwargs):
+            target = Path(command[-1])
+            target.mkdir()
+            (target / 'partial').touch()
+            raise subprocess.CalledProcessError(1, command)
+
+        with patch.object(ci.sys, 'platform', 'darwin'), \
+             patch.object(ci.subprocess, 'run', side_effect=fail_copy), \
+             patch.object(ci.shutil, 'rmtree', side_effect=PermissionError) as cleanup:
+            node, source = ci.prepare_metro_cache(
+                app=self.parent, scratch=scratch, cache=cache, mode='launch', cache_mode='write',
+                manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node='/usr/bin/node')
+        cleanup.assert_called_once()
+        self.assertTrue((cleanup.call_args.args[0] / 'partial').is_file())
+        self.assertFalse(os.path.lexists(active))
+        self.assertEqual((node, source), ('/usr/bin/node', None))
+        self.assertEqual(manifest['cache']['metro_cache'], 'cold')
+        self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+
+    def test_launch_skips_invalid_metro_cache_root_in_write_mode(self):
+        for case in ('file', 'dangling-link'):
+            with self.subTest(case=case):
+                cache = self.parent / case
+                cache.mkdir()
+                root = cache / 'metro-cache'
+                if case == 'file':
+                    root.write_text('preserve')
+                else:
+                    root.symlink_to('missing')
+                manifest, seen = self.launch(case, cache=cache)
+                self.assertEqual(manifest['status'], 'passed')
+                self.assertEqual(manifest['cache']['metro_cache'], 'cold')
+                self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+                self.assertNotIn('metro_cache_saved_files', manifest['cache'])
+                self.assertNotIn('node-metro-shim', seen['xcode_env_local'])
+                if case == 'file':
+                    self.assertEqual(root.read_text(), 'preserve')
+                else:
+                    self.assertEqual(os.readlink(root), 'missing')
+                    self.assertFalse(root.exists())
+
+    def test_darwin_metro_rejects_unsafe_source_failed_clone_and_unsafe_copy(self):
+        cache = self.parent / 'cache'
+        src = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent)
+        src.mkdir(parents=True)
+        (src / 'safe').write_text('real transform')
+        api_url = 'http://127.0.0.1:9'
+        for case in ('failed-clone', 'copied-link', 'symlink', 'directory-link', 'fifo'):
+            with self.subTest(case=case):
+                scratch = self.parent / case
+                scratch.mkdir()
+                dst = scratch / 'metro-cache'
+                staging = scratch / 'metro-cache-staging'
+                if case == 'fifo':
+                    os.mkfifo(src / case)
+                elif case in ('symlink', 'directory-link'):
+                    (src / case).symlink_to(src if case == 'directory-link' else src / 'safe')
+
+                def clone(command, **kwargs):
+                    self.assertEqual(command, ['/bin/cp', '-cR', '-P', str(src), str(staging)])
+                    staging.mkdir()
+                    if case == 'failed-clone':
+                        (staging / 'partial').touch()
+                        raise subprocess.CalledProcessError(1, command)
+                    (staging / 'safe').symlink_to(src / 'safe')
+
+                manifest = {'api_url': api_url}
+                with patch.object(ci.sys, 'platform', 'darwin'), patch.object(ci.subprocess, 'run', side_effect=clone) as cp:
+                    node, _ = ci.prepare_metro_cache(
+                        app=self.parent, scratch=scratch, cache=cache, mode='launch', cache_mode='write',
+                        manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node='/usr/bin/node')
+                if case in ('failed-clone', 'copied-link'):
+                    cp.assert_called_once()
+                else:
+                    cp.assert_not_called()
+                    (src / case).unlink()
+                self.assertEqual(manifest['cache']['metro_cache'], 'cold')
+                self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+                self.assertEqual(node, '/usr/bin/node')
+                self.assertFalse(os.path.lexists(dst))
+                self.assertFalse(os.path.lexists(staging))
+
+    def test_directory_mb_uses_du_and_falls_back_to_file_sizes(self):
+        (self.parent / 'entry').write_bytes(b'x' * 1024 * 1024)
+        with patch.object(ci.subprocess, 'check_output', return_value=f'1536\t{self.parent}\n') as du:
+            self.assertEqual(ci.directory_mb(self.parent), 1.5)
+        self.assertEqual(du.call_args.args[0], ['du', '-sk', str(self.parent)])
+        with patch.object(ci.subprocess, 'check_output', side_effect=OSError):
+            self.assertEqual(ci.directory_mb(self.parent), 1.0)
 
 
 if __name__ == '__main__':

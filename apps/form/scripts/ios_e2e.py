@@ -5,16 +5,16 @@ from contextlib import contextmanager
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import secrets
 import selectors
+import shutil
 import signal
 import stat
 import struct
 import subprocess
 import sys
-import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -54,36 +54,49 @@ def load_contract(path):
     return data
 
 
-def install_maestro(scratch, download=urllib.request.urlretrieve, cache_dir=None):
+def install_maestro(scratch, download=urllib.request.urlretrieve, cache_dir=None, *, cache_write=True):
     archive = scratch / 'maestro.zip'
     cached = Path(cache_dir) / f'maestro-{MAESTRO_VERSION}.zip' if cache_dir else None
-    if cached is not None and cached.is_file() and sha256(cached) == MAESTRO_SHA256:
-        archive = cached
-    else:
+    verified = False
+    if cached is not None and not cached.is_symlink() and cached.is_file():
+        try:
+            shutil.copyfile(cached, archive)
+            verified = sha256(archive) == MAESTRO_SHA256
+        except OSError:
+            archive.unlink(missing_ok=True)
+    if not verified:
         download(MAESTRO_URL, archive)
         if sha256(archive) != MAESTRO_SHA256:
             raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
-        if cached is not None:
+        if cached is not None and cache_write:
             try:
                 cached.parent.mkdir(parents=True, exist_ok=True)
                 staged = cached.with_name(f'.{cached.name}.{os.getpid()}.tmp')
-                staged.write_bytes(archive.read_bytes())
+                shutil.copyfile(archive, staged)
                 os.replace(staged, cached)
             except OSError:
                 pass
     destination = scratch / 'maestro-cli'
-    destination.mkdir()
     with zipfile.ZipFile(archive) as package:
-        for item in package.infolist():
-            target = destination / item.filename
-            if not target.resolve().is_relative_to(destination.resolve()):
+        members = package.infolist()
+        paths = set()
+        for item in members:
+            path = PurePosixPath(item.filename)
+            if (path.is_absolute() or '..' in path.parts or '\\' in item.filename
+                    or re.match(r'^[A-Za-z]:', item.filename) or item.orig_filename != item.filename
+                    or not path.parts or path in paths):
                 raise ValueError('unsafe Maestro archive path')
+            paths.add(path)
             mode = item.external_attr >> 16
             if stat.S_ISLNK(mode):
                 raise ValueError('unexpected Maestro archive symlink')
-            package.extract(item, destination)
+            if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise ValueError('unexpected Maestro archive file type')
+        destination.mkdir()
+        package.extractall(destination, members)
+        for item in members:
             if not item.is_dir():
-                target.chmod(0o755 if mode & 0o111 else 0o644)
+                (destination / item.filename).chmod(0o755 if (item.external_attr >> 16) & 0o111 else 0o644)
     binary = destination / 'maestro/bin/maestro'
     if not binary.is_file():
         raise ValueError('Maestro launcher missing')
@@ -246,10 +259,11 @@ def settle_host(sleep=time.sleep, clock=time.monotonic, probe=None, device=None)
     """
     cpus = os.cpu_count() or 1
     start, samples, probe_samples, consecutive_fast, settled = clock(), [], [], 0, False
-    while True:
-        elapsed = round(clock() - start, 1)
+    while (elapsed := clock() - start) < HOST_SETTLE_SECONDS:
         load = sample_load()
-        remaining_before = max(1.0, HOST_SETTLE_SECONDS - (clock() - start))
+        remaining_before = HOST_SETTLE_SECONDS - (clock() - start)
+        if remaining_before <= 0:
+            break
         try:
             probe_ms = probe() if probe is not None else _default_host_probe(
                 device=device, timeout=min(5.0, remaining_before))
@@ -257,8 +271,11 @@ def settle_host(sleep=time.sleep, clock=time.monotonic, probe=None, device=None)
             raise
         except Exception:
             probe_ms = None
-        samples.append([elapsed, load])
+        samples.append([round(elapsed, 1), load])
         probe_samples.append(probe_ms)
+        now_elapsed = clock() - start
+        if now_elapsed >= HOST_SETTLE_SECONDS:
+            break
         if probe_ms is not None and probe_ms < HOST_SETTLE_PROBE_THRESHOLD_MS:
             consecutive_fast += 1
             if consecutive_fast >= HOST_SETTLE_CONSECUTIVE_FAST:
@@ -266,16 +283,14 @@ def settle_host(sleep=time.sleep, clock=time.monotonic, probe=None, device=None)
                 break
         else:
             consecutive_fast = 0
-        now_elapsed = clock() - start
-        if now_elapsed >= HOST_SETTLE_SECONDS:
-            break
         sleep(min(HOST_SETTLE_INTERVAL, HOST_SETTLE_SECONDS - now_elapsed))
     return {
         'cpu_count': cpus,
         'threshold_ms': HOST_SETTLE_PROBE_THRESHOLD_MS,
         'settled': settled,
         'seconds': round(clock() - start, 1),
-        'probe_ms': probe_samples[-1] if probe_samples else None,
+        'probe_ms': next((sample for sample in reversed(probe_samples) if sample is not None), None),
+        'probe_samples': probe_samples[-60:],
         'load_average': [sample[1] for sample in samples[-60:]],
         'samples': samples[-60:],
     }
@@ -375,6 +390,9 @@ class Children:
     def command(self, name, command, timeout=60):
         started = time.monotonic()
         process = self.start(name, command)
+        return self.finish_command(name, process, started, timeout)
+
+    def finish_command(self, name, process, started, timeout):
         try:
             status = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -389,6 +407,15 @@ class Children:
             self.stop(name, signal.SIGTERM, 2)
             del self.processes[name]
         return (self.output / (name + '.log')).read_text(errors='replace')
+
+    def versions(self, binary):
+        commands = [('java-version', ['java', '-version']), ('maestro-version', [str(binary), '--version'])]
+        running = []
+        for name, command in commands:
+            started = time.monotonic()
+            running.append((name, self.start(name, command), started))
+        return tuple(self.finish_command(name, process, started, timeout=max(0, started + 60 - time.monotonic()))
+                     for name, process, started in running)
 
     def maestro_timeout_diagnostic(self, process):
         report = {'schema': 'form.maestro-timeout/v1', 'state': 'unavailable'}
@@ -528,7 +555,7 @@ def _is_fresh_ci_simulator(manifest, device):
     )
 
 
-def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=None):
+def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=None, maestro_binary=None):
     contract_path = tree / 'apps/form/e2e/journeys.json'
     contract = load_contract(contract_path)
     is_fresh_simulator = (
@@ -548,8 +575,6 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
                     maestro_zip_sha256=MAESTRO_SHA256)
     original_error = None
     database = scratch / 'backend-data'
-    maestro_thread = None
-    maestro_install = {}
     try:
         ready = scratch / 'backend-ready.json'
         if database.exists() or ready.exists():
@@ -560,29 +585,15 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
                                   '--allow-email', contract['account']['email'], '--root', str(database),
                                   '--ready', str(ready)])
 
-        def _install_maestro():
-            try:
-                maestro_install['binary'] = install_maestro(
-                    scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'))
-            except BaseException as exc:
-                maestro_install['error'] = exc
-
-        maestro_thread = threading.Thread(target=_install_maestro, name='install-maestro', daemon=True)
-        maestro_thread.start()
-
+        binary = maestro_binary or install_maestro(
+            scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'), cache_write=False)
         manifest['host_settle'] = settle_host(device=device)
-        java = children.command('java-version', ['java', '-version'])
+        java, version = children.versions(binary)
         match = re.search(r'version "(\d+)', java)
         if not match or int(match.group(1)) < 17:
             raise RuntimeError('Java 17 or newer is required')
         manifest['java'] = java.strip()
 
-        maestro_thread.join()
-        if 'error' in maestro_install:
-            raise maestro_install['error']
-        binary = maestro_install['binary']
-
-        version = children.command('maestro-version', [str(binary), '--version'])
         if MAESTRO_VERSION not in version.splitlines():
             raise RuntimeError('unexpected Maestro version')
         manifest['maestro_reported_version'] = MAESTRO_VERSION
@@ -626,8 +637,6 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
         try:
             children.cleanup(manifest, original_error)
         finally:
-            if maestro_thread is not None and maestro_thread.is_alive():
-                maestro_thread.join(timeout=1 if isinstance(original_error, (SystemExit, KeyboardInterrupt)) else 5)
             pending_error = sys.exc_info()[0] is not None or original_error is not None
             finalization_errors = []
             manifest['backend_root_removed'] = not database.exists()

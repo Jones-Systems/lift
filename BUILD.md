@@ -57,7 +57,7 @@ and base retargeting do not queue either workflow.
 Shared simulator caches (`lift-ios-deps-v3-*` for `npm`, `cocoapods`,
 `react-native` Maven tarballs synced with `~/Library/Caches/ReactNative`, and
 the hash-pinned `expo-template`; `lift-ios-xcas-v5-*` for content-addressed
-Swift/Clang compilation CAS and config-namespaced launch-only `metro-cache`;
+Swift/Clang compilation CAS and config-namespaced `metro-cache`;
 exact-key `lift-ios-pods-v1-*` with no `restore-keys:` fallback for immutable
 atomic-generation `prebuilt-pods/<Pod>/<build-hash>/` `strip -S` archives and
 full-manifest + `arm64`-verified `expo-modules-jsi`; exact-key
@@ -218,9 +218,13 @@ cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v5-*`, exact-key
 `lift-ios-pods-v1-*` (verified `prebuilt-pods` and `expo-modules-jsi`),
 exact-key `lift-ios-simimg-v2-*`, and exact-key `lift-maestro-v1-*` caches
 seeded exclusively by `form-ios-simulator.yml`'s `seed` job, builds with
-`--jobs 2` (keeping `e2e` Metro transforms fresh with `--reset-cache`), and
+`--jobs 2`, and
 re-verifies the cached Maestro archive against its pinned SHA-256 via
 `LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch.
+
+E2E keeps `--reset-cache` so every bundle uses the synthetic API origin.
+It never imports or publishes Metro transforms. Only ordinary launch builds
+can reuse a validated Metro cache.
 
 ```sh
 gh workflow run lift-ios-e2e.yml --repo Jones-Systems/lift \
