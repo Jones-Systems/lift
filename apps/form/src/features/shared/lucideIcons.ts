@@ -29,6 +29,7 @@ export const lucideIcons = {
   "chevrons-down": [{ tag: "path", d: "m7 6 5 5 5-5" }, { tag: "path", d: "m7 13 5 5 5-5" }],
   "chevrons-left-right": [{ tag: "path", d: "m9 7-5 5 5 5" }, { tag: "path", d: "m15 7 5 5-5 5" }],
   "chevrons-up": [{ tag: "path", d: "m17 11-5-5-5 5" }, { tag: "path", d: "m17 18-5-5-5 5" }],
+  "chevrons-up-down": [{ tag: "path", d: "m7 15 5 5 5-5" }, { tag: "path", d: "m7 9 5-5 5 5" }],
   "circle-dashed": [{ tag: "path", d: "M10.1 2.182a10 10 0 0 1 3.8 0" }, { tag: "path", d: "M13.9 21.818a10 10 0 0 1-3.8 0" }, { tag: "path", d: "M17.609 3.721a10 10 0 0 1 2.69 2.7" }, { tag: "path", d: "M2.182 13.9a10 10 0 0 1 0-3.8" }, { tag: "path", d: "M20.279 17.609a10 10 0 0 1-2.7 2.69" }, { tag: "path", d: "M21.818 10.1a10 10 0 0 1 0 3.8" }, { tag: "path", d: "M3.721 6.391a10 10 0 0 1 2.7-2.69" }, { tag: "path", d: "M6.391 20.279a10 10 0 0 1-2.69-2.7" }],
   "circle-dot": [{ tag: "circle", cx: 12, cy: 12, r: 10 }, { tag: "circle", cx: 12, cy: 12, r: 1 }],
   "circle-minus": [{ tag: "circle", cx: 12, cy: 12, r: 10 }, { tag: "path", d: "M8 12h8" }],
