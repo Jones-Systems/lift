@@ -519,6 +519,43 @@ test('metadata for another operation is omitted without reattributing or changin
   assert.ok(f.evidence[0]!.stages.every(stage => !Object.hasOwn(stage, 'metadata') && stage.outcome === 'succeeded'));
 });
 
+test('cancellation after known success retains parsed metadata for the original reservation accounting', async () => {
+  const f = fixture();
+  const parsed = { ...metadata('transcribe'), requestId: 'original-request' };
+  const controller = createStandardTurnController({ ...f, provider: {
+    ...f.provider,
+    async transcribe(scope, input) {
+      const outcome = await f.provider.transcribe(scope, input);
+      f.actor.accountId = 'replacement-account'; f.actor.sessionId = 'replacement-session'; f.abort.abort();
+      return { ...outcome, metadata: parsed };
+    },
+  } });
+  const result = await controller.run(f.scope, audio());
+  assert.deepEqual(result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
+  assert.deepEqual(f.evidence[0]!.stages[0]!.metadata, parsed);
+  assert.equal(f.evidence[0]!.stages[0]!.outcome, 'succeeded');
+  assert.equal(f.handle.actor.accountId, 'account-a');
+  assert.equal(f.handle.actor.sessionId, 'session-a');
+  assert.equal(f.state(), 'settled');
+  assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'resolve', 'settle']);
+});
+
+test('unknown outcomes with matching or mismatched metadata still retain the whole hold without invoking policy', async () => {
+  for (const operation of ['transcribe', 'complete'] as const) {
+    const f = fixture();
+    const controller = createStandardTurnController({ ...f, provider: {
+      ...f.provider,
+      async transcribe() { return { kind: 'unknown', reason: 'PRIVATE-EXTRA', metadata: metadata(operation) }; },
+    } });
+    assert.deepEqual(await controller.run(f.scope, audio()), {
+      outcome: { kind: 'unknown', reason: 'standard_transcribe_unknown' }, accounting: 'unknown',
+    });
+    assert.equal(f.evidence.length, 0);
+    assert.equal(f.state(), 'unknown');
+    assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'unknown']);
+  }
+});
+
 test('qualified rejection metadata reaches configured accounting without forwarding the provider reason', async () => {
   const f = fixture();
   const parsed: StandardProviderMetadata = { ...metadata('transcribe'), requestId: 'rejected-request' };

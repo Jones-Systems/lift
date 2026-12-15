@@ -169,6 +169,15 @@ test('real cipher and SQLite preserve one-use callback and token rotation across
   for (const plaintext of [state, 'invented-code', tokens().access_token, tokens().refresh_token, tokens(2).access_token]) assert.equal(stored.includes(plaintext), false);
 });
 
+test('crashed or explicitly unknown leases stay exclusive across store and service recreation', t => {
+  const h = fixture(t), seeded = h.seed(), lease = seeded.service.vault.begin('refresh', 'invented-uncertain');
+  assert.deepEqual(h.make().reconcile('invented-uncertain'), { status: 'unknown' });
+  assert.throws(() => h.make().vault.begin('refresh', 'invented-second'), authFailure);
+  h.make().vault.unknown(lease.id); h.root.now += 900000;
+  assert.throws(() => h.make().vault.begin('refresh', 'invented-third'), authFailure);
+  assert.equal(h.record().operations.at(-1).phase, 'unknown');
+});
+
 test('original session, epoch and generation loss deny late token commits', t => {
   for (const loss of ['session', 'epoch', 'generation']) {
     const h = fixture(t), seeded = h.seed(), lease = seeded.service.vault.begin('refresh', 'invented-late'), before = h.record();

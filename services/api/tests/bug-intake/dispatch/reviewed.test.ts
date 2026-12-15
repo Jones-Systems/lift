@@ -324,3 +324,33 @@ test('integrated outcome transitions from unavailable through unverified to the 
   assert.deepEqual(j.f.db.prepare('SELECT * FROM bug_intake_reports').all(), before);
   assert.equal(j.receiver.state.portCalls, 1); assert.equal(j.service.get(j.report.id).state, 'dispatched');
 });
+
+test('integrated outcome revocation/access/projection denial and unknown dispatch cannot disclose or auto-resend', async t => {
+  const j = outcomeJourney(t); j.service.prepare(j.report.id); await j.service.dispatch(j.report.id); j.retain(j.verified);
+  for (const field of ['current', 'provenance', 'defectCoverage'] as const) {
+    j.state[field] = false;
+    assert.deepEqual(j.service.outcome(j.report.id), { status: 'unavailable', reason: 'outcome_unqualified' });
+    assert.equal(createBugReporterOutcome({ ...j.options, projection: j.projection }).status, 'unavailable');
+    j.state[field] = true;
+  }
+  assert.equal(createBugReporterOutcome(j.options).status, 'unavailable');
+  j.state.projectionAllowed = false;
+  const denied = createBugReporterOutcome({ ...j.options, projection: j.projection });
+  assert.equal(denied.status, 'unavailable'); assert.equal(denied.requiredChecks, 0); assert.equal(denied.passedChecks, 0);
+  const reads = j.state.reads;
+  const foreign = createBugIntakeService({ ...j.f.deps, outcomeSource: j.source }, j.f.contexts.B);
+  assert.throws(() => foreign.outcome(j.report.id), errorCode('bug_report_not_found')); assert.equal(j.state.reads, reads);
+  j.state.projectionAllowed = true;
+  assert.throws(() => createBugReporterOutcome({ ...j.options, projection: { assertCurrent() {
+    j.f.disabled.set(j.f.contexts.A.accountId, 1);
+  } } }), errorCode('account_disabled'));
+  assert.equal(j.receiver.state.portCalls, 1);
+  const unknown = outcomeJourney(t); unknown.receiver.state.outcome = () => { throw new Error('synthetic routing response lost'); };
+  unknown.service.prepare(unknown.report.id);
+  assert.deepEqual(await unknown.service.dispatch(unknown.report.id), { state: 'dispatch_unknown' });
+  assert.deepEqual(unknown.service.outcome(unknown.report.id), { status: 'unavailable', reason: 'outcome_missing' });
+  assert.equal(createBugReporterOutcome({ ...unknown.options, projection: unknown.projection }).status, 'unavailable');
+  await assert.rejects(unknown.service.dispatch(unknown.report.id), errorCode('bug_dispatch_reconciliation_required'));
+  assert.throws(() => unknown.service.prepare(unknown.report.id), errorCode('bug_dispatch_reconciliation_required'));
+  assert.equal(unknown.receiver.state.portCalls, 1); assert.equal(unknown.service.get(unknown.report.id).dispatchReceiptId, undefined);
+});

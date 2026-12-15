@@ -158,6 +158,11 @@ test('a tampered suggestion receipt fails closed on replay and undo instead of r
     tamper({ ...stored, ...change });
     assert.throws(() => f.apply(f.accept), invalid, JSON.stringify(change));
   }
+  tamper({ ...stored, suggestionId: 'foreign' });
+  assert.throws(() => f.apply(f.undo), (error: unknown) =>
+    error instanceof DomainError && error.status === 409 && error.code === 'plan_changed_since_apply');
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
+  assert.deepEqual(f.db.prepare('SELECT * FROM synthetic_plan_invalidations').all(), [{ plan_id: f.plan.id, revision: 2 }]);
   // An accept receipt claiming to undo something is corrupt, not an ordinary plan conflict.
   tamper({ ...stored, undoOf: 'suggestion' });
   assert.throws(() => f.apply(f.undo), invalid);
