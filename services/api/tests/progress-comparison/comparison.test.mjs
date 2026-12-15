@@ -326,15 +326,20 @@ function arbitraryActivity(r, id) {
 test('property: pound loads equal their exact kg conversion and bodyweight work never reports volume', () => {
   forCases('units', r => {
     const pounds = arbitraryActivity(r, 'activity-a');
+    const repetitions = pounds.items[0].sets.reduce((sum, set) => sum + set.repetitions, 0);
     for (const set of pounds.items[0].sets) set.load = { ...set.load, unit: 'lb' };
     const kilograms = structuredClone(pounds);
     kilograms.id = 'activity-b';
     for (const set of kilograms.items[0].sets) set.load = { ...set.load, value: set.load.value * 0.45359237, unit: 'kg' };
-    const result = compareWork(observeActivity(pounds), observeActivity(kilograms));
-    assert.equal(result.status, 'comparable');
-    assert.equal(result.units.load, 'kg');
-    assert.deepEqual(result.delta, { confirmedSets: 0, repetitions: 0, volumeKgRepetitions: 0 });
-    assert.deepEqual(result.current.loads, result.baseline.loads);
+    const lb = observeActivity(pounds), kg = observeActivity(kilograms);
+    for (const result of [compareWork(lb, kg), compareWork(kg, lb)]) {
+      assert.equal(result.status, 'comparable');
+      assert.equal(result.units.load, 'kg');
+      assert.equal(result.baseline.repetitions, repetitions);
+      assert.equal(result.current.repetitions, repetitions);
+      assert.deepEqual(result.delta, { confirmedSets: 0, repetitions: 0, volumeKgRepetitions: 0 });
+      assert.deepEqual(result.current.loads, result.baseline.loads);
+    }
     const bodyweight = structuredClone(pounds), other = structuredClone(kilograms);
     for (const entry of [bodyweight, other]) for (const set of entry.items[0].sets) set.load = { state: 'notApplicable', reason: 'bodyweight' };
     const unloaded = compareWork(observeActivity(bodyweight), observeActivity(other));

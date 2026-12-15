@@ -81,8 +81,8 @@ test('blocked removal subjects retain list concealment alongside growth motions 
  const growth = f.extension.createMotion(f.b, f.group.id, { kind: 'growth', places: 2, expectedRevision: 1 }, 'growth');
  f.extension.blockMember(f.c, f.group.id, f.memberId, {}, 'block');
  const visible = f.extension.listMotions(f.c, f.group.id);
- assert.equal(visible.some(value => value.id === f.motion.id), false);
- assert.equal(visible.find(value => value.id === growth.id)!.places, 2);
+ assert.deepEqual(visible.map(value => value.id), [growth.id]);
+ assert.equal(visible[0]!.places, 2);
  const value = f.extension.finalizeMotionCommand(f.c, f.group.id, f.motion.id, {}, 'finalize');
  assert.equal(value.state, 'cancelled'); assert.equal(value.subjectMemberId, null);
  assert.equal(f.extension.finalizeMotionCommand(f.c, f.group.id, f.motion.id, {}, 'finalize').subjectMemberId, null);

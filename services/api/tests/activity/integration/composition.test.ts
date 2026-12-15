@@ -110,6 +110,15 @@ test('exact legacy import freezes old snapshot, zero kg and nullable global meta
   assert.throws(() => f.integration.service.importLegacyPlan(lease.context, 'missing-key', { planId: 'same-plan', revision: 3 }), code('not_found'));
   lease.release();
 });
+test('exercise creation replays identical intent, rejects changes and requires a live owner channel', t => {
+  const f = fixture(); t.after(() => f.db.close()); const { service } = f.integration;
+  const lease = f.integration.openOwnerRequest(f.contexts.A);
+  const first = service.createExercise(lease.context, 'exercise-key', personalFields);
+  assert.deepEqual(service.createExercise(lease.context, 'exercise-key', personalFields), first);
+  assert.throws(() => service.createExercise(lease.context, 'exercise-key', { ...personalFields, name: 'Changed' }), code('idempotency_mismatch'));
+  lease.release();
+  assert.throws(() => service.createExercise(lease.context, 'exercise-key', personalFields), code('activity_owner_channel_required'));
+});
 test('legacy omission leaves manual activity useful and accurately reports unavailable source', t => {
   const f = fixture({ legacy: false }); t.after(() => f.db.close()); const lease = f.integration.openOwnerRequest(f.contexts.A);
   assert.equal(f.integration.service.capabilities(lease.context).legacyEvidence, 'unavailable');

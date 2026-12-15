@@ -62,6 +62,7 @@ test('ordinary-member removal vote is a group decision, hides posts, and cannot 
   f.clock.value = '2026-10-20T12:00:00.000Z';
   assert.equal(f.module.extension.finalizeMotion(f.a, f.group.id, motion.id).state, 'passed');
   assert.deepEqual(f.module.community.listRemovedMemberships(subject), expected);
+  assert.equal(f.db.prepare('SELECT 1 FROM community_safety_notices').get(), undefined);
   assert.throws(() => f.module.community.removeMember(f.people[2]!, f.group.id, f.group.memberId, { expectedRevision: 1 }, randomUUID()), { code: 'community_not_found' });
 });
 

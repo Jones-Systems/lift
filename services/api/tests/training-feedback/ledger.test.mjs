@@ -249,7 +249,7 @@ test('client witness, foreign account and mismatched scope/occurrence selection 
   assert.equal(f.service.read(f.contexts.B).records.length, 0);
 });
 
-test('saved plan, profile and preference edits invalidate only their matching durable scopes without implicit promotion', t => {
+test('saved plan edits preserve historical session witness but invalidate explicit durable plan scope', t => {
   const f = fixture(t); confirmed(f);
   f.domain.patchPlan(f.contexts.A.accountId, f.plans.A.id, { expectedRevision: 1, name: 'Revised saved plan' });
   const history = f.service.read(f.contexts.A); assert.equal(history.sources[0].state, 'current');
@@ -258,6 +258,11 @@ test('saved plan, profile and preference edits invalidate only their matching du
   f.issue('correct', { content: f.content('explicit plan-scoped feedback', planScope) }); f.issue('confirm');
   f.domain.patchPlan(f.contexts.A.accountId, f.plans.A.id, { expectedRevision: 2, name: 'Another saved plan revision' });
   const current = f.service.read(f.contexts.A); assert.equal(current.sources[0].state, 'changed'); blocked(current);
+});
+
+test('preference and profile edits invalidate confirmed feedback without implicit promotion', t => {
+  const f = fixture(t); confirmed(f);
+  assert.equal(observed(f.service.read(f.contexts.A)).status, 'ready');
   f.domain.patchDocument(f.contexts.A.accountId, 'preferences', { expectedRevision: 0, sessionMinutes: 40 });
   blocked(f.service.read(f.contexts.A));
   f.issue('correct', { content: f.content('explicit durable feedback', f.contextScope) });
