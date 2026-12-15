@@ -35,6 +35,7 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-apple-authentication",
+      "./modules/form-google-sign-in/app.plugin.js",
       [
         "expo-build-properties",
         {

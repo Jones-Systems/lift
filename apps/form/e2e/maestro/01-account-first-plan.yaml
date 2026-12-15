@@ -1,24 +1,34 @@
 appId: com.jonessystems.form.private
 name: 01-account-first-plan
 ---
-- launchApp:
-    clearState: true
+# Fresh CI simulators just installed Form.app; skip clearState's uninstall/reinstall
+# only when E2E_FRESH_SIMULATOR=true while still clearing Keychain on journey 1's
+# initial launch across both fresh and non-fresh/standalone runs.
+- runFlow:
+    when:
+      true: "${typeof E2E_FRESH_SIMULATOR !== 'undefined' && E2E_FRESH_SIMULATOR == 'true'}"
+    commands:
+      - launchApp:
+          appId: com.jonessystems.form.private
+          clearKeychain: true
+          permissions: {}
+- runFlow:
+    when:
+      true: "${typeof E2E_FRESH_SIMULATOR === 'undefined' || E2E_FRESH_SIMULATOR != 'true'}"
+    commands:
+      - launchApp:
+          appId: com.jonessystems.form.private
+          clearState: true
+          clearKeychain: true
+          permissions: {}
 - extendedWaitUntil:
     visible:
       id: screen-sign-in
     timeout: 30000
 - runFlow: helpers/open-email.yaml
-- scrollUntilVisible:
-    element:
-      id: a-email-field-input
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
 - tapOn:
     id: a-email-field-input
-- eraseText
 - inputText: "${E2E_EMAIL}"
-- hideKeyboard
 - scrollUntilVisible:
     element:
       id: a-password-field-input
@@ -27,15 +37,9 @@ name: 01-account-first-plan
     centerElement: false
 - tapOn:
     id: a-password-field-input
-- eraseText
 - inputText: "${E2E_PASSWORD}"
-- hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: a-email-submit
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
+- tapOn:
+    id: a-email-title
 - tapOn:
     id: a-email-submit
 - scrollUntilVisible:
@@ -45,31 +49,13 @@ name: 01-account-first-plan
     timeout: 30000
     centerElement: false
 - assertVisible: "That email and password don’t match an account.*"
-- scrollUntilVisible:
-    element:
-      id: a-email-mode
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
 - tapOn:
     id: a-email-mode
-- scrollUntilVisible:
-    element:
-      id: a-name-field-input
-    direction: UP
-    timeout: 20000
-    centerElement: false
 - tapOn:
     id: a-name-field-input
-- eraseText
 - inputText: "${E2E_NAME}"
-- hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: a-email-submit
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
+- tapOn:
+    id: a-email-title
 - tapOn:
     id: a-email-submit
 - runFlow: helpers/password-prompt.yaml
@@ -78,21 +64,12 @@ name: 01-account-first-plan
       id: screen-onboarding-name
     timeout: 30000
 - takeScreenshot: 01-auth-create
-- extendedWaitUntil:
-    visible:
-      id: screen-onboarding-name
-    timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: a-name-field-input
-    direction: DOWN
-    timeout: 20000
-    centerElement: false
 - tapOn:
     id: a-name-field-input
-- eraseText
+- eraseText: 15
 - inputText: "${E2E_NAME}"
-- hideKeyboard
+- tapOn:
+    id: a-question
 - tapOn:
     id: a-continue
 - extendedWaitUntil:
@@ -178,12 +155,10 @@ name: 01-account-first-plan
     id: a-equipment-dumbbells
 - tapOn:
     id: a-build
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: a-ready-plan
-    direction: UP
     timeout: 30000
-    centerElement: false
 - assertVisible: "Native E2E plan"
 - tapOn:
     id: a-go-today

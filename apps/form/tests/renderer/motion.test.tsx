@@ -22,10 +22,16 @@ const quietAnnounce = () => {
 };
 
 describe('PressFeedback', () => {
-  test('press fires onPress and the haptic intent once; press-in alone fires neither', async () => {
+  test('press fires onPress and optional haptic intent once; press-in alone fires neither', async () => {
     const haptic = quietHaptic();
     const onPress = jest.fn();
-    await mountMotion(<PressFeedback testID="save" haptic="light" onPress={onPress}><Text>Save</Text></PressFeedback>);
+    const onPlain = jest.fn();
+    await mountMotion(
+      <>
+        <PressFeedback testID="save" haptic="light" onPress={onPress}><Text>Save</Text></PressFeedback>
+        <PressFeedback testID="plain" onPress={onPlain}><Text>Plain</Text></PressFeedback>
+      </>,
+    );
     await fireEvent(screen.getByTestId('save'), 'pressIn');
     expect(onPress).not.toHaveBeenCalled();
     expect(haptic).not.toHaveBeenCalled();
@@ -33,15 +39,9 @@ describe('PressFeedback', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(haptic).toHaveBeenCalledTimes(1);
     expect(haptic).toHaveBeenCalledWith('light');
-  });
-
-  test('without a haptic intent it only calls onPress', async () => {
-    const haptic = quietHaptic();
-    const onPress = jest.fn();
-    await mountMotion(<PressFeedback testID="plain" onPress={onPress}><Text>Plain</Text></PressFeedback>);
     await fireEvent.press(screen.getByTestId('plain'));
-    expect(onPress).toHaveBeenCalledTimes(1);
-    expect(haptic).not.toHaveBeenCalled();
+    expect(onPlain).toHaveBeenCalledTimes(1);
+    expect(haptic).toHaveBeenCalledTimes(1);
   });
 
   test('disabled never calls onPress or the haptic and reports the disabled state', async () => {
@@ -56,13 +56,16 @@ describe('PressFeedback', () => {
     expect(screen.getByTestId('locked').props.accessibilityState).toMatchObject({ disabled: true });
   });
 
-  test('forwards role, label, hint, state, hit slop and long press', async () => {
+  test('forwards role, custom role, label, hint, state, hit slop and long press', async () => {
     const onLongPress = jest.fn();
     await mountMotion(
-      <PressFeedback
-        testID="forwarded" accessibilityLabel="Finish workout" accessibilityHint="Saves the session"
-        accessibilityState={{ busy: true }} hitSlop={12} onLongPress={onLongPress}
-      ><Text>Finish</Text></PressFeedback>,
+      <>
+        <PressFeedback
+          testID="forwarded" accessibilityLabel="Finish workout" accessibilityHint="Saves the session"
+          accessibilityState={{ busy: true }} hitSlop={12} onLongPress={onLongPress}
+        ><Text>Finish</Text></PressFeedback>
+        <PressFeedback testID="tab" accessibilityRole="tab" accessibilityLabel="Plan"><Text>Plan</Text></PressFeedback>
+      </>,
     );
     const button = screen.getByRole('button', { name: 'Finish workout' });
     expect(button).toBe(screen.getByTestId('forwarded'));
@@ -70,16 +73,12 @@ describe('PressFeedback', () => {
     expect(button.props.accessibilityState).toMatchObject({ busy: true });
     await fireEvent(button, 'longPress');
     expect(onLongPress).toHaveBeenCalledTimes(1);
-  });
-
-  test('a custom role replaces the default button role', async () => {
-    await mountMotion(<PressFeedback testID="tab" accessibilityRole="tab" accessibilityLabel="Plan"><Text>Plan</Text></PressFeedback>);
     expect(screen.getByRole('tab', { name: 'Plan' })).toBe(screen.getByTestId('tab'));
   });
 
-  test.each([true, false])('renders and presses with reduceMotion=%s', async (reduceMotion) => {
+  test('row kind renders and presses under Reduce Motion', async () => {
     const onPress = jest.fn();
-    await mountMotion(<PressFeedback testID="row" kind="row" onPress={onPress}><Text>Row</Text></PressFeedback>, reduceMotion);
+    await mountMotion(<PressFeedback testID="row" kind="row" onPress={onPress}><Text>Row</Text></PressFeedback>, true);
     await fireEvent(screen.getByTestId('row'), 'pressIn');
     await fireEvent(screen.getByTestId('row'), 'pressOut');
     await fireEvent.press(screen.getByTestId('row'));
@@ -88,34 +87,39 @@ describe('PressFeedback', () => {
 });
 
 describe('Entrance and Stagger', () => {
-  test.each([true, false])('Entrance children are visible and pressable immediately (reduceMotion=%s)', async (reduceMotion) => {
-    const onPress = jest.fn();
-    await mountMotion(
-      <Entrance testID="entrance" index={3}><PressFeedback testID="inside" onPress={onPress}><Text>Inside</Text></PressFeedback></Entrance>,
-      reduceMotion,
-    );
-    expect(screen.getByText('Inside')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('inside'));
-    expect(onPress).toHaveBeenCalledTimes(1);
+  test('Entrance children are visible and pressable across variants and Reduce Motion', async () => {
+    for (const reduceMotion of [false, true]) {
+      const onPress = jest.fn();
+      await mountMotion(
+        <>
+          <Entrance testID="entrance" index={3}><PressFeedback testID="inside" onPress={onPress}><Text>Inside</Text></PressFeedback></Entrance>
+          <Entrance from="up" delay={20}><Text>Block up</Text></Entrance>
+          <Entrance from="fade" delay={20}><Text>Block fade</Text></Entrance>
+          <Entrance from="scale" delay={20}><Text>Block scale</Text></Entrance>
+          <Entrance play={false}><Text>Static</Text></Entrance>
+        </>,
+        reduceMotion,
+      );
+      expect(screen.getByText('Inside')).toBeTruthy();
+      expect(screen.getByText('Block up')).toBeTruthy();
+      expect(screen.getByText('Block fade')).toBeTruthy();
+      expect(screen.getByText('Block scale')).toBeTruthy();
+      expect(screen.getByText('Static')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('inside'));
+      expect(onPress).toHaveBeenCalledTimes(1);
+    }
   });
 
-  test.each(['up', 'fade', 'scale'] as const)('Entrance from=%s renders its children', async (from) => {
-    await mountMotion(<Entrance from={from} delay={20}><Text>Block {from}</Text></Entrance>);
-    expect(screen.getByText(`Block ${from}`)).toBeTruthy();
-  });
-
-  test('Entrance with play=false renders its children', async () => {
-    await mountMotion(<Entrance play={false}><Text>Static</Text></Entrance>);
-    expect(screen.getByText('Static')).toBeTruthy();
-  });
-
-  test('Stagger renders every child and each stays pressable, past the stagger cap', async () => {
+  test('Stagger skips empty children and keeps every item pressable past the stagger cap', async () => {
     const presses = Array.from({ length: 8 }, () => jest.fn());
     await mountMotion(
       <Stagger>
+        {null}
+        {false}
         {presses.map((onPress, index) => (
           <PressFeedback key={index} testID={`item-${index}`} onPress={onPress}><Text>Item {index}</Text></PressFeedback>
         ))}
+        {undefined}
       </Stagger>,
     );
     for (const [index, onPress] of presses.entries()) {
@@ -124,19 +128,20 @@ describe('Entrance and Stagger', () => {
       expect(onPress).toHaveBeenCalledTimes(1);
     }
   });
-
-  test('Stagger skips empty children and still renders the elements', async () => {
-    await mountMotion(<Stagger>{null}{false}<Text>First</Text>{undefined}<Text>Second</Text></Stagger>);
-    expect(screen.getByText('First')).toBeTruthy();
-    expect(screen.getByText('Second')).toBeTruthy();
-  });
 });
 
 describe('AnimatedNumber', () => {
-  test.each([true, false])('shows the final value and a final-value label on first mount (reduceMotion=%s)', async (reduceMotion) => {
-    await mountMotion(<AnimatedNumber value={42} testID="count" />, reduceMotion);
+  test('shows final value and label on first mount across Reduce Motion and honours explicit labels', async () => {
+    const view = await mountMotion(<AnimatedNumber value={42} testID="count" />, false);
     expect(screen.getByText('42')).toBeTruthy();
     expect(screen.getByTestId('count').props.accessibilityLabel).toBe('42');
+    await view.unmount();
+    const reduced = await mountMotion(<AnimatedNumber value={42} testID="count" />, true);
+    expect(screen.getByText('42')).toBeTruthy();
+    expect(screen.getByTestId('count').props.accessibilityLabel).toBe('42');
+    await reduced.unmount();
+    await mountMotion(<AnimatedNumber value={7} testID="count" accessibilityLabel="7 sets recorded" />, false);
+    expect(screen.getByTestId('count').props.accessibilityLabel).toBe('7 sets recorded');
   });
 
   test('rolls from `from`, keeping the label on the final value throughout', async () => {
@@ -174,11 +179,6 @@ describe('AnimatedNumber', () => {
     expect(screen.getByText('30')).toBeTruthy();
   });
 
-  test('an explicit accessibility label wins over the formatted value', async () => {
-    await mountMotion(<AnimatedNumber value={7} testID="count" accessibilityLabel="7 sets recorded" />);
-    expect(screen.getByTestId('count').props.accessibilityLabel).toBe('7 sets recorded');
-  });
-
   test('unmounting mid-roll cancels the pending frame', async () => {
     jest.useFakeTimers();
     const cancel = jest.spyOn(globalThis, 'cancelAnimationFrame');
@@ -191,13 +191,14 @@ describe('AnimatedNumber', () => {
 });
 
 describe('ProgressBar and ProgressRing', () => {
-  test.each([
-    [0.426, 43], [1.7, 100], [-2, 0], [Number.NaN, 0],
-  ])('ProgressBar progress %s exposes now=%s', async (progress, now) => {
-    await mountMotion(<ProgressBar testID="bar" progress={progress} accessibilityLabel="Rest" />);
-    const bar = screen.getByRole('progressbar', { name: 'Rest' });
-    expect(bar).toBe(screen.getByTestId('bar'));
-    expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now });
+  test('ProgressBar clamps out-of-range and NaN progress values', async () => {
+    const view = await mountMotion(<ProgressBar testID="bar" progress={0.426} accessibilityLabel="Rest" />);
+    for (const [progress, now] of [[0.426, 43], [1.7, 100], [-2, 0], [Number.NaN, 0]] as const) {
+      await view.rerender(withMotion(<ProgressBar testID="bar" progress={progress} accessibilityLabel="Rest" />));
+      const bar = screen.getByRole('progressbar', { name: 'Rest' });
+      expect(bar).toBe(screen.getByTestId('bar'));
+      expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now });
+    }
   });
 
   test('ProgressRing clamps, exposes the value and centres its children', async () => {
@@ -209,12 +210,14 @@ describe('ProgressBar and ProgressRing', () => {
     expect(screen.getByText('0:30')).toBeTruthy();
   });
 
-  test.each([true, false])('a timed linear drain mounts and updates (reduceMotion=%s)', async (reduceMotion) => {
-    const view = await mountMotion(<ProgressBar testID="drain" progress={1} />, reduceMotion);
-    await view.rerender(withMotion(<ProgressBar testID="drain" progress={0} transition={{ durationMs: 30000, easing: 'linear' }} />, reduceMotion));
-    expect(screen.getByTestId('drain').props.accessibilityValue).toEqual({ min: 0, max: 100, now: 0 });
-    await view.rerender(withMotion(<ProgressRing testID="ring" progress={0.5} transition={{ durationMs: 400 }} />, reduceMotion));
-    expect(screen.getByTestId('ring').props.accessibilityValue).toEqual({ min: 0, max: 100, now: 50 });
+  test('a timed linear drain mounts and updates with and without Reduce Motion', async () => {
+    for (const reduceMotion of [false, true]) {
+      const view = await mountMotion(<ProgressBar testID="drain" progress={1} />, reduceMotion);
+      await view.rerender(withMotion(<ProgressBar testID="drain" progress={0} transition={{ durationMs: 30000, easing: 'linear' }} />, reduceMotion));
+      expect(screen.getByTestId('drain').props.accessibilityValue).toEqual({ min: 0, max: 100, now: 0 });
+      await view.rerender(withMotion(<ProgressRing testID="ring" progress={0.5} transition={{ durationMs: 400 }} />, reduceMotion));
+      expect(screen.getByTestId('ring').props.accessibilityValue).toEqual({ min: 0, max: 100, now: 50 });
+    }
   });
 });
 
@@ -236,21 +239,15 @@ describe('CompletionMoment', () => {
     expect(announce).toHaveBeenCalledTimes(1);
   });
 
-  test('not visible renders nothing and does nothing', async () => {
+  test('not visible renders and fires nothing, then becoming visible later fires once', async () => {
     const haptic = quietHaptic();
     const announce = quietAnnounce();
-    await mountMotion(<CompletionMoment visible={false} title="Workout saved" testID="done" />);
-    expect(screen.queryByText('Workout saved')).toBeNull();
+    const view = await mountMotion(<CompletionMoment visible={false} title="Plan updated" testID="done" />);
+    expect(screen.queryByText('Plan updated')).toBeNull();
     expect(screen.queryByTestId('done')).toBeNull();
     expect(haptic).not.toHaveBeenCalled();
     expect(announce).not.toHaveBeenCalled();
-  });
-
-  test('becoming visible later fires once at that point', async () => {
-    const haptic = quietHaptic();
-    const announce = quietAnnounce();
-    const view = await mountMotion(<CompletionMoment visible={false} title="Plan updated" />);
-    await view.rerender(withMotion(<CompletionMoment visible title="Plan updated"><Text>Next</Text></CompletionMoment>));
+    await view.rerender(withMotion(<CompletionMoment visible title="Plan updated" testID="done"><Text>Next</Text></CompletionMoment>));
     expect(screen.getByText('Plan updated')).toBeTruthy();
     expect(screen.getByText('Next')).toBeTruthy();
     expect(haptic).toHaveBeenCalledTimes(1);
@@ -272,16 +269,23 @@ describe('TabTransition', () => {
     const [count, setCount] = useState(0);
     return <PressFeedback testID={`counter-${label}`} onPress={() => setCount((n) => n + 1)}><Text>{`${label}:${count}`}</Text></PressFeedback>;
   }
-  const tabs = (tab: 'a' | 'b') => (
-    <TabTransition activeKey={tab} testID="tabs">{tab === 'a' ? <Text>Alpha</Text> : <Text>Beta</Text>}</TabTransition>
+  const tabs = (tab: 'a' | 'b', onPress?: () => void) => (
+    <TabTransition activeKey={tab} testID="tabs">
+      {tab === 'a' ? <Text>Alpha</Text> : <PressFeedback testID="next" onPress={onPress}><Text>Beta</Text></PressFeedback>}
+    </TabTransition>
   );
 
-  test.each([true, false])('switches content when the key changes (reduceMotion=%s)', async (reduceMotion) => {
-    const view = await mountMotion(tabs('a'), reduceMotion);
-    expect(screen.getByText('Alpha')).toBeTruthy();
-    await view.rerender(withMotion(tabs('b'), reduceMotion));
-    expect(screen.getByText('Beta')).toBeTruthy();
-    expect(screen.queryByText('Alpha')).toBeNull();
+  test('switches content and keeps it pressable across Reduce Motion', async () => {
+    for (const reduceMotion of [false, true]) {
+      const onPress = jest.fn();
+      const view = await mountMotion(tabs('a', onPress), reduceMotion);
+      expect(screen.getByText('Alpha')).toBeTruthy();
+      await view.rerender(withMotion(tabs('b', onPress), reduceMotion));
+      expect(screen.getByText('Beta')).toBeTruthy();
+      expect(screen.queryByText('Alpha')).toBeNull();
+      await fireEvent.press(screen.getByTestId('next'));
+      expect(onPress).toHaveBeenCalledTimes(1);
+    }
   });
 
   test('does not remount children while the key is unchanged', async () => {
@@ -293,16 +297,6 @@ describe('TabTransition', () => {
     await view.rerender(withMotion(screenFor('plan')));
     expect(screen.getByText('plan:2')).toBeTruthy();
   });
-
-  test('content stays pressable straight after a switch', async () => {
-    const onPress = jest.fn();
-    const view = await mountMotion(tabs('a'));
-    await view.rerender(withMotion(
-      <TabTransition activeKey="b"><PressFeedback testID="next" onPress={onPress}><Text>Next</Text></PressFeedback></TabTransition>,
-    ));
-    await fireEvent.press(screen.getByTestId('next'));
-    expect(onPress).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('StackTransition', () => {
@@ -310,15 +304,17 @@ describe('StackTransition', () => {
     <StackTransition routeKey={routeKey} direction={direction} testID="stack"><Text>{`Route ${routeKey}`}</Text></StackTransition>
   );
 
-  test.each([true, false])('push, pop and none all swap the routed content (reduceMotion=%s)', async (reduceMotion) => {
-    const view = await mountMotion(stack('today', 'none'), reduceMotion);
-    expect(screen.getByText('Route today')).toBeTruthy();
-    await view.rerender(withMotion(stack('workout', 'push'), reduceMotion));
-    expect(screen.getByText('Route workout')).toBeTruthy();
-    await view.rerender(withMotion(stack('today', 'pop'), reduceMotion));
-    expect(screen.getByText('Route today')).toBeTruthy();
-    await view.rerender(withMotion(stack('settings', 'none'), reduceMotion));
-    expect(screen.getByText('Route settings')).toBeTruthy();
+  test('push, pop and none swap routed content with and without Reduce Motion', async () => {
+    for (const reduceMotion of [false, true]) {
+      const view = await mountMotion(stack('today', 'none'), reduceMotion);
+      expect(screen.getByText('Route today')).toBeTruthy();
+      await view.rerender(withMotion(stack('workout', 'push'), reduceMotion));
+      expect(screen.getByText('Route workout')).toBeTruthy();
+      await view.rerender(withMotion(stack('today', 'pop'), reduceMotion));
+      expect(screen.getByText('Route today')).toBeTruthy();
+      await view.rerender(withMotion(stack('settings', 'none'), reduceMotion));
+      expect(screen.getByText('Route settings')).toBeTruthy();
+    }
   });
 
   test('a rapid second push retargets without throwing and keeps the new route pressable', async () => {

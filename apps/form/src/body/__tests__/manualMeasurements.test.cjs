@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Compile exact source in memory; injected requests use synthetic data and never start native or network work.
 function load(file, resolve) {
-  const compiled = ts.transpileModule(readFileSync(join(__dirname, '..', file), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', file);
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)(resolve, mod, mod.exports);
   return mod.exports;

@@ -6,7 +6,7 @@ export type NativeBinding<T> = { module: T; reason?: never } | { module: null; r
 export type NativeSubscription = { remove(): void };
 
 /** Local modules require a rebuilt iOS binary; import must remain safe in Expo Go and web. */
-export function bindFormNativeModule<T>(name: 'FormSpeech' | 'FormStoreKit' | 'FormVoice' | 'FormHealth'): NativeBinding<T> {
+export function bindFormNativeModule<T>(name: 'FormSpeech' | 'FormStoreKit' | 'FormVoice' | 'FormHealth' | 'FormPhotoCapture'): NativeBinding<T> {
   if (Platform.OS !== 'ios') return { module: null, reason: 'platform_unsupported' };
   try {
     if (isRunningInExpoGo()) return { module: null, reason: 'expo_go' };

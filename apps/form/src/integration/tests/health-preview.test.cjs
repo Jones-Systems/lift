@@ -1,13 +1,15 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const { pathToFileURL } = require('node:url');
 const root = path.resolve(__dirname, '../..');
 function compile(file, dependencies = {}) {
   const m = { exports: {} };
-  const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const filename = path.join(root, file);
+  const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('require', 'module', 'exports', code)(name => {
     assert.ok(Object.hasOwn(dependencies, name), `Unexpected runtime import: ${name}`);
     return dependencies[name];
@@ -60,22 +62,15 @@ test('old preview cannot obtain replacement-login resources even when the screen
   assert.deepEqual(await f.preview.reviewPlan('own'), { status: 'rejected', code: 'stale_session' });
   assert.equal(f.calls.length, 0); assert.deepEqual(f.rendered, []);
 });
-test('delayed old-account read cannot paint the new session', async () => {
-  const f = fixture(), pending = f.preview.reviewPlan('own');
-  f.switchAuth(); f.wait.resolve({ items: [plan('own')] });
-  assert.deepEqual(await pending, { status: 'rejected', code: 'stale_session' });
-  assert.deepEqual(f.rendered, []); assert.equal(f.calls.length, 1);
-});
-test('screen disposal invalidates pending reads and retained callbacks synchronously', async () => {
-  const f = fixture(), pending = f.preview.reviewPlan('own'); f.preview.dispose();
-  f.wait.resolve({ items: [plan('own')] });
-  assert.deepEqual(await pending, { status: 'rejected', code: 'stale_session' });
-  assert.deepEqual(await f.preview.reviewPlan('own'), { status: 'rejected', code: 'stale_session' });
-  assert.deepEqual(f.rendered, []); assert.equal(f.calls.length, 1);
-});
-test('leaving the screen suppresses pending results without disposing a replacement controller', async () => {
-  const f = fixture(), pending = f.preview.reviewPlan('own'); f.leave(); f.wait.resolve({ items: [plan('own')] });
-  assert.equal((await pending).code, 'stale_session'); assert.deepEqual(f.rendered, []);
+test('in-flight read is fenced by auth switch, disposal and leaving the screen', async () => {
+  for (const end of ['switchAuth', 'dispose', 'leave']) {
+    const f = fixture(), pending = f.preview.reviewPlan('own');
+    if (end === 'dispose') f.preview.dispose(); else f[end]();
+    f.wait.resolve({ items: [plan('own')] });
+    assert.deepEqual(await pending, { status: 'rejected', code: 'stale_session' });
+    if (end === 'dispose') assert.deepEqual(await f.preview.reviewPlan('own'), { status: 'rejected', code: 'stale_session' });
+    assert.deepEqual(f.rendered, []); assert.equal(f.calls.length, 1);
+  }
 });
 test('missing or duplicate plan identity never selects a substitute', async () => {
   for (const items of [[plan('different')], [plan('own'), plan('own')]]) {

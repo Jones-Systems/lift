@@ -198,7 +198,7 @@ const s = StyleSheet.create({
   set: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, backgroundColor: t.color.action, paddingHorizontal: L.button.paddingX },
   setOff: { backgroundColor: t.color.disabledSurface },
   segment: { flexDirection: 'row', gap: t.space.s4, padding: t.space.s4, borderRadius: t.radius.capsule, backgroundColor: t.color.disabledSurface, alignSelf: 'flex-start' },
-  segmentItem: { minHeight: t.layout.frame.minimumTarget, minWidth: 88, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.capsule, paddingHorizontal: t.space.s16 },
+  segmentItem: { minHeight: t.layout.frame.minimumTarget, minWidth: L.segmented.segmentMinWidth, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.capsule, paddingHorizontal: t.space.s16 },
   segmentOn: { backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.controlBorder },
   segmentPressed: { backgroundColor: t.color.selection },
 });

@@ -28,12 +28,15 @@ export function suppressionLedger() {
   return { ledger, records };
 }
 export function install(db: Sqlite, migrations: readonly Migration[] = selectedMigrations) {
+  // Enable foreign keys before BEGIN, then commit the fixture once instead of after each statement.
   db.pragma('foreign_keys = ON');
-  db.exec('CREATE TABLE form_migrations(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL)');
-  for (const migration of migrations) {
-    db.exec(migration.sql);
-    db.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
-  }
+  db.transaction(() => {
+    db.exec('CREATE TABLE form_migrations(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL)');
+    for (const migration of migrations) {
+      db.exec(migration.sql);
+      db.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
+    }
+  })();
 }
 export function fixture(): {
   db: Sqlite;

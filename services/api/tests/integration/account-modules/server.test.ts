@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { createServer, type FormServer, type ServerConfig, type SourceTrainingConfiguration } from '../../../src/server.js';
 import type { RuntimeOwner } from '../../../src/runtime-modules/admission.js';
@@ -15,7 +14,8 @@ import { featureBoardCorrectionMigrationSql } from '../../../src/community/board
 import { selectAccountModuleMigrations } from '../../../src/integration/account-modules/migrations.js';
 import type { SourcePrescriptionPlanFields } from '../../../src/schemas.js';
 import { hash, migrations } from '../../../src/storage.js';
-import { baseMigrations, selectedMigrations, selector, moduleMigrations, requestConfiguration, suppressionLedger, install, reportInput } from './fixture.js';
+import { baseMigrations, selectedMigrations, selector, moduleMigrations, requestConfiguration, suppressionLedger, reportInput } from './fixture.js';
+import { copyMigratedTemplate, copySeededStorageTemplateWithState } from '../../template-db.js';
 
 const origin = 'http://127.0.0.1:47835';
 const secret = 'synthetic-account-modules-secret-over-32-characters';
@@ -72,7 +72,8 @@ function retainedFeedback(server: FormServer, actor: AccountContext, withdraw = 
   }
   return scope;
 }
-function client(server: FormServer) {
+type SeededAccountUser = { token: string; actor: AccountContext };
+function client(server: FormServer, preseeded?: ReadonlyMap<string, SeededAccountUser>) {
   const request = async (path: string, token?: string, value?: unknown, key = 'synthetic-key', method = value === undefined ? 'GET' : 'POST') => {
     const response = await server.handleRequest(new Request(origin + path, { method,
       headers: { origin, 'content-type': 'application/json', 'idempotency-key': key, ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -81,6 +82,8 @@ function client(server: FormServer) {
     return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
   };
   const signup = async (name: string) => {
+    const existing = preseeded?.get(name);
+    if (existing) return existing;
     const registered = await request('/api/auth/sign-up/email', undefined, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-account-modules-password-12345' });
     assert.equal(registered.status, 200);
     const token = registered.headers.get('set-auth-token'); assert.ok(token);
@@ -93,16 +96,44 @@ function client(server: FormServer) {
 }
 
 async function fixture(run: (value: { server: FormServer; config: ServerConfig; reopen: (config?: ServerConfig) => Promise<FormServer> } & ReturnType<typeof client>) => Promise<void>, selected = true,
-  override?: (config: ServerConfig) => ServerConfig, historicalPrefix?: number) {
+  override?: (config: ServerConfig) => ServerConfig, historicalPrefix?: number, seedTemplate?: 'schema16' | 'schema18') {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'account-modules-'));
+  chmodSync(root, 0o700);
   let server: FormServer | undefined;
   const cleanup = () => { try { if (server?.db.open) server.close(); } finally { rmSync(root, { recursive: true, force: true }); } };
   const interrupt = () => { cleanup(); process.exit(130); }, terminate = () => { cleanup(); process.exit(143); };
   process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
   try {
-    const dbPath = join(root, 'synthetic.sqlite'), seed = new Database(dbPath);
-    try { install(seed, selected ? (historicalPrefix === undefined ? baseMigrations : baseMigrations.slice(0, historicalPrefix)) : migrations); } finally { seed.close(); }
+    const dbPath = join(root, 'synthetic.sqlite');
+    let preseeded: Map<string, SeededAccountUser> | undefined;
+    if (seedTemplate) {
+      const entries = await copySeededStorageTemplateWithState<[string, SeededAccountUser][]>(
+        dbPath,
+        `account-modules-seeded-${seedTemplate}`,
+        async templatePath => {
+          copyMigratedTemplate(templatePath, 'account-modules-base-16', baseMigrations);
+          const templateServer = await createServer({
+            dbPath: templatePath, baseURL: origin, secret,
+            registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
+            lifecycle: { ledger: suppressionLedger().ledger },
+            moduleMigrations, sourceRequestFactories: requestConfiguration,
+            sourceAccountModules: seedTemplate === 'schema18' ? trainingSelector : selector,
+          });
+          try {
+            const c = client(templateServer);
+            return [['one', await c.signup('one')], ['two', await c.signup('two')]];
+          } finally { await templateServer.close(); }
+        },
+      );
+      preseeded = new Map(entries);
+    } else if (selected) {
+      const chosen = historicalPrefix === undefined ? baseMigrations : baseMigrations.slice(0, historicalPrefix);
+      const key = historicalPrefix === undefined ? 'account-modules-base-16' : `account-modules-prefix-${historicalPrefix}`;
+      copyMigratedTemplate(dbPath, key, chosen);
+    } else {
+      copyMigratedTemplate(dbPath, 'account-modules-default-7', migrations);
+    }
     let config: ServerConfig = { dbPath, baseURL: origin, secret,
       registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
       ...(selected ? { lifecycle: { ledger: suppressionLedger().ledger }, moduleMigrations, sourceRequestFactories: requestConfiguration, sourceAccountModules: selector } : {}),
@@ -110,7 +141,7 @@ async function fixture(run: (value: { server: FormServer; config: ServerConfig; 
     if (override) config = override(config);
     server = await createServer(config);
     const reopen = async (next = config) => { if (server?.db.open) server.close(); server = await createServer(next); return server; };
-    await run({ server, config, reopen, ...client(server) });
+    await run({ server, config, reopen, ...client(server, preseeded) });
   } finally { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); cleanup(); }
 }
 
@@ -226,7 +257,7 @@ test('selected bug routes retain authenticated account ownership and expose no d
   assert.equal(capabilities.body.runtimeModules.configured, false);
   assert.equal(capabilities.body.purchases.chargesEnabled, false);
   assert.equal((await f.request('/v1/body/capabilities', one.token)).body.retainedMeasurements.status, 'unavailable');
-}));
+}, true, undefined, undefined, 'schema16'));
 
 test('bug route rejects session or epoch changes after request admission without persisting report or key', () => fixture(async f => {
   const users = [await f.signup('one'), await f.signup('two')];
@@ -252,7 +283,7 @@ test('bug route rejects session or epoch changes after request admission without
   }
   for (const table of ['bug_intake_reports', 'bug_intake_keys'])
     assert.equal((f.server.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n, 0);
-}));
+}, true, undefined, undefined, 'schema16'));
 
 test('selector rejects missing source prerequisites and RuntimeOwner before opening storage; duplicates reject at composition', async () => {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
@@ -308,7 +339,7 @@ test('current 16 schema supplies complete private lifecycle inventory without en
 }, true, config => {
   const { sourceAccountModules: _modules, sourceRequestFactories: _requests, ...privateOnly } = config;
   return privateOnly;
-}));
+}, undefined, 'schema16'));
 
 test('private adapters export original account data and authenticated disable suppresses every module before restore', async () => {
   let bindings!: LifecycleBindings;
@@ -398,7 +429,7 @@ test('private adapters export original account data and authenticated disable su
     const { sourceAccountModules: _modules, sourceRequestFactories: _requests, ...privateOnly } = config;
     return { ...privateOnly, publicStagedLifecycleEnabled: true, lifecycle: { ...config.lifecycle!,
       createAdapters: (_db, captured) => { bindings = captured; return []; } } };
-  });
+  }, undefined, 'schema16');
 });
 
 test('explicit schema18 reopens with lifecycle adapters but no TRAIN callbacks and rejects legacy history selection', () => fixture(async f => {
@@ -416,18 +447,15 @@ test('explicit schema18 reopens with lifecycle adapters but no TRAIN callbacks a
   await assert.rejects(f.reopen(withoutSelector), /Unknown or modified migration history/);
   const restored = await f.reopen();
   assert.deepEqual(restored.db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all(), original);
-}, true, config => ({ ...config, sourceAccountModules: trainingSelector })));
-
-test('schema18 no-state and progress-only accounts mutate without callbacks or implicit ledger allocation', () => fixture(async f => {
-  const one = await f.signup('one');
-  const patch = await f.request('/v1/me/profile', one.token, { expectedRevision: 0, goals: ['Original goal'] }, 'profile', 'PATCH');
+  const restoredClient = client(restored), one = await restoredClient.signup('one');
+  const patch = await restoredClient.request('/v1/me/profile', one.token, { expectedRevision: 0, goals: ['Original goal'] }, 'profile', 'PATCH');
   assert.equal(patch.status, 200);
-  f.server.db.prepare("INSERT INTO progress_comparison_identities VALUES(?,?,'session',?,?,1,1,'withdrawn',NULL,?)")
+  restored.db.prepare("INSERT INTO progress_comparison_identities VALUES(?,?,'session',?,?,1,1,'withdrawn',NULL,?)")
     .run(one.actor.accountId, 'synthetic-identity', 'synthetic-session', 'synthetic-item', new Date().toISOString());
-  const preferences = await f.request('/v1/me/preferences', one.token, { expectedRevision: 0, equipment: ['Dumbbells'] }, 'preferences', 'PATCH');
+  const preferences = await restoredClient.request('/v1/me/preferences', one.token, { expectedRevision: 0, equipment: ['Dumbbells'] }, 'preferences', 'PATCH');
   assert.equal(preferences.status, 200);
-  assert.equal(f.server.db.prepare('SELECT 1 FROM feedback_state').get(), undefined);
-  assert.equal((f.server.db.prepare('SELECT count(*) n FROM progress_comparison_identities').get() as { n: number }).n, 1);
+  assert.equal(restored.db.prepare('SELECT 1 FROM feedback_state').get(), undefined);
+  assert.equal((restored.db.prepare('SELECT count(*) n FROM progress_comparison_identities').get() as { n: number }).n, 1);
 }, true, config => ({ ...config, sourceAccountModules: trainingSelector })));
 
 test('retained empty state invalidates all document writes once and receipt replay does not repeat callbacks', async () => {
@@ -452,7 +480,7 @@ test('retained empty state invalidates all document writes once and receipt repl
     assert.equal(policy.registrations(), captures);
     assert.ok(policy.requests.filter(request => request.operation === 'invalidate').every(request => request.sources.length === 0));
     assert.equal((f.server.db.prepare('SELECT count(*) n FROM feedback_events').get() as { n: number }).n, 0);
-  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
 });
 
 test('originating manual plan and session routes invalidate their actual source IDs within each receipt effect', async () => {
@@ -485,7 +513,7 @@ test('originating manual plan and session routes invalidate their actual source 
     assert.equal((await f.request(`${setPath}/void`, user.token, { expectedRevision: 2 }, 'set-void')).status, 200); check('session', session.body.id);
     assert.equal((await f.request(`${sessionPath}/complete`, user.token, { expectedRevision: 4 }, 'complete-session')).status, 200); check('session', session.body.id);
     assert.equal((await f.request(`/v1/plans/${plan.body.id}/archive`, user.token, { expectedRevision: 2 }, 'archive')).status, 200); check('plan', plan.body.id);
-  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
 });
 
 test('current goal edits invalidate retained and withdrawn feedback without rewriting historical bindings', async () => {
@@ -500,7 +528,7 @@ test('current goal edits invalidate retained and withdrawn feedback without rewr
       assert.equal(current.analysis.profileRevision, 1); assert.equal(current.result.sources[0]!.state, 'changed');
       assert.equal(current.result.sources[0]!.binding!.witness.profileRevision, 0);
       assert.deepEqual(f.server.db.prepare('SELECT * FROM feedback_events ORDER BY sequence').all(), before);
-    }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+    }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
   }
 });
 
@@ -523,7 +551,7 @@ test('retention registration and original-currentness failure roll back document
       const result = await f.request('/v1/me/preferences', user.token, { expectedRevision: 0, equipment: ['Changed'] }, `denied-${failure}`, 'PATCH');
       assert.equal(result.status, { retention: 503, registration: 500, session: 401, epoch: 403, drift: 409 }[failure]);
       assert.deepEqual(snapshot(), before);
-    }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+    }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
   }
 });
 
@@ -561,7 +589,7 @@ test('reopened retained state without TRAIN callbacks denies originating writes 
       }
     }).immediate();
     assert.equal((db.prepare('SELECT count(*) n FROM feedback_events').get() as { n: number }).n, 2);
-  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port, publicStagedLifecycleEnabled: true }));
+  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port, publicStagedLifecycleEnabled: true }), undefined, 'schema18');
 });
 
 test('TRAIN namespace authenticates before consuming bodies and does not capture similarly prefixed paths', () => fixture(async f => {
@@ -581,9 +609,6 @@ test('TRAIN namespace authenticates before consuming bodies and does not capture
   }), '192.0.2.35');
   assert.equal(prefixed.status, 413); await prefixed.text();
   assert.equal((f.server.db.prepare('SELECT count(*) n FROM form_accounts').get() as { n: number }).n, 0);
-}, true, config => ({ ...config, sourceAccountModules: trainingSelector })));
-
-test('TRAIN missing account mapping denies without initialization and missing callbacks stay unavailable', () => fixture(async f => {
   const signup = await f.request('/api/auth/sign-up/email', undefined,
     { name: 'One', email: 'one@synthetic.invalid', password: 'Synthetic-account-modules-password-12345' });
   assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token'); assert.ok(token);
@@ -671,7 +696,7 @@ test('signed TRAIN routes retain manual session feedback and replay original rec
     const fresh = await f.request('/v1/training-feedback/witness', one.token, { scope, selection });
     assert.equal(fresh.status, 200); assert.equal(fresh.body.result.sessionSource.source.revision, 3);
     assert.equal(fresh.body.result.profileRevision, 1);
-  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
 });
 
 test('signed TRAIN streamed mutations reject revoked original sessions and changed epochs before persistence', async () => {
@@ -707,7 +732,7 @@ test('signed TRAIN streamed mutations reject revoked original sessions and chang
     }
     for (const table of ['feedback_events', 'feedback_receipts', 'feedback_keys'])
       assert.equal((f.server.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n, 0);
-  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
 });
 
 test('signed TRAIN mutation retention and currentness failures roll back canonical ledger writes', async () => {
@@ -734,7 +759,7 @@ test('signed TRAIN mutation retention and currentness failures roll back canonic
       const response = await f.request('/v1/training-feedback/events', user.token, input, 'rollback-event');
       assert.equal(response.status, { retention: 503, session: 401, epoch: 403, drift: 409 }[failure]);
       assert.equal(response.headers.get('cache-control'), 'no-store'); assert.deepEqual(snapshot(), before);
-    }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+    }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
   }
 });
 
@@ -766,5 +791,5 @@ test('signed TRAIN keeps strict media JSON byte and origin bounds with stream cl
     assert.equal((await f.request('/v1/training-feedback?accountId=foreign', user.token)).status, 422);
     for (const table of ['feedback_events', 'feedback_receipts', 'feedback_keys'])
       assert.equal((f.server.db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n, 0);
-  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }));
+  }, true, config => ({ ...config, sourceAccountModules: trainingSelector, sourceTraining: policy.port }), undefined, 'schema18');
 });

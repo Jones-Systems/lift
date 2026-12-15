@@ -2,7 +2,9 @@ const { test } = require('node:test');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
@@ -14,9 +16,7 @@ function loader(mocks = {}) {
     if (Object.hasOwn(mocks, relative)) return mocks[relative];
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -114,7 +114,7 @@ function fixture({ customBody = true, validator, owner = true } = {}) {
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { AccessibilityInfo: {}, AppState: {
     addEventListener(_name, listener) { listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } }, 'expo-crypto': {},
     'api/client.ts': { ApiError, commandKey: () => 'synthetic-command' }, 'api/resources.ts': { formResources: null },
-    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false },
     'body/index.ts': { BodyFlow: 'DefaultBody', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
     'native/runtime.ts': { bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) },
     'integration/sharedVoice.ts': { createSharedVoice: () => voice }, 'account-lifecycle/native.ts': {},
@@ -351,7 +351,7 @@ async function actualShellFixture() {
     AppState: { addEventListener: () => ({ remove: noop }) } };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     'api/client.ts': { ApiError, commandKey: () => 'synthetic-key' }, 'api/resources.ts': { formResources: null },
-    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false },
     'body/index.ts': { BodyFlow: 'DefaultBody', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
     'native/runtime.ts': { bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) },
     'native/speech.ts': { FormSpeechAdapter: function () { return speech; } },
@@ -406,8 +406,8 @@ async function actualShellFixture() {
   return f;
 }
 
-for (const departure of ['rendered close', 'retained Home route'])
-  test(`Body pre-close actual shell ${departure} ends presentation before held cleanup and preserves original issued custody`, async () => {
+test('Body pre-close actual shell rendered close and retained Home route end presentation before held cleanup', async () => {
+  for (const departure of ['rendered close', 'retained Home route']) {
     const f = await actualShellFixture(), late = deferred(), entered = deferred(); let flight;
     try {
       const oldContext = f.openBody(), c = oldContext.createManualProgress(), owner = oldContext.commandOwner;
@@ -434,7 +434,8 @@ for (const departure of ['rendered close', 'retained Home route'])
       assert.equal(f.routes(), replacementRoutes); assert.equal(next.snapshot().active, true);
       assert.equal(nextContext.createManualProgress(), next); assert.equal(f.controllers.length, replacementControllerCount); assert.equal(f.posts().length, 1);
     } finally { late.resolve(new Response('{}')); await flight; f.dispose(); }
-  });
+  }
+});
 
 test('manual session forwards detached attempt authority only through its captured original host transport', async () => {
   let dependencies, current = true;

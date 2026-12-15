@@ -5,11 +5,12 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createHash } = require('node:crypto');
 const ts = require('typescript');
+const { transpileCachedWithDiagnostics } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 function load(name) {
-  const source = fs.readFileSync(path.resolve(__dirname, '..', name), 'utf8');
-  const code = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    reportDiagnostics: true,
+  const filename = path.resolve(__dirname, '..', name);
+  const source = fs.readFileSync(filename, 'utf8');
+  const code = transpileCachedWithDiagnostics(ts, filename, source, {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
   });
   assert.equal(code.diagnostics.filter(d => d.category === ts.DiagnosticCategory.Error).length, 0);
   const sha = text => createHash('sha256').update(text).digest('hex');

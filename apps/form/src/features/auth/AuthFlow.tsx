@@ -7,6 +7,7 @@ import { AppState, View } from 'react-native';
 import { createAuthSession, type AuthSession } from '../../integration/authSession';
 import { ApiError } from '../../api/client';
 import { phoneChallengeEnd } from '../../api/phoneSignIn';
+import { googleSignInConfigured } from '../../api/transport';
 import type { Capabilities } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
@@ -23,6 +24,7 @@ import {
   type AuthRouteName, type CapabilitiesState, type EmailField, type PhoneStep, type StepDirection,
 } from './authForm';
 import { CodeCells, FlowStep, StepTitle, haptic, useFocusTitleOnChange } from './authMotion';
+import type { SignInButtons } from './NativeSignInButtons';
 
 type Provider = 'apple' | 'google' | 'phone';
 type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' } | { name: 'phone' };
@@ -35,7 +37,7 @@ type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' }
  */
 export type AuthVariant = 'save-plan' | 'returning';
 
-export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity, notice, onAuthenticated, onRetryCapabilities, variant, onBack, prefillName }: {
+export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity, notice, onAuthenticated, onRetryCapabilities, onOpenClosureStatus, variant, onBack, prefillName }: {
   resources: FormResources;
   capabilities: Capabilities | null;
   /**
@@ -48,20 +50,21 @@ export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity
   notice: string | null;
   onAuthenticated: () => void;
   onRetryCapabilities: () => void;
+  onOpenClosureStatus?: () => void;
   variant?: AuthVariant;
   onBack?: () => void;
   prefillName?: string;
 }) {
   const [route, setRoute] = useState<Route>({ name: 'sign-in' });
   const auth = useMemo(() => createAuthSession(resources.api, identity), [resources.api, identity]);
-  const phoneLifecycle = useRef(0);
-  const [, setPhoneLifecycle] = useState(0);
+  const backgroundEpoch = useRef(0);
+  const [, setBackgroundEpoch] = useState(0);
   useLayoutEffect(() => {
     auth.activate();
     const listener = AppState.addEventListener('change', state => {
       if (state === 'background') {
         auth.deactivate();
-        setPhoneLifecycle(++phoneLifecycle.current);
+        setBackgroundEpoch(++backgroundEpoch.current);
       } else if (state === 'active' && !auth.isActive()) auth.activate();
     });
     return () => { listener.remove(); auth.deactivate(); };
@@ -71,11 +74,11 @@ export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity
     const auth = capabilities?.authentication;
     const on = (status: string | undefined) => !!status && status !== 'unconfigured';
     return {
-      apple: on(auth?.apple.status) && !!ports.apple,
-      google: on(auth?.google.status) && !!ports.google,
-      phone: on(auth?.phone.status) && !!ports.phone,
+      apple: on(auth?.apple?.status) && !!ports.apple,
+      google: !!ports.google && !!ports.apple && resources.api.usesHttps && googleSignInConfigured(auth),
+      phone: on(auth?.phone?.status) && !!ports.phone,
     } satisfies Record<Provider, boolean>;
-  }, [capabilities, identity?.apple, identity?.google, auth]);
+  }, [capabilities, identity?.apple, identity?.google, auth, resources.api]);
   // The signed-out notice belongs to the entry screen, which remounts on every route change, so whether it was seen
   // lives here. Any provider press or navigation counts as seen.
   const [noticeDismissed, setNoticeDismissed] = useState(false);
@@ -93,7 +96,9 @@ export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity
       onMode={(mode) => navigate({ name: 'email', mode })} onBack={() => navigate({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
   ) : !showPhone ? (
     <SignInScreen available={available} capabilities={capabilitiesState} notice={notice} noticeDismissed={noticeDismissed}
+      invalidate={auth.invalidate} backgroundEpoch={backgroundEpoch}
       apiBaseUrl={resources.api.baseURL} variant={variant} onBack={onBack} enter={enter}
+      onOpenClosureStatus={onOpenClosureStatus ? () => { auth.invalidate(); onOpenClosureStatus(); } : undefined}
       onEmail={() => navigate({ name: 'email', mode: variant === 'save-plan' ? 'create' : 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
       onIdentity={async (p) => { setNoticeDismissed(true); await auth.identity(p); onAuthenticated(); }} onRetryCapabilities={onRetryCapabilities} />
   ) : null;
@@ -103,7 +108,7 @@ export function AuthFlow({ resources, capabilities, capabilitiesFailed, identity
   return (
     <>
       {entry}
-      <PhoneScreen port={ports.phone} visible={showPhone} lifecycle={phoneLifecycle} invalidate={auth.invalidate} enter={enter}
+      <PhoneScreen port={ports.phone} visible={showPhone} lifecycle={backgroundEpoch} invalidate={auth.invalidate} enter={enter}
         onBack={() => setRoute({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
     </>
   );
@@ -133,8 +138,12 @@ const ENTRY_COPY = {
 /** Each single status keeps the testID its predecessors had. */
 const STATUS_ID = { capabilities: 'a-signin-error', identity: 'a-signin-error', notice: 'a-signin-notice', pending: 'a-signin-pending' } as const;
 
-function SignInScreen({ available, capabilities, notice, noticeDismissed, apiBaseUrl, variant, onBack, enter, onEmail, onPhone, onIdentity, onRetryCapabilities }: {
+function SignInScreen({
+  available, capabilities, notice, noticeDismissed, invalidate, backgroundEpoch, apiBaseUrl, variant, onBack, enter,
+  onEmail, onPhone, onIdentity, onRetryCapabilities, onOpenClosureStatus,
+}: {
   available: Record<Provider, boolean>; capabilities: CapabilitiesState; notice: string | null; noticeDismissed: boolean;
+  invalidate: () => void; backgroundEpoch: RefObject<number>; onOpenClosureStatus?: () => void;
   apiBaseUrl: string; variant?: AuthVariant; onBack?: () => void; enter: StepDirection;
   onEmail: () => void; onPhone: () => void; onIdentity: (p: 'apple' | 'google') => Promise<void>; onRetryCapabilities: () => void;
 }) {
@@ -149,12 +158,44 @@ function SignInScreen({ available, capabilities, notice, noticeDismissed, apiBas
     capabilities: statusCapabilities, providersPending: pending, identityError: error, shellNotice: notice, noticeDismissed,
     networkCopy: COPY.network, pendingCopy: COPY.providersPending,
   });
+  const inFlight = useRef<{ provider: 'apple' | 'google'; epoch: number } | null>(null);
+  const [NativeButtons, setNativeButtons] = useState<SignInButtons | null>(null);
+  useEffect(() => {
+    if (!available.google) { setNativeButtons(null); return; }
+    let current = true;
+    void import('./NativeSignInButtons').then(module => module.loadNativeSignInButtons())
+      .then(buttons => { if (current) setNativeButtons(() => buttons); })
+      .catch(() => { if (current) setNativeButtons(null); });
+    return () => { current = false; };
+  }, [available.google]);
+  useLayoutEffect(() => {
+    setActive(null);
+    return () => { inFlight.current = null; };
+  }, [invalidate]);
+  useLayoutEffect(() => {
+    if (inFlight.current && !available[inFlight.current.provider]) invalidate();
+  }, [available, invalidate]);
 
   const run = async (p: 'apple' | 'google') => {
+    if (inFlight.current || !available[p]) return;
+    const attempt = { provider: p, epoch: backgroundEpoch.current };
+    inFlight.current = attempt;
     setActive(p); setError(null);
     try { await onIdentity(p); }
-    catch (e) { if (!isUserCancel(e)) setError(errorCopy(e)); }
-    finally { setActive(null); }
+    catch (e) {
+      if (inFlight.current !== attempt || isUserCancel(e)) return;
+      if (p === 'apple') setError(errorCopy(e));
+      else if (e instanceof ApiError && (e.originalEffectUnknown || e.effectUnknown))
+        setError('We couldn’t confirm your sign-in. Check your account before trying again.');
+      else if (e instanceof ApiError && (e.code === 'google_interrupted' ||
+        (e.code === 'session_changed' && attempt.epoch !== backgroundEpoch.current)))
+        setError('Google sign-in was interrupted. Use email, or fully close and reopen Form if Google won’t start again.');
+      else if (e instanceof ApiError && e.code === 'registration_unavailable') setError(COPY.registrationUnavailable);
+      else if (!(e instanceof ApiError && e.code === 'session_changed'))
+        setError('We couldn’t confirm your Google sign-in. Try again, or use your email.');
+    } finally {
+      if (inFlight.current === attempt) { inFlight.current = null; setActive(null); }
+    }
   };
 
   return (
@@ -182,13 +223,11 @@ function SignInScreen({ available, capabilities, notice, noticeDismissed, apiBas
             <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
           ) : (
             <Stack gap="s12">
-              {available.apple ? (
+              {available.google && NativeButtons ? (
+                <NativeButtons active={active} onPress={run} />
+              ) : available.apple ? (
                 <OutlineAction label={active === 'apple' ? 'Waiting for Apple…' : 'Continue with Apple'} testID="a-signin-apple"
                   loading={active === 'apple'} disabled={!!active && active !== 'apple'} onPress={() => void run('apple')} />
-              ) : null}
-              {available.google ? (
-                <OutlineAction label={active === 'google' ? 'Waiting for Google…' : 'Continue with Google'} testID="a-signin-google"
-                  loading={active === 'google'} disabled={!!active && active !== 'google'} onPress={() => void run('google')} />
               ) : null}
               {available.phone ? (
                 <OutlineAction label="Continue with phone number" testID="a-signin-phone" disabled={!!active} onPress={onPhone} />
@@ -198,6 +237,8 @@ function SignInScreen({ available, capabilities, notice, noticeDismissed, apiBas
         </Stack>
         {emailFirst ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
+        {onOpenClosureStatus ? <PlainAction label="Check an account closure request" captureId="a-closure-status"
+          onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
         {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
       </RouteEntrance>

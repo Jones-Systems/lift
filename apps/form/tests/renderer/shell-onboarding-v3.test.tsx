@@ -52,13 +52,13 @@ describe('signed out', () => {
     await screen.findByTestId('a-start');
   });
 
-  test('with v3 off, the shell renders its AuthFlow exactly as before: the same props, and no variant, back or prefill', async () => {
+  test('with v3 off, the shell renders its AuthFlow exactly as before: trunk’s props (closure status included), and no variant, back or prefill', async () => {
     await mountShellV3({ signedIn: false, v3: false });
     await screen.findByTestId('screen-sign-in');
     expect(present('a-start')).toBe(false);
     expect(mockAuthProps.length).toBeGreaterThan(0);
     for (const props of mockAuthProps) {
-      expect(Object.keys(props).sort()).toEqual(['capabilities', 'identity', 'notice', 'onAuthenticated', 'onRetryCapabilities', 'resources']);
+      expect(Object.keys(props).sort()).toEqual(['capabilities', 'identity', 'notice', 'onAuthenticated', 'onOpenClosureStatus', 'onRetryCapabilities', 'resources']);
     }
   });
 });

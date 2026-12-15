@@ -65,9 +65,9 @@ test('cancel while portable acquisition is pending fences late completion before
   assert.equal(f.voice.stop(), teardown); await f.release();
 });
 
-for (const [operation, reason] of [['navigation', 'navigation'], ['background', 'background'], ['logout', 'logout'],
-  ['accountChanged', 'account_changed'], ['expire', 'aborted']]) {
-  test(`${operation} invalidates provider results and delegates ${reason} teardown once`, async () => {
+test('lifecycle and account boundaries invalidate provider results and delegate teardown once', async () => {
+  for (const [operation, reason] of [['navigation', 'navigation'], ['background', 'background'], ['logout', 'logout'],
+    ['accountChanged', 'account_changed'], ['expire', 'aborted']]) {
     const f = fixture(), pending = f.voice.start(), rejected = assert.rejects(pending, /voice_session_stale/); await flush();
     const teardown = f.voice[operation]();
     assert.equal(f.connected().signal.aborted, true);
@@ -78,8 +78,8 @@ for (const [operation, reason] of [['navigation', 'navigation'], ['background', 
     assert.equal(f.voice.snapshot().serverStop, 'pending'); assert.equal(f.clock.scheduled.size, 0);
     f.server.resolve({ status: 'unknown' }); await teardown.server;
     assert.equal(f.voice.snapshot().serverStop, 'unknown');
-  });
-}
+  }
+});
 
 test('account changes without notification are rejected at provider delivery and trigger teardown', async () => {
   const f = fixture(), pending = f.voice.start(); await flush(); f.connection.resolve(); await pending;
@@ -262,8 +262,8 @@ test('standard provider nonplayable terminal results without review still stop i
   }
 });
 
-for (const cleanupOutcome of ['released', 'incomplete', 'stale', 'disclosure']) {
-  test(`standard provider waits for playback cleanup before review: ${cleanupOutcome}`, async () => {
+test('standard provider waits for playback cleanup before review across released, incomplete, stale, and disclosure outcomes', async () => {
+  for (const cleanupOutcome of ['released', 'incomplete', 'stale', 'disclosure']) {
     const cleanup = deferred(), speech = deferred(), notices = []; let current = true, disclosed = true, finished = false;
     const f = standardFixture({
       createPlayback: () => ({ play: () => speech.promise, stop(value) { assert.equal(value, fence); return cleanup.promise; } }),
@@ -294,8 +294,8 @@ for (const cleanupOutcome of ['released', 'incomplete', 'stale', 'disclosure']) 
     const results = await Promise.allSettled([f.provider.abortPending('aborted'), f.provider.closeTransport('aborted')]);
     assert.ok(results.every(value => value.status === (cleanupOutcome === 'incomplete' ? 'rejected' : 'fulfilled')));
     assert.equal(f.provider.snapshot().localCleanup, cleanupOutcome === 'incomplete' ? 'incomplete' : 'released');
-  });
-}
+  }
+});
 
 test('standard provider unexpected player failures do not qualify retained review', async () => {
   const f = standardFixture(); f.provider.connect(f.connection);

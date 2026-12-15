@@ -23,6 +23,12 @@ export const formLayout = {
   setLog: { minHeight: 56, paddingY: 12, statusTarget: 44 },
   targetTable: { rowMinHeight: 44, columnGap: 16, setColumn: 44 },
   statusLine: { minHeight: 44, iconGap: 12 },
+  // Onboarding v3 (Open Mat V3 polish lanes): tap-target heights for large text, the week card's day cell, the body
+  // number field and the today ring on the week ribbon. Transcribed from the v3 onboarding handoff.
+  onboardingV3: {
+    rowMinHeight: 64, tileLargeMinHeight: 72, chipMinHeight: 56, weekDayMinHeight: 96, weekRowMinHeight: 56,
+    numberMinWidth: 96, stepperLarge: 56, todayRing: 1.5,
+  },
 } as const;
 
 const openMatLayout = { ...openMat.layout, ...formLayout };
@@ -32,7 +38,7 @@ const openMatLayout = { ...openMat.layout, ...formLayout };
  * previews a press on an unselected segment (the Open Mat chrome-track opacity, so it reads on every track colour);
  * `spinMs` is one turn of a button's loading glyph, matching `BusyIndicator`.
  */
-export const controlState = { pressWash: openMat.opacity.chromeTrack, spinMs: 900 } as const;
+export const controlState = { pressWash: openMat.opacity.chromeTrack, spinMs: 900, disabledOpacity: 0.5 } as const;
 
 const INK_RGB = '25, 61, 56';
 

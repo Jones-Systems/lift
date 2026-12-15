@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import Foundation
 import StoreKit
 
 public final class FormStoreKitModule: Module, @unchecked Sendable {
@@ -12,8 +13,13 @@ public final class FormStoreKitModule: Module, @unchecked Sendable {
 
     AsyncFunction("availability") { (promise: Promise) in
       self.perform(promise) { session in
-        ["available": AppStore.canMakePayments, "reason": AppStore.canMakePayments ? "available" : "payments_disabled",
-         "configured": session.isConfigured]
+        let environment = await FormStoreKitEnvironment.current()
+        var availability = environment.availability(canMakePayments: AppStore.canMakePayments, configured: session.isConfigured)
+        // current() verifies the signed AppTransaction against this installed bundle.
+        if environment == .sandbox, let bundleID = Bundle.main.bundleIdentifier {
+          availability["bundleId"] = bundleID
+        }
+        return availability
       }
     }
     AsyncFunction("configure") { (ids: [String], promise: Promise) in
@@ -25,8 +31,8 @@ public final class FormStoreKitModule: Module, @unchecked Sendable {
     AsyncFunction("products") { (ids: [String], promise: Promise) in
       self.perform(promise) { session in try await session.products(ids) }
     }
-    AsyncFunction("purchase") { (id: String, token: String, promise: Promise) in
-      self.perform(promise) { session in try await session.purchase(id, token: token) }
+    AsyncFunction("purchase") { (id: String, token: String, expected: [String: Any], promise: Promise) in
+      self.perform(promise) { session in try await session.purchase(id, token: token, expected: expected) }
     }
     AsyncFunction("currentEntitlements") { (promise: Promise) in
       self.perform(promise) { session in try await session.transactions(unfinished: false) }
@@ -36,7 +42,7 @@ public final class FormStoreKitModule: Module, @unchecked Sendable {
     }
     AsyncFunction("restore") { (promise: Promise) in
       self.perform(promise) { session in
-        try session.requireConfigured()
+        try await session.requireSandbox()
         try await AppStore.sync() // Explicit user action; may present Apple authentication.
         return try await session.transactions(unfinished: false)
       }
@@ -101,9 +107,19 @@ private final class FormStoreKitSession {
     allowedIDs = Set(ids)
   }
 
-  func requireConfigured() throws {
+  private func requireConfigured() throws {
     guard !destroyed else { throw failure("module_destroyed", "StoreKit bridge was destroyed.") }
     guard isConfigured else { throw failure("products_unconfigured", "No allowed products have been configured.") }
+  }
+
+  func requireSandbox() async throws {
+    try requireConfigured()
+    let observer = updatesTask
+    guard await FormStoreKitEnvironment.current() == .sandbox, !Task.isCancelled else {
+      throw failure("sandbox_unconfirmed", "A verified App Store sandbox is required.")
+    }
+    try requireConfigured()
+    guard updatesTask == observer else { throw failure("session_changed", "The StoreKit session changed.") }
   }
 
   private func checkIDs(_ ids: [String]) throws {
@@ -115,27 +131,34 @@ private final class FormStoreKitSession {
 
   func products(_ ids: [String]) async throws -> [String: Any] {
     try checkIDs(ids)
-    let products = try await Product.products(for: Set(ids))
-    return ["products": products.map {
-      ["id": $0.id, "displayName": $0.displayName, "description": $0.description,
-       "displayPrice": $0.displayPrice, "price": NSDecimalNumber(decimal: $0.price).stringValue,
-       "currencyCode": $0.priceFormatStyle.currencyCode, "type": $0.type.rawValue]
-    }, "missingProductIds": ids.filter { id in !products.contains(where: { $0.id == id }) }]
+    let products = try await Product.products(for: Set(ids)).compactMap(\.formMetadata)
+    try checkIDs(ids)
+    return ["products": products, "missingProductIds": ids.filter { id in !products.contains(where: { $0["id"] == id }) }]
   }
 
-  func purchase(_ id: String, token: String) async throws -> [String: Any] {
+  func purchase(_ id: String, token: String, expected: [String: Any]) async throws -> [String: Any] {
     try checkIDs([id])
     guard let accountToken = UUID(uuidString: token) else { throw failure("invalid_account_token", "An authenticated account's stable UUID is required.") }
-    guard AppStore.canMakePayments else { throw failure("payments_disabled", "Apple payments are disabled.") }
     guard !purchaseActive else { throw failure("busy", "Another purchase is in progress.") }
     purchaseActive = true
     defer { purchaseActive = false }
+    guard AppStore.canMakePayments, let observer = updatesTask,
+          let products = try? await Product.products(for: [id]), products.count == 1,
+          let product = products.first else {
+      return ["status": "unavailable", "productId": id]
+    }
+    // A session can end while StoreKit looks up the product or signed app evidence.
+    let environment = await FormStoreKitEnvironment.current()
+    var offer = expected
+    guard !destroyed, !Task.isCancelled, updatesTask == observer,
+          let bundleID = Bundle.main.bundleIdentifier,
+          offer.removeValue(forKey: "bundleId") as? String == bundleID,
+          environment.permitsPurchase(canMakePayments: AppStore.canMakePayments, productID: id,
+                                      expected: offer, refetched: product.formMetadata) else {
+      return ["status": "unavailable", "productId": id]
+    }
     // No retry: errors/cancellation after entering Apple's purchase flow have unknown effects.
     do {
-      guard let product = try await Product.products(for: [id]).first else {
-        return ["status": "unavailable", "productId": id]
-      }
-      guard !destroyed else { return ["status": "unknown", "productId": id] }
       switch try await product.purchase(options: [.appAccountToken(accountToken)]) {
       case .success(let result): return ["status": "transaction", "transaction": remember(result, source: "purchase")]
       case .pending: return ["status": "pending", "productId": id]
@@ -182,6 +205,7 @@ private final class FormStoreKitSession {
   func destroy() { destroyed = true; stopObserving(); proofs.removeAll(); proofOrder.removeAll() }
 
   private func remember(_ result: VerificationResult<StoreKit.Transaction>, source: String) -> [String: Any] {
+    let environment = FormStoreKitEnvironment(result)
     let transaction: StoreKit.Transaction
     let verification: String
     switch result {
@@ -200,19 +224,23 @@ private final class FormStoreKitSession {
             "purchaseDateMs": transaction.purchaseDate.timeIntervalSince1970 * 1000,
             "expirationDateMs": transaction.expirationDate.map { $0.timeIntervalSince1970 * 1000 } as Any? ?? NSNull(),
             "revocationDateMs": transaction.revocationDate.map { $0.timeIntervalSince1970 * 1000 } as Any? ?? NSNull(),
-            "localVerification": verification, "productAllowed": allowedIDs.contains(transaction.productID),
+            "localVerification": verification, "environment": environment.rawValue,
+            "productAllowed": environment == .sandbox && allowedIDs.contains(transaction.productID),
             // The proof belongs to VerificationResult, including the unverified case.
             "jwsRepresentation": result.jwsRepresentation, "source": source]
   }
 
   func acknowledge(_ id: String, jws: String, receipt: String) async throws -> [String: Any] {
-    try requireConfigured()
+    try await requireSandbox()
     guard !receipt.isEmpty, receipt.count <= 512, !jws.isEmpty,
       let result = proofs[id], result.jwsRepresentation == jws else {
       throw failure("delivery_ack_mismatch", "Acknowledgment must match a retained proof and server delivery receipt.")
     }
     guard case .verified(let transaction) = result else {
       throw failure("transaction_unverified", "An unverified transaction must remain unfinished.")
+    }
+    guard FormStoreKitEnvironment(result) == .sandbox else {
+      throw failure("sandbox_unconfirmed", "Only a verified sandbox transaction may be finished.")
     }
     guard allowedIDs.contains(transaction.productID) else { throw failure("product_not_allowed", "Transaction product is not allowed.") }
     guard !finishing.contains(id) else { throw failure("busy", "This transaction is already being finished.") }

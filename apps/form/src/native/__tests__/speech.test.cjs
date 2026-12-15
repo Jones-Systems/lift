@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Compile only this adapter in memory and replace the Expo runtime at its boundary.
 // This tests production state handling, not native Apple behavior or TS type correctness.
-const compiled = ts.transpileModule(readFileSync(join(__dirname, '../speech.ts'), 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
+const filename = join(__dirname, '../speech.ts');
+const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+});
 const moduleUnderTest = { exports: {} };
 class FormNativeError extends Error {
   constructor(code, message) { super(message); this.code = code; }

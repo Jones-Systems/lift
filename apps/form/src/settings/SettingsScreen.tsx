@@ -64,6 +64,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const [page, setPage] = useState<SettingsPage>('settings');
   /** Counts returns from Privacy & data; the Privacy row takes VoiceOver focus on each return (never on first open). */
   const [privacyReturns, setPrivacyReturns] = useState(0);
+  const [showClosure, setShowClosure] = useState(false);
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
   const [otherSessionsSaved, setOtherSessionsSaved] = useState(false);
   const { snapshot } = model;
@@ -103,10 +104,20 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const openPrivacy = () => setPage('privacy');
   const closePrivacy = () => { setPrivacyReturns(count => count + 1); setPage('settings'); };
 
+  const closure = ctx.lifecycle?.accountClosureEnabled && ctx.lifecycle.context.isCurrent() ? ctx.lifecycle.context : null;
+  if (showClosure && closure) {
+    const { AccountLifecycleScreen } = require('../account-lifecycle/AccountLifecycleScreen') as typeof import('../account-lifecycle/AccountLifecycleScreen');
+    return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
+      onBack={() => setShowClosure(false)} />;
+  }
+  const deletion = closure ? <PlainAction label="Review account deletion" captureId="a-row-deletion" disabled={blocked}
+    onPress={() => { if (!blocked && closure.isCurrent()) setShowClosure(true); }} />
+    : <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" last />;
+
   return <>
     {/* Privacy & data is a pushed sub-page: it slides in (a short crossfade under Reduce Motion) and slides back. */}
     <ShellStack routeKey={page} depth={page === 'privacy' ? 1 : 0}>
-      {page === 'privacy' ? <PrivacyScreen model={model} onBack={closePrivacy} /> : (
+      {page === 'privacy' ? <PrivacyScreen model={model} deletion={deletion} onBack={closePrivacy} /> : (
         <Screen testID="screen-settings" nav={<Nav back={ctx.backLabel ?? 'Today'} onBack={model.onBack} />}>
           <Gutter>
             <Title text="Settings" testID="a-settings-title" />
@@ -224,7 +235,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
 
           <SettingsGroup heading="Access & sessions" testID="a-group-access">
             <SettingsCard>
-              <CardRow><AccountRow label="Form access" detail={access} testID="a-row-access" onPress={() => model.onRow('access')} last /></CardRow>
+              <CardRow><AccountRow label="Form access" detail={access} testID="a-row-access" onPress={() => model.onRow('access')}
+                last={!ctx.openMembership} /></CardRow>
+              {ctx.openMembership ? <CardRow><AccountRow label="Redeem a code" testID="a-row-promo" onPress={() => model.onRow('promo')} last /></CardRow> : null}
             </SettingsCard>
             <View style={s.sessionActions}>
               {facts.sessionCommands.includes('revokeOtherSessions') ? <PlainAction label={SESSION_COPY.revokeOtherSessions.action} tone="ink" chevron={null}
@@ -238,7 +251,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
             </View>
             {otherSessionsSaved ? <Notice kind="success" captureId="a-revoke-others-done" announce text="Signed out of your other devices. You’re still signed in here." /> : null}
             <Footnote text={SESSION_LIMITS} />
-            <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" last />
+            {deletion}
             <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} />
           </SettingsGroup>
         </Screen>
@@ -265,7 +278,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   </>;
 }
 
-function PrivacyScreen({ model, onBack }: { model: SettingsViewModel; onBack: () => void }) {
+function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; onBack: () => void; deletion: ReactNode }) {
   const body = model.bodyPrivacy;
   const title = useRef<View>(null);
   // VoiceOver moves to the sub-page title one frame after it mounts, without waiting for the push to settle.
@@ -295,7 +308,7 @@ function PrivacyScreen({ model, onBack }: { model: SettingsViewModel; onBack: ()
           : <SettingsCard><CardRow><StatusLine text={body?.reason ?? "Body assessment isn't available yet."} testID="a-body-status" last /></CardRow></SettingsCard>}
     </SettingsGroup>
     <SettingsGroup heading="Your account">
-      <SettingsCard><CardRow><StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" last /></CardRow></SettingsCard>
+      <SettingsCard><CardRow>{deletion}</CardRow></SettingsCard>
     </SettingsGroup>
   </Screen>;
 }

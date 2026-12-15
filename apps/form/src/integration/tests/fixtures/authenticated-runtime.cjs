@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./transpile-cache.cjs');
 const root = path.resolve(__dirname, '../../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 const origin = 'https://form.example.invalid';
 const noop = () => {};
 // The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
@@ -23,9 +25,7 @@ function loader(mocks = {}) {
     if (relative === 'features/index.ts') return load('features/shell/FormAccountApp.tsx');
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -124,7 +124,7 @@ async function fixture(options = {}) {
   const mocks = { react: r.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': platform, 'expo-crypto': {},
     'api/transport.ts': transport,
     'api/client.ts': { ...transport, formApi: null, commandKey: () => 'synthetic-command-' + (++keys) },
-    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false },
     'body/index.ts': { bodyPrivacySummary: () => ({ status: 'unavailable', reason: 'synthetic' }) },
     'native/runtime.ts': { FormNativeError, bindFormNativeModule: () => ({ module: speechNative }) },
     'account-lifecycle/native.ts': {},

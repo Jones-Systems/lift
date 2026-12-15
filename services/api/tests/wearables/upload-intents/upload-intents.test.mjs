@@ -82,26 +82,19 @@ test('restore rejects changed original session, account, connection generation, 
     assert.deepEqual(h.storage.snapshot(),before);assert.equal(h.uploads.length,1);assert.equal(h.queries(),1);
   }
 });
-test('unknown prepare reconciles authoritative committed or unchanged CAS state before HTTP',async()=>{
-  for(const applied of [false,true]){
+test('unknown prepare, acknowledged, and clear CAS transitions reconcile applied or unchanged state without duplicate effects',async()=>{
+  for(const phase of ['prepared','acknowledged','clear'])for(const applied of [false,true]){
     const h=fixture(),cas=h.options.journal.compareAndSwap;let first=true;
     h.options.journal.compareAndSwap=async(...args)=>{
-      if(first){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);
+      const match=phase==='prepared'||(phase==='acknowledged'&&args[1]?.phase==='acknowledged')||(phase==='clear'&&args[1]===null);
+      if(first&&match){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);
     };
-    const importer=h.create();assert.equal((await importer.refresh(input())).status,'unknown');assert.equal(h.uploads.length,0);
-    await assert.rejects(importer.refresh(input()),/reconciliation_required/);
-    assert.equal((await importer.retryUnknown()).status,'complete');assert.equal(h.uploads.length,1);
-    assert.equal(h.uploads[0].key,'key-1');assert.equal(h.queries(),1);assert.equal(h.keys(),1);
-  }
-});
-test('unknown acknowledged CAS retains authoritative ACK and does not resend HTTP on same-instance retry',async()=>{
-  for(const applied of [false,true]){
-    const h=fixture(),cas=h.options.journal.compareAndSwap;let first=true;
-    h.options.journal.compareAndSwap=async(...args)=>{
-      if(first&&args[1]?.phase==='acknowledged'){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);
-    };
-    const importer=h.create();assert.equal((await importer.refresh(input())).status,'unknown');assert.equal(h.uploads.length,1);
-    assert.equal((await importer.retryUnknown()).status,'complete');assert.equal(h.uploads.length,1);assert.equal(h.queries(),1);
+    const importer=h.create();assert.equal((await importer.refresh(input())).status,'unknown');
+    assert.equal(h.uploads.length,phase==='prepared'?0:1);
+    if(phase==='prepared')await assert.rejects(importer.refresh(input()),/reconciliation_required/);
+    assert.equal((await importer.retryUnknown()).status,'complete');
+    assert.equal(h.uploads.length,1);assert.equal(h.uploads[0].key,'key-1');
+    assert.equal(h.queries(),1);assert.equal(h.keys(),1);assert.equal(h.reconciliations.length,1);
   }
 });
 test('acknowledged restart retries only idempotent native reconciliation',async()=>{
@@ -111,17 +104,6 @@ test('acknowledged restart retries only idempotent native reconciliation',async(
   const stored=h.storage.snapshot().record;assert.equal(stored.phase,'acknowledged');assert.equal('page' in stored,false);
   unavailable=false;assert.equal((await h.create().retryUnknown(input())).status,'complete');
   assert.equal(h.uploads.length,1);assert.equal(h.queries(),1);assert.equal(h.storage.snapshot().record,null);
-});
-test('unknown clear reconciles before allowing further work without HTTP or native query',async()=>{
-  for(const applied of [false,true]){
-    const h=fixture(),cas=h.options.journal.compareAndSwap;let first=true;
-    h.options.journal.compareAndSwap=async(...args)=>{
-      if(first&&args[1]===null){first=false;if(applied)await cas(...args);return {status:'unknown'};}return cas(...args);
-    };
-    const importer=h.create();assert.equal((await importer.refresh(input())).status,'unknown');
-    assert.equal((await importer.retryUnknown()).status,'complete');
-    assert.equal(h.uploads.length,1);assert.equal(h.queries(),1);assert.equal(h.reconciliations.length,1);
-  }
 });
 test('mismatched ACK and mismatched authoritative checkpoint retain the correct unresolved phase',async()=>{
   const h=fixture(),send=h.options.api.importPage;let mismatch=true;
@@ -143,11 +125,12 @@ test('gate loss scrubs durable payload and tombstone blocks a new importer after
     h.options.api.importPage=async(...args)=>{await send(...args);throw Error('lost');};
     const importer=h.create();await importer.refresh(input());
     if(gate==='consent')h.setConsent(false);else h.setCurrent(false);
-    assert.equal((await importer.retryUnknown()).status,'cancelled');
+    assert.deepEqual(await importer.retryUnknown(),{status:'cancelled',pages:0});
     const stored=h.storage.snapshot();assert.equal(stored.fenced,true);assert.equal(stored.record.phase,'scrubbed');
     assert.equal('page' in stored.record,false);assert.equal('ack' in stored.record,false);assert.equal(JSON.stringify(stored).includes('anchor-1'),false);
     assert.deepEqual(h.unresolved,[{key:'key-1',accountId:'account-a',sessionGeneration:'session-a',connectionId:'hk'}]);
     h.setConsent(true);h.setCurrent(true);
+    await assert.rejects(importer.retryUnknown(),/health_import_reconciliation_required/);
     await assert.rejects(h.create().refresh(input()),/reconciliation_required/);assert.equal(h.queries(),1);assert.equal(h.uploads.length,1);
   }
 });

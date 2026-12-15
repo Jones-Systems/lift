@@ -16,6 +16,57 @@ CREATE TRIGGER suppression_authority_retained BEFORE DELETE ON suppression_autho
 type Row = { sequence: number; account_id: string; auth_user_id: string; epoch: number; request_id: string; disabled_at_ms: number };
 const record = (r: Row): DisableRecord => ({ sequence: r.sequence, accountId: r.account_id, authUserId: r.auth_user_id,
   epoch: r.epoch, requestId: r.request_id, disabledAtMs: r.disabled_at_ms });
+const normalizeLedgerSql = (sql: string) => sql.trim().replace(/\s+/g, ' ').replace(/;$/, '');
+const expectedLedgerSchemaEntries: ReadonlyMap<string, Readonly<{ raw: string; normalized: string }>> = (() => {
+  const map = new Map<string, Readonly<{ raw: string; normalized: string }>>();
+  for (const match of suppressionLedgerSchema.matchAll(/CREATE TABLE (\w+)[\s\S]*?\);|CREATE TRIGGER (\w+)[\s\S]*?END;/g)) {
+    const raw = match[0].trim().replace(/;$/, '');
+    map.set((match[1] ?? match[2])!, Object.freeze({ raw, normalized: normalizeLedgerSql(match[0]) }));
+  }
+  return map;
+})();
+const expectedLedgerAutoIndexes: ReadonlySet<string> = new Set([
+  'sqlite_autoindex_suppression_authority_1',
+  'sqlite_autoindex_suppression_records_1',
+  'sqlite_autoindex_suppression_records_2',
+  'sqlite_autoindex_suppression_records_3',
+]);
+const expectedAuthorityColumns = Object.freeze([
+  ['identity', 'TEXT', 0, 1],
+  ['sequence', 'INTEGER', 1, 0],
+] as const);
+const expectedRecordsColumns = Object.freeze([
+  ['sequence', 'INTEGER', 0, 1],
+  ['account_id', 'TEXT', 1, 0],
+  ['auth_user_id', 'TEXT', 1, 0],
+  ['epoch', 'INTEGER', 1, 0],
+  ['request_id', 'TEXT', 1, 0],
+  ['disabled_at_ms', 'INTEGER', 1, 0],
+] as const);
+function matchTableColumns(
+  columns: readonly { name: string; type: string; notnull: number; pk: number; dflt_value: unknown }[],
+  expected: readonly (readonly [string, string, number, number])[],
+): boolean {
+  if (columns.length !== expected.length) return false;
+  for (let i = 0; i < expected.length; i++) {
+    const col = columns[i]!;
+    const exp = expected[i]!;
+    if (col.dflt_value !== null || col.name !== exp[0] || col.type !== exp[1] || col.notnull !== exp[2] || col.pk !== exp[3]) return false;
+  }
+  return true;
+}
+
+type ValidatedSchemaState = {
+  schemaVersion: number;
+  dataVersion: number;
+  totalChanges: number;
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+};
+const validatedLedgerSchemas = new WeakMap<ExistingSuppressionLedger, ValidatedSchemaState>();
 
 // Custody/provisioning is root-owned. This opens only an explicitly bound existing authority; it never creates one.
 export class ExistingSuppressionLedger implements SuppressionLedger {
@@ -23,37 +74,73 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
   private floor: number;
   private readonly inode: number;
   private readonly device: number;
+  private readonly resolvedPath: string;
+  private readonly parentDir: string;
+  private readonly stmtAuthority: Database.Statement;
+  private readonly stmtMax: Database.Statement;
+  private readonly stmtLookup: Database.Statement;
+  private readonly stmtInventory: Database.Statement;
+  private readonly stmtSchema: Database.Statement;
+  private readonly stmtTableInfoAuthority: Database.Statement;
+  private readonly stmtTableInfoRecords: Database.Statement;
+  private readonly stmtForEachRecord: Database.Statement;
+  private readonly stmtVersions: Database.Statement;
   constructor(private readonly path: string, private readonly identity: string, minimumSequence: number) {
+    const resolvedPath = resolve(path), parentDir = dirname(path);
     if (!isAbsolute(path) || !identity || !Number.isSafeInteger(minimumSequence) || minimumSequence < 0 ||
-      realpathSync(path) !== resolve(path) || !statSync(path).isFile() || (statSync(path).mode & 0o077) !== 0 || (statSync(dirname(path)).mode & 0o077) !== 0)
+      realpathSync(path) !== resolvedPath || !statSync(path).isFile() || (statSync(path).mode & 0o077) !== 0 || (statSync(parentDir).mode & 0o077) !== 0)
       throw new Error('Suppression authority must be an explicit restricted existing file');
-    this.inode = statSync(path).ino; this.device = statSync(path).dev;
+    const initial = statSync(path);
+    this.inode = initial.ino; this.device = initial.dev;
+    this.resolvedPath = resolvedPath; this.parentDir = parentDir;
     this.db = new Database(path, { fileMustExist: true }); this.floor = minimumSequence;
-    try { this.db.pragma('journal_mode = DELETE'); this.db.pragma('synchronous = FULL'); this.db.pragma('busy_timeout = 5000'); this.currentSequence(); }
+    try {
+      this.db.pragma('journal_mode = DELETE'); this.db.pragma('synchronous = FULL'); this.db.pragma('busy_timeout = 5000');
+      this.stmtAuthority = this.db.prepare('SELECT identity,sequence FROM suppression_authority');
+      this.stmtMax = this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS sequence,COUNT(*) AS count FROM suppression_records');
+      this.stmtLookup = this.db.prepare('SELECT * FROM suppression_records WHERE account_id=?');
+      this.stmtInventory = this.db.prepare('SELECT count(*) n,COALESCE(max(length(CAST(sql AS BLOB))),0) bytes FROM sqlite_schema');
+      this.stmtSchema = this.db.prepare('SELECT type,name,sql FROM sqlite_schema ORDER BY name');
+      this.stmtTableInfoAuthority = this.db.prepare('PRAGMA table_info(suppression_authority)');
+      this.stmtTableInfoRecords = this.db.prepare('PRAGMA table_info(suppression_records)');
+      this.stmtForEachRecord = this.db.prepare(`SELECT sequence,epoch,disabled_at_ms,
+        CASE WHEN length(CAST(account_id AS BLOB)) BETWEEN 1 AND 256 THEN account_id ELSE NULL END account_id,
+        CASE WHEN length(CAST(auth_user_id AS BLOB)) BETWEEN 1 AND 256 THEN auth_user_id ELSE NULL END auth_user_id,
+        CASE WHEN length(CAST(request_id AS BLOB)) BETWEEN 1 AND 256 THEN request_id ELSE NULL END request_id
+        FROM suppression_records ORDER BY sequence`);
+      this.stmtVersions = this.db.prepare('SELECT (SELECT * FROM pragma_schema_version) AS sv, (SELECT * FROM pragma_data_version) AS dv, total_changes() AS tc');
+      this.currentSequence();
+    }
     catch (error) { this.db.close(); throw error; }
   }
-  currentSequence(): number {
-    const file = statSync(this.path);
-    if (realpathSync(this.path) !== resolve(this.path) || file.ino !== this.inode || file.dev !== this.device ||
-      !file.isFile() || (file.mode & 0o077) !== 0 || (statSync(dirname(this.path)).mode & 0o077) !== 0)
-      throw new Error('Suppression authority binding lost');
-    const row = this.db.prepare('SELECT identity,sequence FROM suppression_authority').all() as { identity: string; sequence: number }[];
-    const max = (this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS sequence,COUNT(*) AS count FROM suppression_records').get() as { sequence: number; count: number });
+  currentSequenceVerified(): number {
+    const row = this.stmtAuthority.all() as { identity: string; sequence: number }[];
+    const max = this.stmtMax.get() as { sequence: number; count: number };
     const value = row[0];
     if (row.length !== 1 || !value || value.identity !== this.identity || !Number.isSafeInteger(value.sequence) || value.sequence < this.floor ||
       value.sequence !== max.sequence || max.count !== max.sequence) throw new Error('Suppression authority currentness unknown');
     this.floor = value.sequence; return value.sequence;
   }
+  currentSequence(): number {
+    const file = statSync(this.path);
+    if (realpathSync(this.path) !== this.resolvedPath || file.ino !== this.inode || file.dev !== this.device ||
+      !file.isFile() || (file.mode & 0o077) !== 0 || (statSync(this.parentDir).mode & 0o077) !== 0)
+      throw new Error('Suppression authority binding lost');
+    return this.currentSequenceVerified();
+  }
+  lookupVerified(accountId: string): DisableRecord | null {
+    const row = this.stmtLookup.get(accountId) as Row | undefined;
+    return row ? record(row) : null;
+  }
   lookup(accountId: string): DisableRecord | null {
     this.currentSequence();
-    const row = this.db.prepare('SELECT * FROM suppression_records WHERE account_id=?').get(accountId) as Row | undefined;
-    return row ? record(row) : null;
+    return this.lookupVerified(accountId);
   }
   recordDisable(input: Omit<DisableRecord, 'sequence'>): DisableRecord {
     if (!input.accountId || !input.authUserId || !input.requestId || !Number.isSafeInteger(input.epoch) || input.epoch < 1 ||
       !Number.isSafeInteger(input.disabledAtMs) || input.disabledAtMs < 0) throw new Error('Invalid suppression evidence');
     return this.db.transaction(() => {
-      const sequence = this.currentSequence(); const prior = this.lookup(input.accountId);
+      const sequence = this.currentSequence(); const prior = this.lookupVerified(input.accountId);
       if (prior) {
         if (prior.authUserId !== input.authUserId || prior.epoch !== input.epoch || prior.requestId !== input.requestId)
           throw new Error('Suppression evidence conflict');
@@ -73,38 +160,53 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
     return after;
   }
   validateSchema(): void {
-    const normalize = (sql: string) => sql.trim().replace(/\s+/g, ' ').replace(/;$/, '');
-    const expected = new Map<string, string>();
-    for (const match of suppressionLedgerSchema.matchAll(/CREATE TABLE (\w+)[\s\S]*?\);|CREATE TRIGGER (\w+)[\s\S]*?END;/g))
-      expected.set((match[1] ?? match[2])!, normalize(match[0]));
-    const inventory = this.db.prepare('SELECT count(*) n,COALESCE(max(length(CAST(sql AS BLOB))),0) bytes FROM sqlite_schema').get() as {n:number;bytes:number};
-    if(inventory.n !== 10 || inventory.bytes > 65536) throw new Error('Suppression schema bounds');
-    const actual = this.db.prepare("SELECT type,name,sql FROM sqlite_schema ORDER BY name").all() as {type:string;name:string;sql:string|null}[];
-    const auto = new Set(['sqlite_autoindex_suppression_authority_1', 'sqlite_autoindex_suppression_records_1', 'sqlite_autoindex_suppression_records_2', 'sqlite_autoindex_suppression_records_3']);
-    for (const row of actual) {
-      if (row.sql === null && row.type === 'index' && auto.delete(row.name)) continue;
-      if (!row.sql || normalize(row.sql) !== expected.get(row.name)) throw new Error('Suppression schema mismatch');
-      expected.delete(row.name);
+    const stat = statSync(this.path, { bigint: true });
+    const versions = this.stmtVersions.get() as { sv: number; dv: number; tc: number };
+    const cached = validatedLedgerSchemas.get(this);
+    if (cached && cached.schemaVersion === versions.sv && cached.dataVersion === versions.dv &&
+      cached.totalChanges === versions.tc && cached.dev === stat.dev && cached.ino === stat.ino &&
+      cached.size === stat.size && cached.mtimeNs === stat.mtimeNs && cached.ctimeNs === stat.ctimeNs) {
+      return;
     }
-    if (expected.size || auto.size || this.db.pragma('integrity_check', {simple:true}) !== 'ok') throw new Error('Suppression schema/integrity mismatch');
-    const layouts: Record<string, readonly [string,string,number,number][]> = {
-      suppression_authority: [['identity','TEXT',0,1],['sequence','INTEGER',1,0]],
-      suppression_records: [['sequence','INTEGER',0,1],['account_id','TEXT',1,0],['auth_user_id','TEXT',1,0],['epoch','INTEGER',1,0],['request_id','TEXT',1,0],['disabled_at_ms','INTEGER',1,0]],
-    };
-    for (const [table, layout] of Object.entries(layouts)) {
-      const columns = this.db.prepare(`PRAGMA table_info(${table})`).all() as {name:string;type:string;notnull:number;pk:number;dflt_value:unknown}[];
-      if (JSON.stringify(columns.map(c => [c.name,c.type,c.notnull,c.pk])) !== JSON.stringify(layout) || columns.some(c => c.dflt_value !== null)) throw new Error('Suppression columns mismatch');
+    validatedLedgerSchemas.delete(this);
+    const inventory = this.stmtInventory.get() as { n: number; bytes: number };
+    if (inventory.n !== 10 || inventory.bytes > 65536) throw new Error('Suppression schema bounds');
+    const actual = this.stmtSchema.all() as { type: string; name: string; sql: string | null }[];
+    let matchedExpected = 0;
+    let matchedAuto = 0;
+    for (let i = 0; i < actual.length; i++) {
+      const row = actual[i]!;
+      if (row.sql === null && row.type === 'index' && expectedLedgerAutoIndexes.has(row.name)) {
+        matchedAuto++;
+        continue;
+      }
+      const exp = expectedLedgerSchemaEntries.get(row.name);
+      if (!exp || !row.sql || (row.sql !== exp.raw && normalizeLedgerSql(row.sql) !== exp.normalized))
+        throw new Error('Suppression schema mismatch');
+      matchedExpected++;
     }
+    if (matchedExpected !== expectedLedgerSchemaEntries.size || matchedAuto !== expectedLedgerAutoIndexes.size ||
+      this.db.pragma('integrity_check', { simple: true }) !== 'ok') throw new Error('Suppression schema/integrity mismatch');
+    const authCols = this.stmtTableInfoAuthority.all() as { name: string; type: string; notnull: number; pk: number; dflt_value: unknown }[];
+    const recCols = this.stmtTableInfoRecords.all() as { name: string; type: string; notnull: number; pk: number; dflt_value: unknown }[];
+    if (!matchTableColumns(authCols, expectedAuthorityColumns) || !matchTableColumns(recCols, expectedRecordsColumns))
+      throw new Error('Suppression columns mismatch');
+    validatedLedgerSchemas.set(this, {
+      schemaVersion: versions.sv,
+      dataVersion: versions.dv,
+      totalChanges: versions.tc,
+      dev: stat.dev,
+      ino: stat.ino,
+      size: stat.size,
+      mtimeNs: stat.mtimeNs,
+      ctimeNs: stat.ctimeNs,
+    });
   }
-  forEachRecord(apply: (entry: DisableRecord) => void, maximum = 100000): void {
-    this.validateSchema(); const sequence = this.currentSequence();
+  forEachRecord(apply: (entry: DisableRecord) => void, maximum = 100000, verified = false): void {
+    this.validateSchema(); const sequence = verified ? this.currentSequenceVerified() : this.currentSequence();
     if (sequence > maximum) throw new Error('Suppression traversal capacity');
     let expected = 1;
-    for (const row of this.db.prepare(`SELECT sequence,epoch,disabled_at_ms,
-      CASE WHEN length(CAST(account_id AS BLOB)) BETWEEN 1 AND 256 THEN account_id ELSE NULL END account_id,
-      CASE WHEN length(CAST(auth_user_id AS BLOB)) BETWEEN 1 AND 256 THEN auth_user_id ELSE NULL END auth_user_id,
-      CASE WHEN length(CAST(request_id AS BLOB)) BETWEEN 1 AND 256 THEN request_id ELSE NULL END request_id
-      FROM suppression_records ORDER BY sequence`).iterate() as Iterable<Row>) {
+    for (const row of this.stmtForEachRecord.iterate() as Iterable<Row>) {
       const entry = record(row);
       if (entry.sequence !== expected++ || !entry.accountId || !entry.authUserId || !entry.requestId ||
         !Number.isSafeInteger(entry.epoch) || entry.epoch < 1 || !Number.isSafeInteger(entry.disabledAtMs) || entry.disabledAtMs < 0) throw new Error('Suppression record invalid');

@@ -16,7 +16,7 @@ import { FlowStep, type FlowDirection } from '../shared/flowStep';
 import { haptic, motionDuration, motionScale, motionSpring, springConfig } from '../shared/motion';
 import { Highlight, Shake } from '../shared/motionFeedback';
 import { useReduceMotion } from '../shared/motionProvider';
-import { L, light, t } from '../shared/tokens';
+import { L, controlState, light, t } from '../shared/tokens';
 import { ChipChoice, ChipSet, FieldError, PrimaryAction, Sheet, Txt, selectionHaptic } from '../shared/ui';
 import { maxMultiplier, useTextScale, useTypeStyle } from '../../variants/a/theme';
 import { PLAN_COPY } from './planCopy';
@@ -456,7 +456,7 @@ const s = StyleSheet.create({
   nameInvalid: { borderBottomColor: t.color.error },
   nameInput: { flex: 1, minWidth: t.space.s0, paddingVertical: t.space.s4 },
   length: { gap: t.space.s8 },
-  disabled: { opacity: 0.5 },
+  disabled: { opacity: controlState.disabledOpacity },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
   stepButton: { width: L.frame.minimumTarget, height: L.frame.minimumTarget, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.small },
   tabular: { fontVariant: ['tabular-nums'], minWidth: t.space.s64, textAlign: 'center' },

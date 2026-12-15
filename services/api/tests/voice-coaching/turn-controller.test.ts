@@ -133,16 +133,18 @@ test('one reservation, three ordered one-use permits, one aggregate configured s
   assert.ok(f.evidence[0]!.stages.every(Object.isFrozen));
 });
 
-test('missing or invalid stage policy and disabled provider perform no reservation or dispatch', async () => {
-  for (const mode of ['missing', 'invalid', 'disabled']) {
+test('missing or invalid stage policy, missing preparation, and disabled provider perform no reservation or dispatch', async () => {
+  for (const mode of ['missing', 'invalid', 'missing-prepare', 'disabled']) {
     const f = fixture();
     const options = mode === 'missing' ? { provider: f.provider, usage: f.usage, trusted: f.trusted, prepareCompletion: f.prepareCompletion }
       : mode === 'invalid' ? { ...f, policy: { ...f.policy, intent: { ...f.intent, dispatchStages: ['transcribe', 'complete'] } } }
+      : mode === 'missing-prepare' ? { provider: f.provider, usage: f.usage, trusted: f.trusted, policy: f.policy }
       : { ...f, provider: { ...f.provider, enabled: false } };
     assert.deepEqual(await createStandardTurnController(options).run(f.scope, audio()), {
       outcome: { kind: 'not_dispatched', reason: 'standard_turn_disabled' }, accounting: 'not_reserved',
     });
     assert.deepEqual(f.events, []);
+    assert.equal(f.evidence.length, 0);
   }
 });
 
@@ -206,20 +208,6 @@ test('first-stage not-dispatched and rejected outcomes need authoritative not-co
   }
 });
 
-test('refusal after a successful transcription uses configured partial settlement, never release', async () => {
-  for (const kind of ['not_dispatched', 'rejected'] as const) {
-    const f = fixture();
-    const controller = createStandardTurnController({ ...f,
-      provider: { ...f.provider, async complete() { f.events.push('refused'); return { kind, reason: 'refused' }; } },
-    });
-    const result = await controller.run(f.scope, audio());
-    assert.equal(result.outcome.kind, kind); assert.equal(result.accounting, 'settled');
-    assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'permit:complete', 'refused', 'resolve', 'settle']);
-    assert.deepEqual(f.evidence[0]!.stages.map(stage => stage.outcome), ['succeeded', kind, 'not_dispatched']);
-    assert.equal(f.evidence[0]!.completed, false);
-  }
-});
-
 test('a whole-turn not-consumed decision cannot erase an earlier successful stage', async () => {
   const f = fixture();
   const controller = createStandardTurnController({ ...f,
@@ -252,30 +240,27 @@ test('unknown outcome or thrown provider call at any stage retains the whole hol
   }
 });
 
-test('a permit failure or mismatched permit never authorizes its provider call', async () => {
-  for (const mode of ['throw', 'mismatch'] as const) {
+test('a permit failure, mismatch, or uncommitted denial never authorizes its provider call', async () => {
+  for (const mode of ['throw', 'mismatch', 'uncommitted'] as const) {
     const f = fixture();
     const controller = createStandardTurnController({ ...f, usage: { ...f.usage,
       markDispatching(handle, stage) {
+        if (mode === 'uncommitted') { f.events.push('permit-failed'); throw new Error('unavailable'); }
         const permit = f.usage.markDispatching(handle, stage);
         if (mode === 'throw') throw new Error('acknowledgement lost');
         return { ...permit, stage: 'different-stage' };
       },
     } });
     const result = await controller.run(f.scope, audio());
-    assert.equal(result.outcome.kind, 'not_dispatched'); assert.equal(result.accounting, 'unknown');
-    assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'unknown']);
+    assert.equal(result.outcome.kind, 'not_dispatched');
+    if (mode === 'uncommitted') {
+      assert.equal(result.accounting, 'unresolved'); assert.equal(f.state(), 'reserved');
+      assert.deepEqual(f.events, ['reserve', 'permit-failed']);
+    } else {
+      assert.equal(result.accounting, 'unknown');
+      assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'unknown']);
+    }
   }
-});
-
-test('failed permit with no commit preserves unresolved accounting instead of claiming release', async () => {
-  const f = fixture();
-  const controller = createStandardTurnController({ ...f, usage: { ...f.usage,
-    markDispatching() { f.events.push('permit-failed'); throw new Error('unavailable'); },
-  } });
-  const result = await controller.run(f.scope, audio());
-  assert.equal(result.accounting, 'unresolved'); assert.equal(f.state(), 'reserved');
-  assert.deepEqual(f.events, ['reserve', 'permit-failed']);
 });
 
 test('cancellation after permit skips dispatch and requires explicit trusted resolution', async () => {
@@ -295,32 +280,34 @@ test('cancellation after permit skips dispatch and requires explicit trusted res
   assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'reconcile']);
 });
 
-test('caller mutation and epoch invalidation after await never rebind old work or accounting', async () => {
-  const f = fixture(); const pending = deferred<ProviderOutcome<string>>();
-  const controller = createStandardTurnController({ ...f,
-    provider: { ...f.provider, transcribe(scope) { assert.equal(scope.actor.accountId, 'account-a'); return pending.promise; } },
-  });
-  const result = controller.run(f.scope, audio());
-  f.actor.accountId = 'account-b'; f.actor.sessionId = 'session-b'; f.actor.epoch = 2; f.expire();
-  pending.resolve({ kind: 'succeeded', value: 'private stale text' });
-  assert.deepEqual(await result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
-  assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'resolve', 'settle']);
-  assert.ok(f.seenActors.every(actor => actor.accountId === 'account-a' && actor.sessionId === 'session-a' && actor.epoch === 1));
-  assert.equal(f.handle.actor.accountId, 'account-a');
-});
-
-test('an abort after an awaited success suppresses the response but preserves configured accounting', async () => {
-  const f = fixture();
-  const pending = deferred<ProviderOutcome<StandardSpeech>>();
-  const entered = deferred<void>();
-  const controller = createStandardTurnController({ ...f,
-    provider: { ...f.provider, synthesize() { entered.resolve(); return pending.promise; } },
-  });
-  const result = controller.run(f.scope, audio());
-  await entered.promise;
-  f.abort.abort(); pending.resolve({ kind: 'succeeded', value: speech });
-  assert.deepEqual(await result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
-  assert.equal(f.evidence[0]!.stages[2]!.outcome, 'succeeded');
+test('caller mutation, epoch expiry, or abort after awaited success suppresses response while preserving original accounting', async () => {
+  for (const mode of ['transcribe-epoch', 'synthesize-abort'] as const) {
+    const f = fixture();
+    if (mode === 'transcribe-epoch') {
+      const pending = deferred<ProviderOutcome<string>>();
+      const controller = createStandardTurnController({ ...f,
+        provider: { ...f.provider, transcribe(scope) { assert.equal(scope.actor.accountId, 'account-a'); return pending.promise; } },
+      });
+      const result = controller.run(f.scope, audio());
+      f.actor.accountId = 'account-b'; f.actor.sessionId = 'session-b'; f.actor.epoch = 2; f.expire();
+      pending.resolve({ kind: 'succeeded', value: 'private stale text' });
+      assert.deepEqual(await result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
+      assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'resolve', 'settle']);
+      assert.ok(f.seenActors.every(actor => actor.accountId === 'account-a' && actor.sessionId === 'session-a' && actor.epoch === 1));
+      assert.equal(f.handle.actor.accountId, 'account-a');
+    } else {
+      const pending = deferred<ProviderOutcome<StandardSpeech>>();
+      const entered = deferred<void>();
+      const controller = createStandardTurnController({ ...f,
+        provider: { ...f.provider, synthesize() { entered.resolve(); return pending.promise; } },
+      });
+      const result = controller.run(f.scope, audio());
+      await entered.promise;
+      f.abort.abort(); pending.resolve({ kind: 'succeeded', value: speech });
+      assert.deepEqual(await result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
+      assert.equal(f.evidence[0]!.stages[2]!.outcome, 'succeeded');
+    }
+  }
 });
 
 test('configured intent and nested charges are copied before caller mutation', async () => {
@@ -358,39 +345,49 @@ test('unknown or failed policy resolution preserves liability and cannot qualify
   }
 });
 
-test('failed settlement does not qualify success or retry an accounting effect that may have committed', async () => {
-  const f = fixture();
-  const controller = createStandardTurnController({ ...f, trusted: { ...f.trusted,
-    settle(handle, settlement) { f.trusted.settle(handle, settlement); throw new Error('acknowledgement lost'); },
+test('failed settle, markUnknown, or reconcile remains unresolved without retry, release, or replacement', async () => {
+  for (const op of ['settle', 'markUnknown', 'reconcile'] as const) {
+    const f = fixture();
+    const controller = createStandardTurnController({ ...f,
+      ...(op === 'markUnknown'
+        ? { provider: { ...f.provider, async transcribe() { return { kind: 'unknown', reason: 'ambiguous' }; } } }
+        : op === 'reconcile'
+          ? { provider: { ...f.provider, async transcribe() { return { kind: 'not_dispatched', reason: 'invalid input' }; } },
+            policy: { ...f.policy, resolve() { return { kind: 'not_consumed', evidenceId: 'authoritative-evidence-1' }; } } }
+          : {}),
+      trusted: { ...f.trusted,
+        ...(op === 'settle' ? { settle(handle, settlement) { f.trusted.settle(handle, settlement); throw new Error('acknowledgement lost'); } } : {}),
+        ...(op === 'markUnknown' ? { markUnknown() { f.events.push('unknown-failed'); throw new Error('unavailable'); } } : {}),
+        ...(op === 'reconcile' ? { reconcile(handle, decision) { f.trusted.reconcile(handle, decision); throw new Error('acknowledgement lost'); } } : {}),
+      },
+    });
+    const result = await controller.run(f.scope, audio());
+    assert.equal(result.accounting, 'unresolved');
+    if (op === 'settle') {
+      assert.deepEqual(result, { outcome: { kind: 'unknown', reason: 'usage_accounting_unresolved' }, accounting: 'unresolved', review: fullReview });
+      assert.equal(f.state(), 'settled'); assert.equal(f.events.filter(event => event === 'settle').length, 1);
+      assert.equal(f.events.includes('unknown'), false); assert.equal(f.events.includes('release'), false);
+    } else if (op === 'markUnknown') {
+      assert.equal(result.outcome.kind, 'unknown'); assert.equal(f.state(), 'dispatching');
+      assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'unknown-failed']);
+    } else {
+      assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'reconcile']); assert.equal(f.state(), 'released');
+    }
+  }
+});
+
+test('repeat execution after settlement returns replay with no cached audio, preparation, or provider resend', async () => {
+  const f = fixture(); let preparations = 0;
+  const controller = createStandardTurnController({ ...f, prepareCompletion: async (scope, input) => {
+    ++preparations; return f.prepareCompletion(scope, input);
   } });
-  assert.deepEqual(await controller.run(f.scope, audio()), {
-    outcome: { kind: 'unknown', reason: 'usage_accounting_unresolved' }, accounting: 'unresolved', review: fullReview,
-  });
-  assert.equal(f.state(), 'settled');
-  assert.equal(f.events.filter(event => event === 'settle').length, 1);
-  assert.equal(f.events.includes('unknown'), false);
-  assert.equal(f.events.includes('release'), false);
-});
-
-test('markUnknown failure remains visible and does not free the hold', async () => {
-  const f = fixture();
-  const controller = createStandardTurnController({ ...f,
-    provider: { ...f.provider, async transcribe() { return { kind: 'unknown', reason: 'ambiguous' }; } },
-    trusted: { ...f.trusted, markUnknown() { f.events.push('unknown-failed'); throw new Error('unavailable'); } },
-  });
-  const result = await controller.run(f.scope, audio());
-  assert.equal(result.outcome.kind, 'unknown'); assert.equal(result.accounting, 'unresolved');
-  assert.equal(f.state(), 'dispatching');
-  assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'unknown-failed']);
-});
-
-test('repeat execution after settlement returns replay with no cached audio or provider resend', async () => {
-  const f = fixture(); const controller = createStandardTurnController(f);
-  assert.equal((await controller.run(f.scope, audio())).outcome.kind, 'succeeded');
+  const first = await controller.run(f.scope, audio());
+  assert.equal(first.outcome.kind, 'succeeded'); assert.deepEqual(first.review, fullReview);
   const before = [...f.events];
   assert.deepEqual(await controller.run(f.scope, audio()), {
     outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay',
   });
+  assert.equal(preparations, 1);
   assert.deepEqual(f.events, [...before, 'reserve']);
 });
 
@@ -404,21 +401,6 @@ test('account expiry during trusted settlement still suppresses the final succes
   });
   assert.equal(f.state(), 'settled');
   assert.equal(f.events.filter(event => event === 'settle').length, 1);
-});
-
-test('failed reconciliation remains unresolved without replacing or releasing its effect', async () => {
-  const f = fixture();
-  const controller = createStandardTurnController({ ...f,
-    provider: { ...f.provider, async transcribe() { return { kind: 'not_dispatched', reason: 'invalid input' }; } },
-    policy: { ...f.policy, resolve() { return { kind: 'not_consumed', evidenceId: 'authoritative-evidence-1' }; } },
-    trusted: { ...f.trusted, reconcile(handle, decision) {
-      f.trusted.reconcile(handle, decision); throw new Error('acknowledgement lost');
-    } },
-  });
-  const result = await controller.run(f.scope, audio());
-  assert.equal(result.accounting, 'unresolved');
-  assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'reconcile']);
-  assert.equal(f.state(), 'released');
 });
 
 function metadata(operation: StandardProviderMetadata['operation']): StandardProviderMetadata {
@@ -553,6 +535,8 @@ test('cancellation after known success retains parsed metadata for the original 
   assert.deepEqual(f.evidence[0]!.stages[0]!.metadata, parsed);
   assert.equal(f.evidence[0]!.stages[0]!.outcome, 'succeeded');
   assert.equal(f.handle.actor.accountId, 'account-a');
+  assert.equal(f.handle.actor.sessionId, 'session-a');
+  assert.equal(f.state(), 'settled');
   assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'resolve', 'settle']);
 });
 
@@ -584,16 +568,6 @@ test('qualified rejection metadata reaches configured accounting without forward
   assert.deepEqual(f.evidence[0]!.stages[0]!.metadata, parsed);
   assert.equal(f.evidence[0]!.stages[0]!.outcome, 'rejected');
   assert.equal(JSON.stringify(f.evidence).includes('PRIVATE-EXTRA'), false);
-});
-
-test('missing completion preparation disables an otherwise configured turn before reservation', async () => {
-  const f = fixture();
-  const controller = createStandardTurnController({ provider: f.provider, usage: f.usage, trusted: f.trusted, policy: f.policy });
-  assert.deepEqual(await controller.run(f.scope, audio()), {
-    outcome: { kind: 'not_dispatched', reason: 'standard_turn_disabled' }, accounting: 'not_reserved',
-  });
-  assert.deepEqual(f.events, []);
-  assert.equal(f.evidence.length, 0);
 });
 
 test('captured preparation uses the original scope before the completion permit and keeps prepared context out of review', async () => {
@@ -659,9 +633,18 @@ test('preparation throw, rejection, or invalid text prevents later permits while
   }
 });
 
-test('abort or epoch expiry during preparation prevents later dispatch and removes review while accounting the original actor', async () => {
-  for (const invalidate of ['abort', 'epoch'] as const) {
-    const f = fixture(); const pending = deferred<StandardTextInput>(); const entered = deferred<void>();
+test('abort or epoch expiry during or after copying preparation prevents later dispatch and removes review while accounting the original actor', async () => {
+  for (const invalidate of ['abort', 'epoch', 'after-copy'] as const) {
+    const f = fixture();
+    if (invalidate === 'after-copy') {
+      const result = await createStandardTurnController({ ...f, prepareCompletion: async () => ({
+        get text() { f.expire(); return 'STALE CONTEXT'; },
+      }) }).run(f.scope, audio());
+      assert.deepEqual(result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
+      assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'resolve', 'settle']);
+      continue;
+    }
+    const pending = deferred<StandardTextInput>(); const entered = deferred<void>();
     const controller = createStandardTurnController({ ...f, prepareCompletion: async (scope, input) => {
       assert.equal(scope, f.scope); assert.equal(input.transcript, 'private transcript');
       f.events.push('prepare'); entered.resolve(); return pending.promise;
@@ -679,46 +662,32 @@ test('abort or epoch expiry during preparation prevents later dispatch and remov
   }
 });
 
-test('scope is rechecked after copying prepared text and before the completion permit', async () => {
-  const f = fixture();
-  const result = await createStandardTurnController({ ...f, prepareCompletion: async () => ({
-    get text() { f.expire(); return 'STALE CONTEXT'; },
-  }) }).run(f.scope, audio());
-  assert.deepEqual(result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
-  assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'resolve', 'settle']);
-});
-
-test('failed or unknown completion exposes only the known transcript without synthesizing or retrying', async () => {
-  for (const kind of ['not_dispatched', 'rejected', 'unknown'] as const) {
-    const f = fixture(); let calls = 0;
-    const controller = createStandardTurnController({ ...f, provider: { ...f.provider,
-      async complete() { ++calls; return { kind, reason: 'PRIVATE PROVIDER FAILURE' }; },
-    } });
-    const result = await controller.run(f.scope, audio());
-    assert.deepEqual(result, {
-      outcome: { kind, reason: `standard_complete_${kind}` },
-      accounting: kind === 'unknown' ? 'unknown' : 'settled', review: { transcript: 'private transcript' },
-    });
-    assert.equal(Object.isFrozen(result.review), true);
-    assert.equal(calls, 1); assert.equal(f.events.includes('permit:synthesize'), false);
-    assert.equal(f.events.includes('release'), false);
-  }
-});
-
-test('failed or unknown synthesis preserves known review text without changing accounting or dispatching a fallback', async () => {
-  for (const kind of ['not_dispatched', 'rejected', 'unknown'] as const) {
-    const f = fixture(); let calls = 0;
-    const controller = createStandardTurnController({ ...f, provider: { ...f.provider,
-      async synthesize() { ++calls; return { kind, reason: 'PRIVATE PROVIDER FAILURE' }; },
-    } });
-    const result = await controller.run(f.scope, audio());
-    assert.deepEqual(result, {
-      outcome: { kind, reason: `standard_synthesize_${kind}` }, accounting: kind === 'unknown' ? 'unknown' : 'settled', review: fullReview,
-    });
-    assert.equal(Object.isFrozen(result.review), true);
-    assert.equal(calls, 1);
-    assert.deepEqual(f.events.filter(event => event.startsWith('permit:')), ['permit:transcribe', 'permit:complete', 'permit:synthesize']);
-    assert.equal(f.events.includes('release'), false);
+test('failed or unknown completion and synthesis preserve only known review text without fallback or retry', async () => {
+  for (const stage of ['complete', 'synthesize'] as const) {
+    for (const kind of ['not_dispatched', 'rejected', 'unknown'] as const) {
+      const f = fixture(); let calls = 0;
+      const controller = createStandardTurnController({ ...f, provider: { ...f.provider,
+        [stage]: async () => { ++calls; if (stage === 'complete') f.events.push('complete-failed'); return { kind, reason: 'PRIVATE PROVIDER FAILURE' }; },
+      } });
+      const result = await controller.run(f.scope, audio());
+      assert.deepEqual(result, {
+        outcome: { kind, reason: `standard_${stage}_${kind}` },
+        accounting: kind === 'unknown' ? 'unknown' : 'settled',
+        review: stage === 'complete' ? { transcript: 'private transcript' } : fullReview,
+      });
+      assert.equal(Object.isFrozen(result.review), true);
+      assert.equal(calls, 1); assert.equal(f.events.includes('release'), false);
+      if (stage === 'complete') {
+        assert.equal(f.events.includes('permit:synthesize'), false);
+        if (kind !== 'unknown') {
+          assert.deepEqual(f.events, ['reserve', 'permit:transcribe', 'transcribe', 'permit:complete', 'complete-failed', 'resolve', 'settle']);
+          assert.deepEqual(f.evidence[0]!.stages.map(item => item.outcome), ['succeeded', kind, 'not_dispatched']);
+          assert.equal(f.evidence[0]!.completed, false);
+        }
+      } else {
+        assert.deepEqual(f.events.filter(event => event.startsWith('permit:')), ['permit:transcribe', 'permit:complete', 'permit:synthesize']);
+      }
+    }
   }
 });
 
@@ -736,19 +705,6 @@ test('a denied synthesis permit retains known review without a synthesis call or
   assert.equal(f.events.includes('synthesize'), false);
   assert.equal(f.events.filter(event => event === 'synthesis-permit-denied').length, 1);
   assert.equal(f.events.includes('release'), false);
-});
-
-test('replay does not call preparation or return prior review content', async () => {
-  const f = fixture(); let preparations = 0;
-  const controller = createStandardTurnController({ ...f, prepareCompletion: async (scope, input) => {
-    ++preparations; return f.prepareCompletion(scope, input);
-  } });
-  assert.deepEqual((await controller.run(f.scope, audio())).review, fullReview);
-  const priorEvents = [...f.events];
-  const replay = await controller.run(f.scope, audio());
-  assert.deepEqual(replay, { outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay' });
-  assert.equal(preparations, 1);
-  assert.deepEqual(f.events, [...priorEvents, 'reserve']);
 });
 
 test('stage observer captures original reservation identity at admission and runs once before accounting', async () => {
@@ -883,30 +839,20 @@ test('only newly reserved turns emit, including cancellation before a permit and
   }
 });
 
-test('synchronous observer exceptions do not change the turn result, accounting, or dispatch count', async () => {
-  const f = fixture(); let calls = 0;
-  const controller = createStandardTurnController({ ...f, observeStages() {
-    ++calls; throw new Error('PRIVATE OBSERVER ERROR');
-  } });
-  assert.deepEqual(await controller.run(f.scope, audio()), {
-    outcome: { kind: 'succeeded', value: speech }, accounting: 'settled', review: fullReview,
-  });
-  assert.equal(calls, 1);
-  assert.equal(f.events.filter(event => event === 'settle').length, 1);
-  assert.equal(f.events.filter(event => event.startsWith('permit:')).length, 3);
-});
-
-test('rejected and never-resolving observer promises cannot delay accounting or produce an unhandled rejection', async () => {
-  for (const mode of ['reject', 'pending'] as const) {
+test('throwing, rejected, and never-resolving observers cannot delay accounting, alter dispatch, or leak rejections', async () => {
+  for (const mode of ['sync-throw', 'reject', 'pending'] as const) {
     const f = fixture(); let calls = 0;
     const controller = createStandardTurnController({ ...f, observeStages() {
       ++calls;
+      if (mode === 'sync-throw') throw new Error('PRIVATE OBSERVER ERROR');
       return mode === 'reject' ? Promise.reject(new Error('PRIVATE OBSERVER ERROR')) : new Promise<void>(() => {});
     } });
     const result = await controller.run(f.scope, audio());
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(result, { outcome: { kind: 'succeeded', value: speech }, accounting: 'settled', review: fullReview });
     assert.equal(calls, 1); assert.equal(f.state(), 'settled');
+    assert.equal(f.events.filter(event => event === 'settle').length, 1);
+    assert.equal(f.events.filter(event => event.startsWith('permit:')).length, 3);
   }
 });
 

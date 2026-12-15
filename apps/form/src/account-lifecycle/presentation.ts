@@ -38,7 +38,7 @@ export function lifecycleFacts(state: LifecycleState | undefined): LifecycleFact
         ? { key: 'access', label: 'Account access', value: 'Active until you confirm with your password', tone: 'info', glyph: 'lock-keyhole' }
         : { key: 'access', label: 'Account access', value: 'Active', tone: 'neutral', glyph: 'user-round' };
   const erasure: LifecycleFact = receipt
-    ? { key: 'erasure', label: 'Erasure', value: receipt.localPurged ? 'Local data purged. Full erasure is incomplete.' : 'Requested. Full erasure is incomplete.', tone: 'warning', glyph: 'trash-2' }
+    ? { key: 'erasure', label: 'Erasure', value: receipt.localPurged ? 'Local cleanup reported. Erasure is not confirmed.' : 'Requested. Erasure is not complete.', tone: 'warning', glyph: 'trash-2' }
     : unresolved
       ? { key: 'erasure', label: 'Erasure', value: 'A retained request needs a status check.', tone: 'warning', glyph: 'circle-dashed' }
       : { key: 'erasure', label: 'Erasure', value: 'Not requested', tone: 'neutral', glyph: 'shield-check' };
@@ -46,39 +46,55 @@ export function lifecycleFacts(state: LifecycleState | undefined): LifecycleFact
     access,
     erasure,
     { key: 'backups', label: 'Backups', value: 'Expiry unknown. Copies may remain after erasure.', tone: 'neutral', glyph: 'hourglass' },
-    { key: 'billing', label: 'Billing', value: 'Not cancelled by this screen. Manage subscriptions separately.', tone: 'warning', glyph: 'circle-alert' },
+    { key: 'billing', label: 'Billing', value: 'Not cancelled. Deleting your account does not cancel subscriptions.', tone: 'warning', glyph: 'circle-alert' },
   ];
 }
 
 /** Which deletion step the danger zone shows. */
 export type DeletionStep = 'review' | 'confirm' | 'status';
 
-export function deletionStep(state: LifecycleState | undefined): DeletionStep {
-  if (state?.receipt?.phase === 'awaiting_reauthentication') return 'confirm';
-  return state?.canCheckStatus ? 'status' : 'review';
+/**
+ * Confirmation appears only when the controller allows it; the review step only while a new request may start
+ * (no retained request and not a recovery-only view). Otherwise the danger zone offers the status check alone.
+ */
+export function deletionStep(state: LifecycleState | undefined, canStartRequest: boolean): DeletionStep {
+  if (state?.canConfirmDeletion) return 'confirm';
+  return canStartRequest ? 'review' : 'status';
 }
 
 const PHASE: Record<DeletionReceipt['phase'], string> = {
-  awaiting_reauthentication: 'Waiting for your password',
-  disabled_pending_purge: 'Access disabled, purge pending',
-  disabled_pending_reconciliation: 'Access disabled, reconciling',
-  purging: 'Access disabled, purging',
-  pending_external: 'Access disabled, waiting on external services',
+  awaiting_reauthentication: 'Waiting for verification',
+  disabled_pending_reconciliation: 'Access disabled. The service is reconciling the request.',
+  disabled_pending_purge: 'Access disabled. Server cleanup is pending.',
+  purging: 'Access disabled. Server cleanup is in progress.',
+  pending_external: 'Access disabled. External cleanup is still pending.',
 };
 
 export function receiptPhaseLabel(phase: DeletionReceipt['phase']): string {
   return PHASE[phase];
 }
 
+/** What the service says about its own cleanup. Full erasure is never claimed. */
+export function receiptLocalCleanup(receipt: DeletionReceipt): string {
+  return receipt.localPurged
+    ? 'The service reports its local cleanup is complete. Full erasure is still unconfirmed.'
+    : 'The service has not confirmed local cleanup. Full erasure is incomplete.';
+}
+
 const CATEGORY: Record<string, string> = {
   form_training_history: 'Training history',
-  phone_challenges: 'Phone verification codes',
+  phone_challenges: 'Phone verification records',
   purchase_proofs: 'Purchase records',
   auth_identity: 'Sign-in identity',
   backups: 'Backups',
-  providers: 'Connected providers',
+  providers: 'Linked providers',
   activity: 'Activity',
   community: 'Community',
+  body: 'Body measurements',
+  bugIntake: 'Issue reports',
+  progressComparison: 'Progress comparisons',
+  trainingFeedback: 'Training feedback',
+  usage_limits: 'Usage records',
 };
 
 /** A receipt category in words; an unlisted one is shown as sent, with its underscores as spaces. */
@@ -88,7 +104,8 @@ export function receiptCategoryLabel(category: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-export type ReceiptStepView = { category: string; label: string; status: string; tone: LifecycleTone; glyph: LifecycleGlyph };
+/** `status` is the spoken form; `line` is the one visible line, `Category · status`, with a retention day when there is one. */
+export type ReceiptStepView = { category: string; label: string; status: string; line: string; tone: LifecycleTone; glyph: LifecycleGlyph };
 
 const STEP: Record<string, { status: string; tone: LifecycleTone; glyph: LifecycleGlyph }> = {
   complete: { status: 'Complete', tone: 'success', glyph: 'circle-check' },
@@ -101,7 +118,8 @@ const STEP: Record<string, { status: string; tone: LifecycleTone; glyph: Lifecyc
 export function receiptSteps(receipt: DeletionReceipt, formatDate: (ms: number) => string): ReceiptStepView[] {
   return receipt.steps.map(step => {
     const spec = STEP[step.status] ?? STEP.unknown;
-    const until = step.retain_until_ms !== null ? ` until ${formatDate(step.retain_until_ms)}` : '';
-    return { category: step.category, label: receiptCategoryLabel(step.category), status: `${spec.status}${until}`, tone: spec.tone, glyph: spec.glyph };
+    const until = step.status === 'retained' && step.retain_until_ms !== null ? ` until ${formatDate(step.retain_until_ms)}` : '';
+    const label = receiptCategoryLabel(step.category);
+    return { category: step.category, label, status: `${spec.status}${until}`, line: `${label} · ${step.status}${until}`, tone: spec.tone, glyph: spec.glyph };
   });
 }

@@ -80,19 +80,25 @@ test('missing policy permits source navigation but reports an unresolved depende
   assert.equal(result.adviceAuthority, 'none');
 });
 
-test('retrieval gaps retain exact qualifications and cannot become absence-of-evidence claims', async () => {
-  const result = await retrieveNutritionSources(input(), {
+test('empty and partial retrieval gaps retain exact qualifications and cannot become absence-of-evidence claims', async () => {
+  const empty = await retrieveNutritionSources(input(), {
     async retrieve() { return { context: sourceContext, candidates: [], gaps: ['No lexical match in this bounded projection.'] }; },
   }, boundary());
-  assert.equal(result.status, 'evidence-gap');
-  assert.deepEqual(result.gaps, [
+  assert.equal(empty.status, 'evidence-gap');
+  assert.deepEqual(empty.gaps, [
     { code: 'retrieval-gap', detail: 'No lexical match in this bounded projection.' },
     { code: 'no-traceable-observations' },
   ]);
-  assert.deepEqual(result.retrievalContext, sourceContext);
+  assert.deepEqual(empty.retrievalContext, sourceContext);
+  const partial = await retrieveNutritionSources(input(), {
+    async retrieve() { return { context: sourceContext, candidates: [candidate()], gaps: ['Uninspected original.'] }; },
+  }, boundary());
+  assert.deepEqual(partial.traceableCandidateIndexes, [0]);
+  assert.equal(partial.status, 'evidence-gap');
+  assert.deepEqual(partial.gaps, [{ code: 'retrieval-gap', detail: 'Uninspected original.' }]);
 });
 
-test('unqualified and unrelated candidates remain inspectable but are not source support', async () => {
+test('unqualified, unrelated and empty-provenance candidates remain inspectable but are not traceable source support', async () => {
   const unqualified: NutritionSourceCandidate<typeof observation> = {
     ...candidate(), provenance: { status: 'unqualified', reason: 'Missing original locator.' },
   };
@@ -107,28 +113,16 @@ test('unqualified and unrelated candidates remain inspectable but are not source
     { code: 'candidate-outside-topic', candidateIndex: 1 },
     { code: 'no-traceable-observations' },
   ]);
-});
-
-test('empty provenance or missing qualification text cannot mark an observation traceable', async () => {
   for (const fields of [{ sourceRevision: '' }, { locator: ' ' }, { limits: [] }, { limits: [' '] }]) {
     const retained = candidate();
     assert.equal(retained.provenance.status, 'source-observation');
     if (retained.provenance.status !== 'source-observation') throw new Error('fixture');
-    const result = await retrieveNutritionSources(input(), {
+    const missing = await retrieveNutritionSources(input(), {
       async retrieve() { return { context: sourceContext, candidates: [{ ...retained, provenance: { ...retained.provenance, ...fields } }], gaps: [] }; },
     }, boundary());
-    assert.deepEqual(result.traceableCandidateIndexes, []);
-    assert.equal(result.status, 'evidence-gap');
+    assert.deepEqual(missing.traceableCandidateIndexes, []);
+    assert.equal(missing.status, 'evidence-gap');
   }
-});
-
-test('partial retrieval remains a gap even when one observation is traceable', async () => {
-  const result = await retrieveNutritionSources(input(), {
-    async retrieve() { return { context: sourceContext, candidates: [candidate()], gaps: ['Uninspected original.'] }; },
-  }, boundary());
-  assert.deepEqual(result.traceableCandidateIndexes, [0]);
-  assert.equal(result.status, 'evidence-gap');
-  assert.deepEqual(result.gaps, [{ code: 'retrieval-gap', detail: 'Uninspected original.' }]);
 });
 
 test('boundary holds preserve policy qualifications and observations without advice', async () => {

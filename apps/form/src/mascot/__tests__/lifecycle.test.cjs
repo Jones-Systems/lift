@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 function load(relative) {
   const moduleValue = { exports: {} };
-  const code = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, relative), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const filename = path.resolve(__dirname, relative);
+  const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('module', 'exports', code)(moduleValue, moduleValue.exports);
   return moduleValue.exports;
 }

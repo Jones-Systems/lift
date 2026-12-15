@@ -149,36 +149,31 @@ test('request byte bounds and invalid bearer prevent dispatch and release acquir
   await assert.rejects(bad.http.request(read()), effect('none')); assert.equal(bad.state.calls.length, 0); assert.equal(bad.state.leases[0].releases, 1);
 });
 
-test('deadline aborts pending dispatch; late response cancels once and mutation stays unknown', async t => {
+test('deadline during secret acquisition, dispatch, or body read cancels/releases cleanly without retry', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  let resolveTransport; let started;
-  const dispatchStarted = new Promise(resolve => { started = resolve; });
-  const h = harness({ limits: { timeoutMs: 5 }, transport() { started(); return new Promise(resolve => { resolveTransport = resolve; }); } });
-  const pending = h.http.request(refresh()); const rejected = assert.rejects(pending, effect('unknown'));
-  await dispatchStarted; t.mock.timers.tick(5); await rejected;
-  assert.equal(h.state.calls[0].signal.aborted, true); assert.ok(h.state.leases.every(lease => lease.releases === 1));
-  let cancelled; const cleanup = new Promise(resolve => { cancelled = resolve; });
-  h.response.cancel = () => { h.state.cancelled++; cancelled(); };
-  resolveTransport(h.response); await cleanup;
-  assert.equal(h.state.cancelled, 1);
-});
-
-test('deadline during secret acquisition releases late lease and never dispatches', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let resolveSecret; let started; const acquired = new Promise(resolve => { started = resolve; });
-  const h = harness({ limits: { timeoutMs: 5 }, acquire() { started(); return new Promise(resolve => { resolveSecret = resolve; }); } });
-  const pending = h.http.request(read()); const rejected = assert.rejects(pending, effect('none'));
-  await acquired; t.mock.timers.tick(5); await rejected;
-  let released = 0; let cleaned; const cleanup = new Promise(resolve => { cleaned = resolve; });
-  resolveSecret({ value: 'invented-late-token', release() { released++; cleaned(); } }); await cleanup;
-  assert.equal(released, 1); assert.equal(h.state.calls.length, 0);
-});
-
-test('deadline during body read cancels response and releases leases without retry', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let started; const reading = new Promise(resolve => { started = resolve; });
-  const h = harness({ limits: { timeoutMs: 5 }, transport(state, response) { response.read = () => { started(); return new Promise(() => {}); }; return response; } });
-  const pending = h.http.request(refresh()); const rejected = assert.rejects(pending, effect('unknown'));
-  await reading; t.mock.timers.tick(5); await rejected;
-  assert.equal(h.state.cancelled, 1); assert.ok(h.state.leases.every(lease => lease.releases === 1)); assert.equal(h.state.calls.length, 1);
+  for (const phase of ['secret', 'dispatch', 'read']) {
+    let resolvePending; let started;
+    const entered = new Promise(resolve => { started = resolve; });
+    const h = phase === 'secret'
+      ? harness({ limits: { timeoutMs: 5 }, acquire() { started(); return new Promise(resolve => { resolvePending = resolve; }); } })
+      : phase === 'dispatch'
+        ? harness({ limits: { timeoutMs: 5 }, transport() { started(); return new Promise(resolve => { resolvePending = resolve; }); } })
+        : harness({ limits: { timeoutMs: 5 }, transport(state, response) { response.read = () => { started(); return new Promise(() => {}); }; return response; } });
+    const pending = h.http.request(phase === 'secret' ? read() : refresh());
+    const rejected = assert.rejects(pending, effect(phase === 'secret' ? 'none' : 'unknown'));
+    await entered; t.mock.timers.tick(5); await rejected;
+    if (phase === 'secret') {
+      let released = 0; let cleaned; const cleanup = new Promise(resolve => { cleaned = resolve; });
+      resolvePending({ value: 'invented-late-token', release() { released++; cleaned(); } }); await cleanup;
+      assert.equal(released, 1); assert.equal(h.state.calls.length, 0);
+    } else if (phase === 'dispatch') {
+      assert.equal(h.state.calls[0].signal.aborted, true); assert.ok(h.state.leases.every(lease => lease.releases === 1));
+      let cancelled; const cleanup = new Promise(resolve => { cancelled = resolve; });
+      h.response.cancel = () => { h.state.cancelled++; cancelled(); };
+      resolvePending(h.response); await cleanup;
+      assert.equal(h.state.cancelled, 1);
+    } else {
+      assert.equal(h.state.cancelled, 1); assert.ok(h.state.leases.every(lease => lease.releases === 1)); assert.equal(h.state.calls.length, 1);
+    }
+  }
 });

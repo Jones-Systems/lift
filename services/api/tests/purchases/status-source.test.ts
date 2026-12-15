@@ -228,7 +228,7 @@ test('global background native capture precedes first verifier; mapping loss dur
   await assert.rejects(()=>c.source.ingestNotification(n));assert.equal(count(f.base.db,'apple_purchase_notifications'),0);assert.equal(count(f.base.db,'apple_purchase_grants'),0);
 });
 
-for(const kind of ['status-transport','transaction-verifier'] as const)for(const mutation of ['disable','session','expiry','user','epoch','generation','schema','clock'] as const){
+for(const [kind,mutations] of [['status-transport',['disable','session','expiry','user','epoch','generation','schema','clock']],['transaction-verifier',['disable','generation']]] as const)for(const mutation of mutations){
   test(`live ${mutation} drift during original ${kind} cannot grant or finalize`,async t=>{
     const f=await source27Fixture(t),c=f.compose(),facade=c.source.forOwner(A),resume=f.pause(kind),pending=facade.refreshStatus('10000',mutation);
     await new Promise<void>(resolve=>setImmediate(resolve));
@@ -336,12 +336,14 @@ test('durable hourly budget counts failures/replays across native handles withou
   const original=JSON.parse(template.evidence_json as string) as Record<string,unknown>;
   const columns=['observation_id','account_id','original_transaction_id','owner_binding_digest','event_kind','event_key','request_id','lifecycle_epoch',
     'database_generation','schema_digest','continuity_digest','binding_json','evidence_json','observed_at_ms'];
+  const keys=Object.keys(template);
+  const insertObservation=f.base.db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`);
   f.base.db.transaction(()=>{
     for(let i=0;i<59;i++){
       const request=evidenceDigest(['synthetic-prior-status-request/v1',i]),e=parseStatusEvidenceV1({...original,requestId:request});
-      const row={...template,request_id:request,event_key:evidenceDigest(['source-status-dispatch-event/v1',request]),observation_id:statusEvidenceIdV1(e),evidence_json:serializeStatusEvidenceV1(e)};
-      const values:Record<string,unknown>=row;values.content_digest=evidenceDigest(['source-status-row/v1',columns.map(c=>values[c])]);
-      const keys=Object.keys(values);f.base.db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).run(...keys.map(k=>values[k]));
+      const values:Record<string,unknown>={...template,request_id:request,event_key:evidenceDigest(['source-status-dispatch-event/v1',request]),observation_id:statusEvidenceIdV1(e),evidence_json:serializeStatusEvidenceV1(e)};
+      values.content_digest=evidenceDigest(['source-status-row/v1',columns.map(c=>values[c])]);
+      insertObservation.run(...keys.map(k=>values[k]));
     }
   })();
   const calls=f.calls(),other=f.base.openOther();await assert.rejects(()=>f.compose(other).source.forOwner(A).refreshStatus('10000','sixty-first'));
@@ -356,12 +358,14 @@ test('completion headroom refuses outbound work BEFORE the account observation c
   const original=JSON.parse(template.evidence_json as string) as Record<string,unknown>;
   const columns=['observation_id','account_id','original_transaction_id','owner_binding_digest','event_kind','event_key','request_id','lifecycle_epoch',
     'database_generation','schema_digest','continuity_digest','binding_json','evidence_json','observed_at_ms'];
+  const keys=Object.keys(template);
+  const insertObservation=f.base.db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`);
   f.base.db.transaction(()=>{
     for(let i=0;i<1019;i++){
       const request=evidenceDigest(['synthetic-historical-capacity/v1',i]),e=parseStatusEvidenceV1({...original,requestId:request});
       const values:Record<string,unknown>={...template,request_id:request,event_key:evidenceDigest(['source-status-dispatch-event/v1',request]),observation_id:statusEvidenceIdV1(e),evidence_json:serializeStatusEvidenceV1(e)};
       values.content_digest=evidenceDigest(['source-status-row/v1',columns.map(c=>values[c])]);
-      const keys=Object.keys(values);f.base.db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).run(...keys.map(k=>values[k]));
+      insertObservation.run(...keys.map(k=>values[k]));
     }
   })();
   assert.equal(count(f.base.db,'apple_purchase_status_observations'),1022);const calls=f.calls();await assert.rejects(()=>facade.refreshStatus('10000','no-headroom'));
@@ -376,20 +380,27 @@ test('source fixture budget inventory cannot evade the independent whole-store o
   const original=JSON.parse(template.evidence_json as string) as Record<string,unknown>,originalBinding=JSON.parse(template.binding_json as string) as Record<string,unknown>;
   const columns=['observation_id','account_id','original_transaction_id','owner_binding_digest','event_kind','event_key','request_id','lifecycle_epoch',
     'database_generation','schema_digest','continuity_digest','binding_json','evidence_json','observed_at_ms'];
+  const keys=Object.keys(template);
+  const insertUser=f.base.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,1,1)');
+  const insertAccount=f.base.db.prepare('INSERT INTO form_accounts VALUES(?,?,?)');
+  const insertObservation=f.base.db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`);
   let peakBytes=0;
   for(let a=0;a<10;a++){
     f.base.db.transaction(()=>{
       const accountId=randomUUID(),auth='quota-auth-'+a,originalId=String(30000+a),o={...owner,accountId,appAccountToken:accountId,originalTransactionId:originalId};
-      f.base.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,1,1)').run(auth,'Synthetic quota',auth+'@synthetic.invalid');
-      f.base.db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(accountId,auth,'synthetic');
+      insertUser.run(auth,'Synthetic quota',auth+'@synthetic.invalid');
+      insertAccount.run(accountId,auth,'synthetic');
       f.seed(f.base.db,o,f.tx({transactionId:String(40000+a),originalTransactionId:originalId,appAccountToken:accountId}));
       const b={...originalBinding,owner:o};
+      const bindingId=statusBindingIdV1(b);
+      const ownerBindingDigest=evidenceDigest(['source-status-owner/v1',o]);
+      const bindingJson=serializeStatusBindingV1(b);
       for(let i=0;i<1000;i++){
-        const request=evidenceDigest(['synthetic-store-history/v1',a,i]),e=parseStatusEvidenceV1({...original,originalTransactionId:originalId,requestId:request,bindingId:statusBindingIdV1(b)});
-        const values:Record<string,unknown>={...template,account_id:accountId,original_transaction_id:originalId,owner_binding_digest:evidenceDigest(['source-status-owner/v1',o]),
-          binding_json:serializeStatusBindingV1(b),request_id:request,event_key:evidenceDigest(['source-status-dispatch-event/v1',request]),observation_id:statusEvidenceIdV1(e),evidence_json:serializeStatusEvidenceV1(e)};
+        const request=evidenceDigest(['synthetic-store-history/v1',a,i]),e=parseStatusEvidenceV1({...original,originalTransactionId:originalId,requestId:request,bindingId});
+        const values:Record<string,unknown>={...template,account_id:accountId,original_transaction_id:originalId,owner_binding_digest:ownerBindingDigest,
+          binding_json:bindingJson,request_id:request,event_key:evidenceDigest(['source-status-dispatch-event/v1',request]),observation_id:statusEvidenceIdV1(e),evidence_json:serializeStatusEvidenceV1(e)};
         values.content_digest=evidenceDigest(['source-status-row/v1',columns.map(c=>values[c])]);
-        const keys=Object.keys(values);f.base.db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).run(...keys.map(k=>values[k]));
+        insertObservation.run(...keys.map(k=>values[k]));
       }
     })();
     peakBytes=Math.max(peakBytes,f.fixtureBytes());

@@ -34,6 +34,7 @@ import {
   serializeInjury, typedAge, typedHeightCm, typedHeightFtIn, typedNumberHint, typedWeight,
   type InjuryAnswer, type InjuryArea, type OnboardingScreen, type TypedNumber,
 } from './model';
+import { firstPlanGap } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 
 type Answers = Partial<Omit<Profile, 'revision'>>;
@@ -42,6 +43,11 @@ type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'pr
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
 /** Text typed into a number field that has not yet settled into the saved answer (it may still be invalid). */
 type Typed = Partial<Record<'age' | 'cm' | 'ft' | 'in' | 'kg' | 'lb', string>>;
+const NO_PLAN = {
+  unavailable: 'Starter plans are unavailable right now. No plan was created.',
+  blocked: 'Form couldn’t confirm a match for your answers. No plan was created.',
+  infeasible: 'None of the available workouts fit your preferences. No plan was created.',
+} as const;
 
 /** DGR-013: the first stepper tap on an empty answer starts here. An untouched answer shows a dash and is never saved. */
 const START = { age: 40, heightCm: 170, weightKg: 70 } as const;
@@ -61,7 +67,7 @@ const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   injury: 'Training', 'injury-check': 'Injuries', 'injury-pause': 'Injuries', coach: 'Injuries', plan: 'Coach',
 };
 
-export function OnboardingFlow({ resources, account, speech, firstPlan, firstPlanCommand, isCurrentSession, notifications, onOpenSystemSettings, onAccount, onUnauthenticated, onDone }: {
+export function OnboardingFlow({ resources, account, speech, firstPlan, firstPlanCommand, isCurrentSession, notifications, onOpenSystemSettings, onAccount, onUnauthenticated, onDone, onCreatePlan }: {
   resources: FormResources;
   account: Account;
   speech: SpeechPort;
@@ -73,6 +79,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   onAccount: (account: Account) => void;
   onUnauthenticated: () => void;
   onDone: (plan: Plan | null) => void;
+  onCreatePlan?: () => void;
 }) {
   const mounted = useRef(true);
   const original = useRef({ resources, accountId: account.accountId, firstPlanCommand, isCurrentSession });
@@ -86,7 +93,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       captured.firstPlanCommand !== latest.firstPlanCommand || !(captured.isCurrentSession?.() ?? true)) expired.current = true;
     return !expired.current;
   };
-  const firstReceipt = useRef<FirstPlanReceipt | null>(null);
+  const planSettled = useRef(false);
   const [current, setCurrent] = useState<Onboarding>(account.onboarding);
   const [answers, setAnswers] = useState<Answers>(() => ({ name: account.profile.name || undefined, ...account.onboarding.answers }));
   const [prefs, setPrefs] = useState<Prefs>(() => ({ ...account.preferences, ...account.onboarding.preferences }));
@@ -98,7 +105,12 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const [voiceTarget, setVoiceTarget] = useState<{ apply: (text: string) => void; maxLength: number } | null>(null);
   const [sources, setSources] = useState<'pain' | 'plans' | null>(null);
   const [urgent, setUrgent] = useState(false);
-  const [plan, setPlan] = useState<Plan | null>(null);
+  // Only an explicit null permits manual creation. An unconfirmed write remains undefined.
+  const [plan, setPlan] = useState<Plan | null>();
+  const settlePlan = (result: Plan | null) => {
+    planSettled.current = true;
+    setPlan(result);
+  };
   const complete = useCommandKey();
   const createPlan = useCommandKey();
   const unresolved = useRef<(() => void) | null>(null);
@@ -115,10 +127,16 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   useEffect(() => { visited.current.add(screen); }, [screen]);
 
   const blocked = () => !isCurrent() || !!unresolved.current || commandInFlight.current;
-  const leave = () => { setBanner(null); setTyped({}); setRefusals(0); };
-  const advance = (next: OnboardingScreen) => { leave(); setStack((s) => [...s, next]); };
-  const go = (next: OnboardingScreen) => { if (!blocked()) advance(next); };
-  const back = () => { if (blocked()) return; leave(); setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)); };
+  const resetStep = () => { setBanner(null); setTyped({}); setRefusals(0); };
+  /** Leaves onboarding for good: nothing here may run again once the person has gone. */
+  const leave = (action: () => void) => {
+    if (blocked()) return;
+    expired.current = true;
+    action();
+  };
+  const advance = (next: OnboardingScreen) => { resetStep(); setStack((s) => [...s, next]); };
+  const go = (next: OnboardingScreen) => { if (!blocked() && !planSettled.current) advance(next); };
+  const back = () => { if (blocked() || planSettled.current) return; resetStep(); setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)); };
 
   const execute = (work: () => Promise<unknown>) => single(async () => {
     if (!isCurrent()) return;
@@ -126,7 +144,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     try { await work(); } finally { commandInFlight.current = false; }
   });
   const run = (work: () => Promise<unknown>) => {
-    if (unresolved.current) return;
+    if (unresolved.current || planSettled.current) return;
     return execute(async () => { setBanner(null); await work(); });
   };
   const retainUnknown = (text: string, work: () => Promise<unknown>) => {
@@ -249,7 +267,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   };
 
   const makePersistedFirstPlan = async (draft: Onboarding) => {
-    if (!firstPlanCommand || firstReceipt.current || !isCurrent()) return;
+    if (!firstPlanCommand || planSettled.current || !isCurrent()) return;
     let fresh: Account;
     let confirmation: ReturnType<typeof captureFirstPlanConfirmation>;
     try {
@@ -263,27 +281,36 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       confirmation = captureFirstPlanConfirmation({ profileRevision: fresh.profile.revision,
         preferencesRevision: fresh.preferences.revision });
     } catch (error) {
-      if (isCurrent()) setBanner({ kind: 'error', text: errorCopy(error),
+      if (!isCurrent()) return;
+      if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
+      setBanner({ kind: 'error', text: errorCopy(error),
         retry: () => void run(() => makePersistedFirstPlan(draft)) });
       return;
     }
     const key = createPlan.keyFor({ op: 'persisted-first-plan', ...confirmation });
     const command = firstPlanCommand;
+    const settle = (receipt: FirstPlanReceipt | null, notice: Banner) => {
+      if (!isCurrent() || planSettled.current) return;
+      unresolved.current = null;
+      createPlan.settle();
+      settlePlan(receipt?.plan ?? null);
+      setBanner(notice);
+      onAccount(fresh);
+      if (isCurrent()) setStack(['ready']);
+    };
     let unknown = false;
     const send = async () => {
-      if (!isCurrent()) return;
+      if (!isCurrent() || planSettled.current) return;
+      let receipt: FirstPlanReceipt;
       try {
-        const receipt = decodeFirstPlanReceipt(await command(confirmation, key), confirmation);
-        if (!isCurrent()) return;
-        firstReceipt.current = receipt;
-        setPlan(receipt.plan);
-        unresolved.current = null;
-        createPlan.settle();
-        setBanner(null);
-        onAccount(fresh);
-        if (isCurrent()) setStack(['ready']);
+        receipt = decodeFirstPlanReceipt(await command(confirmation, key), confirmation);
       } catch (error) {
         if (!isCurrent()) return;
+        const gap = !unknown && error instanceof ApiError && firstPlanGap(error);
+        if (gap) {
+          settle(null, { kind: 'info', text: NO_PLAN[gap] });
+          return;
+        }
         unknown = unknown || !(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown;
         if (unknown) {
           retainUnknown('The result could not be confirmed. Retry this same action without changing it.', send);
@@ -292,22 +319,22 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         createPlan.settle();
         if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
         setBanner({ kind: 'error', text: errorCopy(error) });
-        if (error instanceof ApiError && error.status === 501 && error.code === 'first_plan_unavailable') {
-          onAccount(fresh);
-          if (isCurrent()) setStack(['ready']);
-        }
+        return;
       }
+      const starter = receipt.provenance.sources.some(source => source.id === 'form-generic-starter');
+      settle(receipt, starter ? { kind: 'info', text: 'This starter uses editable defaults for sets, reps and weight. Review them before you start.' } : null);
     };
     await send();
   };
 
   const makeFirstPlan = async (acct: Account) => {
-    if (!firstPlan || plan || !isCurrent()) return;
+    if (planSettled.current || !isCurrent()) return;
+    if (!firstPlan) return settlePlan(null);
     try {
       const catalog = (await resources.exercises()).items.filter((e) => !e.retired);
       if (!isCurrent()) return;
       const generated = firstPlan(acct, catalog);
-      if (!generated) return;
+      if (!generated) return settlePlan(null);
       const fields = Object.freeze({ ...generated, items: generated.items.map(item => Object.freeze({ ...item })) });
       Object.freeze(fields.items);
       const key = createPlan.keyFor({ op: 'first-plan', fields });
@@ -318,7 +345,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         try {
           const saved = await resources.createPlan(fields, key);
           if (!isCurrent()) return;
-          setPlan(saved);
+          settlePlan(saved);
           unresolved.current = null;
           createPlan.settle();
           setBanner(null);
@@ -477,7 +504,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       trailing = skip(() => go('outcome-pain'));
       body = (
         <>
-          <Gutter><StepMeta n={3} /><StepTitle text="Height and weight" testID="a-question" /><Subtitle text="Used to suggest starting weights. Optional, and you can update it anytime." /></Gutter>
+          <Gutter><StepMeta n={3} /><StepTitle text="Height and weight" testID="a-question" /><Subtitle text="Optional. You can update these measurements anytime." /></Gutter>
           <Section>
             <Segmented testID="a-units" selected={metric ? 'metric' : 'imperial'}
               items={[{ value: 'metric', label: 'cm, kg' }, { value: 'imperial', label: 'ft, lb' }]}
@@ -817,9 +844,14 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       break;
     }
 
-    default:
-      body = <Ready name={name} plan={plan} areas={injury.areas} />;
-      footer = <StepFooter label="Go to Today" testID="a-go-today" onPress={() => { if (!blocked()) onDone(plan); }} disabled={busy || pending} />;
+    default: {
+      const manual = plan === null ? onCreatePlan : undefined;
+      body = <Ready name={name} plan={plan} areas={injury.areas} hasNotice={!!notice} showPlanPath={plan === null && !manual} />;
+      footer = <StepFooter label="Go to Today" testID="a-go-today" onPress={() => leave(() => onDone(plan ?? null))}
+        disabled={busy || pending}
+        secondary={manual ? 'Create my own plan' : undefined}
+        onSecondary={manual ? () => leave(manual) : undefined} />;
+    }
   }
 
   const progress = PROGRESS[screen];
@@ -959,7 +991,9 @@ const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const RING = 64; // design dash length for the circle-check ring (onboarding.css confirm-check)
 const TICK = 9;
 
-function Ready({ name, plan, areas }: { name: string; plan: Plan | null; areas: readonly InjuryArea[] }) {
+function Ready({ name, plan, areas, hasNotice, showPlanPath }: {
+  name: string; plan: Plan | null | undefined; areas: readonly InjuryArea[]; hasNotice: boolean; showPlanPath: boolean;
+}) {
   const { reduceMotion } = useAccessibilityPrefs();
   const rise = useSharedValue(0);
   const ring = useSharedValue(0);
@@ -989,6 +1023,8 @@ function Ready({ name, plan, areas }: { name: string; plan: Plan | null; areas: 
     <Gutter>
       <StepTitle display testID="a-ready-title" text={plan ? `Your first plan is ready, ${name}.` : `Your answers are saved, ${name}.`} />
       <View style={s.gap32}><Art /></View>
+      {plan === null && !hasNotice ? <View style={s.gap16}><Subtitle text={NO_PLAN.unavailable} /></View> : null}
+      {showPlanPath ? <Txt role="body" style={s.gap16}>To create your own plan, open Plans in Account.</Txt> : null}
       {plan ? (
         <Reanimated.View testID="a-ready-plan" style={[s.gap32, s.session, summary]}>
           <Txt role="sectionTitle">{plan.name}</Txt>

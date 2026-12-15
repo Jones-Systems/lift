@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
@@ -11,6 +11,7 @@ import { Domain } from '../../src/domain.js';
 import { DomainError } from '../../src/errors.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
 import { createPlanRevisionPort } from '../../src/planning/plan-revision-port.js';
+import { command } from '../../src/storage.js';
 import { createWearablePersistence, wearablePersistenceSql } from '../../src/wearables/persistence/index.js';
 import { createWearablesService } from '../../src/wearables/service.js';
 import type { PlanRevisionPort, Suggestion } from '../../src/wearables/types.js';
@@ -98,27 +99,76 @@ test('exact accept/undo retries and lost-response recovery use durable receipts 
   ]);
 });
 
-test('undo requires exact accepted result and compensating items; an intervening edit cannot be overwritten', t => {
+test('undo requires exact accepted plan, revision, current items, and valid compensating items without overwriting intervening edits', t => {
   const f = fixture(t);
-  assert.throws(() => f.apply(f.undo), /plan_changed_since_apply/);
+  const changed = (error: unknown) => error instanceof DomainError && error.status === 409 && error.code === 'plan_changed_since_apply';
+  assert.throws(() => f.apply(f.undo), changed);
   f.apply(f.accept);
-  assert.throws(() => f.apply({ ...f.undo, items: f.after }), /plan_changed_since_apply/);
+  // A second plan with an identical edit history was never changed by this suggestion.
+  const twin = f.within(() => f.domain.createPlan(f.one.accountId, { name: 'Synthetic', minutes: 20, items: f.before }));
+  f.domain.patchPlan(f.one.accountId, twin.id, { expectedRevision: 1, items: f.after });
+  assert.throws(() => f.apply({ ...f.undo, planId: twin.id }), changed);
+  assert.throws(() => f.apply({ ...f.undo, expectedRevision: 1 }), changed);
+  assert.throws(() => f.apply({ ...f.undo, items: [{ ...f.before[0]!, setTarget: 0 }] }),
+    (error: unknown) => error instanceof Error && error.name === 'ZodError');
+  assert.throws(() => f.apply({ ...f.undo, items: f.after }), changed);
+  assert.deepEqual(f.domain.plan(f.one.accountId, twin.id).items, f.after);
+  assert.equal(f.domain.plan(f.one.accountId, twin.id).revision, 2);
+  // Changed current items reject undo even when a faulty writer left the revision unchanged.
+  const raw = f.db.prepare('SELECT data FROM plans WHERE account_id=? AND id=?')
+    .get(f.one.accountId, f.plan.id) as { data: string };
+  const mutated = JSON.parse(raw.data) as { items: typeof f.before };
+  mutated.items = f.before;
+  f.db.prepare('UPDATE plans SET data=? WHERE account_id=? AND id=?')
+    .run(JSON.stringify(mutated), f.one.accountId, f.plan.id);
+  assert.throws(() => f.apply(f.undo), changed);
+  f.db.prepare('UPDATE plans SET data=? WHERE account_id=? AND id=?')
+    .run(raw.data, f.one.accountId, f.plan.id);
   f.domain.patchPlan(f.one.accountId, f.plan.id, { expectedRevision: 2, name: 'Intervening' });
-  assert.throws(() => f.apply(f.undo), /plan_changed_since_apply/);
-  assert.throws(() => f.apply({ ...f.undo, expectedRevision: 3 }), /plan_changed_since_apply/);
+  assert.throws(() => f.apply(f.undo), changed);
+  assert.throws(() => f.apply({ ...f.undo, expectedRevision: 3 }), changed);
   assert.equal(f.receipts().length, 1);
   assert.equal(f.domain.plan(f.one.accountId, f.plan.id).name, 'Intervening');
 });
 
-test('undo also rejects changed current items even when a faulty writer left the revision unchanged', t => {
+test('unknown operations and invalid expected revisions are refused before any plan or receipt write', t => {
+  const f = fixture(t);
+  type Input = Parameters<PlanRevisionPort['applyWithinWrite']>[1];
+  const refused = (input: Input, status: number, code: string) => assert.throws(() => f.apply(input),
+    (error: unknown) => error instanceof DomainError && error.status === status && error.code === code, `${code}: ${JSON.stringify(input)}`);
+  const unknownOperation: Input = { ...f.accept, receipt: { operation: 'suggestion_reject' as never, suggestionId: 'suggestion' } };
+  refused(unknownOperation, 400, 'plan_receipt_operation_invalid');
+  // The exact writer is proved before the request itself is inspected.
+  assert.throws(() => f.port.applyWithinWrite(f.one, unknownOperation), /canonical_writer_unproved/);
+  for (const expectedRevision of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 2])
+    refused({ ...f.accept, expectedRevision }, 422, 'invalid_plan_revision');
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 1);
+  assert.deepEqual(f.receipts(), []);
+});
+
+test('a tampered suggestion receipt fails closed on replay and undo instead of reporting a revision', t => {
   const f = fixture(t); f.apply(f.accept);
-  const data = f.db.prepare('SELECT data FROM plans WHERE account_id=? AND id=?')
-    .get(f.one.accountId, f.plan.id) as { data: string };
-  const changed = JSON.parse(data.data) as { items: typeof f.before };
-  changed.items = f.before;
-  f.db.prepare('UPDATE plans SET data=? WHERE account_id=? AND id=?')
-    .run(JSON.stringify(changed), f.one.accountId, f.plan.id);
-  assert.throws(() => f.apply(f.undo), /plan_changed_since_apply/);
+  const row = f.db.prepare("SELECT result FROM command_receipts WHERE operation='plan.suggestion_accept'").get() as { result: string };
+  const stored = JSON.parse(row.result) as Record<string, unknown>;
+  const tamper = (value: Record<string, unknown>) =>
+    f.db.prepare("UPDATE command_receipts SET result=? WHERE operation='plan.suggestion_accept'").run(JSON.stringify(value));
+  const invalid = (error: unknown) => error instanceof DomainError && error.status === 503 && error.code === 'plan_receipt_invalid';
+  for (const change of [{ toRevision: 3 }, { fromRevision: 4, toRevision: 5 }, { suggestionId: 'foreign' },
+    { planId: 'foreign-plan' }, { unexpected: true }]) {
+    tamper({ ...stored, ...change });
+    assert.throws(() => f.apply(f.accept), invalid, JSON.stringify(change));
+  }
+  tamper({ ...stored, suggestionId: 'foreign' });
+  assert.throws(() => f.apply(f.undo), (error: unknown) =>
+    error instanceof DomainError && error.status === 409 && error.code === 'plan_changed_since_apply');
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
+  assert.deepEqual(f.db.prepare('SELECT * FROM synthetic_plan_invalidations').all(), [{ plan_id: f.plan.id, revision: 2 }]);
+  // An accept receipt claiming to undo something is corrupt, not an ordinary plan conflict.
+  tamper({ ...stored, undoOf: 'suggestion' });
+  assert.throws(() => f.apply(f.undo), invalid);
+  tamper(stored);
+  assert.deepEqual(f.apply(f.accept), { revision: 2 });
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
   assert.equal(f.receipts().length, 1);
 });
 
@@ -170,37 +220,24 @@ test('receipt replay still checks session, epoch and suppression authority', t =
     () => f.port.applyWithinWrite({ ...f.one, epoch: 1 }, f.accept)), /account_epoch_changed/);
   assert.throws(() => f.writer.lifecycle.withActiveWrite({ ...f.one, sessionId: f.two.sessionId },
     () => f.port.applyWithinWrite({ ...f.one, sessionId: f.two.sessionId }, f.accept)), /account_session_invalid/);
+  f.db.prepare('UPDATE session SET expiresAt=? WHERE id=?').run(Date.now() - 1, f.one.sessionId);
+  assert.throws(() => f.apply(f.accept), /account_session_invalid/);
+  f.db.prepare('UPDATE session SET expiresAt=? WHERE id=?').run(now + 600000, f.one.sessionId);
   f.ledger.recordDisable({ accountId: f.one.accountId, authUserId: f.one.authUserId, epoch: 1,
     requestId: 'synthetic-delete', disabledAtMs: Date.now() });
   assert.throws(() => f.apply(f.accept), /account_disabled/);
   assert.deepEqual(f.receipts(), committed);
 });
 
-test('joined wearable consumer commits suggestion, plan and both receipts in one canonical transaction', t => {
-  const f = fixture(t); f.db.exec(wearablePersistenceSql);
-  const persistence = createWearablePersistence({ db: f.db, lifecycle: f.writer.lifecycle, control: f.writer,
-    assertImportAllowed: () => {} });
-  const service = createWearablesService({ ...f.writer.lifecycle, store: persistence.store, plans: f.port,
-    enabled: () => true, now: () => '2026-10-01T00:00:00Z', assertImportAllowed: () => {}, assertSuggestionAllowed: () => {} });
-  const suggestion: Suggestion = { id: 'suggestion', planId: f.plan.id, baseRevision: 1, appliedRevision: null,
-    state: 'pending', beforeItems: f.before, afterItems: f.after, reviewDigest: 'synthetic-review',
-    expiresAt: '2026-11-01T00:00:00Z', reason: 'Synthetic fixture', limits: ['No physiological qualification'],
-    policyVersion: 'synthetic', evidenceRefs: [] };
-  f.within(() => persistence.store.putSuggestion(f.one, suggestion));
-  const review = { expectedPlanRevision: 1, reviewDigest: suggestion.reviewDigest };
-  assert.throws(() => f.within(() => {
-    service.suggestion(f.one, 'accept', suggestion.id, 'accept', review);
-    throw Error('joined rollback');
-  }), /joined rollback/);
-  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 1);
-  assert.equal(persistence.store.suggestion(f.one, suggestion.id)?.state, 'pending');
-  assert.deepEqual(f.receipts(), []);
-  const accepted = service.suggestion(f.one, 'accept', suggestion.id, 'accept', review);
-  assert.deepEqual(service.suggestion(f.one, 'accept', suggestion.id, 'accept', review), accepted);
-  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
-  service.suggestion(f.one, 'undo', suggestion.id, 'undo', { ...review, expectedPlanRevision: 2 });
-  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 3);
-  assert.equal(persistence.store.suggestion(f.one, suggestion.id)?.state, 'undone');
+test('the command receipt store re-checks suppression inside its own write before running an effect', t => {
+  const f = fixture(t);
+  f.ledger.recordDisable({ accountId: f.one.accountId, authUserId: f.one.authUserId, epoch: 1,
+    requestId: 'synthetic-delete', disabledAtMs: Date.now() });
+  let effects = 0;
+  assert.throws(() => command(f.db, f.one.accountId, 'synthetic.disabled', 'fresh-key', {}, () => {},
+    () => { effects++; return { status: 200, body: {} }; }), /account_disabled/);
+  assert.equal(effects, 0);
+  assert.deepEqual(f.db.prepare("SELECT * FROM command_receipts WHERE operation='synthetic.disabled'").all(), []);
 });
 
 test('item validation is shared and callback or receipt failure rolls back even when the caller catches it', t => {
@@ -237,77 +274,87 @@ test('item validation is shared and callback or receipt failure rolls back even 
   assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
   assert.deepEqual(f.receipts(), committed); assert.equal(invalidations().length, 1);
   assert.throws(() => f.domain.planRevision(f.one.accountId, f.plan.id, 3), /not_found/);
-  const accepted = f.db.prepare("SELECT result FROM command_receipts WHERE operation='plan.suggestion_accept'").get() as { result: string };
-  const value = JSON.parse(accepted.result) as Record<string, unknown>;
-  f.db.prepare("UPDATE command_receipts SET result=? WHERE operation='plan.suggestion_accept'").run(JSON.stringify({ ...value, suggestionId: 'foreign' }));
-  assert.throws(() => f.apply(f.undo), /plan_receipt_invalid|plan_changed_since_apply/);
-  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
-  assert.equal(invalidations().length, 1);
 });
 
-test('port replay rejects expired sessions; synchronous callback and exact writer are mandatory', t => {
-  const f = fixture(t); f.apply(f.accept);
-  f.db.prepare('UPDATE session SET expiresAt=? WHERE id=?').run(Date.now() - 1, f.one.sessionId);
-  assert.throws(() => f.apply(f.accept), /account_session_invalid/);
-  assert.equal(f.receipts().length, 1);
+test('domain and port require an invalidation binding, reject async/promise callbacks, roll back SQL and contain rejected promises', async t => {
+  const f = fixture(t);
   assert.throws(() => createPlanRevisionPort(f.domain, f.writer, undefined as never), /plan_invalidation_binding_required/);
-  const g = fixture(t);
-  const asyncPort = createPlanRevisionPort(g.domain, g.writer, { afterPlanWriteWithinWrite: () => Promise.resolve() });
-  assert.throws(() => g.within(() => asyncPort.applyWithinWrite(g.one, g.accept)), /plan_callback_must_be_synchronous/);
-  assert.equal(g.domain.plan(g.one.accountId, g.plan.id).revision, 1);
-  assert.deepEqual(g.receipts(), []);
-});
-
-test('domain and port reject asynchronous callbacks, roll back SQL and contain rejected promises', async t => {
-  for (const boundary of ['domain', 'port']) {
-    for (const kind of ['rejected promise', 'rejecting async callback']) {
-      await t.test(`${boundary}: ${kind}`, () => {
-        const script = `
-          import assert from 'node:assert/strict';
-          import { Domain } from ${JSON.stringify(new URL('../../src/domain.js', import.meta.url).href)};
-          import { DomainError } from ${JSON.stringify(new URL('../../src/errors.js', import.meta.url).href)};
-          import { createCanonicalAccountWriter } from ${JSON.stringify(new URL('../../src/integration/account-modules/canonical-writer.js', import.meta.url).href)};
-          import { createPlanRevisionPort } from ${JSON.stringify(new URL('../../src/planning/plan-revision-port.js', import.meta.url).href)};
-          import { fixture } from ${JSON.stringify(new URL('../integration/account-modules/fixture.js', import.meta.url).href)};
-          const f = fixture();
-          try {
-            const domain = new Domain(f.db), writer = createCanonicalAccountWriter(f.db);
-            f.db.exec('CREATE TABLE synthetic_callback_effects(revision INTEGER NOT NULL)');
-            f.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
-              .run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic', cues: [] }));
-            const items = [{ id: 'item', exerciseId: 'exercise', setTarget: 3, repMin: 8, repMax: 12, targetKg: 0 }];
-            writer.lifecycle.withActiveWrite(f.one, () => {
-              const plan = domain.createPlan(f.one.accountId, { name: 'Synthetic', minutes: 20, items });
-              const before = domain.planRevision(f.one.accountId, plan.id, 1);
-              const effect = () => {
-                f.db.prepare('INSERT INTO synthetic_callback_effects VALUES(?)').run(2);
-                return ${kind === 'rejected promise' ? "Promise.reject(Error('synthetic callback rejection'))" : "(async () => { throw Error('synthetic callback rejection'); })()"};
-              };
-              const port = createPlanRevisionPort(domain, writer, { afterPlanWriteWithinWrite: effect });
-              assert.throws(() => ${boundary === 'domain'
-                ? "domain.mutatePlanWithinWrite(f.one.accountId, plan.id, { expectedRevision: 1, name: 'Rejected' }, effect)"
-                : "port.applyWithinWrite(f.one, { planId: plan.id, expectedRevision: 1, items, receipt: { operation: 'suggestion_accept', suggestionId: 'rejected' } })"},
-                error => error instanceof DomainError && error.status === 503 && error.code === 'plan_callback_must_be_synchronous');
-              assert.deepEqual(domain.plan(f.one.accountId, plan.id), plan);
-              assert.deepEqual(domain.planRevision(f.one.accountId, plan.id, 1), before);
-              assert.throws(() => domain.planRevision(f.one.accountId, plan.id, 2), error => error instanceof DomainError && error.code === 'not_found');
-              assert.deepEqual(f.db.prepare('SELECT * FROM synthetic_callback_effects').all(), []);
-              assert.deepEqual(f.db.prepare('SELECT * FROM command_receipts').all(), []);
-            });
-          } finally { f.close(); }
-          setImmediate(() => process.stdout.write('callback rejection contained\\n'));
-        `;
-        const env = { ...process.env };
-        delete env.NODE_OPTIONS;
-        const child = spawnSync(process.execPath, ['--unhandled-rejections=strict', '--input-type=module', '--eval', script],
-          { env, encoding: 'utf8', timeout: 5000, maxBuffer: 1024 * 1024 });
-        assert.ifError(child.error);
-        assert.equal(child.signal, null, child.stderr);
-        assert.equal(child.status, 0, child.stderr);
-        assert.equal(child.stdout, 'callback rejection contained\n');
-      });
+  const asyncPort = createPlanRevisionPort(f.domain, f.writer, { afterPlanWriteWithinWrite: () => Promise.resolve() });
+  assert.throws(() => f.within(() => asyncPort.applyWithinWrite(f.one, f.accept)), /plan_callback_must_be_synchronous/);
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 1);
+  assert.deepEqual(f.receipts(), []);
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  const script = `
+    import assert from 'node:assert/strict';
+    import { Domain } from ${JSON.stringify(new URL('../../src/domain.js', import.meta.url).href)};
+    import { DomainError } from ${JSON.stringify(new URL('../../src/errors.js', import.meta.url).href)};
+    import { createCanonicalAccountWriter } from ${JSON.stringify(new URL('../../src/integration/account-modules/canonical-writer.js', import.meta.url).href)};
+    import { createPlanRevisionPort } from ${JSON.stringify(new URL('../../src/planning/plan-revision-port.js', import.meta.url).href)};
+    import { fixture } from ${JSON.stringify(new URL('../integration/account-modules/fixture.js', import.meta.url).href)};
+    for (const boundary of ['domain', 'port']) {
+      for (const kind of ['rejected promise', 'rejecting async callback']) {
+        const f = fixture();
+        try {
+          const domain = new Domain(f.db), writer = createCanonicalAccountWriter(f.db);
+          f.db.exec('CREATE TABLE synthetic_callback_effects(revision INTEGER NOT NULL)');
+          f.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)')
+            .run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic', cues: [] }));
+          const items = [{ id: 'item', exerciseId: 'exercise', setTarget: 3, repMin: 8, repMax: 12, targetKg: 0 }];
+          writer.lifecycle.withActiveWrite(f.one, () => {
+            const plan = domain.createPlan(f.one.accountId, { name: 'Synthetic', minutes: 20, items });
+            const before = domain.planRevision(f.one.accountId, plan.id, 1);
+            const effect = () => {
+              f.db.prepare('INSERT INTO synthetic_callback_effects VALUES(?)').run(2);
+              return kind === 'rejected promise'
+                ? Promise.reject(Error('synthetic callback rejection'))
+                : (async () => { throw Error('synthetic callback rejection'); })();
+            };
+            const port = createPlanRevisionPort(domain, writer, { afterPlanWriteWithinWrite: effect });
+            assert.throws(() => boundary === 'domain'
+              ? domain.mutatePlanWithinWrite(f.one.accountId, plan.id, { expectedRevision: 1, name: 'Rejected' }, effect)
+              : port.applyWithinWrite(f.one, { planId: plan.id, expectedRevision: 1, items, receipt: { operation: 'suggestion_accept', suggestionId: 'rejected' } }),
+              error => error instanceof DomainError && error.status === 503 && error.code === 'plan_callback_must_be_synchronous');
+            assert.deepEqual(domain.plan(f.one.accountId, plan.id), plan);
+            assert.deepEqual(domain.planRevision(f.one.accountId, plan.id, 1), before);
+            assert.throws(() => domain.planRevision(f.one.accountId, plan.id, 2), error => error instanceof DomainError && error.code === 'not_found');
+            assert.deepEqual(f.db.prepare('SELECT * FROM synthetic_callback_effects').all(), []);
+            assert.deepEqual(f.db.prepare('SELECT * FROM command_receipts').all(), []);
+          });
+        } finally { f.close(); }
+      }
     }
-  }
+    setImmediate(() => process.stdout.write('callback rejection contained\\n'));
+  `;
+  const child = await new Promise<{ error: Error | null; status: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }>(done => {
+    const proc = spawn(process.execPath, ['--unhandled-rejections=strict', '--input-type=module', '--eval', script],
+      { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const maxBuffer = 1024 * 1024;
+    let stdout = '', stderr = '', settled = false;
+    const finish = (result: { error: Error | null; status: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); done(result);
+    };
+    const timer = setTimeout(() => {
+      proc.kill('SIGKILL');
+      finish({ error: new Error('Child timed out after 5000ms'), status: proc.exitCode, signal: proc.signalCode, stdout, stderr });
+    }, 5000);
+    proc.stdout.setEncoding('utf8'); proc.stderr.setEncoding('utf8');
+    proc.stdout.on('data', chunk => {
+      stdout += chunk;
+      if (Buffer.byteLength(stdout) > maxBuffer) { proc.kill('SIGKILL'); finish({ error: new Error('stdout maxBuffer exceeded'), status: null, signal: null, stdout, stderr }); }
+    });
+    proc.stderr.on('data', chunk => {
+      stderr += chunk;
+      if (Buffer.byteLength(stderr) > maxBuffer) { proc.kill('SIGKILL'); finish({ error: new Error('stderr maxBuffer exceeded'), status: null, signal: null, stdout, stderr }); }
+    });
+    proc.once('error', error => finish({ error, status: proc.exitCode, signal: proc.signalCode, stdout, stderr }));
+    proc.once('close', (status, signal) => finish({ error: null, status, signal, stdout, stderr }));
+  });
+  assert.ifError(child.error);
+  assert.equal(child.signal, null, child.stderr);
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.stdout, 'callback rejection contained\n');
 });
 
 async function serverFixture(t: TestContext) {
@@ -472,7 +519,7 @@ test('actual PATCH and port roll back real Training changes on invalidation and 
   assert.deepEqual(f.within(one.actor, () => f.port.applyWithinWrite(one.actor, accept)), { revision: 2 });
 });
 
-test('actual wearable consumer rejects stale suggestion intent and rolls back plan invalidation on its receipt failure', t => {
+test('joined wearable consumer rejects stale intent, rolls back on outer or receipt failure, commits accept/undo atomically, and blocks undo after intervening PATCH', t => {
   const f = fixture(t); f.db.exec(wearablePersistenceSql);
   const persistence = createWearablePersistence({ db: f.db, lifecycle: f.writer.lifecycle, control: f.writer,
     assertImportAllowed: () => {} });
@@ -502,19 +549,28 @@ test('actual wearable consumer rejects stale suggestion intent and rolls back pl
   const changed = { ...suggestion, id: 'changed-suggestion', beforeItems: f.after };
   put(changed);
   assert.throws(() => run(review, changed), /health_plan_changed/); unchanged();
+  assert.throws(() => f.within(() => { run(); throw Error('joined rollback'); }), /joined rollback/);
+  unchanged(); assert.equal(persistence.store.suggestion(f.one, suggestion.id)?.state, 'pending');
   f.db.exec(`CREATE TRIGGER synthetic_wearable_receipt_failure BEFORE INSERT ON wearable_receipts
     BEGIN SELECT RAISE(ABORT,'synthetic wearable receipt failure'); END`);
   assert.throws(() => run(), /synthetic wearable receipt failure/); unchanged();
   assert.equal(persistence.store.suggestion(f.one, suggestion.id)?.state, 'pending');
   f.db.exec('DROP TRIGGER synthetic_wearable_receipt_failure');
-  run();
+  const accepted = run();
   assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 2);
   assert.equal(f.db.prepare('SELECT * FROM synthetic_plan_invalidations').all().length, 1);
   const receipts = f.db.prepare('SELECT * FROM wearable_receipts').all();
-  assert.deepEqual(run(), run());
+  assert.deepEqual(run(), accepted);
   assert.deepEqual(f.db.prepare('SELECT * FROM wearable_receipts').all(), receipts);
-  f.domain.patchPlan(f.one.accountId, f.plan.id, { expectedRevision: 2, name: 'Intervening PATCH' });
-  assert.throws(() => service.suggestion(f.one, 'undo', suggestion.id, 'undo', { ...review, expectedPlanRevision: 3 }), /plan_changed_since_apply/);
+  service.suggestion(f.one, 'undo', suggestion.id, 'undo', { ...review, expectedPlanRevision: 2 });
   assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 3);
-  assert.deepEqual(f.db.prepare('SELECT * FROM wearable_receipts').all(), receipts);
+  assert.equal(persistence.store.suggestion(f.one, suggestion.id)?.state, 'undone');
+  const second: Suggestion = { ...suggestion, id: 'second-suggestion', baseRevision: 3 };
+  put(second);
+  run({ ...review, expectedPlanRevision: 3 }, second);
+  const receiptsBeforePatch = f.db.prepare('SELECT * FROM wearable_receipts').all();
+  f.domain.patchPlan(f.one.accountId, f.plan.id, { expectedRevision: 4, name: 'Intervening PATCH' });
+  assert.throws(() => service.suggestion(f.one, 'undo-second', second.id, 'undo', { ...review, expectedPlanRevision: 5 }), /plan_changed_since_apply/);
+  assert.equal(f.domain.plan(f.one.accountId, f.plan.id).revision, 5);
+  assert.deepEqual(f.db.prepare('SELECT * FROM wearable_receipts').all(), receiptsBeforePatch);
 });

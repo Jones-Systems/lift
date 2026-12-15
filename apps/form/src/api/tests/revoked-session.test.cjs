@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 const loaded = { exports: {} };
-const compiled = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../transport.ts'), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const filename = path.join(__dirname, '../transport.ts');
+const compiled = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+});
 new Function('module', 'exports', compiled)(loaded, loaded.exports);
 const { FormTransport } = loaded.exports;
 const origin = 'https://form.example.invalid';

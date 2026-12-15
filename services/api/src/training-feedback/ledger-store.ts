@@ -1,4 +1,5 @@
 import { DomainError } from '../errors.js';
+import { prepareCached } from '../lifecycle/guards.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import type { FeedbackLedgerEntry, FeedbackLedgerStore, FeedbackMinimalReceipt, FeedbackSourceKey,
   FeedbackStoreDependencies, FeedbackStoredProjection } from './ledger-types.js';
@@ -22,30 +23,30 @@ export function createSqliteFeedbackLedgerStore(deps: FeedbackStoreDependencies)
     deps.assertWithinWrite(context); lifecycle.assertActive(context);
     return value;
   }
-  const versions = (accountId: string) => db.prepare(`SELECT ledger_revision AS ledgerRevision,
+  const versions = (accountId: string) => prepareCached(db, `SELECT ledger_revision AS ledgerRevision,
     projection_revision AS projectionRevision FROM feedback_state WHERE account_id=?`).get(accountId) as
       { ledgerRevision: number; projectionRevision: number } | undefined;
   const store: FeedbackLedgerStore = {
     loadWithinWrite: context => within(context, () => {
       const state = versions(context.accountId) ?? { ledgerRevision: 0, projectionRevision: 0 };
-      const entries = (db.prepare('SELECT data FROM feedback_events WHERE account_id=? ORDER BY sequence')
+      const entries = (prepareCached(db, 'SELECT data FROM feedback_events WHERE account_id=? ORDER BY sequence')
         .all(context.accountId) as { data: string }[]).map(row => JSON.parse(row.data) as FeedbackLedgerEntry);
-      const projection = db.prepare('SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
+      const projection = prepareCached(db, 'SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
       return { ...state, entries, projection: projection ? JSON.parse(projection.data) as FeedbackStoredProjection : null };
     }),
     receiptWithinWrite: (context, lookup) => within(context, () => {
       const row = ('eventId' in lookup
-        ? db.prepare('SELECT event_id,intent_digest,data FROM feedback_receipts WHERE account_id=? AND event_id=?').get(context.accountId, lookup.eventId)
-        : db.prepare(`SELECT r.event_id,r.intent_digest,r.data FROM feedback_receipts r JOIN feedback_keys k
+        ? prepareCached(db, 'SELECT event_id,intent_digest,data FROM feedback_receipts WHERE account_id=? AND event_id=?').get(context.accountId, lookup.eventId)
+        : prepareCached(db, `SELECT r.event_id,r.intent_digest,r.data FROM feedback_receipts r JOIN feedback_keys k
           ON k.account_id=r.account_id AND k.event_id=r.event_id WHERE k.account_id=? AND k.idempotency_key=?`)
           .get(context.accountId, lookup.idempotencyKey)) as { event_id: string; intent_digest: string; data: string } | undefined;
       return row ? { eventId: row.event_id, intentDigest: row.intent_digest, receipt: JSON.parse(row.data) as FeedbackMinimalReceipt } : null;
     }),
     dependsOnWithinWrite: (context, sources) => within(context, () => {
-      const row = db.prepare('SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
+      const row = prepareCached(db, 'SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
       const comparisonKeys = new Set(row ? (JSON.parse(row.data) as FeedbackStoredProjection).derivations
         .flatMap(node => node.comparisonDependencies ?? []).map(feedbackCanonical) : []);
-      return sources.some(source => comparisonKeys.has(feedbackCanonical(source)) || ('id' in source && !!db.prepare(
+      return sources.some(source => comparisonKeys.has(feedbackCanonical(source)) || ('id' in source && !!prepareCached(db,
         'SELECT 1 FROM feedback_dependencies WHERE account_id=? AND kind=? AND source_id=? LIMIT 1'
       ).get(context.accountId, source.kind, source.id)));
     }),
@@ -54,7 +55,7 @@ export function createSqliteFeedbackLedgerStore(deps: FeedbackStoreDependencies)
       if (actual.ledgerRevision !== expected.ledgerRevision || actual.projectionRevision !== expected.projectionRevision)
         throw new DomainError(409, 'feedback_ledger_conflict');
       const encoded = feedbackCanonical(replacement.projection);
-      const prior = db.prepare('SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
+      const prior = prepareCached(db, 'SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
       const changed = encoded !== prior?.data;
       const next = { ledgerRevision: actual.ledgerRevision + (replacement.entry ? 1 : 0),
         projectionRevision: actual.projectionRevision + (changed ? 1 : 0) };
@@ -62,12 +63,12 @@ export function createSqliteFeedbackLedgerStore(deps: FeedbackStoreDependencies)
         throw new DomainError(409, 'feedback_revision_exhausted');
       if (replacement.entry && (replacement.entry.sequence !== next.ledgerRevision || replacement.entry.event.accountId !== context.accountId
           || (replacement.entry.event.kind as string) === 'delete')) throw new DomainError(422, 'feedback_invalid_entry');
-      db.prepare('INSERT INTO feedback_state VALUES (?,?,?) ON CONFLICT(account_id) DO NOTHING').run(context.accountId, actual.ledgerRevision, actual.projectionRevision);
-      const updated = db.prepare(`UPDATE feedback_state SET ledger_revision=?,projection_revision=?
+      prepareCached(db, 'INSERT INTO feedback_state VALUES (?,?,?) ON CONFLICT(account_id) DO NOTHING').run(context.accountId, actual.ledgerRevision, actual.projectionRevision);
+      const updated = prepareCached(db, `UPDATE feedback_state SET ledger_revision=?,projection_revision=?
         WHERE account_id=? AND ledger_revision=? AND projection_revision=?`)
         .run(next.ledgerRevision, next.projectionRevision, context.accountId, actual.ledgerRevision, actual.projectionRevision);
       if (updated.changes !== 1) throw new DomainError(409, 'feedback_ledger_conflict');
-      if (replacement.entry) db.prepare('INSERT INTO feedback_events VALUES (?,?,?,?)').run(context.accountId,
+      if (replacement.entry) prepareCached(db, 'INSERT INTO feedback_events VALUES (?,?,?,?)').run(context.accountId,
         replacement.entry.sequence, replacement.entry.event.eventId, feedbackCanonical(replacement.entry));
       if (replacement.receipt) {
         const { eventId, intentDigest, receipt } = replacement.receipt;
@@ -75,14 +76,14 @@ export function createSqliteFeedbackLedgerStore(deps: FeedbackStoreDependencies)
         const minimal: FeedbackMinimalReceipt = { eventId: receipt.eventId, recordId: receipt.recordId, cause: receipt.cause,
           outcome: receipt.outcome, revision: receipt.revision, reason: receipt.reason, acceptedLedgerRevision: receipt.acceptedLedgerRevision };
         if (eventId !== minimal.eventId) throw new DomainError(422, 'feedback_receipt_identity_mismatch');
-        db.prepare('INSERT INTO feedback_receipts VALUES (?,?,?,?)').run(context.accountId, eventId, intentDigest, feedbackCanonical(minimal));
+        prepareCached(db, 'INSERT INTO feedback_receipts VALUES (?,?,?,?)').run(context.accountId, eventId, intentDigest, feedbackCanonical(minimal));
       }
-      if (replacement.key) db.prepare('INSERT INTO feedback_keys VALUES (?,?,?)')
+      if (replacement.key) prepareCached(db, 'INSERT INTO feedback_keys VALUES (?,?,?)')
         .run(context.accountId, replacement.key.idempotencyKey, replacement.key.eventId);
       if (changed) {
-        db.prepare('INSERT INTO feedback_projections VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET data=excluded.data').run(context.accountId, encoded);
-        db.prepare('DELETE FROM feedback_dependencies WHERE account_id=?').run(context.accountId);
-        const insert = db.prepare('INSERT OR IGNORE INTO feedback_dependencies VALUES (?,?,?,?)');
+        prepareCached(db, 'INSERT INTO feedback_projections VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET data=excluded.data').run(context.accountId, encoded);
+        prepareCached(db, 'DELETE FROM feedback_dependencies WHERE account_id=?').run(context.accountId);
+        const insert = prepareCached(db, 'INSERT OR IGNORE INTO feedback_dependencies VALUES (?,?,?,?)');
         for (const source of replacement.projection.sources) {
           if (!source.binding) continue;
           const witness = source.binding.witness;

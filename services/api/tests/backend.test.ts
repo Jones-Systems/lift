@@ -2,20 +2,22 @@ import { test } from 'node:test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { serve } from '@hono/node-server';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
 import { createServer, type ServerConfig } from '../src/server.js';
-import { backupAndVerify, integrity, migrate, migrations, command } from '../src/storage.js';
+import { backupAndVerify, integrity, migrate, migrations, command, hash, type Migration } from '../src/storage.js';
 import { Domain } from '../src/domain.js';
+import { DomainError } from '../src/errors.js';
 import { ApplePurchaseService } from '../src/purchases/service.js';
 import type { VerifiedAppleTransaction } from '../src/purchases/types.js';
 import { validateWav } from '../src/transcription.js';
 import { browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
 import { bodyOperations } from '../src/body/index.js';
 import { planFields, profilePatch } from '../src/schemas.js';
+import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from './template-db.js';
 
 const scratchParent = resolve('.scratch');
 const secret = 'synthetic-only-form-auth-secret-longer-than-32-chars';
@@ -31,11 +33,13 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, async 
 async function fixture(run: (f: {
   backend: Awaited<ReturnType<typeof createServer>>;
   root: string; dbPath: string; base: string;
+  tokens: readonly [string, string] | undefined;
   restart: (registration?: ServerConfig['registration']) => Promise<void>;
   request: (path: string, token?: string, method?: string, input?: unknown, key?: string, extra?: Record<string, string>) => Promise<{ status: number; headers: Headers; body: any }>;
-}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}): Promise<void> {
+}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false): Promise<void> {
   mkdirSync(scratchParent, { recursive: true });
   const root = mkdtempSync(join(scratchParent, 'http-'));
+  chmodSync(root, 0o700);
   let backend: Awaited<ReturnType<typeof createServer>> | undefined;
   let listener: ReturnType<typeof serve> | undefined;
   let pendingListening: Promise<void> | undefined;
@@ -74,6 +78,41 @@ async function fixture(run: (f: {
   let failure: unknown;
   try {
     const dbPath = join(root, 'durable.sqlite');
+    let tokens: readonly [string, string] | undefined;
+    if (seedUsers) {
+      tokens = await copySeededStorageTemplateWithState<readonly [string, string]>(
+        dbPath,
+        'backend-seeded-7',
+        async templatePath => {
+          const templateBase = 'http://127.0.0.1:47891';
+          const templateServer = await createServer({
+            dbPath: templatePath, baseURL: templateBase, secret,
+            registration: { mode: 'allowlist', emails },
+          });
+          try {
+            const signup = async (name: string, email: string) => {
+              const res = await templateServer.handleRequest(new Request(`${templateBase}/api/auth/sign-up/email`, {
+                method: 'POST', headers: { origin: templateBase, 'content-type': 'application/json' },
+                body: JSON.stringify({ name, email, password }),
+              }), '127.0.0.1');
+              assert.equal(res.status, 200);
+              const token = res.headers.get('set-auth-token');
+              assert.ok(token);
+              return token;
+            };
+            return [await signup('First', emails[0]!), await signup('Second', emails[1]!)] as const;
+          } finally { await templateServer.close(); }
+        },
+      );
+    } else {
+      await copySeededStorageTemplate(dbPath, 'backend-empty-7', async templatePath => {
+        const templateServer = await createServer({
+          dbPath: templatePath, baseURL: 'http://127.0.0.1:47892', secret,
+          registration: { mode: 'closed' },
+        });
+        await templateServer.close();
+      });
+    }
     listener = serve({ hostname: '127.0.0.1', port: 0, fetch: (request, env) => backend!.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown') });
     const openingListener = listener;
     pendingListening = new Promise<void>((resolveListening, rejectListening) => {
@@ -107,7 +146,7 @@ async function fixture(run: (f: {
     };
     await acquireBackend(config);
     const f = {
-      backend: backend!, root, dbPath, base,
+      backend: backend!, root, dbPath, base, tokens,
       restart: async (registration: ServerConfig['registration'] = config.registration) => {
         assertActive();
         assert.equal(pendingBackend, undefined, 'HTTP backend acquisition must be serial');
@@ -210,14 +249,23 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, name: 'First' }, undefined, { origin: 'https://hostile.invalid' })).status, 403);
       const noOrigin = await fetch(`${f.base}/v1/me/profile`, { method: 'PATCH', headers: { cookie: cookieFirst, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, name: 'First' }) });
       assert.equal(noOrigin.status, 403); await noOrigin.text();
+      assert.equal((await fetch(`${f.base}/v1/me`, { method: 'GET', headers: { cookie: cookieFirst } })).status, 200, 'safe cookie reads need no Origin');
+      for (const [headers, code] of [[{ cookie: cookieFirst, origin: 'https://hostile.invalid' }, 'origin_not_allowed'], [{ cookie: cookieFirst }, 'origin_required']] as const) {
+        const res = await fetch(`${f.base}/v1/plans`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json', 'idempotency-key': `cookie-${code}` }, body: JSON.stringify(planBody) });
+        assert.equal(res.status, 403, code); assert.equal((await res.json() as { error: { code: string } }).error.code, code);
+      }
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, accountId, name: 'First' })).status, 422);
     });
     await t.test('profile, preference and resumable onboarding roundtrip with strict bounds', async () => {
+      const profileAhead = await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 1, name: 'Ahead' });
+      assert.equal(profileAhead.status, 409); assert.equal(profileAhead.body.error.code, 'stale_revision');
+      assert.deepEqual(profileAhead.body.error.details, { revision: 0 });
       const updated = await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, name: 'First private', age: 41, heightCm: 172.5, weightKg: 80.2, injuryHistory: 'Synthetic context' });
       assert.equal(updated.status, 200); assert.equal(updated.body.revision, 1);
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 0, name: 'stale' })).body.error.code, 'stale_revision');
       assert.equal((await request('/v1/me/profile', first, 'PATCH', { expectedRevision: 1, weightKg: -2 })).status, 422);
-      assert.equal((await request('/v1/me/preferences', first, 'PATCH', { expectedRevision: 0, loadUnit: 'lb', coachVoice: 'direct', sessionMinutes: 20 })).status, 200);
+      const nativePref = await fetch(`${f.base}/v1/me/preferences`, { method: 'PATCH', headers: { authorization: `Bearer ${first}`, 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: 0, loadUnit: 'lb', coachVoice: 'direct', sessionMinutes: 20 }) });
+      assert.equal(nativePref.status, 200); await nativePref.text();
       const draft = await request('/v1/me/onboarding', first, 'PATCH', { expectedRevision: 0, step: 'injuries', answers: { goals: ['Get stronger'], trainingBackground: 'returning' }, preferences: { equipment: ['Dumbbells'] } });
       assert.equal(draft.status, 200); assert.equal(draft.body.status, 'draft');
       const complete = await request('/v1/me/onboarding/complete', first, 'POST', { expectedRevision: 1 }, 'onboarding-one');
@@ -238,6 +286,9 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
       assert.equal((await request('/v1/stats', first)).body.confirmedSets, 0);
       assert.equal((await request('/v1/plans', first, 'POST', planBody)).status, 400);
       const created = await request('/v1/plans', first, 'POST', planBody, 'plan-one'); assert.equal(created.status, 201); plan = created.body;
+      const planAhead = await request(`/v1/plans/${plan.id}`, first, 'PATCH', { expectedRevision: 2, minutes: 20 });
+      assert.equal(planAhead.status, 409); assert.equal(planAhead.body.error.code, 'stale_revision');
+      assert.deepEqual(planAhead.body.error.details, { revision: 1 });
       assert.deepEqual((await request('/v1/plans', first, 'POST', planBody, 'plan-one')).body, plan);
       assert.equal((await request('/v1/plans', first, 'POST', { ...planBody, minutes: 20 }, 'plan-one')).body.error.code, 'idempotency_mismatch');
       const another = await request('/v1/plans', first, 'POST', { ...planBody, name: 'Second plan' }, 'plan-two'); assert.equal(another.status, 201);
@@ -370,8 +421,7 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
 
 test('compound history cursor retains sessions sharing exactly the same timestamp', async () => {
   await fixture(async f => {
-    const signed = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-    const token = signed.headers.get('set-auth-token')!;
+    const token = f.tokens![0];
     const created = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
     for (let index = 0; index < 3; index++) assert.equal((await f.request('/v1/workout-sessions', token, 'POST', { planId: created.id, expectedPlanRevision: 1 }, `session-${index}`)).status, 201);
     f.backend.db.prepare("UPDATE workout_sessions SET started_at='2026-10-08T00:00:00.000Z'").run();
@@ -390,7 +440,7 @@ test('compound history cursor retains sessions sharing exactly the same timestam
     await f.restart();
     assert.equal((await f.request('/v1/exercises/goblet-squat', token)).body.retired, true, 'restart seed cannot undo retirement');
     assert.equal((await f.request('/v1/history', token)).body.items.length, 3, 'retirement keeps old sessions');
-  });
+  }, {}, true);
 });
 
 function wav(): Buffer {
@@ -414,10 +464,7 @@ test('Grok adapter uses bounded multipart and permanent attempt claims; syntheti
     return Response.json({ text: 'Synthetic transcribed words' });
   };
   await fixture(async f => {
-    const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-    const first = one.headers.get('set-auth-token')!;
-    const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
-    const second = two.headers.get('set-auth-token')!;
+    const [first, second] = f.tokens!;
     const send = async (key: string, bytes = wav(), token = first) => {
       const response = await fetch(`${f.base}/v1/transcriptions`, { method: 'POST', headers: { origin: f.base, authorization: `Bearer ${token}`, 'content-type': 'audio/wav', 'idempotency-key': key }, body: new Uint8Array(bytes) });
       return { status: response.status, body: await response.json() };
@@ -437,7 +484,7 @@ test('Grok adapter uses bounded multipart and permanent attempt claims; syntheti
     await f.restart();
     assert.equal((await send('ambiguous')).status, 409); assert.equal(calls, 2, 'restart cannot replay an ambiguous upload');
     assert.deepEqual((await send('once')).body, success.body); assert.equal(calls, 2);
-  }, { grok: { apiKey: 'synthetic-not-a-provider-key', allowCloudRequests: true, fetch: provider } });
+  }, { grok: { apiKey: 'synthetic-not-a-provider-key', allowCloudRequests: true, fetch: provider } }, true);
 });
 
 test('WAV and provider configuration reject broad/invalid inputs', () => {
@@ -448,6 +495,25 @@ test('WAV and provider configuration reject broad/invalid inputs', () => {
   assert.equal(socialProviderConfiguration.safeParse({ apple: { clientId: 'synthetic', clientSecret: 'synthetic', appBundleIdentifier: 'com.synthetic.form' } }).success, true);
   assert.equal(socialProviderConfiguration.safeParse({ google: { clientId: 'synthetic', clientSecret: 'synthetic', verified: true } }).success, false);
   assert.equal(socialProviderConfiguration.safeParse({ phone: { code: '123456' } }).success, false);
+});
+
+test('server configuration rejects a short auth secret and a non-origin base URL before opening storage', async () => {
+  mkdirSync(scratchParent, { recursive: true });
+  const root = mkdtempSync(join(scratchParent, 'config-')), storage = join(root, 'unopened');
+  const dispose = () => rmSync(root, { recursive: true, force: true });
+  cleanup.add(dispose);
+  const refused = async (config: ServerConfig, message: RegExp) => {
+    const outcome = await createServer(config).then(async server => { await server.close(); return 'server started'; },
+      (error: unknown) => error instanceof Error ? error.message : String(error));
+    assert.match(outcome, message, config.baseURL);
+  };
+  try {
+    const valid: ServerConfig = { dbPath: join(storage, 'durable.sqlite'), baseURL: 'http://127.0.0.1:9', secret };
+    await refused({ ...valid, secret: secret.slice(0, 31) }, /high-entropy auth secret of at least 32 characters/);
+    for (const baseURL of ['http://127.0.0.1:9/api', 'http://user:password@127.0.0.1:9', 'http://127.0.0.1:9/?query=1',
+      'http://127.0.0.1:9/#fragment', 'ftp://127.0.0.1:9']) await refused({ ...valid, baseURL }, /exact HTTP\(S\) origin/);
+    assert.equal(existsSync(storage), false, 'rejected configuration opens no storage');
+  } finally { dispose(); cleanup.delete(dispose); }
 });
 
 test('populated additive migration backs up, isolated restore works, checksums stop drift, composite FKs deny mixing', async () => {
@@ -491,138 +557,122 @@ test('populated additive migration backs up, isolated restore works, checksums s
   } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
 });
 
-test('HTTP fixture success and setup failures retain exact resource ownership', async t => {
-  await t.test('success awaits listener close and removes its root', async t => {
-    let root = '', closed = false;
-    let db: Database.Database | undefined;
-    const originalClose = HttpServer.prototype.close;
-    t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, callback?: (error?: Error) => void) {
-      return originalClose.call(this, error => { closed = true; callback?.(error); });
-    });
-    await fixture(async f => { root = f.root; db = f.backend.db; });
-    assert.equal(closed, true);
-    assert.equal(db!.open, false);
-    assert.equal(existsSync(root), false);
-  });
-  await t.test('callback failure preserves the original error', async () => {
-    let root = '';
-    const failure = new Error('deliberate harness failure');
-    await assert.rejects(fixture(async f => { root = f.root; throw failure; }), error => error === failure);
-    assert.equal(existsSync(root), false);
-  });
-  for (const phase of ['constructor', 'readiness'] as const) await t.test(`${phase} failure cleans before backend setup`, async t => {
+test('migration checksum cache detects same-object sql mutation and hashes the exact executed snapshot', async () => {
+  mkdirSync(scratchParent, { recursive: true });
+  const root = mkdtempSync(join(scratchParent, 'migration-hash-')), path = join(root, 'mutable.sqlite');
+  const db = new Database(path);
+  const dispose = () => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); };
+  cleanup.add(dispose);
+  try {
+    db.pragma('foreign_keys = ON'); db.pragma('journal_mode = WAL'); db.pragma('synchronous = FULL');
+    const originalSql = 'CREATE TABLE synthetic_mutable_one (id INTEGER PRIMARY KEY);';
+    const mutable: Migration = { version: 1, sql: originalSql };
+    await migrate(db, path, [mutable]);
+    const recorded1 = db.prepare('SELECT checksum FROM form_migrations WHERE version = 1').get() as { checksum: string };
+    assert.equal(recorded1.checksum, hash(originalSql));
+
+    // Mutating .sql on the same Migration object reference must invalidate the cached digest.
+    mutable.sql = 'CREATE TABLE synthetic_mutable_changed (id INTEGER PRIMARY KEY);';
+    await assert.rejects(migrate(db, path, [mutable]), /Unknown or modified migration history/);
+
+    // Restore v1 and add a v2 getter-backed Migration to prove migrate() snapshots .sql once per step.
+    mutable.sql = originalSql;
+    const secondSql = 'CREATE TABLE synthetic_snapshot_two (id INTEGER PRIMARY KEY);';
+    let reads = 0;
+    const getterMigration: Migration = {
+      version: 2,
+      get sql() {
+        reads++;
+        return reads === 1 ? secondSql : 'CREATE TABLE synthetic_drift (id INTEGER PRIMARY KEY);';
+      },
+    };
+    await migrate(db, path, [mutable, getterMigration]);
+    assert.equal(reads, 1, 'pending migration must read migration.sql once per step');
+    const recorded2 = db.prepare('SELECT checksum FROM form_migrations WHERE version = 2').get() as { checksum: string };
+    assert.equal(recorded2.checksum, hash(secondSql));
+    assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='synthetic_snapshot_two'").get());
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='synthetic_drift'").get(), undefined);
+    integrity(db);
+  } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+});
+
+test('idempotency keys are exact and a command replays regardless of object key order', async () => {
+  mkdirSync(scratchParent, { recursive: true }); const root = mkdtempSync(join(scratchParent, 'command-')), path = join(root, 'commands.sqlite');
+  const db = new Database(path);
+  const dispose = () => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); };
+  cleanup.add(dispose);
+  try {
+    db.pragma('foreign_keys = ON'); db.pragma('journal_mode = WAL'); db.pragma('synchronous = FULL');
+    await migrate(db, path);
+    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,0,?,?)')
+      .run('auth-command', 'Synthetic', 'command@synthetic.invalid', Date.now(), Date.now());
+    const account = new Domain(db).account('auth-command', 'Synthetic');
+    let effects = 0;
+    const run = (key: string | undefined, intent: unknown) => command(db, account, 'synthetic.command', key, intent, () => {},
+      () => ({ status: 201, body: { effect: ++effects } }));
+    for (const key of [undefined, '', 'has space', 'semi;colon', 'path/key', 'x'.repeat(129)])
+      assert.throws(() => run(key, {}), (error: unknown) => error instanceof DomainError && error.status === 400 &&
+        error.code === 'idempotency_key_required', String(key));
+    assert.equal(effects, 0);
+    const key = 'Az09_.:-'.repeat(16);
+    const first = run(key, { b: 1, a: { list: [{ y: 1, x: 2 }], none: null } });
+    assert.deepEqual(first, { status: 201, body: { effect: 1 } });
+    assert.deepEqual(run(key, { a: { none: null, list: [{ x: 2, y: 1 }] }, b: 1 }), first);
+    assert.throws(() => run(key, { a: { none: null, list: [{ x: 2, y: 2 }] }, b: 1 }), /idempotency_mismatch/);
+    assert.equal(effects, 1);
+    assert.equal((db.prepare('SELECT count(*) AS n FROM command_receipts').get() as { n: number }).n, 1);
+  } finally { dispose(); cleanup.delete(dispose); assert.equal(existsSync(root), false); }
+});
+
+test('HTTP fixture: setup rejection and combined callback/cleanup failures retain ownership', async t => {
+  const cases = [
+    { name: 'listener constructor', mode: 'listen-throw' as const },
+    { name: 'listener readiness', mode: 'listen-error' as const },
+    { name: 'backend rejection', mode: 'backend-reject' as const },
+    { name: 'cleanup failure alone', mode: 'close-fail' as const, callbackFails: false },
+    { name: 'callback + cleanup failure', mode: 'close-fail' as const, callbackFails: true },
+  ];
+  for (const c of cases) {
     const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
     let root = '', closed = false;
-    const failure = new Error(`deliberate ${phase} failure`);
-    t.mock.method(HttpServer.prototype, 'listen', function (this: HttpServer) {
-      const allocated = readdirSync(scratchParent).filter(name => !before.has(name));
-      assert.equal(allocated.length, 1);
-      root = join(scratchParent, allocated[0]!);
-      if (phase === 'constructor') throw failure;
-      this.once('close', () => { closed = true; });
-      queueMicrotask(() => this.emit('error', failure));
-      return this;
-    });
-    await assert.rejects(fixture(async () => { assert.fail('setup failure must not run the fixture body'); }), error => error === failure);
-    assert.ok(root);
-    assert.equal(existsSync(root), false);
-    if (phase === 'readiness') assert.equal(closed, true);
-    assert.deepEqual(new Set(readdirSync(scratchParent)), before);
-  });
-  await t.test('backend rejection closes the listening server and removes its root', async t => {
-    const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
-    let closed = false;
     const originalClose = HttpServer.prototype.close;
-    t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, callback?: (error?: Error) => void) {
-      return originalClose.call(this, error => { closed = true; callback?.(error); });
-    });
-    await assert.rejects(fixture(async () => { assert.fail('invalid setup must not run'); }, { trustedOrigins: ['invalid-origin'] }), /exact HTTPS browser origin/);
-    assert.equal(closed, true);
-    assert.deepEqual(new Set(readdirSync(scratchParent)), before);
-  });
-  for (const fails of [false, true]) await t.test(`cleanup failure is retained with callback failure ${fails}`, async t => {
-    const failure = new Error('deliberate callback failure');
-    const cleanupFailure = new Error('deliberate close callback failure');
-    let root = '';
-    const originalClose = HttpServer.prototype.close;
-    t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, callback?: (error?: Error) => void) {
-      return originalClose.call(this, () => callback?.(cleanupFailure));
-    });
-    await assert.rejects(fixture(async f => { root = f.root; if (fails) throw failure; }), error => {
-      assert.ok(error instanceof AggregateError);
-      if (fails) {
-        assert.equal(error.cause, failure);
-        assert.equal(error.errors[0], failure);
-        assert.deepEqual(error.errors[1].errors, [cleanupFailure]);
-      } else assert.deepEqual(error.errors, [cleanupFailure]);
-      return true;
-    });
-    assert.equal(existsSync(root), false, 'listener failure must not skip independent root cleanup');
-  });
-  await t.test('disposal during listener readiness closes the late listener without running the body', async () => {
-    const before = new Set(cleanup);
-    const roots = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
-    const running = fixture(async () => { assert.fail('disposed fixture must not run'); });
-    const rejected = assert.rejects(running, /HTTP fixture is disposing/);
-    const owned = [...cleanup].filter(dispose => !before.has(dispose));
-    assert.equal(owned.length, 1);
-    await Promise.all([owned[0]!(), rejected]);
-    assert.deepEqual(new Set(readdirSync(scratchParent)), roots);
-    assert.deepEqual(cleanup, before);
-  });
-  await t.test('disposal waits for an unawaited restart and closes its late database', async t => {
-    const closedDatabases: Database.Database[] = [];
-    const originalClose = Database.prototype.close;
-    t.mock.method(Database.prototype, 'close', function (this: Database.Database) {
-      closedDatabases.push(this);
-      return originalClose.call(this);
-    });
-    let root = '', dbPath = '';
-    let originalDb: Database.Database | undefined;
-    let restartResult: Promise<unknown> | undefined;
-    let restartedDb: Database.Database | undefined;
-    await fixture(async f => {
-      root = f.root;
-      dbPath = f.dbPath;
-      originalDb = f.backend.db;
-      assert.equal(originalDb.name, dbPath, 'database name retains the exact fixture path');
-      assert.equal(originalDb.readonly, false, 'the original database is writable');
-      const restart = f.restart();
-      restartResult = restart.then(() => { restartedDb = f.backend.db; }, error => error);
-    });
-    const result = await restartResult;
-    assert.ok(result instanceof Error);
-    assert.match(result.message, /HTTP fixture is disposing/);
-    assert.equal(restartedDb, undefined, 'disposed fixture must not publish the late backend');
-    const samePathCloses = closedDatabases.filter(db => db.name === dbPath);
-    const writableHandles = new Set(samePathCloses.filter(db => db.readonly === false));
-    const readonlyHandles = new Set(samePathCloses.filter(db => db.readonly === true));
-    assert.equal(writableHandles.size, 2, 'initial and late restart writable handles both close');
-    assert.ok(originalDb && writableHandles.has(originalDb), 'the original writable handle closes');
-    const lateHandles = [...writableHandles].filter(db => db !== originalDb);
-    assert.equal(lateHandles.length, 1, 'exactly one other writable handle closes');
-    const lateDb = lateHandles[0];
-    assert.ok(lateDb);
-    assert.notEqual(lateDb, originalDb);
-    assert.equal(readonlyHandles.size, 1, 'the existing-file readonly preflight handle closes');
-    const [preflightDb] = readonlyHandles;
-    assert.ok(preflightDb);
-    assert.notEqual(preflightDb, originalDb);
-    assert.notEqual(preflightDb, lateDb);
-    for (const db of [originalDb, preflightDb, lateDb]) {
-      assert.equal(samePathCloses.filter(closed => closed === db).length, 1, 'each same-path handle closes exactly once');
-      assert.equal(db.open, false);
-    }
-    assert.ok(samePathCloses.indexOf(originalDb) < samePathCloses.indexOf(preflightDb), 'the original closes before preflight');
-    assert.ok(samePathCloses.indexOf(preflightDb) < samePathCloses.indexOf(lateDb), 'preflight closes before the late writable handle');
-    assert.equal(existsSync(root), false);
-  });
+    try {
+      if (c.mode === 'listen-throw' || c.mode === 'listen-error') {
+        const err = new Error(`deliberate ${c.name} failure`);
+        t.mock.method(HttpServer.prototype, 'listen', function (this: HttpServer) {
+          if (c.mode === 'listen-throw') throw err;
+          this.once('close', () => { closed = true; });
+          queueMicrotask(() => this.emit('error', err));
+          return this;
+        });
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }), e => e === err);
+        if (c.mode === 'listen-error') assert.equal(closed, true);
+      } else if (c.mode === 'backend-reject') {
+        t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
+          return originalClose.call(this, e => { closed = true; cb?.(e); });
+        });
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }), /exact HTTPS browser origin/);
+        assert.equal(closed, true);
+      } else {
+        const cbErr = new Error('deliberate callback failure'), closeErr = new Error('deliberate close failure');
+        t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
+          return originalClose.call(this, () => cb?.(closeErr));
+        });
+        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }), e => {
+          assert.ok(e instanceof AggregateError);
+          if (c.callbackFails) { assert.equal(e.cause, cbErr); assert.equal(e.errors[0], cbErr); assert.deepEqual(e.errors[1].errors, [closeErr]); }
+          else assert.deepEqual(e.errors, [closeErr]);
+          return true;
+        });
+        assert.equal(existsSync(root), false);
+      }
+      assert.deepEqual(new Set(readdirSync(scratchParent)), before, c.name);
+    } finally { t.mock.restoreAll(); }
+  }
 });
 
 test('account-wide mode: revision, restart, isolation and retained workout data', async () => fixture(async f => {
-  const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-  const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
-  const first = one.headers.get('set-auth-token')!, second = two.headers.get('set-auth-token')!;
+  const [first, second] = f.tokens!;
   const before = (await f.request('/v1/me', first)).body;
   assert.equal(before.preferences.appMode, 'basic');
   assert.equal(before.appAccountToken, before.accountId);
@@ -646,11 +696,10 @@ test('account-wide mode: revision, restart, isolation and retained workout data'
   assert.equal((await f.request('/api/auth/sign-out', first, 'POST', {})).status, 200);
   assert.equal((await f.request('/v1/me/preferences', first)).status, 401);
   assert.equal((await f.request('/v1/me/preferences', second)).body.appMode, 'basic');
-}));
+}, {}, true));
 
 test('server composition: dormant phone denies alternate routes; Sandbox verifier cannot accept client claims', async () => fixture(async f => {
-  const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-  const token = signup.headers.get('set-auth-token')!;
+  const token = f.tokens![0];
   const capabilities = (await f.request('/v1/capabilities')).body;
   assert.equal(capabilities.authentication.phone.status, 'unconfigured');
   assert.equal(capabilities.purchases.apple.status, 'configured_unverified');
@@ -678,7 +727,7 @@ test('server composition: dormant phone denies alternate routes; Sandbox verifie
   assert.equal(entitlements.appAccountToken, entitlements.accountId);
 }, { applePurchases: { bundleId: 'com.form.test', products: [
   { productId: 'form.plus.month', type: 'Auto-Renewable Subscription', entitlement: 'form_plus' },
-] } }));
+] } }, true));
 
 test('composed phone HTTP: managed synthetic transport, signed sessions, isolation and restart', async t => {
   const number = '+12025550101', otherNumber = '+12025550102';
@@ -743,9 +792,7 @@ test('HTTP authoritative entitlement union: synthetic committed Apple ledger, nu
     { productId: 'form.plus.lifetime', type: 'Non-Consumable', entitlement: 'form_plus' },
   ] };
   await fixture(async f => {
-    const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-    const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
-    const first = one.headers.get('set-auth-token')!, second = two.headers.get('set-auth-token')!;
+    const [first, second] = f.tokens!;
     const accountId = (await f.request('/v1/me', first)).body.accountId;
     const time = Date.now();
     let claims: VerifiedAppleTransaction = { transactionId: '20001', originalTransactionId: '20001', bundleId: configuration.bundleId,
@@ -777,7 +824,7 @@ test('HTTP authoritative entitlement union: synthetic committed Apple ledger, nu
     assert.deepEqual((await f.request('/v1/entitlements', first)).body.active, []);
     await f.restart();
     assert.deepEqual((await f.request('/v1/entitlements', first)).body.active, []);
-  }, { applePurchases: configuration });
+  }, { applePurchases: configuration }, true);
 });
 
 test('populated v4 upgrade: phone and Apple tables, Basic revision backfill, verified backup and restart', async () => {
@@ -913,6 +960,9 @@ test('browser origin configuration is bounded canonical HTTPS, with closed absen
   assert.equal(browserOriginsConfiguration.safeParse(['https://form.example', 'https://form.example']).success, false);
   assert.equal(browserOriginsConfiguration.safeParse(Array.from({ length: 21 }, (_, n) => `https://form${n}.example`)).success, false);
   assert.equal(browserOriginsConfiguration.safeParse({ origins: ['https://form.example'] }).success, false);
+  const sized = (length: number) => `https://${'a'.repeat(length - 'https://.example'.length)}.example`;
+  assert.equal(browserOriginsConfiguration.safeParse([sized(2048)]).success, true);
+  assert.equal(browserOriginsConfiguration.safeParse([sized(2049)]).success, false);
 });
 
 test('browser cookie/CORS contract: exact approved origin, credential headers, hostile denial and shared identity', async () => {

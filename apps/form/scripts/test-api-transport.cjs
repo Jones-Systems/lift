@@ -86,6 +86,53 @@ test('native identity proof uses server verification and signed session transpor
   assert.equal(calls.length, 1);
 });
 
+const googleOrigin = 'https://form.example.invalid';
+const googleNonce = Buffer.alloc(32, 255).toString('base64url');
+
+test('Google uses anonymous challenge and proof requests, with no linking fields or raw-token fallback', async () => {
+  const store = storage(), calls = [];
+  const api = new FormTransport(googleOrigin, store, async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith('/sign-in/email')) return json({}, 200, { 'set-auth-token': 'original-session' });
+    if (url.endsWith('/challenge')) return json({ nonce: googleNonce });
+    return json({ token: 'raw-token' });
+  });
+  await api.signIn('first@example.invalid', 'synthetic-password');
+  const { nonce } = await api.googleChallenge();
+  assert.equal(nonce, googleNonce);
+  await assert.rejects(api.signInIdentity('google', { token: 'native-proof', nonce,
+    user: { email: 'extra@example.invalid' }, accessToken: 'not-needed' }), { code: 'missing_session' });
+  assert.deepEqual(calls.slice(1).map(({ url, init }) => [url, JSON.parse(init.body)]), [
+    [googleOrigin + '/api/auth/google/challenge', {}],
+    [googleOrigin + '/api/auth/sign-in/social', { provider: 'google', idToken: { token: 'native-proof', nonce } }],
+  ]);
+  for (const { init } of calls.slice(1)) {
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.Authorization, undefined);
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.redirect, 'error');
+  }
+  assert.equal(JSON.parse(store.value).token, 'original-session');
+});
+
+test('Google rejects malformed challenges, missing nonces, insecure origins and stale routes before sending proof', async () => {
+  let calls = 0;
+  const wrong = [null, {}, { nonce: 'short' }, { nonce: 'A'.repeat(42) + 'B' },
+    { nonce: googleNonce + '=' }, { nonce: googleNonce, token: 'unexpected' }];
+  const api = new FormTransport(googleOrigin, storage(), async () => json(wrong[calls++]));
+  for (const invalid of wrong) {
+    await assert.rejects(api.googleChallenge(), { code: 'invalid_google_challenge' });
+    if (invalid?.nonce !== googleNonce) {
+      await assert.rejects(api.signInIdentity('google', { token: 'proof', nonce: invalid?.nonce }), { code: 'invalid_identity_proof' });
+    }
+  }
+  await assert.rejects(api.googleChallenge({ isCurrent: () => false }), { code: 'session_changed' });
+  const insecure = new FormTransport(base, storage(), async () => { calls++; return json({}); });
+  await assert.rejects(insecure.googleChallenge(), { code: 'google_unavailable' });
+  await assert.rejects(insecure.signInIdentity('google', { token: 'proof', nonce: googleNonce }), { code: 'google_unavailable' });
+  assert.equal(calls, wrong.length);
+});
+
 test('phone proof exchange retains the signed session and exact caller-owned key without linking fields', async () => {
   const store = storage(); const calls = [];
   const api = new FormTransport(base, store, async (url, init) => {

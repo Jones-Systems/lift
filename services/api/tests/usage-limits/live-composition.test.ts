@@ -179,8 +179,8 @@ test('original evidence reconciles after revocation without new admission or dis
   assert.deepEqual(f.resolutions(), [{ state: 'settled', evidence_id: 'terminal-period-0' }]);
 });
 
-for (const uncertainOperation of ['reconcile', 'markUnknown'] as const) {
-  test(`a thrown ${uncertainOperation} after one applied reservation stops all later writes without compensation`, t => {
+test('a thrown reconcile or markUnknown after one applied reservation stops all later writes without compensation', t => {
+  for (const uncertainOperation of ['reconcile', 'markUnknown'] as const) {
     const f = fixture(t), a = f.admit('a', 10).admission, b = f.admit('b', 100).admission, c = f.admit('c', 200).admission;
     const plan = prepareSyntheticLiveUsage({ context, admissions: [a, b, c],
       observations: [single('a', a, 10, 20), single('b', b, 100, 110), single('c', c, 200, 210)],
@@ -205,8 +205,8 @@ for (const uncertainOperation of ['reconcile', 'markUnknown'] as const) {
     assert.deepEqual(f.db.prepare("SELECT settled,reserved,unknown FROM usage_counters WHERE period_id='period-200' AND metric='live_voice_ms'").get(),
       { settled: 0, reserved: 20, unknown: 0 });
     fails(() => applySyntheticLiveUsage(plan, f.ledger.trusted));
-  });
-}
+  }
+});
 
 test('explicit source, clock, freshness, count and resolver bounds are validated without ledger effects', t => {
   const f = fixture(t), a = f.admit('a', 10).admission;

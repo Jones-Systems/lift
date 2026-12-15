@@ -101,11 +101,13 @@ function freezePlan(plan: StoredPlan): StoredPlan {
   return captured;
 }
 
-export function TrainingSlot(ctx: HomeSlotContext) {
+type TrainingProps = HomeSlotContext & { adaptiveCoach?: boolean; adaptiveChanges?: boolean };
+
+export function TrainingSlot(ctx: TrainingProps) {
   return <TrainingHome key={`${ctx.account.accountId}:${ctx.sessionGeneration}`} {...ctx} />;
 }
 
-function TrainingHome(ctx: HomeSlotContext) {
+function TrainingHome(ctx: TrainingProps) {
   const { resources, appMode, account } = ctx;
   const loadUnit = account.preferences.loadUnit;
   const insets = useSafeAreaInsets();
@@ -438,8 +440,28 @@ function TrainingHome(ctx: HomeSlotContext) {
   // A one-off move being sent: Today, the strip and the Plan tab mark the day it lands on until the server answers.
   const landing = landingFor(scheduleSnapshot);
   const recapShown = tab === 'progress' && !needsSource && route.name === 'recap' && legacySession.status === 'ready';
-  let screen;
-  if (tab === 'coach') {
+  // Keep the session owner after first entry, even when the Coach workflow is temporarily hidden.
+  const coachVisible = tab === 'coach' && ctx.adaptiveCoach === true;
+  const coachOpened = useRef(false);
+  if (coachVisible) coachOpened.current = true;
+  let coach, screen;
+  if (coachOpened.current) {
+    const { AdaptiveCoach } = require('../adaptive/AdaptiveCoach') as typeof import('../adaptive/AdaptiveCoach');
+    // Never infer inactivity from a legacy projection of a mixed history.
+    const workoutState = openSession || activeOwner.current || (history.status === 'ready' && history.value.items.some(x => x.status === 'active'))
+      ? 'active' : start?.state.status === 'unknown' || history.status === 'error' || availability === 'unavailable'
+        || (history.status === 'ready' && history.refreshError) ? 'unavailable'
+      : history.status === 'loading' || history.refreshing || availability === 'loading' || start?.state.status === 'pending'
+        ? 'checking' : 'idle';
+    coach = <AdaptiveCoach visible={coachVisible} changesEnabled={ctx.adaptiveChanges === true}
+      onPlanChanged={() => { if (isCurrent()) void latest.current.reload(); }}
+      account={account} appMode={appMode} workoutState={workoutState}
+      plan={selectedSource ?? (selectedPlan === null ? ctx.activePlan : ctx.plans.find(p => p.id === selectedPlan) ?? null)}
+      exercises={ctx.exercises} api={resources.api} sessionGeneration={ctx.sessionGeneration}
+      isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />;
+  }
+  if (tab === 'coach' && coachVisible) screen = null;
+  else if (tab === 'coach') {
     const summaries = coachSummaries(account.preferences, scheduleSnapshot.view);
     screen = <CoachHub today={todayCard} exercises={exercises} planForCues={todayCard.kind === 'scheduled' ? todayCard.plan : ctx.activePlan}
       activePlan={ctx.activePlan} planCount={ctx.plans.length} {...summaries}
@@ -579,8 +601,9 @@ function TrainingHome(ctx: HomeSlotContext) {
               onDockHeight={height => setDockHeights(d => (d.workout === height ? d : { ...d, workout: height }))} /> : null}
       </View>
     </TabTransition> : null}
-    <TabTransition activeKey={tab} style={workoutShown ? s.hidden : undefined} testID="training-tab-content">
-      {workoutShown ? null : <ScheduleLandingProvider value={landing}>{screen}</ScheduleLandingProvider>}
+    {coach}
+    <TabTransition activeKey={tab} style={workoutShown || coachVisible ? s.hidden : undefined} testID="training-tab-content">
+      {workoutShown || coachVisible ? null : <ScheduleLandingProvider value={landing}>{screen}</ScheduleLandingProvider>}
     </TabTransition>
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
     {movementSheet.exercise ? (

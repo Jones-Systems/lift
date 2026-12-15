@@ -145,7 +145,7 @@ function Sweep() {
 const s = StyleSheet.create({
   stack: { gap: t.space.s12 },
   wash: { borderRadius: t.radius.field },
-  row: { minHeight: 64, justifyContent: 'center', gap: t.space.s8, padding: t.space.s16, borderRadius: t.radius.field, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card'), overflow: 'hidden' },
+  row: { minHeight: L.onboardingV3.rowMinHeight, justifyContent: 'center', gap: t.space.s8, padding: t.space.s16, borderRadius: t.radius.field, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line, ...surfaceStyle('card'), overflow: 'hidden' },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
   icon: { width: L.icon.standard, height: L.icon.standard, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: t.space.s2 },

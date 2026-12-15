@@ -50,13 +50,11 @@ describe('FieldError', () => {
     expect(announce).toHaveBeenCalledTimes(2);
     expect(announce).toHaveBeenLastCalledWith('Name is too long');
 
+    await view.rerender(motion(true, <FieldError message="Required" testID="err" nativeID="name-error" />));
+    expect(screen.getByText('Required')).toBeTruthy();
+
     await view.rerender(motion(false, <FieldError message={null} testID="err" nativeID="name-error" />));
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  test('renders under Reduce Motion', async () => {
-    await render(motion(true, <FieldError message="Required" />));
-    expect(screen.getByText('Required')).toBeTruthy();
   });
 });
 
@@ -109,13 +107,6 @@ describe('field integration', () => {
 });
 
 describe('InlineStatus', () => {
-  test('shows the tone icon and message with an alert role for errors', async () => {
-    await render(motion(false, <InlineStatus tone="error" message="Could not sync this set" testID="status" />));
-    expect(screen.getByText('Could not sync this set')).toBeTruthy();
-    expect(screen.getByLabelText('Could not sync this set').props.accessibilityRole).toBe('alert');
-    expect(screen.queryByTestId('status-retry')).toBeNull();
-  });
-
   test('retry shows busy on the button until the promise settles and ignores presses meanwhile', async () => {
     const gate = deferred();
     const onRetry = jest.fn(() => gate.promise);
@@ -155,18 +146,22 @@ describe('InlineStatus', () => {
     expect(screen.getByTestId('status-retry').props.accessibilityState).toMatchObject({ busy: false });
   });
 
-  test('busy tone exposes a busy state and the other tones render', async () => {
+  test('busy tone exposes busy state, error tone uses alert role without retry, and other tones render', async () => {
     const view = await render(motion(false, <InlineStatus tone="busy" message="Syncing" testID="status" />));
     expect(screen.getByLabelText('Syncing').props.accessibilityState).toMatchObject({ busy: true });
     for (const tone of ['success', 'info', 'warning', 'error'] as const) {
       await view.rerender(motion(false, <InlineStatus tone={tone} message={`Message ${tone}`} testID="status" />));
       expect(screen.getByText(`Message ${tone}`)).toBeTruthy();
+      if (tone === 'error') {
+        expect(screen.getByLabelText('Message error').props.accessibilityRole).toBe('alert');
+        expect(screen.queryByTestId('status-retry')).toBeNull();
+      }
     }
   });
 });
 
 describe('BusyIndicator', () => {
-  test('is a labelled progressbar reporting busy', async () => {
+  test('is a labelled progressbar reporting busy, or decorative when opted in', async () => {
     const view = await render(motion(false, <BusyIndicator testID="spinner" />));
     expect(screen.getByRole('progressbar')).toBeTruthy();
     expect(screen.getByTestId('spinner').props.accessibilityLabel).toBe('Loading');
@@ -174,10 +169,7 @@ describe('BusyIndicator', () => {
     await view.rerender(motion(true, <BusyIndicator testID="spinner" label="Saving workout" />));
     expect(screen.getByLabelText('Saving workout')).toBeTruthy();
     expect(screen.getByTestId('spinner').props.accessibilityState).toEqual({ busy: true });
-  });
-
-  test('can be decorative inside a control that already reports busy', async () => {
-    await render(motion(false, <BusyIndicator testID="spinner" decorative />));
+    await view.rerender(motion(false, <BusyIndicator testID="spinner" decorative />));
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByTestId('spinner', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
   });
@@ -244,24 +236,8 @@ describe('useInlineTask', () => {
 });
 
 describe('motion feedback', () => {
-  for (const reduceMotion of [false, true]) {
-    test(`Shake plays on trigger changes without throwing (reduceMotion ${reduceMotion})`, async () => {
-      const view = await render(motion(reduceMotion, <Shake trigger={0} testID="shake"><Text>content</Text></Shake>));
-      expect(screen.getByText('content')).toBeTruthy();
-      await view.rerender(motion(reduceMotion, <Shake trigger={1} testID="shake"><Text>content</Text></Shake>));
-      await view.rerender(motion(reduceMotion, <Shake trigger={2} testID="shake"><Text>content</Text></Shake>));
-      await view.rerender(motion(reduceMotion, <Shake trigger={null} testID="shake"><Text>content</Text></Shake>));
-      expect(screen.getByText('content')).toBeTruthy();
-    });
-
-    test(`Highlight plays on trigger changes without throwing (reduceMotion ${reduceMotion})`, async () => {
-      const view = await render(motion(reduceMotion, <Highlight trigger="a" tone="success" testID="hl"><Text>row</Text></Highlight>));
-      await view.rerender(motion(reduceMotion, <Highlight trigger="b" tone="success" testID="hl"><Text>row</Text></Highlight>));
-      await view.rerender(motion(reduceMotion, <Highlight trigger="c" testID="hl"><Text>row</Text></Highlight>));
-      expect(screen.getByText('row')).toBeTruthy();
-    });
-
-    test(`hooks can be restarted repeatedly (reduceMotion ${reduceMotion})`, async () => {
+  test('Shake, Highlight, and feedback hooks play and restart cleanly across Reduce Motion', async () => {
+    for (const reduceMotion of [false, true]) {
       let shake: () => void = () => undefined;
       let highlight: (tone?: 'action' | 'success' | 'error' | 'warning') => void = () => undefined;
       function Hooks() {
@@ -269,11 +245,34 @@ describe('motion feedback', () => {
         highlight = useHighlight().highlight;
         return <Text>hooks</Text>;
       }
-      await render(motion(reduceMotion, <Hooks />));
+      const view = await render(motion(reduceMotion, (
+        <>
+          <Shake trigger={0} testID="shake"><Text>content</Text></Shake>
+          <Highlight trigger="a" tone="success" testID="hl"><Text>row</Text></Highlight>
+          <Hooks />
+        </>
+      )));
+      expect(screen.getByText('content')).toBeTruthy();
+      await view.rerender(motion(reduceMotion, (
+        <>
+          <Shake trigger={1} testID="shake"><Text>content</Text></Shake>
+          <Highlight trigger="b" tone="success" testID="hl"><Text>row</Text></Highlight>
+          <Hooks />
+        </>
+      )));
+      await view.rerender(motion(reduceMotion, (
+        <>
+          <Shake trigger={null} testID="shake"><Text>content</Text></Shake>
+          <Highlight trigger="c" testID="hl"><Text>row</Text></Highlight>
+          <Hooks />
+        </>
+      )));
+      expect(screen.getByText('content')).toBeTruthy();
+      expect(screen.getByText('row')).toBeTruthy();
       expect(() => {
         shake(); shake(); shake();
         highlight(); highlight('error'); highlight('warning');
       }).not.toThrow();
-    });
-  }
+    }
+  });
 });

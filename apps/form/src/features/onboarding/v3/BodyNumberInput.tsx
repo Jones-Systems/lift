@@ -99,7 +99,7 @@ const s = StyleSheet.create({
   rowLarge: { flexWrap: 'wrap' },
   flex: { flex: 1 },
   field: {
-    flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.textAnswer.minHeight, minWidth: 96,
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.textAnswer.minHeight, minWidth: L.onboardingV3.numberMinWidth,
     paddingHorizontal: t.space.s16, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
   },
   fieldFocused: { borderColor: actionText, borderWidth: t.stroke.selection },
@@ -109,7 +109,7 @@ const s = StyleSheet.create({
     width: t.layout.frame.minimumTarget, height: t.layout.frame.minimumTarget, alignItems: 'center', justifyContent: 'center',
     borderRadius: t.radius.capsule, backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
   },
-  buttonLarge: { width: 56, height: 56 },
+  buttonLarge: { width: L.onboardingV3.stepperLarge, height: L.onboardingV3.stepperLarge },
   buttonPressed: { backgroundColor: t.color.selection },
   buttonDisabled: { backgroundColor: t.color.disabledSurface },
 });

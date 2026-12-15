@@ -38,15 +38,19 @@ function readStartupConfiguration() {
   const trustedOrigins = browserOriginsConfiguration.parse(jsonConfiguration('FORM_BROWSER_ORIGINS', []));
   const phoneInput = jsonConfiguration('FORM_PHONE', undefined);
   const phone = phoneInput === undefined ? undefined : phoneConfiguration.parse(phoneInput);
+  const starterFirstPlan = z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false));
+  const appleSandboxCheckout = z.boolean().parse(jsonConfiguration('FORM_APPLE_SANDBOX_CHECKOUT', false));
   const appleInput = jsonConfiguration('FORM_APPLE_PURCHASES', undefined);
   const applePurchases = appleInput === undefined ? undefined : validateAppleConfiguration(appleInput);
   const modules = parseRuntimeModules(jsonConfiguration('FORM_RUNTIME_MODULES', undefined), true);
+  if (appleSandboxCheckout && (!modules || !applePurchases))
+    throw new Error('Sandbox checkout requires configured purchases and runtime storage');
   if (modules) {
     if (modules.authorityDirectory === sourceRoot || modules.authorityDirectory.startsWith(sourceRoot + '/'))
       throw new Error('Authority must be outside deployment source');
     assertSeparate(modules.authorityDirectory, dbPath);
   }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, phone, applePurchases, modules };
+  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
 }
 
 async function start(): Promise<void> {
@@ -55,13 +59,13 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, phone, applePurchases, modules } = readStartupConfiguration();
+    grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
     server = await createServer({ dbPath, secret, baseURL, ...(owner ? { runtimeOwner: owner } : {}),
-      registration: registrationConfig, promos, trustedOrigins, socialProviders: {
+      starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
       }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(applePurchases ? { applePurchases } : {}) });

@@ -375,7 +375,8 @@ const deletion = (disabled: boolean) => ({
   requestId: REQUEST_ID, phase: disabled ? 'disabled_pending_purge' : 'awaiting_reauthentication', initiated: true, disabled,
   localPurged: false, complete: false, requestedAt: '2026-10-11T12:00:00Z', backupExpiryAt: null, billingCancellation: 'not_performed',
   reauthentication: 'password_only_qualified_source',
-  steps: categories.map((category, index) => ({ category, status: index === 0 ? 'retained' : 'pending', retain_until_ms: null })),
+  // A receipt still waiting for the password has every category pending; once disabled, history is retained.
+  steps: categories.map((category, index) => ({ category, status: disabled && index === 0 ? 'retained' : 'pending', retain_until_ms: null })),
 });
 const settings = () => ({ accountId: 'account-a', stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
   passwordActionReauthentication: true, phoneActionReauthentication: false, oauthActionReauthentication: false,
@@ -409,7 +410,7 @@ describe('account data screen', () => {
   test('ready: four distinct facts, an export card and a two-step danger zone starting at review', async () => {
     const { context } = lifecycle();
     await render(<AccountLifecycleScreen context={context} onBack={jest.fn()} />);
-    await screen.findByText('Exports and deletion are staged. Complete erasure and backup expiry are not confirmed.');
+    await screen.findByText('Review what happens before continuing.');
     expect(factValue('access')).toBe('Account access: Active');
     expect(factValue('erasure')).toBe('Erasure: Not requested');
     expect(factValue('backups')).toMatch(/^Backups: Expiry unknown/);
@@ -418,21 +419,24 @@ describe('account data screen', () => {
     expect(screen.getByTestId('lifecycle-danger')).toBeTruthy();
     expect(screen.getByText('Step 1 of 2')).toBeTruthy();
     expect(screen.getAllByTestId('lifecycle-password')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Review account deletion' }).props.accessibilityState?.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Start deletion request' }).props.accessibilityState?.disabled).toBe(false);
     expect(screen.queryByTestId('lifecycle-receipt')).toBeNull();
   });
 
   test('review → confirm → disabled keeps the exact controller sequence and shows an unmistakable receipt', async () => {
     const { context, calls } = lifecycle();
     await render(<AccountLifecycleScreen context={context} onBack={jest.fn()} />);
-    await screen.findByText('Exports and deletion are staged. Complete erasure and backup expiry are not confirmed.');
-    await fireEvent.press(screen.getByRole('button', { name: 'Review account deletion' }));
+    await screen.findByText('Review what happens before continuing.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Start deletion request' }));
     await screen.findByText('Step 2 of 2');
     expect(calls).toEqual(['save', 'initiate']);
     // The one password field moved into the confirmation step.
     expect(screen.getAllByTestId('lifecycle-password')).toHaveLength(1);
-    expect(screen.getByTestId('lifecycle-receipt-id').props.children).toBe(REQUEST_ID);
-    expect(String(screen.getByTestId('lifecycle-receipt-step-form_training_history').props.accessibilityLabel)).toBe('Training history: Retained');
+    expect(screen.getByTestId('lifecycle-receipt-id').props.children).toBe(`Request ${REQUEST_ID}`);
+    expect(screen.getByTestId('lifecycle-receipt-phase').props.children).toBe('Waiting for verification');
+    expect(String(screen.getByTestId('lifecycle-receipt-step-form_training_history').props.accessibilityLabel)).toBe('Training history: Pending');
+    // Export is hidden while a request is open, so the one password field is the confirmation's.
+    expect(screen.queryByTestId('lifecycle-export-card')).toBeNull();
     expect(factValue('access')).toBe('Account access: Active until you confirm with your password');
 
     const confirm = () => screen.getByRole('button', { name: 'Disable account and request erasure' });
@@ -444,7 +448,9 @@ describe('account data screen', () => {
     await fireEvent.press(confirm());
     await waitFor(() => expect(factValue('access')).toBe('Account access: Disabled'));
     expect(calls).toEqual(['save', 'initiate', 'grant', 'confirm', 'access-disabled']);
-    expect(screen.getByText('Access disabled, purge pending')).toBeTruthy();
+    expect(screen.getByText('Access disabled. Server cleanup is pending.')).toBeTruthy();
+    expect(String(screen.getByTestId('lifecycle-receipt-step-form_training_history').props.accessibilityLabel)).toBe('Training history: Retained');
+    expect(screen.getByText('Training history · retained')).toBeTruthy();
     expect(screen.getByText('Not performed')).toBeTruthy();
     expect(screen.queryByTestId('lifecycle-password')).toBeNull();
     expect(screen.getByRole('button', { name: 'Check deletion status' })).toBeTruthy();
@@ -453,9 +459,9 @@ describe('account data screen', () => {
   test('unavailable settings say so and keep every action off', async () => {
     const { context, calls } = lifecycle({ settings: { accountId: 'account-a' } });
     await render(<AccountLifecycleScreen context={context} onBack={jest.fn()} />);
-    await screen.findByText('Account export and deletion are currently unavailable.');
+    await screen.findByText('Account deletion requires a supported service, password sign-in and secure receipt storage.');
     expect(screen.getByText('Account deletion is unavailable. Secure recovery receipt storage and a configured service are required.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Review account deletion' }).props.accessibilityState?.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Start deletion request' }).props.accessibilityState?.disabled).toBe(true);
     expect(screen.queryByTestId('lifecycle-password')).toBeNull();
     expect(calls).toEqual([]);
   });
@@ -465,7 +471,7 @@ describe('account data screen', () => {
     await render(<AccountLifecycleScreen context={context} onBack={jest.fn()} />);
     await screen.findByText('A retained deletion request needs a status check before any further action.');
     expect(factValue('access')).toMatch(/Unconfirmed/);
-    expect(screen.queryByRole('button', { name: 'Review account deletion' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start deletion request' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Check deletion status' }));
     await screen.findByText('Step 2 of 2');
     expect(calls).toEqual(['status']);

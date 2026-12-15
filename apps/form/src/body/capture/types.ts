@@ -1,5 +1,6 @@
 export const PHOTO_CAPTURE_QUALIFICATION = Object.freeze({
   deviceCapture: false,
+  onDeviceAnalysis: false,
   nativeMemory: false,
   cacheBehavior: false,
   vendorBehavior: false,
@@ -13,6 +14,7 @@ export type CaptureLease = Readonly<CaptureFence & { leaseId: string; requestId?
 export type CaptureContext = CaptureFence & {
   signal: AbortSignal;
   isCurrentSession(): boolean;
+  isAnalysisConsentCurrent?(consent: PhotoAnalysisConsent): boolean;
   createRequestId?(): string;
 };
 export type CapturePurposeChoice = Readonly<{ choice: 'session_only'; consentVersion: null }
@@ -29,6 +31,34 @@ export type CaptureCloseReason = 'cancel' | 'background' | 'revoke' | 'account_c
 export type CaptureView = 'front' | 'side';
 // Opaque handles only; the native owner must keep bytes, metadata and file paths off this bridge.
 export type CaptureFrame = Readonly<{ leaseId: string; frameId: string; view: CaptureView }>;
+/** A separate affirmative decision for the pair shown. Camera access and retention choices cannot supply it. */
+export type PhotoAnalysisConsent = Readonly<{
+  purpose: 'on_device_ratios_v1';
+  decision: 'allow';
+  leaseId: string;
+  operationId: string;
+  frontFrameId: string;
+  sideFrameId: string;
+}>;
+export type PhotoAnalysisResult = Readonly<{
+  status: 'estimated';
+  source: 'vision' | 'synthetic';
+  basis: 'projected_2d';
+  qualified: false;
+  confidence: 'medium' | 'high';
+  minimumConfidence: number;
+  ratios: Readonly<{
+    shoulderWidthToHipWidth: number;
+    upperArmToForearm: number;
+    wristSpanToNoseAnkle: number;
+    torsoToLeg: number;
+  }>;
+} | {
+  status: 'unable_to_assess';
+  view: CaptureView | 'pair';
+  reason: 'no_person' | 'multiple_people' | 'uncertain_person' | 'missing_landmarks' | 'low_confidence'
+    | 'poor_framing' | 'misaligned' | 'inconsistent_pair';
+}>;
 export type CaptureScope = Readonly<CaptureFence & { shellSessionGeneration: string; choices: CaptureChoice }>;
 export type CapturePermission = Readonly<{ status: 'unavailable';
   reason: 'native_capture_unqualified' | 'native_module_missing' | 'configuration_missing' | 'native_capture_unavailable' }
@@ -61,8 +91,14 @@ export type CaptureCleanup = Readonly<{ lease: CaptureLease | null;
   status: 'released' | 'unknown'; leaseStatus: 'released' | 'unknown';
   permissionRetirement: CapturePermissionRetirement; erasureConfirmed: false }>;
 
+export interface PhotoPoseProvider {
+  // The provider response is untrusted until its exact frame identities and landmark schema have been checked.
+  analyze(lease: CaptureLease, consent: PhotoAnalysisConsent, scope: CaptureScope): Promise<unknown>;
+  isAnalysisCurrent(lease: CaptureLease, consent: PhotoAnalysisConsent, scope: CaptureScope): boolean;
+}
+
 // An acquire rejection may have had an effect. Cancel must address this exact original lease idempotently.
-export interface PhotoCapturePort extends Partial<PhotoCaptureGuidancePort> {
+export interface PhotoCapturePort extends Partial<PhotoCaptureGuidancePort>, Partial<PhotoPoseProvider> {
   readonly synthetic?: true;
   availability(): Promise<CaptureReadiness>;
   acquire(lease: CaptureLease, scope?: CaptureScope): Promise<Readonly<{ leaseId: string; requestId?: string; operationId?: string }>>;
@@ -71,12 +107,13 @@ export interface PhotoCapturePort extends Partial<PhotoCaptureGuidancePort> {
 }
 
 export type CaptureState = Readonly<{
-  phase: 'idle' | 'permission_request' | 'acquiring' | 'active' | 'capturing' | 'previewing' | 'retaking' | 'closing' | 'released' | 'unknown';
+  phase: 'idle' | 'permission_request' | 'acquiring' | 'active' | 'capturing' | 'previewing' | 'retaking' | 'analyzing' | 'closing' | 'released' | 'unknown';
   lease: CaptureLease | null;
   frames: readonly CaptureFrame[];
   previews: readonly CapturePreview[];
   permission: CapturePermission | null;
   permissionRetirement: CapturePermissionRetirement;
   previewInvalidation: 'not_requested' | 'invalidated' | 'unknown';
-  assessment: 'unable_to_assess';
+  assessment: PhotoAnalysisResult['status'];
+  analysis: PhotoAnalysisResult | null;
 }>;

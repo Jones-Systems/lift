@@ -14,7 +14,7 @@ import { useTextScale } from '../../../variants/a/theme';
 import { fadeTiming, motionScale, springConfig, staggerDelay } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { AnimatedNumber, Entrance } from '../../shared/motionPrimitives';
-import { t } from '../../shared/tokens';
+import { L, t } from '../../shared/tokens';
 import type { Weekday } from '../flow';
 import { COPY } from './copy';
 import { formatWeekTotal } from './readyModel';
@@ -97,5 +97,5 @@ const s = StyleSheet.create({
   wrap: { gap: t.space.s8 },
   ribbon: { flexDirection: 'row', minHeight: RIBBON_HEIGHT },
   column: { flex: 1, alignItems: 'center', gap: t.space.s2 },
-  todayRing: { borderWidth: 1.5, borderColor: t.color.controlBorder },
+  todayRing: { borderWidth: L.onboardingV3.todayRing, borderColor: t.color.controlBorder },
 });

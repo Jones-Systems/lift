@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { createServer, type FormServer, type ServerConfig } from '../../src/server.js';
@@ -17,7 +17,8 @@ import { selectAccountModuleMigrations } from '../../src/integration/account-mod
 import type { RuntimeOwner } from '../../src/runtime-modules/admission.js';
 import { hash, migrations, type Migration, type Sqlite } from '../../src/storage.js';
 import { baseMigrations, moduleMigrations, requestConfiguration, suppressionLedger,
-  fixture as accountFixture, install } from './account-modules/fixture.js';
+  fixture as accountFixture } from './account-modules/fixture.js';
+import { copyMigratedTemplate, copySeededStorageTemplateWithState } from '../template-db.js';
 
 const origin = 'http://127.0.0.1:47839';
 const secret = 'synthetic-numbered-body-server-secret-over-32-characters';
@@ -43,6 +44,7 @@ async function withScratch(run: (f: {
 }) => Promise<void>) {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'body-numbered-')), dbPath = join(root, 'synthetic.sqlite');
+  chmodSync(root, 0o700);
   const servers = new Set<FormServer>();
   let cleanupResult: Promise<void> | undefined;
   const cleanup = () => cleanupResult ??= (async () => {
@@ -61,8 +63,12 @@ async function withScratch(run: (f: {
   try {
     await run({ root, dbPath,
       seed(selected, mutate) {
-        const db: Sqlite = new Database(dbPath);
-        try { install(db, selected); mutate?.(db); } finally { db.close(); }
+        const key = `body-numbered-m${selected.length}-${selected.at(-1)?.version ?? 0}`;
+        copyMigratedTemplate(dbPath, key, selected);
+        if (mutate) {
+          const db: Sqlite = new Database(dbPath);
+          try { db.pragma('foreign_keys = ON'); db.transaction(() => mutate(db))(); } finally { db.close(); }
+        }
       },
       async open(config) { const server = await createServer(config); servers.add(server); return server; },
       async close(server) { if (server.db.open) await server.close(); },
@@ -287,9 +293,23 @@ test('either exact retained Body table requires a Body lifecycle adapter and unr
 });
 
 test('numbered Body server uses guarded inventory export and ledger-proved original-account suppression with purge unavailable', () => withScratch(async f => {
-  f.seed(baseMigrations); const { config, state, authority } = configuration(f.dbPath), server = await f.open(config);
+  type SeededMember = { token: string; actor: AccountContext };
+  const [one, two] = await copySeededStorageTemplateWithState<readonly [SeededMember, SeededMember]>(
+    f.dbPath,
+    'body-numbered-21-users',
+    async templatePath => {
+      copyMigratedTemplate(templatePath, `body-numbered-m${baseMigrations.length}-${baseMigrations.at(-1)?.version ?? 0}`, baseMigrations);
+      const { config: templateConfig } = configuration(templatePath);
+      const templateServer = await createServer(templateConfig);
+      try {
+        const tc = client(templateServer);
+        return [await tc.signup('one'), await tc.signup('two')] as const;
+      } finally { await templateServer.close(); }
+    },
+  );
+  const { config, state, authority } = configuration(f.dbPath), server = await f.open(config);
   assertNumberedBody(server);
-  const c = client(server), one = await c.signup('one'), two = await c.signup('two');
+  const c = client(server);
   seedHistoricalMeasurement(server.db, one.actor.accountId, waist, 'one', { value: 76.2, unit: 'cm' });
   const first = await c.request(measurements, one.token, waist, 'one');
   const secondInput = { kind: 'weight', value: 90, unit: 'kg', measuredOn: '2026-10-10', note: 'Synthetic account B must remain' };

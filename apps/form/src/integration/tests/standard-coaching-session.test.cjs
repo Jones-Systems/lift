@@ -1,7 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
@@ -13,9 +15,7 @@ function loader(mocks = {}) {
     if (Object.hasOwn(mocks, relative)) return mocks[relative];
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -93,7 +93,7 @@ function fixture({ missingTurn = false, consumerFactory = createStandardVoiceCon
   const native = { AccessibilityInfo: {}, AppState: { addEventListener(_name, listener) { listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } };
   const mocks = { react: runtimeHooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     'api/client.ts': { ApiError, commandKey: () => 'synthetic-turn-' + (++f.keys) }, 'api/resources.ts': { formResources: null },
-    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'body/index.ts': {},
+    'api/phoneSignIn.ts': {}, 'api/featureBoard.ts': {}, 'api/community.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': {},
     'native/runtime.ts': { bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) },
     'integration/sharedVoice.ts': { createSharedVoice(options) { f.hosts++; f.options.push(options); return voice; } },
     'account-lifecycle/native.ts': {}, 'integration/lifecycleSession.ts': { createLifecycleSession: options => options },
@@ -341,27 +341,29 @@ test('voice interruption Runtime records original id and signal before awaiting 
 });
 
 
-for (const reason of ['navigation', 'logout']) test(`voice exit Runtime scoped host ${reason} follows synchronous consumer stop and cleans only original dictation scope`, async () => {
-  const f = fixture();
-  try {
-    const session = f.activity().createStandardCoaching(noop);
-    await session.props.consumer.start(); await session.props.consumer.finishAndSend(); assert.ok(session.props.consumer.review());
-    const scope = f.ctx().voiceScope, originalDictation = f.dictationAdapters[0];
-    const otherScope = { account: { ...scope.account, authSessionId: 'replacement:2', accountEpoch: scope.account.accountEpoch + 1 }, isCurrent: () => true };
-    f.voice.speech(otherScope); const replacementDictation = f.dictationAdapters.at(-1);
-    const order = [];
-    f.scopeStopObserver = (captured, capturedReason) => {
-      order.push({ captured, capturedReason, aborted: f.handles[0].signal.aborted, review: session.props.consumer.review() });
-    };
-    f.voiceExit({ scope, reason });
-    assert.equal(f.handles[0].signal.aborted, true); assert.equal(session.props.consumer.review(), null);
-    await tick();
-    assert.equal(f.scopedStops.length, 1, 'The admitted exit must stop the private host as well as its Standard consumer.');
-    assert.equal(f.scopedStops[0].scope, scope); assert.equal(f.scopedStops[0].reason, reason);
-    assert.deepEqual(order, [{ captured: scope, capturedReason: reason, aborted: true, review: null }]);
-    assert.equal(originalDictation.cancels, 1); assert.equal(replacementDictation.cancels, 0);
-    assert.equal(f.events.filter(event => Array.isArray(event) && event[0] === 'host-stop').length, 0);
-  } finally { await f.dispose(); }
+test('voice exit Runtime scoped host navigation and logout follow synchronous consumer stop and clean only original dictation scope', async () => {
+  for (const reason of ['navigation', 'logout']) {
+    const f = fixture();
+    try {
+      const session = f.activity().createStandardCoaching(noop);
+      await session.props.consumer.start(); await session.props.consumer.finishAndSend(); assert.ok(session.props.consumer.review());
+      const scope = f.ctx().voiceScope, originalDictation = f.dictationAdapters[0];
+      const otherScope = { account: { ...scope.account, authSessionId: 'replacement:2', accountEpoch: scope.account.accountEpoch + 1 }, isCurrent: () => true };
+      f.voice.speech(otherScope); const replacementDictation = f.dictationAdapters.at(-1);
+      const order = [];
+      f.scopeStopObserver = (captured, capturedReason) => {
+        order.push({ captured, capturedReason, aborted: f.handles[0].signal.aborted, review: session.props.consumer.review() });
+      };
+      f.voiceExit({ scope, reason });
+      assert.equal(f.handles[0].signal.aborted, true); assert.equal(session.props.consumer.review(), null);
+      await tick();
+      assert.equal(f.scopedStops.length, 1, 'The admitted exit must stop the private host as well as its Standard consumer.');
+      assert.equal(f.scopedStops[0].scope, scope); assert.equal(f.scopedStops[0].reason, reason);
+      assert.deepEqual(order, [{ captured: scope, capturedReason: reason, aborted: true, review: null }]);
+      assert.equal(originalDictation.cancels, 1); assert.equal(replacementDictation.cancels, 0);
+      assert.equal(f.events.filter(event => Array.isArray(event) && event[0] === 'host-stop').length, 0);
+    } finally { await f.dispose(); }
+  }
 });
 
 

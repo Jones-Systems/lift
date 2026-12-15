@@ -1,7 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 // The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
 const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
@@ -57,9 +59,7 @@ function loader(mocks = {}) {
     if (path.extname(file) === '.json') return require(file);
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -211,38 +211,42 @@ test('unknown sign-out retains original token and account; only explicit retry s
     f.render(); await settle();
     assert.equal(f.data().account.accountId, 'A'); assert.equal(f.clears.length, 0); assert.equal(f.saves.length, 0);
     const commands = () => f.calls.filter(c => c.path === '/api/auth/sign-out');
-    assert.equal(commands().length, 1); assert.equal(commands()[0].authorization, 'Bearer synthetic-A');
+    assert.equal(commands().length, 1);
+    const original = commands()[0]; assert.equal(original.authorization, 'Bearer synthetic-A');
     f.signOutResponse = null;
     assert.equal((await result.retry()).status, 'saved'); f.render();
-    assert.deepEqual(commands()[1], commands()[0]); assert.equal(f.data().account, null); assert.equal(f.clears.length, 1);
+    assert.deepEqual(commands(), [original, original]);
+    assert.equal(f.data().account, null); assert.equal(f.clears.length, 1);
     await f.signIn('B'); const before = f.calls.length;
     assert.equal((await result.retry()).status, 'failed'); assert.equal(f.calls.length, before); assert.equal(f.data().account.accountId, 'B');
   } finally { f.dispose(); }
 });
 
-for (const nextId of ['B', 'A']) test(`late A reads, writes and unknown retries cannot publish or dispatch after fresh ${nextId} authentication`, async () => {
-  const f = await fixture();
-  try {
-    const oldHome = f.home(), oldSettings = f.settings(), read = deferred(), write = deferred();
-    f.readResponse = () => read.promise; f.profileResponse = () => write.promise;
-    const pendingRead = oldSettings.resources.account().then(value => ({ value }), error => ({ error }));
-    const pendingWrite = oldSettings.saveProfile({ name: 'Late private A' }); await settle();
-    f.profileResponse = () => Promise.reject(new Error('synthetic uncertain profile'));
-    const unknown = await oldSettings.saveProfile({ name: 'Unknown private A' }); assert.equal(unknown.status, 'unknown');
-    assert.equal((await oldSettings.signOut()).status, 'saved'); f.render();
-    f.readResponse = null; f.profileResponse = null; await f.signIn(nextId);
-    read.resolve(json(account('A'))); write.resolve(json({ ...account('A').profile, name: 'Late private A' }));
-    const readResult = await pendingRead, writeResult = await pendingWrite;
-    assert.ok(readResult.error instanceof f.ApiError); assert.equal(readResult.error.code, 'session_changed');
-    assert.equal(writeResult.status, 'failed'); assert.equal(writeResult.error.code, 'session_changed');
-    assert.equal(writeResult.error.originalEffectUnknown, true);
-    const before = f.calls.length;
-    assert.equal((await unknown.retry()).status, 'failed'); oldHome.openPlans(); oldHome.openSettings(); await oldSettings.reload();
-    await assert.rejects(oldSettings.resources.profile(account('A').profile, { name: 'Retained A' }), { code: 'session_changed' });
-    assert.equal(f.calls.length, before); f.render(); assert.equal(oldHome.isCurrentSession(), false);
-    assert.equal(f.data().account.accountId, nextId); assert.equal(f.data().account.profile.name, nextId);
-    assert.deepEqual(f.data().plans.map(p => p.id), [`plan-${nextId}`]); assert.deepEqual(f.routes(), [{ name: 'home' }]);
-  } finally { f.dispose(); }
+test('late A reads, writes and unknown retries cannot publish or dispatch after fresh B or A authentication', async () => {
+  for (const nextId of ['B', 'A']) {
+    const f = await fixture();
+    try {
+      const oldHome = f.home(), oldSettings = f.settings(), read = deferred(), write = deferred();
+      f.readResponse = () => read.promise; f.profileResponse = () => write.promise;
+      const pendingRead = oldSettings.resources.account().then(value => ({ value }), error => ({ error }));
+      const pendingWrite = oldSettings.saveProfile({ name: 'Late private A' }); await settle();
+      f.profileResponse = () => Promise.reject(new Error('synthetic uncertain profile'));
+      const unknown = await oldSettings.saveProfile({ name: 'Unknown private A' }); assert.equal(unknown.status, 'unknown');
+      assert.equal((await oldSettings.signOut()).status, 'saved'); f.render();
+      f.readResponse = null; f.profileResponse = null; await f.signIn(nextId);
+      read.resolve(json(account('A'))); write.resolve(json({ ...account('A').profile, name: 'Late private A' }));
+      const readResult = await pendingRead, writeResult = await pendingWrite;
+      assert.ok(readResult.error instanceof f.ApiError); assert.equal(readResult.error.code, 'session_changed');
+      assert.equal(writeResult.status, 'failed'); assert.equal(writeResult.error.code, 'session_changed');
+      assert.equal(writeResult.error.originalEffectUnknown, true);
+      const before = f.calls.length;
+      assert.equal((await unknown.retry()).status, 'failed'); oldHome.openPlans(); oldHome.openSettings(); await oldSettings.reload();
+      await assert.rejects(oldSettings.resources.profile(account('A').profile, { name: 'Retained A' }), { code: 'session_changed' });
+      assert.equal(f.calls.length, before); f.render(); assert.equal(oldHome.isCurrentSession(), false);
+      assert.equal(f.data().account.accountId, nextId); assert.equal(f.data().account.profile.name, nextId);
+      assert.deepEqual(f.data().plans.map(p => p.id), [`plan-${nextId}`]); assert.deepEqual(f.routes(), [{ name: 'home' }]);
+    } finally { f.dispose(); }
+  }
 });
 
 
@@ -262,25 +266,27 @@ function voiceConsumer(f, scope, pending = false) {
 function voiceResult() { return { outcome: { kind: 'succeeded', value: { audio: new Uint8Array([1]), mediaType: 'audio/wav' } },
   accounting: 'settled', review: { transcript: 'synthetic private review' } }; }
 
-for (const pending of [true, false]) test(`voice exit admitted shell navigation ${pending ? 'aborts a pending turn' : 'clears review'} before held route state`, async () => {
-  let voice;
-  const f = await fixture({ activitySlot: true, voiceExit: input => { void voice?.consumer.stop(input.reason); } });
-  let sending;
-  try {
-    f.home().openActivity(); f.render();
-    const scope = f.activity().voiceScope; voice = voiceConsumer(f, scope, pending);
-    await voice.consumer.start(); sending = voice.consumer.finishAndSend(); await voice.entered.promise;
-    if (!pending) { await sending; assert.ok(voice.consumer.review()); }
-    f.voiceEvents.length = 0; const routes = f.routes(); f.holdRoutes();
-    f.home().openSettings();
-    assert.equal(voice.signal().aborted, true); assert.equal(voice.consumer.review(), null);
-    assert.equal(f.routes(), routes); assert.equal(f.voiceEvents.length, 1);
-    assert.equal(f.voiceEvents[0].reason, 'navigation'); assert.equal(f.voiceEvents[0].scope, scope);
-    assert.equal(f.voiceEvents[0].currentBeforeExit, true);
-    voice.completion.resolve(voiceResult()); await sending;
-    assert.equal(voice.consumer.review(), null); f.flushRoutes(); f.render();
-    assert.equal(f.routes().at(-1).name, 'settings');
-  } finally { voice?.completion.resolve(voiceResult()); await sending; await voice?.consumer.dispose(); f.dispose(); }
+test('voice exit admitted shell navigation aborts a pending turn and clears review before held route state', async () => {
+  for (const pending of [true, false]) {
+    let voice;
+    const f = await fixture({ activitySlot: true, voiceExit: input => { void voice?.consumer.stop(input.reason); } });
+    let sending;
+    try {
+      f.home().openActivity(); f.render();
+      const scope = f.activity().voiceScope; voice = voiceConsumer(f, scope, pending);
+      await voice.consumer.start(); sending = voice.consumer.finishAndSend(); await voice.entered.promise;
+      if (!pending) { await sending; assert.ok(voice.consumer.review()); }
+      f.voiceEvents.length = 0; const routes = f.routes(); f.holdRoutes();
+      f.home().openSettings();
+      assert.equal(voice.signal().aborted, true); assert.equal(voice.consumer.review(), null);
+      assert.equal(f.routes(), routes); assert.equal(f.voiceEvents.length, 1);
+      assert.equal(f.voiceEvents[0].reason, 'navigation'); assert.equal(f.voiceEvents[0].scope, scope);
+      assert.equal(f.voiceEvents[0].currentBeforeExit, true);
+      voice.completion.resolve(voiceResult()); await sending;
+      assert.equal(voice.consumer.review(), null); f.flushRoutes(); f.render();
+      assert.equal(f.routes().at(-1).name, 'settings');
+    } finally { voice?.completion.resolve(voiceResult()); await sending; await voice?.consumer.dispose(); f.dispose(); }
+  }
 });
 
 test('voice exit epoch-first shell reset selects the original scope before its account epoch expires', async () => {
@@ -328,7 +334,7 @@ test('voice exit unknown logout retains original shell and bearer; explicit retr
     const commands = () => f.calls.filter(call => call.path === '/api/auth/sign-out');
     const originalCommand = commands()[0]; assert.equal(originalCommand.authorization, 'Bearer synthetic-A');
     f.signOutResponse = null; assert.equal((await unknown.retry()).status, 'saved'); f.render();
-    assert.deepEqual(commands()[1], originalCommand);
+    assert.deepEqual(commands()[1], originalCommand); assert.equal(f.data().account, null); assert.equal(f.clears.length, 1);
     assert.ok(dispatchEvents[1].some(event => event.reason === 'logout' && event.scope === scope));
     await f.signIn('B'); const before = f.calls.length, exits = f.voiceEvents.length;
     assert.equal((await unknown.retry()).status, 'failed'); assert.equal(f.calls.length, before); assert.equal(f.voiceEvents.length, exits);

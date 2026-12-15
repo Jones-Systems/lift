@@ -1,16 +1,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
   const cache = new Map();
   function load(name) {
     const file = path.resolve(root, name); assert.ok(file.startsWith(root + path.sep));
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} }; cache.set(file, module);
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
-      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
@@ -57,8 +57,8 @@ test('same-key retry waits for local settlement and later rejection retains unkn
   assert.throws(() => recovery.acknowledge(), { code: 'unresolved_command' });
 });
 
-for (const mismatch of ['accountId', 'resources', 'originalAuth', 'isCurrentSession']) {
-  test(`a mismatched ${mismatch} refuses owner replacement and expires reads without disabling late reports`, () => {
+test('mismatched account, resources, auth or currentness refuses owner replacement and expires reads without disabling late reports', () => {
+  for (const mismatch of ['accountId', 'resources', 'originalAuth', 'isCurrentSession']) {
     let validations = 0;
     const f = fixture(() => { validations++; return true; }), held = f.hold('original-key');
     const changes = { accountId: 'foreign', resources: { api: {} }, originalAuth: { isCurrent: () => true }, isCurrentSession: () => true };
@@ -68,8 +68,8 @@ for (const mismatch of ['accountId', 'resources', 'originalAuth', 'isCurrentSess
     assert.throws(() => f.owner.snapshot(access(f.session)), { code: 'session_changed' });
     held.report({ status: 'confirmed', settled: true, response: { deleted: true } });
     assert.equal(validations, 1);
-  });
-}
+  }
+});
 
 test('auth expiry and shell disposal latch expiry even if guards later revive', () => {
   for (const change of ['expireAuth', 'expireShell']) {
@@ -234,7 +234,7 @@ function runtimeHarness(extra = {}) {
   const resources = { api: { subscribeAuthChanges: () => ({ remove: noop }) } };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     './api/phoneSignIn': {}, './api/featureBoard': {}, './api/community': {}, './api/client': load('api/transport.ts'),
-    './api/resources': { formResources: {} }, './api/appleSignIn': {}, './body': { BodyFlow: 'BodyFlow', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
+    './api/resources': { formResources: {} }, './api/appleSignIn': {}, './api/googleSignIn': {}, './native/googleSignIn': { googleSignInAvailable: () => false }, './body': { BodyFlow: 'BodyFlow', bodyPrivacySummary: () => ({ status: 'unavailable' }) },
     './native/runtime': { bindFormNativeModule: () => null }, './integration/sharedVoice': { createSharedVoice: () => voice },
     './account-lifecycle/native': { nativeReceiptCustody: {} }, './integration/lifecycleSession': { createLifecycleSession: options => options },
     './integration/activitySession': {}, './integration/presentationPolicy': { resolvePresentationPolicy: () => ({}) },

@@ -3,9 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
-const compiled = ts.transpileModule(readFileSync(join(__dirname, '..', 'manualCommandConfirmation.ts'), 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const filename = join(__dirname, '..', 'manualCommandConfirmation.ts');
+const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+});
 const mod = { exports: {} };
 new Function('require', 'module', 'exports', compiled)(name => { throw new Error(`Unexpected runtime import ${name}`); }, mod, mod.exports);
 const { validateManualCommandConfirmation: validates } = mod.exports;

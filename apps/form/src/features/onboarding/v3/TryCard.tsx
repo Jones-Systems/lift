@@ -107,6 +107,6 @@ const s = StyleSheet.create({
   chipDone: { backgroundColor: t.color.selection, borderColor: actionText },
   chipRing: { width: L.icon.inline, height: L.icon.inline, borderRadius: t.radius.capsule, borderWidth: t.stroke.selection, borderColor: t.color.controlBorder },
   rep: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, backgroundColor: t.color.action, paddingHorizontal: t.space.s24 },
-  repLarge: { minHeight: 64 },
+  repLarge: { minHeight: L.onboardingV3.rowMinHeight },
   repDone: { backgroundColor: t.color.disabledSurface },
 });

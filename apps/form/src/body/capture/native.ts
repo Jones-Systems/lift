@@ -23,6 +23,8 @@ export function createPhotoCapturePort(module: PhotoCapturePort | null): BoundPh
     availability: module.availability.bind(module),
     acquire: module.acquire.bind(module),
     capture: module.capture.bind(module),
+    analyze: module.analyze?.bind(module),
+    isAnalysisCurrent: module.isAnalysisCurrent?.bind(module),
     cancel: module.cancel.bind(module),
     permissionStatus: module.permissionStatus?.bind(module) ?? UNAVAILABLE_PHOTO_CAPTURE_PORT.permissionStatus,
     requestPermission: module.requestPermission?.bind(module) ?? UNAVAILABLE_PHOTO_CAPTURE_PORT.requestPermission,

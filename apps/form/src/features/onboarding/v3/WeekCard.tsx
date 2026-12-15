@@ -69,12 +69,12 @@ const s = StyleSheet.create({
   card: { backgroundColor: t.color.surface, borderRadius: t.radius.field, borderWidth: t.stroke.control, borderColor: t.color.line, padding: t.space.s12, gap: t.space.s8, ...surfaceStyle('card') },
   columns: { flexDirection: 'row', alignItems: 'stretch' },
   cell: {
-    flex: 1, minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: t.space.s4, paddingVertical: t.space.s8,
+    flex: 1, minHeight: L.onboardingV3.weekDayMinHeight, alignItems: 'center', justifyContent: 'center', gap: t.space.s4, paddingVertical: t.space.s8,
     borderRadius: t.radius.small, borderWidth: t.stroke.selection, borderColor: t.color.transparent,
   },
   date: { textAlign: 'center' },
   row: {
-    minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: t.space.s12, paddingHorizontal: t.space.s8, paddingVertical: t.space.s8,
+    minHeight: L.onboardingV3.weekRowMinHeight, flexDirection: 'row', alignItems: 'center', gap: t.space.s12, paddingHorizontal: t.space.s8, paddingVertical: t.space.s8,
     borderRadius: t.radius.small, borderWidth: t.stroke.selection, borderColor: t.color.transparent,
   },
   rowText: { flex: 1, flexShrink: 1, gap: t.space.s2 },

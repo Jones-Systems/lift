@@ -295,7 +295,7 @@ for (const injection of ['sourceGroundedAnswers', 'sourceNutritionConversations'
 });
 
 test('unvalidated runtime owner is refused before reading the package', async t => {
-  const d = await deployment(t), watched = watchPackage(t);
+  const d = await deployment(t, { openSeed: true }), watched = watchPackage(t);
   let closes = 0;
   const unvalidated = { close(clean: boolean) { assert.equal(clean, false); closes++; } } as unknown as RuntimeOwner;
   await assert.rejects(createServer({ dbPath: d.path, baseURL: origin, secret, runtimeOwner: unvalidated }), /Unvalidated runtime owner/);
@@ -354,7 +354,7 @@ test('runtime close fences pending answer delivery and subsequent requests', asy
 
 test('ordinary source-only startup stays unavailable and validates explicit bytes without invoking packaged reader', async t => {
   const watched = watchPackage(t, () => assert.fail('Source-only startup must not read packaged projection'));
-  const d = await deployment(t);
+  const d = await deployment(t, { openSeed: true });
   const user = await login(d.seed, emails[0], true);
   assert.equal((await request(d.seed, '/v1/grounded-answers', user, 'POST', input())).status, 501);
   const nutrition = await request(d.seed, nutritionPrefix + '/reset-fresh-empty', user, 'POST', nutritionEnvelope());

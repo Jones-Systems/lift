@@ -132,7 +132,7 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight, step }: {
 const s = StyleSheet.create({
   footer: { paddingHorizontal: L.frame.gutter, paddingTop: L.footer.paddingTop, gap: L.footer.gap, backgroundColor: t.color.canvas, ...surfaceStyle('footer') },
   pill: { minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.button, paddingHorizontal: L.button.paddingX, paddingVertical: t.space.s16 },
-  pillLarge: { minHeight: 64 },
+  pillLarge: { minHeight: L.onboardingV3.rowMinHeight },
   variantActive: { borderColor: variantTheme?.color.actionBorder, borderWidth: variantTheme?.native.buttonBorderWidth, boxShadow: light.glow.action },
   variantInactive: { borderColor: t.color.controlBorder, borderWidth: variantTheme?.native.buttonBorderWidth },
   fill: { borderRadius: t.radius.button },

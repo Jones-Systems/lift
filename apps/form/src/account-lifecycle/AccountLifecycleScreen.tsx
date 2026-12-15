@@ -1,58 +1,67 @@
 // Account data: export, and deletion as two calm steps inside a marked danger zone, with the four facts that stay
 // true (access, erasure, backups, billing) and the deletion receipt laid out as a record. Every gate is the
 // controller's; this screen only presents its state and passes the person's input through unchanged.
-import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { createAccountLifecycleController, type LifecycleContext } from './controller';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
+import { createAccountLifecycleController, type AccountLifecycleController, type LifecycleContext } from './controller';
 import {
-  deletionStep, lifecycleFacts, lifecycleStatusTone, receiptPhaseLabel, receiptSteps,
+  deletionStep, lifecycleFacts, lifecycleStatusTone, receiptLocalCleanup, receiptPhaseLabel, receiptSteps,
   type LifecycleFact, type LifecycleGlyph, type LifecycleTone,
 } from './presentation';
 import { Icon, type IconName } from '../features/shared/icons';
 import { surfaceStyle } from '../features/shared/light';
 import { L, t } from '../features/shared/tokens';
-import { Gutter, Nav, Notice, OutlineAction, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title, Txt } from '../features/shared/ui';
+import {
+  Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title, Txt,
+} from '../features/shared/ui';
 import { useTextScale } from '../variants/a/theme';
 
-export type AccountLifecycleScreenProps = { context: LifecycleContext; onBack(): void };
-export function AccountLifecycleScreen({ context, onBack }: AccountLifecycleScreenProps) {
-  return <LifecycleSession key={`${context.api.baseURL}:${context.accountId}:${context.sessionKey}`} context={context} onBack={onBack} />;
+export type AccountLifecycleScreenProps = { context: LifecycleContext; onBack(): void; backLabel?: string };
+export function AccountLifecycleScreen(props: AccountLifecycleScreenProps) {
+  const { context } = props;
+  return <LifecycleSession key={JSON.stringify([context.api.baseURL, context.accountId, context.sessionKey])} {...props} />;
 }
 
 const DELETE_WORD = 'DELETE';
 
-function LifecycleSession({ context, onBack }: AccountLifecycleScreenProps) {
-  const [controller, setController] = useState<ReturnType<typeof createAccountLifecycleController> | null>(null);
+function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLifecycleScreenProps) {
+  const [controller, setController] = useState<AccountLifecycleController | null>(null);
   const [, render] = useState(0);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
-  useEffect(() => {
+  const clearInputs = () => { setPassword(''); setConfirmation(''); };
+  useLayoutEffect(() => {
     const next = createAccountLifecycleController(context);
     const unsubscribe = next.subscribe(() => render(value => value + 1));
+    const app = AppState.addEventListener('change', state => {
+      if (state === 'background') clearInputs();
+    });
+    clearInputs();
     setController(next);
     void next.initialize();
-    return () => { unsubscribe(); next.dispose(); };
-  }, [context.accountId, context.sessionKey, context.api.baseURL]);
+    return () => { app.remove(); unsubscribe(); next.dispose(); };
+  }, [context]);
   const state = controller?.snapshot();
+  if (state?.phase === 'disposed') return null;
   const pending = !state || state.phase === 'pending' || state.phase === 'loading';
-  const blocked = pending || state?.phase === 'unknown' || state?.phase === 'disabled' || state?.phase === 'disposed';
-  const awaiting = state?.receipt?.phase === 'awaiting_reauthentication';
-  const step = deletionStep(state);
-  const consumePassword = (action: (value: string) => Promise<void>) => {
-    const value = password; setPassword(''); setConfirmation(''); void action(value);
-  };
-  // One password field at a time: in the deletion confirmation while it waits for one, otherwise with export.
+  const blocked = pending || state?.phase === 'unknown' || state?.phase === 'disabled';
+  const showExport = !!context.deliverExport && !state?.canCheckStatus && !context.recoveryOnly;
+  const showRequest = !state?.canCheckStatus && !context.recoveryOnly;
+  const step = deletionStep(state, showRequest);
+  const back = () => { clearInputs(); onBack(); };
+  // One password field at a time: export is hidden while a request is open, so the field lives in one card only.
   const passwordField = (
     <TextAnswer label="Account password" value={password} onChangeText={setPassword} secure maxLength={128}
       autoCapitalize="none" autoComplete="current-password" testID="lifecycle-password" />
   );
+  const canConfirm = !blocked && !!state?.canConfirmDeletion && !!password && confirmation === DELETE_WORD;
   const receipt = state?.receipt ?? null;
 
-  return <Screen testID="account-lifecycle" nav={<Nav back="Account" onBack={onBack} />}>
+  return <Screen testID="account-lifecycle" nav={<Nav back={backLabel} onBack={back} />}>
     <Gutter>
-      <Title text="Your account data" />
-      <Subtitle text="Export available records or request account deletion. Some retained data and external copies remain outside these actions." />
-      <Notice kind={lifecycleStatusTone(state)} text={state?.message || 'Loading account data options…'} captureId="lifecycle-status" announce
+      <Title text={context.recoveryOnly ? 'Deletion status' : showExport ? 'Your account data' : 'Delete account'} />
+      <Subtitle text="Confirming disables access to your entire Form account. Some records may be retained. Backup expiry is unknown." />
+      <Notice kind={lifecycleStatusTone(state)} text={state?.message || 'Checking account options…'} captureId="lifecycle-status" announce
         style={s.status} />
     </Gutter>
 
@@ -63,18 +72,19 @@ function LifecycleSession({ context, onBack }: AccountLifecycleScreenProps) {
       </View>
     </Section>
 
-    <Section>
-      <Card testID="lifecycle-export-card">
-        <CardHeader glyph="save" title="Export your data" />
-        <Txt role="body" tone="secondary">Exports include a manifest of missing or retained data. A complete copy of all data is not available.</Txt>
-        {!state?.exportAvailable ? <StatusLine text="Export delivery is unavailable on this connection or device." last /> : null}
-        {!blocked && state?.exportAvailable && !awaiting ? passwordField : null}
-        {state?.exportStatus === 'delivered' ? <Badge tone="success" glyph="circle-check" text="Partial export delivered" testID="lifecycle-export-receipt" /> : null}
-        {state?.exportStatus === 'cancelled' ? <Badge tone="neutral" glyph="circle-dashed" text="Export cancelled. No saved file is confirmed." testID="lifecycle-export-receipt" /> : null}
-        <PrimaryAction label="Export available data" captureId="lifecycle-export" disabled={blocked || !state?.exportAvailable || !!state?.canCheckStatus || !password}
-          onPress={() => controller && consumePassword(value => controller.exportAccount(value))} />
-      </Card>
-    </Section>
+    {showExport ? (
+      <Section>
+        <Card testID="lifecycle-export-card">
+          <CardHeader glyph="save" title="Export your data" />
+          <Txt role="body" tone="secondary">Exports include a manifest of missing or retained data. A complete copy of all data is not available.</Txt>
+          {!state?.exportAvailable ? <StatusLine text="Export delivery is unavailable on this connection or device." last /> : passwordField}
+          {state?.exportStatus === 'delivered' ? <Badge tone="success" glyph="circle-check" text="Partial export delivered" testID="lifecycle-export-receipt" /> : null}
+          {state?.exportStatus === 'cancelled' ? <Badge tone="neutral" glyph="circle-dashed" text="Export cancelled. No saved file is confirmed." testID="lifecycle-export-receipt" /> : null}
+          <PrimaryAction label="Export available data" captureId="lifecycle-export" disabled={blocked || !state?.exportAvailable || !password}
+            onPress={() => { const value = password; clearInputs(); void controller?.exportAccount(value); }} />
+        </Card>
+      </Section>
+    ) : null}
 
     <Section>
       <View testID="lifecycle-danger" style={[s.card, surfaceStyle('card'), s.danger]}>
@@ -83,39 +93,46 @@ function LifecycleSession({ context, onBack }: AccountLifecycleScreenProps) {
           <Txt role="sectionTitle" tone="error" accessibilityRole="header" style={s.flex}>Delete account</Txt>
         </View>
         <View style={s.cardBody}>
-          <Txt role="body">Confirming disables account access. Full erasure is incomplete, backup expiry is unknown, and subscriptions are not cancelled by this action.</Txt>
-          {!state?.deletionAvailable && !state?.canCheckStatus ? <StatusLine text="Account deletion is unavailable. Secure recovery receipt storage and a configured service are required." last /> : null}
+          <Txt role="body">Deletion disables access, asks the service to erase your data and keeps a receipt on this device so you can check its status.</Txt>
+          {showRequest && !state?.deletionAvailable ? <StatusLine text="Account deletion is unavailable. Secure recovery receipt storage and a configured service are required." last /> : null}
 
           {step === 'review' ? (
-            <StepCard index={1} title="Review what deletion does" testID="lifecycle-step">
+            <StepCard index={1} title="Before you confirm" testID="lifecycle-step">
               <Consequence glyph="ban" text="Account access is disabled once you confirm with your password." />
               <Consequence glyph="trash-2" text="Erasure is requested. Some data is retained and erasure is not complete." />
               <Consequence glyph="hourglass" text="Backup expiry is unknown." />
               <Consequence glyph="circle-alert" text="Subscriptions and billing are not cancelled." />
-              <OutlineAction label="Review account deletion" testID="lifecycle-request"
-                disabled={blocked || !state?.deletionAvailable} onPress={() => { void controller?.requestDeletion(); }} />
+              <Txt role="body" tone="secondary">Start a request to save a recovery receipt on this device. You’ll need your password and a separate confirmation to disable access.</Txt>
+              <OutlineAction label="Start deletion request" testID="lifecycle-request"
+                disabled={blocked || !state?.deletionAvailable} onPress={() => { clearInputs(); void controller?.requestDeletion(); }} />
             </StepCard>
           ) : null}
 
-          {step === 'confirm' && !blocked ? (
-            <StepCard index={2} title="Confirm with your password" testID="lifecycle-step">
-              <Txt role="body" tone="secondary">Nothing is disabled until you confirm. Type {DELETE_WORD} and your password to continue.</Txt>
+          {step === 'confirm' ? (
+            <StepCard index={2} title="Confirm deletion" testID="lifecycle-step">
+              <Txt role="body" tone="secondary">Enter your password and type {DELETE_WORD}. Once you confirm, you can’t sign back in.</Txt>
               {passwordField}
               <TextAnswer label={`Type ${DELETE_WORD} to confirm`} value={confirmation} onChangeText={setConfirmation} maxLength={6}
-                autoCapitalize="characters" testID="lifecycle-confirmation" />
+                autoCapitalize="characters" autoComplete="off" testID="lifecycle-confirmation" />
               <View style={s.checks} accessible accessibilityRole="text"
                 accessibilityLabel={`${password ? 'Password entered' : 'Password needed'}. ${confirmation === DELETE_WORD ? `${DELETE_WORD} typed` : `Type ${DELETE_WORD}`}.`}>
                 <Check met={!!password} text="Password entered" />
                 <Check met={confirmation === DELETE_WORD} text={`${DELETE_WORD} typed`} />
               </View>
-              <PrimaryAction label="Disable account and request erasure" captureId="lifecycle-confirm"
-                disabled={!password || confirmation !== DELETE_WORD} onPress={() => controller && consumePassword(value => controller.confirmDeletion(value, confirmation))} />
+              <PrimaryAction label="Disable account and request erasure" captureId="lifecycle-confirm" disabled={!canConfirm}
+                onPress={() => {
+                  if (!canConfirm) return;
+                  const value = password, typed = confirmation;
+                  clearInputs();
+                  void controller?.confirmDeletion(value, typed);
+                }} />
+              {!pending ? <PlainAction label="Leave without confirming" chevron={null} captureId="lifecycle-leave" placement="centered" onPress={back} /> : null}
             </StepCard>
           ) : null}
 
           {state?.canCheckStatus ? (
             <OutlineAction label="Check deletion status" testID="lifecycle-status-check" disabled={pending}
-              onPress={() => { void controller?.checkStatus(); }} />
+              onPress={() => { clearInputs(); void controller?.checkStatus(); }} />
           ) : null}
         </View>
       </View>
@@ -124,24 +141,23 @@ function LifecycleSession({ context, onBack }: AccountLifecycleScreenProps) {
     {receipt ? (
       <Section>
         <View testID="lifecycle-receipt" style={[s.card, surfaceStyle('card'), s.receipt]}>
-          <CardHeader glyph="clipboard-list" title="Deletion receipt" />
+          <CardHeader glyph="clipboard-list" title="Last confirmed status" />
+          <Txt role="bodyStrong" testID="lifecycle-receipt-phase">{receiptPhaseLabel(receipt.phase)}</Txt>
           <Txt role="meta" tone="secondary">Keep this request ID if you contact support.</Txt>
-          <Txt role="bodyStrong" selectable testID="lifecycle-receipt-id" accessibilityLabel={`Request ID ${receipt.requestId}`}>{receipt.requestId}</Txt>
+          <Txt role="body" selectable testID="lifecycle-receipt-id" accessibilityLabel={`Request ID ${receipt.requestId}`}>{`Request ${receipt.requestId}`}</Txt>
           <View style={s.ledger}>
-            <LedgerRow label="Status" value={receiptPhaseLabel(receipt.phase)} />
             <LedgerRow label="Requested" value={formatWhen(Date.parse(receipt.requestedAt))} />
-            <LedgerRow label="Local data" value={receipt.localPurged ? 'Purge reported. Full erasure remains incomplete.' : 'Purge is not confirmed.'} />
+            <LedgerRow label="Local data" value={receiptLocalCleanup(receipt)} />
             <LedgerRow label="Backup expiry" value="Unknown" />
             <LedgerRow label="Billing cancellation" value="Not performed" last />
           </View>
           <Txt role="meta" tone="secondary" accessibilityRole="header">By category</Txt>
           <View style={s.ledger}>
-            {receiptSteps(receipt, formatWhen).map((item, index, all) => (
+            {receiptSteps(receipt, formatDay).map((item, index, all) => (
               <View key={item.category} testID={`lifecycle-receipt-step-${item.category}`} accessible accessibilityRole="text"
                 accessibilityLabel={`${item.label}: ${item.status}`} style={[s.ledgerRow, index === all.length - 1 && s.ledgerRowLast]}>
                 <Icon name={item.glyph} size={L.icon.inline} color={toneColor(item.tone)} />
-                <Txt role="body" style={s.flex}>{item.label}</Txt>
-                <Txt role="meta" tone={item.tone === 'success' ? 'success' : item.tone === 'warning' ? 'warning' : 'secondary'}>{item.status}</Txt>
+                <Txt role="body" style={s.flex}>{item.line}</Txt>
               </View>
             ))}
           </View>
@@ -149,6 +165,11 @@ function LifecycleSession({ context, onBack }: AccountLifecycleScreenProps) {
       </Section>
     ) : null}
   </Screen>;
+}
+
+/** A retention date as the service stores it: the UTC calendar day. */
+function formatDay(ms: number): string {
+  return `${new Date(ms).toISOString().slice(0, 10)} UTC`;
 }
 
 function formatWhen(ms: number): string {

@@ -6,7 +6,7 @@ import { Txt } from '../../../variants/a/primitives';
 import { useEssentialOutline, useTextScale } from '../../../variants/a/theme';
 import { Highlight } from '../../shared/motionFeedback';
 import { AnimatedNumber, PressFeedback } from '../../shared/motionPrimitives';
-import { t } from '../../shared/tokens';
+import { L, t } from '../../shared/tokens';
 import { COPY } from './copy';
 import { tileSpoken, tileValue, type BodyField, type BodyUnit } from './bodyEntry';
 
@@ -56,11 +56,11 @@ const s = StyleSheet.create({
   stack: { gap: t.space.s12 },
   wash: { borderRadius: t.radius.field },
   tile: {
-    minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12,
+    minHeight: L.onboardingV3.rowMinHeight, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12,
     paddingHorizontal: t.space.s20, paddingVertical: t.space.s12, borderRadius: t.radius.field,
     backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.line,
   },
-  tileLarge: { minHeight: 72, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: t.space.s4 },
+  tileLarge: { minHeight: L.onboardingV3.tileLargeMinHeight, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: t.space.s4 },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s4 },
   valueLarge: { alignSelf: 'flex-start' },
 });

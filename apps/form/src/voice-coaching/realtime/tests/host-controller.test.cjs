@@ -156,21 +156,25 @@ test('background during shared acquisition waits for exact late lease cleanup', 
   await f.host.dispose().local;
 });
 
-test('navigation during connection releases native audio first and awaits late peer disposal', async () => {
-  const connection = deferred(), f = fixture({ connect: () => connection.promise });
-  const starting = f.start('intent'); await f.connecting.promise;
-  f.emit('navigation');
-  let completed = false;
-  const local = f.host.stop('navigation').local.then(result => { completed = true; return result; });
-  await f.releasing.promise;
-  assert.equal(completed, false);
-  connection.resolve(f.peers[0]);
-  assert.equal((await starting).status, 'cancelled');
-  assert.equal((await local).status, 'released');
-  assert.equal(names(f).filter(name => name === 'peer_close').length, 1);
-  f.foreground();
-  assert.equal((await f.start('after-navigation')).status, 'cancelled');
-  await f.host.dispose().local;
+test('navigation and background during connection release native audio first and await late peer disposal', async () => {
+  for (const reason of ['navigation', 'background']) {
+    const connection = deferred(), f = fixture({ connect: () => connection.promise });
+    const starting = f.start('intent'); await f.connecting.promise;
+    f.emit(reason);
+    let completed = false;
+    const local = f.host.stop(reason).local.then(result => { completed = true; return result; });
+    await f.releasing.promise;
+    assert.equal(completed, false);
+    connection.resolve(f.peers[0]);
+    assert.equal((await starting).status, 'cancelled');
+    assert.equal((await local).status, 'released');
+    assert.equal(names(f).filter(name => name === 'peer_close').length, 1);
+    if (reason === 'navigation') {
+      f.foreground();
+      assert.equal((await f.start('after-navigation')).status, 'cancelled');
+    }
+    await f.host.dispose().local;
+  }
 });
 
 test('incomplete shared local cleanup blocks another admission and retains the canonical owner', async () => {
@@ -219,19 +223,6 @@ test('foreground currentness is rechecked after admission even before a lifecycl
   await f.host.settled();
   assert.equal(names(f).includes('acquire'), false);
   assert.equal(f.calls.filter(call => call[0] === 'abandon').length, 1);
-  await f.host.dispose().local;
-});
-
-test('background during peer connection invalidates it and disposes the late peer', async () => {
-  const connection = deferred(), f = fixture({ connect: () => connection.promise });
-  const starting = f.start('intent'); await f.connecting.promise;
-  f.emit('background');
-  const local = f.host.stop('background').local;
-  await f.releasing.promise;
-  connection.resolve(f.peers[0]);
-  assert.equal((await starting).status, 'cancelled');
-  assert.equal((await local).status, 'released');
-  assert.equal(f.calls.filter(call => call[0] === 'peer_close').length, 1);
   await f.host.dispose().local;
 });
 
@@ -343,67 +334,47 @@ test('external abort during admission cancels the captured signal and disposes l
   await f.host.dispose().local;
 });
 
-test('release completion never automatically triggers another admission', async () => {
-  const cleanup = deferred(), f = fixture({ release: () => cleanup.promise });
-  await f.start('intent');
-  const stopped = f.host.stop('user_stop');
-  assert.equal((await f.start('too-early')).status, 'busy');
-  assert.equal(f.preparations.length, 1);
-  cleanup.resolve(); await stopped.local;
-  assert.equal(f.preparations.length, 1);
-  assert.equal((await f.start('explicit-next-intent')).status, 'connected');
-  assert.equal(f.preparations.length, 2);
-  await f.host.dispose().local;
-});
-
-test('an uncertain preparation failure is preserved without retaining its error payload', async () => {
-  const f = fixture({ prepare: async () => { throw new Error('private network payload'); } });
-  assert.equal((await f.start('intent')).status, 'failed');
-  assert.equal((await f.host.stop('failed').local).status, 'released');
-  assert.equal(f.host.snapshot().admissionCleanup.unknown, true);
-  assert.deepEqual(f.host.snapshot().cleanupFailures, ['prepareNewAttempt']);
-  assert.equal(names(f).includes('acquire'), false);
-  await f.host.dispose().local;
-});
-
 // ---- Teardown ordering, expiry, concurrency, reconnect and unknown liability (source-level fakes only) ----
 const REASONS = ['user_stop', 'navigation', 'background', 'logout', 'account_changed', 'interruption', 'aborted', 'failed'];
-const EXPIRING = new Set(['navigation', 'logout', 'account_changed']);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const pending = promise => Promise.race([promise.then(() => 'settled'), flush().then(() => 'pending')]);
 
-for (const reason of REASONS) {
-  test(`host ${reason}: exact reason reaches native and peer release; later admission follows the host fence`, async () => {
-    const release = deferred(), f = fixture({ release: () => release.promise });
-    assert.equal((await f.start('intent')).status, 'connected');
-    const stop = f.host.stop(reason);
-    await f.releasing.promise;
-    assert.equal(f.host.snapshot().state, 'stopping');
-    assert.equal(f.host.snapshot().local, 'pending');
-    assert.equal(await pending(stop.local), 'pending');
-    // While hardware release is still in flight no admission may start, whether busy or fenced.
-    assert.equal((await f.start('too-early')).status, EXPIRING.has(reason) ? 'cancelled' : 'busy');
+async function assertHostTeardown(reason, expires) {
+  const release = deferred(), f = fixture({ release: () => release.promise });
+  assert.equal((await f.start('intent')).status, 'connected');
+  const stop = f.host.stop(reason);
+  await f.releasing.promise;
+  assert.equal(f.host.snapshot().state, 'stopping');
+  assert.equal(f.host.snapshot().local, 'pending');
+  assert.equal(await pending(stop.local), 'pending');
+  // While hardware release is still in flight no admission may start, whether busy or fenced.
+  assert.equal((await f.start('too-early')).status, expires ? 'cancelled' : 'busy');
+  assert.equal(f.preparations.length, 1);
+  release.resolve();
+  assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] });
+  assert.equal(f.preparations.length, 1);
+  assert.equal(f.host.snapshot().state, 'stopped');
+  for (const name of ['capture_stop', 'playback_stop', 'deactivate', 'release', 'peer_silence', 'peer_close']) {
+    assert.deepEqual(f.reasons.filter(entry => entry[0] === name), [[name, reason]], name);
+  }
+  const order = name => names(f).indexOf(name);
+  assert.ok(order('capture_stop') < order('deactivate') && order('playback_stop') < order('deactivate') && order('deactivate') < order('release'));
+  const next = await f.start('next-intent');
+  if (expires) {
+    assert.equal(next.status, 'cancelled');
     assert.equal(f.preparations.length, 1);
-    release.resolve();
-    assert.deepEqual(await stop.local, { status: 'released', failedSteps: [] });
-    assert.equal(f.host.snapshot().state, 'stopped');
-    for (const name of ['capture_stop', 'playback_stop', 'deactivate', 'release', 'peer_silence', 'peer_close']) {
-      assert.deepEqual(f.reasons.filter(entry => entry[0] === name), [[name, reason]], name);
-    }
-    const order = name => names(f).indexOf(name);
-    assert.ok(order('capture_stop') < order('deactivate') && order('playback_stop') < order('deactivate') && order('deactivate') < order('release'));
-    const next = await f.start('next-intent');
-    if (EXPIRING.has(reason)) {
-      assert.equal(next.status, 'cancelled');
-      assert.equal(f.preparations.length, 1);
-    } else {
-      assert.equal(next.status, 'connected');
-      assert.equal(f.preparations.length, 2);
-      assert.equal(names(f).filter(name => name === 'acquire').length, 2);
-    }
-    assert.equal((await f.host.dispose().local).status, 'released');
-  });
+  } else {
+    assert.equal(next.status, 'connected');
+    assert.equal(f.preparations.length, 2);
+    assert.equal(names(f).filter(name => name === 'acquire').length, 2);
+  }
+  assert.equal((await f.host.dispose().local).status, 'released');
 }
+
+test('host teardown reasons forward exact reason, order release, and fence only expiring reasons', async () => {
+  const expiring = new Set(['navigation', 'logout', 'account_changed']);
+  for (const reason of REASONS) await assertHostTeardown(reason, expiring.has(reason));
+});
 
 test('a second concurrent start is busy during preparation and while connected, and never reaches admission or the microphone', async () => {
   const preparation = deferred(), f = fixture({ prepare: (_, build) => preparation.promise.then(() => build('only-operation')) });
@@ -448,9 +419,15 @@ test('a transient failure is not retried by the host; the next explicit intent i
   assert.equal(f.prepared[1].attempt.observe({ type: 'response.started', responseId: 'new' }), true);
   assert.deepEqual(await stale.interrupt(), { attempted: false, failures: [] });
   assert.equal((await f.host.stop('user_stop').local).status, 'released');
-  // A transient admission failure stays visible as unknown and still does not block a later explicit start.
+  // A transient admission failure stays visible as unknown without retaining its error payload or acquiring audio.
+  const acquiresBefore = names(f).filter(name => name === 'acquire').length;
   failPrepare = true;
   assert.equal((await f.start('admission-failure')).status, 'failed');
+  assert.equal((await f.host.stop('failed').local).status, 'released');
+  assert.equal(names(f).filter(name => name === 'acquire').length, acquiresBefore);
+  assert.equal(f.host.snapshot().admissionCleanup.unknown, true);
+  assert.deepEqual(f.host.snapshot().cleanupFailures, ['prepareNewAttempt']);
+  assert.equal(JSON.stringify(f.host.snapshot()).includes('synthetic admission transient'), false);
   assert.equal((await f.start('after-admission-failure')).status, 'connected');
   assert.equal(f.host.snapshot().admissionCleanup.unknown, true);
   assert.deepEqual(f.host.snapshot().cleanupFailures, ['prepareNewAttempt']);

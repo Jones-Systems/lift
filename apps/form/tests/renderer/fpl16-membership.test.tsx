@@ -22,8 +22,9 @@ const PROOF: StoreKitProof = { transactionId: '100', originalTransactionId: '100
   revocationDateMs: null, localVerification: 'verified', productAllowed: true, jwsRepresentation: 'synthetic.receipt', source: 'purchase' };
 
 const entitlement = (active: string[] = []): Entitlements => ({ ...ACCOUNT, active,
-  grants: active.map(id => ({ id: `grant-${id}`, entitlement: id, source: 'apple', grantedAt: '2026-01-01T00:00:00Z',
-    expiresAt: '2026-02-01T00:00:00Z', environment: 'Sandbox', active: true })),
+  // The controller accepts only server-shaped `form_plus` Apple grants: eight keys, including a numeric sourceId.
+  grants: active.map(id => ({ id: `grant-${id}`, entitlement: id, source: 'apple', sourceId: PROOF.transactionId,
+    grantedAt: '2026-01-01T00:00:00Z', expiresAt: '2026-02-01T00:00:00Z', environment: 'Sandbox', active: true })),
   purchases: { status: 'unconfigured', environment: 'Sandbox', chargesEnabled: false, verification: 'apple_jws_offline', onlineCertificateRevocation: false } });
 
 const ownedFamily = (): FamilySnapshot => ({ kind: 'commercial_family', familyId: 'family-a', revision: '2', ownerAccountId: ACCOUNT.accountId,
@@ -142,12 +143,12 @@ describe('purchase and restore recovery', () => {
     expect(notified()).toEqual([Haptics.NotificationFeedbackType.Warning]);
 
     await fireEvent.press(screen.getByTestId('membership-purchase'));
-    f.server.entitlements = entitlement(['membership']);
+    f.server.entitlements = entitlement(['form_plus']);
     await fireEvent.press(screen.getByTestId('membership-check-again'));
     await waitFor(() => expect(screen.getByTestId('membership-entitlement')).toBeTruthy());
     expect(f.count('purchase')).toBe(1);
     expect(f.count('current')).toBe(1);
-    expect(screen.getByTestId('membership-grant-grant-membership')).toHaveTextContent(/Access through 2026-02-01/);
+    expect(screen.getByTestId('membership-grant-grant-form_plus')).toHaveTextContent(/Access through 2026-02-01/);
     expect(screen.queryByTestId('membership-status')).toBeNull();
     expect(screen.queryByTestId('membership-purchase')).toBeNull();
     expect(notified()).toEqual([Haptics.NotificationFeedbackType.Warning, Haptics.NotificationFeedbackType.Success]);
@@ -166,7 +167,7 @@ describe('purchase and restore recovery', () => {
     await fireEvent.press(screen.getByTestId('membership-purchase'));
     await waitFor(() => expect(statusTitle()).toHaveTextContent('Not confirmed yet'));
     expect(screen.getByTestId('membership-status')).toHaveTextContent(/finishes it with the original receipt/);
-    f.server.entitlements = entitlement(['membership']);
+    f.server.entitlements = entitlement(['form_plus']);
     await fireEvent.press(screen.getByTestId('membership-check-again'));
     await waitFor(() => expect(screen.getByTestId('membership-entitlement')).toBeTruthy());
     const deliveries = f.calls.filter(call => call.kind === 'deliver');
@@ -211,7 +212,7 @@ describe('purchase and restore recovery', () => {
     expect(screen.getByTestId('membership-redeem')).toBeDisabled();
     expect(screen.getByTestId('membership-redeem-reason')).toHaveTextContent('Enter a code first.');
     await fireEvent.changeText(screen.getByTestId('membership-code-input'), ' SYNTH ');
-    f.server.entitlements = entitlement(['membership']);
+    f.server.entitlements = entitlement(['form_plus']);
     await fireEvent.press(screen.getByTestId('membership-redeem'));
     await waitFor(() => expect(screen.getByTestId('membership-entitlement')).toBeTruthy());
     expect(f.calls.find(call => call.kind === 'redeem')?.args).toEqual(['SYNTH', 'promo-key']);
