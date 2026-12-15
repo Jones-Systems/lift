@@ -417,7 +417,7 @@ test('mounted feedback pending acknowledgement and callbacks are fenced by resou
 });
 
 test('mounted v2 uncertain create and correction retain exact intent until matching fresh readback', async () => {
-  // Full v2 load Cartesian equality lives in source-model.test.cjs; here cover each load state and mismatch axis mounted.
+  // Send every load variant, but sample readback mismatches by axis. source-model.test.cjs covers all pairs.
   const cases = [
     {
       load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'total' },
@@ -429,6 +429,11 @@ test('mounted v2 uncertain create and correction retain exact intent until match
         { state: 'notApplicable', reason: 'bodyweight' },
       ],
     },
+    { load: { state: 'knownValue', value: 0, unit: 'lb', basis: 'total' } },
+    { load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'perImplement' } },
+    { load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'perSide' } },
+    { load: { state: 'knownValue', value: 0, unit: 'kg', basis: 'assistance' } },
+    { load: { state: 'knownValue', value: 10, unit: 'kg', basis: 'total' } },
     {
       load: { state: 'unknown', confirmed: true },
       mismatches: [
@@ -444,8 +449,10 @@ test('mounted v2 uncertain create and correction retain exact intent until match
         { state: 'knownValue', value: 0, unit: 'kg', basis: 'perSide' },
       ],
     },
+    { load: { state: 'notApplicable', reason: 'unloaded' } },
+    { load: { state: 'notApplicable', reason: 'timedActivity' } },
   ];
-  for (const { load, mismatches } of cases) {
+  for (const { load, mismatches = [] } of cases) {
     let readback;
     const f = fixture({ respond(call, { ApiError }) {
       if (call.url.endsWith('/sets') || call.method === 'PATCH') throw new ApiError(0, 'lost', 'Lost', true);

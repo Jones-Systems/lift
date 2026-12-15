@@ -191,6 +191,25 @@ test('actual Settings cancel preserves A; confirmed sign-out clears caches and r
   } finally { view?.dispose(); f.dispose(); }
 });
 
+test('unknown sign-out retains original token and account; only explicit retry sends the same original revocation', async () => {
+  const f = await fixture();
+  try {
+    f.signOutResponse = () => Promise.reject(new Error('synthetic lost acknowledgement'));
+    const result = await f.settings().signOut(); assert.equal(result.status, 'unknown');
+    f.render(); await settle();
+    assert.equal(f.data().account.accountId, 'A'); assert.equal(f.clears.length, 0); assert.equal(f.saves.length, 0);
+    const commands = () => f.calls.filter(c => c.path === '/api/auth/sign-out');
+    assert.equal(commands().length, 1);
+    const original = commands()[0]; assert.equal(original.authorization, 'Bearer synthetic-A');
+    f.signOutResponse = null;
+    assert.equal((await result.retry()).status, 'saved'); f.render();
+    assert.deepEqual(commands(), [original, original]);
+    assert.equal(f.data().account, null); assert.equal(f.clears.length, 1);
+    await f.signIn('B'); const before = f.calls.length;
+    assert.equal((await result.retry()).status, 'failed'); assert.equal(f.calls.length, before); assert.equal(f.data().account.accountId, 'B');
+  } finally { f.dispose(); }
+});
+
 test('late A reads, writes and unknown retries cannot publish or dispatch after fresh B or A authentication', async () => {
   for (const nextId of ['B', 'A']) {
     const f = await fixture();
