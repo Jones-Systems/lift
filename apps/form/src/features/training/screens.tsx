@@ -3,6 +3,11 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Plan, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
+import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
+import { mapExerciseKind } from '../movement/exerciseMapping';
+import type { MovementPorts } from '../movement/ports';
+import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
@@ -155,10 +160,12 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
 /* ---------------- Stats (Progress tab root) ---------------- */
 
 export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, onRefresh, onOpenHistory, onOpenSession,
-  onStartWorkout }: {
+  onStartWorkout, movement = null }: {
   appMode: AppMode; stats: Remote<Stats>; history: Remote<History>; active: WorkoutSession | null;
   exercises: Record<string, Exercise>; loadUnit: LoadUnit;
   onRefresh: () => void; onOpenHistory: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
+  /** Form Check seams; absent means no Movement capabilities section. */
+  movement?: MovementPorts | null;
 }) {
   const advanced = appMode === 'advanced';
   const nav = <Nav leading={<Txt role="bodyStrong">Progress</Txt>} />;
@@ -209,6 +216,7 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
           ) : null}
         </>
       )}
+      {movement ? <Section><MovementCapabilitiesSection ports={movement} /></Section> : null}
       <Section>
         <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
         <ErrorNotice remote={history} onRetry={onRefresh} />
@@ -267,11 +275,15 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
 
 /* ---------------- Session detail (read-only) ---------------- */
 
-export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, onBack, onResume, onRetry }: {
+export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, onBack, onResume, onRetry, movement = null }: {
   appMode: AppMode; session: Remote<WorkoutSession>; exercises: Record<string, Exercise>; loadUnit: LoadUnit; backLabel: string;
   onBack: () => void; onResume: (session: WorkoutSession) => void; onRetry: () => void;
+  /** Form Check seams; absent means no Check form entries are shown. */
+  movement?: MovementPorts | null;
 }) {
   const nav = <Nav back={backLabel} onBack={onBack} />;
+  const formChecks = useSessionAssessments(movement?.assessments ?? null,
+    movement && session.status === 'ready' ? session.value.id : null);
   if (session.status !== 'ready') {
     return (
       <Screen testID="screen-session" nav={nav}>
@@ -296,14 +308,28 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
           const sets = setsOf(x, o.id);
           const confirmed = sets.filter((y) => y.status === 'confirmed').length;
           const name = exercises[o.exerciseId]?.name ?? 'Movement';
+          const confirmedSets = sets.filter((y) => y.status === 'confirmed');
+          const lastSet = confirmedSets.at(-1);
+          const formCheck = movement ? (
+            <FormCheckEntry ports={movement} assessments={formChecks} testID={`a-session-form-check-${o.id}`}
+              sets={confirmedSets.map((y) => ({ id: y.id, setNumber: y.setNumber }))}
+              target={{ exerciseKind: mapExerciseKind(exercises[o.exerciseId]?.name, o.exerciseId), exerciseLabel: name,
+                workoutSessionId: x.id, exerciseOccurrenceId: o.id, setId: lastSet?.id, setRevision: lastSet?.revision }} />
+          ) : null;
           if (appMode !== 'advanced') {
-            return <AccountRow key={o.id} label={name} value={plural(confirmed, 'set logged', 'sets logged')} last={i === list.length - 1} />;
+            return (
+              <View key={o.id}>
+                <AccountRow label={name} value={plural(confirmed, 'set logged', 'sets logged')} last={i === list.length - 1} />
+                {formCheck}
+              </View>
+            );
           }
           return (
             <View key={o.id} style={s.movement}>
               <Txt role="bodyStrong">{name}</Txt>
               <TargetTable target={o.target} unit={loadUnit}
                 rows={sets.map((set) => ({ n: set.setNumber, set, status: rowStatus(set, null, false), current: false }))} />
+              {formCheck}
             </View>
           );
         })}

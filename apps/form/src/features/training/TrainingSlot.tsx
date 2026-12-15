@@ -9,6 +9,7 @@ import { decodePlan } from '../../api/trainingCodec';
 import { TabBar } from '../../variants/a/frame';
 import type { ScreenId } from '../../types';
 import type { HomeSlotContext } from '../contract';
+import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { useCommandKey } from '../shared/commands';
 import { Notice } from '../shared/ui';
 import { t } from '../shared/tokens';
@@ -110,6 +111,8 @@ function TrainingHome(ctx: TrainingProps) {
   const canPresent = () => isCurrent() && !!ctx.renderSourceTraining && presentation.current.epoch === presentationEpoch;
 
   const exercises = useMemo(() => Object.fromEntries(ctx.exercises.map((e) => [e.id, e])) as Record<string, Exercise>, [ctx.exercises]);
+  // Form Check stays bound to this account session: a late answer from another sign-in is refused.
+  const movement = useMemo<MovementPorts>(() => movementPortsFor(resources, isCurrent), [resources, isCurrent]);
   const [tab, setTab] = useState<Tab>('today');
   const [progress, setProgress] = useState<ProgressRoute[]>([{ name: 'stats' }]);
   const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(null);
@@ -356,11 +359,11 @@ function TrainingHome(ctx: TrainingProps) {
       onOpen={(id) => openDetail(id, 'History')} onLoadMore={() => void loadMore()} onRefresh={() => void loadHistory()} onStartWorkout={() => setTab('workout')} />;
   } else if (route.name === 'session') {
     screen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={route.back}
-      onBack={popProgress} onResume={(x) => void resume(x)} onRetry={() => { popProgress(); openDetail(route.id, route.back); }} />;
+      onBack={popProgress} onResume={(x) => void resume(x)} onRetry={() => { popProgress(); openDetail(route.id, route.back); }} movement={movement} />;
   } else {
     screen = <StatsScreen appMode={appMode} stats={numericStats} history={legacyPages} active={activeSession} exercises={exercises} loadUnit={loadUnit}
       onRefresh={refreshAll} onOpenHistory={() => setProgress((r) => [...r, { name: 'history' }])}
-      onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} />;
+      onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} movement={movement} />;
   }
   const workoutShown = tab === 'workout' && !!openSession;
   const leave = () => { if (isCurrent()) { activeOwner.current = null; setOpenSession(null); void loadHistory(); } };
@@ -384,7 +387,7 @@ function TrainingHome(ctx: TrainingProps) {
             initial={openSession} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={refreshAll} onLeave={leave} onCompleted={completedSource} />
         : !isSourceSession(openSession) ? <ActiveWorkout key={openSession.id} ctx={ctx} initial={openSession} exercises={exercises} loadUnit={loadUnit}
             stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={refreshAll}
-            onLeave={leave} onCompleted={completedLegacy} /> : null}
+            onLeave={leave} onCompleted={completedLegacy} movement={movement} /> : null}
     </View> : null}
     {coach}
     {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
@@ -431,15 +434,17 @@ function ActiveSourceWorkout({ ctx, resources, initial, feedback, isCurrent, onU
   }) : <Notice kind="info" text="Source training display is unavailable." />;
 }
 
-function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthenticated, onChanged, onLeave, onCompleted }: {
+function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthenticated, onChanged, onLeave, onCompleted, movement }: {
   ctx: HomeSlotContext; initial: WorkoutSession; exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb'; stats: Stats | null;
   onUnauthenticated: () => void; onChanged: () => void; onLeave: () => void; onCompleted: (session: WorkoutSession) => void;
+  movement: MovementPorts;
 }) {
   const workout = useWorkout({ resources: ctx.resources, initial, onUnauthenticated, onCompleted, onChanged });
   // Leaving cannot discard a queued command or an unresolved completion key.
   const unresolved = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
-    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} />;
+    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')}
+    movement={movement} />;
 }
 
 const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' } });

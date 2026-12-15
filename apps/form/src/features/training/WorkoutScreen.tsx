@@ -6,6 +6,10 @@ import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stat
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
 import { useTextScale, usePrefs } from '../../variants/a/theme';
+import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { mapExerciseKind } from '../movement/exerciseMapping';
+import type { MovementPorts } from '../movement/ports';
+import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import {
@@ -23,7 +27,7 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Draft = { occurrenceId: string; reps: number; weightKg: number };
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, movement = null }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
@@ -32,6 +36,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   stats: Stats | null;
   onLeave: () => void;
   onOpenCues: (exerciseId: string) => void;
+  /** Form Check seams; absent means no Check form entry is shown. */
+  movement?: MovementPorts | null;
 }) {
   const { session, commands, notice, complete } = workout;
   const advanced = appMode === 'advanced';
@@ -49,6 +55,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const [finishOpen, setFinishOpen] = useState(false);
   const cues = useCues(resources, occurrence?.exerciseId ?? null);
   const voidAvailable = typeof resources.voidSet === 'function';
+  const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
   const active = session.status === 'active';
 
   if (!occurrence) {
@@ -225,6 +232,14 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         ) : (
           <Section tight>{loggedRows}</Section>
         )}
+        {movement ? (
+          <Section tight>
+            <FormCheckEntry key={occurrence.id} ports={movement} assessments={formChecks} testID="a-form-check"
+              sets={confirmed.map((x) => ({ id: x.id, setNumber: x.setNumber }))}
+              target={{ exerciseKind: mapExerciseKind(exercise?.name, occurrence.exerciseId), exerciseLabel: exerciseName,
+                workoutSessionId: session.id, exerciseOccurrenceId: occurrence.id, setId: last?.id, setRevision: last?.revision }} />
+          </Section>
+        ) : null}
         <Section tight>
           <Txt role="meta" tone="secondary">{TC.confirmedOnly}</Txt>
           <PlainAction label={`See all ${occurrences.length} movements`} captureId="a-all-movements" onPress={() => setListOpen(true)} />
