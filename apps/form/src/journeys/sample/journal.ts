@@ -1,5 +1,5 @@
-import { decodeScheduleChange } from '../../api/schedule';
-import type { ScheduleChange } from '../../api/domain';
+import { decodeScheduleChange, decodeScheduleTime } from '../../api/schedule';
+import type { ScheduleChange, ScheduleTime } from '../../api/domain';
 import type { Movement } from '../athlete/contract';
 import { guides } from '../catalog';
 import { civil, monday, shift } from '../dates';
@@ -13,6 +13,8 @@ export type Journal = {
   adjusted: { date: string; plan: Routine } | null;
   /** Body-weight check-ins, oldest first. Journals saved before this field read as none. */
   weights?: Weighing[];
+  /** Times of day for moved workouts, by move id. Journals saved before this field read as none. */
+  times?: Record<string, ScheduleTime>;
 };
 export const journalKey = (variant: Direction, scenario: Scenario) => 'form.journeys.1.' + variant + '.' + scenario;
 
@@ -47,7 +49,7 @@ function weighIns(now: Date): Weighing[] {
 export function createJournal(scenario: Scenario, now = new Date()): Journal {
   return { firstVisit: scenario === 'fresh', setup: initialSetup, prefs: initialPrefs, pins: {},
     changes: [], history: scenario === 'week' ? examples(now) : [], open: null, adjusted: null,
-    weights: scenario === 'week' ? weighIns(now) : [] };
+    weights: scenario === 'week' ? weighIns(now) : [], times: {} };
 }
 /** Plausible adult body weights only; anything else is a damaged journal. */
 export const weightRange = { min: 20, max: 400 };
@@ -133,6 +135,12 @@ export function decode(raw: string, scope: string): Journal {
   const weights: Weighing[] = source.weights ?? [];
   expectValue(Array.isArray(weights) && weights.every((row, i) => /^\d{4}-\d{2}-\d{2}$/.test(row.date) && isDate(row.date)
     && typeof row.kg === 'number' && row.kg >= weightRange.min && row.kg <= weightRange.max && (!i || weights[i - 1].date < row.date)));
-  return { setup, prefs, pins, adjusted, history, open, changes: changes.map(decodeScheduleChange), firstVisit,
-    weights: weights.map(({ date, kg }) => ({ date, kg })) };
+  const moves = changes.map(decodeScheduleChange);
+  // A stored time belongs to exactly one move; anything else is a damaged journal.
+  const times: Record<string, unknown> = source.times ?? {};
+  expectValue(!!times && typeof times === 'object' && !Array.isArray(times)
+    && Object.keys(times).every(id => moves.some(change => change.id === id && change.kind === 'move')));
+  return { setup, prefs, pins, adjusted, history, open, changes: moves, firstVisit,
+    weights: weights.map(({ date, kg }) => ({ date, kg })),
+    times: Object.fromEntries(Object.entries(times).map(([id, time]) => [id, decodeScheduleTime(time)])) };
 }

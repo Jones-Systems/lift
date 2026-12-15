@@ -1,5 +1,5 @@
 import type { Movement } from './athlete/contract';
-import type { Schedule, ScheduleChangeInput, SourceReportedLoad } from '../api/domain';
+import type { Schedule, ScheduleChangeInput, ScheduleTime, SourceReportedLoad } from '../api/domain';
 
 export type Direction = 'harbor' | 'tempo';
 export type Unit = 'lb' | 'kg';
@@ -41,7 +41,10 @@ export type Draft = Omit<Entry, 'id'> & { id?: string };
 export type Problem = { message: string; retry?: () => void; label?: string; dismiss?: () => void };
 export type Calendar = {
   value: Schedule | null; busy: boolean; problem?: Problem;
-  change: (change: ScheduleChangeInput) => void; undo?: () => void;
+  /** `time` is read for a move only, and only where `times` is offered. */
+  change: (change: ScheduleChangeInput, time?: ScheduleTime) => void; undo?: () => void;
+  /** True when a moved workout can also take a time of day. */
+  times?: boolean;
   /** Optional editor for weekly templates. */
   setDays?: (days: number[], planId: string) => void;
 };

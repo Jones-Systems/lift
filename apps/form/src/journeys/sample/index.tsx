@@ -79,8 +79,8 @@ function Profile({ variant, scenario, render, recover }: Props) {
     return () => { go = false; alive.current = false; };
   }, [key, read, scenario]);
 
-  const schedule = useMemo(() => journal && calendar(journal.setup, journal.history, journal.changes, today),
-    [journal?.setup, journal?.history, journal?.changes, today]);
+  const schedule = useMemo(() => journal && calendar(journal.setup, journal.history, journal.changes, today, journal.times),
+    [journal?.setup, journal?.history, journal?.changes, journal?.times, today]);
 
   if (!journal || !schedule) {
     return recover({ loading,
@@ -149,7 +149,7 @@ function Profile({ variant, scenario, render, recover }: Props) {
         if (!setup.days.length) return issue('Choose at least one day.');
         const open = startNow ? newRun(routineFor(setup, state.prefs.restSeconds, state.history, today)) : null;
         commit({ ...state, setup, firstVisit: false, adjusted: null, open, prefs: { ...state.prefs, unit: setup.unit },
-          changes: state.setup.days.join() === setup.days.join() ? state.changes : [] },
+          ...(state.setup.days.join() === setup.days.join() ? {} : { changes: [], times: {} }) },
         () => { setShow(startNow); setReceipt(null); });
       },
       changeToday(next) {
@@ -177,8 +177,8 @@ function Profile({ variant, scenario, render, recover }: Props) {
     catalog: Object.values(guides),
     plans: [plan], plan, selectPlan() { /* One local routine. */ },
     schedule: {
-      value: schedule, busy,
-      change(change) {
+      value: schedule, busy, times: true,
+      change(change, time) {
         if (!schedule.days.some(d => d.date === change.fromDate && d.status === 'planned')) return issue('Choose a planned day to move.');
         if (change.kind === 'move') {
           const to = schedule.days.find(d => d.date === change.toDate);
@@ -187,9 +187,14 @@ function Profile({ variant, scenario, render, recover }: Props) {
         }
         const at = new Date();
         const row = { ...change, id: 'change-' + at.valueOf(), createdAt: at.toISOString() };
-        commit({ ...state, changes: [...state.changes, row] });
+        const timed = change.kind === 'move' && time && time.kind !== 'any';
+        commit({ ...state, changes: [...state.changes, row], ...(timed ? { times: { ...state.times, [row.id]: time } } : {}) });
       },
-      undo: state.changes.length ? () => commit({ ...state, changes: state.changes.slice(0, -1) }) : undefined,
+      undo: state.changes.length ? () => {
+        const last = state.changes[state.changes.length - 1];
+        const times = Object.fromEntries(Object.entries(state.times ?? {}).filter(([id]) => id !== last.id));
+        commit({ ...state, changes: state.changes.slice(0, -1), times });
+      } : undefined,
     },
     body: {
       entries: state.weights ?? [],

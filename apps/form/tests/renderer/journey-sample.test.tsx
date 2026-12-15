@@ -9,6 +9,7 @@ import { FormRuntime } from '../../src/FormRuntime';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { Journeys } from '../../src/journeys';
 import { resolveLaunch } from '../../src/journeys/launch';
+import { timeText } from '../../src/journeys/dates';
 import { calendar } from '../../src/journeys/sample/calendar';
 import { createJournal, decode, encode, journalKey, type Scenario } from '../../src/journeys/sample/journal';
 import { initialSetup, routineFor, shorter } from '../../src/journeys/sample/routine';
@@ -131,6 +132,31 @@ test('a booked date requires the chosen resolution, skips survive hydration and 
   expect(calendar(initialSetup, resumed.history, resumed.changes, '2026-12-12').days.find(d => d.date === date)?.status).toBe('done');
 });
 
+test('a moved workout keeps only its own time of day, and stored times must belong to a move', () => {
+  const date = '2026-12-07';
+  const first = { id: 'first', createdAt: '2026-12-07T16:00:00Z', kind: 'move' as const, fromDate: date, toDate: '2026-12-08' };
+  const second = { id: 'second', createdAt: '2026-12-07T16:01:00Z', kind: 'move' as const, fromDate: '2026-12-08', toDate: '2026-12-10' };
+  const timed = calendar(initialSetup, [], [first], date, { first: { kind: 'exact', at: '18:15' } }).days;
+  expect(timed.find(d => d.date === '2026-12-08')?.time).toEqual({ kind: 'exact', at: '18:15' });
+  // Moving the same workout again without a time leaves it at any time.
+  const again = calendar(initialSetup, [], [first, second], date, { first: { kind: 'evening' } }).days;
+  expect(again.find(d => d.date === '2026-12-10')?.time).toBeUndefined();
+  expect(again.find(d => d.date === '2026-12-10')?.movedFrom).toBe('2026-12-08');
+  expect(['18:15', '00:00', '12:30', '07:05'].map(at => timeText({ kind: 'exact', at }))).toEqual(['6:15 PM', '12:00 AM', '12:30 PM', '7:05 AM']);
+  expect(timeText({ kind: 'morning' })).toBe('Morning');
+  expect(timeText({ kind: 'any' })).toBe('Any time');
+  const journal = createJournal('week', new Date(2026, 11, 12));
+  journal.changes = [first, { id: 'rest', createdAt: '2026-12-07T16:02:00Z', kind: 'skip', fromDate: '2026-12-09' }];
+  journal.times = { first: { kind: 'evening' } };
+  expect(decode(encode(journal, 'k'), 'k').times).toEqual({ first: { kind: 'evening' } });
+  expect(() => decode(encode({ ...journal, times: { rest: { kind: 'evening' } } }, 'k'), 'k')).toThrow();
+  expect(() => decode(encode({ ...journal, times: { first: { kind: 'exact', at: '25:00' } } }, 'k'), 'k')).toThrow();
+  // Journals saved before times existed still load.
+  const older = JSON.parse(encode(journal, 'k'));
+  delete older.times;
+  expect(decode(JSON.stringify(older), 'k').times).toEqual({});
+});
+
 test('short blocks rotate through a plan using only confirmed work in this week', () => {
   const date = '2026-12-08';
   const original = routineFor(initialSetup);
@@ -217,6 +243,59 @@ for (const variant of ['harbor', 'tempo'] as const) {
     expect(completed.history[0].id).toBe(paused.open?.id);
     expect(await AsyncStorage.getAllKeys()).toEqual([key]);
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test(variant + ' reschedules a workout to another day with a time of day, and undo removes both', async () => {
+    const key = journalKey(variant, 'week');
+    await render(local(variant, 'week'));
+    fireEvent.press(await screen.findByLabelText(variant === 'harbor' ? 'This week' : /^View week/));
+    await press('Next week');
+    await press('Reschedule');
+    expect(screen.getByRole('button', { name: 'Any time' }).props.accessibilityState.selected).toBe(true);
+    await press('Evening');
+    await press('Move workout');
+    expect(await screen.findByText(/^Moved to \w+day, \w+ \d+ · Evening\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^\w+day, \w+ \d+ · Evening$/)).toBeTruthy();
+    let saved = await read(key);
+    expect(saved.changes).toHaveLength(1);
+    expect(saved.times).toEqual({ [saved.changes[0].id]: { kind: 'evening' } });
+    await press('Undo last schedule change');
+    saved = await read(key);
+    expect(saved.changes).toHaveLength(0);
+    expect(saved.times).toEqual({});
+    fireEvent.press(screen.getAllByLabelText(/, Planned$/)[0]);
+    await press('Reschedule');
+    await press('Exact time');
+    expect(screen.getByText('7:00 AM')).toBeTruthy();
+    await press('15 minutes later');
+    await press('1 hour later');
+    expect(screen.getByText('8:15 AM')).toBeTruthy();
+    await press('Move workout');
+    expect(await screen.findByText(/^Moved to \w+day, \w+ \d+ · 8:15 AM\.$/)).toBeTruthy();
+    saved = await read(key);
+    expect(Object.values(saved.times ?? {})).toEqual([{ kind: 'exact', at: '08:15' }]);
+  });
+
+  test(variant + ' keeps logged sets of a paused workout when its day moves', async () => {
+    const harbor = variant === 'harbor';
+    const key = journalKey(variant, 'fresh');
+    await render(local(variant));
+    await press(harbor ? 'Preview my plan' : 'Quick plan');
+    await press('Start now');
+    await press(harbor ? 'Confirm set' : 'Log set 1');
+    await press('Skip rest');
+    await press(harbor ? 'Leave and resume later' : 'Return to Today and keep workout');
+    const paused = (await read(key)).open;
+    expect(paused?.sets).toHaveLength(1);
+    fireEvent.press(await screen.findByLabelText(harbor ? 'This week' : /^View week/));
+    await press('Next week');
+    await press('Reschedule');
+    expect(screen.getByText('Your 1 logged set stays saved. Resume from Today whenever you’re ready.')).toBeTruthy();
+    await press('Move workout');
+    expect(await screen.findByText(/^Moved to /)).toBeTruthy();
+    const moved = await read(key);
+    expect(moved.changes).toHaveLength(1);
+    expect(moved.open).toEqual(paused);
   });
 
   test(variant + ' demo transport slows, steps key poses and replays, and the cue card marks and changes the active cue', async () => {

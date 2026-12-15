@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { civil, dayText, makeWeek, minutes, monday, shift } from '../dates';
+import { atOf, civil, dayText, makeWeek, minuteOf, minutes, monday, shift, timeText } from '../dates';
 import type { Journey } from '../model';
-import type { ScheduleConflictChoice } from '../../api/domain';
+import type { ScheduleConflictChoice, ScheduleTime } from '../../api/domain';
 import { Icon } from './Icon';
 import { Action, Choice, CircleButton, Copy, Link, Notice, Row, Screen, useColors, Well } from './ui';
 import { s } from './tokens';
@@ -63,7 +63,7 @@ export function WeekPage({ j }: { j: Journey }) {
   const planned = calendar?.value?.days.find(d => d.date === selected);
   const rest = day.skipped || (!day.planned && !day.done);
   const time = planned?.time;
-  const when = !time || time.kind === 'any' ? '' : ' · ' + (time.kind === 'exact' ? time.at : time.kind);
+  const when = !time || time.kind === 'any' ? '' : ' · ' + timeText(time);
   const canChange = day.planned && selected >= today && !!calendar && !calendar.busy;
   const selectedRoutine = data.plans.find(plan => plan.id === planned?.planId);
   const [decision, decide] = useState(false);
@@ -111,6 +111,34 @@ export function WeekPage({ j }: { j: Journey }) {
   </Screen>;
 }
 
+const periods = ['any', 'morning', 'afternoon', 'evening', 'exact'] as const;
+/** Where an exact time starts from each period, in minutes after midnight. */
+const anchors = { any: 420, morning: 420, afternoon: 750, evening: 1080 };
+const lastMinute = 1425;
+
+function TimeOfDay({ j, time, setTime }: { j: Journey; time: ScheduleTime; setTime(next: ScheduleTime): void }) {
+  const minute = time.kind === 'exact' ? minuteOf(time.at) : anchors[time.kind];
+  const nudge = (delta: number) => setTime({ kind: 'exact', at: atOf(Math.min(lastMinute, Math.max(0, minute + delta))) });
+  return <View style={s.stack}>
+    <Copy variant="label">Time · optional</Copy>
+    <View style={s.wrap}>
+      {periods.map(kind => <Choice key={kind} label={kind === 'exact' ? 'Exact time' : timeText({ kind })}
+        selected={time.kind === kind} onPress={() => setTime(kind === 'exact' ? { kind, at: atOf(minute) } : { kind })} />)}
+    </View>
+    {time.kind === 'exact' && <Well tint>
+      <View style={s.pair}>
+        <CircleButton icon="minus" label="15 minutes earlier" onPress={() => nudge(-15)} disabled={minute <= 0} />
+        <View style={[s.fill, s.center]}><Copy variant="title" center live>{timeText(time)}</Copy></View>
+        <CircleButton icon="plus" label="15 minutes later" onPress={() => nudge(15)} disabled={minute >= lastMinute} />
+      </View>
+      <View style={j.large ? s.stack : s.pair}>
+        <Action slim tint stretch label="1 hour earlier" onPress={() => nudge(-60)} disabled={minute <= 0} />
+        <Action slim tint stretch label="1 hour later" onPress={() => nudge(60)} disabled={minute >= lastMinute} />
+      </View>
+    </Well>}
+  </View>;
+}
+
 export function Reschedule({ j }: { j: Journey }) {
   const calendar = j.data.schedule;
   const schedule = calendar?.value;
@@ -119,7 +147,9 @@ export function Reschedule({ j }: { j: Journey }) {
   const [dest, setDest] = useState(() => Array.from({ length: 7 }, (_, n) => shift(from, n + 1))
     .find(d => !schedule?.days.some(v => v.date === d && v.status !== 'skipped')) ?? shift(from, 1));
   const [choice, choose] = useState<ScheduleConflictChoice>();
-  const [submitted, sent] = useState<string>();
+  const [time, setTime] = useState<ScheduleTime>(() => schedule?.days.find(d => d.date === from)?.time ?? { kind: 'any' });
+  const [submitted, sent] = useState<{ date: string; time: ScheduleTime }>();
+  const kept = j.data.paused?.sets.length ?? 0;
   const row = schedule?.days.find(d => d.date === dest);
   const occupied = row?.status === 'planned';
   const shifting = occupied && choice === 'shift';
@@ -128,15 +158,16 @@ export function Reschedule({ j }: { j: Journey }) {
   const changed = schedule?.days.some(d => d.date === dest && d.movedFrom === from);
   useEffect(() => {
     if (submitted && changed && !calendar?.busy && !calendar?.problem) {
-      j.notify('Moved to ' + dayText(submitted, { weekday: 'long', month: 'short', day: 'numeric' }) + '.');
-      j.go('week', { date: submitted });
+      const at = calendar?.times && submitted.time.kind !== 'any' ? ' · ' + timeText(submitted.time) : '';
+      j.notify('Moved to ' + dayText(submitted.date, { weekday: 'long', month: 'short', day: 'numeric' }) + at + '.');
+      j.go('week', { date: submitted.date });
     }
   }, [submitted, changed, calendar?.busy, calendar?.problem]);
   const blocked = !calendar || calendar.busy || dest === from || dest < today || row?.status === 'done' || occupied && !choice;
   return <Screen title="Reschedule" kicker="Move a workout" onBack={j.back}
     footer={<><Action label={calendar?.busy ? 'Moving…' : shifting ? 'Move and shift future workouts' : 'Move workout'} disabled={blocked} onPress={() => {
-      sent(dest);
-      calendar?.change({ kind: 'move', fromDate: from, toDate: dest, ...(occupied && choice ? { onConflict: choice } : {}) });
+      sent({ date: dest, time });
+      calendar?.change({ kind: 'move', fromDate: from, toDate: dest, ...(occupied && choice ? { onConflict: choice } : {}) }, time);
     }} /><Link label="Keep original day" onPress={j.back} disabled={calendar?.busy} /></>}>
     <Copy>Choose a new day for {dayText(from, { weekday: 'long' })}’s workout.</Copy>
     <Days j={j} selected={dest} exclude={from} select={d => { choose(undefined); setDest(d); sent(undefined); }} />
@@ -155,6 +186,8 @@ export function Reschedule({ j }: { j: Journey }) {
       </>}
       {row?.status === 'done' && <Copy>Choose a day without a completed workout.</Copy>}
     </Well>
+    {calendar?.times && <TimeOfDay j={j} time={time} setTime={setTime} />}
+    {kept > 0 && <Copy variant="note">Your {kept} logged {kept === 1 ? 'set stays' : 'sets stay'} saved. Resume from Today whenever you’re ready.</Copy>}
     {calendar?.problem && <Notice issue={calendar.problem} />}
   </Screen>;
 }

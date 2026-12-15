@@ -1,8 +1,9 @@
-import type { Schedule, ScheduleChange, ScheduleDay, ScheduleWeekday } from '../../api/domain';
+import type { Schedule, ScheduleChange, ScheduleDay, ScheduleTime, ScheduleWeekday } from '../../api/domain';
 import { civil, monday, shift, weekday } from '../dates';
 import type { Session, Setup } from '../port';
 
-export function calendar(setup: Setup, history: Session[], changes: ScheduleChange[], today = civil()): Schedule {
+export function calendar(setup: Setup, history: Session[], changes: ScheduleChange[], today = civil(),
+  times: Record<string, ScheduleTime> = {}): Schedule {
   const template = setup.days.map(day => ({ weekday: day as ScheduleWeekday, planId: 'sample-plan' }));
   const name = setup.minutes === 5 ? 'Quick block' : 'Full body';
   const start = shift(monday(today), -14);
@@ -46,7 +47,11 @@ export function calendar(setup: Setup, history: Session[], changes: ScheduleChan
         days.set(from.date, { ...existing, date: from.date, movedFrom: existing.date, changeId: change.id });
       }
     }
-    days.set(change.toDate, { ...from, date: change.toDate, movedFrom: from.date, changeId: change.id });
+    // Each move sets its own time of day; an earlier move's time never carries over.
+    const { time: _earlier, ...moved } = from;
+    const time = times[change.id];
+    days.set(change.toDate, { ...moved, date: change.toDate, movedFrom: from.date, changeId: change.id,
+      ...(time && time.kind !== 'any' ? { time } : {}) });
   }
   for (const completed of history) {
     if (!completed.completedAt || completed.sets.length === 0) continue;

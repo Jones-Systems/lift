@@ -1,3 +1,4 @@
+import type { ScheduleTime } from '../api/domain';
 import type { JourneyPort, Session } from './port';
 import type { Week } from './model';
 
@@ -24,6 +25,14 @@ export const dayText = (iso: string, format: Intl.DateTimeFormatOptions = { week
 export const elapsed = (run: Session) => Math.max(0, Math.round(((run.completedAt ? Date.parse(run.completedAt) : Date.now()) - Date.parse(run.startedAt)) / 1000));
 export const clockText = (seconds: number) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 export const minutes = (run: Session) => Math.round(elapsed(run) / 60);
+/** Schedule times are wall-clock `HH:MM` strings, shown on a 12-hour clock. */
+export const minuteOf = (at: string) => Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5));
+export const atOf = (minute: number) => String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+export function timeText(time: ScheduleTime) {
+  if (time.kind !== 'exact') return time.kind === 'any' ? 'Any time' : time.kind[0].toUpperCase() + time.kind.slice(1);
+  const hour = Math.floor(minuteOf(time.at) / 60);
+  return (hour % 12 || 12) + ':' + time.at.slice(3, 5) + (hour < 12 ? ' AM' : ' PM');
+}
 
 export function makeWeek(data: JourneyPort, day?: string): Week {
   const schedule = data.schedule?.value;
