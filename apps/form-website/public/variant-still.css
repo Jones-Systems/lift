@@ -5,7 +5,7 @@
   --st-clay:#7d4f33;--st-clay-soft:#f1e5da;--st-slate:#3d4a5c;--st-slate-soft:#e4e9ee;
   --st-display:'Instrument Serif','Iowan Old Style',Georgia,serif;
   --v-bg:var(--st-fog);--v-surface:var(--st-paper);--v-soft:var(--st-mist);--v-softer:#f3f5f2;--v-ink:var(--st-ink);--v-secondary:var(--st-muted);--v-rule:var(--st-rule);--v-amber:var(--st-sage);--v-amber-deep:#7c9484;--v-link:var(--st-evergreen);--v-heading:var(--st-display);
-  --k-accent:var(--st-evergreen);--k-on-accent:var(--st-glow);
+  --k-accent:var(--st-evergreen);--k-on-accent:var(--st-glow);--k-on:var(--st-evergreen);--k-on-text:var(--st-glow);
   --k-kept:var(--st-moss);--k-kept-soft:var(--st-sage-soft);--k-trim:var(--st-clay);--k-trim-soft:var(--st-clay-soft);--k-why:var(--st-slate);--k-why-soft:var(--st-slate-soft);
   --k-seg-prep:#b7c4ba;--k-seg-main:var(--st-evergreen);--k-seg-main-2:var(--st-moss);--k-seg-main-3:#6b8576;--k-seg-extra:var(--st-clay);--k-seg-finish:#c2a273;--k-phone-frame:var(--st-ink);--k-radius:20px;
 }
@@ -137,6 +137,10 @@
   .st-conversation{padding-block:60px}
   .st-conversation-grid{grid-template-columns:1fr}
   .st-phone-rail{position:static;grid-column:1;grid-row:auto;margin-block:28px 52px}
+  /* On a phone the plan card used to leave the chat a sliver. Let the device grow and keep room for the latest exchange. */
+  .st-phone-rail .k-phone-screen{height:auto}
+  .st-phone-rail .k-phone-screen .k-chat{flex:none}
+  .st-phone-rail .k-phone-screen .k-chat .k-log{flex:none;min-height:300px;max-height:340px}
   .st-chapter{padding-block:48px}.st-chapter-first{padding-top:0}
   .st-chapter>p:not(.st-kicker):not(.st-fine):not(.k-status){font-size:18px}
   .st-conversation .k-seg{display:flex}.st-conversation .k-seg button{flex:1;padding-inline:10px}
@@ -154,4 +158,14 @@
   .st-articles h3{font-size:30px}
   .st-closing{padding-block:64px 24px}
 }
-@media(prefers-reduced-motion:reduce){.st-breath .st-orb-core,.st-breath .st-orb-ring{transform:none!important}}
+
+/* Round three: five quiet dots for the count, a halo that fills on the in-breath, and reading that stays beside the work. */
+.st-orb-halo{opacity:.72;transition:opacity 6s ease-in-out,transform 6s ease-in-out}
+.st-breath[data-phase=in] .st-orb-halo{opacity:1;transform:scale(1.07);transition-duration:4s}
+.st-breath-dots{display:flex;justify-content:center;gap:10px;margin:10px 0 0;padding:0;list-style:none}
+.st-breath-dots li{width:9px;height:9px;border:1.5px solid var(--st-moss);border-radius:50%;transition:background-color .6s ease-out}
+.st-breath[data-count="1"] .st-breath-dots li:nth-child(-n+1),.st-breath[data-count="2"] .st-breath-dots li:nth-child(-n+2),.st-breath[data-count="3"] .st-breath-dots li:nth-child(-n+3),.st-breath[data-count="4"] .st-breath-dots li:nth-child(-n+4),.st-breath[data-count="5"] .st-breath-dots li{background:var(--st-evergreen);border-color:var(--st-evergreen)}
+.st-hero h1 em{animation:st-arrive 1.3s cubic-bezier(.22,.7,.2,1) .45s both}
+@keyframes st-arrive{from{opacity:0;transform:translateY(12px)}}
+@media(min-width:861px){.st-workspace-grid>div:first-child{position:sticky;top:32px}}
+@media(prefers-reduced-motion:reduce){.st-breath .st-orb-core,.st-breath .st-orb-ring,.st-breath .st-orb-halo{transform:none!important}}

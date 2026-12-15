@@ -18,7 +18,7 @@
 .guide-contents a{display:inline-flex;min-height:44px;align-items:center;font-size:.84rem;text-decoration:none}
 .guide-contents a:hover{text-decoration:underline}
 .guide-contents>.v-eyebrow{margin-right:auto}
-.guide-opening{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:40px;padding-block:42px 58px}
+.guide-opening{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:40px;padding-block:42px 58px;align-items:start}
 .guide-feature{background:#fff;min-width:0;display:flex;flex-direction:column;padding:28px 34px 0;border-top:4px solid #e3a03a}
 .guide-kicker{display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid #dcdcd5;padding-bottom:18px}
 .guide-kicker>span:last-child{font-size:1.6rem;line-height:1}
@@ -28,8 +28,8 @@
 .guide-feature-copy>p:last-child{color:#545a61;font-size:1.1rem;max-width:49ch;line-height:1.65}
 .guide-read-link{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:52px;border-top:1px solid #dcdcd5;text-decoration:none;font-weight:600;color:#8a5300!important}
 .guide-read-link:hover span:first-child{text-decoration:underline}
-.guide-margin-note{display:flex;align-items:end;gap:24px;justify-content:space-between;margin-top:auto;padding-top:35px;padding-bottom:24px}
-.guide-note-mark{font-family:"Schibsted Grotesk",sans-serif;font-size:7rem;line-height:.8;font-weight:700;letter-spacing:-.08em;color:#e3a03a}
+.guide-margin-note{display:flex;align-items:end;gap:24px;justify-content:space-between;margin-top:0;padding-top:30px;padding-bottom:28px}
+.guide-note-mark{font-family:"Schibsted Grotesk",sans-serif;font-size:7rem;line-height:.8;font-weight:700;letter-spacing:-.08em;color:#b8740f}
 .guide-margin-note p{font-size:.85rem;text-align:right;line-height:1.45;color:#545a61}
 .guide-inside{min-width:0;border-left:1px solid #dcdcd5;padding-left:30px}
 .guide-inside-heading h2{font-size:1.8rem;margin:12px 0 14px}
@@ -38,7 +38,7 @@
 .guide-demo .demo-panel{background:#fff;border:1px solid #dcdcd5;border-radius:16px;box-shadow:none;padding:20px;min-width:0;width:100%;max-width:none}
 .guide-demo .demo-tabs{display:flex;gap:4px;flex-wrap:wrap;background:#f2f2ee;border-radius:10px;padding:4px}
 .guide-demo .demo-tabs button{flex:1;min-height:44px;padding:9px 8px;font:inherit;font-size:.85rem;border:0;border-radius:7px;background:transparent;color:#545a61;cursor:pointer}
-.guide-demo .demo-tabs button[aria-selected="true"],.guide-demo .demo-tabs button[aria-pressed="true"]{background:#fff;color:#15171a;box-shadow:0 1px 3px #15171a14}
+.guide-demo .demo-tabs button[aria-selected="true"],.guide-demo .demo-tabs button[aria-pressed="true"]{background:#15171a;color:#fff;box-shadow:none}
 .guide-demo .demo-view{padding-block:18px 4px;min-width:0}
 .guide-demo .demo-view h3{font-size:1.3rem;letter-spacing:-.03em;margin:0 0 12px}
 .guide-demo .demo-list{padding:0;list-style:none;margin:14px 0;font-size:.9rem}
@@ -117,3 +117,7 @@
   .guide-plate .k-ledger{grid-template-columns:1fr;gap:10px}
   .guide-plate-label{flex-wrap:wrap;gap:2px 10px}
 }
+
+/* Round three: the opening note hugs its words and keeps you company beside the longer sample. */
+@media(min-width:901px){.guide-feature{position:sticky;top:24px}}
+@media(max-width:600px){.guide-demo .demo-tabs{flex-wrap:nowrap;gap:2px}.guide-demo .demo-tabs button{flex:1 1 auto;min-width:0;padding:8px 4px;font-size:13px;white-space:nowrap}}

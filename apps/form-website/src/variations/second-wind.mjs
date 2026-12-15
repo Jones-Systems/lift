@@ -7,7 +7,7 @@ const scene = `<svg class="sw-scene" viewBox="0 0 520 560" role="img" aria-label
 <rect width="520" height="560" rx="36" fill="#f3e6cf"/>
 <path d="M0 430h520v94a36 36 0 0 1-36 36H36a36 36 0 0 1-36-36z" fill="#e8d3bf"/>
 <path d="M150 408 34 560h238l98-152z" fill="#f6dfae" opacity=".75"/>
-<g clip-path="url(#sw-arch)"><rect x="150" y="90" width="220" height="320" fill="url(#sw-sky)"/><circle cx="286" cy="300" r="58" fill="#e0a33b"/><circle cx="286" cy="300" r="84" fill="#e0a33b" opacity=".16"/><path d="M150 372c40-26 78-30 112-12s70 18 108-8v58H150z" fill="#a9bfb2"/><path d="M150 392c52-18 96-16 132-4s60 10 88-4v26H150z" fill="#5f7f73"/></g>
+<g clip-path="url(#sw-arch)"><rect x="150" y="90" width="220" height="320" fill="url(#sw-sky)"/><g class="sw-sun"><circle cx="286" cy="300" r="84" fill="#e0a33b" opacity=".16"/><circle cx="286" cy="300" r="58" fill="#e0a33b"/></g><path d="M150 372c40-26 78-30 112-12s70 18 108-8v58H150z" fill="#a9bfb2"/><path d="M150 392c52-18 96-16 132-4s60 10 88-4v26H150z" fill="#5f7f73"/></g>
 <path d="M150 408V206a110 110 0 0 1 220 0v202z" fill="none" stroke="#fffdf8" stroke-width="10"/><path d="M260 98v310M150 262h220" stroke="#fffdf8" stroke-width="6"/>
 <path d="M136 408h248" stroke="#fffdf8" stroke-width="14" stroke-linecap="round"/>
 <g stroke="#3f6256" stroke-width="3.5" fill="none" stroke-linecap="round"><path d="M440 452c-2-60 6-118 34-172"/><path d="M441 420c-18-16-30-38-34-64"/><path d="M446 372c14-12 30-18 48-18"/></g>
@@ -30,6 +30,14 @@ const returns = [
   ['returning-to-movement', 'After illness or injury', 'Your clinician’s guidance comes first. Form does not replace care or judge readiness. It is being built to keep clearance notes and context clear.']
 ];
 
+const tour = [
+  ['today', 'Today', 'A sample day, and one place to begin.'],
+  ['plan', 'Plan', 'A fictional week you can reshape.'],
+  ['workout', 'Workout', 'The movements, with sets to mark.'],
+  ['coach', 'Coach', 'Written answers about the example.'],
+  ['progress', 'Progress', 'The sets you marked, shown plainly.']
+];
+
 export function renderVariant({demo, articles = []}) {
   const stories = articles.map(item => ({href: escapeHtml(safeHref(item.href)), title: escapeHtml(item.title), description: escapeHtml(item.description)}));
   return `<div class="sw-page">
@@ -48,7 +56,7 @@ export function renderVariant({demo, articles = []}) {
       <div class="v-container">
         <header class="sw-section-head"><p class="sw-kicker">Try it</p><h2 id="sw-adapt-title">When the day gets shorter, the plan shows its working.</h2><p>Today’s example session is 35 minutes. Tell it you have 20, and see exactly what was kept, what was trimmed and why. If you change your mind, undo it.</p></header>
         <div class="sw-controls">
-          <div class="sw-controls-main">${kit.shortcut()}${kit.undo({label: 'Undo'})}</div>
+          <div class="sw-controls-main">${kit.shortcut()}<p class="sw-said"><span class="sw-said-bubble">“I only have 20 minutes today.”</span></p>${kit.undo({label: 'Undo the last change'})}</div>
           <div class="sw-controls-fine">${kit.minutes({legend: 'Time today'})}${kit.equipment({legend: 'Equipment'})}</div>
         </div>
         ${kit.status('Today’s example is 35 minutes with dumbbells. Nothing you change is saved.')}
@@ -59,7 +67,7 @@ export function renderVariant({demo, articles = []}) {
             ${kit.blocks()}
             <p class="sw-fine">An illustration with fictional targets. Not exercise instruction or a personal plan.</p>
           </article>
-          <div class="sw-ledger-wrap">${kit.ledger({level: 3})}<div class="sw-ledger-foot">${kit.undo({label: 'Undo the last change'})}${kit.reset({label: 'Back to 35 minutes'})}</div></div>
+          <div class="sw-ledger-wrap">${kit.ledger({level: 3})}<div class="sw-ledger-foot">${kit.reset({label: 'Back to 35 minutes'})}</div></div>
         </div>
       </div>
     </section>
@@ -78,10 +86,13 @@ export function renderVariant({demo, articles = []}) {
       <div class="sw-return-list">${returns.map(([id, name, text], index) => `<a class="sw-return" href="/variations/second-wind/use-cases/${id}/"><span class="sw-return-number">${index + 1}</span><h3>${name}</h3><p>${text}</p><span class="sw-return-more">Read this starting point</span></a>`).join('')}</div>
     </div></section>
 
-    <section class="sw-coach v-container" aria-labelledby="sw-coach-title">
-      <div class="sw-coach-quote"><p class="sw-kicker">A conversation, in writing</p><blockquote><p>“My week changed. Can my plan change too?”</p></blockquote><p class="sw-coach-answer">Yes. Say what changed, and you will see what stayed, what moved and the reason for each.</p><p class="sw-fine">An illustrative exchange. No live coach or AI is connected on this page.</p></div>
-      <div class="sw-coach-demo" id="demo"><h2 id="sw-coach-title">Look around the rest of Form.</h2><p>Today, Plan, Workout, Coach and Progress, as a working example you can click through.</p>${demo}</div>
-    </section>
+    <section class="sw-coach" aria-labelledby="sw-coach-title"><div class="v-container">
+      <div class="sw-pull"><p class="sw-kicker">A conversation, in writing</p><blockquote><p>“My week changed. Can my plan change too?”</p></blockquote><p class="sw-coach-answer">Yes. Say what changed, and you will see what stayed, what moved and the reason for each.</p><p class="sw-fine">An illustrative exchange. No live coach or AI is connected on this page.</p></div>
+      <div class="sw-tour">
+        <div class="sw-tour-copy"><h2 id="sw-coach-title">Look around the rest of Form.</h2><p>Five rooms of the app, as a working example. Choose one to open it.</p><ol class="sw-tour-list">${tour.map(([id, name, line], index) => `<li><button type="button" data-demo-jump="${id}"${index === 0 ? ' aria-current="true"' : ''}><span class="sw-tour-number">${index + 1}</span><strong>${name}</strong><span>${line}</span></button></li>`).join('')}</ol></div>
+        <div class="sw-coach-demo" id="demo">${demo}</div>
+      </div>
+    </div></section>
 
     <section class="sw-journal v-container" aria-labelledby="sw-journal-title">
       <header class="sw-section-head sw-section-head-row"><div><p class="sw-kicker">The Form journal</p><h2 id="sw-journal-title">Reading for the way back.</h2></div><a class="sw-link" href="/variations/second-wind/journal/">All articles</a></header>

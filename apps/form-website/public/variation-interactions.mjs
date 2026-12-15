@@ -13,8 +13,26 @@ function sessionScope(scope) {
   const say = message => all('[data-status]').forEach(el => { el.textContent = message; });
   const log = scope.querySelector('[data-transcript-log]');
 
+  // With motion allowed, Form's reply follows a short typing pause; a new tap settles it at once.
+  let typing = null;
+  function settleTyping() {
+    if (!typing) return;
+    const {node, text, timer} = typing;
+    typing = null; clearTimeout(timer); node.remove(); place('coach', text);
+  }
   function bubble(role, text) {
     if (!log) return;
+    settleTyping();
+    if (role !== 'coach' || reducedMotion()) return place(role, text);
+    const node = document.createElement('li');
+    node.className = 'bubble bubble-coach bubble-typing';
+    node.setAttribute('aria-hidden', 'true');
+    const dots = document.createElement('p');
+    dots.append(...[0, 1, 2].map(() => document.createElement('i')));
+    node.append(dots); log.append(node); log.scrollTop = log.scrollHeight;
+    typing = {node, text, timer: setTimeout(settleTyping, 700)};
+  }
+  function place(role, text) {
     const item = document.createElement('li');
     item.className = `bubble bubble-${role}`;
     const who = document.createElement('span');
@@ -56,13 +74,13 @@ function sessionScope(scope) {
   function move(next, message, why) {
     if (!store.move(next)) return false;
     lastWhy = why ?? buildSession(store.state).why[0];
-    render(); say(message ?? `Example updated: ${describe(store.state)}. Nothing was saved.`);
+    scope.dataset.live = 'true'; render(); say(message ?? `Example updated: ${describe(store.state)}. Nothing was saved.`);
     return true;
   }
 
   function undo() {
     if (!store.undo()) { say('Nothing to undo yet. Change the time or equipment first.'); return false; }
-    lastWhy = null; render();
+    lastWhy = null; scope.dataset.live = 'true'; render();
     say(`Undone. Back to ${describe(store.state)}.`);
     return true;
   }
@@ -80,7 +98,7 @@ function sessionScope(scope) {
     if (!control || !scope.contains(control)) return;
     if (control.matches('[data-reply]')) return reply(control.dataset.reply, control.textContent.trim());
     if (control.matches('[data-undo]')) return void undo();
-    if (control.matches('[data-reset]')) { store.reset(); lastWhy = null; render(); if (log) log.replaceChildren(...[...log.children].slice(0, 1)); return say('Example reset. Nothing was saved.'); }
+    if (control.matches('[data-reset]')) { store.reset(); lastWhy = null; render(); if (typing) { clearTimeout(typing.timer); typing = null; } if (log) log.replaceChildren(...[...log.children].slice(0, 1)); return say('Example reset. Nothing was saved.'); }
     if (control.dataset.preset) return void move(JSON.parse(control.dataset.preset));
     if (control.getAttribute('aria-disabled') === 'true') return say('Equipment does not change a mobility session. Nothing here needs any.');
     const state = store.state, next = {...state};
@@ -99,11 +117,11 @@ function breathPacer(root) {
   if (!toggle || !phase) return;
   const inhale = 4000, exhale = 6000, total = 5;
   let timer = null, breath = 0;
-  const stop = message => { clearTimeout(timer); timer = null; root.dataset.phase = 'rest'; toggle.textContent = 'Begin five slow breaths'; toggle.setAttribute('aria-pressed', 'false'); phase.textContent = message; if (count) count.textContent = ''; };
+  const stop = message => { clearTimeout(timer); timer = null; root.dataset.phase = 'rest'; if (breath > total) root.dataset.count = String(total); toggle.textContent = 'Begin five slow breaths'; toggle.setAttribute('aria-pressed', 'false'); phase.textContent = message; if (count) count.textContent = ''; };
   function cycle() {
     breath += 1;
     if (breath > total) return stop('Five breaths. Notice how you feel.');
-    root.dataset.phase = 'in'; phase.textContent = 'Breathe in'; if (count) count.textContent = `Breath ${breath} of ${total}`;
+    root.dataset.phase = 'in'; root.dataset.count = String(breath); phase.textContent = 'Breathe in'; if (count) count.textContent = `Breath ${breath} of ${total}`;
     timer = setTimeout(() => { root.dataset.phase = 'out'; phase.textContent = 'Breathe out'; timer = setTimeout(cycle, exhale); }, inhale);
   }
   toggle.addEventListener('click', () => {

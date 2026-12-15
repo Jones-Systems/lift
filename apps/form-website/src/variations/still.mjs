@@ -15,7 +15,7 @@ export function renderVariant({demo, articles = []}) {
       </div>
       <div class="st-breath" data-breath data-phase="rest">
         <div class="st-orb" aria-hidden="true"><span class="st-orb-halo"></span><span class="st-orb-ring"></span><span class="st-orb-core"></span></div>
-        <div class="st-breath-text"><p class="st-breath-phase" data-breath-phase role="status" aria-live="polite">In for four. Out for six.</p><p class="st-breath-count" data-breath-count></p></div>
+        <div class="st-breath-text"><p class="st-breath-phase" data-breath-phase role="status" aria-live="polite">In for four. Out for six.</p><p class="st-breath-count" data-breath-count></p><ol class="st-breath-dots" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol></div>
         <button type="button" class="st-breath-toggle" data-breath-toggle aria-pressed="false">Begin five slow breaths</button>
         <p class="st-fine">A simple pacing aid, not breathing instruction. With reduced motion on, the words change and the circle stays still.</p>
       </div>

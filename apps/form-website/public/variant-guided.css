@@ -31,7 +31,7 @@
 .guided-choice[aria-pressed="true"] .guided-choice-mark{background:#e3a03a;border-color:#8a5300}
 .guided-choice[aria-pressed="true"] .guided-choice-mark:after{content:"";width:9px;height:5px;border-bottom:2px solid #15171a;border-left:2px solid #15171a;transform:rotate(-45deg) translate(1px,-1px)}
 .guided-picker-note{font-size:14px;color:#545a61;margin:18px 0 8px}
-.guided-preview-link{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:48px;color:#8a5300;font-size:16px;font-weight:600;text-underline-offset:4px}
+.guided-preview-link{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-height:48px;color:#8a5300;font-size:16px;font-weight:600;text-underline-offset:4px}
 .guided-example{background:#e9e9e3;border-block:1px solid #dcdcd5;padding:65px 0 60px;scroll-margin-top:100px}
 .guided-page .guided-example-inner{max-width:688px}
 .guided-example-description{max-width:550px;font-size:18px;color:#545a61;margin-bottom:30px}
@@ -99,3 +99,9 @@
   .guided-result .k-col li:first-child{padding-top:10px}
   .guided-route-labels{font-size:13px}
 }
+
+/* Round three: a centred eyebrow, a note with room to breathe, and an arrow that stays with its words. */
+.guided-intro>.v-eyebrow{margin-inline:auto}
+.guided-page .guided-picker-note{margin:16px 0 4px}
+.guided-preview-link span{transition:transform .2s var(--k-ease)}
+.guided-preview-link:hover span{transform:translateY(3px)}

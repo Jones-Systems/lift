@@ -12,6 +12,7 @@ if(panel){
  function openTab(name,focus=false){
   for(const tab of panel.querySelectorAll('[data-demo-tab]')){const selected=tab.dataset.demoTab===name;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(selected&&focus)tab.focus();}
   for(const view of panel.querySelectorAll('.demo-view'))view.hidden=view.id!==`sample-${name}`;
+  for(const jump of document.querySelectorAll('[data-demo-jump]'))jump.setAttribute('aria-current',String(jump.dataset.demoJump===name));
  }
  function render(){
   panel.querySelectorAll('[data-demo-title]').forEach(el=>el.textContent=title());
@@ -31,6 +32,7 @@ if(panel){
  const responses={plan:'This fictional week contains three example sessions. Use the Plan tab to change their sample duration, or the Workout tab to explore the movement list.',logging:'Marking a set changes the counters and the current preview summary. It does not record a real workout or send information to an account.',privacy:'Nothing entered in this sample workspace is uploaded or written to browser storage. Reloading the page clears the current demo interactions.'};
  function response(){panel.querySelector('[data-demo-response]').textContent=responses[panel.querySelector('[data-demo-question]').value];}
  panel.querySelectorAll('[data-demo-tab]').forEach(tab=>{tab.addEventListener('click',()=>openTab(tab.dataset.demoTab));tab.addEventListener('keydown',event=>{const tabs=[...panel.querySelectorAll('[data-demo-tab]')];let index=tabs.indexOf(tab);if(event.key==='ArrowRight')index=(index+1)%tabs.length;else if(event.key==='ArrowLeft')index=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')index=0;else if(event.key==='End')index=tabs.length-1;else return;event.preventDefault();openTab(tabs[index].dataset.demoTab,true);});});
+ document.querySelectorAll('[data-demo-jump]').forEach(jump=>jump.addEventListener('click',()=>openTab(jump.dataset.demoJump,true)));
  panel.querySelectorAll('[data-demo-day]').forEach(button=>button.addEventListener('click',()=>{day=button.dataset.demoDay;panel.querySelectorAll('[data-demo-day]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));render();announce(`${day} sample selected.`);}));
  panel.querySelector('[data-demo-duration-select]').addEventListener('change',event=>{minutes=Number(event.target.value);completed=new Set();render();announce(`Sample plan changed to ${minutes} minutes. No account preference changed.`);});
  panel.querySelector('[data-demo-open-workout]').addEventListener('click',()=>openTab('workout',true));

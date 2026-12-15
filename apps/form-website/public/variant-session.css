@@ -37,7 +37,7 @@
 .variant-session .demo-panel{background:#f2f2ee;border:1px solid #dcdcd5;border-radius:18px;padding:24px;box-shadow:none;color:#15171a;max-width:none}
 .variant-session .demo-tabs{display:flex;gap:5px;flex-wrap:wrap;background:#e9e9e3;padding:4px;border-radius:12px;margin-bottom:24px}
 .variant-session .demo-tabs button{flex:1;min-height:44px;background:transparent;border:0;border-radius:9px;padding:10px 15px;color:#545a61;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.variant-session .demo-tabs button[aria-selected="true"]{background:#fff;color:#15171a}
+.variant-session .demo-tabs button[aria-selected="true"]{background:#15171a;color:#fff}
 .variant-session .demo-view{background:#fff;border-radius:14px;padding:22px;min-width:0}
 .variant-session .demo-view[hidden]{display:none}
 .variant-session .demo-view h3{font-size:24px;line-height:1.25;margin-bottom:8px}
@@ -118,3 +118,6 @@
   .variant-session .session-adapt .k-seg{display:flex}.variant-session .session-adapt .k-seg button{flex:1;padding-inline:8px}
   .variant-session .session-adapt-foot .k-status{margin-left:0;flex-basis:100%}
 }
+
+/* Round three: one-row sample tabs on phones. */
+@media(max-width:600px){.variant-session .demo-tabs{flex-wrap:nowrap;gap:2px}.variant-session .demo-tabs button{flex:1 1 auto;min-width:0;padding:8px 4px;font-size:13px;white-space:nowrap}}
