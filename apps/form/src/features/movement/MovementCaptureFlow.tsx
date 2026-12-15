@@ -308,7 +308,10 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
       return;
     }
     if (finished.recordedClip) { clip.current = finished.recordedClip.clipId; release(); }
-    setStep({ name: 'review', review: reviewFromLiveSummary(finished.summary, { exerciseLabel: label, proportionAdjusted: !!nativeProportions(proportions) }) });
+    // No replay to analyse: the live count alone is reviewed (and saved) from the tracker's own per-rep measurements.
+    setStep({ name: 'review', review: reviewFromLiveSummary(finished.summary, {
+      exerciseLabel: label, proportionAdjusted: !!nativeProportions(proportions), link, bodyScanId: proportions?.scanId ?? null,
+    }) });
   };
 
   const startLive = async () => {
