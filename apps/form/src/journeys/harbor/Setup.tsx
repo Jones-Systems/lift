@@ -224,7 +224,7 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
       <Copy style={s.muted}>{tried ? 'This practice set stays out of your history.' : 'Try the controls. Nothing here counts toward your week.'}</Copy>
     </View>
     <Stage move={move} demo={demo} compact />
-    <View style={s.inset}>
+    <View style={[s.inset, s.after]}>
       {tried ? <View style={s.group}>
         <View style={s.practiced} accessibilityLiveRegion="polite">
           <View style={s.practicedMark}><Symbol name="check" width={size.small} tint={color.white} /></View>

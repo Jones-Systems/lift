@@ -49,9 +49,9 @@ function theme(variant: Direction, large: boolean) {
     title: { ...font(display, harbor ? 46 : 42, 48, harbor ? -1.65 : -1.9), color: c.ink, flexShrink: 1 },
     detailTitle: { ...font(display, 36, harbor ? 42 : 44, harbor ? -1.05 : -1.55), color: c.ink, flexShrink: 1 },
     section: { ...font(harbor ? serif : strong, harbor ? 28 : 22, harbor ? 36 : 28, -0.65), color: c.ink, flexShrink: 1 },
-    // Proportional figures: tabular digits set a wide comma in the heavy grotesk ("1 , 821").
+    // Proportional figures for figure and digit: tabular digits set a wide comma in the heavy grotesk ("1 , 821").
     figure: { ...font(display, large ? 34 : 42, large ? 40 : 48, -1.25), color: harbor ? c.ink : c.action, flexShrink: 1 },
-    digit: { ...font(harbor ? label : strong, 22, 28, -0.55), fontVariant: ['tabular-nums'], color: c.ink, flexShrink: 1 },
+    digit: { ...font(harbor ? label : strong, 22, 28, -0.55), color: c.ink, flexShrink: 1 },
     body: { ...font(regular, large ? 21 : 17, large ? 28 : 24, -0.22), color: c.ink, flexShrink: 1 },
     label: { ...font(label, large ? 21 : 17, large ? 28 : 24, -0.28), color: c.ink, flexShrink: 1 },
     meta: { ...font(regular, large ? 18 : 15, large ? 24 : 21, -0.16), color: c.muted, flexShrink: 1 },

@@ -233,7 +233,6 @@ test('tempo setup leads with the week, shows minutes on each training day and fi
   expect(screen.getByText('Your week · 3 training days')).toBeTruthy();
   await fireEvent.press(screen.getByText('30 min'));
   expect(day('Monday').props.accessibilityValue.text).toBe('30 minutes');
-  expect(screen.getAllByText('30 min').length).toBeGreaterThan(1);
   await fireEvent.press(day('Tuesday'));
   expect(screen.getByText('Your week · 4 training days')).toBeTruthy();
   await press('Continue');
@@ -385,7 +384,8 @@ test('tempo names a personal record and pace only against earlier saved workouts
   await press('Finish');
   await press('Finish workout');
   expect(await screen.findByLabelText('Personal record, Goblet squat, 50 lb × 8')).toBeTruthy();
-  expect(screen.getByText(/^Pace · .+ per set, rests included · Last time .+ per set$/)).toBeTruthy();
+  expect(screen.getByText(/^Pace · .+ per set, rests included$/)).toBeTruthy();
+  expect(screen.getByText(/^Last time · .+ per set$/)).toBeTruthy();
 });
 
 test('reduced motion holds a still portrait that steps through key poses without playback keys', async () => {

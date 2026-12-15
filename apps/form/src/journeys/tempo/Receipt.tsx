@@ -100,9 +100,8 @@ function Kinetic({ j, receipt }: { j: Journey; receipt: NonNullable<JourneyPort[
       <T kind="label" style={s.shrink}>{mark.name} · {setText(mark)}</T>
     </View>)}
     {!records.length && top && <T kind="detail" style={s.muted}>{first ? 'First saved workout · ' : 'Heaviest set · '}{top.name} · {setText(top)}</T>}
-    {pace !== null && <T kind="detail" style={s.muted}>
-      {'Pace · ' + per(pace) + ', rests included' + (lastPace !== null ? ' · Last time ' + per(lastPace) : '')}
-    </T>}
+    {pace !== null && <T kind="detail" style={s.muted}>{'Pace · ' + per(pace) + ', rests included'}</T>}
+    {pace !== null && lastPace !== null && <T kind="detail" style={s.muted}>{'Last time · ' + per(lastPace)}</T>}
   </Reveal>;
 }
 

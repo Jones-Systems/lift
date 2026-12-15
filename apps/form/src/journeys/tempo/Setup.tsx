@@ -83,10 +83,15 @@ function Schedule({ j }: { j: Journey }) {
             accessibilityState={{ checked: selected }} onPress={() => toggle(i + 1)}
             style={({ pressed }) => [wrap ? t.chip : t.choice, !wrap && t.weekday, selected && t.selected, pressed && s.pressed]}>
             <T kind={wrap ? 'label' : 'small'} style={selected && s.white}>{name.slice(0, 3)}</T>
-            {selected && <T kind="small" style={[s.white, t.dayMinutes]}>{setup.minutes} min</T>}
           </Pressable>;
         })}
       </View>
+      {/* Each training day's session length, aligned under its day; the checkboxes already announce it. */}
+      {!wrap && <View style={t.dayTimes} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        {names.map((name, i) => <T key={name} kind="caption" style={[s.centered, t.dayTime, s.accent]}>
+          {days.includes(i + 1) ? setup.minutes + ' min' : ''}
+        </T>)}
+      </View>}
     </View>
     <Picker title="Time per session" id="minutes" options={minutes} current={setup.minutes}
       words={n => n + ' min'} choose={minutes => setSetup({ minutes })} />

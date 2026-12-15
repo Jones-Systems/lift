@@ -160,7 +160,7 @@ export const s = StyleSheet.create({
   passed: { backgroundColor: color.action },
   stage: { width: '100%', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   stageArt: { position: 'absolute', width: size.wide, height: size.wide / size.ratio, opacity: 0.36 },
-  transport: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: size.tap, marginTop: 4 },
+  transport: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: size.tap, marginTop: 8, marginBottom: 8 },
   control: { height: size.tap, minWidth: size.tap, paddingHorizontal: 4, borderRadius: 100, alignItems: 'center',
     justifyContent: 'center', backgroundColor: color.mist },
   controlOn: { backgroundColor: color.action },

@@ -99,7 +99,7 @@ export function Finish({ j }: { j: Journey }) {
     </Well>
     <View>
       {logged.map(({ move, count }) => <Row key={move.key} label={move.name} detail={count ? count + ' of ' + move.sets + ' sets' : 'No sets logged'}
-        trailing={count === move.sets ? <Icon name="check" color={p.action} /> : <Copy variant="note" muted>Partial</Copy>} />)}
+        trailing={count === move.sets ? <Icon name="check" color={p.action} /> : count ? <Copy variant="note" muted>Partial</Copy> : undefined} />)}
     </View>
     {!sets.length && data.sample?.discardEmpty && (discard ? <Well>
       <Copy variant="label">Discard this empty workout?</Copy>

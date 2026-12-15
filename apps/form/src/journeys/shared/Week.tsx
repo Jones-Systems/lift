@@ -125,17 +125,19 @@ function TimeOfDay({ j, time, setTime }: { j: Journey; time: ScheduleTime; setTi
       {periods.map(kind => <Choice key={kind} label={kind === 'exact' ? 'Exact time' : timeText({ kind })}
         selected={time.kind === kind} onPress={() => setTime(kind === 'exact' ? { kind, at: atOf(minute) } : { kind })} />)}
     </View>
-    {time.kind === 'exact' && <Well tint>
-      <View style={s.pair}>
-        <CircleButton icon="minus" label="15 minutes earlier" onPress={() => nudge(-15)} disabled={minute <= 0} />
-        <View style={[s.fill, s.center]}><Copy variant="title" center live>{timeText(time)}</Copy></View>
-        <CircleButton icon="plus" label="15 minutes later" onPress={() => nudge(15)} disabled={minute >= lastMinute} />
-      </View>
+    {time.kind === 'exact' && <>
+      <Well tint>
+        <View style={s.pair}>
+          <CircleButton icon="minus" label="15 minutes earlier" onPress={() => nudge(-15)} disabled={minute <= 0} />
+          <View style={[s.fill, s.center]}><Copy variant="title" center live>{timeText(time)}</Copy></View>
+          <CircleButton icon="plus" label="15 minutes later" onPress={() => nudge(15)} disabled={minute >= lastMinute} />
+        </View>
+      </Well>
       <View style={j.large ? s.stack : s.pair}>
         <Action slim tint stretch label="1 hour earlier" onPress={() => nudge(-60)} disabled={minute <= 0} />
         <Action slim tint stretch label="1 hour later" onPress={() => nudge(60)} disabled={minute >= lastMinute} />
       </View>
-    </Well>}
+    </>}
   </View>;
 }
 
