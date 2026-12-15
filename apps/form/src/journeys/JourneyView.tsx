@@ -74,7 +74,7 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false }:
   const style = { opacity, transform: transition === 'tab' || page === 'workout' ? [{ translateY: progress }] : [{ translateX: progress }] };
   return <MotionProvider reduceMotion={j.quiet}>
     <Appearance value={{ variant: j.variant, large: data.prefs.largeText }}>
-      <View style={[s.fill, { backgroundColor: p.paper }]} testID={'journey-' + page}
+      <View style={[s.fill, s.clip, { backgroundColor: p.paper }]} testID={'journey-' + page}
         {...(canSwipe && Platform.OS === 'ios' ? swipe.panHandlers : {})}>
         <Animated.View style={[s.fill, !j.quiet && style]}>
           <Presentation j={j}>
@@ -87,10 +87,10 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false }:
           </Presentation>
         </Animated.View>
         {data.problem ? <ScrollView style={s.alertDock} keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[s.alertInset, { paddingBottom: inset.bottom + d.short }]}>
+          contentContainerStyle={[s.alertInset, { paddingBottom: inset.bottom + d.gap }]}>
           <Notice issue={data.problem} />
         </ScrollView>
-          : !!message && <View pointerEvents="none" style={[s.toast, { bottom: inset.bottom + d.short }]}>
+          : !!message && <View pointerEvents="none" style={[s.toast, { top: inset.top + d.compact }]}>
             <View style={[s.notice, { backgroundColor: p.ink, shadowColor: p.shadow }]}>
               <Copy variant="label" color={p.white} center live>{message}</Copy>
             </View>

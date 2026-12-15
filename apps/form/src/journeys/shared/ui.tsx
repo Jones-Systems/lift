@@ -115,9 +115,10 @@ export function Notice({ issue }: { issue: Problem }) {
   const p = useColors();
   return <View accessibilityRole="alert" style={[s.notice, s.close, { backgroundColor: p.errorBg, shadowColor: p.shadow }]}>
     <Copy variant="label" color={p.alert} live>{issue.message}</Copy>
-    {(issue.dismiss || issue.retry) && <View style={s.pair}>
+    {/* Retry sits inside the alert, directly under the action that failed; entered values stay put. */}
+    {(issue.dismiss || issue.retry) && <View style={s.noticeActions}>
+      {issue.retry && <Action slim icon="replay" label={issue.label ?? 'Try again'} onPress={issue.retry} />}
       {issue.dismiss && <Link label="Dismiss" onPress={issue.dismiss} />}
-      {issue.retry && <Link label={issue.label ?? 'Try again'} onPress={issue.retry} />}
     </View>}
   </View>;
 }

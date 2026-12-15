@@ -42,6 +42,8 @@ export const d = {
 };
 export const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 }, hidden: { display: 'none' },
+  // Page transitions slide content sideways; the journey root clips it so a browser never widens the page.
+  clip: { overflow: 'hidden' },
   grow: { flexGrow: 1 }, shrink: { flexShrink: 1, minWidth: 0 },
   center: { alignItems: 'center', justifyContent: 'center' },
   centerText: { textAlign: 'center' }, right: { textAlign: 'right' },
@@ -71,10 +73,12 @@ export const s = StyleSheet.create({
   textInput: { borderRadius: 16, minHeight: 48, fontFamily: fonts.medium, fontSize: 16, paddingHorizontal: 14, paddingVertical: 10 },
   search: { paddingLeft: 42, paddingRight: 42 },
   searchIcon: { position: 'absolute', left: 13 }, clear: { position: 'absolute', right: 0 },
+  noticeActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   notice: { padding: 14, borderRadius: 18, shadowRadius: 16, shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.12, elevation: 4 },
   alertDock: { flexGrow: 0, flexShrink: 1, maxHeight: '35%' },
   alertInset: { paddingHorizontal: 16, paddingTop: 6 },
-  toast: { position: 'absolute', bottom: 0, left: 16, right: 16, zIndex: 50, gap: 8 },
+  // Confirmations sit under the top safe area, clear of footers, primary actions and inline Retry.
+  toast: { position: 'absolute', top: 0, left: 16, right: 16, zIndex: 50, gap: 8 },
   handle: { alignSelf: 'center', width: 38, height: 4, borderRadius: 2 },
   floating: { position: 'absolute', zIndex: 20, right: 10, top: 8 },
   capsule: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 20, alignSelf: 'center' },
