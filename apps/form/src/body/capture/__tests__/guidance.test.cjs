@@ -217,21 +217,18 @@ test('pending permission preserves original shell/body/consent snapshots and ref
   await f.lifecycle.close('cancel');
 });
 
-test('same-account replacement shell discards an already requested OS permission callback', async () => {
-  const gate = deferred(), entered = deferred();
-  const f = fixture({ requestPermission: (_scope, id) => { entered.resolve(id); return gate.promise; } });
-  const pending = f.lifecycle.requestPermission(source()), id = await entered.promise;
-  f.relogin(); gate.resolve({ requestId: id, status: 'granted' });
-  await assert.rejects(pending, { code: 'stale_session' });
-  assert.equal(f.lifecycle.getState().permission, null); assert.equal(f.lifecycle.getScope(), null);
-  assert.deepEqual(f.calls, []);
-});
-
-test('background/unmount/auth/body/abort invalidation discards pending permission without pretending OS cancellation', async () => {
-  for (const effect of ['background', 'unmount', 'revokeAuth', 'revokeBody', 'abort']) {
+test('relogin/background/unmount/auth/body/abort invalidation discards pending permission without pretending OS cancellation', async () => {
+  for (const effect of ['relogin', 'background', 'unmount', 'revokeAuth', 'revokeBody', 'abort']) {
     const gate = deferred(), entered = deferred();
     const f = fixture({ requestPermission: (_scope, id) => { entered.resolve(id); return gate.promise; } });
     const pending = f.lifecycle.requestPermission(source()), id = await entered.promise;
+    if (effect === 'relogin') {
+      f.relogin(); gate.resolve({ requestId: id, status: 'granted' });
+      await assert.rejects(pending, { code: 'stale_session' });
+      assert.equal(f.lifecycle.getState().permission, null); assert.equal(f.lifecycle.getScope(), null);
+      assert.deepEqual(f.calls, []);
+      continue;
+    }
     if (effect === 'abort') f.controller.abort();
     else if (effect.startsWith('revoke')) f[effect]();
     const cleanup = await f.lifecycle.close(effect.startsWith('revoke') ? 'revoke' : effect === 'abort' ? 'cancel' : effect);

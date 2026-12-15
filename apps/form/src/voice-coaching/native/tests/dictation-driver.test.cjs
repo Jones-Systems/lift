@@ -28,7 +28,7 @@ async function release(lease) {
   await lease.release('user_stop');
 }
 
-test('inert acquisition and pre-start cancellation have no native effects', async () => {
+test('inert acquisition and pre-start or pre-aborted cancellation have no native effects', async () => {
   const f = fixture(), abort = new AbortController();
   const lease = await f.acquire(abort);
   assert.deepEqual(f.calls, []);
@@ -36,16 +36,12 @@ test('inert acquisition and pre-start cancellation have no native effects', asyn
   await assert.rejects(f.driver.start(fence, request), /start_failed/);
   await release(lease);
   assert.deepEqual(f.calls, []);
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await release(await f.acquire(preAborted));
+  assert.deepEqual(f.calls, []);
   const next = await f.acquire();
   await release(next);
-});
-
-test('an already aborted inert reservation still supplies cleanup proof to its shared caller', async () => {
-  const f = fixture(), abort = new AbortController();
-  abort.abort();
-  const lease = await f.acquire(abort);
-  await release(lease);
-  assert.deepEqual(f.calls, []);
 });
 
 test('start captures the original frozen fence and session ID across awaits', async () => {
