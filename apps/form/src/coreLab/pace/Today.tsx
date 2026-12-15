@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { loadLabel, plural } from '../../features/training/model';
 import type { TodayProps } from '../contract';
+import { unbroken } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { Link, Masthead, Page, Primary, figures, gutter, print, theme, useColumn } from './print';
 import { Scene } from './Scene';
@@ -22,12 +23,12 @@ function Destination({ icon, title, detail, onPress, testID }: {
   icon: IconName; title: string; detail: string; onPress(): void; testID: string;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID={testID}
+    <Pressable accessibilityRole="button" onPress={onPress} testID={testID} accessibilityLabel={detail ? `${title}. ${detail}` : title}
       style={({ pressed }) => [s.destination, print.row, print.rule, pressed && print.pressed]}>
       <Icon name={icon} color={theme.ink} />
       <View style={s.fill}>
         <Text style={print.strong}>{title}</Text>
-        {!!detail && <Text style={print.detail}>{detail}</Text>}
+        {!!detail && <Text style={print.detail}>{unbroken(detail)}</Text>}
       </View>
       <Icon name="chevron-right" size={20} color={theme.muted} />
     </Pressable>

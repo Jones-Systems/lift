@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { tokens as v3 } from '../../features/shared/editions.tokens';
+import { useEffect, useId } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { Entry } from '../contract';
+
+const art = v3.dawnArt;
 
 const petals = [
   ['#EC8758', '#CE6144'], ['#FFC153', '#ED8C41'], ['#FFD665', '#F5AC36'],
@@ -21,12 +24,17 @@ function Ray({ index, slots, filled, reps }: RayProps & { filled: boolean }) {
     Q${-breadth * 0.64} ${-length - 2} ${breadth} ${-length} L${breadth * 0.34} 0Z`;
   return filled ? (
     <G>
-      <Path transform="translate(2 4)" d={path} fill="#EBD8B6" />
-      <Path d={path} fill={lit} />
-      <Path d={`M0 0L0 ${-length + 1}L${breadth} ${-length}L${breadth * 0.34} 0Z`} fill={fold} />
+      <Path transform="translate(2 4)" d={path} fill={art.shade} />
+      {/* A hairline of its own color covers the dashed placeholder the card lands on. */}
+      <Path d={path} fill={lit} stroke={lit} strokeWidth={1.8} strokeLinejoin="round" />
+      <Path d={`M0 0L0 ${-length + 1}L${breadth} ${-length}L${breadth * 0.34} 0Z`} fill={fold} stroke={fold} strokeWidth={1.8}
+        strokeLinejoin="round" />
+      {/* The sunward edge of each card catches the light. */}
+      <Path d={`M${-breadth * 0.36} -3L${-breadth * 0.97} ${-length + 8}`} stroke={art.rim} strokeWidth={1.4}
+        strokeLinecap="round" opacity={0.8} />
     </G>
   ) : (
-    <Path d={path} fill="#FFF4D6" stroke="#D2B78C" strokeWidth={1.5} strokeDasharray="4 4" />
+    <Path d={path} fill={art.unlit} stroke={art.unlitEdge} strokeWidth={1.5} strokeDasharray="4 4" />
   );
 }
 
@@ -62,6 +70,8 @@ export function Sunrise({ count, total, entries, width, animate }: {
   const filled = planned > slots ? Math.floor(count / planned * slots) : count;
   const play = animate && slots <= 24;
   const opening = useSharedValue(play ? 0 : 1);
+  // Gradient ids are shared by every svg in a web page, so each sunrise keeps its own.
+  const id = useId().replace(/[^A-Za-z0-9_-]/g, '');
   useEffect(() => {
     opening.value = play ? withTiming(1, { duration: 880, easing: Easing.linear }) : 1;
     return () => cancelAnimation(opening);
@@ -69,8 +79,16 @@ export function Sunrise({ count, total, entries, width, animate }: {
   return (
     <>
       <Svg width="100%" height="100%" viewBox="0 0 400 312" style={StyleSheet.absoluteFill}>
-        <Circle cx={200} cy={194} r={148} fill="#FFF5DA" />
-        <Circle cx={200} cy={194} r={126} fill="#FFECBC" />
+        <Defs>
+          <RadialGradient id={`dawn-bloom${id}`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0.55" stopColor={art.glow} stopOpacity={0.95} />
+            <Stop offset="1" stopColor={art.halo} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        {/* Morning air: a soft bloom past the paper halo warms the page around the fan. */}
+        <Circle cx={200} cy={194} r={184} fill={`url(#dawn-bloom${id})`} />
+        <Circle cx={200} cy={194} r={148} fill={art.halo} />
+        <Circle cx={200} cy={194} r={126} fill={art.glow} />
         {Array.from({ length: slots }, (_, index) => (
           <G key={index} transform={`translate(200 194) rotate(${(index + 0.5) * 166 / slots - 83}) translate(0 -95)`}>
             <Ray index={index} slots={slots} reps={entries?.[index]?.reps} filled={!play && index < filled} />
@@ -81,10 +99,20 @@ export function Sunrise({ count, total, entries, width, animate }: {
         <RisingRay key={index} index={index} slots={slots} reps={entries?.[index]?.reps} unit={width / 400} opening={opening} />
       ))}
       <Svg width="100%" height="100%" viewBox="0 0 400 312" style={StyleSheet.absoluteFill}>
-        <Circle cx={200} cy={194} r={105} fill="#FFF9E3" />
-        <Circle cx={200} cy={194} r={98} fill="#FFCE5B" />
-        <Path fill="#FFB53C" d="M102 194Q217 206 292 161C320 250 232 318 149 277Q104 249 102 194Z" />
-        <Path fill="#F3944D" d="M113 238Q237 248 297 200Q279 271 204 289Q133 281 113 238Z" />
+        <Defs>
+          <RadialGradient id={`dawn-sun${id}`} cx="40%" cy="32%" r="72%">
+            <Stop offset="0" stopColor={art.glow} />
+            <Stop offset="0.5" stopColor={art.sun} />
+            <Stop offset="1" stopColor={art.goldDeep} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={200} cy={194} r={105} fill={art.rim} />
+        {/* The disc sits a little proud of its rim, like a layer of card. */}
+        <Circle cx={201} cy={197} r={98} fill={art.shade} opacity={0.7} />
+        <Circle cx={200} cy={194} r={98} fill={`url(#dawn-sun${id})`} />
+        <Path fill={art.sunDeep} d="M102 194Q217 206 292 161C320 250 232 318 149 277Q104 249 102 194Z" />
+        <Path fill={art.horizon} d="M113 238Q237 248 297 200Q279 271 204 289Q133 281 113 238Z" />
+        <Path d="M115 160A92 92 0 0 1 214 103" fill="none" stroke={art.rim} strokeWidth={3.5} strokeLinecap="round" opacity={0.6} />
       </Svg>
     </>
   );

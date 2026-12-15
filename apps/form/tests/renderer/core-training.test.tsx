@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, Dimensions } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { CoreLab } from '../../src/coreLab';
+import { liftedKg, sampleHistory } from '../../src/coreLab/demoStore';
+import { weightLabels, type Series } from '../../src/coreLab/progress/model';
+import { KG_PER_LB } from '../../src/features/training/model';
 import * as motion from '../../src/features/shared/motion';
 
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
@@ -72,9 +75,10 @@ test('the chosen unit survives a partial save, direct resume and review', async 
   await press('Done');
   await press('Resume workout');
   expectSets(4, 7);
-  expect(screen.getByRole('button', { name: 'Weight, 5.5 kg' })).toBeTruthy();
+  // The 15 lb row reads 7 kg after the switch, and one step up is 7.5 kg.
+  expect(screen.getByRole('button', { name: 'Weight, 7.5 kg' })).toBeTruthy();
   await press('Finish');
-  expect(screen.getByText('8 reps at 5.5 kg')).toBeTruthy();
+  expect(screen.getByText('8 reps at 7.5 kg')).toBeTruthy();
 });
 
 test('Dawn corrects an undone set, holds rest through pause and review, and resumes an unsaved workout from Today', async () => {
@@ -193,22 +197,22 @@ test('Pace reopens a partial from history and replaces it with one complete work
   await press('Undo last set');
   expectSets(2, 3);
   // The weight opens the wheel. Typing an exact number stays one tap away.
-  await press('Weight, 11 lb');
+  await press('Weight, 15 lb');
   expect(screen.getByTestId('weight-wheel')).toBeTruthy();
-  expect(screen.getByRole('adjustable', { name: 'Weight in lb', value: { text: '11 lb' } })).toBeTruthy();
+  expect(screen.getByRole('adjustable', { name: 'Weight in lb', value: { text: '15 lb' } })).toBeTruthy();
   await press('Type a number');
   expect(screen.queryByTestId('weight-wheel')).toBeNull();
   expect(screen.getByText('Supported row')).toBeTruthy();
-  expect(screen.getByText('Target  8 reps at 11 lb')).toBeTruthy();
+  expect(screen.getByText('Target  8 reps at 15 lb')).toBeTruthy();
   expect(screen.getByText('8 reps')).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '12.5');
   await press('Cancel');
-  expect(screen.getByRole('button', { name: 'Weight, 11 lb' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Weight, 15 lb' })).toBeTruthy();
   await press('Increase weight');
   await press('Confirm set');
   await press('Review workout');
   expect(screen.getByText('Finish workout?')).toBeTruthy();
-  expect(screen.getByText('8 reps at 12 lb')).toBeTruthy();
+  expect(screen.getByText('8 reps at 16 lb')).toBeTruthy();
   await press('Save workout');
 
   expect(screen.getByText('Workout complete')).toBeTruthy();
@@ -217,17 +221,17 @@ test('Pace reopens a partial from history and replaces it with one complete work
   expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
   await press('This week');
   expect(screen.getByText('1 workout saved · 3 sets')).toBeTruthy();
-  expect(screen.getByLabelText('Last workout, Mon, Dec 7, 96 lb')).toBeTruthy();
+  expect(screen.getByLabelText('Last workout, Mon, Dec 7, 128 lb')).toBeTruthy();
   expect(screen.getByText('2 sets · 9, 8 reps')).toBeTruthy();
   await press('Choose movement and weight. Squat, Body weight');
-  await press('Supported row, 12 lb, 1 workout');
-  expect(screen.getByText('One set · 12 lb')).toBeTruthy();
+  await press('Supported row, 16 lb, 1 workout');
+  expect(screen.getByText('One set · 16 lb')).toBeTruthy();
   await press('History');
   expect(screen.getByText('1 workout saved')).toBeTruthy();
-  expect(screen.getByText('3 sets · 96 lb lifted · 12 sec active')).toBeTruthy();
+  expect(screen.getByText('3 sets · 128 lb lifted · 12 sec active')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Partial/ })).toBeNull();
-  await press(/^Monday, December 7, 2026, .+, Full-body strength, 3 sets · 96 lb · 12 sec$/);
-  expect(screen.getByLabelText('Set 1, 8 reps, 12 lb')).toBeTruthy();
+  await press(/^Monday, December 7, 2026, .+, Full-body strength, 3 sets · 128 lb · 12 sec$/);
+  expect(screen.getByLabelText('Set 1, 8 reps, 16 lb')).toBeTruthy();
   await press('View recap');
   expect(screen.getByText('Workout complete')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
@@ -265,6 +269,25 @@ test('Grove protects a different workout in progress when an earlier partial is 
   await press(/^View workout, .+, partial$/);
   expect(screen.getByText('2 of 7 sets recorded')).toBeTruthy();
   expect(screen.getByLabelText('Set 2, 8 reps, Body weight')).toBeTruthy();
+});
+
+test.each(['dawn', 'pace', 'grove'] as const)('%s edges the rest dock only while the break scrolls beneath it', async edition => {
+  await render(<CoreLab launch={{ edition, at: 'workout', still: true }} />);
+  await press('Confirm set');
+  const dock = () => within(screen.getByTestId('workout-actions'));
+  const edge = () => dock().queryByTestId('dock-edge', { includeHiddenElements: true });
+  const page = screen.getByTestId('workout-break');
+  await fireEvent(page, 'layout', { nativeEvent: { layout: { width: 320, height: 300 } } });
+  await fireEvent(page, 'contentSizeChange', 320, 300);
+  expect(edge()).toBeNull();
+  await fireEvent(page, 'contentSizeChange', 320, 520);
+  // The fade and hairline take no touches and stay out of the accessibility tree.
+  expect(edge()?.props).toMatchObject({ pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' });
+  expect(dock().getByRole('button', { name: 'Skip rest' })).toBeTruthy();
+  await fireEvent.scroll(page, { nativeEvent: { contentOffset: { x: 0, y: 220 } } });
+  expect(edge()).toBeNull();
+  await fireEvent.scroll(page, { nativeEvent: { contentOffset: { x: 0, y: 120 } } });
+  expect(edge()).not.toBeNull();
 });
 
 test('leaving a workout keeps the next draft without crediting that set', async () => {
@@ -307,9 +330,9 @@ test('compact double text keeps the movement and editable values together ahead 
   const row = exercise();
   expect(row.getByText('Supported row')).toBeTruthy();
   expect(row.getByRole('button', { name: '8 reps' })).toBeTruthy();
-  expect(row.getByRole('button', { name: 'Weight, 11 lb' })).toBeTruthy();
+  expect(row.getByRole('button', { name: 'Weight, 15 lb' })).toBeTruthy();
   await press('Weight in lb. Switch to kg');
-  for (const weight of ['5.5', '6']) {
+  for (const weight of ['7.5', '8']) {
     await press('Increase weight');
     expect(exercise().getByRole('button', { name: `Weight, ${weight} kg` })).toBeTruthy();
   }
@@ -397,17 +420,59 @@ test('Progress leads with weight lifted by period and never repeats the same tot
   expect(screen.getByLabelText(/^This month, December, /)).toBeTruthy();
 });
 
+test('Progress keeps This year and All time apart once the workouts span two calendar years', async () => {
+  // In mid-February the sample history reaches back to mid-December, across the turn of the year.
+  const now = new Date(2027, 1, 10, 12);
+  jest.setSystemTime(now);
+  const history = sampleHistory(now.getTime());
+  const pounds = (workouts: typeof history) => Math.round(workouts.reduce((sum, workout) => sum + liftedKg(workout), 0) / KG_PER_LB);
+  const thisYear = history.filter(workout => new Date(workout.savedAt!).getFullYear() === 2027);
+  const thisMonth = thisYear.filter(workout => new Date(workout.savedAt!).getMonth() === 1);
+  expect([thisMonth.length, thisYear.length, history.length]).toEqual([4, 12, 15]);
+
+  await render(<CoreLab launch={{ edition: 'dawn', at: 'progress', still: true }} />);
+  const month = rowValue('This month, February');
+  // This year reads only 2027, without the all-time span it carries when every workout falls in one year.
+  const year = rowValue('This year, 2027');
+  const all = rowValue('All time, Since Dec 16, 2026');
+  expect([month, year, all]).toEqual([pounds(thisMonth), pounds(thisYear), pounds(history)]);
+  expect(month).toBeGreaterThan(0);
+  expect(year).toBeGreaterThan(month);
+  expect(all).toBeGreaterThan(year);
+  expect(screen.queryByLabelText(/^This year, 2027 · /)).toBeNull();
+
+  // With All time as the headline, This year keeps its own row and All time is not repeated below.
+  await range('All time');
+  expect(screen.getByLabelText(`Total weight lifted in all time, ${all.toLocaleString('en-US')} lb, 15 workouts`)).toBeTruthy();
+  expect(screen.getByText('15 workouts since Dec 16, 2026')).toBeTruthy();
+  expect(rowValue('This year, 2027')).toBe(year);
+  expect(screen.queryByLabelText(/^All time, /)).toBeNull();
+});
+
 test('Advanced adds the heaviest set and body weight over the chosen period', async () => {
   await render(<CoreLab launch={{ edition: 'grove', at: 'progress', still: true, mode: 'advanced' }} />);
-  expect(screen.getByLabelText(/^Heaviest set, 11 lb × \d+, .+ · Dec 5\. Steady at 11 lb across \d+ workouts\.$/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Heaviest set, 15 lb × \d+, .+ · Dec 5\. Steady at 15 lb across \d+ workouts\.$/)).toBeTruthy();
   expect(screen.getByLabelText('Body weight, 172.2 lb, Dec 6. 1.1 lb lower than on Nov 17.')).toBeTruthy();
   await range('All time');
-  // Four weeks back the same movements were half a kilogram lighter. The trend draws the latest 12 weighted workouts.
-  expect(screen.getByLabelText(/^Heaviest set, 11 lb × \d+, .+ · Dec 5\. 10 lb on Oct 25, 11 lb on Dec 5\.$/)).toBeTruthy();
+  // Four weeks back the same movements were one 5 lb dumbbell size lighter. The trend draws the latest 12 weighted workouts.
+  expect(screen.getByLabelText(/^Heaviest set, 15 lb × \d+, .+ · Dec 5\. 10 lb on Oct 25, 15 lb on Dec 5\.$/)).toBeTruthy();
   await press('History');
   expect(screen.getByRole('button', {
-    name: /^Saturday, December 5, 2026, 9:15 AM, Full-body strength, \d+ sets · [\d,]+ lb · \d+ min \d+ sec, Heaviest set 11 lb × \d+$/,
+    name: /^Saturday, December 5, 2026, 9:15 AM, Full-body strength, \d+ sets · [\d,]+ lb · \d+ min \d+ sec, Heaviest set 15 lb × \d+$/,
   })).toBeTruthy();
+});
+
+test('Progress weights read in half units and gain a digit only to tell two weights apart', () => {
+  const labels = (unit: 'lb' | 'kg', ...kg: number[]) => {
+    const weight = weightLabels(kg.map(value => ({ kg: value }) as Series), unit);
+    return kg.map(value => weight(value));
+  };
+  // 15 lb and 10 lb dumbbells round-trip exactly, and a converted 5 kg reads 11 lb, never 11.02 lb.
+  expect(labels('lb', 6.804, 4.536, 5, 0)).toEqual(['15 lb', '10 lb', '11 lb', 'Body weight']);
+  expect(weightLabels([{ kg: 0 } as Series], 'lb')(0, true)).toBe('No added weight');
+  expect(labels('lb', 5, 5.1)).toEqual(['11 lb', '11.2 lb']);
+  expect(labels('kg', 6.804, 7)).toEqual(['6.8 kg', '7 kg']);
+  expect(labels('lb', 0.1)).toEqual(['0.2 lb']);
 });
 
 test('Reschedule moves the open workout with its logged set, and a failed change keeps the choice beside Retry', async () => {

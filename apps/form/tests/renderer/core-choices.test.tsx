@@ -44,6 +44,15 @@ describe('CoreLab groups', () => {
     expect(screen.queryByText(/Alex|Full-body strength|\d+ (sets|reps)/)).toBeNull();
   }
 
+  test.each(['dawn', 'pace', 'grove'] as const)('%s keeps check-ins whole on the Groups row and speaks the plain words', async edition => {
+    await render(<CoreLab launch={{ edition, at: 'today', still: true }} />);
+    // A word joiner after the hyphen stops a wrap inside check-ins. The label stays plain text.
+    const row = screen.getByRole('button', { name: /^Morning Crew\. 4 of 5 group check-ins$|^Groups\. Morning Crew +· +4 of 5 group check-ins$/ });
+    const shown = screen.getByText(/4 of 5 group check-\u2060ins$/);
+    expect(row.props.accessibilityLabel).not.toContain('\u2060');
+    expect(shown.props.children).not.toMatch(/check-ins/);
+  });
+
   test('Back keeps the draft, but canceling the preview returns to the recap without a post', async () => {
     await previewWin();
     await press('Back');

@@ -211,7 +211,7 @@ describe('Core first run', () => {
     expectStep(1, 2);
     await press('See workout');
     expectStep(2, 2);
-    expect(button('Supported row, 2 sets of 8 reps, 11 lb')).toBeTruthy();
+    expect(button('Supported row, 2 sets of 8 reps, 15 lb')).toBeTruthy();
     await press('Back');
     await press('Edit, Equipment, Dumbbells · lb');
     expectChoice('Equipment', 'Dumbbells');

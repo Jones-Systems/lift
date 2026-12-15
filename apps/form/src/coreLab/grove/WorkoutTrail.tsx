@@ -5,6 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { loadLabel } from '../../features/training/model';
 import type { Plan, Profile, Session } from '../contract';
 import { Type } from '../kit';
+import { useStudioFontScale } from '../typeScale';
 import { quantity, styles } from './elements';
 import { theme } from './theme';
 
@@ -17,6 +18,8 @@ type TrailProps = {
 
 export function WorkoutTrail({ plan, session, unit, label }: TrailProps) {
   const [expanded, setExpanded] = useState(false);
+  const scale = useStudioFontScale();
+  const stacked = scale > 1.3;
   const moves = session ? plan.moves.filter(move => session.entries.some(entry => entry.moveId === move.id)) : plan.moves;
   if (!moves.length) return <Type theme={theme} style={styles.center}>{label}</Type>;
   return (
@@ -24,8 +27,15 @@ export function WorkoutTrail({ plan, session, unit, label }: TrailProps) {
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
         accessibilityLabel={session ? label : `${label}. Planned exercises`}
         style={({ pressed }) => [s.toggle, pressed && styles.pressed]} onPress={() => setExpanded(value => !value)}>
-        <Type theme={theme} style={s.label} color={theme.action}>{label}</Type>
-        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} color={theme.action} size={19} />
+        {/* On one line the chevron follows the summary and centers on it. At large sizes the
+            summary wraps, so the chevron grows with the text and sits centered beneath it,
+            on the same axis, instead of floating at the edge between two lines. */}
+        <View style={[s.summary, stacked && s.stacked]}>
+          <Type theme={theme} style={s.label} color={theme.action}>{label}</Type>
+          <View style={[s.chevron, !stacked && { height: v3.leading.pt23 * scale }]}>
+            <Icon name={expanded ? 'chevron-up' : 'chevron-down'} color={theme.action} size={Math.round(19 * Math.min(scale, 1.6))} />
+          </View>
+        </View>
       </Pressable>
       {expanded && (
         <View style={s.trail}>
@@ -60,7 +70,10 @@ export function WorkoutTrail({ plan, session, unit, label }: TrailProps) {
 }
 
 const s = StyleSheet.create({
-  toggle: { minHeight: v3.size.pt48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6, paddingVertical: v3.space.s6 },
+  toggle: { minHeight: v3.size.pt48, justifyContent: 'center', paddingVertical: v3.space.s6 },
+  summary: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: v3.space.s6 },
+  stacked: { flexDirection: 'column', alignItems: 'center', gap: 0 },
+  chevron: { justifyContent: 'center' },
   label: { fontFamily: v3.font.textSemibold, textAlign: 'center', flexShrink: 1 },
   trail: { marginHorizontal: v3.space.s8, paddingTop: v3.space.s8 },
   row: { flexDirection: 'row', gap: v3.space.s12 },

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
 import type { TodayProps } from '../contract';
-import { Action, Type } from '../kit';
+import { Action, Type, unbroken } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { duration, Link, Masthead, Page, quantity, styles, usePage } from './elements';
 import { Scene } from './Scene';
@@ -15,7 +15,7 @@ function Groups({ groupTitle, groupUpdate, onGroups }: TodayProps) {
   const group = groupTitle.trim();
   const detail = [group !== 'Groups' && group, groupUpdate].filter(Boolean).join(' · ');
   return (
-    <Pressable accessibilityRole="button" onPress={onGroups}
+    <Pressable accessibilityRole="button" onPress={onGroups} accessibilityLabel={detail ? `Groups. ${detail}` : 'Groups'}
       style={({ pressed }) => [s.destination, pressed && styles.pressed]}>
       <Svg width={52} height={52} viewBox="0 0 56 56" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Path fill="#FEC367" d="M4 33C-1 6 32-7 47 10Q64 31 41 48Q14 64 4 33Z" />
@@ -28,7 +28,7 @@ function Groups({ groupTitle, groupUpdate, onGroups }: TodayProps) {
       </Svg>
       <View style={s.details}>
         <Type theme={theme} role="strong">Groups</Type>
-        {!!detail && <Type theme={theme} color={theme.muted}>{detail}</Type>}
+        {!!detail && <Type theme={theme} color={theme.muted}>{unbroken(detail)}</Type>}
       </View>
       <Icon name="chevron-right" color={theme.muted} size={20} />
     </Pressable>

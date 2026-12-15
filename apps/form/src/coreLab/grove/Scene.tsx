@@ -85,7 +85,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
       <Flight height={height} glide={kind === 'welcome' && !reduced} orchard={orchard} />
       {scenic ? <Tree height={height} center="4%" growth={0.95} /> : null}
       {orchard ? (
-        <Tree height={height} center={recap ? '29%' : '38%'} growth={growth}
+        <Tree height={height} center={recap ? '29%' : '38%'} growth={growth} glow={recap ? growth : 0}
           animate={recap && count > 0 && !reduced} />
       ) : null}
       {!scenic && !orchard ? (

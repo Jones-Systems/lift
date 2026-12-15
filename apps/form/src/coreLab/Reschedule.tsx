@@ -99,7 +99,7 @@ export function Reschedule({ theme, now, name, current, logged, save, close }: {
           <Pair>
             <Action theme={theme} kind="tonal" label="Cancel" onPress={close} fill />
             <Action theme={theme} label={failed ? 'Retry' : 'Save'} icon={failed ? 'rotate-cw' : undefined} onPress={submit}
-              disabled={!changed && !failed} fill testID="reschedule-save" />
+              disabled={!changed && !failed} hint={changed || failed ? undefined : 'Choose another day or time to save.'} fill testID="reschedule-save" />
           </Pair>
         </>
       )}>

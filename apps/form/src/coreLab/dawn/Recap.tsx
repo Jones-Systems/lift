@@ -5,7 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { loadLabel } from '../../features/training/model';
 import { formatRest } from '../../features/training/workoutView';
 import type { RecapProps } from '../contract';
-import { Action } from '../kit';
+import { Action, DockEdge, useScrollEdge } from '../kit';
 import { Entrance } from '../../features/shared/motionPrimitives';
 import { FollowUps, Lifted } from '../RecapParts';
 import { useStudioFontScale } from '../typeScale';
@@ -59,6 +59,7 @@ function SetList({ session, profile }: Pick<RecapProps, 'session' | 'profile'>) 
 export function Recap({ reduced, profile, session, insight, week, onDone, onResume, onWorkout, onWeek, onShare }: RecapProps) {
   const { width, height, narrow, compact, gutter, measure } = usePage();
   const large = useStudioFontScale() > 1.25;
+  const edge = useScrollEdge();
   const { plan, entries, seconds } = session;
   const sets = entries.length;
   const partial = sets < plan.total;
@@ -82,7 +83,7 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onResu
           <Text style={styles.savedText}>Workout saved</Text>
         </View>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} {...edge.scrollProps}>
         <Scene key={`${session.id}-${sets}`} kind="recap" count={sets} total={plan.total} entries={entries}
           height={sceneHeight} reduced={reduced || !sets} />
         {sets > 0 && (
@@ -125,7 +126,12 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onResu
           </View>
         </View>
       </ScrollView>
-      {docked && <View style={[inset, styles.dock]}>{done}</View>}
+      {docked && (
+        <View>
+          <DockEdge theme={theme} beneath={edge.beneath} />
+          <View style={[inset, styles.dock]}>{done}</View>
+        </View>
+      )}
     </View>
   );
 }

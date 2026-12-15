@@ -112,15 +112,19 @@ export function duration(seconds: number) {
   return [minutes ? `${minutes} min` : '', rest || !minutes ? `${rest} sec` : ''].filter(Boolean).join(' ');
 }
 
-// Keep the editor's hundredths. Show a third digit when distinct kg entries
-// would otherwise share a printed weight after unit conversion.
+// Weights print the way the workout shows them, to the nearest half unit, so a
+// converted 5 kg reads 11 lb, never 11.02 lb. A finer step is used only when two
+// different saved weights would otherwise print the same or a weight would print as 0.
+const PARTS_PER_UNIT = [2, 10, 100, 1000]; // halves, then tenths, hundredths and thousandths
 export function weightLabels(choices: Series[], unit: Profile['unit']) {
   const weights = [...new Set(choices.map(item => item.kg))];
   const amount = (kg: number) => unit === 'kg' ? kg : kg / KG_PER_LB;
-  const printed = new Set(weights.map(kg => amount(kg).toFixed(2)));
-  const digits = unit === 'kg' || printed.size < weights.length ? 3 : 2;
+  const parts = PARTS_PER_UNIT.find(per => {
+    const printed = weights.map(kg => Math.round(amount(kg) * per));
+    return new Set(printed).size === weights.length && printed.every((value, i) => value > 0 || weights[i] === 0);
+  }) ?? PARTS_PER_UNIT.at(-1)!;
   return (kg: number, weighted = false) => kg === 0 ? (weighted ? 'No added weight' : 'Body weight') :
-    `${amount(kg).toLocaleString('en-US', { maximumFractionDigits: digits })} ${unit}`;
+    `${(Math.round(amount(kg) * parts) / parts).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit}`;
 }
 
 export function comparison(points: Point[], index: number, load: string | null) {

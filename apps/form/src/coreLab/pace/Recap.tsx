@@ -5,6 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { loadLabel, plural } from '../../features/training/model';
 import { formatRest } from '../../features/training/workoutView';
 import type { Entry, Move, Profile, RecapProps } from '../contract';
+import { DockEdge, useScrollEdge } from '../kit';
 import { FollowUps, Lifted } from '../RecapParts';
 import { useStudioFontScale } from '../typeScale';
 import { Link, Masthead, Primary, figures, print, theme, useColumn } from './print';
@@ -54,6 +55,7 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onWork
   const { width, height, onLayout } = useColumn();
   const fontScale = useStudioFontScale();
   const large = fontScale > 1.2;
+  const edge = useScrollEdge();
   const { entries, plan, seconds } = session;
   const date = new Date(session.savedAt ?? session.startedAt);
   const any = entries.length > 0;
@@ -74,7 +76,7 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onWork
           <Text style={[print.strong, s.savedText]}>Workout saved</Text>
         </View>
       </View>
-      <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" {...edge.scrollProps}>
         <View style={[print.inset, s.heading, docked && s.tightHeading]}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[print.title, docked && s.compactTitle]}>
             {plan.name}
@@ -124,7 +126,12 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onWork
           </View>
         </View>
       </ScrollView>
-      {docked && <View style={[print.inset, s.dock]}>{done}</View>}
+      {docked && (
+        <View>
+          <DockEdge theme={theme} beneath={edge.beneath} />
+          <View style={[print.inset, s.dock]}>{done}</View>
+        </View>
+      )}
     </View>
   );
 }

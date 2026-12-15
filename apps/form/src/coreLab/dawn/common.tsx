@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChan
 import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { Theme } from '../contract';
+import { unbroken } from '../kit';
 
 export const theme: Theme = { id: 'dawn', ...v3.studio.dawn };
 
@@ -56,7 +57,7 @@ export function Row({ title, detail, icon, onPress, testID }: {
       <Icon name={icon} color={theme.action} />
       <View style={s.rowText}>
         <Text style={s.rowTitle}>{title}</Text>
-        {!!detail && <Text style={s.detail}>{detail}</Text>}
+        {!!detail && <Text style={s.detail}>{unbroken(detail)}</Text>}
       </View>
       <Icon name="chevron-right" color={theme.muted} size={21} />
     </Pressable>

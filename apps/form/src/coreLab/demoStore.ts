@@ -1,3 +1,4 @@
+import { displayLoad, kgFromDisplay } from '../features/training/model';
 import type { Entry, Move, Plan, Profile, Session } from './contract';
 
 export const starter: Profile = {
@@ -15,20 +16,22 @@ const sessions: Record<Profile['goal'], string> = {
 };
 
 type Movement = Move['movement'];
-type Drill = [movement: Movement, name: string, cue: string, weight?: number];
+/** A starting dumbbell in each unit's own sizes, so a pound plan reads 15 lb rather than a converted 11.02 lb. */
+type Dumbbell = Record<Profile['unit'], number>;
+type Drill = [movement: Movement, name: string, cue: string, dumbbell?: Dumbbell];
 
 // Local walkthrough only. The authenticated app uses the saved plan and its own catalog IDs.
 const library = {
   squat: ['squat', 'Squat', 'Let your hips move back as you bend.'],
-  goblet: ['squat', 'Goblet squat', 'Keep the weight close to your chest.', 5],
+  goblet: ['squat', 'Goblet squat', 'Keep the weight close to your chest.', { kg: 5, lb: 15 }],
   push: ['wallpush', 'Wall push-up', 'Let your elbows soften as you approach the wall.'],
-  press: ['press', 'Floor press', 'Pause as the backs of your arms touch down.', 2.5],
-  row: ['row', 'Supported row', 'Draw your elbow toward your hip.', 5],
+  press: ['press', 'Floor press', 'Pause as the backs of your arms touch down.', { kg: 2.5, lb: 10 }],
+  row: ['row', 'Supported row', 'Draw your elbow toward your hip.', { kg: 5, lb: 15 }],
   bridge: ['bridge', 'Glute bridge', 'Lift your hips and lower slowly.'],
   calf: ['calf', 'Calf raise', 'Hold a steady support as your heels rise.'],
   core: ['deadbug', 'Dead bug', 'Move your opposite arm and leg slowly.'],
-  hinge: ['hinge', 'Dumbbell hinge', 'Let the weights follow your legs.', 5],
-  curl: ['curl', 'Dumbbell curl', 'Keep your elbows by your sides.', 2.5],
+  hinge: ['hinge', 'Dumbbell hinge', 'Let the weights follow your legs.', { kg: 5, lb: 15 }],
+  curl: ['curl', 'Dumbbell curl', 'Keep your elbows by your sides.', { kg: 2.5, lb: 10 }],
   floor: ['push', 'Push-up', 'Move your shoulders and hips together.'],
 } satisfies Record<string, Drill>;
 type Choice = keyof typeof library;
@@ -73,7 +76,8 @@ export function makePlan(profile: Profile): Plan {
   const schedule = minutes === 10 ? [2, 1] : minutes === 20 ? [3, 2, 2] : [3, 2, 2, 2, 2];
   const names = [...new Set(choices)].filter(id => !skip[avoid].includes(id)).slice(0, schedule.length);
   const moves = names.map((id, index): Move => {
-    const [movement, name, cue, kg = 0]: Drill = library[id];
+    const [movement, name, cue, dumbbell]: Drill = library[id];
+    const kg = dumbbell ? kgFromDisplay(dumbbell[profile.unit], profile.unit) : 0;
     return {
       id, name, movement, cue, cues: [cue, ...more[id]], sets: schedule[index], weighted: kg > 0,
       reps: experience === 'new' ? 6 : experience === 'returning' ? 8 : 10,
@@ -206,10 +210,11 @@ export function sampleHistory(now: number) {
     date.setDate(date.getDate() - daysAgo);
     date.setHours(9, 15, 0, 0);
     const session = example({ ...profile, minutes: i % 3 === 1 ? 35 : 20 }, date.getTime(), i === 4);
-    // Four weeks back the same movements were done half a kilogram lighter.
-    const lighter = i >= 8 ? 0.5 : 0;
+    // Four weeks back the same movements were done one dumbbell size lighter: 5 lb, or half a kilogram.
+    const lighter = (kg: number) => i < 8 || kg === 0 ? kg
+      : kgFromDisplay(displayLoad(kg, profile.unit) - (profile.unit === 'lb' ? 5 : 0.5), profile.unit);
     return { ...session, entries: session.entries.map(e => ({
-      ...e, reps: Math.max(3, e.reps - Math.floor(i / 4) - 1), kg: e.kg > 0 ? e.kg - lighter : 0,
+      ...e, reps: Math.max(3, e.reps - Math.floor(i / 4) - 1), kg: lighter(e.kg),
     })) };
   });
 }

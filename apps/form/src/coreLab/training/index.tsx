@@ -6,7 +6,7 @@ import {
 import { Icon } from '../../features/shared/icons';
 import { formatRest } from '../../features/training/workoutView';
 import type { Session, Theme, WorkoutProps } from '../contract';
-import { Action, Back, Type } from '../kit';
+import { Action, Back, DockEdge, Type, useScrollEdge } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { Break, BreakAction, LinkButton, Review } from './Breaks';
 import { CueLine, CuePicker, cuesFor } from './CuePicker';
@@ -107,6 +107,9 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata, set
   const exercise = useRef<ScrollView>(null);
   const scroll = useRef<ScrollView>(null);
   const middle = useRef({ offset: 0, height: 0, instructions: 0 });
+  // Whichever scroll view sits on the Confirm dock gives it an edge while content runs beneath.
+  const exerciseEdge = useScrollEdge();
+  const stepperEdge = useScrollEdge();
   // Large type can put the entire demonstration below the fold. Wait to
   // spend its limited playback cycles until it reaches the viewing area.
   const updateVisibility = (change: Partial<typeof middle.current>) => {
@@ -164,9 +167,16 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata, set
     <View style={s.page}>
       <ScrollView ref={exercise} testID="workout-exercise" style={s.page} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}
         contentContainerStyle={s.active}
-        scrollEventThrottle={100}
-        onLayout={({ nativeEvent }) => updateVisibility({ height: nativeEvent.layout.height })}
-        onScroll={({ nativeEvent }) => updateVisibility({ offset: nativeEvent.contentOffset.y })}>
+        scrollEventThrottle={singleScroll ? exerciseEdge.scrollProps.scrollEventThrottle : 100}
+        onContentSizeChange={exerciseEdge.scrollProps.onContentSizeChange}
+        onLayout={event => {
+          updateVisibility({ height: event.nativeEvent.layout.height });
+          exerciseEdge.scrollProps.onLayout(event);
+        }}
+        onScroll={event => {
+          updateVisibility({ offset: event.nativeEvent.contentOffset.y });
+          exerciseEdge.scrollProps.onScroll(event);
+        }}>
         <View onLayout={({ nativeEvent }) => updateVisibility({ instructions: nativeEvent.layout.height })}>
           {singleScroll ? (
             <>
@@ -204,12 +214,21 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata, set
       {!singleScroll && (
         <ScrollView ref={scroll} style={[s.steppers, editing && s.typing, rule]}
           keyboardShouldPersistTaps="handled" alwaysBounceVertical={false} contentContainerStyle={editing && s.typingContent}
-          onContentSizeChange={revealInput} onLayout={revealInput}>
+          scrollEventThrottle={stepperEdge.scrollProps.scrollEventThrottle} onScroll={stepperEdge.scrollProps.onScroll}
+          onContentSizeChange={(width, height) => {
+            revealInput();
+            stepperEdge.scrollProps.onContentSizeChange(width, height);
+          }}
+          onLayout={event => {
+            revealInput();
+            stepperEdge.scrollProps.onLayout(event);
+          }}>
           {!historyAbove && history}
           {editor}
         </ScrollView>
       )}
       {!editing && <View style={[s.dock, short && s.dockShort]}>
+        <DockEdge theme={theme} beneath={singleScroll ? exerciseEdge.beneath : stepperEdge.beneath} />
         <Action theme={theme} testID="workout-confirm" label="Confirm set" onPress={state.confirm}
           hint={`Record ${performanceLabel(draft, unit, move.weighted)} for ${move.name}`} />
       </View>}
@@ -244,6 +263,7 @@ function WorkoutSession(props: WorkoutProps) {
   const large = fontScale > 1.25;
   const working = screen === 'workout' && !!next && !rest.status;
   const showReview = screen === 'review';
+  const breakEdge = useScrollEdge(screen);
   const metadata = !showReview && (
     <View style={[s.metadata, short && s.metadataShort]}>
       <Type theme={theme} role="caption" color={theme.muted} style={{ fontFamily: theme.bold }}>
@@ -271,11 +291,13 @@ function WorkoutSession(props: WorkoutProps) {
       ) : (
         <>
           {metadata}
-          <ScrollView key={screen} style={s.page} contentContainerStyle={[s.secondary, short && s.compact]}>
+          <ScrollView key={screen} testID="workout-break" style={s.page} contentContainerStyle={[s.secondary, short && s.compact]}
+            {...breakEdge.scrollProps}>
             {showReview ? <Review design={design} state={state} session={session} />
               : <Break design={design} state={state} session={session} viewport={viewport} compact={compact} />}
           </ScrollView>
           {!showReview && <View testID="workout-actions" style={[s.dock, short && s.dockShort]}>
+            <DockEdge theme={theme} beneath={breakEdge.beneath} />
             <BreakAction theme={theme} state={state} />
           </View>}
         </>
