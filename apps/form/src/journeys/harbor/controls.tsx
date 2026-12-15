@@ -129,7 +129,7 @@ export function Row({ label, icon, value, onPress, hint, testID }: Action & { va
 
 export function Brand({ children }: { children?: ReactNode }) {
   return <View style={s.brand}>
-    <Copy face="wordmark">Form</Copy>
+    <Copy face="wordmark" style={s.keep}>Form</Copy>
     {children ? <><View style={s.brandRule} />{children}</> : null}
   </View>;
 }

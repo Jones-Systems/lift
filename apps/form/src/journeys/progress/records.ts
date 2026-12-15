@@ -194,7 +194,8 @@ export function recap(data: Pick<JourneyPort, 'history' | 'receipt' | 'prefs' | 
     pace: pace(row), lastPace: last ? pace(last) : null,
   };
 }
-export const setText = (mark: Highlight) => `${weightText(mark.value)} ${mark.unit} × ${mark.reps}`;
+/** One set, kept on one line: "50 lb × 8" never breaks between its numbers and units. */
+export const setText = (mark: Highlight) => `${weightText(mark.value)}\u00a0${mark.unit}\u00a0×\u00a0${mark.reps}`;
 
 export type Highlight = { name: string; basis: string; value: number; reps: number; unit: Unit; best: 'record' | 'first' | 'steady' };
 /**

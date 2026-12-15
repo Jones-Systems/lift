@@ -83,6 +83,7 @@ export const s = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
   shrink: { flexShrink: 1, minWidth: 0 },
+  keep: { flexShrink: 0 },
   center: { textAlign: 'center' },
   muted: { color: color.muted },
   actionText: { color: color.action },

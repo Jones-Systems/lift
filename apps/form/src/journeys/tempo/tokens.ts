@@ -190,7 +190,8 @@ export const workoutStyle = StyleSheet.create({
 export const receiptStyle = StyleSheet.create({
   art: { height: 148, flexGrow: 1, maxHeight: 180, marginVertical: 12 },
   content: { paddingTop: 20, gap: 8 },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 168, gap: 6, marginVertical: 16 },
+  // The row fits its tallest week; bars keep the same minutes-to-height scale.
+  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginVertical: 16 },
   column: { ...expand, alignItems: 'center', gap: 8 },
   bar: { width: 32, borderRadius: 8, backgroundColor: color.plan },
   currentBar: { backgroundColor: color.blue },

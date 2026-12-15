@@ -167,7 +167,8 @@ export function Reschedule({ j }: { j: Journey }) {
   }, [submitted, changed, calendar?.busy, calendar?.problem]);
   const blocked = !calendar || calendar.busy || dest === from || dest < today || row?.status === 'done' || occupied && !choice;
   return <Screen title="Reschedule" kicker="Move a workout" onBack={j.back}
-    footer={<><Action label={calendar?.busy ? 'Moving…' : shifting ? 'Move and shift future workouts' : 'Move workout'} disabled={blocked} onPress={() => {
+    // A failed move keeps its Retry beside the action it repeats.
+    footer={<>{calendar?.problem && <Notice issue={calendar.problem} />}<Action label={calendar?.busy ? 'Moving…' : shifting ? 'Move and shift future workouts' : 'Move workout'} disabled={blocked} onPress={() => {
       sent({ date: dest, time });
       calendar?.change({ kind: 'move', fromDate: from, toDate: dest, ...(occupied && choice ? { onConflict: choice } : {}) }, time);
     }} /><Link label="Keep original day" onPress={j.back} disabled={calendar?.busy} /></>}>
@@ -190,6 +191,5 @@ export function Reschedule({ j }: { j: Journey }) {
     </Well>
     {calendar?.times && <TimeOfDay j={j} time={time} setTime={setTime} />}
     {kept > 0 && <Copy variant="note">Your {kept} logged {kept === 1 ? 'set stays' : 'sets stay'} saved. Resume from Today whenever you’re ready.</Copy>}
-    {calendar?.problem && <Notice issue={calendar.problem} />}
   </Screen>;
 }

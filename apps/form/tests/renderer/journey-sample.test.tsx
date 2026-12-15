@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Dimensions } from 'react-native';
 import { DISABLED_API_BASE } from '../../src/api/client';
@@ -219,7 +219,8 @@ test('harbor intro previews the week live, changes days by tap and carries the w
     await press('Use this plan');
     expect((await read(journalKey('harbor', 'fresh'))).setup.days).toEqual([5]);
   } finally {
-    Dimensions.set(before);
+    // The tree is still mounted: restoring the window re-renders it.
+    await act(async () => { Dimensions.set(before); });
   }
 });
 

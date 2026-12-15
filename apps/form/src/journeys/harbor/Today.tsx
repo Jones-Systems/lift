@@ -172,7 +172,7 @@ function Milestone({ j, receipt }: { j: Journey; receipt: Session }) {
   return <View testID="recap-milestone" accessible style={s.milestone}>
     <View style={s.sunMark}><Symbol name="today" tint={color.action} /></View>
     <View style={[s.fill, s.compactStack]}>
-      <Copy face="large">{row.lifted > 0 ? `You lifted ${weightText(row.lifted)} ${unit}` : `${count(receipt.sets.length, 'set')} saved`}</Copy>
+      <Copy face="large">{row.lifted > 0 ? `You lifted ${weightText(row.lifted)}\u00a0${unit}` : `${count(receipt.sets.length, 'set')} saved`}</Copy>
       {lines.map(line => <Copy key={line} face="small">{line}</Copy>)}
     </View>
   </View>;
