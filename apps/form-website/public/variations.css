@@ -385,7 +385,7 @@ body p.k-phone-note{max-width:36ch;margin:14px auto 0;font-size:13px;line-height
   .k-wheel-col>[data-wheel-down]{grid-column:1;grid-row:2}
   .k-wheel-col>[data-wheel-up]{grid-column:2;grid-row:2}
   .chooser-intro{padding:26px 0 28px}.chooser-lede{font-size:18px;margin-bottom:22px}
-  .chooser-jump ol{display:grid;grid-template-columns:1fr 1fr}.chooser-jump a{display:flex;padding-right:10px;font-size:14px}
+  .chooser-jump ol{gap:8px 6px}.chooser-jump a{padding-right:14px;font-size:14px}
   .chooser-grid{gap:18px}.chooser-specimen{padding:22px}.chooser-specimen-line{font-size:28px}.chooser-still .chooser-specimen-line{font-size:38px}
   .chooser-copy{padding:20px 22px 22px}.chooser-note{padding-top:44px}
 }

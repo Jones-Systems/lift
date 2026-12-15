@@ -44,7 +44,7 @@ export function renderVariant({demo, articles = []}) {
     <section class="sw-hero v-container" aria-labelledby="sw-title">
       <div class="sw-hero-copy">
         <p class="sw-kicker">Form, for coming back to strength</p>
-        <h1 id="sw-title">Strength has a <em>second wind.</em></h1>
+        <h1 id="sw-title">Strength has&nbsp;a <em>second wind.</em></h1>
         <p class="sw-lede">Maybe you lifted years ago. Maybe you always meant to start. Form is being built to meet you where you are today, and to show its working whenever the plan has to change.</p>
         <div class="sw-actions"><a class="v-button" href="#adapt">Watch a plan adapt</a><a class="sw-link" href="/variations/second-wind/how-it-works/">How Form works</a></div>
         <p class="sw-fine">In development. Everything on this page is a fictional example.</p>

@@ -139,7 +139,7 @@
   .sw-adapt{padding-block:56px 64px}
   .sw-controls,.sw-controls-main,.sw-controls-fine{display:grid;grid-template-columns:1fr;align-items:stretch;gap:16px}
   .sw-controls-main{display:flex;flex-wrap:nowrap;gap:10px}.sw-controls-main .k-shortcut{flex:1}
-  .sw-hero h1{font-size:clamp(42px,13.4vw,70px)}
+  .sw-hero h1{font-size:clamp(40px,12.2vw,70px)}
   .sw-adapt .k-shortcut{padding-inline:16px;font-size:16px}
   .sw-adapt .k-seg{display:flex}.sw-adapt .k-seg button{flex:1;padding-inline:8px}
   .sw-session{padding:24px 20px 20px;border-radius:24px}
