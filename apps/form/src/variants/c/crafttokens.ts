@@ -16,6 +16,15 @@ export const craft = {
     backdropIn: t.motion.duration.sheet,
     backdropOut: t.motion.duration.tick,
   },
+  confirm: {
+    /**
+     * A confirmed set is marked in order: the tick draws, then the highlighter sweeps the entry. The sweep waits one
+     * tick's length, so the two marks read as cause and effect and the whole confirmation still lands inside 400 ms.
+     */
+    sweepAfterTick: t.motion.duration.tick,
+    /** Reduce Motion: the same order as two fades, each motion.duration.reducedFade long. */
+    sweepAfterTickReduced: t.motion.duration.reducedFade,
+  },
   scroll: {
     /** One frame at 60 Hz, so the top-bar ruling and each page's remembered offset follow the finger without lag. */
     eventThrottle: 16,

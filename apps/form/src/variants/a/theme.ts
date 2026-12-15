@@ -105,6 +105,19 @@ export function useTypeStyle(role: TypeRole): TypeStyleResult {
   }, [override, role]);
 }
 
+const SYSTEM_SCALED = Object.freeze({});
+const GALLERY_SCALED = Object.freeze({ allowFontScaling: false as const });
+
+/**
+ * The type for a TextInput set in a role, so a typed value follows a gallery's text size the way every `Txt` does:
+ * `style` is the role's style and `scaling` the props that go with it. With no `TextScaleOverride` these are
+ * `typeStyles[role]` itself and no props at all, and the system's own text size applies as always.
+ */
+export function useInputType(role: TypeRole): { style: TextStyle; scaling: { allowFontScaling?: false } } {
+  const { style, noNativeScaling } = useTypeStyle(role);
+  return { style, scaling: noNativeScaling ? GALLERY_SCALED : SYSTEM_SCALED };
+}
+
 export type Prefs = { reduceMotion: boolean; reduceTransparency: boolean; increaseContrast: boolean };
 
 /** Reduce Motion, Reduce Transparency and Increase Contrast (iOS darker system colors), read from the OS and kept live. */

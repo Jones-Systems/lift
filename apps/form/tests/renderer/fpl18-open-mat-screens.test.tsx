@@ -3,15 +3,18 @@
 // switched on mid-flight, snaps running reveals and a travelling return-to-top to their end; haptics stay
 // disciplined; each root keeps its own scroll offset.
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, ScrollView, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { ReactElement } from 'react';
 import type { ScreenId } from '../../src/types';
 import VariantApp from '../../src/variants/a';
 import { FIXTURE_STATES, hapticFor, initialState, launchState, reducer, scrollIntent, type Action, type State } from '../../src/variants/a/model';
-import { revealPlan } from '../../src/variants/a/screens';
+import { light } from '../../src/features/shared/tokens';
+import { motionScale } from '../../src/features/shared/motion';
+import { revealBeat, revealPlan } from '../../src/variants/a/screens';
 import { TextScaleOverride } from '../../src/variants/a/theme';
+import { fixtures } from '../../src/variants/a/generatedfixtures';
 import { tokens } from '../../src/variants/a/tokens';
 
 /*
@@ -318,6 +321,107 @@ describe('reveals', () => {
   });
 });
 
+/* ---------------- pacing: what happened, then what comes next ---------------- */
+
+describe('workout pacing', () => {
+  test('the follow-on beat is one press-length, and none under Reduce Motion', () => {
+    expect(revealBeat(false)).toBe(tokens.motion.press);
+    expect(revealBeat(true)).toBe(0);
+  });
+
+  test('after a set is confirmed the recorded notice arrives with the state and the rest panel follows it', async () => {
+    await mount({ initialScreen: 'workout' });
+    motion.control.frozen = true;
+    await press('a-confirm-set');
+    await press('a-tab-workout');
+    // Both are mid-reveal; the follow-on block rides inside the state block, so it starts 8 pt lower still.
+    expect(flat('a-workout-state').transform).toEqual([{ translateY: 8 }]);
+    expect(flat('a-workout-next').opacity).toBe(0);
+    expect(flat('a-workout-next').transform).toEqual([{ translateY: 8 }]);
+    expect(within(screen.getByTestId('a-workout-next')).getByTestId('a-rest-panel')).toBeTruthy();
+    // The notice is outside the follow-on block: it is what lands first.
+    expect(within(screen.getByTestId('a-workout-next')).queryByText(/Set 1 recorded/)).toBeNull();
+    expect(within(screen.getByTestId('a-workout-state')).getByText(/Set 1 recorded/)).toBeTruthy();
+    motion.finishAll();
+    await press('a-tab-workout');
+    expect(flat('a-workout-next').opacity).toBe(1);
+    expect(flat('a-workout-next').transform).toEqual([{ translateY: 0 }]);
+  });
+
+  test('a workout launched mid-rest arrives whole: nothing reveals on its own', async () => {
+    motion.control.frozen = true;
+    await mount({ initialScreen: 'workout', initialState: 'resting' });
+    expect(screen.getByTestId('a-rest-panel')).toBeTruthy();
+    expect(motion.running()).toBe(0);
+    expect(flat('a-workout-next').opacity).toBe(1);
+  });
+
+  test('Reduce Motion: the follow-on block only fades, with the state block', async () => {
+    systemReduceMotion(true);
+    await mount({ initialScreen: 'workout' });
+    motion.control.frozen = true;
+    await press('a-confirm-set');
+    await press('a-tab-workout');
+    expect(flat('a-workout-next').opacity).toBe(0);
+    expect(flat('a-workout-next').transform).toBeUndefined();
+  });
+});
+
+/* ---------------- luminous depth and tactile press ---------------- */
+
+describe('luminous depth and tactile press', () => {
+  const scaleOf = (testID: string) => (StyleSheet.flatten(screen.getByTestId(testID, hidden).props.style) as { transform?: { scale?: number }[] }).transform;
+
+  test('every root sits on the page light; Today raises its session on a glowing card', async () => {
+    await mount();
+    expect(screen.getByTestId('a-light-backdrop', hidden)).toBeTruthy();
+    const card = screen.getByTestId('a-today-card');
+    expect(within(card).getByTestId('a-today-session')).toBeTruthy();
+    expect(within(card).getByTestId('a-today-primary')).toBeTruthy();
+    const shadow = (StyleSheet.flatten(card.props.style) as { boxShadow?: string }).boxShadow;
+    expect(shadow).toBe(`${light.glow.warm}, ${light.elevation.e2}`);
+    for (const tab of ['plan', 'workout', 'coach', 'progress']) {
+      await press(`a-tab-${tab}`);
+      expect(screen.getByTestId('a-light-backdrop', hidden)).toBeTruthy();
+    }
+    expect(within(screen.getByTestId('a-progress-card')).getByTestId('a-progress-stat')).toBeTruthy();
+  });
+
+  test('a day card sinks under the finger and springs back; at rest it carries no transform', async () => {
+    await mount();
+    expect(scaleOf('a-day-fri')).toBeUndefined();
+    await fireEvent(screen.getByTestId('a-day-fri'), 'pressIn');
+    expect(scaleOf('a-day-fri')).toEqual([{ scale: motionScale.card }]);
+    await fireEvent(screen.getByTestId('a-day-fri'), 'pressOut');
+    expect(scaleOf('a-day-fri')).toBeUndefined();
+  });
+
+  test('a history row presses to the shallower row scale and shows its pressed colour', async () => {
+    await mount({ initialScreen: 'progress' });
+    const row = () => screen.getAllByTestId(/^a-history-(?!toggle)/)[0];
+    await fireEvent(row(), 'pressIn');
+    const pressed = StyleSheet.flatten(row().props.style) as { backgroundColor?: string; transform?: unknown[] };
+    expect(pressed.transform).toEqual([{ scale: motionScale.row }]);
+    expect(pressed.backgroundColor).toBe(tokens.color.selection);
+    await fireEvent(row(), 'pressOut');
+    expect((StyleSheet.flatten(row().props.style) as { backgroundColor?: string }).backgroundColor).toBeUndefined();
+  });
+
+  test('Reduce Motion: a pressed card never scales', async () => {
+    systemReduceMotion(true);
+    await mount();
+    await fireEvent(screen.getByTestId('a-day-fri'), 'pressIn');
+    expect(scaleOf('a-day-fri')).toBeUndefined();
+  });
+
+  test('a stepper value stays on one line between its steppers', async () => {
+    await mount({ initialScreen: 'workout' });
+    const value = within(screen.getByTestId('a-workout-reps')).getByText('10');
+    expect(value.props.numberOfLines).toBe(1);
+    expect(value.props.accessibilityLabel).toBe('Goblet squat reps, 10');
+  });
+});
+
 /* ---------------- haptics, scroll continuity ---------------- */
 
 describe('haptics and scroll continuity', () => {
@@ -386,6 +490,53 @@ describe('haptics and scroll continuity', () => {
 });
 
 /* ---------------- large text layout ---------------- */
+
+describe('the week strip keeps seven full targets or becomes a list', () => {
+  const picker = () => screen.getByTestId('a-day-picker', hidden);
+  const pickerStyle = () => StyleSheet.flatten(picker().props.style) as { flexDirection?: string; gap?: number };
+  const layOut = (width: number) => fireEvent(picker(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 64 } } });
+  const columns = fixtures.days.length;
+  const target = tokens.layout.dayPicker.targetWidth;
+
+  test('at the design width the strip keeps its 7 pt gap; on a 390 pt phone the gap gives way and Sunday stays inside the gutter', async () => {
+    await mount();
+    await layOut(tokens.layout.frame.contentWidth);
+    expect(pickerStyle()).toMatchObject({ flexDirection: 'row', gap: tokens.layout.dayPicker.gap });
+
+    const narrower = 390 - 2 * tokens.layout.frame.gutter;
+    await layOut(narrower);
+    const { flexDirection, gap } = pickerStyle();
+    expect(flexDirection).toBe('row');
+    expect(gap).toBeCloseTo((narrower - columns * target) / (columns - 1));
+    // Seven full targets and six gaps come to exactly the width on offer: nothing is pushed past the edge.
+    expect(columns * target + (columns - 1) * (gap as number)).toBeLessThanOrEqual(narrower);
+    expect(screen.getByLabelText('Friday, Oct 9, planned')).toBeTruthy();
+  });
+
+  test('a 320 pt phone cannot hold seven 44 pt targets, so the days become a list and still select', async () => {
+    await mount();
+    await layOut(320 - 2 * tokens.layout.frame.gutter);
+    expect(pickerStyle().flexDirection).toBeUndefined();
+    expect(screen.queryByLabelText('Friday, Oct 9, planned')).toBeNull();
+    const friday = screen.getByLabelText('Friday, Oct 9, Planned');
+    expect(friday.props.accessibilityState).toEqual({ checked: false });
+    await press('a-day-fri');
+    expect(screen.getByTestId('a-day-fri').props.accessibilityState).toEqual({ checked: true });
+  });
+
+  test('an accessibility text size below the Large layouts lists the days too: its labels outgrow a 44 pt column', async () => {
+    await mount({ fontScale: 1.94 });
+    await layOut(tokens.layout.frame.contentWidth);
+    expect(pickerStyle().flexDirection).toBeUndefined();
+    expect(screen.getByLabelText('Wednesday, Oct 7, Today')).toBeTruthy();
+  });
+
+  test('a slightly larger system text size keeps the strip', async () => {
+    await mount({ fontScale: 1.235 });
+    await layOut(390 - 2 * tokens.layout.frame.gutter);
+    expect(pickerStyle().flexDirection).toBe('row');
+  });
+});
 
 describe('large text', () => {
   test('sheet rows stack value under label at AX sizes and stay side by side at standard size', async () => {

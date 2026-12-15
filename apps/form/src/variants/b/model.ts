@@ -57,6 +57,11 @@ export type State = {
     filing: boolean;
   };
   finished: Session | null;
+  /**
+   * The session Finish just recorded, until the week ledger has shown it: its row files into the ledger once, on the
+   * first Today or Plan visit after the workout, and rests from then on.
+   */
+  ledgerFiling: string | null;
   coach: { status: string; turns: Turn[]; seq: number; composer: string };
   progress: { metric: 'sets' | 'sessions'; week: string; expanded: string | null };
   notice: Record<PageId, Notice>;
@@ -137,6 +142,7 @@ export function initialState(screen: PageId = 'today'): State {
     workout: { status: 'ready', exIndex: 0, setNumber: 1, confirmed: [], draft: draftFor(exerciseById(FX.plans.full.exerciseIds[0])),
       errors: { reps: null, kg: null }, cueOpen: false, justRecordedId: null, filing: false },
     finished: null,
+    ledgerFiling: null,
     coach: { status: FX.initialState.coachState, turns: initialTurns(), seq: 2, composer: '' },
     progress: { metric: FX.initialState.progressMetric as 'sets', week: FX.initialState.selectedProgressWeek, expanded: null },
     notice: { today: null, plan: null, workout: null, coach: null, progress: null },
@@ -286,6 +292,8 @@ export function reducer(prev: State, action: Action): State {
   const s = clone(prev);
   const w = s.workout;
   w.filing = false;
+  // The ledger showed the filed session on the page this action came from, so it has been seen.
+  if (prev.screen === 'today' || prev.screen === 'plan') s.ledgerFiling = null;
   switch (action.type) {
     case 'reset': return initialState(prev.screen);
     case 'nav':
@@ -362,7 +370,8 @@ export function reducer(prev: State, action: Action): State {
       s.finished = { id: 'session-' + s.pendingDate, date: s.pendingDate, name: p.name, planKey: s.planKey, plannedSetCount: p.plannedSetCount,
         status: w.confirmed.length >= p.plannedSetCount ? 'recorded' : 'partial', confirmedSets: clone(w.confirmed) };
       s.schedule[s.pendingDate] = { kind: 'recorded', sessionId: s.finished.id };
-      w.status = 'finished'; w.filing = true; w.justRecordedId = null; s.sheet = null; s.notice.workout = null; return s;
+      w.status = 'finished'; w.filing = true; w.justRecordedId = null; s.sheet = null; s.notice.workout = null;
+      s.ledgerFiling = s.finished.id; return s;
     }
     case 'end-without':
       if (w.status !== 'active' || w.confirmed.length) return prev;
@@ -481,7 +490,7 @@ export function preset(page: PageId, stateId: string): State | null {
     else if (typeof step === 'string') s = { ...s, view: { variant: step.slice(5) as Variant } };
     else s = reducer(s, step);
   }
-  return { ...s, screen: page, workout: { ...s.workout, filing: false } };
+  return { ...s, screen: page, ledgerFiling: null, workout: { ...s.workout, filing: false } };
 }
 
 /** Gallery launch: an explicit declared state is a preset; no state opens the fresh local fixture. */

@@ -10,7 +10,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
-import { typeStyles, useEssentialOutline, useTextScale, useTypeStyle } from '../../variants/a/theme';
+import { typeStyles, useEssentialOutline, useInputType, useTextScale, useTypeStyle } from '../../variants/a/theme';
 import { Icon, type IconName } from './icons';
 import { BusyIndicator, FieldError } from './inline';
 import { motionDuration, motionEasing, motionScale, springConfig, timingConfig } from './motion';
@@ -243,6 +243,7 @@ export type TextAnswerProps = {
 export function TextAnswer(props: TextAnswerProps) {
   const [focused, setFocused] = useState(false);
   const outline = useEssentialOutline();
+  const valueType = useInputType('body');
   const { label, value, onChangeText, placeholder, onMic, error, errorMessage, testID, micTestID = 'a-mic' } = props;
   const invalid = !!error || !!errorMessage;
   return (
@@ -269,7 +270,8 @@ export function TextAnswer(props: TextAnswerProps) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           selectionColor={actionText}
-          style={[typeStyles.body, s.answerInput]}
+          {...valueType.scaling}
+          style={[valueType.style, s.answerInput]}
         />
         {props.trailing ?? null}
         {onMic ? (
@@ -333,7 +335,7 @@ export function ChipChoice({ label, selected, onPress, testID, disabled }: {
       onPressIn={() => setDown(true)} onPressOut={() => setDown(false)}
       style={[s.chip, outline, selected && s.chipSelected, disabled && s.chipDisabled, down && !disabled && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={disabled ? t.color.secondary : t.color.ink} /> : null}
-      <Txt role="bodyStrong" tone={disabled ? 'secondary' : 'ink'}>{label}</Txt>
+      <Txt role="bodyStrong" tone={disabled ? 'secondary' : 'ink'} style={s.chipLabel}>{label}</Txt>
     </PressFeedback>
   );
 }
@@ -371,9 +373,11 @@ const pressWash = controlState.pressWash;
  * unselected (a value that is none of the segments, such as an exact time). `onSelect` runs on every press, as before;
  * the selection haptic fires only when the value changes.
  */
-export function Segmented<T extends string>({ items, selected, onSelect, testID, disabled, disabledReason, accessibilityLabel }: {
+export function Segmented<T extends string>({ items, selected, onSelect, testID, disabled, disabledReason, accessibilityLabel, onWrap }: {
   items: readonly SegmentedItem<T>[]; selected: T | null; onSelect: (value: T) => void; testID?: string;
   disabled?: boolean; disabledReason?: string; accessibilityLabel?: string;
+  /** Told, once every segment has been laid out, whether they share one line or have wrapped onto several. */
+  onWrap?: (wrapped: boolean) => void;
 }) {
   const reduce = useReduceMotion();
   const { large } = useTextScale();
@@ -386,10 +390,13 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID,
     const rect = rects[item.value];
     return rect ? [rect.y] : [];
   }));
-  const block = large || rows.size > 1;
+  const wrapped = rows.size > 1;
+  const block = large || wrapped;
+  const measured = items.every((item) => rects[item.value] !== undefined);
 
   // The first placement jumps into position; later changes animate from wherever the thumb is.
   useEffect(() => { if (target && !placed) setPlaced(true); }, [target, placed]);
+  useEffect(() => { if (measured) onWrap?.(wrapped); }, [measured, wrapped, onWrap]);
 
   const spring = springConfig('snappy', reduce);
   const fadeMs = reduce ? motionDuration.reduced : motionDuration.quick;
@@ -502,8 +509,8 @@ const FIT_VALUE_MIN_SCALE = 0.5;
  * so there a hidden twin reads the figure's natural width and the shown figure is drawn at the size that fits. Only
  * the type size changes: the row keeps its height. The box stretches across its parent.
  */
-export function FitValue({ value, style, boxStyle, testID }: {
-  value: string; style?: StyleProp<TextStyle>; boxStyle?: StyleProp<ViewStyle>; testID?: string;
+export function FitValue({ value, style, boxStyle, testID, accessibilityLabel }: {
+  value: string; style?: StyleProp<TextStyle>; boxStyle?: StyleProp<ViewStyle>; testID?: string; accessibilityLabel?: string;
 }) {
   const web = Platform.OS === 'web';
   const { style: type } = useTypeStyle('value');
@@ -516,8 +523,8 @@ export function FitValue({ value, style, boxStyle, testID }: {
   const fitted = scale < 1 ? { fontSize: (type.fontSize ?? 0) * scale } : null;
   return (
     <View style={[s.fitBox, boxStyle]} onLayout={web ? (event) => setBox(event.nativeEvent.layout.width) : undefined}>
-      <Txt role="value" testID={testID} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={FIT_VALUE_MIN_SCALE}
-        style={[s.fitText, style, fitted]}>{value}</Txt>
+      <Txt role="value" testID={testID} accessibilityLabel={accessibilityLabel} numberOfLines={1} adjustsFontSizeToFit
+        minimumFontScale={FIT_VALUE_MIN_SCALE} style={[s.fitText, style, fitted]}>{value}</Txt>
       {web ? (
         <Txt role="value" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
           style={[style, s.fitMeasure]} onLayout={(event) => setNatural(event.nativeEvent.layout.width)}>{value}</Txt>
@@ -861,8 +868,10 @@ const s = StyleSheet.create({
     minHeight: L.prompt.minHeight, borderRadius: t.radius.message, borderCurve: 'continuous',
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
     paddingVertical: L.prompt.paddingY, paddingHorizontal: L.prompt.paddingX,
-    flexDirection: 'row', alignItems: 'center', gap: t.space.s8,
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s8, maxWidth: '100%',
   },
+  // A long label at an accessibility text size wraps inside its chip instead of running past the card edge.
+  chipLabel: { flexShrink: 1 },
   chipSelected: {
     borderWidth: t.stroke.selection, borderColor: t.color.ink, backgroundColor: t.color.selection,
     paddingVertical: t.space.s12, paddingHorizontal: t.space.s16,

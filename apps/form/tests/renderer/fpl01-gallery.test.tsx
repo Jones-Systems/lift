@@ -111,6 +111,27 @@ describe('the Shell and schedule fixtures', () => {
     expect(screen.getByTestId('shell-schedule-gallery-progress')).toBeTruthy();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  test('Progress draws a trend line per repeated movement, and follows the page’s Detail choice', async () => {
+    const HIDDEN = { includeHiddenElements: true };
+    const spoken = (id: string) => String(screen.getByTestId(`a-progress-movement-${id}`).props.accessibilityLabel);
+    await section('progress');
+    // Basic: reps per workout, never a weight. Three workouts share the first four movements; the fifth has one.
+    expect(screen.getByTestId('a-progress-trend-exercise-0', HIDDEN)).toBeTruthy();
+    expect(screen.queryByTestId('a-progress-trend-exercise-4', HIDDEN)).toBeNull();
+    expect(screen.getByTestId('a-progress-trend-legend').props.children).toBe('Lines show reps per workout.');
+    expect(spoken('exercise-0')).toContain('reps per workout went from 24 to 30 over 3 workouts');
+    expect(spoken('exercise-0')).not.toMatch(/kg/);
+    expect(screen.getByText(/^Progress · Basic · /)).toBeTruthy();
+
+    // Advanced: the heaviest set per workout.
+    await fireEvent.press(screen.getByTestId('shell-schedule-gallery-detail-advanced'));
+    await settle();
+    expect(screen.getByText(/^Progress · Advanced · /)).toBeTruthy();
+    expect(screen.getByTestId('a-progress-trend-legend').props.children).toBe('Lines show the heaviest set per workout; bodyweight movements show reps.');
+    expect(spoken('exercise-0')).toContain('heaviest set went from 16 kg to 20 kg over 3 workouts');
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe('the web viewport', () => {

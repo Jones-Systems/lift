@@ -317,6 +317,43 @@ describe.each(MOTION_MODES)('DayStrip (reduceMotion=%s)', (reduceMotion) => {
   });
 });
 
+describe('DayStrip gives every day a full target or becomes a list', () => {
+  const strip = () => screen.getByTestId('activity-strip');
+  const stripStyle = () => StyleSheet.flatten(strip().props.style) as { flexDirection?: string; gap?: number };
+  const layOut = (width: number) => fireEvent(strip(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 72 } } });
+  const { targetWidth, gap: designGap } = t.layout.dayPicker;
+
+  test('the gaps give way on a 390 pt phone so the last day stays inside the gutter', async () => {
+    await mount(<DayStrip days={week()} onSelect={() => undefined} />);
+    await layOut(t.layout.frame.contentWidth);
+    expect(stripStyle()).toMatchObject({ flexDirection: 'row', gap: designGap });
+    const narrower = 390 - 2 * t.layout.frame.gutter;
+    await layOut(narrower);
+    const { flexDirection, gap } = stripStyle();
+    expect(flexDirection).toBe('row');
+    expect(7 * targetWidth + 6 * (gap as number)).toBeLessThanOrEqual(narrower);
+    expect(screen.getByTestId('activity-strip-pill', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  test('a 320 pt phone lists the days: seven 44 pt targets do not fit', async () => {
+    const onSelect = jest.fn<(date: string) => void>();
+    await mount(<DayStrip days={week()} onSelect={onSelect} />);
+    await layOut(320 - 2 * t.layout.frame.gutter);
+    expect(stripStyle().flexDirection).toBeUndefined();
+    expect(screen.queryByTestId('activity-strip-pill', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getAllByRole('radio')).toHaveLength(7);
+    await fireEvent.press(screen.getByTestId('activity-strip-2026-10-04'));
+    expect(onSelect).toHaveBeenCalledWith('2026-10-04');
+  });
+
+  test('an accessibility text size below the Large layouts lists the days too', async () => {
+    await mount(<DayStrip days={week()} onSelect={() => undefined} />, { fontScale: 1.94 });
+    await layOut(t.layout.frame.contentWidth);
+    expect(stripStyle().flexDirection).toBeUndefined();
+    expect(screen.getByText('Not logged')).toBeTruthy();
+  });
+});
+
 /* ---------------- streak ---------------- */
 
 describe.each(MOTION_MODES)('StreakHeader (reduceMotion=%s)', (reduceMotion) => {

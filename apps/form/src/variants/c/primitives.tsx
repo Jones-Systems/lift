@@ -1,19 +1,40 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, Platform, type TextProps, type ViewProps, type StyleProp, type ViewStyle, type TextStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Rect } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Icon, type IconName } from './assets/icons';
 import { useFrame } from './capture';
-import { t, textStyle, contentStyle, focusStyle, useMargin, easingOut, easingStandard, s, type TypeRole, type TextTone } from './theme';
+import { t, textStyle, contentStyle, focusStyle, useMargin, easingOut, easingStandard, figureRuns, hasPunctuation, proportionalRun, splitsFigures, s, type TypeRole, type TextTone } from './theme';
+import { craft } from './crafttokens';
 
+/** The words of a text node when its children are only strings and numbers; null for anything richer. */
+function plainLine(children: React.ReactNode): string | null {
+  if (typeof children === 'string') return children;
+  if (typeof children === 'number') return String(children);
+  if (!Array.isArray(children)) return null;
+  let line = '';
+  for (const child of children) {
+    if (typeof child === 'string' || typeof child === 'number') line += child;
+    else if (child !== null && child !== undefined && typeof child !== 'boolean') return null;
+  }
+  return line;
+}
 // Editorial line breaking: iOS's standard strategy (the one UILabel uses) avoids one-word last lines in headings,
 // leads and notes. Chrome text (status bar, tab labels) never wraps, so it keeps the plain strategy.
-export function Txt({ role='bodyMd', tone='primary', style, testID, tab=false, chrome=false, onLayout, ...props }: Omit<TextProps,'role'> & {role?:TypeRole; tone?:TextTone; tab?:boolean; chrome?:boolean}) {
+// Meta and label lines keep their figures tabular and set everything else proportional (see `figureRuns`), so a
+// sentence never opens a gap before its period or comma.
+export function Txt({ role='bodyMd', tone='primary', style, testID, tab=false, chrome=false, onLayout, children, ...props }: Omit<TextProps,'role'> & {role?:TypeRole; tone?:TextTone; tab?:boolean; chrome?:boolean}) {
   const env = useMargin();
   const frame = useFrame<Text>(testID);
   const display = role.startsWith('display') || role === 'figureLg';
-  return <Text lineBreakStrategyIOS={chrome || tab ? 'none' : 'standard'} {...props} {...frame} onLayout={event=>{frame.onLayout();onLayout?.(event);}} testID={testID} allowFontScaling={!chrome} maxFontSizeMultiplier={tab ? t.a11y.maxScaleTab : display ? t.a11y.maxScaleDisplay : t.a11y.maxScaleBody} style={[textStyle(role, env.webLarge && !tab && !chrome),{color:t.role.text[tone]},style]} />;
+  const line = splitsFigures(role) ? plainLine(children) : null;
+  const runs = line === null ? null : figureRuns(line);
+  const figures = !runs || runs.some(run => run.figure);
+  const split = !!runs && figures && runs.some(run => !run.figure && hasPunctuation(run.text));
+  return <Text lineBreakStrategyIOS={chrome || tab ? 'none' : 'standard'} {...props} {...frame} onLayout={event=>{frame.onLayout();onLayout?.(event);}} testID={testID} allowFontScaling={!chrome} maxFontSizeMultiplier={tab ? t.a11y.maxScaleTab : display ? t.a11y.maxScaleDisplay : t.a11y.maxScaleBody} style={[textStyle(role, env.webLarge && !tab && !chrome, figures),{color:t.role.text[tone]},style]}>
+    {split ? runs.map((run,i)=>run.figure ? run.text : <Text key={i} style={proportionalRun}>{run.text}</Text>) : children}
+  </Text>;
 }
 /** A View that registers for capture by testID and can also hand its host node to a caller (a scroll target). */
 export function Box({ testID, onLayout, nodeRef, ...props }: ViewProps & {nodeRef?:(node:View|null)=>void}) {
@@ -50,7 +71,10 @@ export function TopBar({screen,scrolled=false,system=false}: {screen:string;scro
    {scrolled&&<View testID={`c-${screen}-topbar-rule`} pointerEvents="none" accessible={false} importantForAccessibility="no" style={{position:'absolute',left:t.space.none,right:t.space.none,bottom:t.space.none,height:t.border.hairline,backgroundColor:t.role.line.ruling}}/>}
  </Box>;
 }
-export function Mark({children,role='entryMd',active=true,fresh=false,testID,tone='primary',phase}: {children:string;role?:TypeRole;active?:boolean;fresh?:boolean;testID?:string;tone?:TextTone;phase?:'hidden'|'drawing'|'shown'|'receding'}) {
+// The highlighter swipe. `afterTick` is the confirmation order: the row's tick draws first and the swipe starts once
+// it has landed (craft.confirm), so the eye reads "done", then "this is what was recorded" instead of two marks
+// arriving at once. Reduce Motion keeps the order as two short fades and drops the travel.
+export function Mark({children,role='entryMd',active=true,fresh=false,afterTick=false,testID,tone='primary',phase}: {children:string;role?:TypeRole;active?:boolean;fresh?:boolean;afterTick?:boolean;testID?:string;tone?:TextTone;phase?:'hidden'|'drawing'|'shown'|'receding'}) {
  const env=useMargin();const [box,setBox]=useState({width:0,height:0});
  const progress=useSharedValue(phase==='receding'?1:active&&!fresh?1:0);
  const lineHeight=env.webLarge?t.accessibilityType[role].line_height:t.type[role].lineHeight;
@@ -58,8 +82,9 @@ export function Mark({children,role='entryMd',active=true,fresh=false,testID,ton
   if((fresh||phase==='drawing')&&active)progress.value=t.motion.scale.swipeFrom;
   if(phase==='receding')progress.value=1;
   const visible=active&&phase!=='hidden'&&phase!=='receding';
-  progress.value=withTiming(visible?1:0,{duration:env.reducedMotion?t.motion.duration.reducedFade:visible?t.motion.duration.swipe:t.motion.duration.tick,easing:visible?easingOut:easingStandard});
- },[active,fresh,phase,env.reducedMotion,progress]);
+  const sweep=withTiming(visible?1:0,{duration:env.reducedMotion?t.motion.duration.reducedFade:visible?t.motion.duration.swipe:t.motion.duration.tick,easing:visible?easingOut:easingStandard});
+  progress.value=visible&&fresh&&afterTick?withDelay(env.reducedMotion?craft.confirm.sweepAfterTickReduced:craft.confirm.sweepAfterTick,sweep):sweep;
+ },[active,fresh,afterTick,phase,env.reducedMotion,progress]);
  const animation=useAnimatedStyle(()=>({opacity:env.reducedMotion?progress.value:1,transform:[{scaleX:env.reducedMotion?1:progress.value}]}));
  return <View style={{alignSelf:'flex-start',maxWidth:'100%'}}>
    <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no" style={[{position:'absolute',left:-t.size.swipeOverhangX,top:lineHeight*t.mark.swipeTop,width:box.width+t.size.swipeOverhangX*t.space.hair,height:lineHeight*(t.mark.swipeBottom-t.mark.swipeTop),transformOrigin:'left center'},animation]}>

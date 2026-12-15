@@ -8,7 +8,7 @@ import { LightSurface } from '../../features/shared/light';
 import { Entrance } from '../../features/shared/motionPrimitives';
 import { L, t } from '../../features/shared/tokens';
 import { Txt } from '../../features/shared/ui';
-import { typeStyles, useEssentialOutline } from '../../variants/a/theme';
+import { useEssentialOutline, useInputType } from '../../variants/a/theme';
 import { PillAction } from './controls';
 import { transcriptGate, VOICE_COPY } from './presentation';
 
@@ -48,6 +48,7 @@ function ConfirmTranscript({ text: initial, limit = TRANSCRIPT_LIMIT, busy = fal
 }) {
   const [text, setText] = useState(initial);
   const outline = useEssentialOutline();
+  const inputType = useInputType('body');
   const gate = transcriptGate(text, limit);
   const nearLimit = text.length > limit * 0.9;
   return (
@@ -56,7 +57,7 @@ function ConfirmTranscript({ text: initial, limit = TRANSCRIPT_LIMIT, busy = fal
         <Txt role="sectionTitle" accessibilityRole="header">{VOICE_COPY.transcriptTitle}</Txt>
         <TextInput testID={`${testID}-input`} value={text} onChangeText={setText} multiline editable={!busy}
           accessibilityLabel={VOICE_COPY.transcriptLabel} selectionColor={t.color.action}
-          style={[typeStyles.body, s.input, outline, !gate.enabled && text.length > limit && s.inputError]} />
+          {...inputType.scaling} style={[inputType.style, s.input, outline, !gate.enabled && text.length > limit && s.inputError]} />
         <View style={s.meta}>
           <Txt role="meta" tone="secondary" style={s.flex}>{note}</Txt>
           {nearLimit ? <Txt role="meta" tone={text.length > limit ? 'error' : 'secondary'} testID={`${testID}-count`}>{`${text.length}/${limit}`}</Txt> : null}

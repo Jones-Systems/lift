@@ -11,7 +11,7 @@ import { LightSurface } from '../../features/shared/light';
 import { Entrance } from '../../features/shared/motionPrimitives';
 import { L, t } from '../../features/shared/tokens';
 import { Txt } from '../../features/shared/ui';
-import { typeStyles, useEssentialOutline } from '../../variants/a/theme';
+import { useEssentialOutline, useInputType } from '../../variants/a/theme';
 import { PillAction } from './controls';
 import { GroundedAnswerView } from './GroundedAnswerView';
 import { groundedAnswer, questionStep, VOICE_COPY } from './presentation';
@@ -38,6 +38,7 @@ export function GroundedCoachPanel({ coach, facts = [], initialQuestion = '', on
   const [question, setQuestion] = useState(initialQuestion);
   const [openSource, setOpenSource] = useState<string | null>(null);
   const outline = useEssentialOutline();
+  const inputType = useInputType('body');
   const step = questionStep(snapshot);
   const refresh = () => setSnapshot(coach.getSnapshot());
 
@@ -83,7 +84,7 @@ export function GroundedCoachPanel({ coach, facts = [], initialQuestion = '', on
             <Txt role="caption" tone="secondary">{GROUNDED_COPY.questionLabel}</Txt>
             <TextInput testID={`${testID}-question`} value={question} onChangeText={setQuestion} multiline
               accessibilityLabel={GROUNDED_COPY.questionLabel} selectionColor={t.color.action}
-              style={[typeStyles.body, s.input, outline]} />
+              {...inputType.scaling} style={[inputType.style, s.input, outline]} />
             {step === 'unavailable' ? <InlineStatus tone="error" message={VOICE_COPY.answerUnavailable} testID={`${testID}-invalid`} /> : null}
             <PillAction label={GROUNDED_COPY.review} icon="search" kind="primary" haptic="light"
               reason={question.trim() ? null : GROUNDED_COPY.questionEmpty} onPress={startReview} testID={`${testID}-review`} />

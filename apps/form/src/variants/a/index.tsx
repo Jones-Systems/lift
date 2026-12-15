@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LightBackdrop } from '../../features/shared/light';
 import { haptic } from '../../features/shared/motion';
 import type { ScreenId, VariantProps } from '../../types';
 import { focusElement, installCaptureHook, setCaptureRoot } from './capture';
@@ -139,6 +140,9 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
     <PrefsContext.Provider value={prefs}>
       <View ref={root} testID="a-variant-root" onLayout={(e) => setCaptureRoot(root.current, e.nativeEvent.layout.width)}
         style={[s.root, { paddingTop: top }]}>
+        {/* The page light: warm paper, a sun at the top and a soft aqua mat-light low on the right. Every root sits on
+            it, so raised surfaces read as lifted off one continuous ground. Reduce Transparency drops the glows. */}
+        <LightBackdrop testID="a-light-backdrop" />
         <StatusBar barStyle="dark-content" />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
           {/* The incoming root reveals on a tab change; the launch root and in-place changes do not move. */}

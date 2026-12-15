@@ -281,7 +281,7 @@ describe('Progress keeps the last range on screen while the next one loads', () 
     expect(present('a-progress-held-caption')).toBe(false);
     expect(present('a-progress-range-loading')).toBe(false);
     expect(screen.getByTestId('a-progress-movements').props.accessibilityElementsHidden).toBe(false);
-    expect(label('a-progress-movement-squat')).toBe('Squat, 3 sets, 19 reps, best 30 kg');
+    expect(label('a-progress-movement-squat')).toBe('Squat, 3 sets, 19 reps, best 30 kg, heaviest set went from 30 kg to 24 kg over 2 workouts');
   });
 
   test('a range that cannot be answered ends the hold and says why, with no held figures behind it', async () => {

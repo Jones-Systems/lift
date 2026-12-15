@@ -240,6 +240,40 @@ describe('a dimmed Continue is never silent', () => {
 
 /* ---------------- draft persistence failures are visible ---------------- */
 
+describe('the page light runs through the footer', () => {
+  const layout = (testID: string, y: number, height: number) =>
+    fireEvent(screen.getByTestId(testID), 'layout', { nativeEvent: { layout: { x: 0, y, width: 390, height } } });
+  const strip = () => screen.getByTestId('a-page-light-strip', hidden);
+  const page = () => StyleSheet.flatten((strip().props.children as React.ReactElement<{ style: unknown }>).props.style) as Record<string, unknown>;
+
+  test('until the page has measured itself the footer draws no light of its own', async () => {
+    await mountFlow({ seed: noGoals() });
+    await screen.findByTestId('a-goal-1');
+    expect(screen.queryByTestId('a-page-light-strip', hidden)).toBeNull();
+  });
+
+  test('the footer redraws the page light at the page height, clipped to itself and lined up with the page bottom', async () => {
+    await mountFlow({ seed: noGoals() });
+    await screen.findByTestId('a-goal-1');
+    await layout('a-onboarding-page', 0, 844);
+    await layout('a-footer', 686, 158);
+    // The strip fills the footer, clips the light to it, takes no touches and is hidden from assistive tech.
+    expect(StyleSheet.flatten(strip().props.style)).toMatchObject({ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, overflow: 'hidden', pointerEvents: 'none' });
+    expect(strip().props.accessibilityElementsHidden).toBe(true);
+    expect(page()).toMatchObject({ position: 'absolute', left: 0, right: 0, height: 844, bottom: -0 });
+    // It is the footer's first child, so the reason line, pill and secondary action all draw above it.
+    expect((screen.getByTestId('a-footer').children[0] as { props: { testID?: string } }).props.testID).toBe('a-page-light-strip');
+  });
+
+  test('when the keyboard lifts the footer the light inside it stays lined up with the page', async () => {
+    await mountFlow({ seed: noGoals() });
+    await screen.findByTestId('a-goal-1');
+    await layout('a-onboarding-page', 0, 844);
+    await layout('a-footer', 386, 158);
+    expect(page()).toMatchObject({ height: 844, bottom: -300 });
+  });
+});
+
 describe('a device draft that cannot be saved', () => {
   function failingDrafts(seed: OnboardingDraft) {
     const state = { failing: true };

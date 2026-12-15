@@ -45,7 +45,7 @@ import {
   type EntryMode, type RouteContext,
 } from './route';
 import { createScheduleAdapter } from './scheduleAdapter';
-import { PageLight, Stage, type StageDrive, type StageMovement, type StageRibbon, type StageSize } from './Stage';
+import { PageLight, PageLightHeight, Stage, type StageDrive, type StageMovement, type StageRibbon, type StageSize } from './Stage';
 import { useStageRoom } from './stageRoom';
 import { StepCounter } from './StepCounter';
 import { StepTransition } from './StepTransition';
@@ -195,11 +195,15 @@ export function OnboardingV3(props: OnboardingV3Props) {
     return () => { live = false; };
     // The flow opens once; a later prop change never re-routes it.
   }, []);
+  // The footer redraws the page light at the page's own height, so its fill never cuts the glow (`PageLightStrip`).
+  const [pageHeight, setPageHeight] = useState(0);
   return (
     <RefusalProvider>
-      <View style={s.root}>
+      <View testID="a-onboarding-page" style={s.root} onLayout={event => setPageHeight(event.nativeEvent.layout.height)}>
         <PageLight />
-        {boot ? <Run props={props} boot={boot} /> : null}
+        <PageLightHeight.Provider value={pageHeight}>
+          {boot ? <Run props={props} boot={boot} /> : null}
+        </PageLightHeight.Provider>
       </View>
     </RefusalProvider>
   );

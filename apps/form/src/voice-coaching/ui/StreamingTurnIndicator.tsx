@@ -28,7 +28,7 @@ export function StreamingTurnIndicator({ turn, label, testID = 'voice-turn' }: {
         accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {DOTS.map(index => <Dot key={index} index={index} still={reduce} />)}
       </View>
-      <Txt role="meta" tone="secondary">{text}</Txt>
+      <Txt role="meta" tone="secondary" style={s.label}>{text}</Txt>
     </View>
   );
 }
@@ -57,7 +57,9 @@ function DotView({ phase, still }: { phase: SharedValue<number>; still: boolean 
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.frame.minimumTarget },
+  row: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.frame.minimumTarget, maxWidth: '100%' },
+  // The words wrap beside the dots at an accessibility text size instead of running past the edge.
+  label: { flexShrink: 1 },
   dots: { flexDirection: 'row', alignItems: 'center', gap: t.space.s4, paddingTop: motionDistance.valueTick },
   dot: { width: DOT, height: DOT, borderRadius: t.radius.capsule, backgroundColor: actionText },
 });

@@ -9,6 +9,7 @@ import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
+import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
 
 export type GalleryPage = Readonly<{
@@ -62,6 +63,24 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Body assessment',
     description: 'The Body Measure page with rejected answers and the Results page with a ratio card and a gap card, from invented measurements, at any text size and motion setting.',
     Component: BodyGalleryPage,
+  },
+  {
+    id: 'activity-voice',
+    title: 'Activity and voice',
+    description: 'The Activity calendar with a streak, a week of plan days and recorded entries, and the voice coach’s listening, transcript check and reply, from invented days and words.',
+    Component: ActivityVoiceGallery,
+  },
+  {
+    id: 'membership-health',
+    title: 'Membership and health',
+    description: 'Membership with a placeholder plan or an active sample member, and the Apple Health connection before and after connecting, over stand-in ports.',
+    Component: MembershipHealthGallery,
+  },
+  {
+    id: 'community-feedback',
+    title: 'Community and feedback',
+    description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
+    Component: CommunityFeedbackGallery,
   },
 ];
 

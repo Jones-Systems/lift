@@ -10,7 +10,7 @@ import { useHighlight } from '../shared/motionFeedback';
 import { L, t } from '../shared/tokens';
 import { MetaLine, PlainAction, Txt } from '../shared/ui';
 import { TC } from './copy';
-import { formatNumber, loadLabel, plural, repsRange, weekLabel, type CommandState } from './model';
+import { formatNumber, loadLabel, plural, repsRange, sessionDate, weekLabel, type CommandState } from './model';
 
 type LoadUnit = Preferences['loadUnit'];
 
@@ -184,15 +184,21 @@ export function ExerciseStatRow({ name, sets, reps, volumeKg, bestKg, unit, last
 
 /* ---------------- HistoryRow (real data) ---------------- */
 
+/**
+ * One workout in a history list, date first: the day it was done is the row's title, in tabular figures so a column of
+ * dates lines up, and what was done (`meta`: the plan, the sets, and in Advanced the movements and load) sits under
+ * it. A history is scanned by when, so the date leads on screen and in the row's spoken label.
+ */
 export function SessionRow({ session, meta, onPress, last }: {
   session: WorkoutSession; meta: readonly string[]; onPress: () => void; last?: boolean;
 }) {
+  const date = sessionDate(session.startedAt);
   return (
     <Pressable testID={`a-history-${session.id}`} accessibilityRole="button" onPress={onPress}
-      accessibilityLabel={`${session.planSnapshot.name}, ${meta.join(', ')}`}
+      accessibilityLabel={`${date}, ${meta.join(', ')}`}
       style={({ pressed }) => [s.hrow, last && s.last, pressed && s.pressed]}>
       <View style={s.hText}>
-        <Txt role="bodyStrong">{session.planSnapshot.name}</Txt>
+        <Txt role="bodyStrong" style={tabular} testID={`a-history-date-${session.id}`}>{date}</Txt>
         <MetaLine items={meta} />
       </View>
       <View style={s.chev}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>

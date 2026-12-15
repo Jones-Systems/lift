@@ -138,7 +138,7 @@ function RetryButton({ label, retrying, onPress, testID, filled }: {
       accessibilityState={{ busy: retrying, disabled: retrying }} disabled={retrying} onPress={onPress}
       style={({ pressed }) => [s.retry, filled && s.retryFilled, pressed && (filled ? s.retryFilledPressed : s.pressed)]}>
       {retrying ? <BusyIndicator size="inline" color={actionText} decorative /> : <Icon name={semanticIcon.retry} size="inline" color={actionText} />}
-      <Txt role="bodyStrong" tone="action">{label}</Txt>
+      <Txt role="bodyStrong" tone="action" style={s.retryLabel}>{label}</Txt>
     </Pressable>
   );
 }
@@ -210,7 +210,7 @@ export function InlineBanner({ tone, title, message, onRetry, retryLabel = 'Retr
             <Pressable testID={testID ? `${testID}-action` : undefined} accessibilityRole="button" accessibilityLabel={action.label}
               accessibilityHint={action.accessibilityHint} onPress={action.onPress} style={({ pressed }) => [s.retry, pressed && s.pressed]}>
               {action.icon ? <Icon name={action.icon} size="inline" color={actionText} /> : null}
-              <Txt role="bodyStrong" tone="action">{action.label}</Txt>
+              <Txt role="bodyStrong" tone="action" style={s.retryLabel}>{action.label}</Txt>
             </Pressable>
           ) : null}
         </View>
@@ -243,7 +243,7 @@ export function InlineEmpty({ title, message, icon = 'inbox', action, testID, st
           accessibilityHint={action.accessibilityHint} onPress={action.onPress}
           style={({ pressed }) => [s.retry, s.retryFilled, s.emptyAction, pressed && s.retryFilledPressed]}>
           {action.icon ? <Icon name={action.icon} size="inline" color={actionText} /> : null}
-          <Txt role="bodyStrong" tone="action">{action.label}</Txt>
+          <Txt role="bodyStrong" tone="action" style={s.retryLabel}>{action.label}</Txt>
         </Pressable>
       ) : null}
     </View>
@@ -392,9 +392,11 @@ const s = StyleSheet.create({
   statusMessage: { flexDirection: 'row', alignItems: 'flex-start', gap: t.space.s8 },
   statusIcon: { marginTop: t.space.s2 },
   retry: {
-    minHeight: L.frame.minimumTarget, minWidth: L.frame.minimumTarget, alignSelf: 'flex-start', flexDirection: 'row',
+    minHeight: L.frame.minimumTarget, minWidth: L.frame.minimumTarget, maxWidth: '100%', alignSelf: 'flex-start', flexDirection: 'row',
     alignItems: 'center', gap: t.space.s4, borderRadius: t.radius.small,
   },
+  // A long label at an accessibility text size wraps inside its control instead of pushing past the card edge.
+  retryLabel: { flexShrink: 1 },
   retryFilled: {
     justifyContent: 'center', paddingHorizontal: t.space.s16, borderRadius: t.radius.capsule, backgroundColor: t.color.surface,
     borderWidth: t.stroke.divider, borderColor: light.color.hairline,

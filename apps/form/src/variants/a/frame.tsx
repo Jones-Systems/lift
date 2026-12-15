@@ -440,7 +440,8 @@ const s = StyleSheet.create({
     minWidth: L.tab.pillWidth * TABS.length / 2, borderRadius: t.radius.sheet, borderCurve: 'continuous',
     backgroundColor: t.color.surface, borderWidth: t.stroke.divider, borderColor: t.color.line, boxShadow: light.elevation.e3,
   },
-  status: { position: 'absolute', top: 0, left: 0, right: 0, height: L.viewport.safeTop, backgroundColor: t.color.canvas },
+  // No fill of its own: the band sits on the page light, and page content is clipped below it by the scroll view.
+  status: { position: 'absolute', top: 0, left: 0, right: 0, height: L.viewport.safeTop },
   statusRow: {
     position: 'absolute', top: 0, left: 0, right: 0, height: C.statusBarHeight, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: C.statusSideInset,

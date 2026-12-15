@@ -367,3 +367,67 @@ test('historyWindow draws the first entries, grows near the end, drops only far 
   assert.deepEqual(p.historyWindow({ count: 12, heights: [], top: 0, bottom: 800, current: { start: 30, end: 90 } }), { start: 0, end: 12 });
   assert.deepEqual(p.historyWindow({ count: 0, heights: [], top: 0, bottom: 800, current: { start: 0, end: 40 } }), { start: 0, end: 0 });
 });
+
+test('movementTrends: heaviest set per workout in Advanced, reps for bodyweight and in Basic, finished workouts only', () => {
+  const items = [
+    session({ id: 't1', startedAt: local(10, 5), exercises: ['squat', 'push-up'], sets: [{ reps: 5, kg: 30 }, { reps: 12, at: 1 }] }),
+    session({ id: 't2', startedAt: local(11, 20), exercises: ['squat', 'push-up'], sets: [{ reps: 6, kg: 35 }, { reps: 4, kg: 40 }, { reps: 14, at: 1 }] }),
+    session({ id: 't3', startedAt: local(12, 3), exercises: ['squat'], sets: [{ reps: 8, kg: 32.5 }, { reps: 9, kg: 99, status: 'draft' }] }),
+    // In progress: its confirmed set must not end the line.
+    session({ id: 't4', status: 'active', startedAt: local(12, 4), exercises: ['squat'], sets: [{ reps: 2, kg: 80 }] }),
+  ];
+  const advanced = p.movementTrends([...items].reverse(), ['squat', 'push-up', 'row'], 'advanced');
+  assert.deepEqual(advanced.get('squat'), { metric: 'bestKg', values: [30, 40, 32.5], first: 30, last: 32.5, workouts: 3 });
+  // A bodyweight movement has no load to chart, so it trends by reps even in Advanced.
+  assert.deepEqual(advanced.get('push-up'), { metric: 'reps', values: [12, 14], first: 12, last: 14, workouts: 2 });
+  assert.equal(advanced.has('row'), false, 'a movement the workouts never had');
+  // Basic never charts a weight: the same squat workouts trend by their reps.
+  const basic = p.movementTrends(items, ['squat'], 'basic');
+  assert.deepEqual(basic.get('squat'), { metric: 'reps', values: [5, 10, 8], first: 5, last: 8, workouts: 3 });
+  // One finished workout is a value, not a trend.
+  assert.equal(p.movementTrends([items[2], items[3]], ['squat'], 'advanced').size, 0);
+  assert.equal(p.TREND_MIN_POINTS, 2);
+  // Only the latest TREND_LIMIT workouts are drawn.
+  const many = Array.from({ length: p.TREND_LIMIT + 3 }, (_, i) => session({ startedAt: local(6, 1 + i), sets: [{ reps: 5, kg: 20 + i }] }));
+  const capped = p.movementTrends(many, ['squat'], 'advanced').get('squat');
+  assert.equal(capped.workouts, p.TREND_LIMIT);
+  assert.equal(capped.first, 23);
+  assert.equal(capped.last, 20 + p.TREND_LIMIT + 2);
+});
+
+test('sparkPoints lays a series out oldest-left and largest-top inside the inset; a flat series runs along the middle', () => {
+  const points = p.sparkPoints([10, 20, 15], 64, 24, 4);
+  assert.deepEqual(points, [{ x: 4, y: 20 }, { x: 32, y: 4 }, { x: 60, y: 12 }]);
+  assert.deepEqual(p.sparkPoints([7, 7], 64, 24, 4), [{ x: 4, y: 12 }, { x: 60, y: 12 }]);
+  assert.deepEqual(p.sparkPoints([7], 64, 24, 4), [{ x: 32, y: 12 }]);
+  assert.deepEqual(p.sparkPoints([], 64, 24, 4), []);
+  for (const point of p.sparkPoints([3, 9, 1, 4, 12, 0, 6], 64, 24, 4)) {
+    assert.ok(point.x >= 4 && point.x <= 60 && point.y >= 4 && point.y <= 20, 'every point stays inside the inset');
+  }
+});
+
+test('sparkPath is a smooth curve that never overshoots the values it joins', () => {
+  assert.equal(p.sparkPath([]), '');
+  assert.equal(p.sparkPath([{ x: 32, y: 12 }]), 'M32 12');
+  // Two points: a straight segment (both control points sit on the line).
+  assert.equal(p.sparkPath([{ x: 4, y: 20 }, { x: 60, y: 4 }]), 'M4 20 C22.67 14.67 41.33 9.33 60 4');
+  // A peak: the tangent at the turning point is flat, so the curve cannot rise above the peak's own value.
+  const numbers = (d) => d.replace(/[MC]/g, ' ').trim().split(/\s+/).map(Number);
+  const series = [[10, 20, 15], [3, 9, 1, 4, 12, 0, 6], [5, 5, 5, 9], [40, 30, 24], [1, 100, 2, 99]];
+  for (const values of series) {
+    const points = p.sparkPoints(values, 64, 24, 4);
+    const coordinates = numbers(p.sparkPath(points));
+    // M x y, then per segment: c1x c1y c2x c2y x y. Each segment's control points stay between its two end values.
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const [c1y, c2y] = [coordinates[2 + i * 6 + 1], coordinates[2 + i * 6 + 3]];
+      const low = Math.min(points[i].y, points[i + 1].y) - 0.01;
+      const high = Math.max(points[i].y, points[i + 1].y) + 0.01;
+      assert.ok(c1y >= low && c1y <= high && c2y >= low && c2y <= high, `segment ${i} of ${values} overshoots`);
+      const [c1x, c2x] = [coordinates[2 + i * 6], coordinates[2 + i * 6 + 2]];
+      assert.ok(c1x > points[i].x && c2x < points[i + 1].x && c1x < c2x, 'time only moves forward');
+    }
+  }
+  // Every point of the series is on the path.
+  const path = numbers(p.sparkPath(p.sparkPoints([10, 20, 15], 64, 24, 4)));
+  assert.deepEqual([path[0], path[1], path[6], path[7], path[12], path[13]], [4, 20, 32, 4, 60, 12]);
+});

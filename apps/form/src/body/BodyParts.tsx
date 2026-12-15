@@ -74,6 +74,9 @@ export function BodyFieldError({ message, testID }: { message: string | null; te
 
 /* ---------------- length field ---------------- */
 
+/** Eight characters of a length ("1234.567"), in ems of the body role. */
+const LENGTH_FIELD_EMS = 5;
+
 const UNIT_ITEMS: readonly { value: LengthUnit; label: string }[] = [{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }];
 
 /**
@@ -85,14 +88,17 @@ const UNIT_ITEMS: readonly { value: LengthUnit; label: string }[] = [{ value: 'c
 export function BodyLengthField({ text, unit, error, onText, onUnit }: {
   text: string; unit: LengthUnit; error: string | null; onText: (text: string) => void; onUnit: (unit: LengthUnit) => void;
 }) {
-  const { large } = useTextScale();
+  const { large, scaleFor } = useTextScale();
   const echo = error ? null : lengthEcho(text, unit);
   // Centres the unit switch on the field box.
   const unitOffset = (L.textAnswer.minHeight - L.segmented.height) / 2;
+  // The field keeps room for the eight characters it accepts. Where the row cannot give it that beside the unit
+  // switch (a narrow phone at an accessibility text size), the switch wraps under it instead of squeezing it shut.
+  const fieldRoom = t.type.body.fontSize * scaleFor('body') * LENGTH_FIELD_EMS + 2 * L.composer.paddingX;
   return (
     <View>
       <View testID="body-value-row" style={large ? s.lengthStack : s.lengthRow}>
-        <View style={s.lengthInput}>
+        <View testID="body-value-field" style={[s.lengthInput, large ? null : { flexBasis: fieldRoom }]}>
           <TextAnswer testID="body-value" value={text} placeholder={C.measure.valuePlaceholder(unit)} keyboardType="decimal-pad"
             autoComplete="off" maxLength={8} error={!!error} onChangeText={onText} />
         </View>
@@ -264,9 +270,9 @@ const s = StyleSheet.create({
   fieldError: { flexDirection: 'row', alignItems: 'stretch', gap: t.space.s8, marginTop: t.space.s4 },
   fieldErrorMark: { width: t.stroke.focus * 2, borderRadius: t.radius.capsule, backgroundColor: t.color.error },
 
-  lengthRow: { flexDirection: 'row', alignItems: 'flex-start', gap: t.space.s12 },
+  lengthRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: t.space.s12, rowGap: t.space.s8 },
   lengthStack: { flexDirection: 'column', gap: t.space.s8 },
-  lengthInput: { flex: 1, minWidth: t.space.s0 },
+  lengthInput: { flexGrow: 1, flexShrink: 1, minWidth: t.space.s0 },
   echo: { marginTop: t.space.s8 },
   pointer: { textAlign: 'center', marginBottom: t.space.s8 },
 

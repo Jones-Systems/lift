@@ -1,8 +1,11 @@
 // Open Mat primitives: text roles, CMP-A02 PageHeader, CMP-A04 PrimaryAction,
 // CMP-A05 PlainAction, CMP-A12 Notice, CMP-A15 PromptChoice and the metadata line.
 // Every visual value comes from the generated tokens (./tokens.ts via ./theme).
-import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import {
+  AccessibilityInfo, Pressable, StyleSheet, Text, useWindowDimensions, View,
+  type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle,
+} from 'react-native';
 import Reanimated, {
   cancelAnimation, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming,
 } from 'react-native-reanimated';
@@ -13,7 +16,7 @@ import { actionText, controlState, light, variantTheme, type ActionColors } from
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
-import { L, maxMultiplier, t, useEssentialOutline, useTextScale, useTypeStyle, type ColorRole, type TypeRole } from './theme';
+import { DISPLAY_ROLES, L, maxMultiplier, t, useEssentialOutline, useTextScale, useTypeStyle, type ColorRole, type TypeRole } from './theme';
 
 /* ---------------- text ---------------- */
 
@@ -27,9 +30,75 @@ export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: Color
 export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
   const ref = useCapture(captureId);
   const { style: typeStyle, noNativeScaling } = useTypeStyle(role);
+  const scaling = { maxFontSizeMultiplier: maxMultiplier(role), ...(noNativeScaling ? { allowFontScaling: false } : {}) };
+  // A heading keeps its longest word whole at enlarged text (see WholeWordHeading); every other text is the plain Text.
+  if (DISPLAY_ROLES.includes(role) && typeof rest.children === 'string') {
+    return <WholeWordHeading {...scaling} {...rest} text={rest.children} textRef={ref} testID={rest.testID ?? captureId} style={[typeStyle, tones[tone], style]} />;
+  }
+  return <Text ref={ref} testID={captureId} {...scaling} {...rest} style={[typeStyle, tones[tone], style]} />;
+}
+
+/** The smallest a heading shrinks to before its longest word is allowed to break, as a share of its size. */
+const WORD_FIT_MIN_SCALE = 0.5;
+/** The narrowest line a page heading is set on: the smallest supported phone, 320 pt wide, less its gutters. */
+const NARROWEST_LINE = 320 - 2 * L.frame.gutter;
+/** A ceiling on one character's advance in a heading face, in ems of its size. Real words run nearer 0.6. */
+const CHARACTER_EM_CEILING = 0.9;
+
+/** Whether a word of `text`, set at `size`, could be wider than the narrowest line. A bound from its length, not a measurement. */
+const couldOutgrowLine = (text: string, size: number) =>
+  Math.max(0, ...text.trim().split(/\s+/).map((word) => word.length)) * size * CHARACTER_EM_CEILING > NARROWEST_LINE;
+type WordFit = { key: string; line: number; widest: number };
+
+/**
+ * A heading that never breaks a word. At enlarged text sizes a display-role heading can be set so large that one
+ * word ("measurement" on a 320 pt phone) is wider than its line, and the word then breaks wherever the line ends. So
+ * above standard text a hidden twin sets every word on its own line at the heading's full size, which gives the widest
+ * word's width; when that is wider than the heading's line, the heading is drawn at the size at which the word fits.
+ * Lines still wrap between words as before; only the type size gives way, and never below half.
+ *
+ * At standard text this is exactly the Text it always was, and so is a heading of short words at any size: when no
+ * word could be wider than the narrowest page line even at a generous width per character, there is nothing to
+ * measure. (That bound assumes a full-width heading; one set in a column narrower than a 320 pt phone's content is
+ * outside it.) The twin sits in a zero-size clipped box, so it adds no scrollable width, and it is hidden from
+ * assistive technology. Within one window width and one heading the measured line only grows: a heading that has
+ * shrunk (and, in a content-sized row, reports a narrower box) cannot talk itself smaller.
+ */
+function WholeWordHeading({ text, textRef, style, onLayout, ...rest }: Omit<TextProps, 'children' | 'style'> & {
+  text: string; textRef: ReturnType<typeof useCapture>; style: StyleProp<TextStyle>;
+}) {
+  // Any enlarged text, not only the Large layouts: a display role reaches its ×1.5 cap well before those begin.
+  const { fontScale } = useTextScale();
+  const { width } = useWindowDimensions();
+  const key = `${width}|${text}`;
+  const [measured, setMeasured] = useState<WordFit>({ key, line: 0, widest: 0 });
+  const flat = StyleSheet.flatten(style) ?? {};
+  // Under a gallery's override the style is already scaled; otherwise the system scales it, up to the role's cap.
+  const systemScale = rest.allowFontScaling === false ? 1 : Math.min(fontScale, rest.maxFontSizeMultiplier ?? fontScale);
+  if (!(fontScale > 1) || !couldOutgrowLine(text, (flat.fontSize ?? 0) * systemScale)) {
+    return <Text ref={textRef} {...rest} onLayout={onLayout} style={style}>{text}</Text>;
+  }
+  const fit = measured.key === key ? measured : { key, line: 0, widest: 0 };
+  const record = (part: 'line' | 'widest', value: number) => setMeasured((previous) => {
+    const base = previous.key === key ? previous : { key, line: 0, widest: 0 };
+    const next = part === 'line' ? Math.max(base.line, value) : value;
+    return base === previous && base[part] === next ? previous : { ...base, [part]: next };
+  });
+  // Only a word wider than the line gives way: a heading sized by its own words has a line exactly as wide as its
+  // widest word, and stays as it is. Layout widths come back rounded while glyphs are not, so a word that does give
+  // way is fitted to the line less a small slack.
+  const room = fit.line - t.space.s2;
+  const scale = fit.line > 0 && fit.widest > fit.line ? Math.max(WORD_FIT_MIN_SCALE, room / fit.widest) : 1;
+  const fitted = scale < 1 ? { fontSize: (flat.fontSize ?? 0) * scale, lineHeight: (flat.lineHeight ?? 0) * scale } : null;
   return (
-    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...(noNativeScaling ? { allowFontScaling: false } : {})} {...rest}
-      style={[typeStyle, tones[tone], style]} />
+    <>
+      <Text ref={textRef} {...rest} style={[style, fitted]}
+        onLayout={(event: LayoutChangeEvent) => { record('line', event.nativeEvent.layout.width); onLayout?.(event); }}>{text}</Text>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={s.wordProbe}>
+        <Text maxFontSizeMultiplier={rest.maxFontSizeMultiplier} allowFontScaling={rest.allowFontScaling} style={[style, s.wordProbeText]}
+          onLayout={(event: LayoutChangeEvent) => record('widest', event.nativeEvent.layout.width)}>{text.trim().split(/\s+/).join('\n')}</Text>
+      </View>
+    </>
   );
 }
 
@@ -284,10 +353,64 @@ export function PromptChoice({ label, captureId, onPress, selected, forcedPresse
   const ref = useCapture(captureId);
   const outline = useEssentialOutline();
   return (
-    <Pressable ref={ref} testID={captureId} accessibilityRole="button" accessibilityState={{ selected: !!selected }} onPress={onPress}
-      style={({ pressed }) => [s.prompt, outline, (pressed || forcedPressed) && s.promptPressed, selected && s.promptSelected]}>
+    <PressCard ref={ref} testID={captureId} accessibilityRole="button" accessibilityState={{ selected: !!selected }} onPress={onPress}
+      style={[s.prompt, outline, forcedPressed && s.promptPressed, selected && s.promptSelected]} pressedStyle={s.promptPressed}>
       <Txt role="bodyStrong">{label}</Txt>
-    </Pressable>
+    </PressCard>
+  );
+}
+
+/* ---------------- tactile press for cards and rows ---------------- */
+
+const AnimatedPressable = Reanimated.createAnimatedComponent(Pressable);
+
+export type PressCardProps = Omit<PressableProps, 'style' | 'children'> & {
+  /** `card` sinks to motionScale.card; `row` (full-width list rows) to the shallower motionScale.row. */
+  kind?: 'card' | 'row';
+  style?: StyleProp<ViewStyle>;
+  /** Added while the finger is down (the pressed colour). */
+  pressedStyle?: StyleProp<ViewStyle>;
+  children?: ReactNode;
+  ref?: Ref<View>;
+};
+
+/**
+ * A pressable card or row that gives under the finger: it sinks to its press scale over motionDuration.press and
+ * comes back on the `press` spring, so a tap reads as pushing a surface rather than switching a colour. As with
+ * PrimaryAction, the scale is in the style only while a press or its release is live: a resting card renders the
+ * tree it always has. Reduce Motion: nothing scales (and a press in flight settles at once); `pressedStyle` alone
+ * carries the press.
+ */
+export function PressCard({ kind = 'card', style, pressedStyle, children, onPressIn, onPressOut, disabled, ref, ...rest }: PressCardProps) {
+  const reduce = useReduceMotion();
+  const squeeze = useSharedValue<number>(1);
+  const [down, setDown] = useState(false);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!reduce) return;
+    cancelAnimation(squeeze);
+    squeeze.value = 1;
+    setLive(false);
+  }, [reduce, squeeze]);
+  const animated = useAnimatedStyle(() => (live ? { transform: [{ scale: squeeze.value }] } : {}));
+  return (
+    <AnimatedPressable ref={ref} {...rest} disabled={disabled}
+      onPressIn={(event) => {
+        setDown(true);
+        if (!reduce) {
+          setLive(true);
+          squeeze.value = withTiming(motionScale[kind], timingConfig(motionDuration.press, false));
+        }
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        setDown(false);
+        if (!reduce) squeeze.value = withSpring(1, springConfig('press', false), (finished) => { if (finished) runOnJS(setLive)(false); });
+        onPressOut?.(event);
+      }}
+      style={[style, down && !disabled && pressedStyle, animated]}>
+      {children}
+    </AnimatedPressable>
   );
 }
 
@@ -296,6 +419,9 @@ export function PromptChoice({ label, captureId, onPress, selected, forcedPresse
 const ring = L.button.focusOffset + L.button.focusWidth;
 
 const s = StyleSheet.create({
+  /** Zero-size and clipped: the twin inside is measured at its natural width but adds no overflow to the page. */
+  wordProbe: { position: 'absolute', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden', opacity: t.opacity.hidden, pointerEvents: 'none' },
+  wordProbeText: { position: 'absolute', top: 0, left: 0, marginTop: 0 },
   gutter: { paddingHorizontal: L.frame.gutter },
   nav: {
     minHeight: L.frame.navHeight, paddingHorizontal: L.frame.gutter, flexDirection: 'row', alignItems: 'center',

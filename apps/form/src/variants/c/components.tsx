@@ -56,7 +56,7 @@ export function ActiveSet({movement,value,onChange}:{movement:Movement;value:Set
 }
 export function SetRow({movement,index,value,active=false,fresh=false,children,testID}:{movement:Movement;index:number;value?:SetValue;active?:boolean;fresh?:boolean;children?:React.ReactNode;testID?:string}) {
  return <MarginRow ruled word="Set" value={index} gutterState={active?'current':value?'done':'muted'} testID={testID} label={children?undefined:`Set ${index}. ${value?`${value.reps} reps at ${value.loadKg} kilograms. Confirmed.`:`Target ${movement.repsTarget} at ${movement.loadLabel}.`}`}>
-   <View style={s.row}><View style={s.copy}><Mark fresh={fresh} active={!!value} role={value?'entryMd':'entrySm'} tone={value?'primary':'tertiary'}>{value?setText(value,movement.id):`Target ${movement.repsTarget} × ${movement.loadLabel}`}</Mark>{value&&<Txt role="metaMd" tone="secondary" style={s.detail}>Monday {movement.last.reps} × {movement.last.loadLabel}</Txt>}</View><Tick state={value?'checked':active?'current':'empty'} fresh={fresh}/></View>
+   <View style={s.row}><View style={s.copy}><Mark fresh={fresh} afterTick active={!!value} role={value?'entryMd':'entrySm'} tone={value?'primary':'tertiary'}>{value?setText(value,movement.id):`Target ${movement.repsTarget} × ${movement.loadLabel}`}</Mark>{value&&<Txt role="metaMd" tone="secondary" style={s.detail}>Monday {movement.last.reps} × {movement.last.loadLabel}</Txt>}</View><Tick state={value?'checked':active?'current':'empty'} fresh={fresh}/></View>
    {children}
  </MarginRow>;
 }

@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Txt } from '../../variants/a/primitives';
-import { typeStyles, useEssentialOutline, type ColorRole } from '../../variants/a/theme';
+import { useEssentialOutline, useInputType, type ColorRole } from '../../variants/a/theme';
 import { FieldError } from '../../features/shared/inline';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { elevationStyle, surfaceStyle } from '../../features/shared/light';
@@ -35,7 +35,8 @@ export function Pill({ label, tone = 'neutral', icon, testID, accessibilityLabel
     <View testID={testID} accessible accessibilityRole="text" accessibilityLabel={accessibilityLabel ?? label}
       style={[s.pill, { backgroundColor: spec.fill }, style]}>
       {icon ? <Icon name={icon} size="inline" color={spec.icon} /> : null}
-      <Txt role="caption" tone={spec.ink} numberOfLines={1}>{label}</Txt>
+      {/* Wraps inside the capsule when it must: a disclosure such as "Private until you share it" is never cut short. */}
+      <Txt role="caption" tone={spec.ink} style={s.pillLabel}>{label}</Txt>
     </View>
   );
 }
@@ -237,6 +238,7 @@ export function NotesField({ label, value, onChangeText, placeholder, maxLength,
 }) {
   const [focused, setFocused] = useState(false);
   const outline = useEssentialOutline();
+  const notesType = useInputType('body');
   return (
     <View>
       <Txt role="meta" tone="secondary">{label}</Txt>
@@ -244,7 +246,8 @@ export function NotesField({ label, value, onChangeText, placeholder, maxLength,
         <TextInput testID={testID} value={value} multiline scrollEnabled={false} editable={editable} maxLength={maxLength}
           placeholder={placeholder} placeholderTextColor={t.color.secondary} accessibilityLabel={label}
           accessibilityHint={errorMessage || undefined} selectionColor={actionText} textAlignVertical="top"
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onChangeText={onChangeText} style={[typeStyles.body, s.notesInput]} />
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onChangeText={onChangeText}
+          {...notesType.scaling} style={[notesType.style, s.notesInput]} />
       </View>
       <FieldError message={errorMessage} testID={testID ? `${testID}-error` : undefined} />
       <Txt role="caption" tone="secondary" style={s.count} testID={testID ? `${testID}-count` : undefined}>
@@ -266,9 +269,10 @@ export function PlaceholderCard({ lines = 2, testID }: { lines?: number; testID?
 
 const s = StyleSheet.create({
   pill: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: t.space.s4,
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: t.space.s4, maxWidth: '100%',
     paddingVertical: t.space.s4, paddingHorizontal: t.space.s12, borderRadius: t.radius.capsule,
   },
+  pillLabel: { flexShrink: 1 },
   card: {
     borderRadius: light.radius.card, borderCurve: 'continuous', padding: t.space.s20, gap: t.space.s12,
   },

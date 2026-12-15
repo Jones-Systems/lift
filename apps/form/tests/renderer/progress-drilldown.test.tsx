@@ -6,7 +6,7 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo } from 'react-native';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { AppMode, Exercise, History, PerformedSet, Stats, WorkoutSession } from '../../src/api/domain';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { createFocusReturn, FocusReturnProvider } from '../../src/features/shared/shellChrome';
@@ -296,24 +296,110 @@ describe('Progress: by movement', () => {
   test('All time lists each movement from the server totals in Advanced, with its best load, and opens its page', async () => {
     const { spy } = await mountStats();
     expect(screen.getByText('By movement')).toBeTruthy();
-    expect(label('a-progress-movement-squat')).toBe('Squat, 4 sets, 24 reps, best 40 kg');
-    expect(label('a-progress-movement-push-up')).toBe('Push-up, 2 sets, 22 reps');
+    // Squat was done in three finished workouts (40, then 30, then 24 kg): its row draws that and says it.
+    expect(label('a-progress-movement-squat')).toBe('Squat, 4 sets, 24 reps, best 40 kg, heaviest set went from 40 kg to 24 kg over 3 workouts');
+    // Push-up was done once, at bodyweight: no load to name, and one workout is not a trend.
+    expect(label('a-progress-movement-push-up')).toBe('Push-up, 2 sets, 22 reps, bodyweight');
     await tap('a-progress-movement-squat');
     expect(spy.onOpenMovement).toHaveBeenCalledWith('squat');
   });
 
   test('Basic lists the same movements by sets and reps with no weight', async () => {
     await mountStats({ common: { appMode: 'basic' } });
-    expect(label('a-progress-movement-squat')).toBe('Squat, 4 sets, 24 reps');
+    expect(label('a-progress-movement-squat')).toBe('Squat, 4 sets, 24 reps, reps per workout went from 5 to 14 over 3 workouts');
+    expect(label('a-progress-movement-push-up')).toBe('Push-up, 2 sets, 22 reps');
     expect(screen.queryByText(/best/)).toBeNull();
+    expect(screen.queryByText(/bodyweight/)).toBeNull();
+    expect(screen.queryByText(/\bkg\b/)).toBeNull();
   });
 
   test('a range lists only the movements done in it', async () => {
     await mountStats({ initial: '4w' });
+    // One squat workout in the last 4 weeks: counts only, no trend.
     expect(label('a-progress-movement-squat')).toBe('Squat, 2 sets, 14 reps, best 24 kg');
-    expect(label('a-progress-movement-push-up')).toBe('Push-up, 2 sets, 22 reps');
+    expect(label('a-progress-movement-push-up')).toBe('Push-up, 2 sets, 22 reps, bodyweight');
+    // The line is hidden from assistive technology, so it is looked up with hidden elements included.
+    const drawn = () => screen.queryByTestId('a-progress-trend-squat', { includeHiddenElements: true }) !== null;
+    expect(drawn()).toBe(false);
+    expect(present('a-progress-trend-legend')).toBe(false);
     await tap('a-progress-range-12w');
-    expect(label('a-progress-movement-squat')).toBe('Squat, 3 sets, 19 reps, best 30 kg');
+    expect(label('a-progress-movement-squat')).toBe('Squat, 3 sets, 19 reps, best 30 kg, heaviest set went from 30 kg to 24 kg over 2 workouts');
+    expect(drawn()).toBe(true);
+  });
+
+  test('a movement with at least two finished workouts draws its trend line; the legend says what the lines measure', async () => {
+    await mountStats();
+    const hidden = { includeHiddenElements: true } as const;
+    // Decorative: hidden from a screen reader, which hears the same trend in the row's label.
+    expect(screen.getByTestId('a-progress-trend-squat', hidden).props.accessibilityElementsHidden).toBe(true);
+    expect(screen.queryByTestId('a-progress-trend-push-up', hidden)).toBeNull();
+    expect(screen.getByTestId('a-progress-trend-legend').props.children).toBe('Lines show the heaviest set per workout; bodyweight movements show reps.');
+    await cleanup();
+    await mountStats({ common: { appMode: 'basic' } });
+    expect(screen.getByTestId('a-progress-trend-squat', hidden)).toBeTruthy();
+    expect(screen.getByTestId('a-progress-trend-legend').props.children).toBe('Lines show reps per workout.');
+  });
+
+  test('a workout in progress never ends a trend line, and large text carries the trend as words only', async () => {
+    const active = workout('live', local(12, 4), 'Lower body A', ['squat'], [{ reps: 3, kg: 60 }], 'active');
+    await mountStats({ common: { history: page([active, A, B, C, D]) } });
+    expect(label('a-progress-movement-squat')).toBe('Squat, 4 sets, 24 reps, best 40 kg, heaviest set went from 40 kg to 24 kg over 3 workouts');
+    await cleanup();
+    await mountStats({ fontScale: 2 });
+    expect(screen.queryByTestId('a-progress-trend-squat', { includeHiddenElements: true })).toBeNull();
+    expect(present('a-progress-trend-legend')).toBe(false);
+    expect(label('a-progress-movement-squat')).toBe('Squat, 4 sets, 24 reps, best 40 kg, heaviest set went from 40 kg to 24 kg over 3 workouts');
+  });
+
+  test('at enlarged text on a narrow phone the trend line moves under the words, so a name never breaks inside a word', async () => {
+    await mountStats({ fontScale: 1.94 });
+    const hidden = { includeHiddenElements: true } as const;
+    const widen = async (width: number) => {
+      await act(async () => { fireEvent(screen.getByTestId('a-progress-movement-squat'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 72 } } }); });
+    };
+    const underWords = () => within(screen.getByTestId('a-progress-movement-squat-text')).queryByTestId('a-progress-trend-squat', hidden) !== null;
+    // A 390 pt phone leaves the name a whole word beside the line; a 320 pt phone does not.
+    await widen(342);
+    expect(underWords()).toBe(false);
+    await widen(272);
+    expect(underWords()).toBe(true);
+    expect(screen.getAllByTestId('a-progress-trend-squat', hidden)).toHaveLength(1);
+    await cleanup();
+    // Standard text has the room on the same narrow phone.
+    await mountStats();
+    await widen(272);
+    expect(underWords()).toBe(false);
+    expect(screen.getAllByTestId('a-progress-trend-squat', hidden)).toHaveLength(1);
+  });
+
+  test('the range bar is pinned while it is one line, and scrolls with the page once its segments wrap', async () => {
+    const { spy } = await mountStats({ fontScale: 1.94 });
+    type Host = NonNullable<typeof screen.root>;
+    const pinned = () => {
+      let node = screen.getByTestId('a-progress-heading').parent as Host | null;
+      while (node && node.type !== 'RCTScrollView') node = node.parent as Host | null;
+      return node?.props.stickyHeaderIndices as number[] | undefined;
+    };
+    const place = async (rows: readonly [number, number, number]) => {
+      const ids = ['4w', '12w', 'all'] as const;
+      for (const [i, id] of ids.entries()) {
+        const layout = { x: rows[i] === rows[0] ? 4 + i * 110 : 4, y: rows[i], width: 110, height: 40 };
+        await act(async () => { fireEvent(screen.getByTestId(`a-progress-range-${id}`), 'layout', { nativeEvent: { layout } }); });
+      }
+    };
+    expect(pinned()).toEqual([1]);
+    await place([4, 4, 4]);
+    expect(pinned()).toEqual([1]);
+    // Three rows of segments would hold a third of a small screen if they stayed pinned.
+    await place([4, 48, 92]);
+    expect(pinned()).toBeUndefined();
+    expect(checked('a-progress-range-all')).toBe(true);
+    await tap('a-progress-range-4w');
+    expect(spy.onRange).toHaveBeenCalledWith('4w');
+    expect(pinned()).toBeUndefined();
+    // Back on one line (a wider window), it pins again.
+    await place([4, 4, 4]);
+    expect(pinned()).toEqual([1]);
   });
 
   test('without any numbers to stand on there is no movement list', async () => {
@@ -499,7 +585,12 @@ describe('History', () => {
       'a-history-month-2026-12', 'a-history-month-2026-11', 'a-history-month-2026-10', 'a-history-month-2026-08']);
     expect(screen.getByTestId('a-history-month-2026-12').props.children).toBe('December 2026');
     expect(screen.getByTestId('a-history-month-2026-12').props.accessibilityRole).toBe('header');
-    expect(label('a-history-a').startsWith('Lower body A, ')).toBe(true);
+    // Date first: the day leads the row on screen and in its spoken label, and the plan follows.
+    const day = new Date(A.startedAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    expect(screen.getByTestId('a-history-date-a').props.children).toBe(day);
+    expect(label('a-history-a')).toBe(`${day}, Lower body A, 2 sets logged`);
+    const row = screen.getByTestId('a-history-a');
+    expect(within(row).getByText('Lower body A')).toBeTruthy();
     expect(screen.getByTestId('a-history-end').props.children).toBe('That’s everything.');
   });
 

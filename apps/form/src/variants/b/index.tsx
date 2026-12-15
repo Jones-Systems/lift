@@ -8,6 +8,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import type { VariantProps } from '../../types';
+import { HomeChrome, StatusChrome } from './chrome';
 import { Dock, TabBar } from './components';
 import { SheetHost } from './sheet';
 import { PAGES, type Api } from './screens';
@@ -128,6 +129,8 @@ export default function VariantApp({ initialScreen = 'today', initialState, show
             <SheetHost spec={page.sheet ?? null} topInset={top} bottomInset={bottom} onClose={closeSheet} />
           </>
         )}
+        <StatusChrome />
+        <HomeChrome />
       </View>
     </EnvProvider>
   );

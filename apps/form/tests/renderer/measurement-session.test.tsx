@@ -415,6 +415,9 @@ describe('large text', () => {
     await mount();
     await toMeasure();
     expect(flat('body-value-row').flexDirection).toBe('row');
+    // Beside the unit switch the field keeps room for what it accepts, and the row wraps before it would squeeze shut.
+    expect(flat('body-value-row').flexWrap).toBe('wrap');
+    expect(flat('body-value-field').flexBasis).toBeGreaterThanOrEqual(100);
     await cleanup();
 
     setLargeText(true);

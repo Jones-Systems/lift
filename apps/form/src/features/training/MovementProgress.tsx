@@ -21,7 +21,7 @@ import {
   statsMovementSummaries, trendMetric, type BestSet, type Focal, type MovementSummary, type RangeId, type SeriesPoint,
 } from './progressModel';
 import {
-  CoverageLine, HeldRegion, PendingLine, ProgressNumber, RangeBar, RangeStatus, SessionTrend, useHeldWhilePending,
+  CoverageLine, HeldRegion, PendingLine, ProgressNumber, RangeStatus, SessionTrend, useHeldWhilePending, useRangeHeader,
 } from './ProgressParts';
 
 type LoadUnit = Preferences['loadUnit'];
@@ -68,7 +68,7 @@ export function MovementProgressScreen({
   const waiting = !held ? null : all ? (stats.status === 'loading' ? 'loading' : null)
     : ranged && rangePending(ranged.state) ? ranged.state : null;
 
-  const bar = <RangeBar value={range} onChange={onRange} testID="a-progress-range" />;
+  const header = useRangeHeader(range, onRange);
 
   let body;
   if (shown) {
@@ -90,9 +90,9 @@ export function MovementProgressScreen({
 
   return (
     <Screen testID="screen-movement-progress" nav={<Nav back={backLabel} onBack={onBack} />}
-      sticky={large ? undefined : <Gutter style={s.sticky}>{bar}</Gutter>}>
+      sticky={header.sticky}>
       <Gutter><Title text={exerciseName} testID="a-movement-title" /></Gutter>
-      {large ? <Section tight>{bar}</Section> : null}
+      {header.inline}
       <Section>
         {waiting && shown ? <PendingLine state={waiting} shown={shown.range} /> : null}
         {shown && !held && shown.coverage ? <CoverageLine text={shown.coverage} testID="a-movement-coverage" /> : null}
@@ -233,7 +233,6 @@ function MovementSessionRow({ session, point, mode, unit, onPress, last }: {
 
 const s = StyleSheet.create({
   stack: { gap: t.space.s12 },
-  sticky: { backgroundColor: t.color.canvas, paddingVertical: t.space.s8 },
   focal: { gap: t.space.s4 },
   figure: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s8, flexWrap: 'wrap' },
   row: {

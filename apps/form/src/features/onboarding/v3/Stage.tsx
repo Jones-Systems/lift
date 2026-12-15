@@ -6,7 +6,7 @@
 // The stage makes room (`stageRoom.ts`): on a short window it draws at its compact sizes, and while the keyboard is
 // up it tucks away (the band closes on `smooth`, the figure fades and pauses) so the question and the footer keep
 // their space. It opens again when the keyboard goes.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import Animated, {
@@ -53,6 +53,25 @@ type FrameHook = (callback: (info: FrameInfo) => void, autostart?: boolean) => {
 const useFrame: FrameHook = typeof (Reanimated as { useFrameCallback?: FrameHook }).useFrameCallback === 'function'
   ? (Reanimated as unknown as { useFrameCallback: FrameHook }).useFrameCallback
   : () => ({ setActive: () => undefined });
+
+/** Height of the page `PageLight` is drawn on; 0 until the page has measured itself. */
+export const PageLightHeight = createContext(0);
+
+/**
+ * The page light continued through an opaque strip pinned over the page (the footer). The strip redraws the same
+ * light at the page's size and clips it to itself, so its fill never cuts the aqua mat light with a hard edge.
+ * `bottomEdge` is the strip's bottom edge measured from the page's top (the keyboard can lift the footer).
+ */
+export function PageLightStrip({ bottomEdge }: { bottomEdge: number | null }) {
+  const height = useContext(PageLightHeight);
+  if (variantTheme || height <= 0) return null;
+  const below = bottomEdge === null ? 0 : Math.max(0, height - bottomEdge);
+  return (
+    <View testID="a-page-light-strip" style={s.strip} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[s.stripPage, { height, bottom: -below }]}><PageLight /></View>
+    </View>
+  );
+}
 
 /** The page key light and the aqua mat light: the approved v3 look behind everything. */
 export function PageLight() {
@@ -219,4 +238,6 @@ const s = StyleSheet.create({
   band: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   figure: { position: 'relative' },
   sun: { position: 'absolute', backgroundColor: light.color.glowWarm },
+  strip: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden', pointerEvents: 'none' },
+  stripPage: { position: 'absolute', left: 0, right: 0 },
 });

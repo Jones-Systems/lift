@@ -33,6 +33,7 @@ type ScrollArgs = { y: number; animated: boolean };
 type MeasureSuccess = (x: number, y: number, width: number, height: number) => void;
 const Reanimated = jest.requireMock('react-native-reanimated') as {
   useSharedValue: (initial: unknown) => { value: unknown };
+  withDelay: (delay: number, animation: unknown) => unknown;
   withSpring: (toValue: unknown, config?: unknown, callback?: unknown) => unknown;
   withTiming: (toValue: unknown, config?: unknown, callback?: unknown) => unknown;
 };
@@ -442,6 +443,51 @@ describe('press feedback', () => {
   });
 });
 
+describe('set confirmation', () => {
+  // [value, duration] of each timed animation, and the animation each delay holds back.
+  const timed = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map(([to, config]) => [to, (config as { duration: number }).duration]);
+
+  test('the tick draws first and the highlighter sweep waits for it', async () => {
+    await renderMargin({ initialScreen: 'workout' });
+    const timings = jest.spyOn(Reanimated, 'withTiming');
+    const delays = jest.spyOn(Reanimated, 'withDelay');
+    timings.mockClear();
+    delays.mockClear();
+    await press('c-workout-confirm');
+    // One delay in the whole confirmation: the sweep, held back by a tick's length. The tick itself starts at once.
+    expect(delays.mock.calls.map(([delay]) => delay)).toEqual([craft.confirm.sweepAfterTick]);
+    expect(craft.confirm.sweepAfterTick).toBe(t.motion.duration.tick);
+    const sweep = timings.mock.results[timings.mock.calls.findIndex(([to, config]) => to === 1 && (config as { duration: number }).duration === t.motion.duration.swipe)]?.value;
+    expect(delays.mock.calls[0]?.[1]).toBe(sweep);
+    expect(timed(timings)).toContainEqual([1, t.motion.duration.tick]);
+    expect(timed(timings)).toContainEqual([1, t.motion.duration.swipe]);
+    // Tick and sweep together stay inside the 400 ms budget for a confirmation.
+    expect(craft.confirm.sweepAfterTick + t.motion.duration.swipe).toBeLessThanOrEqual(400);
+  });
+
+  test('Reduce Motion keeps the order as two fades and never travels', async () => {
+    await renderMargin({ initialScreen: 'workout' }, true);
+    const timings = jest.spyOn(Reanimated, 'withTiming');
+    const delays = jest.spyOn(Reanimated, 'withDelay');
+    timings.mockClear();
+    delays.mockClear();
+    await press('c-workout-confirm');
+    expect(delays.mock.calls.map(([delay]) => delay)).toEqual([craft.confirm.sweepAfterTickReduced]);
+    expect(craft.confirm.sweepAfterTickReduced).toBe(t.motion.duration.reducedFade);
+    // Every timed change in the confirmation is a reducedFade; none uses the swipe or tick travel durations.
+    const durations = timed(timings).map(([, duration]) => duration);
+    expect(durations.length).toBeGreaterThanOrEqual(2);
+    expect(durations.every((duration) => duration === t.motion.duration.reducedFade)).toBe(true);
+  });
+
+  test('a set that was already confirmed is drawn at rest, with no delay', async () => {
+    const delays = jest.spyOn(Reanimated, 'withDelay');
+    delays.mockClear();
+    await renderMargin({ initialScreen: 'workout', initialState: 'confirmed' });
+    expect(delays).not.toHaveBeenCalled();
+  });
+});
+
 describe('editorial chrome and type', () => {
   test('the top-bar ruling is an overlay, so scrolling never nudges the wordmark', async () => {
     await renderMargin({ initialScreen: 'today' });
@@ -474,5 +520,39 @@ describe('editorial chrome and type', () => {
     expect(flat('c-workout-lead').fontVariant).toBeUndefined();
     expect(screen.getByTestId('c-workout-title').props.lineBreakStrategyIOS).toBe('standard');
     expect(screen.getByText('Workout').props.lineBreakStrategyIOS).toBe('none');
+  });
+
+  // Schibsted Grotesk's tabular feature also widens the period and comma, so only the figures of a line are tabular.
+  test('a meta line with no figure takes no numeric feature, so its punctuation sits tight', async () => {
+    await renderMargin({ initialScreen: 'workout' });
+    const guide = screen.getByText('The target is a guide.\nRecord what you did.');
+    expect(StyleSheet.flatten(guide.props.style).fontVariant).toBeUndefined();
+    expect(guide.props.children).toBe('The target is a guide.\nRecord what you did.');
+  });
+
+  test('a meta line that mixes figures and punctuation keeps its figures tabular and sets the rest proportional', async () => {
+    await renderMargin({ initialScreen: 'workout' });
+    const context = screen.getByTestId('c-workout-context');
+    const runs = React.Children.toArray(context.props.children) as (string | React.ReactElement<{ children: string; style: object }>)[];
+    const text = runs.map((run) => typeof run === 'string' ? run : run.props.children).join('');
+    expect(text).toMatch(/\d/);
+    expect(runs.length).toBeGreaterThan(1);
+    for (const run of runs) {
+      // A bare string inherits the line's tabular figures; a wrapped run is the text between them.
+      if (typeof run === 'string') expect(run).toMatch(/^\d+$/);
+      else {
+        expect(run.props.children).not.toMatch(/\d/);
+        expect(run.props.style).toEqual({ fontVariant: ['proportional-nums'] });
+      }
+    }
+    // The line still reads as one string to assistive technology and to a text query.
+    expect(screen.getByText(text)).toBe(context);
+  });
+
+  test('a label with figures and no punctuation is left as one tabular string', async () => {
+    await renderMargin({ initialScreen: 'workout' });
+    const label = screen.getByText('Confirm set 1');
+    expect(label.props.children).toBe('Confirm set 1');
+    expect(StyleSheet.flatten(label.props.style).fontVariant).toEqual(['tabular-nums']);
   });
 });

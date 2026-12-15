@@ -141,6 +141,15 @@ export const TC = {
   seeProgressFor: (name: string) => `See progress for ${name}`,
   progressLink: 'Progress',
   trendLabel: (title: string, points: string, best: string) => `${title}, oldest to newest: ${points}. ${best}`,
+  // A movement row's trend line, in words. `first` and `last` arrive already worded ("10 kg", "24 reps").
+  trendSpoken: (what: string, first: string, last: string, workouts: number) => (first === last
+    ? `${what} held at ${last} over ${workouts} workouts`
+    : `${what} went from ${first} to ${last} over ${workouts} workouts`),
+  trendSpokenHeaviest: 'heaviest set',
+  trendSpokenReps: 'reps per workout',
+  trendLegendAdvanced: 'Lines show the heaviest set per workout; bodyweight movements show reps.',
+  trendLegendBasic: 'Lines show reps per workout.',
+  bodyweight: 'bodyweight',
 } as const;
 
 /** Error copy keyed by server code (copy.md#errors); falls back to the server's own message. */

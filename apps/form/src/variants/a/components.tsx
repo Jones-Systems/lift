@@ -1,15 +1,18 @@
 // Open Mat reusable components CMP-A06…A11, A14, A16…A20 (A01–A05, A12, A13, A15 live in
 // primitives.tsx / frame.tsx / art.tsx). Product screens and the showcase use these same components.
-import { useEffect, type ReactNode } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { semanticIcon } from '../../features/shared/icons';
 import { fadeTiming, motionDuration, springConfig } from '../../features/shared/motion';
 import { CheckMark, Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
 import { fixtures } from './generatedfixtures';
-import { MetaLine, PlainAction, PrimaryAction, Txt } from './primitives';
-import { L, t, tabular, typeStyles, useEssentialOutline, useTextScale } from './theme';
+import { dayStripFit } from '../../features/shared/dayStripFit';
+import { elevationStyle } from '../../features/shared/light';
+import { FitValue } from '../../features/shared/ui';
+import { MetaLine, PlainAction, PressCard, PrimaryAction, Txt } from './primitives';
+import { L, t, tabular, useEssentialOutline, useInputType, useTextScale } from './theme';
 
 export type Move = (typeof fixtures.moves)[number];
 export type Day = (typeof fixtures.days)[number];
@@ -27,13 +30,25 @@ export const kgLabel = (m: Move, kg: number) => (kg === 0 ? loadText(kg) : `${kg
 const KIND_WORD: Record<Day['kind'], string> = { done: 'Recorded', today: 'Today', planned: 'Planned', rest: 'Rest' };
 const KIND_SUFFIX: Record<Day['kind'], string> = { done: ', recorded', today: ', planned', planned: ', planned', rest: ', rest day' };
 
-/** Seven-day strip (selected: ink 2 outline + selection, no weight change); a day list at large text. */
+/**
+ * Seven-day strip (selected: ink 2 outline + selection, no weight change), or a day list where the strip cannot
+ * hold seven full targets: at large text, and wherever the width or the scaled labels leave a day under its
+ * 44 pt column (a 320 pt phone, an accessibility text size). The gap gives way first, so a 390 pt phone keeps the
+ * strip inside its gutters rather than pushing Sunday past the edge.
+ */
 export function DayPicker({ selected, onSelect, register = true }: { selected: DayId; onSelect: (id: DayId) => void; register?: boolean }) {
-  const { large } = useTextScale();
+  const { large, scaleFor } = useTextScale();
+  const window = useWindowDimensions();
+  const [measured, setMeasured] = useState<number | null>(null);
+  // Until the picker reports its own width, the page is the window less its gutters: true on a phone, corrected on layout in a preview frame.
+  const width = measured ?? window.width - 2 * L.frame.gutter;
+  const fit = dayStripFit(width, fixtures.days.length, t.type.caption.fontSize * scaleFor('caption'));
+  const list = large || fit.list;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Days this week" style={large ? s.dayList : s.days}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Days this week" testID={register ? 'a-day-picker' : undefined}
+      onLayout={(event) => setMeasured(event.nativeEvent.layout.width)} style={list ? s.dayList : [s.days, { gap: fit.gap }]}>
       {fixtures.days.map((d) => (
-        <DayButton key={d.id} day={d} selected={selected === d.id} large={large} onPress={() => onSelect(d.id)} register={register} />
+        <DayButton key={d.id} day={d} selected={selected === d.id} large={list} onPress={() => onSelect(d.id)} register={register} />
       ))}
     </View>
   );
@@ -45,15 +60,15 @@ function DayButton({ day, selected, large, onPress, register }: { day: Day; sele
   const ref = useCapture(register ? id : undefined);
   if (large) {
     return (
-      <Pressable ref={ref} testID={register ? id : undefined} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+      <PressCard kind="row" ref={ref} testID={register ? id : undefined} accessibilityRole="radio" accessibilityState={{ checked: selected }}
         accessibilityLabel={`${day.long}, ${KIND_WORD[day.kind]}`} onPress={onPress} style={[s.dayRow, selected && s.daySelected]}>
         <Txt role="bodyStrong" style={s.shrink}>{day.long}</Txt>
         <Txt role="meta" tone="secondary">{KIND_WORD[day.kind]}</Txt>
-      </Pressable>
+      </PressCard>
     );
   }
   return (
-    <Pressable ref={ref} testID={register ? id : undefined} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+    <PressCard ref={ref} testID={register ? id : undefined} accessibilityRole="radio" accessibilityState={{ checked: selected }}
       accessibilityLabel={day.long + KIND_SUFFIX[day.kind]} onPress={onPress} style={[s.day, selected && s.daySelected]}>
       <Txt role="caption" tone="secondary">{day.label}</Txt>
       <Txt role="bodyStrong" style={tabular}>{String(day.date)}</Txt>
@@ -61,7 +76,7 @@ function DayButton({ day, selected, large, onPress, register }: { day: Day; sele
         {day.kind === 'done' ? <Icon name="check" size={L.dayPicker.statusSize} color={t.color.success} /> : null}
         {day.kind === 'today' || day.kind === 'planned' ? <View style={[s.ring, outline && { borderColor: t.color.ink }]} /> : null}
       </View>
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -140,12 +155,13 @@ export function NumericField({ kind, label, value, state, moveName, onStep, regi
   const disabled = state === 'disabled';
   return (
     <View ref={ref} testID={id} accessibilityLabel={`${moveName} ${kind === 'reps' ? 'reps' : 'kilograms'}, ${value}`}
-      style={[s.field, fill && !large && s.fieldFill, outline, state === 'focused' && s.fieldFocused, state === 'error' && s.fieldError, disabled && s.fieldDisabled]}>
+      style={[s.field, !disabled && s.fieldRaised, fill && !large && s.fieldFill, outline, state === 'focused' && s.fieldFocused, state === 'error' && s.fieldError, disabled && s.fieldDisabled]}>
       <Txt role="meta" tone="secondary">{label}</Txt>
       <View style={s.fieldRow}>
         <Stepper icon="minus" label={`Decrease ${moveName.toLowerCase()} ${unit}`} captureId={register ? (kind === 'reps' ? 'a-reps-decrease' : 'a-weight-decrease') : undefined}
           disabled={disabled} onPress={() => onStep?.(-1)} />
-        <Txt role="value" accessibilityLabel={`${moveName} ${kind === 'reps' ? 'reps' : 'kilograms'}, ${value}`} style={s.fieldValue}>{String(value)}</Txt>
+        {/* One line that shrinks to its box: between two 44 pt steppers on a 390 pt phone "10" would otherwise wrap. */}
+        <FitValue value={String(value)} boxStyle={s.fieldValue} accessibilityLabel={`${moveName} ${kind === 'reps' ? 'reps' : 'kilograms'}, ${value}`} />
         <Stepper icon="plus" label={`Increase ${moveName.toLowerCase()} ${unit}`} captureId={register ? (kind === 'reps' ? 'a-reps-increase' : 'a-weight-increase') : undefined}
           disabled={disabled} onPress={() => onStep?.(1)} />
       </View>
@@ -309,6 +325,7 @@ export function Composer({ value, onChange, onSend, focused, editable = true, on
   const inputCapture = useCapture(register ? 'a-coach-input' : undefined);
   const sendCapture = useCapture(register ? 'a-coach-send' : undefined);
   const outline = useEssentialOutline();
+  const inputType = useInputType('body');
   return (
     <View style={[s.composer, outline, focused && s.composerFocused, tooLong && s.composerError]}>
       <TextInput
@@ -327,7 +344,8 @@ export function Composer({ value, onChange, onSend, focused, editable = true, on
         onFocus={onFocus}
         onBlur={onBlur}
         scrollEnabled
-        style={[typeStyles.body, s.composerInput]}
+        {...inputType.scaling}
+        style={[inputType.style, s.composerInput]}
       />
       <Pressable ref={sendCapture} testID={register ? 'a-coach-send' : undefined} accessibilityRole="button" accessibilityLabel="Send message"
         accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onSend}
@@ -387,10 +405,10 @@ function ChartColumn({ week, index, count, selected, large, onPress, register }:
   const label = `Week of ${week}, ${count} ${count === 1 ? 'workout' : 'workouts'}`;
   if (!onPress) return <View style={s.col}>{body}</View>;
   return (
-    <Pressable ref={ref} testID={id} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }}
+    <PressCard ref={ref} testID={id} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }}
       onPress={onPress} style={s.col}>
       {body}
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -402,15 +420,15 @@ export function HistoryRow({ record, onPress, register = true }: { record: Histo
   const id = register ? `a-history-${record.id}` : undefined;
   const ref = useCapture(id);
   return (
-    <Pressable ref={ref} testID={id} accessibilityRole="button" onPress={onPress}
+    <PressCard kind="row" ref={ref} testID={id} accessibilityRole="button" onPress={onPress}
       accessibilityLabel={`Full-body strength, ${record.day}, ${record.min} minutes, ${record.sets} sets${record.partial ? ', partial' : ''}`}
-      style={({ pressed }) => [s.hrow, pressed && s.hrowPressed]}>
+      style={s.hrow} pressedStyle={s.hrowPressed}>
       <View style={s.hText}>
         <Txt role="bodyStrong">Full-body strength</Txt>
         <MetaLine items={[record.day, `${record.min} min`, `${record.sets} sets${record.partial ? ', partial' : ''}`]} />
       </View>
       <View style={s.chev}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -489,7 +507,7 @@ const D = L.dayPicker;
 
 const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
-  days: { flexDirection: 'row', gap: D.gap, alignSelf: 'stretch' },
+  days: { flexDirection: 'row', alignSelf: 'stretch' },
   day: {
     flex: 1, minWidth: D.targetWidth, minHeight: D.minHeight, paddingVertical: D.padY, paddingHorizontal: t.space.s0,
     alignItems: 'center', gap: D.innerGap, borderRadius: t.radius.day, borderCurve: 'continuous',
@@ -503,7 +521,7 @@ const s = StyleSheet.create({
   },
   dayList: { gap: t.space.s8 },
   dayRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12,
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: t.space.s12,
     minHeight: L.frame.minimumTarget, paddingVertical: t.space.s8, paddingHorizontal: t.space.s16,
     borderRadius: t.radius.day, borderCurve: 'continuous', borderWidth: t.stroke.selection, borderColor: t.color.transparent,
   },
@@ -529,7 +547,9 @@ const s = StyleSheet.create({
   fieldError: { borderWidth: t.stroke.focus, borderColor: t.color.error, padding: t.space.s12 },
   fieldDisabled: { backgroundColor: t.color.disabledSurface },
   fieldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: L.field.innerGap },
-  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth, textAlign: 'center' },
+  /** An enabled field is a raised surface: a soft ink-tinted lift under the control border. */
+  fieldRaised: elevationStyle('e1'),
+  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth },
   step: {
     width: L.field.controlTarget, height: L.field.controlTarget, borderRadius: t.radius.capsule,
     backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center', flexShrink: 0,

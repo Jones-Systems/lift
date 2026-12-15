@@ -45,6 +45,17 @@ describe('gallery page registry', () => {
     expect(parseRoute('http://localhost/?gallery=1&page=body-assessment').page).toBe('body-assessment');
   });
 
+  test('registers the three feature preview pages after Body assessment, in order', () => {
+    const ids = galleryPages.map((page) => page.id);
+    expect(ids.slice(ids.indexOf('body-assessment') + 1)).toEqual(['activity-voice', 'membership-health', 'community-feedback']);
+    expect(findGalleryPage(' Activity-Voice ')).toMatchObject({ id: 'activity-voice', title: 'Activity and voice' });
+    expect(findGalleryPage('membership-health')?.description).toMatch(/placeholder plan.*Apple Health/);
+    expect(findGalleryPage('community-feedback')?.description).toMatch(/invented group.*request board.*bug report/);
+    for (const id of ['activity-voice', 'membership-health', 'community-feedback']) {
+      expect(parseRoute(`http://localhost/?gallery=1&page=${id}`).page).toBe(id);
+    }
+  });
+
   test('`page` routes to a page id; `foundation=1` stays an alias; links round-trip', () => {
     expect(parseRoute('http://localhost/?gallery=1&page=figure').page).toBe('figure');
     expect(parseRoute('http://localhost/?gallery=1&page=Foundation&capture=3').page).toBe('foundation');
@@ -118,7 +129,7 @@ describe('the parity contract every lane page meets', () => {
   });
 
   test('the lane pages expose <id>-gallery as their root', async () => {
-    for (const id of ['shell-schedule', 'workout-delight', 'onboarding-v3', 'body-assessment']) {
+    for (const id of ['shell-schedule', 'workout-delight', 'onboarding-v3', 'body-assessment', 'activity-voice', 'membership-health', 'community-feedback']) {
       await render(<GalleryPageView id={id} onOpen={() => undefined} />);
       expect(screen.getByTestId(`${id}-gallery`)).toBeTruthy();
       await cleanup();
@@ -132,6 +143,9 @@ describe('the shared preview controls on the lane pages', () => {
     { id: 'shell-schedule', prefix: 'shell-schedule-gallery', first: 'All sections · Standard · System motion · iPhone 17' },
     { id: 'workout-delight', prefix: 'workout-delight', first: 'Fresh · Standard · System motion · iPhone 17' },
     { id: 'body-assessment', prefix: 'body-assessment-gallery', first: 'Measure with errors · Basic · Standard · System motion · iPhone 17' },
+    { id: 'activity-voice', prefix: 'activity-voice-gallery', first: 'Activity calendar · Basic · Standard · System motion · iPhone 17' },
+    { id: 'membership-health', prefix: 'membership-health-gallery', first: 'Membership plans · Standard · System motion · iPhone 17' },
+    { id: 'community-feedback', prefix: 'community-feedback-gallery', first: 'Community · Standard · System motion · iPhone 17' },
   ] as const;
   const chip = (prefix: string, control: string, value: string) => `${prefix}-${control}-${value}`;
   const checked = (id: string) => (screen.getByTestId(id).props.accessibilityState as { checked?: boolean }).checked;
@@ -174,6 +188,69 @@ describe('the shared preview controls on the lane pages', () => {
   });
 });
 
+describe('the feature preview pages show the real screens over synthetic stores', () => {
+  // The stores answer from memory on timers and microtasks; let them land inside act.
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
+  };
+  const open = async (id: string) => {
+    await render(<MotionProvider reduceMotion><GalleryPageView id={id} onOpen={() => undefined} /></MotionProvider>);
+    await settle();
+  };
+  const choose = async (testID: string) => { await fireEvent.press(screen.getByTestId(testID)); await settle(); };
+  const column = (id: string) => within(screen.getByTestId(`${id}-gallery-device-column`));
+
+  test('Activity and voice: the calendar with its streak and week, then the voice parts', async () => {
+    await open('activity-voice');
+    const frame = () => column('activity-voice');
+    expect(frame().getByTestId('activity-calendar-streak')).toBeTruthy();
+    expect(frame().getByTestId('activity-calendar')).toBeTruthy();
+    expect(frame().queryByTestId('feature-preview-preparing')).toBeNull();
+
+    await choose('activity-voice-gallery-screen-voice');
+    expect(frame().getByTestId('feature-preview-voice-ring')).toBeTruthy();
+    expect(frame().getByTestId('feature-preview-voice-turn')).toBeTruthy();
+    expect(frame().getByTestId('feature-preview-voice-confirm')).toBeTruthy();
+    expect(frame().getByTestId('feature-preview-voice-reply')).toBeTruthy();
+    expect(screen.getByTestId('activity-voice-gallery-caption').props.children).toContain('Voice coach');
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('Membership and health: a placeholder plan, an active sample member, and Health before and after connecting', async () => {
+    await open('membership-health');
+    const frame = () => column('membership-health');
+    expect(frame().getByTestId('membership-plan-gallery.sample.yearly')).toBeTruthy();
+    expect(frame().getAllByText('Sample price', { exact: false }).length).toBeGreaterThan(0);
+
+    await choose('membership-health-gallery-screen-member');
+    expect(frame().queryByTestId('membership-plan-gallery.sample.yearly')).toBeNull();
+    expect(frame().getByTestId('membership-entitlement')).toBeTruthy();
+
+    await choose('membership-health-gallery-screen-health');
+    expect(frame().getByTestId('health-rationale')).toBeTruthy();
+    expect(frame().getByTestId('health-request-access')).toBeTruthy();
+    expect(frame().queryByTestId('health-summary')).toBeNull();
+
+    await choose('membership-health-gallery-screen-health-connected');
+    expect(frame().getByTestId('health-summary')).toBeTruthy();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('Community and feedback: the invented group, the request board and the bug report form', async () => {
+    await open('community-feedback');
+    const frame = () => column('community-feedback');
+    expect(frame().getByText('Morning movers', { exact: false })).toBeTruthy();
+
+    await choose('community-feedback-gallery-screen-board');
+    expect(frame().getByText('Plate math helper', { exact: false })).toBeTruthy();
+    expect(frame().getByText('Bigger timer digits', { exact: false })).toBeTruthy();
+
+    await choose('community-feedback-gallery-screen-bug');
+    expect(frame().getByTestId('bug-title-input')).toBeTruthy();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('one chrome: every lane page composes PreviewPage', () => {
   const root = join(__dirname, '..', '..');
   const lanes = [
@@ -181,6 +258,7 @@ describe('one chrome: every lane page composes PreviewPage', () => {
     'src/features/training/WorkoutDelightGallery.tsx',
     'src/body/BodyGalleryPage.tsx',
     'src/features/shell/ShellScheduleGallery.tsx',
+    'src/gallery/FeaturePreviewPages.tsx',
   ];
 
   test('each lane page uses the shared page and chips and keeps no breakpoint of its own', () => {

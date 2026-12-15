@@ -3,10 +3,11 @@
 // Presentation only; every value arrives already derived (progressModel.ts) from what the server returned, and nothing
 // here fetches, stores or invents a number.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
 } from 'react-native-reanimated';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { AppMode } from '../../api/domain';
 import { InlineStatus } from '../shared/inline';
 import { Icon } from '../shared/icons';
@@ -14,7 +15,7 @@ import { fadeTiming, haptic, motionDuration, springConfig, staggerDelay } from '
 import { AnimatedNumber, PressFeedback } from '../shared/motionPrimitives';
 import { useReduceMotion } from '../shared/motionProvider';
 import { L, t } from '../shared/tokens';
-import { ChoiceRow, Choices, MetaLine, PlainAction, Segmented, Txt } from '../shared/ui';
+import { ChoiceRow, Choices, Gutter, MetaLine, PlainAction, Section, Segmented, Txt } from '../shared/ui';
 import { useScreenReaderEnabled } from '../shared/useScreenReader';
 import { LoadingSkeleton } from '../../variants/a/components';
 import { tabular, useTextScale } from '../../variants/a/theme';
@@ -22,8 +23,8 @@ import type { ColorRole } from '../../variants/a/theme';
 import { TC } from './copy';
 import { formatNumber, loadLabel, plural, weekLabel } from './model';
 import {
-  heldCaption, RANGE_IDS, rangeHeading, rangePending, totalsAnnouncement, trendHeights, type MovementSummary, type RangeId,
-  type RangeTotals, type SeriesPoint,
+  heldCaption, RANGE_IDS, rangeHeading, rangePending, sparkPath, sparkPoints, totalsAnnouncement, trendHeights, type MovementSummary,
+  type MovementTrend, type RangeId, type RangeTotals, type SeriesPoint,
 } from './progressModel';
 
 type Unit = 'kg' | 'lb';
@@ -113,12 +114,17 @@ export function PendingLine({ state, shown }: { state: 'loading' | 'partial-load
 
 /* ---------------- RangeBar ---------------- */
 
-/** 4 weeks, 12 weeks, All time. A segmented control at standard text; three radio rows at large text. Never truncates. */
-export function RangeBar({ value, onChange, testID = 'a-progress-range' }: { value: RangeId; onChange: (range: RangeId) => void; testID?: string }) {
+/**
+ * 4 weeks, 12 weeks, All time. A segmented control at standard text; three radio rows at large text. Never truncates.
+ * `onWrap` hears when the segmented control's labels no longer share one line (enlarged text on a narrow phone).
+ */
+export function RangeBar({ value, onChange, testID = 'a-progress-range', onWrap }: {
+  value: RangeId; onChange: (range: RangeId) => void; testID?: string; onWrap?: (wrapped: boolean) => void;
+}) {
   const { large } = useTextScale();
   const items = RANGE_IDS.map((id) => ({ value: id, label: TC.rangeOption[id] }));
   if (!large) {
-    return <Segmented testID={testID} items={items} selected={value} onSelect={(next) => { if (next !== value) onChange(next); }} />;
+    return <Segmented testID={testID} items={items} selected={value} onWrap={onWrap} onSelect={(next) => { if (next !== value) onChange(next); }} />;
   }
   return (
     <Choices>
@@ -128,6 +134,20 @@ export function RangeBar({ value, onChange, testID = 'a-progress-range' }: { val
       ))}
     </Choices>
   );
+}
+
+/**
+ * Where a Progress screen puts its range bar. On one line it is pinned under the nav, so the range can change from
+ * anywhere on the page. Once it is three full rows (large text, or enlarged text on a narrow phone, where the segments
+ * wrap) it sits in the page under the title and scrolls away, rather than holding a third of the screen.
+ */
+export function useRangeHeader(range: RangeId, onRange: (range: RangeId) => void): { sticky: ReactNode; inline: ReactNode } {
+  const { large } = useTextScale();
+  const [wrapped, setWrapped] = useState(false);
+  const bar = <RangeBar value={range} onChange={onRange} onWrap={setWrapped} />;
+  return large || wrapped
+    ? { sticky: undefined, inline: <Section tight>{bar}</Section> }
+    : { sticky: <Gutter style={s.pinned}>{bar}</Gutter>, inline: null };
 }
 
 /* ---------------- RangeSummary ---------------- */
@@ -256,20 +276,74 @@ function VolumeFigure({ kg, unit }: { kg: number; unit: Unit }) {
 /* ---------------- MovementStatRow ---------------- */
 
 /** One movement in the By movement list. It opens that movement's page. Sets and reps in both modes; the best load only in Advanced. */
-export function MovementStatRow({ name, summary, mode, unit, onPress, last }: {
-  name: string; summary: MovementSummary; mode: AppMode; unit: Unit; onPress: () => void; last?: boolean;
+/* ---------------- Sparkline ---------------- */
+
+const SPARK = { width: t.space.s64, height: t.space.s24, inset: t.space.s4, dot: t.space.s4 - t.stroke.divider } as const;
+const ROW_GAP = t.space.s12;
+/** Room a movement's name keeps beside its trend line, in ems of the name's role: a long single word ("Suspension"). */
+const NAME_WORD_EMS = 6;
+
+/**
+ * A movement's trend drawn small: one smooth line, oldest workout at the left, with a dot on the latest. It shows the
+ * direction of change and nothing else (no axis, no figures), so it is decoration to a screen reader: the row that
+ * holds it says the same thing in words. The curve never overshoots the values it joins (`sparkPath`).
+ */
+export function Sparkline({ values, testID, style, scale = 1 }: {
+  values: readonly number[]; testID?: string; style?: StyleProp<ViewStyle>;
+  /** Draws the same line larger (stroke and dot included), for a line set under enlarged words. */
+  scale?: number;
 }) {
-  const { large } = useTextScale();
+  const points = sparkPoints(values, SPARK.width, SPARK.height, SPARK.inset);
+  const latest = points[points.length - 1];
+  if (!latest) return null;
+  return (
+    <View testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.inert, style]}>
+      <Svg width={SPARK.width * scale} height={SPARK.height * scale} viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} fill="none">
+        <Path d={sparkPath(points)} stroke={t.color.chart} strokeWidth={t.stroke.focus} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <Circle cx={latest.x} cy={latest.y} r={SPARK.dot} fill={t.color.chartSelected} />
+      </Svg>
+    </View>
+  );
+}
+
+/** A trend in words, for the row's accessibility label: "heaviest set went from 10 kg to 12 kg over 4 workouts". */
+export function trendSentence(trend: MovementTrend, unit: Unit): string {
+  const word = (value: number) => (trend.metric === 'bestKg' ? loadLabel(value, unit) : formatNumber(value));
+  return TC.trendSpoken(trend.metric === 'bestKg' ? TC.trendSpokenHeaviest : TC.trendSpokenReps, word(trend.first), word(trend.last), trend.workouts);
+}
+
+/**
+ * One movement in the range: its counts, and its trend across workouts when it has one. The line is the heaviest set
+ * per workout in Advanced, or reps per workout for a bodyweight movement and for every movement in Basic, which never
+ * shows a weight. The line sits beside the words while the name keeps room for a whole word, and under them once it
+ * would not (enlarged text on a narrow phone), so a name wraps between words and never inside one. At large text the
+ * line gives its room to the words; the label carries the trend either way.
+ */
+export function MovementStatRow({ name, summary, mode, unit, onPress, last, trend }: {
+  name: string; summary: MovementSummary; mode: AppMode; unit: Unit; onPress: () => void; last?: boolean; trend?: MovementTrend | null;
+}) {
+  const { large, scaleFor } = useTextScale();
+  const window = useWindowDimensions();
+  const [measured, setMeasured] = useState<number | null>(null);
+  const width = measured ?? window.width - 2 * L.frame.gutter;
+  const nameRoom = width - SPARK.width - L.historyRow.chevronTarget - 2 * ROW_GAP;
+  const beside = nameRoom >= t.type.bodyStrong.fontSize * scaleFor('bodyStrong') * NAME_WORD_EMS;
   const meta = [plural(summary.confirmedSets, 'set', 'sets'), plural(summary.repetitions, 'rep', 'reps')];
-  if (mode === 'advanced' && summary.bestKg > 0) meta.push(`best ${loadLabel(summary.bestKg, unit)}`);
+  if (mode === 'advanced') meta.push(summary.bestKg > 0 ? `best ${loadLabel(summary.bestKg, unit)}` : TC.bodyweight);
+  const spoken = trend ? [...meta, trendSentence(trend, unit)] : meta;
+  const line = trend && !large ? trend : null;
+  const trendId = `a-progress-trend-${summary.exerciseId}`;
   return (
     <PressFeedback kind="row" testID={`a-progress-movement-${summary.exerciseId}`} onPress={onPress}
-      accessibilityLabel={`${name}, ${meta.join(', ')}`} accessibilityHint={TC.byMovementHint}
+      accessibilityLabel={`${name}, ${spoken.join(', ')}`} accessibilityHint={TC.byMovementHint}
+      onLayout={(event: LayoutChangeEvent) => setMeasured(event.nativeEvent.layout.width)}
       style={[s.row, last && s.last]}>
-      <View style={s.rowText}>
+      <View testID={`a-progress-movement-${summary.exerciseId}-text`} style={s.rowText}>
         <Txt role="bodyStrong">{name}</Txt>
         {large ? meta.map((item) => <Txt key={item} role="meta" tone="secondary" style={tabular}>{item}</Txt>) : <MetaLine items={meta} />}
+        {line && !beside ? <Sparkline values={line.values} testID={trendId} style={s.rowTrend} scale={scaleFor('meta')} /> : null}
       </View>
+      {line && beside ? <Sparkline values={line.values} testID={trendId} /> : null}
       <View style={s.chevron}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>
     </PressFeedback>
   );
@@ -402,11 +476,13 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s8, minHeight: t.page.progress.summaryRowMinHeight },
   shrink: { flexShrink: 1 },
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: t.space.s12, minHeight: L.historyRow.minHeight,
+    flexDirection: 'row', alignItems: 'center', gap: ROW_GAP, minHeight: L.historyRow.minHeight,
     paddingVertical: L.historyRow.paddingY, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
   last: { borderBottomWidth: 0 },
   rowText: { flex: 1, gap: L.historyRow.titleDetailGap },
+  rowTrend: { alignSelf: 'flex-start', marginTop: t.space.s4 },
+  pinned: { backgroundColor: t.color.canvas, paddingVertical: t.space.s8 },
   chevron: { width: L.historyRow.chevronTarget, height: L.historyRow.chevronTarget, alignItems: 'center', justifyContent: 'center' },
   trendBlock: { gap: t.space.s4 },
   trend: { gap: L.chart.labelGap },

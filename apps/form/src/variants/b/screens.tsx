@@ -67,7 +67,7 @@ export function today(state: State, api: Api): PageOut {
     }
   }
   const rows = trainingDays(state).map((d) => (
-    <WeekRow key={d.date} info={d} id={`b.today.week.${d.date}`} onPress={() => {
+    <WeekRow key={d.date} info={d} id={`b.today.week.${d.date}`} filing={!!d.sessionId && d.sessionId === state.ledgerFiling} onPress={() => {
       const trigger = `b.today.week.${d.date}`;
       if (d.kind === 'recorded' && d.sessionId) { api.act({ type: 'open-session-detail', sessionId: d.sessionId }, trigger); api.go('progress'); }
       else { api.act({ type: 'select-day', date: d.date }, trigger); api.go('plan'); }
@@ -129,6 +129,7 @@ export function plan(state: State, api: Api): PageOut {
     action={<TextAction label="Try again" id="b.plan.try-again" onPress={() => api.act({ type: 'reset' })} />} />;
   else rows = weekDays(state).map((d) => (
     <WeekRow key={d.date} info={d} id={`b.plan.day.${d.date}`} selected={d.date === state.selectedPlanDate} selectable
+      filing={!!d.sessionId && d.sessionId === state.ledgerFiling}
       onPress={() => api.act({ type: 'select-day', date: d.date })} />
   ));
 

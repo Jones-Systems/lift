@@ -5,7 +5,8 @@
 import { variantTheme } from '../../features/shared/tokens';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { elevationStyle, LightSurface } from '../../features/shared/light';
 import { motionDistance, springConfig } from '../../features/shared/motion';
 import { Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
@@ -43,6 +44,15 @@ export function revealPlan(reduceMotion: boolean) {
     : { distance: motionDistance.entrance, fadeMs: t.motion.confirm, spring: true };
 }
 
+/**
+ * The beat a follow-on block waits before it reveals, so two things that arrive from one action land in order: what
+ * just happened, then what comes next. One press-length (motion.press); none under Reduce Motion, where both blocks
+ * share a single fade.
+ */
+export function revealBeat(reduceMotion: boolean) {
+  return reduceMotion ? t.motion.immediate : t.motion.press;
+}
+
 /** Shared by a scope's descendants: false while the scope itself is mounting, true once it has mounted. */
 const SettledContext = createContext<{ readonly current: boolean } | null>(null);
 
@@ -63,10 +73,11 @@ export function RevealScope({ children }: { children: ReactNode }) {
  * One calm reveal: opacity over motion.confirm with an 8 pt rise on the `smooth` spring. It plays when `revealKey`
  * changes and, inside a settled RevealScope, when the block first mounts. Reduce Motion: opacity only, over
  * motion.reduced. Switching Reduce Motion on mid-flight cancels the running animation and shows the end state at
- * once. Content is pressable from its first frame; nothing here blocks input or changes layout.
+ * once. Content is pressable from its first frame; nothing here blocks input or changes layout. `beat` holds the
+ * reveal back by `revealBeat`, for the second of two blocks that arrive together.
  */
-export function Reveal({ revealKey, reduceMotion, children, style, testID }: {
-  revealKey?: string | number; reduceMotion: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string;
+export function Reveal({ revealKey, reduceMotion, children, style, testID, beat = false }: {
+  revealKey?: string | number; reduceMotion: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; beat?: boolean;
 }) {
   const scope = useContext(SettledContext);
   const [appear] = useState(() => scope?.current ?? false);
@@ -82,8 +93,13 @@ export function Reveal({ revealKey, reduceMotion, children, style, testID }: {
     if (initial && !appear) return;
     fade.value = 0;
     travel.value = plan.spring ? 0 : 1;
-    fade.value = withTiming(1, { duration: plan.fadeMs, easing: easeOut });
-    if (plan.spring) travel.value = withSpring(1, springConfig('smooth', false));
+    const wait = beat ? revealBeat(reduceMotion) : t.motion.immediate;
+    const fadeIn = withTiming(1, { duration: plan.fadeMs, easing: easeOut });
+    fade.value = wait > t.motion.immediate ? withDelay(wait, fadeIn) : fadeIn;
+    if (plan.spring) {
+      const rise = withSpring(1, springConfig('smooth', false));
+      travel.value = wait > t.motion.immediate ? withDelay(wait, rise) : rise;
+    }
     // Plays per key change; the current Reduce Motion value is read when it starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealKey]);
@@ -141,22 +157,26 @@ export function TodayScreen({ state, api }: ScreenProps) {
         <OpenMatArt variant="today" testID="a-open-mat-art" captureRef={artRef} />
       </View>
       <Gutter style={mt('s20')}>
-        <Reveal revealKey={state.plan} reduceMotion={api.reduceMotion}>
-          <SessionSummary captureId="a-today-session" title={planTitle(state.plan)}
-            meta={[`${totals.minutes} minutes`, `${totals.moves} movements`, active ? `${state.confirmed.length} of ${totals.sets} sets recorded` : `${totals.sets} sets`]} />
-        </Reveal>
-        {n ? (
-          <Reveal revealKey={n.text} reduceMotion={api.reduceMotion} style={mt('s16')}>
-            <Notice kind={n.kind} text={n.text} announce
-              action={n.undo ? { label: 'Undo change', captureId: 'a-today-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
+        {/* Today's session is the one raised surface on the page: it sits in the sun's light with a warm glow under
+            it, and holds the session, its notice and the action that starts it. */}
+        <LightSurface level="e2" glow="warm" testID="a-today-card" style={large ? s.todayCardLarge : undefined}>
+          <Reveal revealKey={state.plan} reduceMotion={api.reduceMotion}>
+            <SessionSummary captureId="a-today-session" title={planTitle(state.plan)}
+              meta={[`${totals.minutes} minutes`, `${totals.moves} movements`, active ? `${state.confirmed.length} of ${totals.sets} sets recorded` : `${totals.sets} sets`]} />
           </Reveal>
-        ) : null}
-        <PrimaryAction style={mt('s20')} captureId="a-today-primary" label={active ? 'Resume workout' : `Start ${totals.minutes}-minute workout`}
-          onPress={() => api.act({ type: 'start-workout' })} />
-        {state.plan === 'full' && !active ? (
-          <PlainAction style={mt('s12')} label="Only have 20 minutes?" captureId="a-short-option"
-            onPress={() => api.act({ type: 'open-adjust', from: 'today' }, 'a-short-option')} />
-        ) : null}
+          {n ? (
+            <Reveal revealKey={n.text} reduceMotion={api.reduceMotion} style={mt('s16')}>
+              <Notice kind={n.kind} text={n.text} announce
+                action={n.undo ? { label: 'Undo change', captureId: 'a-today-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
+            </Reveal>
+          ) : null}
+          <PrimaryAction style={mt('s20')} captureId="a-today-primary" label={active ? 'Resume workout' : `Start ${totals.minutes}-minute workout`}
+            onPress={() => api.act({ type: 'start-workout' })} />
+          {state.plan === 'full' && !active ? (
+            <PlainAction style={mt('s12')} label="Only have 20 minutes?" captureId="a-short-option"
+              onPress={() => api.act({ type: 'open-adjust', from: 'today' }, 'a-short-option')} />
+          ) : null}
+        </LightSurface>
         <View style={mt('s24')}>
           {large ? (
             <>
@@ -270,7 +290,7 @@ export function PlanScreen({ state, api }: ScreenProps) {
         ) : null}
         {/* The selected day's panel (and Friday's follow-up on a rest day) reveals as one block when the day or plan changes. */}
         <Reveal revealKey={`${day.id}:${state.plan}`} reduceMotion={api.reduceMotion}>
-          <View ref={panelRef} testID="a-plan-session" style={[s.planPanel, mt('s20')]}>{panel}</View>
+          <View ref={panelRef} testID="a-plan-session" style={[s.planPanel, s.raised, mt('s20')]}>{panel}</View>
           {after}
         </Reveal>
       </Gutter>
@@ -323,23 +343,29 @@ export function WorkoutScreen({ state, api }: ScreenProps) {
     body = (
       <>
         {last ? <Notice kind="success" text={recordedText} announce style={mt('s16')} /> : null}
-        {session.status === 'resting' ? (
-          <View style={mt('s12')}>
-            <RestPanel captureId="a-rest-panel" clock={clock(seconds)} accessibleName={restName(seconds)} next={nextName}
-              onSkip={() => api.act({ type: 'end-rest' })} />
-          </View>
-        ) : (
-          <PrimaryAction style={mt('s20')} captureId="a-next-set" label={done ? `Start ${nextName}` : `Start set ${session.set}`}
-            onPress={() => api.act({ type: 'next-set' })} />
-        )}
+        {/* What was recorded lands first; what comes next (the rest, or the next set) follows one beat later. */}
+        <Reveal beat={!!last} revealKey={session.status} reduceMotion={api.reduceMotion} testID="a-workout-next">
+          {session.status === 'resting' ? (
+            <View style={mt('s12')}>
+              <RestPanel captureId="a-rest-panel" clock={clock(seconds)} accessibleName={restName(seconds)} next={nextName}
+                onSkip={() => api.act({ type: 'end-rest' })} />
+            </View>
+          ) : (
+            <PrimaryAction style={mt('s20')} captureId="a-next-set" label={done ? `Start ${nextName}` : `Start set ${session.set}`}
+              onPress={() => api.act({ type: 'next-set' })} />
+          )}
+        </Reveal>
       </>
     );
   } else if (session.status === 'complete') {
     body = (
       <>
         {last ? <Notice kind="success" text={recordedText} announce style={mt('s16')} /> : null}
-        <PrimaryAction style={mt('s20')} captureId="a-workout-primary" label="Finish workout"
-          onPress={() => api.act({ type: 'open-sheet', sheet: 'finish' }, 'a-workout-primary')} />
+        {/* The last set is acknowledged before Finish is offered. */}
+        <Reveal beat={!!last} reduceMotion={api.reduceMotion} testID="a-workout-next">
+          <PrimaryAction style={mt('s20')} captureId="a-workout-primary" label="Finish workout"
+            onPress={() => api.act({ type: 'open-sheet', sheet: 'finish' }, 'a-workout-primary')} />
+        </Reveal>
       </>
     );
   }
@@ -501,8 +527,11 @@ export function ProgressScreen({ state, api }: ScreenProps) {
             <Notice kind={n.kind} text={n.text} announce />
           </Reveal>
         ) : null}
-        <ProgressStat total={total} />
-        <View style={mt('s24')}>{chart}</View>
+        {/* The four-week figure and its chart share one raised surface: the page's summary, lifted off the paper. */}
+        <LightSurface level="e1" testID="a-progress-card" style={mt('s20')}>
+          <ProgressStat total={total} />
+          <View style={mt('s24')}>{chart}</View>
+        </LightSurface>
         {/* Choosing a week re-reveals its summary in place; the chart itself never moves. */}
         <Reveal revealKey={state.selectedWeek} reduceMotion={api.reduceMotion}>
           <ProgressSummary title={state.selectedWeek === fixtures.thisWeek ? 'This week' : `Week of ${fixtures.weeks[state.selectedWeek]}`}
@@ -529,7 +558,7 @@ export function ProgressScreen({ state, api }: ScreenProps) {
 function ProgressStat({ total }: { total: number }) {
   const ref = useCapture('a-progress-stat');
   return (
-    <View ref={ref} testID="a-progress-stat" accessible accessibilityLabel={`${total} workouts in 4 weeks`} style={[s.stat, mt('s20')]}>
+    <View ref={ref} testID="a-progress-stat" accessible accessibilityLabel={`${total} workouts in 4 weeks`} style={s.stat}>
       <Txt role="stat">{String(total)}</Txt>
       <Txt role="body">workouts in 4 weeks</Txt>
     </View>
@@ -714,6 +743,10 @@ const s = StyleSheet.create({
     backgroundColor: t.color.atmosphere, borderRadius: t.radius.selectedPlan, borderCurve: 'continuous',
     paddingTop: L.planPanel.paddingTop, paddingHorizontal: L.planPanel.paddingX, paddingBottom: L.planPanel.paddingBottom,
   },
+  /** A tinted panel lifted off the page light by the soft ink-tinted e1 shadow. */
+  raised: elevationStyle('e1'),
+  /** At accessibility text sizes the card gives its padding back to the words. */
+  todayCardLarge: { padding: t.space.s16 },
   planAction: { marginTop: t.page.plan.actionGap },
   recorded: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
   recordedRow: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, flexShrink: 1 },
@@ -724,8 +757,9 @@ const s = StyleSheet.create({
   thread: { gap: L.message.gap },
   prompts: { gap: L.prompt.gap, alignItems: 'flex-start' },
   accessory: {
+    // No fill: the accessory sits on the page light like the rest of the root (the thread scrolls in its own view above).
     paddingTop: t.space.s8, paddingHorizontal: L.frame.gutter, paddingBottom: L.composer.outerGap,
-    backgroundColor: t.color.canvas, gap: L.composer.labelGap,
+    gap: L.composer.labelGap,
   },
   accessoryLarge: { paddingBottom: t.space.s8 },
   accessoryError: { marginTop: t.space.s0 },

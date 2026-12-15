@@ -19,6 +19,7 @@ import { PlainAction } from '../../shared/ui';
 import { L, light, t, variantTheme } from '../../shared/tokens';
 import { useDockReporter } from '../../shared/shellChrome';
 import { surfaceStyle, SurfaceWash } from '../../shared/light';
+import { PageLightStrip } from './Stage';
 
 export type FooterAction = {
   label: string; onPress: () => void; testID: string; disabled?: boolean; busy?: boolean;
@@ -102,6 +103,8 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight, step }: {
   useEffect(() => { if (empty) reportDock(null); }, [empty, reportDock]);
   useEffect(() => () => reportDock(null), [reportDock]);
   const outline = useEssentialOutline();
+  // Where the footer ends on the page, so the page light it redraws lines up with the light behind it.
+  const [bottomEdge, setBottomEdge] = useState<number | null>(null);
   const enabled = useSharedValue(primary && !primary.disabled && !primary.busy ? 1 : 0);
   const inactive = !primary || !!primary.disabled || !!primary.busy;
   useEffect(() => {
@@ -113,11 +116,13 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight, step }: {
   if (!primary && !secondary) return null;
   return (
     <View testID="a-footer" onLayout={event => {
-      const { height } = event.nativeEvent.layout;
+      const { y, height } = event.nativeEvent.layout;
       reportDock(Math.max(0, height - insets.bottom));
       onLayoutHeight?.(height);
+      setBottomEdge(y + height);
     }}
       style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>
+      <PageLightStrip bottomEdge={bottomEdge} />
       {primary ? <DisabledReason reason={reason} step={step} /> : null}
       {primary ? (
         <PressFeedback kind="button" testID={primary.testID} disabled={inactive} onPress={primary.onPress}

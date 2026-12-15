@@ -87,25 +87,44 @@ const EXERCISES: Record<string, Exercise> = Object.fromEntries(['exercise-0', 'e
   provenance: {}, requiredConstraints: [], cues: [],
 }]));
 const ready = <T,>(value: T): Remote<T> => ({ status: 'ready', value, refreshing: false, refreshError: null });
-const finished = (id: string, day: string, planIndex: number): WorkoutSession => {
+/** Reps and weight per movement position for each workout, oldest first: the trend lines climb, hold and dip as real weeks do. */
+const TREND: readonly { reps: readonly number[]; kg: readonly number[] }[] = [
+  { reps: [8, 9, 10], kg: [16, 18, 20] },
+  { reps: [8, 8, 9], kg: [18, 20, 20] },
+  { reps: [10, 9, 10], kg: [20, 20, 22] },
+  { reps: [8, 10, 10], kg: [22, 24, 26] },
+  { reps: [8, 8, 8], kg: [24, 24, 24] },
+];
+/** `step` counts workouts from the oldest (0). */
+const finished = (id: string, day: string, planIndex: number, step: number): WorkoutSession => {
   const source = PLANS[planIndex];
   return {
     id, planId: source.id, planRevision: 1, revision: 2, status: 'completed', startedAt: `${day}T22:05:00.000Z`, completedAt: `${day}T22:48:00.000Z`,
     planSnapshot: { name: source.name, minutes: source.minutes, items: source.items },
     occurrences: source.items.map((item, position) => ({ id: `${id}-o${position}`, itemId: item.id, exerciseId: item.exerciseId, position, target: item })),
     sets: source.items.flatMap((item, position) => [1, 2, 3].map(setNumber => ({
-      id: `${id}-o${position}-s${setNumber}`, occurrenceId: `${id}-o${position}`, setNumber, reps: 8, weightKg: 16 + 2 * position, status: 'confirmed' as const,
+      id: `${id}-o${position}-s${setNumber}`, occurrenceId: `${id}-o${position}`, setNumber,
+      reps: TREND[position % TREND.length].reps[step], weightKg: TREND[position % TREND.length].kg[step], status: 'confirmed' as const,
       createdAt: stamp, updatedAt: stamp, revision: 1,
     }))),
   };
 };
-const RECENT = [finished('w3', '2026-12-07', 0), finished('w2', '2026-12-04', 2), finished('w1', '2026-12-02', 1)];
+const RECENT = [finished('w3', '2026-12-07', 0, 2), finished('w2', '2026-12-04', 2, 1), finished('w1', '2026-12-02', 1, 0)];
 const HISTORY: Remote<History> = ready({ items: RECENT, nextBefore: null });
+/** The totals are summed from those workouts, so the figures, the trend lines and the history rows agree. */
+const LOGGED = RECENT.flatMap(session => session.sets.map(set => ({
+  exerciseId: session.occurrences.find(occurrence => occurrence.id === set.occurrenceId)?.exerciseId ?? '', reps: set.reps ?? 0, kg: set.weightKg ?? 0,
+})));
+const tally = (sets: typeof LOGGED) => ({
+  confirmedSets: sets.length, repetitions: sets.reduce((sum, set) => sum + set.reps, 0), volumeKg: sets.reduce((sum, set) => sum + set.reps * set.kg, 0),
+});
 const STATS: Remote<Stats> = ready({
-  completedSessions: 3, confirmedSets: 39, repetitions: 312, volumeKg: 6240, includesActiveConfirmedSets: false,
+  completedSessions: RECENT.length, ...tally(LOGGED), includesActiveConfirmedSets: false,
   units: { load: 'kg', volume: 'kg-repetitions' },
-  byExercise: Object.keys(EXERCISES).map((exerciseId, index) => ({ exerciseId, confirmedSets: 9 - index, repetitions: 72 - 8 * index,
-    volumeKg: 1400 - 120 * index, maxWeightKg: 16 + 2 * index })),
+  byExercise: Object.keys(EXERCISES).map((exerciseId) => {
+    const own = LOGGED.filter(set => set.exerciseId === exerciseId);
+    return { exerciseId, ...tally(own), maxWeightKg: Math.max(...own.map(set => set.kg)) };
+  }),
 });
 const COACH_TODAY = CARDS[0].card;
 
@@ -142,10 +161,13 @@ const SECTIONS: readonly { value: SectionId; label: string }[] = [
   { value: 'shell', label: 'Tab bar and stack' }, { value: 'coach', label: 'Coach' }, { value: 'coach-empty', label: 'Coach, no plan yet' },
   { value: 'progress', label: 'Progress' },
 ];
-type Params = { section: SectionId; text: PreviewText; motion: PreviewMotion; device: PreviewDevice; chrome: '1' | '0' };
-const DEFAULTS: Params = { section: 'all', text: 'standard', motion: 'system', device: '17', chrome: '1' };
+/** The app's Basic or Advanced mode, as on the Body page. Progress is the section that changes with it. */
+type Detail = 'basic' | 'advanced';
+const DETAIL_OPTIONS: readonly { value: Detail; label: string }[] = [{ value: 'basic', label: 'Basic' }, { value: 'advanced', label: 'Advanced' }];
+type Params = { section: SectionId; detail: Detail; text: PreviewText; motion: PreviewMotion; device: PreviewDevice; chrome: '1' | '0' };
+const DEFAULTS: Params = { section: 'all', detail: 'basic', text: 'standard', motion: 'system', device: '17', chrome: '1' };
 const ALLOWED: { [K in keyof Params]: readonly string[] } = {
-  section: SECTIONS.map(item => item.value), text: ['standard', 'ax2', 'large'], motion: ['system', 'reduced', 'full'],
+  section: SECTIONS.map(item => item.value), detail: DETAIL_OPTIONS.map(item => item.value), text: ['standard', 'ax2', 'large'], motion: ['system', 'reduced', 'full'],
   device: ['17', '17-pro-max'], chrome: ['1', '0'],
 };
 const LIMITS_NOTE = 'Synthetic schedule and inert handlers. Sheets open over the whole window, not the device. This page doesn’t prove haptics, VoiceOver focus, native spring feel or native Dynamic Type.';
@@ -162,29 +184,31 @@ export function ShellScheduleGallery() {
   return (
     <PreviewPage id="shell-schedule" title="Shell and schedule" subtitle="Synthetic schedule · nothing is saved or sent" params={params}
       action={<PlainAction label="Restart" captureId="shell-schedule-gallery-restart" chevron={null} onPress={() => setRun(n => n + 1)} />}
-      captionLead={label} limits={LIMITS_NOTE}
+      captionLead={params.section === 'progress' ? `${label} · ${DETAIL_OPTIONS.find(item => item.value === params.detail)?.label}` : label} limits={LIMITS_NOTE}
       notes={SECTION_NOTES[params.section] ? <Txt role="meta" tone="secondary" testID="shell-schedule-gallery-note">{SECTION_NOTES[params.section]}</Txt> : undefined}
       controls={(
         <>
           <PreviewChips label="Section" value={params.section} options={SECTIONS} testIDPrefix="shell-schedule-gallery-section"
             onChange={section => setParams({ section })} />
+          <PreviewChips label="Detail" value={params.detail} options={DETAIL_OPTIONS} testIDPrefix="shell-schedule-gallery-detail"
+            onChange={detail => setParams({ detail })} />
           <PreviewCommonChips params={params} onChange={setParams} testIDPrefix="shell-schedule-gallery" />
         </>
       )}>
       {/* Inside the column, so schedule toasts sit in the device frame at its stand-in insets. */}
       <FoundationProvider key={run} scopeKey="shell-schedule-gallery" reduceMotion={previewReduceMotion(params.motion)}>
-        <ShellScheduleFixture section={params.section} />
+        <ShellScheduleFixture section={params.section} detail={params.detail} />
       </FoundationProvider>
     </PreviewPage>
   );
 }
 
-function ShellScheduleFixture({ section }: { section: SectionId }) {
-  if ((SCREEN_SECTIONS as readonly string[]).includes(section)) return <ScreenFixture section={section as ScreenSection} />;
+function ShellScheduleFixture({ section, detail }: { section: SectionId; detail: Detail }) {
+  if ((SCREEN_SECTIONS as readonly string[]).includes(section)) return <ScreenFixture section={section as ScreenSection} detail={detail} />;
   return <CardsFixture section={section} />;
 }
 
-function ScreenFixture({ section }: { section: ScreenSection }) {
+function ScreenFixture({ section, detail }: { section: ScreenSection; detail: Detail }) {
   switch (section) {
     case 'shell': return <StackFixture />;
     case 'coach':
@@ -200,10 +224,11 @@ function ScreenFixture({ section }: { section: ScreenSection }) {
         </View>
       );
     }
+    // Basic draws reps per workout; Advanced the heaviest set and the weight-lifted ledger.
     case 'progress':
       return (
         <View style={s.fill} testID="shell-schedule-gallery-progress">
-          <StatsScreen appMode="basic" stats={STATS} history={HISTORY} active={null} exercises={EXERCISES} loadUnit="kg" range="all"
+          <StatsScreen appMode={detail} stats={STATS} history={HISTORY} active={null} exercises={EXERCISES} loadUnit="kg" range="all"
             rangePages={0} more={{ state: 'idle', error: null }} now={new Date(`${TODAY}T18:00:00.000Z`)} onRange={noop}
             onRetryStats={noop} onRetryHistory={noop} onLoadMore={noop} onOpenHistory={noop} onOpenSession={noop}
             onOpenMovement={noop} onStartWorkout={noop} />

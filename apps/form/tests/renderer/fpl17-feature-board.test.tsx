@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo, Dimensions } from 'react-native';
+import { AccessibilityInfo, Dimensions, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type {
   FeatureQuery, FeatureSubmission, FeatureSubmissionInput, FeatureView,
@@ -122,6 +122,27 @@ describe.each([false, true])('Feature board (reduceMotion %s)', (reduceMotion) =
 
     await tap('board-sort-newest');
     expect(calls.browse.at(-1)).toEqual({ status: 'planned', sort: 'newest' });
+  });
+
+  test('a filter row a little too wide tightens to fit between the gutters; one that cannot fit keeps its room and scrolls', async () => {
+    await mount();
+    const room = () => (StyleSheet.flatten(screen.getByTestId('board-filter-all').props.style) as { paddingHorizontal: number }).paddingHorizontal;
+    const lay = async (testID: string, width: number) => {
+      await act(async () => { fireEvent(screen.getByTestId(testID), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 52 } } }); });
+    };
+    expect(room()).toBe(16);
+    // Four filters measure 366 across on a 390 pt phone, 24 more than its gutters leave.
+    await lay('board-filter', 390);
+    await lay('board-filter-track', 366);
+    expect(room()).toBe(12);
+    // Measured again at the tighter room the choice holds: it settles in one step.
+    await lay('board-filter-track', 334);
+    expect(room()).toBe(12);
+    await lay('board-filter', 375);
+    expect(room()).toBe(8);
+    // Nothing fits a 320 pt phone, so the row keeps its room and scrolls.
+    await lay('board-filter', 320);
+    expect(room()).toBe(16);
   });
 
   test('support toggles with a rolling count and settles on the server value', async () => {

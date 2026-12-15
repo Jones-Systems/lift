@@ -287,6 +287,90 @@ export function trendMetric(points: readonly SeriesPoint[], mode: AppMode): 'bes
   return mode === 'advanced' && points.some((point) => point.bestKg > 0) ? 'bestKg' : 'reps';
 }
 
+/** The fewest workouts a trend line needs: one workout is a value, not a trend. */
+export const TREND_MIN_POINTS = 2;
+
+/**
+ * A movement's trend across workouts, oldest to newest: the heaviest set of each (Advanced, when any workout of the
+ * movement was loaded) or the reps of each (a bodyweight movement, and every movement in Basic, which never shows a
+ * weight). `values` are kilograms or repetitions as `metric` says.
+ */
+export type MovementTrend = { metric: 'bestKg' | 'reps'; values: number[]; first: number; last: number; workouts: number };
+
+/**
+ * The trend of every movement that has one, by exercise id. It reads finished workouts only (a workout in progress
+ * would end the line on a half-done session), the latest `TREND_LIMIT` of them per movement, and leaves out a movement
+ * with fewer than `TREND_MIN_POINTS` workouts. The sessions are the ones the caller's range covers; with history
+ * loaded newest first, the latest workouts of a movement are always among the loaded ones.
+ */
+export function movementTrends(sessions: readonly WorkoutSession[], exerciseIds: readonly string[], mode: AppMode): Map<string, MovementTrend> {
+  const finished = sessions.filter((session) => session.status !== 'active');
+  const trends = new Map<string, MovementTrend>();
+  for (const exerciseId of exerciseIds) {
+    const points = movementSeries(finished, exerciseId, null);
+    if (points.length < TREND_MIN_POINTS) continue;
+    const metric = trendMetric(points, mode);
+    const values = points.map((point) => point[metric]);
+    trends.set(exerciseId, { metric, values, first: values[0], last: values[values.length - 1], workouts: values.length });
+  }
+  return trends;
+}
+
+export type SparkPoint = { x: number; y: number };
+
+/**
+ * A series laid out in a `width` × `height` box: oldest at the left edge, newest at the right, the largest value at the
+ * top and the smallest at the bottom, all kept `inset` from every edge so the stroke and the end dot stay inside the
+ * box. A flat series runs along the middle. The scale is the series' own range (not zero-based): the line shows the
+ * direction of change, and the figures beside it carry the amounts.
+ */
+export function sparkPoints(values: readonly number[], width: number, height: number, inset: number): SparkPoint[] {
+  if (!values.length) return [];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const spanX = Math.max(0, width - inset * 2);
+  const spanY = Math.max(0, height - inset * 2);
+  const step = values.length > 1 ? spanX / (values.length - 1) : 0;
+  return values.map((value, index) => ({
+    x: values.length > 1 ? inset + index * step : width / 2,
+    y: high === low ? height / 2 : inset + (1 - (value - low) / (high - low)) * spanY,
+  }));
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * A smooth SVG path through the points (monotone cubic interpolation). Between two workouts the curve never rises
+ * above the higher of them or dips below the lower, so it cannot suggest a peak or a drop that no workout recorded.
+ * One point is a bare move; none is an empty path.
+ */
+export function sparkPath(points: readonly SparkPoint[]): string {
+  if (!points.length) return '';
+  const n = points.length;
+  let d = `M${round2(points[0].x)} ${round2(points[0].y)}`;
+  if (n === 1) return d;
+  const dx: number[] = [];
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    dx.push(points[i + 1].x - points[i].x);
+    slope.push(dx[i] === 0 ? 0 : (points[i + 1].y - points[i].y) / dx[i]);
+  }
+  // Tangents: flat at every turning point, otherwise the harmonic mean of the slopes either side (Fritsch–Carlson).
+  const tangent = points.map((_, i) => {
+    if (i === 0) return slope[0];
+    if (i === n - 1) return slope[n - 2];
+    if (slope[i - 1] * slope[i] <= 0) return 0;
+    return (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / slope[i - 1] + (dx[i] + 2 * dx[i - 1]) / slope[i]);
+  });
+  for (let i = 0; i < n - 1; i += 1) {
+    const third = dx[i] / 3;
+    d += ` C${round2(points[i].x + third)} ${round2(points[i].y + tangent[i] * third)} `
+      + `${round2(points[i + 1].x - third)} ${round2(points[i + 1].y - tangent[i + 1] * third)} `
+      + `${round2(points[i + 1].x)} ${round2(points[i + 1].y)}`;
+  }
+  return d;
+}
+
 export type MonthGroup = { key: string; label: string; items: WorkoutSession[] };
 
 /** Consecutive sessions of one local month, input order preserved: "2026-12" and "December 2026". */

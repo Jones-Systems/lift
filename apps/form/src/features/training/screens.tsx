@@ -22,11 +22,12 @@ import {
 } from './model';
 import { rowStatus, SessionRow, TargetTable, WeekBars } from './parts';
 import {
-  HISTORY_WINDOW, historyEntries, historyWindow, liftedLedger, monthGroups, movementSummaries, rangeHeading, rangeLoad, rangePending, rangeSince,
-  rangeTotals, statsMovementSummaries, statsTotals, weeklyBarCount, type MovementSummary, type RangeId, type RangeTotals, type WindowSlice,
+  HISTORY_WINDOW, historyEntries, historyWindow, liftedLedger, monthGroups, movementSummaries, movementTrends, rangeHeading, rangeLoad,
+  rangePending, rangeSince, rangeTotals, statsMovementSummaries, statsTotals, weeklyBarCount, type MovementSummary, type MovementTrend,
+  type RangeId, type RangeTotals, type WindowSlice,
 } from './progressModel';
 import {
-  HeldRegion, MovementStatRow, PendingLine, RangeBar, RangeStatus, RangeSummary, useHeldWhilePending, type RangeSummaryState,
+  HeldRegion, MovementStatRow, PendingLine, RangeStatus, RangeSummary, useHeldWhilePending, useRangeHeader, type RangeSummaryState,
 } from './ProgressParts';
 import { ResumeFeedback, isResuming, type ResumeState } from './ResumeFeedback';
 import { TodayCard } from './TodayCard';
@@ -189,14 +190,6 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
 
 type MoreState = { state: 'idle' | 'loading'; error: ServerError | null };
 
-/** The range bar, pinned under the nav at standard text and in the page at large text, where it is three full rows. */
-function rangeHeader(range: RangeId, onRange: (range: RangeId) => void, large: boolean) {
-  const bar = <RangeBar value={range} onChange={onRange} />;
-  return large
-    ? { sticky: undefined, inline: <Section tight>{bar}</Section> }
-    : { sticky: <Gutter style={s.sticky}>{bar}</Gutter>, inline: null };
-}
-
 export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, range, rangePages, more, now, onRange, onRetryStats, onRetryHistory,
   onLoadMore, onOpenHistory, onOpenSession, onOpenMovement, onStartWorkout }: {
   appMode: AppMode; stats: Remote<Stats>; history: Remote<History>; active: WorkoutSession | null;
@@ -231,11 +224,14 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
   const weeks = advanced && history.status === 'ready' && (all ? !!totals : rangeReady) && historyCovers(history.value, weeksSince)
     ? completedPerWeek(history.value.items, clock, barWeeks) : null;
   const since = rangeSince(range, clock);
-  const header = rangeHeader(range, onRange, large);
+  const header = useRangeHeader(range, onRange);
 
   // The chosen range's settled figures. While another range loads, the last ones stay on screen, faded and named, until the
   // new figures are ready: choosing a range never blanks the page.
-  const settled: StatsView | null = totals ? { range, totals, movements, weeks } : null;
+  // A movement's trend line reads the finished workouts the range covers (All time: the loaded pages, newest first).
+  const trendSessions = history.status !== 'ready' ? null : all ? history.value.items : rangeReady ? ranged.sessions : null;
+  const trends = trendSessions ? movementTrends(trendSessions, movements.map((summary) => summary.exerciseId), appMode) : NO_TRENDS;
+  const settled: StatsView | null = totals ? { range, totals, movements, weeks, trends } : null;
   const pending = all ? stats.status === 'loading' : !!ranged && rangePending(ranged.state);
   const { shown, held } = useHeldWhilePending(settled, pending);
   const summaryState: RangeSummaryState = ranged ? ranged.state : stats.status === 'loading' ? 'loading' : 'ready';
@@ -285,10 +281,15 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
         <HeldRegion held={held} testID="a-progress-movements">
           <Section>
             <Txt role="sectionTitle" accessibilityRole="header">{TC.byMovement}</Txt>
+            {/* Says what the lines measure, and only when at least one is drawn (large text carries them as words). */}
+            {shown.trends.size > 0 && !large ? (
+              <Txt role="meta" tone="secondary" testID="a-progress-trend-legend">{advanced ? TC.trendLegendAdvanced : TC.trendLegendBasic}</Txt>
+            ) : null}
             <View>
               {shown.movements.map((summary, i, list) => (
                 <MovementStatRow key={summary.exerciseId} name={exercises[summary.exerciseId]?.name ?? 'Movement'} summary={summary} mode={appMode}
-                  unit={loadUnit} onPress={() => onOpenMovement(summary.exerciseId)} last={i === list.length - 1} />
+                  unit={loadUnit} onPress={() => onOpenMovement(summary.exerciseId)} last={i === list.length - 1}
+                  trend={shown.trends.get(summary.exerciseId) ?? null} />
               ))}
             </View>
           </Section>
@@ -322,7 +323,12 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
 }
 
 /** What the Progress root draws for one settled range. */
-type StatsView = { range: RangeId; totals: RangeTotals; movements: MovementSummary[]; weeks: { start: Date; count: number }[] | null };
+type StatsView = {
+  range: RangeId; totals: RangeTotals; movements: MovementSummary[]; weeks: { start: Date; count: number }[] | null;
+  /** Each movement's trend across the range's finished workouts, for the ones that have at least two. */
+  trends: ReadonlyMap<string, MovementTrend>;
+};
+const NO_TRENDS: ReadonlyMap<string, MovementTrend> = new Map();
 
 /**
  * Weight lifted this month, this year and all time, in tabular figures so the three columns line up as they change. A
@@ -355,9 +361,13 @@ function LiftedLedgerCard({ ledger, unit }: { ledger: ReturnType<typeof liftedLe
   );
 }
 
+/**
+ * What a history row says under its date: the plan, the sets logged and, in Advanced, the movements and the weight
+ * lifted. The date itself is the row's title (`SessionRow`), so a history reads down its left edge as a calendar.
+ */
 export function historyMeta(x: WorkoutSession, appMode: AppMode, unit: LoadUnit): string[] {
   const totals = sessionTotals(x);
-  const items = [sessionDate(x.startedAt), plural(totals.confirmedSets, 'set logged', 'sets logged')];
+  const items = [x.planSnapshot.name, plural(totals.confirmedSets, 'set logged', 'sets logged')];
   if (x.status === 'active') items.unshift('In progress');
   if (appMode === 'advanced') {
     items.push(plural(x.occurrences.length, 'movement', 'movements'));
@@ -459,14 +469,13 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, range, rangePage
   onRange: (range: RangeId) => void; onShowAllTime: () => void;
   onBack: () => void; onOpen: (id: string) => void; onLoadMore: () => void; onRefresh: () => void; onStartWorkout: () => void;
 }) {
-  const { large } = useTextScale();
   const clock = now ?? new Date();
   const all = range === 'all';
   const nav = <Nav back="Progress" onBack={onBack} />;
   const ranged = all ? null : rangeLoad(pages, range, clock, more, rangePages);
   const items = pages.status === 'ready' ? (all ? pages.value.items : ranged?.state === 'ready' ? ranged.sessions : []) : [];
   const heading = rangeHeading(range);
-  const header = rangeHeader(range, onRange, large);
+  const header = useRangeHeader(range, onRange);
   const noWorkouts = pages.status === 'ready' && pages.value.items.length === 0;
   // The chosen range's workouts once known; while another range loads, the last list stays (faded, named, inert).
   const settled = pages.status === 'ready' && (all || ranged?.state === 'ready') ? { range, items } : null;
@@ -627,7 +636,6 @@ const s = StyleSheet.create({
   movementDivided: { borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line },
   movementHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12 },
   movementName: { flexShrink: 1 },
-  sticky: { backgroundColor: t.color.canvas, paddingVertical: t.space.s8 },
   list: { paddingHorizontal: L.frame.gutter, marginTop: t.space.s4 },
   month: { paddingTop: t.space.s16, paddingBottom: t.space.s4 },
   rangeEmpty: { gap: t.space.s8, alignItems: 'flex-start' },
