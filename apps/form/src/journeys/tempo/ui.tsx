@@ -3,6 +3,7 @@ import { Platform, Pressable, ScrollView, Text, View, type StyleProp, type TextP
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Journey, Tab } from '../model';
 import type { JourneyPort } from '../port';
+import { Fade } from '../shared/Fade';
 import { Icon, type SymbolName } from './Icon';
 import { color, measures, ramp, s, type } from './tokens';
 
@@ -27,7 +28,7 @@ export function Page({ children, tab, id }: { children: ReactNode; tab?: boolean
   const insets = useSafeAreaInsets();
   return <ScrollView testID={id} style={[s.scroll, { marginTop: insets.top }]}
     contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled"
-    contentContainerStyle={[s.page, { paddingBottom: tab ? 0 : Math.max(12, insets.bottom) }]}>
+    contentContainerStyle={[s.page, { paddingBottom: tab ? measures.fade : Math.max(12, insets.bottom) }]}>
     {children}
   </ScrollView>;
 }
@@ -75,14 +76,17 @@ const tabs = [
 export function Tabs({ j }: { j: Journey }) {
   const insets = useSafeAreaInsets();
   const { large } = useLayout();
-  return <View testID="tabs" accessibilityRole="tablist" style={[s.nav, large && s.navLarge, { marginBottom: Math.max(12, insets.bottom) }]}>
-    {tabs.map(([tab, label]) => {
-      const active = j.tab === tab;
-      return <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}
-        onPress={() => j.select(tab)} style={({ pressed }) => [s.navTab, large && s.navTabLarge, active && s.tint, pressed && s.pressed]}>
-        <Icon name={tab} size={24} tint={active ? color.action : color.muted} />
-        <T kind="tab" style={[s.centered, active ? s.accent : s.muted]}>{label}</T>
-      </Pressable>;
-    })}
+  return <View>
+    <Fade tint={color.surface} height={measures.fade} />
+    <View testID="tabs" accessibilityRole="tablist" style={[s.nav, large && s.navLarge, { marginBottom: Math.max(12, insets.bottom) }]}>
+      {tabs.map(([tab, label]) => {
+        const active = j.tab === tab;
+        return <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}
+          onPress={() => j.select(tab)} style={({ pressed }) => [s.navTab, large && s.navTabLarge, active && s.tint, pressed && s.pressed]}>
+          <Icon name={tab} size={24} tint={active ? color.action : color.muted} />
+          <T kind="tab" style={[s.centered, active ? s.accent : s.muted]}>{label}</T>
+        </Pressable>;
+      })}
+    </View>
   </View>;
 }

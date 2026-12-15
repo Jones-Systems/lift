@@ -40,8 +40,13 @@ export const d = {
   disabled: 0.48, touch: 44, rest: 1, active: 0.72, none: 0, hide: 0, scale: 0.975, large: 1.28,
   short: 88, medium: 184, tall: 296, graph: 150, hero: 352,
 };
+/** Scroll edge: content dissolves into the surface before it meets a pinned bar. */
+export const edge = [{ at: 0, opacity: 0 }, { at: 0.45, opacity: 0.58 }, { at: 1, opacity: 1 }];
+/** Harbor chooser veil: keeps the name and description calm, then clears before the sun. */
+export const veil = [{ at: 0, opacity: 0.97 }, { at: 0.44, opacity: 0.86 }, { at: 0.8, opacity: 0 }];
 export const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 }, hidden: { display: 'none' },
+  fade: { position: 'absolute', left: 0, right: 0 },
   // Page transitions slide content sideways; the journey root clips it so a browser never widens the page.
   clip: { overflow: 'hidden' },
   grow: { flexGrow: 1 }, shrink: { flexShrink: 1, minWidth: 0 },

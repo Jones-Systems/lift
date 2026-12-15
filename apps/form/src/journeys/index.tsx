@@ -9,7 +9,7 @@ import type { Direction } from './port';
 import { SampleHome, type Recovery } from './sample';
 import { Action, Appearance, Choice, Copy, Link, Screen, Well } from './shared/ui';
 import { Icon } from './shared/Icon';
-import { palettes, s } from './shared/tokens';
+import { palettes, s, veil } from './shared/tokens';
 import { Bands } from './tempo/Bands';
 
 function ProfileRecovery({ state, back, variant }: { state: Recovery; back?: () => void; variant: Direction }) {
@@ -40,9 +40,7 @@ function HarborCover() {
     <Svg width="100%" height="100%" style={s.shade}>
       <Defs>
         <LinearGradient id={id} x1="0" x2="1" y1="0" y2="0">
-          <Stop offset="0" stopColor={mist} stopOpacity={0.97} />
-          <Stop offset="0.34" stopColor={mist} stopOpacity={0.78} />
-          <Stop offset="0.72" stopColor={mist} stopOpacity={0} />
+          {veil.map(stop => <Stop key={stop.at} offset={stop.at} stopColor={mist} stopOpacity={stop.opacity} />)}
         </LinearGradient>
       </Defs>
       <Rect width="100%" height="100%" fill={'url(#' + id + ')'} />
@@ -67,7 +65,8 @@ function Option({ variant, choose }: { variant: Direction; choose(): void }) {
       <View style={s.optionContent}>
         <View style={[!fullText && s.chooserText, s.close]}>
           <Copy variant="hero">{name}</Copy>
-          <Copy variant="label">{description}</Copy>
+          {/* Non-breaking spaces keep the closing phrase together when the line wraps beside the art. */}
+          <Copy variant="label">{description.replace(/ (\S+) (\S+)$/, '\u00a0$1\u00a0$2')}</Copy>
         </View>
         <View style={[s.icon, { backgroundColor: p.action }]}><Icon name="arrow" color={p.white} /></View>
       </View>

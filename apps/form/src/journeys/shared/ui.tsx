@@ -27,7 +27,7 @@ export function Copy({ variant = 'body', children, color, style, live, muted, ce
       color: color ?? (muted ? p.muted : p.ink), fontSize: t.size * scale, lineHeight: t.line * scale,
       letterSpacing: variant === 'hero' ? p.titleSpacing : variant === 'title' ? p.subtitleSpacing : t.space,
       fontFamily: variant === 'hero' ? p.headline : variant === 'title' ? p.title : t.face,
-    }, variant === 'digit' && s.tabular, center && s.centerText, style]}>{children}</Text>;
+    }, center && s.centerText, style]}>{children}</Text>;
 }
 
 type ActionProps = {

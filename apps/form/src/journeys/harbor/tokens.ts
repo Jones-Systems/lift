@@ -39,6 +39,8 @@ export const size = {
   clearSky: 0.45, cropStart: 0.33, poseWidth: 0.8,
   /** Week preview: well height, the lowest visible tide, and the minutes that fill a well. */
   tide: 56, tideLow: 8, tideFull: 30,
+  /** Scroll edge: how far content dissolves above a pinned footer or the tab bar. */
+  fade: 24,
 };
 export const haze = [
   { at: 0, tint: color.paper, opacity: 1 },
@@ -62,7 +64,7 @@ export const text = {
   title: type(serif, 36, 42, -1.05, 'title1'),
   work: type(serif, 34, 40, -1.1, 'title1'),
   wordmark: type(serif, 21, 28, -0.8, 'headline'),
-  number: type(strong, 31, 38, -1, 'title2', true),
+  number: type(strong, 31, 38, -1, 'title2'),
   timer: type(serif, 72, 84, -2, 'largeTitle', true),
   large: type(strong, 21, 28, -0.55, 'title3'),
   body: type(book, 17, 24, -0.22, 'body'),
@@ -75,13 +77,15 @@ export const text = {
   axStrong: type(strong, 25, 33, 0, 'headline'),
   axBody: type(book, 25, 33, 0, 'body'),
   axHeading: type(serif, 50, 55, -1.35, 'largeTitle'),
-  axNumber: type(strong, 36, 42, -1, 'title2', true),
+  axNumber: type(strong, 36, 42, -1, 'title2'),
 };
 
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.paper },
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
+  // The last line scrolls clear of the fade above a pinned footer or the tab bar.
+  clearance: { paddingBottom: size.fade },
   shrink: { flexShrink: 1, minWidth: 0 },
   keep: { flexShrink: 0 },
   center: { textAlign: 'center' },

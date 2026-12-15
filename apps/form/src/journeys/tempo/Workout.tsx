@@ -67,6 +67,7 @@ function RestTimer({ j, run, rest }: { j: Journey; run: Training; rest: Rest }) 
   const unit = j.data.prefs.unit;
   const last = performance(rest.entry, rest.move, unit);
   const changed = rest.move.key !== run.move.key;
+  const [minutes, seconds] = clockText(rest.seconds).split(':');
   return <View style={w.rest}>
     <Reveal quiet={j.quiet} key={rest.entry.id}>
       <View style={s.status}>
@@ -81,7 +82,7 @@ function RestTimer({ j, run, rest }: { j: Journey; run: Training; rest: Rest }) 
     <View style={w.clock}>
       <CircleButton icon={rest.paused ? 'play' : 'pause'} label={rest.paused ? 'Resume rest' : 'Pause rest'}
         onPress={rest.toggle} reason={reason} />
-      <T kind="display" style={s.tabular} testID="clock">{clockText(rest.seconds)}</T>
+      <T kind="display" style={s.tabular} testID="clock">{minutes}<T kind="display" style={s.colon}>:</T>{seconds}</T>
       <Action label="+15s" kind="chip" onPress={rest.extend} reason={reason} />
     </View>
     <T style={s.centered}>Next · {performance(run.draft, run.move, unit)}</T>

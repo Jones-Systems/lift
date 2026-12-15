@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import type { Journey } from '../model';
+import { Fade } from '../shared/Fade';
 import { color, motion, paths, s, size, text } from './tokens';
 
 export type SymbolName = keyof typeof paths;
@@ -65,14 +66,17 @@ export function Copy({ face = 'body', style, ...props }: TextProps & { face?: Fa
 
 export function Scroll({ children, safe = false, testID }: { children: ReactNode; safe?: boolean; testID?: string }) {
   const { top } = useHarbor();
-  return <ScrollView testID={testID} style={s.fill} contentContainerStyle={[s.grow, safe && { paddingTop: top }]}
+  return <ScrollView testID={testID} style={s.fill} contentContainerStyle={[s.grow, s.clearance, safe && { paddingTop: top }]}
     keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentInsetAdjustmentBehavior="never"
     showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 }
 
 export function Footer({ children }: { children: ReactNode }) {
   const { bottom } = useHarbor();
-  return <View style={[s.footer, { paddingBottom: bottom + size.bottomInset }]}>{children}</View>;
+  return <View style={[s.footer, { paddingBottom: bottom + size.bottomInset }]}>
+    <Fade tint={color.paper} height={size.fade} />
+    {children}
+  </View>;
 }
 
 type Action = { label: string; onPress(): void; reason?: string; hint?: string; testID?: string };

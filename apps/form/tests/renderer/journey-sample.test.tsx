@@ -257,7 +257,8 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await fireEvent.changeText(screen.getByLabelText('Exact ' + loadLabel + ', lb'), '50');
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     await press(log);
-    if (harbor) expect(await screen.findByText('8 reps with 50 lb')).toBeTruthy();
+    // Harbor names the next set; Tempo's rest clock reads as one time, however its colon is set.
+    expect(await screen.findByText(harbor ? '8 reps with 50 lb' : /^[01]:\d\d$/)).toBeTruthy();
     await press('Pause rest');
     await press(harbor ? 'Undo set' : 'Undo');
     expect((await read(key)).open?.sets).toHaveLength(0);
@@ -265,6 +266,10 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await press('Skip rest');
     await press(harbor ? 'Leave and resume later' : 'Return to Today and keep workout');
     expect(await screen.findByLabelText('Resume workout')).toBeTruthy();
+    // The dissolve above the tab bar is decoration: it takes no touches and stays out of the accessibility tree.
+    const edges = screen.getAllByTestId('scroll-edge', { includeHiddenElements: true });
+    expect(edges.every(edge => edge.props.pointerEvents === 'none')).toBe(true);
+    expect(screen.queryByTestId('scroll-edge')).toBeNull();
     if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
     const paused = await read(key);
     expect(paused.open?.sets).toHaveLength(1);

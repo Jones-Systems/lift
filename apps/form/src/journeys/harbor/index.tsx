@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import { haptic } from '../../features/shared/motion';
 import type { Journey, PresentationProps, Tab } from '../model';
+import { Fade } from '../shared/Fade';
 import { Copy, Frame, Symbol, useHarbor } from './controls';
 import { Setup } from './Setup';
 import { Receipt, Today } from './Today';
@@ -14,19 +15,22 @@ const tabs: ReadonlyArray<[Tab, string]> = [
 
 function Tabs({ j }: { j: Journey }) {
   const { bottom } = useHarbor();
-  return <View style={[s.tabBar, { marginBottom: bottom }]} accessibilityRole="tablist">
-    {tabs.map(([tab, label]) => {
-      const selected = j.route.page === tab;
-      const tint = selected ? color.action : color.muted;
-      return <Pressable key={tab} accessibilityLabel={label} accessibilityRole="tab" accessibilityState={{ selected }}
-        onPress={() => {
-          if (!selected) haptic('selection');
-          j.select(tab);
-        }} style={({ pressed }) => [s.tab, selected && s.tabCurrent, pressed && s.press]}>
-        <Symbol name={tab} tint={tint} width={size.tab} />
-        <Copy face="tab" style={[s.center, { color: tint }]}>{label}</Copy>
-      </Pressable>;
-    })}
+  return <View>
+    <Fade tint={color.paper} height={size.fade} />
+    <View style={[s.tabBar, { marginBottom: bottom }]} accessibilityRole="tablist">
+      {tabs.map(([tab, label]) => {
+        const selected = j.route.page === tab;
+        const tint = selected ? color.action : color.muted;
+        return <Pressable key={tab} accessibilityLabel={label} accessibilityRole="tab" accessibilityState={{ selected }}
+          onPress={() => {
+            if (!selected) haptic('selection');
+            j.select(tab);
+          }} style={({ pressed }) => [s.tab, selected && s.tabCurrent, pressed && s.press]}>
+          <Symbol name={tab} tint={tint} width={size.tab} />
+          <Copy face="tab" style={[s.center, { color: tint }]}>{label}</Copy>
+        </Pressable>;
+      })}
+    </View>
   </View>;
 }
 

@@ -63,6 +63,8 @@ export const s = StyleSheet.create({
   accent: { color: color.action },
   white: { color: color.surface },
   tabular: { fontVariant: ['tabular-nums'] },
+  // Steady digits, natural punctuation: the tabular colon in this grotesk is a full digit wide.
+  colon: { fontVariant: ['proportional-nums'] },
   gap4: { gap: 4 },
   gap8: { gap: 8 },
   top8: { marginTop: 8 },
@@ -203,4 +205,6 @@ export const receiptStyle = StyleSheet.create({
   underline: { height: 6, width: 72, borderRadius: 500, backgroundColor: color.done },
   pr: { borderRadius: 500, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: color.done },
 });
-export const measures = { phone: 402, largeScale: 1.28, chartHeight: 124, minPeak: 32, perMinute: 2, barThickness: 8 };
+export const measures = { phone: 402, largeScale: 1.28, chartHeight: 124, minPeak: 32, perMinute: 2, barThickness: 8,
+  /** Scroll edge: how far content dissolves above the tab bar. */
+  fade: 20 };
