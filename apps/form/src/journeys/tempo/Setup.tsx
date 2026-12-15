@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Pressable, View } from 'react-native';
 import type { Journey } from '../model';
 import type { Setup } from '../port';
 import { count } from '../progress/records';
@@ -9,7 +9,7 @@ import { Bands } from './Bands';
 import { Icon } from './Icon';
 import { shownLoad } from '../weight';
 import { Fields, Stage } from './Movement';
-import { color, s, setupStyle as t } from './tokens';
+import { color, motion, s, setupStyle as t } from './tokens';
 import { Action, Brand, CircleButton, Page, pending, T, useLayout } from './ui';
 
 const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -73,21 +73,23 @@ function Schedule({ j }: { j: Journey }) {
       <T kind="sub" style={s.centered}>{days.length ? `${preview.name} on ${dayList(days)}` : 'Pick your first day'}</T>
       <T kind="detail" style={[s.centered, s.muted]}>{count(preview.moves.length, 'movement')} per session · {setup.minutes * days.length} min a week</T>
     </View>
-    <Picker title="Time per session" id="minutes" options={minutes} current={setup.minutes}
-      words={n => n + ' min'} choose={minutes => setSetup({ minutes })} />
     <View style={t.block}>
-      <T kind="label">Training days · {days.length} selected</T>
+      <T kind="label">Your week · {count(days.length, 'training day')}</T>
       <View testID="days" style={wrap ? t.choicesWrap : t.choices}>
         {names.map((name, i) => {
           const selected = days.includes(i + 1);
           return <Pressable key={name} accessibilityRole="checkbox" accessibilityLabel={name}
+            accessibilityValue={{ text: selected ? setup.minutes + ' minutes' : 'Rest day' }}
             accessibilityState={{ checked: selected }} onPress={() => toggle(i + 1)}
             style={({ pressed }) => [wrap ? t.chip : t.choice, !wrap && t.weekday, selected && t.selected, pressed && s.pressed]}>
             <T kind={wrap ? 'label' : 'small'} style={selected && s.white}>{name.slice(0, 3)}</T>
+            {selected && <T kind="small" style={[s.white, t.dayMinutes]}>{setup.minutes} min</T>}
           </Pressable>;
         })}
       </View>
     </View>
+    <Picker title="Time per session" id="minutes" options={minutes} current={setup.minutes}
+      words={n => n + ' min'} choose={minutes => setSetup({ minutes })} />
   </>;
 }
 
@@ -160,6 +162,26 @@ function Practice({ j, state, setState }: Props) {
   </Page>;
 }
 
+/** Setup progress; the current step fills as it opens. */
+function Rail({ step, quiet }: { step: 1 | 2 | 3; quiet: boolean }) {
+  const fill = useRef(new Animated.Value(quiet ? 1 : 0)).current;
+  useEffect(() => {
+    if (quiet) { fill.setValue(1); return; }
+    const run = Animated.timing(fill, { toValue: 1, duration: motion.sheet, easing: Easing.bezier(...motion.ease),
+      useNativeDriver: false, isInteraction: false });
+    run.start();
+    return () => run.stop();
+  }, [fill, quiet]);
+  const width = fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
+  return <View style={t.rail} accessible accessibilityRole="progressbar" accessibilityLabel="Setup progress"
+    accessibilityValue={{ min: 1, max: 3, now: step, text: 'Step ' + step + ' of 3' }}>
+    {([1, 2, 3] as const).map(n => <View key={n} style={t.railStep}>
+      {n < step && <View style={t.railOn} />}
+      {n === step && <Animated.View style={[t.railOn, { width }]} />}
+    </View>)}
+  </View>;
+}
+
 export function SetupScreen(props: Props) {
   const { j, state, setState } = props;
   const { step, quick } = state;
@@ -190,6 +212,7 @@ export function SetupScreen(props: Props) {
         : reviewing && quick ? <Action kind="link" label="Customize" onPress={() => setState({ step: 'about' })} />
           : <T kind="small" style={s.muted}>{schedule ? '1' : reviewing ? '3' : '2'} of 3</T>}
     </View>
+    <Rail step={schedule ? 1 : reviewing ? 3 : 2} quiet={j.quiet} />
     {schedule ? <Schedule j={j} /> : reviewing ? <PlanPreview j={j} /> : <About j={j} />}
     <View style={t.footer}>
       {reviewing ? <>

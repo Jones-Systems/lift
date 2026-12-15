@@ -12,6 +12,7 @@ import { Brand, Button, Copy, Footer, Round, Row, Scroll, Symbol, useHarbor, wai
 import { shownLoad } from '../weight';
 import { Constraints, Fields, target } from './Fields';
 import { Hero, Stage } from './Scenery';
+import { Tide } from './Tide';
 import { useDemo } from '../shared/demo';
 import { dateToday, Facts } from './Today';
 import { color, s, size } from './tokens';
@@ -93,6 +94,7 @@ function Intro({ j }: { j: Journey }) {
             </View>
             <Durations draft={setup} update={j.setSetup} />
           </View>
+          <Tide j={j} interactive />
           <Pressable onPress={() => j.go('evidence', { origin: 'setup' })}
             accessibilityRole="button" accessibilityLabel="How your week adds up" accessibilityHint="See the research and try five-minute blocks."
             style={({ pressed }) => [s.estimate, s.line, pressed && s.press]}>
@@ -224,9 +226,13 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
     <Stage move={move} demo={demo} compact />
     <View style={s.inset}>
       {tried ? <View style={s.group}>
-        <Copy face="large" accessibilityLiveRegion="polite" style={s.center}>
-          {reps} {reps === 1 ? 'rep' : 'reps'}{weighted ? ' · ' + displayNumber(load) + ' ' + setup.unit : ''}
-        </Copy>
+        <View style={s.practiced} accessibilityLiveRegion="polite">
+          <View style={s.practicedMark}><Symbol name="check" width={size.small} tint={color.white} /></View>
+          <View style={[s.fill, s.compactStack]}>
+            <Copy face="label">Practice set complete</Copy>
+            <Copy face="large">{reps} {reps === 1 ? 'rep' : 'reps'}{weighted ? ' · ' + displayNumber(load) + ' ' + setup.unit : ''}</Copy>
+          </View>
+        </View>
         <Button label="Try again" icon="undo" kind="secondary" onPress={() => setTried(false)} />
         {weighted && <Copy face="small" style={s.muted}>Use these targets to change your squat reps and the starting weight for all weighted movements. Continue keeps your plan as it is.</Copy>}
       </View> : <>
@@ -249,7 +255,8 @@ function Review({ j }: { j: Journey }) {
   </>}>
     <View style={[s.inset, s.group]}>
       <Facts plan={preview} />
-      <Estimate draft={setup} detailed />
+      <Tide j={j} />
+      <Estimate draft={setup} />
       <Copy>{preview.note ?? rationale[setup.aim]}</Copy>
       <View>
         <Copy face="large" accessibilityRole="header">Your workout</Copy>

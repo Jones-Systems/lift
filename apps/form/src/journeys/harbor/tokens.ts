@@ -37,6 +37,8 @@ export const size = {
   stageOffset: -116, stageWideOffset: -84, stageSmallOffset: -150, still: 0.5, phaseStep: 0.25,
   longName: 8, daysWidth: 356, fieldWidth: 390, scaleUp: 1.08,
   clearSky: 0.45, cropStart: 0.33, poseWidth: 0.8,
+  /** Week preview: well height, the lowest visible tide, and the minutes that fill a well. */
+  tide: 56, tideLow: 8, tideFull: 30,
 };
 export const haze = [
   { at: 0, tint: color.paper, opacity: 1 },
@@ -193,6 +195,14 @@ export const s = StyleSheet.create({
   index: { width: 32, height: 32, borderRadius: 100, backgroundColor: color.mist, justifyContent: 'center', alignItems: 'center' },
   item: { minHeight: 60, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   estimate: { borderLeftColor: color.sunwash, borderLeftWidth: 4, paddingLeft: 12, gap: 4 },
+  tide: { flexDirection: 'row', gap: 4 },
+  tideDay: { flex: 1, minHeight: 44, alignItems: 'center', gap: 6, paddingTop: 4 },
+  tideWell: { width: 20, height: size.tide, borderRadius: 10, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: color.mist },
+  tideRest: { backgroundColor: color.sky, borderWidth: 1, borderColor: color.line },
+  tideBar: { width: '100%', borderRadius: 10, backgroundColor: color.action },
+  practiced: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16,
+    borderRadius: 18, borderCurve: 'continuous', backgroundColor: color.mist },
+  practicedMark: { width: 36, height: 36, borderRadius: 100, alignItems: 'center', justifyContent: 'center', backgroundColor: color.action },
   milestone: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, marginBottom: 16,
     borderRadius: 18, borderCurve: 'continuous', backgroundColor: color.sunwash },
   sunMark: { width: 40, height: 40, borderRadius: 100, alignItems: 'center', justifyContent: 'center', backgroundColor: color.glass },

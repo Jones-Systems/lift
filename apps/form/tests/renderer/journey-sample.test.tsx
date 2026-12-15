@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Dimensions } from 'react-native';
 import { DISABLED_API_BASE } from '../../src/api/client';
 import { FormResources } from '../../src/api/resources';
 import { FormTransport } from '../../src/api/transport';
@@ -193,6 +194,52 @@ test('an embedded first visit can try the evidence example and start a short blo
   expect(value.open?.sets).toHaveLength(0);
   expect(value.setup.days).toEqual([1, 3, 5]);
   expect(value.history).toHaveLength(0);
+});
+
+test('harbor intro previews the week live, changes days by tap and carries the week into review', async () => {
+  // A 390-point phone at standard text size; the test renderer otherwise reports doubled text.
+  const before = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+  const phone = { width: 390, height: 844, scale: 3, fontScale: 1 };
+  Dimensions.set({ window: phone, screen: phone });
+  try {
+    await render(local('harbor'));
+    expect(await screen.findByTestId('harbor-tide')).toBeTruthy();
+    const day = (name: string) => screen.getByRole('checkbox', { name: new RegExp('^' + name) });
+    expect(day('Monday').props.accessibilityValue.text).toBe('20 minutes');
+    expect(day('Tuesday').props.accessibilityValue.text).toBe('Rest day');
+    await fireEvent.press(day('Tuesday'));
+    expect(day('Tuesday').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByText('20 min × 4 days = 80 planned minutes')).toBeTruthy();
+    for (const name of ['Monday', 'Tuesday', 'Wednesday']) await fireEvent.press(day(name));
+    await fireEvent.press(day('Friday'));
+    expect(await screen.findByText('Keep at least one day in your week.')).toBeTruthy();
+    expect(day('Friday').props.accessibilityState.checked).toBe(true);
+    await press('Preview my plan');
+    expect(await screen.findByLabelText('Your week: Friday, 20 minutes each')).toBeTruthy();
+    await press('Use this plan');
+    expect((await read(journalKey('harbor', 'fresh'))).setup.days).toEqual([5]);
+  } finally {
+    Dimensions.set(before);
+  }
+});
+
+test('tempo setup leads with the week, shows minutes on each training day and fills a three-step rail', async () => {
+  await render(local('tempo'));
+  const rail = async () => (await screen.findByRole('progressbar', { name: 'Setup progress' })).props.accessibilityValue.text;
+  expect(await rail()).toBe('Step 1 of 3');
+  const day = (name: string) => screen.getByRole('checkbox', { name });
+  expect(day('Monday').props.accessibilityValue.text).toBe('20 minutes');
+  expect(day('Tuesday').props.accessibilityValue.text).toBe('Rest day');
+  expect(screen.getByText('Your week · 3 training days')).toBeTruthy();
+  await fireEvent.press(screen.getByText('30 min'));
+  expect(day('Monday').props.accessibilityValue.text).toBe('30 minutes');
+  expect(screen.getAllByText('30 min').length).toBeGreaterThan(1);
+  await fireEvent.press(day('Tuesday'));
+  expect(screen.getByText('Your week · 4 training days')).toBeTruthy();
+  await press('Continue');
+  expect(await rail()).toBe('Step 2 of 3');
+  await press('Preview plan');
+  expect(await rail()).toBe('Step 3 of 3');
 });
 
 for (const variant of ['harbor', 'tempo'] as const) {
