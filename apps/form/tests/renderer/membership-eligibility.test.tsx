@@ -293,8 +293,8 @@ test('the selected offer is refreshed by ID and a pending approval finishes afte
   expect(f.purchases).toHaveLength(1);
 });
 
-const eligibilityInterruptions = ['leave', 'replace session'] as const;
-test.each(eligibilityInterruptions)('an outstanding eligibility check cannot buy after %s', async action => {
+const interruptions = ['leave', 'resume', 'replace session', 'receive transaction'] as const;
+test.each(interruptions)('an outstanding eligibility check cannot buy after %s', async action => {
   const f = await mount();
   let release!: (response: Response) => void;
   const pending = new Promise<Response>(resolve => { release = resolve; });
@@ -304,20 +304,18 @@ test.each(eligibilityInterruptions)('an outstanding eligibility check cannot buy
     await waitFor(() => expect(f.authorizations).toHaveLength(2));
     expect(button().props.accessibilityState.disabled).toBe(true);
     if (action === 'leave') await f.leave();
+    if (action === 'resume') await f.resume();
     if (action === 'replace session') await f.api.restore();
+    if (action === 'receive transaction') f.approved();
   } finally {
     await act(async () => { release(json(allowed)); });
   }
+  if (action === 'receive transaction') await waitFor(() => expect(f.events).toContain('finish'));
   expect(f.events).not.toContain('POST /v1/purchases/apple/reserve');
   expect(f.purchases).toEqual([]);
 });
 
-const delayedCommands = [
-  { step: 'reserve', action: 'resume' },
-  { step: 'reserve', action: 'receive transaction' },
-  { step: 'dispatch', action: 'leave' },
-  { step: 'dispatch', action: 'replace session' },
-] as const;
+const delayedCommands = (['reserve', 'dispatch'] as const).flatMap(step => interruptions.map(action => ({ step, action })));
 test.each(delayedCommands)('a delayed $step response cannot buy after $action', async ({ step, action }) => {
   const f = await mount();
   let release!: () => void;

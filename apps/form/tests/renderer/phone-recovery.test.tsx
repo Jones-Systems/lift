@@ -281,9 +281,10 @@ test('an uncertain Verify keeps the exact proof and wire key through a generic 4
   expect(f.saves).toEqual([]);
 });
 
-test.each(['Back', 'capability loss', 'background', 'unmount'] as const)(
+test.each(['Back', 'capability loss', 'background', 'clock expiry', 'unmount'] as const)(
   '%s fences a late signed Verify response before storage',
   async departure => {
+    if (departure === 'clock expiry') fakeIntervalClock();
     const verify = deferred(signed);
     const capabilities = departure === 'capability loss' ? deferred(() => failure('unavailable', 503)) : null;
     const f = await mountPhone({ verify: () => verify.promise, lateCapabilities: capabilities?.promise });
@@ -303,6 +304,10 @@ test.each(['Back', 'capability loss', 'background', 'unmount'] as const)(
     } else if (departure === 'background') {
       await f.changeAppState('background');
       await screen.findByText('That code is no longer available');
+    } else if (departure === 'clock expiry') {
+      await act(async () => { jest.advanceTimersByTime(61_000); });
+      expect(screen.getByText('That code has expired')).toBeTruthy();
+      expect(f.disposals()).toBe(1);
     } else {
       await f.unmount();
     }

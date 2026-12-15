@@ -250,10 +250,10 @@ test('only explicit source-only closure exposes a cold-start status lookup witho
   expect(calls).toEqual(['/v1/capabilities']);
 });
 
-test('empty-session startup applies deferred allowlist registration capabilities', async () => {
+test.each(['allowlist', 'closed'] as const)('empty-session startup applies deferred %s registration capabilities', async registration => {
   const response = deferred<Response>();
   const capabilities = { authentication: {
-    emailPassword: { status: 'configured', registration: 'allowlist', passwordRecovery: 'unconfigured' },
+    emailPassword: { status: 'configured', registration, passwordRecovery: 'unconfigured' },
     apple: { status: 'unconfigured' }, google: { status: 'unconfigured' }, phone: { status: 'unconfigured' },
     session: { transport: 'bearer', expiresInSeconds: 3600 } } };
   pendingCleanup.push(async () => { response.resolve(json(capabilities)); });
@@ -279,7 +279,8 @@ test('empty-session startup applies deferred allowlist registration capabilities
   await act(async () => { response.resolve(json(capabilities)); });
 
   expect(calls).toEqual(['/v1/capabilities']);
-  expect(screen.getByText('Create an account')).toBeTruthy();
+  if (registration === 'allowlist') expect(screen.getByText('Create an account')).toBeTruthy();
+  else expect(screen.queryByTestId('a-email-mode')).toBeNull();
 });
 
 async function assertRetainedBlocked(f: Awaited<ReturnType<typeof mountRuntime>>, retained: SettingsSlotContext) {
@@ -297,11 +298,11 @@ function expectSubscriptionsRemoved(f: Awaited<ReturnType<typeof mountRuntime>>)
   for (const subscriptions of Object.values(f.subscriptions)) expect(subscriptions.size).toBe(0);
 }
 
-test.each(['/v1/entitlements', '/v1/me/settings'])(
+test.each(['/v1/me', '/v1/entitlements', '/v1/me/settings'])(
   'expired %s during startup exits loading before slow secure storage or sibling reads finish',
   async expired => {
     const clearing = deferred<void>(), flushed = deferred<void>(), other = deferred<Response>();
-    let seenMe = false;
+    let seenMe = false, siblingPending = false;
     const original = account('original');
     const api = new FormTransport(origin, {
       async load() { return JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-original' }); },
@@ -312,18 +313,31 @@ test.each(['/v1/entitlements', '/v1/me/settings'])(
       if (route === '/v1/me' && !seenMe) { seenMe = true; return json(original); } // restore probe
       if (route === expired) return denied();
       if (route === '/v1/capabilities') return json({});
-      if (expired !== '/v1/me/settings' && (route === '/v1/me' || route === '/v1/entitlements')) return other.promise;
+      if (expired !== '/v1/me/settings' && (route === '/v1/me' || route === '/v1/entitlements')) {
+        siblingPending = true;
+        return other.promise;
+      }
       if (route === '/v1/me') return json(original);
       if (route === '/v1/entitlements') return json({ accountId: 'original', grants: [], active: [] });
       throw new Error('Unexpected path ' + route);
     });
     const result = await render(<FormRuntime resources={new FormResources(api)}
       renderSettings={ctx => <SettingsScreen {...ctx} />} />);
+    const expectSignedOut = () => {
+      expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+      expect(screen.queryByTestId('screen-today')).toBeNull();
+    };
     try {
       await act(async () => { await clearing.promise; });
-      await act(async () => { other.resolve(json({})); });
-      expect(screen.queryByTestId('screen-sign-in')).toBeTruthy();
-      expect(screen.queryByTestId('screen-today')).toBeNull();
+      expectSignedOut();
+      if (expired !== '/v1/me/settings') {
+        expect(siblingPending).toBe(true);
+        const sibling = expired === '/v1/me' ? { accountId: 'original', grants: [], active: [] } : original;
+        await act(async () => { other.resolve(json(sibling)); });
+        expectSignedOut();
+      }
+      await act(async () => { flushed.resolve(); });
+      expectSignedOut();
     } finally {
       await act(async () => { flushed.resolve(); other.resolve(json({})); });
       await result.unmount();
@@ -395,8 +409,9 @@ async function signInThroughScreen() {
   await fireEvent.press(screen.getByTestId('a-account-entry'));
 }
 
-test('owned password replacement retains its admission across denial and replacement, reacquires and fences a late old 401', async () => {
+test.each(['denial only', 'denial then successful retry'] as const)('password replacement (%s) fences a late old 401', async scenario => {
   const f = await mountRuntime({ passwordDenials: 1 }), retained = f.settings();
+  const original = f.stored(), originalEvents = [...f.storageEvents];
   const pending = await f.denyLater();
   await act(async () => { retained.openAccountSecurity!(); });
   expect(screen.getByTestId('screen-security-slot')).toBeTruthy();
@@ -409,18 +424,24 @@ test('owned password replacement retains its admission across denial and replace
   expect(screen.queryByTestId('screen-sign-in')).toBeNull();
   expect(screen.getByTestId('screen-security-slot')).toBeTruthy();
   expect(f.stored()).toContain('synthetic-original');
-  await act(async () => {
-    const savedOutcome = await security.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: 'synthetic-next-password' });
-    expect(savedOutcome.status).toBe('saved');
-    expect(security.isCurrentSession()).toBe(true);
-  });
-  expect(screen.queryByTestId('screen-sign-in')).toBeNull();
-  expect(screen.getByTestId('screen-security-slot')).toBeTruthy();
-  expect(f.stored()).toContain('synthetic-password-replacement');
+  if (scenario === 'denial then successful retry') {
+    await act(async () => {
+      const savedOutcome = await security.credentials.changePassword({ currentPassword: 'synthetic-current', newPassword: 'synthetic-next-password' });
+      expect(savedOutcome.status).toBe('saved');
+      expect(security.isCurrentSession()).toBe(true);
+    });
+    expect(screen.queryByTestId('screen-sign-in')).toBeNull();
+    expect(screen.getByTestId('screen-security-slot')).toBeTruthy();
+    expect(f.stored()).toContain('synthetic-password-replacement');
+  }
   await act(async () => { await security.reload(); });
   expect(screen.getByTestId('screen-settings')).toBeTruthy();
   expect(f.settings().resources).not.toBe(retained.resources);
   const stored = f.stored(), events = [...f.storageEvents];
+  if (scenario === 'denial only') {
+    expect(stored).toBe(original);
+    expect(events).toEqual(originalEvents);
+  }
   expect(await pending.release()).toMatchObject({ status: 409, code: 'session_changed' });
   expect(f.stored()).toBe(stored); expect(f.storageEvents).toEqual(events);
   await assertRetainedBlocked(f, retained);

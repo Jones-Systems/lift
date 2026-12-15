@@ -23,7 +23,7 @@ const plan: Plan = {
 const proposalId = 'synthetic-proposal';
 function offer(request: AdaptiveRequest) {
   const facts = new Map(request.turns.flatMap(turn => turn.facts.map(fact => [fact.kind, fact.id] as const)));
-  const evidenceIds = [...facts.values(), 'plan:plan@4', 'profile:2', 'preferences:3', 'screen'];
+  const evidenceIds = [...facts.values(), `plan:${plan.id}@${request.expectedRevision}`, 'profile:2', 'preferences:3', 'screen'];
   function option(id: string, name: string, minutes: number): AdaptiveOption {
     return { id, plan: { name, minutes, items: plan.items }, effort: 'steady', evidenceIds: [...evidenceIds, id],
       reasons: ['Keeps your goal within the available time.'],
@@ -31,7 +31,7 @@ function offer(request: AdaptiveRequest) {
         addedPurposes: [], missingPreferredPurposes: [], removedItemIds: [], changedItemIds: [], addedItemIds: [], preferences: [] } };
   }
   return { status: 'proposed', applied: false, requiresConfirmation: true, proposalId, planId: plan.id,
-    expectedRevision: plan.revision, evidenceIds, limitations: ['Duration and effort are estimates.'], excluded: [],
+    expectedRevision: request.expectedRevision, evidenceIds, limitations: ['Duration and effort are estimates.'], excluded: [],
     recommended: option('first', 'Short session', 20), alternatives: [option('second', 'Compact session', 15)] };
 }
 
@@ -167,14 +167,18 @@ test('correcting No equipment explicitly restores saved preferences without drop
   expect(screen.getByText('Today’s options')).toBeTruthy();
 });
 
-test('offline, Chest pain or pressure stops immediately even with an invalid draft', async () => {
+test.each([
+  { symptom: 'Chest pain or pressure', destination: /Call local emergency services now/ },
+  { symptom: 'Head injury while taking an anticoagulant (blood thinner)', destination: /emergency department now, even if you feel well/ },
+  { symptom: 'Dark urine with severe weakness', destination: /emergency department now/ },
+])('offline, $symptom stops immediately even with an invalid draft', async ({ symptom, destination }) => {
   const { props, calls } = fixture(() => { throw new ApiError(0, 'network_unavailable', 'Offline'); });
   await render(<AdaptiveCoach {...props} />);
   await minutes('181');
   await press('More symptoms');
-  await select('Chest pain or pressure');
+  await select(symptom);
   expect(screen.getByText(/^Stop exercising\./)).toBeTruthy();
-  expect(screen.getByText(/Call local emergency services now/)).toBeTruthy();
+  expect(screen.getByText(destination)).toBeTruthy();
   expect(screen.getByText(/Do not drive yourself/)).toBeTruthy();
   expect(screen.getByText(/Don’t wait for Form/)).toBeTruthy();
   expect(screen.queryAllByRole('button')).toHaveLength(0);
@@ -183,16 +187,19 @@ test('offline, Chest pain or pressure stops immediately even with an invalid dra
   expect(calls).toHaveLength(0);
 });
 
-test('a second report after "Dark urine after exertion" escalates immediate care to the emergency department', async () => {
+test.each([
+  { first: 'Dark urine after exertion', next: 'Weakness that prevents my usual tasks' },
+  { first: 'Weakness that prevents my usual tasks', next: 'Dark urine after exertion' },
+])('a second report after "$first" escalates immediate care to the emergency department', async ({ first, next }) => {
   const { props, calls } = fixture();
   await render(<AdaptiveCoach {...props} />);
   await press('More symptoms');
-  await select('Dark urine after exertion');
+  await select(first);
   expect(screen.getByText(/Seek medical care immediately/)).toBeTruthy();
   expect(screen.getByText(/If you have both dark urine and severe weakness/)).toBeTruthy();
   expect(screen.queryByText('Review answers')).toBeNull();
   await press('Other warning signs');
-  await report('Weakness that prevents my usual tasks');
+  await report(next);
   expect(screen.getByText(/^Stop exercising\. Have someone take you to the emergency department now/)).toBeTruthy();
   expect(screen.queryByText(/If you have both/)).toBeNull();
   expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
@@ -361,13 +368,17 @@ test('an active workout blocks entry, a new plan revision discards proposals, an
   await view.rerender(<AdaptiveCoach {...props} />);
   await confirm();
   expect(screen.getByText('Choose recommendation')).toBeTruthy();
-  await view.rerender(<AdaptiveCoach {...props} plan={{ ...plan, revision: plan.revision + 1 }} />);
+  const revised = { ...plan, revision: plan.revision + 1 };
+  await view.rerender(<AdaptiveCoach {...props} plan={revised} />);
   expect(screen.queryByText('Choose recommendation')).toBeNull();
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
   await confirm();
   expect(calls).toHaveLength(2);
-  await view.rerender(<AdaptiveCoach {...props} plan={{ ...plan, revision: plan.revision + 1 }} sessionGeneration="two" />);
-  await act(async () => { resolve(offer(calls[1]![2] as AdaptiveRequest)); await response; });
+  const request = calls[1]![2] as AdaptiveRequest;
+  const late = offer(request);
+  expect(readReply(late, revised, request, props.account).status).toBe('proposed');
+  await view.rerender(<AdaptiveCoach {...props} plan={revised} sessionGeneration="two" />);
+  await act(async () => { resolve(late); await response; });
   expect(screen.queryByText('Short session')).toBeNull();
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
 });
@@ -690,6 +701,22 @@ test('revoking changes discards the unsubmitted review, even on re-enabling', as
   await view.rerender(<AdaptiveCoach {...props} />);
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
   expect(calls).toHaveLength(2);
+});
+
+test('even a matching refresh cannot substitute for the original Apply receipt', async () => {
+  const { props, calls, refresh } = editable((receipt, n) => n === 1
+    ? { ...receipt, changeId: '11111111-1111-4111-8111-111111111111' } : receipt);
+  const view = await review(props);
+  await press('Apply changes');
+  expect(screen.queryByText(/Changes applied|Recheck and undo/)).toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
+  await view.rerender(<AdaptiveCoach {...props} plan={refreshed} />);
+  expect(screen.queryByText(/Changes applied|Recheck and undo/)).toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
+  await press('Retry Apply');
+  expect(calls).toHaveLength(4);
+  expect(calls[3]).toEqual(calls[2]);
+  expect(screen.getByRole('button', { name: undoLabel })).toBeTruthy();
 });
 
 test('TrainingSlot retires a pending Undo with its account session and ignores its late receipt', async () => {
