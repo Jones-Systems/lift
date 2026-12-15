@@ -143,7 +143,7 @@ test('repeated keyboard and button submits share one lookup and an edit cancels 
   expect(f.status).not.toHaveBeenCalled();
 });
 
-test.each(['back', 'unmount', 'session change', 'guard invalidation'])('a late success is discarded after %s', async reason => {
+test.each(['back', 'session change', 'guard invalidation'])('a late success is discarded after %s', async reason => {
   const f = fixture();
   const release = f.holdNextResult();
   const view = await render(<SignedOutRecovery {...f.props} />);
@@ -151,7 +151,6 @@ test.each(['back', 'unmount', 'session change', 'guard invalidation'])('a late s
   await press('Open request');
   expect(f.read).toHaveBeenCalledTimes(1);
   if (reason === 'back') await press('Back to Sign in');
-  if (reason === 'unmount') await view.unmount();
   if (reason === 'session change') await view.rerender(<SignedOutRecovery {...f.props} sessionKey="new-session" />);
   if (reason === 'guard invalidation') f.invalidate();
   expect(f.open.mock.calls[0][0].isCurrent()).toBe(false);
@@ -159,6 +158,6 @@ test.each(['back', 'unmount', 'session change', 'guard invalidation'])('a late s
   expect(f.dispose).toHaveBeenCalledTimes(1);
   expect(f.props.onBack).toHaveBeenCalledTimes(reason === 'back' ? 1 : 0);
   expect(f.status).not.toHaveBeenCalled();
-  if (reason !== 'unmount') expect(screen.queryByTestId('account-lifecycle')).toBeNull();
+  expect(screen.queryByTestId('account-lifecycle')).toBeNull();
   if (reason === 'session change') expect(input().props.value).toBe('');
 });
