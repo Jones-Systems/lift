@@ -160,18 +160,17 @@ test('every lifecycle close invalidates synchronously and preserves exact cleanu
   }
 });
 
-test('failed acquire still cancels its original lease because rejection cannot prove no effect', async () => {
-  const f = fixture({ acquire: async () => { throw new Error('uncertain acquire'); } });
-  await assert.rejects(f.adapter.acquire(choice), /uncertain acquire/);
-  assert.equal(f.calls.length, 1); assert.equal(f.calls[0][0], 'cancel');
-  assert.equal(f.adapter.getState().phase, 'released');
-});
-
-test('malformed or mismatched acquire response closes its original lease', async () => {
-  for (const result of [null, { leaseId: 'wrong' }, { leaseId: 'wrong', uri: 'synthetic://forbidden' }]) {
-    const f = fixture({ acquire: async () => result });
-    await assert.rejects(f.adapter.acquire(choice), { code: 'lease_mismatch' });
-    assert.equal(f.calls[0][0], 'cancel');
+test('failed, malformed or mismatched acquire still closes its original lease', async () => {
+  const cases = [
+    [async () => { throw new Error('uncertain acquire'); }, /uncertain acquire/],
+    [async () => null, { code: 'lease_mismatch' }],
+    [async () => ({ leaseId: 'wrong' }), { code: 'lease_mismatch' }],
+    [async () => ({ leaseId: 'wrong', uri: 'synthetic://forbidden' }), { code: 'lease_mismatch' }],
+  ];
+  for (const [acquire, expected] of cases) {
+    const f = fixture({ acquire });
+    await assert.rejects(f.adapter.acquire(choice), expected);
+    assert.equal(f.calls.length, 1); assert.equal(f.calls[0][0], 'cancel');
     assert.equal(f.adapter.getState().phase, 'released');
   }
 });

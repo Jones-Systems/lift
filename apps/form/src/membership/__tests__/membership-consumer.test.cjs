@@ -142,24 +142,23 @@ test('purchase delegation captures the token and only server readback activates 
   assert.deepEqual(f.consumer.getState().membership.entitlements.active, ['form_plus']);
 });
 
-test('unknown purchase delegates reconciliation without replaying purchase and returns recovery copies', async () => {
+test('getRecovery exposes independent copies and checkAgain/checkFamilyAgain delegate reconciliation without replay', async () => {
   const f = fixture(); f.server.configured = true;
   f.options.membership.native.purchase = async () => { f.calls.push(['purchase']); return { status: 'unknown' }; };
   await f.consumer.load(); await f.consumer.purchase(PRODUCT.id);
-  const recovery = f.consumer.getRecovery(); recovery.membership.account.accountId = 'tampered';
+  await f.consumer.loadFamily();
+  f.server.familyOutcome = { status: 'unknown', code: 'offline' };
+  await f.consumer.acceptFamilyInvitation(INVITE.invitationId);
+
+  const recovery = f.consumer.getRecovery();
+  recovery.membership.account.accountId = 'tampered';
+  recovery.family.request.idempotencyKey = 'tampered';
   await f.consumer.purchase(PRODUCT.id); await f.consumer.checkAgain();
   assert.equal(f.calls.filter(call => call[0] === 'purchase').length, 1);
   assert.equal(f.calls.filter(call => call[0] === 'current').length, 1);
   assert.equal(f.consumer.getRecovery().membership.account.accountId, ACCOUNT.accountId);
   assert.equal(f.consumer.getRecovery().membership.purchase, 'unknown');
-});
 
-test('family acceptance retains the original key and only its receipt lookup reconciles unknown', async () => {
-  const f = fixture();
-  await f.consumer.loadFamily();
-  f.server.familyOutcome = { status: 'unknown', code: 'offline' };
-  await f.consumer.acceptFamilyInvitation(INVITE.invitationId);
-  const recovery = f.consumer.getRecovery(); recovery.family.request.idempotencyKey = 'tampered';
   await f.consumer.acceptFamilyInvitation(INVITE.invitationId);
   f.server.familyOutcome = { status: 'applied', receiptId: 'family-receipt' };
   f.server.family = familySnapshot(); f.server.invitations = [];
@@ -169,6 +168,7 @@ test('family acceptance retains the original key and only its receipt lookup rec
   assert.deepEqual(commands[0][1], commands[1][1]);
   assert.equal(commands[1][1].idempotencyKey, 'family-key');
   assert.equal(f.consumer.getRecovery().family, null);
+  assert.equal(f.consumer.getRecovery().membership.purchase, 'unknown');
   assert.equal(f.consumer.getState().family.family.snapshot.members.length, 2);
 });
 
