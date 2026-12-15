@@ -45,6 +45,30 @@ describe('gallery page registry', () => {
     expect(parseRoute('http://localhost/?gallery=1&page=body-assessment').page).toBe('body-assessment');
   });
 
+  test('registers the Theme Studio after the Body assessment page, with its query kept on the route', () => {
+    const ids = galleryPages.map((page) => page.id);
+    expect(ids[0]).toBe('foundation');
+    expect(ids.indexOf('themes')).toBe(ids.indexOf('body-assessment') + 1);
+    expect(findGalleryPage(' Themes ')).toMatchObject({ id: 'themes', title: 'Theme Studio' });
+    expect(findGalleryPage('themes')?.description).toMatch(/ten Form Lab themes.*no rebuild/);
+    const route = parseRoute('http://localhost/?gallery=1&page=themes&theme=04&view=today');
+    expect(route.page).toBe('themes');
+  });
+
+  test('the Theme Studio has a native fallback root and never fetches', async () => {
+    const fetchSpy = jest.fn();
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    try {
+      setOs('ios');
+      await render(<GalleryPageView id="themes" onOpen={() => undefined} />);
+      expect(screen.getByTestId('themes-gallery')).toBeTruthy();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   test('`page` routes to a page id; `foundation=1` stays an alias; links round-trip', () => {
     expect(parseRoute('http://localhost/?gallery=1&page=figure').page).toBe('figure');
     expect(parseRoute('http://localhost/?gallery=1&page=Foundation&capture=3').page).toBe('foundation');

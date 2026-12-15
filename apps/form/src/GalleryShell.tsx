@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PREVIEW_TEXT_SCALE, type PreviewText } from './gallery/GalleryPreview';
 import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
+import { TextScaleOverride } from './variants/a/theme';
 import VariantB from './variants/b';
 import VariantC from './variants/c';
 
@@ -89,6 +91,13 @@ function initialWebRoute(): Route | null {
   return IS_WEB ? parseRoute(window.location.href) : null;
 }
 
+/** `?text=ax2` or `?text=large` shows a prototype screen at that emulated text size (web only; the Theme Studio uses it). */
+function webTextScale(): number | null {
+  if (!IS_WEB) return null;
+  const value = new URLSearchParams(window.location.search).get('text')?.trim().toLowerCase();
+  return value && value !== 'standard' && Object.hasOwn(PREVIEW_TEXT_SCALE, value) ? PREVIEW_TEXT_SCALE[value as PreviewText] : null;
+}
+
 /** Design gallery. Renders nothing in a release native build (see galleryReachable). */
 export function GalleryShell() {
   return galleryReachable() ? <GalleryShellContent /> : null;
@@ -133,8 +142,12 @@ function GalleryShellContent() {
   const onScreenChange = useCallback(
     (screen: string) => {
       if (!IS_WEB || !route?.direction || !isScreenId(screen)) return;
-      // Keep reload and share links on the visible screen without remounting the variant.
-      window.history.replaceState(null, '', routeQuery({ ...route, screen, state: undefined }));
+      // Keep reload and share links on the visible screen without remounting the variant. Every other parameter
+      // (gallery, theme, text) stays, so a reload keeps the same theme and text size.
+      const query = new URLSearchParams(window.location.search);
+      query.set('screen', screen);
+      query.delete('state');
+      window.history.replaceState(null, '', query.size ? `?${query.toString()}` : routeQuery({ ...route, screen, state: undefined }));
     },
     [route],
   );
@@ -143,17 +156,17 @@ function GalleryShellContent() {
   if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
   const Variant = VARIANTS[route.direction];
-  return (
-    <View style={styles.fill}>
-      <Variant
-        key={`${route.direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
-        initialScreen={route.screen}
-        initialState={route.state}
-        showcase={route.showcase}
-        onScreenChange={onScreenChange}
-      />
-    </View>
+  const scale = webTextScale();
+  const screen = (
+    <Variant
+      key={`${route.direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
+      initialScreen={route.screen}
+      initialState={route.state}
+      showcase={route.showcase}
+      onScreenChange={onScreenChange}
+    />
   );
+  return <View style={styles.fill}>{scale === null ? screen : <TextScaleOverride fontScale={scale}>{screen}</TextScaleOverride>}</View>;
 }
 
 function Hub({ onOpen }: { onOpen: (route: Route) => void }) {

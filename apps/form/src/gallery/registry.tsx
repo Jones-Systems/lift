@@ -9,6 +9,7 @@ import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
+import { ThemeStudio } from './ThemeStudio';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -53,6 +54,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Body assessment',
     description: 'The Body Measure page with rejected answers and the Results page with a ratio card and a gap card, from invented measurements, at any text size and motion setting.',
     Component: BodyGalleryPage,
+  },
+  {
+    id: 'themes',
+    title: 'Theme Studio',
+    description: 'Flip between Core Open Mat and all ten Form Lab themes on live, clickable Today, Plan, Workout, Progress and Onboarding screens, with no rebuild.',
+    Component: ThemeStudio,
   },
 ];
 

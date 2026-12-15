@@ -134,6 +134,8 @@ export type VariantTheme = {
   color: Roles<Omit<typeof openMat.color, 'art' | 'chrome'>, string> & {
     paper: string; paperDeep: string; surfaceRaised: string; surfaceSunken: string; surfaceTint: string;
     hairline: string; focus: string; actionText: string; actionBorder: string; selectedFill: string; selectedInk: string; chartPointFill: string;
+    /** A plan or schedule adjustment, never a save and never a problem: its mark, its wash and the ink that sits on the wash. */
+    changeAccent?: string; changeSurface?: string; changeInk?: string;
     art: Roles<typeof openMat.color.art, string> & { paperCut: string };
     chrome: Roles<typeof openMat.color.chrome, string> & { tabUnselected: string; tabSelectedLabel: string; tabMarker: string };
   };
@@ -150,6 +152,16 @@ export type VariantTheme = {
     workout: { fill: string; topBar: string; ink: string; secondary: string; numeral: string; controlBorder: string; error: string; dapple: RadialLayer } | null;
     forestAction: ActionColors | null;
     ledger: { inset: number; width: number; color: string } | null;
+    /** A logged set chip: `tint` (a pale success wash) or `solid` (an inverted block in the selected colours). */
+    setChip?: { done: 'tint' | 'solid' } | null;
+    /** The filled action for an adjustment such as "Apply 20-minute option", when it must not look like Save. */
+    changeAction?: ActionColors | null;
+    /** The filled action for removing or discarding, when the primary action's colour would read as the same thing. */
+    destructiveAction?: ActionColors | null;
+    /** Progress that opts into 4-week, 12-week and all-time totals, weight lifted and a date-first history. */
+    progress?: { ranges: boolean; weight: boolean; dateFirst: boolean } | null;
+    /** Per-theme layout overrides (hit targets and heights), merged over the Open Mat layout by group. */
+    layout?: Partial<Record<'frame' | 'button' | 'field' | 'setChips' | 'dayPicker' | 'plainAction', Record<string, number>>> | null;
   };
 };
 
@@ -182,12 +194,17 @@ export function resolveTheme(id?: string) {
   if (!id || !Object.hasOwn(registry, id)) return coreTheme;
   const variant = registry[id as VariantId];
   const gutter = variant.native.gutter;
+  const tuned = variant.native.layout ?? {};
   const layout = {
     ...openMat.layout,
     frame: { ...openMat.layout.frame, gutter, contentWidth: openMat.layout.viewport.width - 2 * gutter,
-      largeContentWidth: openMat.layout.viewport.largeWidth - 2 * gutter },
-    button: { ...openMat.layout.button, focusWidth: variant.stroke.focus, focusOffset: variant.stroke.focusOffset },
+      largeContentWidth: openMat.layout.viewport.largeWidth - 2 * gutter, ...tuned.frame },
+    button: { ...openMat.layout.button, focusWidth: variant.stroke.focus, focusOffset: variant.stroke.focusOffset, ...tuned.button },
     sheet: { ...openMat.layout.sheet, topRadius: variant.radius.sheet, paddingX: gutter },
+    field: { ...openMat.layout.field, ...tuned.field },
+    setChips: { ...openMat.layout.setChips, ...tuned.setChips },
+    dayPicker: { ...openMat.layout.dayPicker, ...tuned.dayPicker },
+    plainAction: { ...openMat.layout.plainAction, ...tuned.plainAction },
   };
   const { color, type, radius, stroke, layers } = variant;
   return {
@@ -196,7 +213,39 @@ export function resolveTheme(id?: string) {
   };
 }
 
-const activeTheme = resolveTheme(process.env.EXPO_PUBLIC_FORM_VARIANT);
+/** Every Form Lab theme by its two-digit id, for the Theme Studio and its audits. */
+export const variantThemeRegistry: Readonly<Record<string, VariantTheme>> = registry;
+
+export type ThemeChoice = { id: 'core' | VariantId; source: 'build' | 'address' | 'default' };
+
+/** `?theme=` values: `01`…`10` (or `1`…`10`), and `core`, `0` or `00` for Core Open Mat. Anything else is no choice. */
+export function themeParam(raw: string | null | undefined): 'core' | VariantId | null {
+  const value = raw?.trim().toLowerCase();
+  if (!value) return null;
+  if (value === 'core' || value === '0' || value === '00') return 'core';
+  const id = /^\d{1,2}$/.test(value) ? value.padStart(2, '0') : value;
+  return Object.hasOwn(registry, id) ? (id as VariantId) : null;
+}
+
+/**
+ * Which theme this bundle renders. A build that bakes a variant in (`EXPO_PUBLIC_FORM_VARIANT`) always keeps it. Only
+ * a web bundle with no baked variant reads the address, so one static export previews every theme at `?theme=NN` and
+ * a shipped native build can never be re-themed by a link.
+ */
+export function chooseTheme(buildVariant: string | undefined, search: string | null | undefined): ThemeChoice {
+  if (buildVariant && Object.hasOwn(registry, buildVariant)) return { id: buildVariant as VariantId, source: 'build' };
+  if (buildVariant) return { id: 'core', source: 'build' };
+  const fromAddress = themeParam(new URLSearchParams(search ?? '').get('theme'));
+  return fromAddress ? { id: fromAddress, source: 'address' } : { id: 'core', source: 'default' };
+}
+
+function webSearch(): string | null {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return null;
+  return typeof window.location?.search === 'string' ? window.location.search : null;
+}
+
+export const themeChoice = chooseTheme(process.env.EXPO_PUBLIC_FORM_VARIANT, webSearch());
+const activeTheme = resolveTheme(themeChoice.id === 'core' ? undefined : themeChoice.id);
 export const { variant: variantTheme, t, L, light, lightTextPairs } = activeTheme;
 export const actionText = variantTheme?.color.actionText ?? openMat.color.action;
 
