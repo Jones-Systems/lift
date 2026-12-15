@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { L } from './features/shared/tokens';
+import { L, t } from './features/shared/tokens';
+import { Txt } from './features/shared/ui';
+import {
+  GALLERY_PARAMS_EVENT, GalleryBar, GalleryChromeProvider, GalleryFrame, GalleryToggle, SHELL_DEFAULTS, parseShellParams,
+  previewNoticeDismissed, rememberPreviewNoticeDismissed, withShellParams, type GalleryDestination, type ShellParams,
+} from './gallery/GalleryChrome';
+import { PREVIEW_TEXT_SCALE } from './gallery/GalleryPreview';
 import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
+import { TextScaleOverride } from './variants/a/theme';
 import VariantB from './variants/b';
 import VariantC from './variants/c';
 
@@ -42,7 +49,7 @@ function decode(value: string): string {
   }
 }
 
-// Accepts web URLs (?direction=a&screen=today&showcase=1) and native deep links
+// Accepts web URLs (?gallery=1&direction=a&screen=today&showcase=1) and native deep links
 // (form2directions://design-preview/a/today, or Expo Go's exp://host/--/design-preview/a/today).
 // An unknown direction opens the hub; an unknown screen falls back to Today.
 export function parseRoute(url: string | null | undefined): Route {
@@ -78,12 +85,16 @@ export function parseRoute(url: string | null | undefined): Route {
   };
 }
 
+/**
+ * The address of a route. Every gallery address leads with `gallery=1`: the app mounts the gallery only behind it, so a
+ * direction address without it would reload into the product runtime instead of the direction.
+ */
 export function routeQuery(route: Route): string {
   if (route.page !== undefined) return `?gallery=1&page=${encodeURIComponent(route.page)}`;
   if (!route.direction) return '';
   const showcase = route.showcase ? '&showcase=1' : '';
   const state = route.state ? `&state=${encodeURIComponent(route.state)}` : '';
-  return `?direction=${route.direction}&screen=${route.screen}${showcase}${state}`;
+  return `?gallery=1&direction=${route.direction}&screen=${route.screen}${showcase}${state}`;
 }
 
 function initialWebRoute(): Route | null {
@@ -104,6 +115,33 @@ function initialWebRoute(): Route | null {
   return route;
 }
 
+/** `chrome=0` and `capture=3` are capture addresses: the preview alone, with no gallery bar. */
+function captureAddress(): boolean {
+  if (!IS_WEB) return false;
+  try {
+    const query = new URLSearchParams(window.location.search);
+    return query.get('chrome') === '0' || query.get('capture') === '3';
+  } catch {
+    return false;
+  }
+}
+
+const initialShellParams = (): ShellParams => (IS_WEB ? parseShellParams(window.location.search) : SHELL_DEFAULTS);
+
+/** Rewrites only the shell's own parameters in the current address, keeping the destination's own choices. */
+function replaceShellParams(params: ShellParams) {
+  try {
+    const query = new URLSearchParams(window.location.search);
+    for (const key of Object.keys(SHELL_DEFAULTS) as (keyof ShellParams)[]) {
+      if (params[key] === SHELL_DEFAULTS[key]) query.delete(key);
+      else query.set(key, params[key]);
+    }
+    window.history.replaceState(null, '', `${window.location.pathname}?${query.toString()}`);
+  } catch {
+    // The address is a convenience: the toggles still apply without it.
+  }
+}
+
 /** Design gallery. Renders nothing in a release native build (see galleryReachable). */
 export function GalleryShell() {
   return galleryReachable() ? <GalleryShellContent /> : null;
@@ -113,6 +151,9 @@ function GalleryShellContent() {
   // Native waits for the launch URL so a deep link never flashes the hub.
   const [route, setRoute] = useState<Route | null>(initialWebRoute);
   const [mount, setMount] = useState(0);
+  const [shell, setShell] = useState<ShellParams>(initialShellParams);
+  const [notice, setNotice] = useState(() => !previewNoticeDismissed());
+  const [capture] = useState(captureAddress);
 
   const show = useCallback((next: Route) => {
     setRoute(next);
@@ -121,9 +162,18 @@ function GalleryShellContent() {
 
   useEffect(() => {
     if (IS_WEB) {
-      const onPopState = () => show(parseRoute(window.location.href));
+      const onPopState = () => {
+        setShell(parseShellParams(window.location.search));
+        show(parseRoute(window.location.href));
+      };
+      // A page's own Text size or Detail chips rewrite the address; keep the bar's toggles in step without a remount.
+      const onParams = () => setShell(parseShellParams(window.location.search));
       window.addEventListener('popstate', onPopState);
-      return () => window.removeEventListener('popstate', onPopState);
+      window.addEventListener(GALLERY_PARAMS_EVENT, onParams);
+      return () => {
+        window.removeEventListener('popstate', onPopState);
+        window.removeEventListener(GALLERY_PARAMS_EVENT, onParams);
+      };
     }
     let active = true;
     const launch = (url: string | null) => {
@@ -139,36 +189,84 @@ function GalleryShellContent() {
 
   const open = useCallback(
     (next: Route) => {
-      if (IS_WEB) window.history.pushState(null, '', routeQuery(next) || window.location.pathname);
+      if (IS_WEB) window.history.pushState(null, '', withShellParams(routeQuery(next), shell) || window.location.pathname);
       show(next);
     },
-    [show],
+    [show, shell],
+  );
+
+  const changeShell = useCallback(
+    (patch: Partial<ShellParams>) => {
+      const next = { ...shell, ...patch };
+      setShell(next);
+      if (IS_WEB) replaceShellParams(next);
+      // Pages read their choices from the address when they mount, so a remount applies the new text size or detail.
+      setMount((value) => value + 1);
+    },
+    [shell],
   );
 
   const onScreenChange = useCallback(
     (screen: string) => {
       if (!IS_WEB || !route?.direction || !isScreenId(screen)) return;
       // Keep reload and share links on the visible screen without remounting the variant.
-      window.history.replaceState(null, '', routeQuery({ ...route, screen, state: undefined }));
+      window.history.replaceState(null, '', withShellParams(routeQuery({ ...route, screen, state: undefined }), shell));
     },
-    [route],
+    [route, shell],
+  );
+
+  const navigate = useCallback(
+    (destination: GalleryDestination) => {
+      if (destination.kind === 'page') open({ ...HUB, page: destination.page });
+      else open({ direction: destination.direction, screen: route?.direction ? route.screen : 'today', showcase: false });
+    },
+    [open, route],
   );
 
   if (!route) return <View style={styles.fill} />;
-  if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
+  const content = renderRoute(route, mount, shell, open, onScreenChange);
+  if (capture || !IS_WEB) return content;
+  const current = route.page !== undefined ? (galleryPages.some((page) => page.id === route.page) ? route.page : null) : route.direction;
+  return (
+    <GalleryChromeProvider value={{ detail: shell.detail }}>
+      <GalleryFrame bar={(
+        <GalleryBar current={current} params={shell} onNavigate={navigate} onIndex={() => open(HUB)} onChange={changeShell}
+          notice={notice} onDismissNotice={() => { rememberPreviewNoticeDismissed(); setNotice(false); }} />
+      )}>
+        {content}
+      </GalleryFrame>
+    </GalleryChromeProvider>
+  );
+}
+
+function renderRoute(route: Route, mount: number, shell: ShellParams, open: (route: Route) => void, onScreenChange: (screen: string) => void) {
+  if (route.page !== undefined) {
+    return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
+  }
   if (!route.direction) return <Hub onOpen={open} />;
-  const Variant = VARIANTS[route.direction];
+  const direction = route.direction;
+  const Variant = VARIANTS[direction];
+  const advanced = shell.detail === 'advanced';
   // The gallery has the whole window on web; a direction is an app, so it previews in the reference phone frame.
   return (
     <View style={IS_WEB ? [styles.fill, styles.stage] : styles.fill}>
+      {IS_WEB && advanced ? (
+        <View style={styles.directionControls}>
+          <GalleryToggle testID="gallery-direction-view" label="View" value={route.showcase ? 'system' : 'app'}
+            options={[{ value: 'app', label: 'App' }, { value: 'system', label: 'Design system' }]}
+            onChange={(view) => open({ direction, screen: route.screen, showcase: view === 'system' })} />
+        </View>
+      ) : null}
       <View testID="gallery-direction-frame" style={IS_WEB ? styles.phone : styles.fill}>
-        <Variant
-          key={`${route.direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
-          initialScreen={route.screen}
-          initialState={route.state}
-          showcase={route.showcase}
-          onScreenChange={onScreenChange}
-        />
+        <TextScaleOverride fontScale={shell.text === 'standard' ? null : PREVIEW_TEXT_SCALE[shell.text]}>
+          <Variant
+            key={`${direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${shell.text}:${mount}`}
+            initialScreen={route.screen}
+            initialState={route.state}
+            showcase={route.showcase}
+            onScreenChange={onScreenChange}
+          />
+        </TextScaleOverride>
       </View>
     </View>
   );
@@ -178,15 +276,13 @@ function Hub({ onOpen }: { onOpen: (route: Route) => void }) {
   return (
     <SafeAreaView style={styles.hub}>
       <ScrollView contentContainerStyle={styles.hubContent}>
-        <Text accessibilityRole="header" style={styles.hubTitle}>
-          Form 2 directions
-        </Text>
-        <Text style={styles.hubNote}>Choose a direction to open its design system or one of its five screens.</Text>
+        <Txt role="pageTitle" accessibilityRole="header">Form 2 directions</Txt>
+        <Txt tone="secondary">Choose a direction to open its design system or one of its five screens.</Txt>
         {DIRECTIONS.map((direction) => (
           <View key={direction} style={styles.direction}>
-            <Text accessibilityRole="header" style={styles.directionTitle}>
+            <Txt role="sectionTitle" accessibilityRole="header">
               {direction.toUpperCase()} · {DIRECTION_NAMES[direction]}
-            </Text>
+            </Txt>
             <View style={styles.choices}>
               <Choice
                 label="Design system"
@@ -203,8 +299,8 @@ function Hub({ onOpen }: { onOpen: (route: Route) => void }) {
           </View>
         ))}
         <View style={styles.direction}>
-          <Text accessibilityRole="header" style={styles.directionTitle}>Gallery pages</Text>
-          <Text style={styles.hubNote}>Fixture-driven pages for shared components and screens.</Text>
+          <Txt role="sectionTitle" accessibilityRole="header">Gallery pages</Txt>
+          <Txt tone="secondary">Fixture-driven pages for shared components and screens.</Txt>
           <View style={styles.choices}>
             {galleryPages.map((page) => (
               <Choice key={page.id} label={page.title} onPress={() => onOpen({ ...HUB, page: page.id })} />
@@ -212,8 +308,8 @@ function Hub({ onOpen }: { onOpen: (route: Route) => void }) {
           </View>
         </View>
         <View style={styles.direction}>
-          <Text accessibilityRole="header" style={styles.directionTitle}>Original Form 2 resources</Text>
-          <Text style={styles.hubNote}>The recovered UI system, component library and clickable app that informed these directions.</Text>
+          <Txt role="sectionTitle" accessibilityRole="header">Original Form 2 resources</Txt>
+          <Txt tone="secondary">The recovered UI system, component library and clickable app that informed these directions.</Txt>
           <View style={styles.choices}>
             <Choice label="Figma UI system" onPress={() => void Linking.openURL('https://www.figma.com/design/tKZECRfc60rfdO0XMdLlsB')} />
             <Choice label="Original components" onPress={() => void Linking.openURL('https://www.figma.com/design/tKZECRfc60rfdO0XMdLlsB?node-id=1-4')} />
@@ -233,31 +329,31 @@ function Choice({ label, onPress }: { label: string; onPress: () => void }) {
       onPress={onPress}
       style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
     >
-      <Text style={styles.choiceLabel}>{label}</Text>
+      <Txt>{label}</Txt>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#FFFFFF' },
+  fill: { flex: 1, backgroundColor: t.color.canvas },
   stage: { alignItems: 'center', justifyContent: 'center' },
   phone: { flex: 1, width: '100%', maxWidth: L.viewport.width, maxHeight: L.viewport.height, overflow: 'hidden' },
-  hub: { flex: 1, backgroundColor: '#F6F6F4' },
-  hubContent: { padding: 24, gap: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  hubTitle: { fontSize: 28, fontFamily: 'AtkinsonNext700', color: '#1A1A1A' },
-  hubNote: { fontSize: 16, lineHeight: 22, fontFamily: 'AtkinsonNext400', color: '#4A4A4A' },
-  direction: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  directionTitle: { fontSize: 20, fontFamily: 'AtkinsonNext600', color: '#1A1A1A' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: {
-    minHeight: 44,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#C9C9C4',
-    backgroundColor: '#FFFFFF',
+  directionControls: { paddingVertical: t.space.s8 },
+  hub: { flex: 1, backgroundColor: t.color.canvas },
+  hubContent: { padding: t.space.s24, gap: t.space.s20, maxWidth: L.viewport.width * 2, width: '100%', alignSelf: 'center' },
+  direction: {
+    gap: t.space.s12, padding: t.space.s16, borderRadius: t.radius.small, backgroundColor: t.color.surface,
+    borderWidth: t.stroke.divider, borderColor: t.color.line,
   },
-  choicePressed: { backgroundColor: '#EDEDE9' },
-  choiceLabel: { fontSize: 16, fontFamily: 'AtkinsonNext400', color: '#1A1A1A' },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.s8 },
+  choice: {
+    minHeight: L.frame.minimumTarget,
+    paddingHorizontal: t.space.s16,
+    justifyContent: 'center',
+    borderRadius: t.radius.capsule,
+    borderWidth: t.stroke.control,
+    borderColor: t.color.controlBorder,
+    backgroundColor: t.color.surface,
+  },
+  choicePressed: { backgroundColor: t.color.selection },
 });

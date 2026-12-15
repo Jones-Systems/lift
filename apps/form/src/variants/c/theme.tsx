@@ -14,7 +14,9 @@ export const useMargin = () => useContext(MarginEnvironment);
 export function useMarginEnvironment(width: number) {
   const { fontScale } = useWindowDimensions();
   const [reducedMotion, setReduced] = useState(false);
-  const webLarge = Platform.OS === 'web' && typeof location !== 'undefined' && new URLSearchParams(location.search).get('dynamic_type') === 'accessibility1';
+  // The gallery's shared Large (AX2) toggle (`text=ax2|large`) shows the same stacked layout as `dynamic_type=accessibility1`.
+  const query = Platform.OS === 'web' && typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  const webLarge = !!query && (query.get('dynamic_type') === 'accessibility1' || query.get('text') === 'ax2' || query.get('text') === 'large');
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);

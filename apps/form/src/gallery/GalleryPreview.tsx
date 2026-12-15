@@ -10,6 +10,7 @@ import { Icon } from '../features/shared/icons';
 import { L, t } from '../features/shared/tokens';
 import { selectionHaptic, Txt } from '../features/shared/ui';
 import { TextScaleOverride } from '../variants/a/theme';
+import { announceParamsChanged, useGalleryChrome } from './GalleryChrome';
 
 /* ---------------- the choices ---------------- */
 
@@ -65,6 +66,7 @@ function writeParams(values: Record<string, string>, defaults: Record<string, st
     current.forEach((value, key) => { if (key !== 'gallery' && key !== 'page' && !(key in values)) next.append(key, value); });
     for (const key of Object.keys(values)) if (values[key] !== defaults[key]) next.set(key, values[key]);
     window.history.replaceState(null, '', `${window.location.pathname}?${next.toString()}`);
+    announceParamsChanged();
   } catch {
     // The address is a convenience: a page that cannot rewrite it still works.
   }
@@ -143,17 +145,25 @@ export function PreviewChips<V extends string>({ label, value, options, testIDPr
  * insets come from contexts, not a nested measuring provider: on web that would measure 0 and replace the stand-in.
  * The insets stay in `fill` mode so a capture has the device's geometry.
  */
-export function PreviewDeviceColumn({ device, text, fill, width: widthOverride, testID, children }: {
-  device: PreviewDevice; text: PreviewText; fill?: boolean; width?: number; testID?: string; children: ReactNode;
+export function PreviewDeviceColumn({ device, text, fill, fit, width: widthOverride, outline = true, testID, children }: {
+  device: PreviewDevice; text: PreviewText; fill?: boolean; width?: number;
+  /**
+   * Inside the gallery shell: the device takes the space it is given, up to its own size, through layout alone (no
+   * measuring), so it is never scrolled past or cut off by the window.
+   */
+  fit?: boolean;
+  /** False draws the device edge to edge (a narrow window inside the gallery shell). */
+  outline?: boolean; testID?: string; children: ReactNode;
 }) {
   const window = useWindowDimensions();
   const spec = PREVIEW_DEVICES[device];
-  const width = fill ? window.width : widthOverride ?? spec.width;
-  const height = fill ? window.height : spec.height;
+  const width = fill ? window.width : fit ? Math.min(spec.width, window.width) : widthOverride ?? spec.width;
+  const height = fill ? window.height : fit ? Math.min(spec.height, window.height) : spec.height;
   const frame = useMemo(() => ({ x: 0, y: 0, width, height }), [width, height]);
   const insets = useMemo(() => ({ top: spec.insets.top, bottom: spec.insets.bottom, left: 0, right: 0 }), [spec]);
+  const size = fit ? { flex: 1, width: '100%' as const, maxWidth: spec.width, maxHeight: spec.height } : { width, height };
   return (
-    <View testID={testID} style={[s.device, !fill && s.deviceOutline, { width, height }]}>
+    <View testID={testID} style={[s.device, !fill && outline && s.deviceOutline, size]}>
       <SafeAreaFrameContext.Provider value={frame}>
         <SafeAreaInsetsContext.Provider value={insets}>
           <TextScaleOverride fontScale={PREVIEW_TEXT_SCALE[text]}>{children}</TextScaleOverride>
@@ -229,6 +239,15 @@ export function PreviewPage({ id, title, subtitle, params, action, controls, cap
   const window = useWindowDimensions();
   const narrow = window.width < PREVIEW_WIDE_WINDOW;
   const chrome = params.chrome === '1';
+  const shell = useGalleryChrome();
+  if (shell && chrome) {
+    return (
+      <ShellPreviewPage id={id} title={title} subtitle={subtitle} params={params} action={action} controls={controls}
+        captionLead={captionLead} limits={limits} notes={notes} advanced={shell.detail === 'advanced'} narrow={narrow}>
+        {children}
+      </ShellPreviewPage>
+    );
+  }
   const device = (
     <PreviewDeviceColumn testID={`${id}-gallery-device-column`} device={params.device} text={params.text} fill={!chrome}
       width={chrome && narrow ? window.width - 2 * t.space.s16 : undefined}>
@@ -273,6 +292,66 @@ export function PreviewPage({ id, title, subtitle, params, action, controls, cap
   );
 }
 
+/**
+ * A page inside the gallery shell. The shell's bar already names the destination and carries the text size, so the page
+ * gives the window to the device: Basic shows the device alone, fitted to the space under the bar and never scrolled
+ * past; Advanced adds the page's controls (beside the device on a wide window, above it on a narrow one). The caption,
+ * notes and limits sit behind one Notes row, collapsed until asked for.
+ */
+function ShellPreviewPage({ id, title, subtitle, params, action, controls, captionLead, limits, notes, advanced, narrow, children }: {
+  id: string; title: string; subtitle: string; params: PreviewBaseParams; action?: ReactNode; controls: ReactNode;
+  captionLead: string; limits: string; notes?: ReactNode; advanced: boolean; narrow: boolean; children: ReactNode;
+}) {
+  const [notesOpen, setNotesOpen] = useState(false);
+  const spec = PREVIEW_DEVICES[params.device];
+  const caption = [captionLead, PREVIEW_TEXT_LABEL[params.text], PREVIEW_MOTION_LABEL[params.motion], spec.label].join(' · ');
+  const stage = (
+    <View style={s.fill}>
+      <View testID={`${id}-gallery-stage`} style={[s.stage, !narrow && s.stagePadded]}>
+        <PreviewDeviceColumn testID={`${id}-gallery-device-column`} device={params.device} text={params.text} fit outline={!narrow}>
+          {children}
+        </PreviewDeviceColumn>
+      </View>
+      <View style={s.notesBar}>
+        <Pressable testID={`${id}-gallery-notes-toggle`} accessibilityRole="button" accessibilityState={{ expanded: notesOpen }}
+          accessibilityLabel={notesOpen ? 'Hide notes' : 'Show notes'} onPress={() => setNotesOpen(open => !open)}
+          style={({ pressed }) => [s.notesToggle, pressed && s.chipPressed]}>
+          <Icon name={notesOpen ? 'chevrons-down' : 'chevrons-up'} size={L.icon.inline} color={t.color.ink} />
+          <Txt role="caption" tone="ink">Notes</Txt>
+          <Txt role="caption" tone="secondary" numberOfLines={1} style={s.notesSummary}>{title}</Txt>
+        </Pressable>
+        {action}
+      </View>
+      {notesOpen ? (
+        <ScrollView testID={`${id}-gallery-notes`} style={s.notesPanel} contentContainerStyle={s.notesContent}>
+          <Txt role="bodyStrong" accessibilityRole="header">{title}</Txt>
+          <Txt role="meta" tone="secondary">{subtitle}</Txt>
+          <Txt role="meta" tone="secondary" testID={`${id}-gallery-caption`}>{caption}</Txt>
+          {params.text === 'standard' ? null : <Txt role="meta" tone="secondary" testID={`${id}-gallery-caption-scale`}>{PREVIEW_SCALE_NOTE}</Txt>}
+          {notes}
+          <Txt role="meta" tone="secondary" testID={`${id}-gallery-limits`}>{limits}</Txt>
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+  if (!advanced) return <View testID={`${id}-gallery`} style={s.fill}>{stage}</View>;
+  const controlsBlock = <View testID={`${id}-gallery-controls`} style={s.controls}>{controls}</View>;
+  if (narrow) {
+    return (
+      <View testID={`${id}-gallery`} style={s.fill}>
+        <ScrollView style={s.controlsStacked} contentContainerStyle={s.controlsStackedContent}>{controlsBlock}</ScrollView>
+        {stage}
+      </View>
+    );
+  }
+  return (
+    <View testID={`${id}-gallery`} style={s.split}>
+      <ScrollView style={s.controlsColumn} contentContainerStyle={s.columnContent}>{controlsBlock}</ScrollView>
+      {stage}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   group: { gap: t.space.s8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.s8 },
@@ -303,4 +382,19 @@ const s = StyleSheet.create({
   preview: { alignItems: 'center', gap: t.space.s12 },
   captions: { alignItems: 'center', gap: t.space.s4 },
   narrowContent: { padding: t.space.s16, paddingTop: t.space.s24, gap: t.space.s24 },
+  stage: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
+  stagePadded: { padding: t.space.s16 },
+  notesBar: {
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s8, paddingHorizontal: t.space.s8,
+    borderTopWidth: t.stroke.divider, borderTopColor: t.color.line, backgroundColor: t.color.surface,
+  },
+  notesToggle: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.frame.minimumTarget,
+    paddingHorizontal: t.space.s8, borderRadius: t.radius.small,
+  },
+  notesSummary: { flex: 1 },
+  notesPanel: { flexGrow: 0, maxHeight: L.viewport.height / 3, backgroundColor: t.color.surface },
+  notesContent: { gap: t.space.s4, paddingHorizontal: t.space.s16, paddingBottom: t.space.s16 },
+  controlsStacked: { flexGrow: 0, maxHeight: L.viewport.height / 3, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line },
+  controlsStackedContent: { padding: t.space.s16 },
 });

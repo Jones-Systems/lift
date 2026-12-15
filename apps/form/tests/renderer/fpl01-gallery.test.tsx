@@ -124,9 +124,10 @@ describe('the web viewport', () => {
   const loadWebShell = (search: string) => {
     Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
     const replaceState = jest.fn();
+    const pushState = jest.fn();
     const browser = {
       location: { search, pathname: '/', href: `http://localhost/${search}` },
-      history: { replaceState, pushState: jest.fn() },
+      history: { replaceState, pushState },
       addEventListener: jest.fn(), removeEventListener: jest.fn(),
     };
     Object.defineProperty(globalThis, 'window', { value: browser, configurable: true, writable: true });
@@ -142,7 +143,7 @@ describe('the web viewport', () => {
       shell = require('../../src/GalleryShell');
     });
     if (!shell) throw new Error('GalleryShell did not load');
-    return { GalleryShell: shell.GalleryShell, replaceState };
+    return { GalleryShell: shell.GalleryShell, routeQuery: shell.routeQuery, parseRoute: shell.parseRoute, replaceState, pushState };
   };
 
   test('a direction preview draws the phone frame inside the full-width gallery', async () => {
@@ -166,6 +167,77 @@ describe('the web viewport', () => {
     await render(<GalleryShell />);
     await settle();
     expect(replaceState).not.toHaveBeenCalledWith(null, '', expect.stringContaining('foundation'));
+    expect(screen.getByTestId('figure-gallery')).toBeTruthy();
+  });
+
+  test('every direction address keeps gallery=1, so a reload stays in the gallery', () => {
+    const { routeQuery, parseRoute } = loadWebShell('?gallery=1');
+    expect(routeQuery(parseRoute('http://localhost/?gallery=1&direction=b&screen=plan'))).toBe('?gallery=1&direction=b&screen=plan');
+    expect(routeQuery({ direction: 'c', screen: 'progress', showcase: true, state: 'empty' }))
+      .toBe('?gallery=1&direction=c&screen=progress&showcase=1&state=empty');
+    expect(routeQuery({ direction: null, screen: 'today', showcase: false })).toBe('');
+  });
+
+  test('the bar switches directions and pages instantly, carrying gallery=1 and the shell toggles', async () => {
+    const { GalleryShell, pushState, replaceState } = loadWebShell('?gallery=1&direction=a&screen=today');
+    await render(<GalleryShell />);
+    await settle();
+    expect(screen.getByTestId('gallery-bar')).toBeTruthy();
+    expect(screen.getByTestId('gallery-bar-a').props.accessibilityState).toMatchObject({ selected: true });
+
+    await fireEvent.press(screen.getByTestId('gallery-bar-b'));
+    await settle();
+    expect(pushState).toHaveBeenLastCalledWith(null, '', '?gallery=1&direction=b&screen=today');
+    expect(screen.getByTestId('gallery-direction-frame')).toBeTruthy();
+    expect(screen.getByTestId('gallery-bar-b').props.accessibilityState).toMatchObject({ selected: true });
+
+    await fireEvent.press(screen.getByTestId('gallery-bar-text-ax2'));
+    await settle();
+    // The stand-in window keeps its first address, so only the shell's own parameter is checked here.
+    expect(replaceState).toHaveBeenLastCalledWith(null, '', expect.stringMatching(/^\/\?gallery=1&.*&text=ax2$/));
+    expect(checked('gallery-bar-text-ax2')).toBe(true);
+
+    await fireEvent.press(screen.getByTestId('gallery-bar-onboarding-v3'));
+    await settle();
+    expect(pushState).toHaveBeenLastCalledWith(null, '', '?gallery=1&page=onboarding-v3&text=ax2');
+    expect(screen.getByTestId('onboarding-v3-gallery')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('gallery-bar-index'));
+    await settle();
+    expect(screen.getByText('Form 2 directions')).toBeTruthy();
+  });
+
+  test('Basic gives the page to the device with its notes collapsed; Advanced adds the controls', async () => {
+    const { GalleryShell } = loadWebShell('?gallery=1&page=onboarding-v3');
+    await render(<GalleryShell />);
+    await settle();
+    expect(checked('gallery-bar-detail-basic')).toBe(true);
+    expect(screen.queryByTestId('onboarding-v3-gallery-controls')).toBeNull();
+    expect(screen.queryByTestId('onboarding-v3-gallery-caption')).toBeNull();
+    await fireEvent.press(screen.getByTestId('onboarding-v3-gallery-notes-toggle'));
+    expect(caption('onboarding-v3')).toMatch(/ · Standard · /);
+    expect(screen.getByTestId('onboarding-v3-gallery-limits')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('gallery-bar-detail-advanced'));
+    await settle();
+    expect(screen.getByTestId('onboarding-v3-gallery-controls')).toBeTruthy();
+    expect(screen.queryByTestId('onboarding-v3-gallery-caption')).toBeNull();
+  });
+
+  test('the Preview only notice can be dismissed, and capture addresses render no bar', async () => {
+    const first = loadWebShell('?gallery=1&page=figure');
+    await render(<first.GalleryShell />);
+    await settle();
+    expect(screen.getByTestId('gallery-preview-notice')).toHaveTextContent(/Preview only/);
+    await fireEvent.press(screen.getByTestId('gallery-preview-notice-dismiss'));
+    expect(screen.queryByTestId('gallery-preview-notice')).toBeNull();
+    expect(screen.getByTestId('figure-gallery')).toBeTruthy();
+    await cleanup();
+
+    const capture = loadWebShell('?gallery=1&page=figure&chrome=0');
+    await render(<capture.GalleryShell />);
+    await settle();
+    expect(screen.queryByTestId('gallery-bar')).toBeNull();
     expect(screen.getByTestId('figure-gallery')).toBeTruthy();
   });
 });

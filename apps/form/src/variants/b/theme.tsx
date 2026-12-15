@@ -31,7 +31,9 @@ export function useClubEnvironment(): Env {
   const { fontScale } = useWindowDimensions();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
-  const webLarge = webQuery('dt') === 'accessibility-large';
+  // The gallery's shared Large (AX2) toggle (`text=ax2|large`) shows the same stacked layout as `dt=accessibility-large`.
+  const galleryText = webQuery('text');
+  const webLarge = webQuery('dt') === 'accessibility-large' || galleryText === 'ax2' || galleryText === 'large';
   useEffect(() => {
     let live = true;
     AccessibilityInfo.isReduceMotionEnabled().then((on) => { if (live) setReduceMotion(on); }, () => undefined);

@@ -12,7 +12,7 @@ import { Icon, StatusGlyph } from './art';
 import type { IconName } from './assets/generatedicons';
 import { focusElement, useCapture } from './capture';
 import { Txt } from './primitives';
-import { easeOut, L, t, useTextScale } from './theme';
+import { easeOut, L, t, TextScaleOverride, useTextScale } from './theme';
 import { fadeTiming, haptic, motionDuration, springConfig } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { light, variantTheme } from '../../features/shared/tokens';
@@ -228,7 +228,10 @@ export function SimulatedChrome() {
     <>
       <View testID="chrome-status" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.status}>
         <View style={s.statusRow}>
-          <View style={s.statusTime}><Txt role="bodyStrong" style={{ color: ink }}>9:41</Txt></View>
+          {/* The system status bar never follows Dynamic Type; a fixed scale keeps the clock clear of the island at AX2. */}
+          <TextScaleOverride fontScale={1}>
+            <View style={s.statusTime}><Txt role="bodyStrong" numberOfLines={1} style={{ color: ink }}>9:41</Txt></View>
+          </TextScaleOverride>
           <View style={s.statusIcons}>
             <StatusGlyph name="signal" color={ink} />
             <StatusGlyph name="wifi" color={ink} />
