@@ -149,9 +149,13 @@ jobs:
           done
           toolchain="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          sim_driver="${SIM_DRIVER:-tooling/apps/form/scripts/ci-ios-simulator.py}"
+          if compatible_driver="$(python3 -B "$sim_driver" --cache-key-driver "$DRIVER" 2>/dev/null)" &&
+             [[ "$compatible_driver" =~ ^[0-9a-f]{64}$ ]]; then
+            DRIVER="$compatible_driver"
+          fi
           prebuilt_pods="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$pods" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$DRIVER" | shasum -a 256 | cut -c1-16)"
           [[ "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
-          sim_driver="${SIM_DRIVER:-tooling/apps/form/scripts/ci-ios-simulator.py}"
           sim_spec="$(python3 -B -c 'import ast, pathlib, sys; t = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")); v = {n.targets[0].id: ast.literal_eval(n.value) for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("SIMULATOR_RUNTIME", "SIMULATOR_DEVICE_TYPE", "SLIM_SIMULATOR_DISABLED_JOBS")}; assert len(v) == 3; print("\n".join([v["SIMULATOR_RUNTIME"], v["SIMULATOR_DEVICE_TYPE"], *v["SLIM_SIMULATOR_DISABLED_JOBS"]]))' "$sim_driver")" || exit 0
           sim_image="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$sim_spec" | shasum -a 256 | cut -c1-16)"
           [[ "$sim_image" =~ ^[0-9a-f]{16}$ ]] || exit 0
@@ -210,6 +214,7 @@ jobs:
         with:
           path: &maestro_cache_path ~/.lift-maestro-cache
           key: &maestro_cache_key lift-maestro-v1-2.11.0-5384593cb4e7a106
+          lookup-only: true
       - name: Build and launch exact source
         id: native_build
         timeout-minutes: 55

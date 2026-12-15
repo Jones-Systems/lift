@@ -7,6 +7,7 @@ name: 03-workout-log
     element:
       id: a-today-primary
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
@@ -28,6 +29,7 @@ name: 03-workout-log
     element:
       id: a-workout-primary
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
@@ -36,6 +38,7 @@ name: 03-workout-log
     element:
       id: a-setlog-1
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - assertVisible: "Set 1.*12 reps.*Saved"
@@ -43,6 +46,7 @@ name: 03-workout-log
     element:
       id: a-workout-primary
     direction: UP
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
@@ -51,6 +55,7 @@ name: 03-workout-log
     element:
       id: a-setlog-2
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - assertVisible: "Set 2.*12 reps.*Saved"

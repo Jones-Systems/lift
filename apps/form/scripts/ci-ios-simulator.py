@@ -550,6 +550,12 @@ def host_profile():
 
 
 def directory_mb(path):
+    try:
+        usage = subprocess.check_output(['du', '-sk', os.path.abspath(path)],
+                                        stderr=subprocess.DEVNULL, text=True, timeout=30)
+        return round(int(usage.split(maxsplit=1)[0]) / 1024.0, 1)
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        pass
     total = 0
     for root, _, files in os.walk(path):
         for name in files:
@@ -560,7 +566,7 @@ def directory_mb(path):
     return round(total / 1048576, 1)
 
 
-def cached_template(cache, scratch, manifest):
+def cached_template(cache, scratch, manifest, *, cache_write=True):
     """Reuse only a byte-identical, hash-pinned template; always verify the used copy."""
     template = scratch / 'expo-template.tgz'
     stored = cache / 'expo-template' / Path(TEMPLATE_URL).name if cache else None
@@ -573,7 +579,7 @@ def cached_template(cache, scratch, manifest):
             manifest.setdefault('cache', {})['expo_template'] = 'miss'
     if sha256(template) != TEMPLATE_SHA256:
         raise RuntimeError('Expo template integrity mismatch')
-    if stored and manifest['cache']['expo_template'] == 'miss':
+    if stored and cache_write and manifest['cache']['expo_template'] == 'miss':
         stored.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(template, stored)
     return template
@@ -947,6 +953,11 @@ PREBUILT_POD_NATIVE_SUFFIXES = frozenset({
     '.metal', '.def', '.pch', '.xcconfig', '.plist', '.rb',
 })
 PREBUILT_POD_HASH_SCHEMA = 'v2'
+# W2-10 leaves the archives and their hashed build inputs compatible with the
+# base driver. The alias applies only to this exact driver; later edits use
+# their own digest. Normalize the expected hash itself to avoid self-reference.
+PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
+PREBUILT_COMPATIBILITY_REVISION_SHA256 = '9dc48ca55c72e7bf298103d9fda4afd1aa7f20ca932d0651d25923cfe843bc33'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -960,7 +971,7 @@ const fs = require('fs');
 const path = require('path');
 const xcode = require('xcode');
 const pbxPath = process.argv[1];
-const hits = JSON.parse(process.argv[2]);
+const { hits, skipGenerateSpecs } = JSON.parse(process.argv[2]);
 const unquote = value => typeof value === 'string' ? value.replace(/^"|"$/g, '') : value;
 const refValue = entry => (entry && typeof entry === 'object' ? entry.value : entry);
 
@@ -1082,6 +1093,32 @@ for (const [podName, spec] of Object.entries(hits)) {
     };
 }
 
+const expoDSYMPods = new Set(['ExpoModulesCore', 'ExpoFont', 'ExpoModulesWorklets', 'ExpoFileSystem']);
+const scriptChanges = [];
+const noDSYMGuard = 'if [ "$DEBUG_INFORMATION_FORMAT" = dwarf ] && ' +
+    '[ "$DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT" = NO ]; then exit 0; fi\n';
+for (const [targetId, target] of Object.entries(targets)) {
+    if (!target || typeof target !== 'object') continue;
+    const podName = unquote(target.name);
+    for (const phaseRef of target.buildPhases || []) {
+        const id = refValue(phaseRef);
+        const phase = shellSection[id];
+        if (!phase || typeof phase.shellScript !== 'string') continue;
+        const name = unquote(phase.name);
+        if (podName === 'ReactCodegen' && skipGenerateSpecs && snapshots.ReactCodegen &&
+            name === '[CP-User] Generate Specs' && snapshots.ReactCodegen.existingShellIds.includes(id)) {
+            phase.shellScript = JSON.stringify(':\n');
+            scriptChanges.push({ targetId, id, name, script: phase.shellScript, kind: 'codegen' });
+        } else if (expoDSYMPods.has(podName) && name === '[Expo] Resolve ' + podName + ' dSYM source maps') {
+            // Preserve the existing Xcode-escaped script after the guard.
+            phase.shellScript = phase.shellScript.startsWith('"')
+                ? JSON.stringify(noDSYMGuard).slice(0, -1) + phase.shellScript.slice(1)
+                : JSON.stringify(noDSYMGuard + phase.shellScript);
+            scriptChanges.push({ targetId, id, name, script: phase.shellScript, kind: 'dsym' });
+        }
+    }
+}
+
 const tmpPath = path.join(
     path.dirname(pbxPath),
     '.project.pbxproj.tmp.' + process.pid + '.' + Date.now()
@@ -1099,6 +1136,12 @@ try {
     const rFileRefs = rObjects.PBXFileReference || {};
     const rShells = rObjects.PBXShellScriptBuildPhase || {};
 
+    for (const { targetId, id, name, script } of scriptChanges) {
+        if (!(rTargets[targetId]?.buildPhases || []).map(refValue).includes(id) ||
+            unquote(rShells[id]?.name) !== name || rShells[id].shellScript !== script) {
+            throw new Error('Reparse verification failed: altered shell phase ' + name);
+        }
+    }
     for (const [podName, snap] of Object.entries(snapshots)) {
         const matched = Object.values(rTargets).filter(target =>
             target && typeof target === 'object' &&
@@ -1151,6 +1194,8 @@ try {
         }
     }
     fs.renameSync(tmpPath, pbxPath);
+    const codegen = scriptChanges.filter(change => change.kind === 'codegen').length;
+    console.log('Generate Specs skipped: ' + codegen + ', Expo dSYM phases guarded: ' + (scriptChanges.length - codegen));
 } catch (err) {
     try {
         if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
@@ -1907,13 +1952,28 @@ def _collect_config_list_fingerprint(cfg_list_id, *, cfg_lists, build_configs, f
     return '\n---\n'.join(parts)
 
 
-def _extract_pbxproj_project_fingerprint(pbxproj_text, *, app_path=None):
-    projects = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXProject')
+class _PrebuiltPodsProject:
+    def __init__(self, text, app_path):
+        self.text = text
+        self.sections = {}
+        self.project_fingerprint = _extract_pbxproj_project_fingerprint(text, app_path=app_path, parsed=self)
+
+    def section(self, name):
+        if name not in self.sections:
+            self.sections[name] = _extract_pbxproj_section_blocks(self.text, name)
+        return self.sections[name]
+
+
+def _extract_pbxproj_project_fingerprint(pbxproj_text, *, app_path=None, parsed=None):
+    def section(name):
+        return parsed.section(name) if parsed is not None else _extract_pbxproj_section_blocks(pbxproj_text, name)
+
+    projects = section('PBXProject')
     if not projects:
         return None
-    cfg_lists = _extract_pbxproj_section_blocks(pbxproj_text, 'XCConfigurationList')
-    build_configs = _extract_pbxproj_section_blocks(pbxproj_text, 'XCBuildConfiguration')
-    file_refs = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXFileReference')
+    cfg_lists = section('XCConfigurationList')
+    build_configs = section('XCBuildConfiguration')
+    file_refs = section('PBXFileReference')
     parts = []
     for pid in sorted(projects):
         proj_block = projects[pid]
@@ -1931,11 +1991,12 @@ def _extract_pbxproj_project_fingerprint(pbxproj_text, *, app_path=None):
     return '\n===\n'.join(parts)
 
 
-def _extract_pbxproj_target_fingerprint(pbxproj_text, pod_name, *, app_path=None):
-    project_fp = _extract_pbxproj_project_fingerprint(pbxproj_text, app_path=app_path)
+def _extract_pbxproj_target_fingerprint(pbxproj_text, pod_name, *, app_path=None, parsed=None):
+    parsed = parsed if parsed is not None else _PrebuiltPodsProject(pbxproj_text, app_path)
+    project_fp = parsed.project_fingerprint
     if not project_fp:
         return None
-    targets = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXNativeTarget')
+    targets = parsed.section('PBXNativeTarget')
     name_pat = re.compile(r'\bname\s*=\s*"?' + re.escape(pod_name) + r'"?\s*;')
     type_pat = re.compile(r'\bproductType\s*=\s*"?com\.apple\.product-type\.library\.static"?\s*;')
     matched = [(tid, block) for tid, block in targets.items()
@@ -1946,9 +2007,9 @@ def _extract_pbxproj_target_fingerprint(pbxproj_text, pod_name, *, app_path=None
     cfg_list_id = _pbxproj_extract_attr(target_block, 'buildConfigurationList')
     if not cfg_list_id:
         return None
-    cfg_lists = _extract_pbxproj_section_blocks(pbxproj_text, 'XCConfigurationList')
-    build_configs = _extract_pbxproj_section_blocks(pbxproj_text, 'XCBuildConfiguration')
-    file_refs = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXFileReference')
+    cfg_lists = parsed.section('XCConfigurationList')
+    build_configs = parsed.section('XCBuildConfiguration')
+    file_refs = parsed.section('PBXFileReference')
     cfg_fp = _collect_config_list_fingerprint(
         cfg_list_id, cfg_lists=cfg_lists, build_configs=build_configs,
         file_refs=file_refs, app_path=app_path,
@@ -1956,11 +2017,11 @@ def _extract_pbxproj_target_fingerprint(pbxproj_text, pod_name, *, app_path=None
     if not cfg_fp:
         return None
 
-    sources_phases = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXSourcesBuildPhase')
-    headers_phases = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXHeadersBuildPhase')
-    frameworks_phases = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXFrameworksBuildPhase')
-    shell_phases = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXShellScriptBuildPhase')
-    build_files = _extract_pbxproj_section_blocks(pbxproj_text, 'PBXBuildFile')
+    sources_phases = parsed.section('PBXSourcesBuildPhase')
+    headers_phases = parsed.section('PBXHeadersBuildPhase')
+    frameworks_phases = parsed.section('PBXFrameworksBuildPhase')
+    shell_phases = parsed.section('PBXShellScriptBuildPhase')
+    build_files = parsed.section('PBXBuildFile')
 
     phase_ids = _pbxproj_parse_list_ids(target_block, 'buildPhases')
     source_phase_parts = []
@@ -2058,9 +2119,27 @@ def _hash_directory_files(digest, base_dir, *, prefix, suffixes=None, skip_dirs=
             digest.update(b'\n')
 
 
+def _prebuilt_driver_digests(driver):
+    data = driver.read_bytes()
+    actual = hashlib.sha256(data).hexdigest()
+    normalized = re.sub(rb"(?m)^PREBUILT_COMPATIBILITY_REVISION_SHA256 = '[0-9a-f]{64}'$",
+                        b"PREBUILT_COMPATIBILITY_REVISION_SHA256 = '" + b'0' * 64 + b"'", data)
+    if hashlib.sha256(normalized).hexdigest() == PREBUILT_COMPATIBILITY_REVISION_SHA256:
+        return actual, PREBUILT_COMPATIBLE_DRIVER_SHA256
+    return actual, actual
+
+
+def workflow_cache_driver_digest(driver, expected):
+    # Actions hashFiles hashes the binary file digest again, even for one file.
+    actual, compatible = _prebuilt_driver_digests(driver)
+    if hashlib.sha256(bytes.fromhex(actual)).hexdigest() != expected:
+        return expected
+    return hashlib.sha256(bytes.fromhex(compatible)).hexdigest()
+
+
 def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_version=None,
                                        swiftc_version=None, sdk_version=None, pbxproj_text=None,
-                                       driver_path=None):
+                                       driver_path=None, parsed=None):
     """Compute the post-pod-install shared native-input digest across toolchain, config, and all 6 pods."""
     app_path = Path(app)
     app_resolved = app_path.resolve()
@@ -2072,9 +2151,11 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
     driver = Path(driver_path) if driver_path is not None else Path(__file__)
     if driver.is_symlink() or not driver.is_file():
         return None
-    if pbxproj_text is None:
-        pbxproj_text = pbxproj.read_text(encoding='utf-8', errors='replace')
-    project_fp = _extract_pbxproj_project_fingerprint(pbxproj_text, app_path=app_path)
+    if parsed is None:
+        if pbxproj_text is None:
+            pbxproj_text = pbxproj.read_text(encoding='utf-8', errors='replace')
+        parsed = _PrebuiltPodsProject(pbxproj_text, app_path)
+    project_fp = parsed.project_fingerprint
     if not project_fp:
         return None
 
@@ -2113,7 +2194,7 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
         f'CLANG_VERSION={clang_version}\n'
         f'SWIFTC_VERSION={swiftc_version}\n'
         f'SDK_VERSION={sdk_version}\n'
-        f'DRIVER_SHA256={sha256(driver)}\n'
+        f'DRIVER_SHA256={_prebuilt_driver_digests(driver)[1]}\n'
         f'PODFILE_LOCK_SHA256={sha256(podfile_lock)}\n'
         'PROJECT_PBXPROJ\n'
         f'{project_fp}\n'
@@ -2189,7 +2270,7 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
 
 def compute_prebuilt_pod_hash(pod_name, *, app, env, xcode_version=None, clang_version=None,
                               swiftc_version=None, sdk_version=None, pbxproj_text=None,
-                              shared_digest=None, driver_path=None):
+                              shared_digest=None, driver_path=None, parsed=None):
     """Compute a deterministic SHA-256 build hash for a pure-C/C++ static-library pod."""
     source_rel = PREBUILT_POD_SOURCE_DIRS.get(pod_name)
     if not source_rel:
@@ -2204,9 +2285,10 @@ def compute_prebuilt_pod_hash(pod_name, *, app, env, xcode_version=None, clang_v
             support_dir.is_symlink() or not support_dir.is_dir() or
             source_dir.is_symlink() or not source_dir.is_dir()):
         return None
-    if pbxproj_text is None:
+    if parsed is None and pbxproj_text is None:
         pbxproj_text = pbxproj.read_text(encoding='utf-8', errors='replace')
-    target_fingerprint = _extract_pbxproj_target_fingerprint(pbxproj_text, pod_name, app_path=app_path)
+    target_fingerprint = _extract_pbxproj_target_fingerprint(
+        pbxproj_text, pod_name, app_path=app_path, parsed=parsed)
     if not target_fingerprint:
         return None
     if shared_digest is None:
@@ -2214,7 +2296,7 @@ def compute_prebuilt_pod_hash(pod_name, *, app, env, xcode_version=None, clang_v
             app=app_path, env=env, xcode_version=xcode_version,
             clang_version=clang_version, swiftc_version=swiftc_version,
             sdk_version=sdk_version, pbxproj_text=pbxproj_text,
-            driver_path=driver_path,
+            driver_path=driver_path, parsed=parsed,
         )
     if not shared_digest or not re.fullmatch('[0-9a-f]{64}', shared_digest):
         return None
@@ -2307,7 +2389,13 @@ def patch_pods_xcodeproj_for_prebuilt(*, app, hit_archives, env, output):
                 f'cp -f {quoted} "$BUILT_PRODUCTS_DIR/$EXECUTABLE_PATH"\n'
             ),
         }
-    run(['node', '-e', PREBUILT_PODS_PATCH_SCRIPT, str(pbxproj), json.dumps(payload)],
+    generated_parent = Path(app) / PREBUILT_POD_SOURCE_DIRS['ReactCodegen']
+    generated = generated_parent / 'ReactCodegen'
+    skip_specs = ('ReactCodegen' in hit_archives and not generated.is_symlink()
+                  and not generated_parent.is_symlink() and generated.is_dir()
+                  and any(entry.is_file() and not entry.is_symlink() for entry in generated.iterdir()))
+    plan = {'hits': payload, 'skipGenerateSpecs': skip_specs}
+    run(['node', '-e', PREBUILT_PODS_PATCH_SCRIPT, str(pbxproj), json.dumps(plan)],
         cwd=app, env=env, log=output / 'prebuilt-pods-patch.log', timeout=30)
 
 
@@ -2318,10 +2406,12 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
     pbxproj_text = pbxproj.read_text(encoding='utf-8', errors='replace') if (
         pbxproj.is_file() and not pbxproj.is_symlink()) else None
     shared_digest = None
+    parsed = None
     if pbxproj_text is not None:
+        parsed = _PrebuiltPodsProject(pbxproj_text, app_path)
         shared_digest = compute_prebuilt_pod_shared_digest(
             app=app_path, env=env, xcode_version=xcode_version,
-            sdk_version=sdk, pbxproj_text=pbxproj_text,
+            sdk_version=sdk, parsed=parsed,
         )
     pods_cache_root = Path(cache) / 'prebuilt-pods'
     pod_hashes = {}
@@ -2329,7 +2419,7 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
     for pod_name in PREBUILT_PODS:
         expected_hash = compute_prebuilt_pod_hash(
             pod_name, app=app_path, env=env, xcode_version=xcode_version,
-            sdk_version=sdk, pbxproj_text=pbxproj_text, shared_digest=shared_digest,
+            sdk_version=sdk, shared_digest=shared_digest, parsed=parsed,
         ) if shared_digest else None
         pod_hashes[pod_name] = expected_hash
         if not expected_hash or not re.fullmatch('[0-9a-f]{64}', expected_hash):
@@ -2986,12 +3076,90 @@ def _prune_stale_metro_namespaces(metro_root, *, keep_namespace):
             pass
 
 
-def metro_cache_allowed(*, cache, mode, manifest, env):
-    """Allow warm Metro transform cache only in default launch mode with no custom EXPO_PUBLIC_*."""
-    if not cache or mode != 'launch' or manifest.get('api_url') != 'http://127.0.0.1:9':
+def metro_cache_allowed(*, cache, mode, manifest, env, cache_mode=None):
+    api_url = manifest.get('api_url')
+    if not cache or not api_url:
         return False
     expo_public = {key: value for key, value in env.items() if key.startswith('EXPO_PUBLIC_')}
-    return expo_public == {'EXPO_PUBLIC_FORM_API_URL': 'http://127.0.0.1:9'}
+    if expo_public != {'EXPO_PUBLIC_FORM_API_URL': api_url}:
+        return False
+    if mode == 'launch':
+        return api_url == 'http://127.0.0.1:9'
+    return mode == 'e2e' and cache_mode == 'read' and api_url != 'http://127.0.0.1:9'
+
+
+def _metro_regular_files(root):
+    for folder, dirs, files in os.walk(root, followlinks=False, onerror=_raise_walk_error):
+        for name in dirs:
+            if not stat.S_ISDIR((Path(folder) / name).lstat().st_mode):
+                raise ValueError('Metro cache contains a non-directory entry')
+        for name in files:
+            path = Path(folder) / name
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError('Metro cache contains a non-regular file')
+            yield path
+
+
+def copy_metro_tree(source, destination):
+    if source.parent.is_symlink() or source.is_symlink() or not source.is_dir():
+        return 0
+    if sys.platform == 'darwin' and not os.path.lexists(destination):
+        try:
+            count = sum(1 for _ in _metro_regular_files(source))
+            subprocess.run(['/bin/cp', '-cR', '-P', str(source), str(destination)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120)
+            return count
+        except (OSError, ValueError, subprocess.SubprocessError):
+            if destination.exists():
+                shutil.rmtree(destination)
+    return copy_regular_tree(source, destination)
+
+
+def _evict_seed_metro(scratch_cache, metrics):
+    for path in _metro_regular_files(scratch_cache):
+        with _open_regular_nofollow(path) as (stream, _):
+            data = stream.read()
+        metrics['metro_cache_scanned_files'] += 1
+        if b'127.0.0.1:9' in data or b'EXPO_PUBLIC_FORM_API_URL' in data or b'EXPO_PUBLIC_API_BASE_URL' in data:
+            path.unlink()
+            metrics['metro_cache_evicted_files'] += 1
+            # BuildInfo also embeds the loopback sentinel. This literal identifies the API client.
+            if b'form.private.session.v1' in data:
+                metrics['metro_cache_api_client_evicted'] = True
+    return metrics['metro_cache_api_client_evicted']
+
+
+def prepare_metro_cache(*, app, scratch, cache, mode, cache_mode, manifest, env, real_node):
+    if not cache:
+        return real_node, None
+    metrics = manifest.setdefault('cache', {})
+    metrics['metro_cache'] = 'disabled'
+    if not real_node or not metro_cache_allowed(cache=cache, mode=mode, manifest=manifest, env=env,
+                                                 cache_mode=cache_mode):
+        return real_node, None
+    namespace = compute_metro_cache_namespace(app)
+    source = cache / 'metro-cache' / namespace
+    destination = scratch / 'metro-cache'
+    metrics.update(metro_cache_namespace=namespace, metro_cache_restored_files=0)
+    if mode == 'e2e':
+        metrics.update(metro_cache_scanned_files=0, metro_cache_evicted_files=0,
+                       metro_cache_api_client_evicted=False)
+        if source.parent.is_symlink() or source.is_symlink() or not source.is_dir():
+            return real_node, None
+        try:
+            metrics['metro_cache_restored_files'] = copy_metro_tree(source, destination)
+            if metrics['metro_cache_restored_files'] and _evict_seed_metro(destination, metrics):
+                metrics['metro_cache'] = 'warm'
+                return str(write_node_metro_shim(scratch=scratch, real_node=real_node)), source
+            metrics['metro_cache'] = 'disabled_eviction_miss'
+        except (OSError, ValueError, RuntimeError) as exc:
+            metrics.update(metro_cache='disabled_eviction_error', metro_cache_eviction_error=str(exc))
+        if destination.exists():
+            shutil.rmtree(destination)
+        return real_node, None
+    restored = copy_metro_tree(source, destination)
+    metrics.update(metro_cache='warm' if restored else 'cold', metro_cache_restored_files=restored)
+    return str(write_node_metro_shim(scratch=scratch, real_node=real_node)), source
 
 
 def write_node_metro_shim(*, scratch, real_node):
@@ -3029,6 +3197,7 @@ def write_node_metro_shim(*, scratch, real_node):
 
 def build(args):
     mode = getattr(args, 'mode', 'launch')
+    cache_mode = 'read' if mode == 'e2e' else 'write'
     jobs = int(getattr(args, 'jobs', 1) or 1)
     cache = getattr(args, 'cache_root', None)
     cache = Path(cache).resolve() if cache else None
@@ -3145,7 +3314,7 @@ def build(args):
                 if name not in autolinking:
                     raise RuntimeError('missing local native module in autolinking: ' + name)
             enter_stage(manifest, 'prebuild')
-            template = cached_template(cache, scratch, manifest)
+            template = cached_template(cache, scratch, manifest, cache_write=cache_mode == 'write')
             manifest['template_sha256'] = TEMPLATE_SHA256
             run(['node', 'node_modules/expo/bin/cli', 'prebuild', '--platform', 'ios', '--no-install',
                  '--template', str(template), '--skip-dependency-update', 'expo,react,react-native'],
@@ -3159,7 +3328,7 @@ def build(args):
                 manifest['cache']['react_native_tarballs_restored'] = sync_react_native_tarballs(
                     cache / 'react-native', rn_cache)
             run(['pod', 'install'], cwd=app / 'ios', env=env, log=output / 'pods.log')
-            if cache:
+            if cache and cache_mode == 'write':
                 manifest['cache']['react_native_tarballs_saved'] = sync_react_native_tarballs(
                     rn_cache, cache / 'react-native')
             manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs)
@@ -3169,22 +3338,9 @@ def build(args):
                 prebuilt_pod_hashes, prebuilt_hit_pods = restore_prebuilt_pods_cache(
                     app=app, cache=cache, env=env, xcode_version=manifest['xcode'],
                     sdk=manifest['sdk'], output=output, manifest=manifest)
-            real_node = shutil.which('node')
-            use_metro_cache = metro_cache_allowed(cache=cache, mode=mode, manifest=manifest, env=env) and bool(real_node)
-            metro_cache_dir = None
-            metro_namespace = None
-            if use_metro_cache:
-                metro_namespace = compute_metro_cache_namespace(app)
-                metro_cache_dir = cache / 'metro-cache' / metro_namespace
-                restored_metro = copy_regular_tree(metro_cache_dir, scratch / 'metro-cache')
-                manifest['cache']['metro_cache'] = 'warm' if restored_metro else 'cold'
-                manifest['cache']['metro_cache_namespace'] = metro_namespace
-                manifest['cache']['metro_cache_restored_files'] = restored_metro
-                node_binary = str(write_node_metro_shim(scratch=scratch, real_node=real_node))
-            else:
-                if cache:
-                    manifest['cache']['metro_cache'] = 'disabled'
-                node_binary = real_node
+            node_binary, metro_cache_dir = prepare_metro_cache(
+                app=app, scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
+                manifest=manifest, env=env, real_node=shutil.which('node'))
             (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(node_binary) + '\n')
             manifest['pod_lock_sha256'] = sha256(app / 'ios/Podfile.lock')
             if mode == 'e2e':
@@ -3238,15 +3394,15 @@ def build(args):
                 (output / 'xcodebuild-telemetry.json').write_text(
                     json.dumps({'summary': result, 'samples': telemetry.samples[:2000]}, indent=1) + '\n')
                 print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
-            if cache:
+            if cache and cache_mode == 'write':
                 save_expo_modules_jsi_cache(app=app, cache=cache, env=env)
                 save_prebuilt_pods_cache(
                     derived=derived, cache=cache, pod_hashes=prebuilt_pod_hashes,
                     hit_pods=prebuilt_hit_pods, cwd=app, env=env, output=output, manifest=manifest)
-            if use_metro_cache and metro_cache_dir is not None:
+            if cache_mode == 'write' and metro_cache_dir is not None:
                 manifest['cache']['metro_cache_saved_files'] = copy_regular_tree(
                     scratch / 'metro-cache', metro_cache_dir)
-                _prune_stale_metro_namespaces(cache / 'metro-cache', keep_namespace=metro_namespace)
+                _prune_stale_metro_namespaces(metro_cache_dir.parent, keep_namespace=metro_cache_dir.name)
             built = derived / 'Build/Products/Release-iphonesimulator/Form.app'
             bundle = built / 'main.jsbundle'
             if not bundle.is_file() or not bundle.stat().st_size:
@@ -3262,6 +3418,10 @@ def build(args):
             run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
                 cwd=app, env=env, log=output / 'package.log')
             manifest['archive_sha256'] = sha256(zipped)
+            if mode == 'e2e':
+                enter_stage(manifest, 'maestro-install')
+                maestro_binary = e2e.install_maestro(
+                    scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'), cache_write=False)
             # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
             enter_stage(manifest, 'simulator')
             boot_started = time.monotonic()
@@ -3397,7 +3557,8 @@ def build(args):
                     log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
             if mode == 'e2e':
                 enter_stage(manifest, 'journeys')
-                e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env, manifest=manifest)
+                e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env,
+                            manifest=manifest, maestro_binary=maestro_binary)
                 enter_stage(manifest, 'complete')
                 manifest.update(status='passed', authenticated_acceptance=True)
             else:
@@ -3452,6 +3613,9 @@ def build(args):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--cache-key-driver':
+        print(workflow_cache_driver_digest(Path(__file__), sys.argv[2]))
+        sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ['source', 'output', 'scratch-parent', 'sha']:
         parser.add_argument('--' + option, required=True)
