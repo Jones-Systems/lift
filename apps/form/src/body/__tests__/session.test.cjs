@@ -3,14 +3,16 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Compile the pure body modules in memory (no scratch files). Their imports are type-only, so each module runs alone.
 // This tests session/validation/lifecycle logic with synthetic values only; it does not test React rendering,
 // TS type correctness, native memory behavior or OS-level persistence.
 function load(file) {
-  const compiled = ts.transpileModule(readFileSync(join(__dirname, '..', file), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', file);
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
     throw new Error(`unexpected runtime import ${name} from ${file}`);

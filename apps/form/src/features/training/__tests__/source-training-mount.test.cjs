@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const root = path.resolve(__dirname, '../../..');
 const compiled = new Map();
@@ -41,9 +42,9 @@ function loader(react, key, appState) {
     if (!compiled.has(filename)) {
       let source = fs.readFileSync(filename, 'utf8');
       if (name.endsWith('TrainingSlot.tsx')) source += '\nexport { TrainingHome, ActiveSourceWorkout };';
-      compiled.set(filename, ts.transpileModule(source, { fileName: filename, compilerOptions: {
+      compiled.set(filename, transpileCached(ts, filename, source, {
         target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
-      } }).outputText);
+      }));
     }
     const requireModule = specifier => {
       if (specifier === 'react') return react;

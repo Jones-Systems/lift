@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 const mod = { exports: {} };
-const compiled = ts.transpileModule(readFileSync(resolve(__dirname, '../source-rest.ts'), 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
+const filename = resolve(__dirname, '../source-rest.ts');
+const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+});
 new Function('module', 'exports', compiled)(mod, mod.exports);
 const { createSourceRest } = mod.exports;
 const occurrence = (id, rest_seconds) => ({ id, target: { native: { rest_seconds } } });

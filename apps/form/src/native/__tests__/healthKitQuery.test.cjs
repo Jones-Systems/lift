@@ -3,13 +3,16 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Execute production JS admission/validation with scripted native responses.
 // The fixtures do not implement or prove the Swift journal, aggregation or Apple API.
-const compiled = new Map(['healthKit', 'healthKit.query'].map(name => [name, ts.transpileModule(
-  readFileSync(join(__dirname, '../' + name + '.ts'), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText]));
+const compiled = new Map(['healthKit', 'healthKit.query'].map(name => {
+  const filename = join(__dirname, '../' + name + '.ts');
+  return [name, transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  })];
+}));
 const journalId = '11111111-1111-4111-8111-111111111111';
 const incarnation = '22222222-2222-4222-8222-222222222222';
 const nextCursor = 'hk1:' + journalId + ':33333333-3333-4333-8333-333333333333';

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
 const modules = new Map();
 const transpileCache = new Map();
@@ -19,9 +20,9 @@ function load(file, driverOverride, cache = modules) {
   const module = { exports: {} }; cache.set(file, module);
   let code = transpileCache.get(file);
   if (code === undefined) {
-    code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
+    code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+    });
     transpileCache.set(file, code);
   }
   new Function('require', 'module', 'exports', code)(name => {

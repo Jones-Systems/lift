@@ -4,11 +4,13 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { createHash } = require('node:crypto');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 function load(file, imports = {}) {
   const mod = { exports: {} };
-  const code = ts.transpileModule(readFileSync(join(__dirname, '..', file), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', file);
+  const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   new Function('require', 'module', 'exports', code)(name => {
     if (!(name in imports)) throw new Error(`Unexpected import ${name}`);
     return imports[name];

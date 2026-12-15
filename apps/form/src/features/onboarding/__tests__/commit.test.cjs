@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const transpileCache = new Map();
 // Transpile the actual commit, first-plan decoder and transport error in memory against a synthetic server.
@@ -13,8 +14,9 @@ function loader(stubs = {}) {
     const mod = { exports: {} }; cache.set(file, mod);
     let out = transpileCache.get(file);
     if (out === undefined) {
-      out = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file,
-        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+      out = transpileCached(ts, file, readFileSync(file, 'utf8'), {
+        target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+      });
       transpileCache.set(file, out);
     }
     const req = name => {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Transpile the actual TypeScript modules in memory; the secure store is a recording fake.
 function loader(stubs = {}) {
@@ -10,8 +11,9 @@ function loader(stubs = {}) {
   const load = file => {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} }; cache.set(file, mod);
-    const out = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file,
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+    const out = transpileCached(ts, file, readFileSync(file, 'utf8'), {
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+    });
     const req = name => {
       if (Object.hasOwn(stubs, name)) return stubs[name];
       if (name.startsWith('.')) return load(resolve(dirname(file), name) + '.ts');

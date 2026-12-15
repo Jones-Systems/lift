@@ -1,13 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 const appFile = path.resolve(__dirname, '../nutritionConversation.ts');
 const wireFile = path.resolve(__dirname, '../../../../../services/api/src/integration/nutrition-conversation/wire.ts');
 const source = fs.readFileSync(appFile, 'utf8');
 const moduleUnderTest = { exports: {} };
-new Function('require', 'module', 'exports', ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText)(name => { throw new Error(`Unexpected runtime dependency: ${name}`); }, moduleUnderTest, moduleUnderTest.exports);
+const code = transpileCached(ts, appFile, source, {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+});
+new Function('require', 'module', 'exports', code)(name => { throw new Error(`Unexpected runtime dependency: ${name}`); }, moduleUnderTest, moduleUnderTest.exports);
 const { createNutritionConversation, nutritionWireSchema } = moduleUnderTest.exports;
 const id = number => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 const empty = { conversation: { turns: [], rejectedChoices: [], currentTurnId: null, currentExplanation: null,

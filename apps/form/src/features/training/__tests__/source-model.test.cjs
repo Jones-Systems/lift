@@ -3,11 +3,13 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 function portable(file, imports = {}) {
   const module = { exports: {} };
-  const source = ts.transpileModule(readFileSync(resolve(__dirname, '../../../api/' + file + '.ts'), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = resolve(__dirname, '../../../api/' + file + '.ts');
+  const source = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   new Function('require', 'module', 'exports', source)(name => {
     assert.ok(Object.hasOwn(imports, name), 'Unexpected portable dependency: ' + name);
     return imports[name];
@@ -17,9 +19,10 @@ function portable(file, imports = {}) {
 const transport = portable('transport');
 const codec = portable('trainingCodec', { './transport': transport });
 const moduleValue = { exports: {} };
-const code = ts.transpileModule(readFileSync(resolve(__dirname, '../model.ts'), 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
+const filename = resolve(__dirname, '../model.ts');
+const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+});
 new Function('require', 'module', 'exports', code)(name => {
   if (name === '../../api/client') return { ApiError: transport.ApiError };
   if (name === '../cues/CuesScreen') return { normalizeCues: () => { throw new Error('Not used by source model'); } };

@@ -3,13 +3,15 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Compile exact sources in memory; synthetic fetch/storage only, with no native module or scratch output.
 function load(relative, imports = {}) {
-  const source = readFileSync(path.join(__dirname, relative), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = path.join(__dirname, relative);
+  const source = readFileSync(filename, 'utf8');
+  const compiled = transpileCached(ts, filename, source, {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const module = { exports: {} };
   new Function('require', 'module', 'exports', compiled)(name => {
     assert.ok(Object.hasOwn(imports, name), `Unexpected import ${name}`); return imports[name];
