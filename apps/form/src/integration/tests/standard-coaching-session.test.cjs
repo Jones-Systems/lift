@@ -341,27 +341,29 @@ test('voice interruption Runtime records original id and signal before awaiting 
 });
 
 
-for (const reason of ['navigation', 'logout']) test(`voice exit Runtime scoped host ${reason} follows synchronous consumer stop and cleans only original dictation scope`, async () => {
-  const f = fixture();
-  try {
-    const session = f.activity().createStandardCoaching(noop);
-    await session.props.consumer.start(); await session.props.consumer.finishAndSend(); assert.ok(session.props.consumer.review());
-    const scope = f.ctx().voiceScope, originalDictation = f.dictationAdapters[0];
-    const otherScope = { account: { ...scope.account, authSessionId: 'replacement:2', accountEpoch: scope.account.accountEpoch + 1 }, isCurrent: () => true };
-    f.voice.speech(otherScope); const replacementDictation = f.dictationAdapters.at(-1);
-    const order = [];
-    f.scopeStopObserver = (captured, capturedReason) => {
-      order.push({ captured, capturedReason, aborted: f.handles[0].signal.aborted, review: session.props.consumer.review() });
-    };
-    f.voiceExit({ scope, reason });
-    assert.equal(f.handles[0].signal.aborted, true); assert.equal(session.props.consumer.review(), null);
-    await tick();
-    assert.equal(f.scopedStops.length, 1, 'The admitted exit must stop the private host as well as its Standard consumer.');
-    assert.equal(f.scopedStops[0].scope, scope); assert.equal(f.scopedStops[0].reason, reason);
-    assert.deepEqual(order, [{ captured: scope, capturedReason: reason, aborted: true, review: null }]);
-    assert.equal(originalDictation.cancels, 1); assert.equal(replacementDictation.cancels, 0);
-    assert.equal(f.events.filter(event => Array.isArray(event) && event[0] === 'host-stop').length, 0);
-  } finally { await f.dispose(); }
+test('voice exit Runtime scoped host navigation and logout follow synchronous consumer stop and clean only original dictation scope', async () => {
+  for (const reason of ['navigation', 'logout']) {
+    const f = fixture();
+    try {
+      const session = f.activity().createStandardCoaching(noop);
+      await session.props.consumer.start(); await session.props.consumer.finishAndSend(); assert.ok(session.props.consumer.review());
+      const scope = f.ctx().voiceScope, originalDictation = f.dictationAdapters[0];
+      const otherScope = { account: { ...scope.account, authSessionId: 'replacement:2', accountEpoch: scope.account.accountEpoch + 1 }, isCurrent: () => true };
+      f.voice.speech(otherScope); const replacementDictation = f.dictationAdapters.at(-1);
+      const order = [];
+      f.scopeStopObserver = (captured, capturedReason) => {
+        order.push({ captured, capturedReason, aborted: f.handles[0].signal.aborted, review: session.props.consumer.review() });
+      };
+      f.voiceExit({ scope, reason });
+      assert.equal(f.handles[0].signal.aborted, true); assert.equal(session.props.consumer.review(), null);
+      await tick();
+      assert.equal(f.scopedStops.length, 1, 'The admitted exit must stop the private host as well as its Standard consumer.');
+      assert.equal(f.scopedStops[0].scope, scope); assert.equal(f.scopedStops[0].reason, reason);
+      assert.deepEqual(order, [{ captured: scope, capturedReason: reason, aborted: true, review: null }]);
+      assert.equal(originalDictation.cancels, 1); assert.equal(replacementDictation.cancels, 0);
+      assert.equal(f.events.filter(event => Array.isArray(event) && event[0] === 'host-stop').length, 0);
+    } finally { await f.dispose(); }
+  }
 });
 
 

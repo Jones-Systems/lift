@@ -86,14 +86,11 @@ test('mirrored protocol unions and response fields match the API wire without a 
   assert.match(fs.readFileSync(wireFile, 'utf8'), /nutritionWireSchema = 'form\.nutrition-conversation-wire\/v1'/);
 });
 
-test('missing complete-state validator is unavailable without dispatch or key consumption', async () => {
-  const f = fixture({ stateValidation: undefined });
-  hidden(await f.client.resetFreshEmpty()); hidden(await f.client.submit(input));
-  assert.equal(f.client.getSnapshot().code, 'validation_unavailable');
-  assert.equal(f.calls.length, 0); assert.equal(f.issued(), 0);
-});
-
-test('missing request ownership or malformed validation ports remain unavailable without transport effects', async () => {
+test('missing or malformed validation and request-ownership ports stay unavailable without dispatch or key consumption', async () => {
+  const missing = fixture({ stateValidation: undefined });
+  hidden(await missing.client.resetFreshEmpty()); hidden(await missing.client.submit(input));
+  assert.equal(missing.client.getSnapshot().code, 'validation_unavailable');
+  assert.equal(missing.calls.length, 0); assert.equal(missing.issued(), 0);
   for (const options of [{ captureRequest: undefined }, { stateValidation: { isComplete: true, isFreshEmpty: () => true } }]) {
     const f = fixture(options); hidden(await f.client.resetFreshEmpty());
     assert.equal(f.calls.length, 0); assert.equal(f.issued(), 0);
@@ -167,15 +164,12 @@ test('mutating dependency selector values cannot rebind the captured account or 
   hidden(await f.client.resetFreshEmpty()); assert.equal(f.calls.length, 1);
 });
 
-test('late auth or request invalidation never releases old state', async () => {
+test('auth or request invalidation hides late and previously delivered state', async () => {
   for (const change of ['changeAuth', 'expireRequest']) {
     const f = fixture(); await f.client.resetFreshEmpty(); const wait = deferred(); f.handle(() => wait.promise);
     const pending = f.client.submit(input); f[change](); wait.resolve(response(f.calls[1], answer));
     hidden(await pending); hidden(f.client.getSnapshot()); assert.equal(f.calls.length, 2);
   }
-});
-
-test('completed delivery remains hidden once its original request guard expires', async () => {
   const f = fixture(); await f.client.resetFreshEmpty(); f.expireRequest();
   hidden(f.client.getSnapshot()); hidden(await f.client.snapshot()); assert.equal(f.calls.length, 1);
 });
@@ -207,9 +201,6 @@ test('schema, request, operation, binding, version, completeness and additional-
     const result = await f.client.submit(input); hidden(result); assert.equal(result.code, 'invalid_wire');
     await f.client.snapshot(); assert.equal(f.calls.length, 2);
   }
-});
-
-test('same-binding version may stay equal but may never decrease', async () => {
   const f = fixture(); await f.client.resetFreshEmpty(); f.handle(call => response(call, answer, { stateVersion: 4 }));
   assert.equal((await f.client.submit(input)).stateVersion, 4); assert.equal((await f.client.snapshot()).stateVersion, 4);
   f.handle(call => response(call, answer, { stateVersion: 3 }));
@@ -239,17 +230,14 @@ test('invalid input including actor selectors or oversized unchanged text is rej
   }
 });
 
-test('request guard and repeated correlation IDs fail before a new transport dispatch', async () => {
+test('request guard, repeated correlation IDs and auth change during ID issuance fail before dispatch', async () => {
   const f = fixture(); await f.client.resetFreshEmpty(); f.expireRequest();
   hidden(await f.client.submit(input)); assert.equal(f.calls.length, 1); assert.equal(f.issued(), 1);
   const repeat = fixture({ newRequestId: () => id(1) }); await repeat.client.resetFreshEmpty();
   assert.equal((await repeat.client.submit(input)).code, 'invalid_input'); assert.equal(repeat.calls.length, 1);
-});
-
-test('auth change during request-ID issuance prevents dispatch and never borrows replacement authority', async () => {
-  let f;
-  f = fixture({ newRequestId: () => { f.changeAuth(); return id(1); } });
-  hidden(await f.client.resetFreshEmpty()); assert.equal(f.calls.length, 0);
+  let changing;
+  changing = fixture({ newRequestId: () => { changing.changeAuth(); return id(1); } });
+  hidden(await changing.client.resetFreshEmpty()); assert.equal(changing.calls.length, 0);
 });
 
 test('correction choice, context and text are sent once without trimming or selecting a second job', async () => {

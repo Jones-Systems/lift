@@ -94,8 +94,8 @@ test('stale generation and disposal deny before dispatch, including retained API
   f.flow.dispose(); f.flow.dispose(); await assert.rejects(alias.request('/v1/activity/calendar'), changed(false));
   assert.equal(calls, 0); await f.session.dispose();
 });
-for (const outcome of ['resolve', 'reject']) {
-  test(`late mutation ${outcome} preserves original uncertainty and never dispatches under a new generation`, async () => {
+test('late mutation resolve or reject preserves original uncertainty and never dispatches under a new generation', async () => {
+  for (const outcome of ['resolve', 'reject']) {
     const pending = deferred(); let calls = 0;
     const f = fixture(() => { calls++; return pending.promise; });
     const result = f.flow.ownerInputApi.request('/v1/activity/entries', 'POST', {}, 'original-key');
@@ -103,8 +103,8 @@ for (const outcome of ['resolve', 'reject']) {
     await assert.rejects(result, changed(true));
     await assert.rejects(f.flow.ownerInputApi.request('/v1/activity/entries', 'POST', {}, 'retry-key'), changed(false));
     assert.equal(calls, 1); f.flow.dispose(); await f.session.dispose();
-  });
-}
+  }
+});
 test('late read hides the old private result; transported original uncertainty survives a late read error', async () => {
   for (const original of [false, true]) {
     const pending = deferred(); const f = fixture(() => pending.promise);
