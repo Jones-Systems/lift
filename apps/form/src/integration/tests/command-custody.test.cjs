@@ -1,14 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..'), modules = new Map();
 function load(name) {
   const file = path.resolve(root, name); assert.ok(file.startsWith(root + path.sep));
   if (modules.has(file)) return modules.get(file).exports;
   const module = { exports: {} }; modules.set(file, module);
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('require', 'module', 'exports', code)(name => {
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
     return load(path.relative(root, path.resolve(path.dirname(file), name + '.ts')));
@@ -306,10 +307,11 @@ test('measurement retries capture independent authority without changing origina
   f.changeAuth(); assert.throws(() => original.readAttemptContext(), { code: 'session_changed' });
 });
 
-test('invalid attempt authority and control payloads fail before retaining a command or reserving a retry', () => {
+test('invalid attempt authority, dispatch callbacks and control payloads fail before retaining a command or reserving a retry', () => {
   const f = fixture();
   for (const context of [{}, { manualRetention: { ...authority(decisionA), revision: 2 } },
     { manualRetention: authority(decisionA), headers: { Authorization: 'replacement' } },
+    { manualRetention: authority(decisionA), assertCurrent() { assert.fail('Custody must not invoke a dispatch callback'); } },
     { get manualRetention() { assert.fail('Getter must not execute'); } }]) {
     assert.throws(() => f.owner.hold({ ...access, ...createIntent('invalid-context') }, context), { code: 'invalid_command' });
     assert.deepEqual(f.owner.snapshot(access), []);
@@ -326,7 +328,7 @@ test('invalid attempt authority and control payloads fail before retaining a com
   assert.equal(only(f).retryAvailable, true);
 });
 
-test('control caller validator false or throw preserves unknown rather than accepting a well-shaped receipt', () => {
+test('control confirmation stays unknown when caller validator denies or throws, or when given a current read', () => {
   const response = retention.captureManualRetentionCommandResult({ schema: retention.MANUAL_RETENTION_COMMAND_RESULT_SCHEMA,
     receipt: { operation: 'grant', decisionId: decisionA, outcome: 'granted', decisionRevision: 1 },
     current: { decisionId: decisionA, state: 'granted', revision: 1, statement: retention.MANUAL_RETENTION_STATEMENT_BINDING } });
@@ -335,19 +337,8 @@ test('control caller validator false or throw preserves unknown rather than acce
     const f = fixture({ validateConfirmation }), held = f.hold(grantIntent('denied-control'));
     held.report(confirmed(response)); assert.equal(only(f).effect, 'unknown');
   }
-});
-
-test('current reads cannot become control receipts even when a caller validator returns true', () => {
   const f = fixture({ validateConfirmation: () => true }), held = f.hold(grantIntent('current-is-not-receipt'));
   held.report(confirmed({ schema: retention.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA,
     current: { decisionId: decisionA, state: 'granted', revision: 1, statement: retention.MANUAL_RETENTION_STATEMENT_BINDING } }));
   assert.equal(only(f).effect, 'unknown');
-});
-
-test('custody does not retain dispatch callbacks alongside immutable attempt authority', () => {
-  const f = fixture();
-  assert.throws(() => f.owner.hold({ ...access, ...createIntent('no-retained-callback') }, {
-    manualRetention: authority(decisionA), assertCurrent() { assert.fail('Custody must not invoke a dispatch callback'); },
-  }), { code: 'invalid_command' });
-  assert.deepEqual(f.owner.snapshot(access), []);
 });

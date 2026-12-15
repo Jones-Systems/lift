@@ -117,7 +117,6 @@ test('a confirmed starter uses the saved plan and only leaves once on an explici
 test.each([
   { status: 422, code: 'first_plan_blocked', reason: /confirm a match/ },
   { status: 422, code: 'first_plan_infeasible', reason: /fit your preferences/ },
-  { status: 501, code: 'first_plan_unavailable', reason: /unavailable right now/ },
   { status: 503, code: 'first_plan_preparation_unavailable', reason: /unavailable right now/ },
 ])('$code preserves onboarding and offers a single manual handoff without a plan', async ({ status, code, reason }) => {
   const f = await mount(() => failure(status, code), { skip: code === 'first_plan_blocked' });
@@ -177,7 +176,8 @@ test('unrelated 422 errors do not authorize a manual handoff', async () => {
 
 test('neither recovery action can escape the session that completed onboarding', async () => {
   const f = await mount(() => failure(501, 'first_plan_unavailable'));
-  expect(await screen.findByText(manual)).toBeTruthy();
+  expect(await screen.findByText(/unavailable right now/)).toBeTruthy();
+  expect(screen.getByText(manual)).toBeTruthy();
   f.expire();
   await press(manual);
   await press('Go to Today');

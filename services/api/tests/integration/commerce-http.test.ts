@@ -161,8 +161,7 @@ test('HTTP checkout blocks a second purchase and signed delivery grants only the
   const server = await createServer({ dbPath: d.path, baseURL: origin, secret, runtimeOwner: owner,
     registration: { mode: 'allowlist', emails: [...emails] }, testCommerce: stripe.testCommerce });
   try {
-    const buyer = await login(server, emails[0], true);
-    const other = await login(server, emails[1], true);
+    const [buyer, other] = await Promise.all([login(server, emails[0], true), login(server, emails[1], true)]);
     const { accountId, authUserId, epoch } = buyer.actor;
     await expectError(await request(server, catalog), 401, 'unauthenticated');
     await expectError(await request(server, eligibility), 401, 'unauthenticated');

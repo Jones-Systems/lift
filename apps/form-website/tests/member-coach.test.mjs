@@ -101,18 +101,18 @@ test('capture requires both a local-only choice and an explicit start click', as
   f.pending.reject({ name: 'NotAllowedError' }); await flush(); await f.ui.dispose();
 });
 
-for (const [name, ports, state] of [
-  ['insecure', { secureContext: false }, 'insecure'],
-  ['missing capture API', { mediaDevices: {} }, 'unavailable'],
-  ['missing audio API', { AudioContextClass: undefined }, 'unavailable'],
-]) {
-  test(`${name} is visibly unavailable without a permission request`, async () => {
+test('insecure context and missing capture or audio APIs are visibly unavailable without a permission request', async () => {
+  for (const [, ports, state] of [
+    ['insecure', { secureContext: false }, 'insecure'],
+    ['missing capture API', { mediaDevices: {} }, 'unavailable'],
+    ['missing audio API', { AudioContextClass: undefined }, 'unavailable'],
+  ]) {
     const f = fixture({ ports }); f.choose(); f.start();
     assert.equal(f.ui.snapshot().micState, state); assert.equal(f.ui.snapshot().canStart, false);
     assert.equal(f.calls.length, 0); assert.equal(f.contexts.length, 0);
     await f.ui.dispose();
-  });
-}
+  }
+});
 
 test('a missing account disables capture while authored examples and the demo remain useful', async () => {
   const f = fixture({ account: null }); f.choose(); f.start();

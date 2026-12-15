@@ -258,6 +258,8 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
         api_i, app_i, adapter_i = 0, 1, 2
         api_c = next(i for i, c in enumerate(commands) if c["group"] == "api-compile")
         app_tc = next(i for i, c in enumerate(commands) if c["group"] == "app-transport-compile")
+        renderer = next(i for i, c in enumerate(commands) if c["group"] == "app-renderer")
+        priority = [breadth.command_priority(idx, cmd) for idx, cmd in enumerate(commands)]
         self.assertEqual(deps[api_i], frozenset())
         self.assertEqual(deps[app_i], frozenset())
         self.assertEqual(deps[adapter_i], frozenset())
@@ -268,15 +270,17 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
                 self.assertEqual(deps[idx], frozenset({api_i}))
             elif cmd["group"] == "api-breadth":
                 self.assertEqual(deps[idx], frozenset({api_c}))
+                self.assertLess(priority[renderer], priority[idx])
             elif cmd["group"] in ("app-transport-compile", "app-renderer"):
                 self.assertEqual(deps[idx], frozenset({app_i}))
             elif cmd["group"] == "adapter-unit":
                 self.assertEqual(deps[idx], frozenset({adapter_i}))
             elif cmd["group"] == "app-breadth":
-                expected = {app_tc}
+                expected = {app_i}
                 if any(s.endswith("/manual-progress-http.test.cjs") for s in cmd["test_sources"]):
                     expected.add(api_c)
                 self.assertEqual(deps[idx], frozenset(expected))
+                self.assertLess(priority[idx], priority[app_tc])
         # Shards execute concurrently and aggregate TAP counts + executed_test_files in deterministic order.
         root = self.fixture()
         gate = self.parent / "shard-gate"
@@ -328,6 +332,50 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
         self.assertTrue(receipt["scratch_removed"])
         self.assertFalse((external / ".lift-breadth-run").exists())
         self.assertFalse((root / ".lift-breadth-run").exists())
+
+    def test_subprocesses_receive_private_workspace_home_and_preserve_caches(self):
+        root = self.fixture()
+        ambient = self.parent / "ambient-home"
+        ambient.mkdir(mode=0o755)
+        ambient.chmod(0o755)
+        external = self.parent / "external-scratch-home"
+        external.mkdir(mode=0o700)
+        jest_cache = self.parent / "jest-cache-home"
+        report = self.parent / "home-report.json"
+        output = self.parent / "home-evidence"
+        body = (
+            "import json, os; from pathlib import Path; "
+            "home = Path.home(); meta = home.lstat(); "
+            f"Path({str(report)!r}).write_text(json.dumps({{"
+            "'env_home': os.environ['HOME'], 'path_home': str(home), 'cwd': str(Path.cwd()), "
+            "'mode': meta.st_mode & 0o7777, 'uid': meta.st_uid, 'is_dir': home.is_dir(), "
+            "'is_symlink': home.is_symlink(), 'tmpdir': os.environ['TMPDIR'], "
+            "'npm_cache': os.environ['npm_config_cache']}))"
+        )
+        with patch.dict(os.environ, {"HOME": str(ambient)}), \
+             patch.object(breadth.subprocess, "check_output", return_value="a" * 40), \
+             patch.object(breadth, "admit_storage", return_value={}):
+            status = breadth.execute(root, output, self.contract(body),
+                                     jest_cache=jest_cache, scratch_parent=external)
+        self.assertEqual(status, 0)
+        receipt = json.loads((output / "receipt.json").read_text())
+        observed = json.loads(report.read_text())
+        expected_workspace = external / ".lift-breadth-run"
+        expected_home = expected_workspace / "home"
+        self.assertEqual(Path(observed["env_home"]), expected_home)
+        self.assertEqual(Path(observed["path_home"]), expected_home)
+        self.assertNotEqual(Path(observed["env_home"]), ambient)
+        self.assertEqual(Path(observed["cwd"]), expected_workspace)
+        self.assertEqual(observed["mode"], 0o700)
+        self.assertEqual(observed["uid"], os.getuid())
+        self.assertTrue(observed["is_dir"])
+        self.assertFalse(observed["is_symlink"])
+        self.assertEqual(Path(observed["tmpdir"]), expected_workspace)
+        self.assertEqual(Path(observed["npm_cache"]), expected_workspace / "npm-cache")
+        self.assertTrue(jest_cache.is_dir())
+        self.assertTrue(receipt["scratch_removed"])
+        self.assertFalse(expected_home.exists())
+        self.assertEqual(list(ambient.iterdir()), [])
 
 
 if __name__ == "__main__":

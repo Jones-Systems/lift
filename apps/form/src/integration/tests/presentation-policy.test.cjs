@@ -1,11 +1,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const file = path.resolve(__dirname, '../presentationPolicy.ts');
 const moduleValue = { exports: {} };
-const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+});
 new Function('module', 'exports', code)(moduleValue, moduleValue.exports);
 const { resolvePresentationPolicy } = moduleValue.exports;
 

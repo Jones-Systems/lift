@@ -7,6 +7,7 @@ name: 07-body-session-only
     element:
       id: a-entry-body
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
@@ -25,6 +26,7 @@ name: 07-body-session-only
     element:
       id: a-entry-body
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
@@ -67,6 +69,7 @@ name: 07-body-session-only
     element:
       id: a-entry-body
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:

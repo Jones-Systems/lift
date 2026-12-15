@@ -65,9 +65,9 @@ test('capabilities are port availability within verified scopes, never generatio
   assert.equal(calls, 0);
 });
 
-test('unknown methods and malformed arguments are rejected before identity or data calls', async () => {
+test('unknown methods, malformed arguments and out-of-bounds list inputs are rejected before identity or data calls', async () => {
   let calls = 0;
-  const instance = adapter({ getWorkout: () => { calls++; } }, { verifyIdentity: () => { calls++; } });
+  const instance = adapter({ getWorkout: () => { calls++; }, listWorkouts: () => { calls++; } }, { verifyIdentity: () => { calls++; } });
   for (const name of ['__proto__', 'constructor', 'https://example.invalid', 'deleteWorkout']) {
     error(await instance.dispatch(name, {}), 'unknown_tool');
   }
@@ -76,12 +76,6 @@ test('unknown methods and malformed arguments are rejected before identity or da
     { workoutId: 'workout_1', method: 'DELETE' }, { workoutId: 'workout_1', url: 'https://example.invalid' }]) {
     error(await instance.dispatch('form_get_workout', input), 'invalid_input');
   }
-  assert.equal(calls, 0);
-});
-
-test('list argument bounds reject nonintegers, huge pages and invalid cursors before reads', async () => {
-  let calls = 0;
-  const instance = adapter({ listWorkouts: () => { calls++; } });
   for (const input of [{ limit: 0 }, { limit: 21 }, { limit: 1.5 }, { limit: NaN }, { limit: '10' },
     { before: '' }, { before: 'x'.repeat(513) }, { before: 'http://example.invalid' }, { before: 'x\n' }]) {
     error(await instance.dispatch('form_list_workouts', input), 'invalid_input');

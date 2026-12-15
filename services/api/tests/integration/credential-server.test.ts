@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer, type FormServer, type ServerConfig } from '../../src/server.js';
 import type { SocialProviders } from '../../src/auth.js';
 import type { CredentialMailInput, CredentialMailStatus } from '../../src/credentials/mail.js';
+import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from '../template-db.js';
 
 const baseURL = 'http://127.0.0.1:47832';
+const secret = 'synthetic-credential-server-secret-over-32-characters';
 const email = 'member@synthetic.invalid';
 const password = 'Synthetic-credential-server-password-1234';
 const nextPassword = 'Replacement-credential-server-password-5678';
 const peerAddress = '192.0.2.10';
-type Fixture = Awaited<ReturnType<typeof client>>;
-function client(backend: FormServer) {
+type SeededSignup = { token: string; userId: string };
+type Fixture = ReturnType<typeof client>;
+function client(backend: FormServer, seeded?: SeededSignup) {
   const request = async (path: string, input?: unknown, token?: string, extra: Record<string, string> = {}, signal?: AbortSignal) => {
     const headers = { origin: baseURL, 'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
@@ -32,28 +36,43 @@ function client(backend: FormServer) {
     const token = response.headers.get('set-auth-token'); assert.ok(token);
     return { ...response, token };
   };
-  return { backend, request, signup };
+  return { backend, request, signup, seeded };
 }
-async function fixture(run: (f: Fixture) => Promise<void>, config: Partial<ServerConfig> = {}) {
-  const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
-  const root = mkdtempSync(join(parent, 'credential-server-'));
+async function fixture(run: (f: Fixture) => Promise<void>, config: Partial<ServerConfig> = {}, options: { seeded?: boolean } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'credential-server-'));
+  chmodSync(root, 0o700);
+  const dbPath = join(root, 'synthetic.sqlite');
   let backend: FormServer | undefined;
   const cleanup = () => { try { if (backend?.db.open) backend.close(); } finally { rmSync(root, { recursive: true, force: true }); } };
   const interrupted = () => { cleanup(); process.exit(130); };
   const terminated = () => { cleanup(); process.exit(143); };
   process.once('SIGINT', interrupted); process.once('SIGTERM', terminated);
   try {
-    backend = await createServer({ dbPath: join(root, 'synthetic.sqlite'), baseURL,
-      secret: 'synthetic-credential-server-secret-over-32-characters',
+    let seeded: SeededSignup | undefined;
+    if (options.seeded) {
+      seeded = await copySeededStorageTemplateWithState<SeededSignup>(dbPath, 'credential-server-seeded-v1', async templatePath => {
+        const seed = await createServer({ dbPath: templatePath, baseURL, secret, registration: { mode: 'allowlist', emails: [email] } });
+        try {
+          const result = await client(seed).signup();
+          return { token: result.token, userId: result.body.user.id as string };
+        } finally { await seed.close(); }
+      });
+    } else {
+      await copySeededStorageTemplate(dbPath, 'credential-server-empty-v1', async templatePath => {
+        const seed = await createServer({ dbPath: templatePath, baseURL, secret, registration: { mode: 'allowlist', emails: [email] } });
+        await seed.close();
+      });
+    }
+    backend = await createServer({ dbPath, baseURL, secret,
       registration: { mode: 'allowlist', emails: [email] }, ...config });
-    await run(client(backend));
+    await run(client(backend, seeded));
   } finally {
     process.off('SIGINT', interrupted); process.off('SIGTERM', terminated); cleanup();
   }
 }
 
 test('server denies unregistered auth routes and undefined social providers', () => fixture(async f => {
-  const first = await f.signup();
+  const first = f.seeded!;
   for (const path of ['/update-user', '/delete-user', '/list-sessions', '/email-otp/send-verification-otp', '/phone-number/send-otp']) {
     const response = await f.request('/api/auth' + path, { name: 'Unregistered update' }, first.token);
     assert.equal(response.status, 404, path); assert.equal(response.body.error.code, 'not_found');
@@ -64,7 +83,7 @@ test('server denies unregistered auth routes and undefined social providers', ()
   assert.equal((await f.request('/api/auth/google/challenge', {})).status, 404);
   const user = f.backend.db.prepare('SELECT name FROM "user" WHERE email=?').get(email) as { name: string };
   assert.equal(user.name, 'Synthetic member');
-}, { socialProviders: { apple: undefined } as unknown as SocialProviders }));
+}, { socialProviders: { apple: undefined } as unknown as SocialProviders }, { seeded: true }));
 
 const googleConfig = { socialProviders: { google: { clientId: 'synthetic-web', clientSecret: 'synthetic-only' } } };
 const challengePath = '/api/auth/google/challenge', socialPath = '/api/auth/sign-in/social';
@@ -82,9 +101,13 @@ async function challenge(f: Fixture): Promise<string> {
   return response.body.nonce;
 }
 
+const syntheticRsaKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const syntheticRsaHeader = { alg: 'RS256', kid: 'synthetic-key', typ: 'JWT' } as const;
+const syntheticRsaJwk = Object.freeze({ ...syntheticRsaKeyPair.publicKey.export({ format: 'jwk' }), kid: syntheticRsaHeader.kid, alg: syntheticRsaHeader.alg, use: 'sig' });
+
 function syntheticGoogle(t: TestContext, onKeys?: () => void) {
-  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const header = { alg: 'RS256', kid: 'synthetic-key', typ: 'JWT' };
+  const { privateKey } = syntheticRsaKeyPair;
+  const header = syntheticRsaHeader;
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   let exchangeToken: string | undefined;
   const keys = t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -98,7 +121,7 @@ function syntheticGoogle(t: TestContext, onKeys?: () => void) {
     }
     assert.equal(String(url), 'https://www.googleapis.com/oauth2/v3/certs');
     onKeys?.();
-    return Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: header.kid, alg: header.alg, use: 'sig' }] });
+    return Response.json({ keys: [syntheticRsaJwk] });
   });
   function signToken(overrides: Record<string, unknown>) {
     const iat = Math.floor(Date.now() / 1000);
@@ -260,7 +283,7 @@ test('Google cancellation during key retrieval does not provision a user or leav
 
 test('late Google cancellation revokes only the just-issued session, including on browser callbacks', t => fixture(async f => {
   const { proof, callback } = syntheticGoogle(t);
-  const other = await f.signup();
+  const other = f.seeded!;
   const profile = { email: 'second@synthetic.invalid' };
   const first = await f.request(socialPath, proof(await challenge(f), profile));
   const firstToken = first.headers.get('set-auth-token'); assert.ok(firstToken);
@@ -301,7 +324,7 @@ test('late Google cancellation revokes only the just-issued session, including o
     assert.equal((await f.request('/v1/me', undefined, other.token)).status, 200);
     assert.deepEqual(f.backend.db.prepare('SELECT id FROM session ORDER BY id').all(), original);
   }
-}, { ...googleConfig, registration: { mode: 'allowlist', emails: [email, 'second@synthetic.invalid'] } }));
+}, { ...googleConfig, registration: { mode: 'allowlist', emails: [email, 'second@synthetic.invalid'] } }, { seeded: true }));
 
 test('Google cannot create a closed registration or link to a verified password account by email', async t => {
   const { proof, callback } = syntheticGoogle(t);
@@ -311,8 +334,8 @@ test('Google cannot create a closed registration or link to a verified password 
     assert.equal(f.backend.db.prepare('SELECT 1 FROM "user"').get(), undefined);
   }, { ...googleConfig, registration: { mode: 'closed' } });
   await fixture(async f => {
-    const existing = await f.signup();
-    f.backend.db.prepare('UPDATE "user" SET emailVerified=1 WHERE id=?').run(existing.body.user.id);
+    const existing = f.seeded!;
+    f.backend.db.prepare('UPDATE "user" SET emailVerified=1 WHERE id=?').run(existing.userId);
     const response = await f.request(socialPath, proof(await challenge(f)), existing.token);
     assert.equal(response.status, 401);
     assert.equal(response.headers.has('set-auth-token'), false);
@@ -320,7 +343,7 @@ test('Google cannot create a closed registration or link to a verified password 
     assert.equal(f.backend.db.prepare('SELECT id FROM session').all().length, 1);
     assert.deepEqual(f.backend.db.prepare('SELECT providerId FROM account').all(), [{ providerId: 'credential' }]);
     assert.equal((await f.request('/v1/me', undefined, existing.token)).status, 200);
-  }, googleConfig);
+  }, googleConfig, { seeded: true });
 });
 
 test('server auth composition preserves bounds, peer IP, unavailable default mail, and forced session replacement on password change', () => fixture(async f => {
@@ -328,6 +351,7 @@ test('server auth composition preserves bounds, peer IP, unavailable default mai
   assert.equal(capabilities.status, 200);
   assert.equal(capabilities.body.authentication.emailPassword.passwordRecovery, 'unconfigured');
   assert.equal(capabilities.body.authentication.emailPassword.emailChange, 'unconfigured');
+  const recoveryPromise = f.request('/api/auth/email-otp/request-password-reset', { email });
   const denied = await f.request('/api/auth/sign-up/email', { name: 'Denied', email: 'denied@synthetic.invalid', password });
   assert.equal(denied.status, 403); assert.equal(denied.body.error.code, 'registration_unavailable');
   const extra = await f.request('/api/auth/sign-up/email', { name: 'Extra', email, password, role: 'admin' });
@@ -341,8 +365,6 @@ test('server auth composition preserves bounds, peer IP, unavailable default mai
   assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
   const session = f.backend.db.prepare('SELECT ipAddress FROM session WHERE userId=?').get(first.body.user.id) as { ipAddress: string };
   assert.equal(session.ipAddress, peerAddress);
-  const recovery = await f.request('/api/auth/email-otp/request-password-reset', { email });
-  assert.equal(recovery.status, 501); assert.equal(recovery.body.error.code, 'password_recovery_unavailable');
   assert.equal((await f.request('/api/auth/email-otp/request-email-change', { newEmail: 'new@synthetic.invalid', currentPassword: password }, first.token)).status, 501);
   const second = await f.request('/api/auth/sign-in/email', { email, password });
   assert.equal(second.status, 200, second.text);
@@ -358,27 +380,33 @@ test('server auth composition preserves bounds, peer IP, unavailable default mai
   assert.equal((await f.request('/v1/me', undefined, other)).status, 401);
   const current = await f.request('/v1/me', undefined, replacement);
   assert.equal(current.status, 200); assert.equal(current.body.accountId, me.body.accountId);
+  const recovery = await recoveryPromise;
+  assert.equal(recovery.status, 501); assert.equal(recovery.body.error.code, 'password_recovery_unavailable');
 }));
 
 test('server forwards the injected mail port and reports its current status', async () => {
   const sent: CredentialMailInput[] = [];
   let status: CredentialMailStatus = 'configured_unverified';
+  let notifyFirst!: () => void;
+  const firstSent = new Promise<void>(resolve => { notifyFirst = resolve; });
   await fixture(async f => {
-    const first = await f.signup();
+    const first = f.seeded!;
     for (const next of ['configured_unverified', 'verified'] as const) {
       status = next;
       const capabilities = await f.request('/v1/capabilities');
       assert.equal(capabilities.body.authentication.emailPassword.passwordRecovery, next);
       assert.equal(capabilities.body.authentication.emailPassword.emailChange, next);
     }
-    const recovery = await f.request('/api/auth/email-otp/request-password-reset', { email });
-    assert.equal(recovery.status, 200, recovery.text); assert.deepEqual(recovery.body, { success: true });
-    assert.equal(sent.length, 1); assert.equal(sent[0]!.email, email); assert.equal(sent[0]!.type, 'forget-password');
-    assert.match(sent[0]!.otp, /^[0-9]{8}$/); assert.ok(!recovery.text.includes(sent[0]!.otp));
-    const change = await f.request('/api/auth/email-otp/request-email-change', {
+    const recoveryPromise = f.request('/api/auth/email-otp/request-password-reset', { email });
+    await firstSent;
+    const changePromise = f.request('/api/auth/email-otp/request-email-change', {
       newEmail: 'new@synthetic.invalid', currentPassword: password,
     }, first.token);
-    assert.equal(change.status, 200, change.text); assert.equal(sent.length, 2);
+    const [recovery, change] = await Promise.all([recoveryPromise, changePromise]);
+    assert.equal(recovery.status, 200, recovery.text); assert.deepEqual(recovery.body, { success: true });
+    assert.equal(sent.length, 2); assert.equal(sent[0]!.email, email); assert.equal(sent[0]!.type, 'forget-password');
+    assert.match(sent[0]!.otp, /^[0-9]{8}$/); assert.ok(!recovery.text.includes(sent[0]!.otp));
+    assert.equal(change.status, 200, change.text);
     assert.equal(sent[1]!.email, 'new@synthetic.invalid'); assert.equal(sent[1]!.type, 'change-email');
-  }, { credentialMail: { status: () => status, dispatch: input => { sent.push(input); } } });
+  }, { credentialMail: { status: () => status, dispatch: input => { sent.push(input); if (sent.length === 1) notifyFirst(); } } }, { seeded: true });
 });

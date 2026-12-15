@@ -3,14 +3,16 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 const modules = new Map();
 function load(name) {
   if (!/^\.\/(adapter|analysis|choices|lifecycle|native|types)$/.test(name)) throw new Error('Unexpected dependency');
   if (modules.has(name)) return modules.get(name);
-  const code = ts.transpileModule(readFileSync(join(__dirname, '../capture', name + '.ts'), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '../capture', name + '.ts');
+  const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', code)(load, mod, mod.exports);
   modules.set(name, mod.exports);

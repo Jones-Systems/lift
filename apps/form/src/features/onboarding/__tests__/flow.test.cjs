@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Transpile the actual TypeScript modules in memory; no scratch output and no native modules.
 function loader(stubs = {}) {
@@ -10,8 +11,9 @@ function loader(stubs = {}) {
   const load = file => {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} }; cache.set(file, mod);
-    const out = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file,
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+    const out = transpileCached(ts, file, readFileSync(file, 'utf8'), {
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+    });
     const req = name => {
       if (Object.hasOwn(stubs, name)) return stubs[name];
       if (name.startsWith('.')) return load(resolve(dirname(file), name) + '.ts');
@@ -32,15 +34,12 @@ const account = (onboarding = {}, profile = {}, preferences = {}) => ({
   onboarding: { revision: 4, step: 'name', answers: {}, preferences: {}, status: 'draft', completedAt: null, ...onboarding },
 });
 
-test('the screen order is the account-last sequence', () => {
+test('screen order, chapters, step positions and skippable steps match the account-last sequence', () => {
   assert.deepEqual([...flow.ONBOARDING_SCREENS], ['welcome', 'try', 'name', 'goals', 'experience', 'equipment', 'days', 'length',
     'body', 'work-around', 'work-around-check', 'work-around-pause', 'week', 'commit', 'save', 'building', 'ready', 'reminders']);
   assert.equal(flow.isOnboardingScreen('days'), true);
   assert.equal(flow.isOnboardingScreen('coach'), false);
   assert.ok(flow.screenIndex('week') > flow.screenIndex('work-around-pause'));
-});
-
-test('three chapters count eight questions and the check and pause stay on question 8', () => {
   assert.deepEqual(flow.CHAPTERS.map(c => c.title), ['You', 'Your week', 'Your body']);
   assert.equal(flow.stepPosition('name').label, 'You · 1 of 8');
   assert.equal(flow.stepPosition('days').label, 'Your week · 5 of 8');
@@ -50,13 +49,13 @@ test('three chapters count eight questions and the check and pause stay on quest
   for (const screen of ['welcome', 'try', 'week', 'commit', 'save', 'building', 'ready', 'reminders']) {
     assert.equal(flow.stepPosition(screen), null, screen);
   }
-});
-
-test('Skip is offered on the practice set, body, work-around and commit only', () => {
   assert.deepEqual(flow.ONBOARDING_SCREENS.filter(flow.isSkippable), ['try', 'body', 'work-around', 'commit']);
 });
 
-test('spreadWeekdays starts today with rest days between and returns Monday first', () => {
+test('weekdayOf and spreadWeekdays use Monday-first local calendar rules with rest days between', () => {
+  assert.equal(flow.weekdayOf(new Date(2026, 11, 1)), 2);
+  assert.equal(flow.weekdayOf(new Date(2026, 11, 6)), 7);
+  assert.equal(flow.weekdayOf(new Date(2026, 11, 7)), 1);
   assert.deepEqual(flow.spreadWeekdays(3, 2), [2, 4, 6]);
   assert.deepEqual(flow.spreadWeekdays(2, 1), [1, 4]);
   assert.deepEqual(flow.spreadWeekdays(4, 1), [1, 3, 5, 7]);
@@ -74,12 +73,6 @@ test('spreadWeekdays starts today with rest days between and returns Monday firs
   }
   assert.throws(() => flow.spreadWeekdays(6, 1), RangeError);
   assert.throws(() => flow.spreadWeekdays(3, 0), RangeError);
-});
-
-test('weekdayOf uses Monday as 1 from the local calendar', () => {
-  assert.equal(flow.weekdayOf(new Date(2026, 11, 1)), 2);
-  assert.equal(flow.weekdayOf(new Date(2026, 11, 6)), 7);
-  assert.equal(flow.weekdayOf(new Date(2026, 11, 7)), 1);
 });
 
 test('draftFromAccount carries structured answers and asked preferences, never notes or coach style', () => {

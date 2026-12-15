@@ -13,6 +13,7 @@ appId: com.jonessystems.form.private
     element:
       id: body-value-input
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: true
 - tapOn:
@@ -29,6 +30,7 @@ appId: com.jonessystems.form.private
       above:
         id: body-measure-commit
     direction: DOWN
+    speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:

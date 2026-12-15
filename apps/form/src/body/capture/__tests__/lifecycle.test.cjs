@@ -3,14 +3,16 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Original guards and synthetic opaque handles only; transpilation stays in memory and creates no native or file-write effect.
 const modules = new Map();
 function load(file) {
   if (modules.has(file)) return modules.get(file);
-  const compiled = ts.transpileModule(readFileSync(join(__dirname, '..', `${file}.ts`), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '..', `${file}.ts`);
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
     if (!/^\.\/(native|types|adapter|choices|lifecycle|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
@@ -56,7 +58,7 @@ function fixture(overrides = {}) {
     revokeAuth: () => { authCurrent = false; }, revokeBody: () => { bodyGeneration++; } };
 }
 
-test('composition preserves distinct photo/derived consent versions and freezes original snapshots', () => {
+test('composition preserves distinct photo/derived consent versions, mixed choices, and freezes snapshots', () => {
   const input = source();
   input.choices = { photos: retained('photo-v2'), derived: retained('derived-v7') };
   const result = composeCaptureChoice(input, fence);
@@ -65,17 +67,14 @@ test('composition preserves distinct photo/derived consent versions and freezes 
   input.choices.photos.consentVersion = 'replacement'; input.choices.derived.choice = 'session_only';
   assert.deepEqual(result.choice, { photos: retained('photo-v2'), derived: retained('derived-v7') });
   assert.equal(Object.isFrozen(result) && Object.isFrozen(result.choice) && Object.isFrozen(result.choice.photos), true);
-});
-
-test('mixed session-only/retain choices preserve exact versions without selecting processing or granting storage', () => {
   for (const processing of [null, 'manual_entry']) {
     for (const purpose of ['photos', 'derived']) {
-      const input = { ...source(), processing };
-      input.choices[purpose] = retained(' version-seen-by-user ');
-      const result = composeCaptureChoice(input, fence);
-      assert.equal(result.status, 'ready');
-      assert.deepEqual(result.choice, input.choices);
-      assert.deepEqual(Object.keys(result).sort(), ['choice', 'status']);
+      const mixed = { ...source(), processing };
+      mixed.choices[purpose] = retained(' version-seen-by-user ');
+      const composed = composeCaptureChoice(mixed, fence);
+      assert.equal(composed.status, 'ready');
+      assert.deepEqual(composed.choice, mixed.choices);
+      assert.deepEqual(Object.keys(composed).sort(), ['choice', 'status']);
     }
   }
 });

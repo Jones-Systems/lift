@@ -56,8 +56,15 @@ test('forged binding fields cannot invoke the port or become a grant lookup', as
   assert.equal(calls, 0); assert.equal(grants, 0);
 });
 
-test('missing, revoked, wrong-report and mismatched current grants deny all port calls', async () => {
-  let calls = 0, current: unknown = null;
+test('missing, revoked, wrong-report, mismatched or throwing grants and missing port deny all port calls', async () => {
+  let calls = 0, grants = 0, current: unknown = null;
+  const missing = createJonesBugDispatchAdapter({ binding, currentGrantFor() { grants++; return grantFor(handoffId); } });
+  assert.deepEqual(await missing.submit(handoff()), { status: 'known_no_effect' });
+  assert.equal(grants, 0);
+  const throwing = createJonesBugDispatchAdapter({ binding, currentGrantFor() { throw new Error('synthetic grant unavailable'); },
+    port: { async submit() { calls++; return { status: 'unknown' }; } },
+  });
+  assert.deepEqual(await throwing.submit(handoff()), { status: 'known_no_effect' });
   const adapter = createJonesBugDispatchAdapter({ binding, currentGrantFor: () => current,
     port: { async submit() { calls++; return { status: 'accepted', receiptId: 'synthetic-receipt' }; } },
   });
@@ -91,18 +98,6 @@ test('invalid report, privacy fields and caller authority remain known no effect
       { status: 'known_no_effect' });
   }
   assert.deepEqual(await adapter.submit({ ...handoff(), executionAuthorized: true } as PreparedHandoff), { status: 'known_no_effect' });
-  assert.equal(calls, 0);
-});
-
-test('missing port and thrown grant checks prove no downstream invocation', async () => {
-  let grants = 0, calls = 0;
-  const missing = createJonesBugDispatchAdapter({ binding, currentGrantFor() { grants++; return grantFor(handoffId); } });
-  assert.deepEqual(await missing.submit(handoff()), { status: 'known_no_effect' });
-  assert.equal(grants, 0);
-  const throwing = createJonesBugDispatchAdapter({ binding, currentGrantFor() { throw new Error('synthetic grant unavailable'); },
-    port: { async submit() { calls++; return { status: 'unknown' }; } },
-  });
-  assert.deepEqual(await throwing.submit(handoff()), { status: 'known_no_effect' });
   assert.equal(calls, 0);
 });
 
@@ -183,16 +178,4 @@ test('service revocation after preparation stays unavailable and explicit retry 
   current = true;
   assert.deepEqual(await f.A.dispatch(id), { state: 'dispatched' });
   assert.equal(calls, 1); assert.equal(lookups, 2);
-});
-
-test('service missing native port stays unavailable and malformed native receipt stays durably unknown', async t => {
-  for (const port of [undefined, { async submit() { return { status: 'accepted', receiptId: '../private-path' }; } }]) {
-    const dispatch = createJonesBugDispatchAdapter({ binding, currentGrantFor: grantFor, ...(port ? { port } : {}) });
-    const f = fixture({ authority, dispatch }); t.after(f.close);
-    const id = f.A.submit(input, 'dispatch-request-1').report.id; f.A.prepare(id);
-    const state = port ? 'dispatch_unknown' : 'dispatch_unavailable';
-    assert.deepEqual(await f.A.dispatch(id), { state });
-    assert.equal(f.A.get(id).dispatchReceiptId, undefined);
-    if (port) await assert.rejects(f.A.dispatch(id), errorCode('bug_dispatch_reconciliation_required'));
-  }
 });

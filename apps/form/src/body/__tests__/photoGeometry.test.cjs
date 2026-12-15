@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 function loadGeometry() {
-  const source = readFileSync(join(__dirname, '../capture/analysis.ts'), 'utf8');
-  const code = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, '../capture/analysis.ts');
+  const source = readFileSync(filename, 'utf8');
+  const code = transpileCached(ts, filename, source, {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', code)(name => {
     throw new Error(`Unexpected geometry dependency ${name}`);

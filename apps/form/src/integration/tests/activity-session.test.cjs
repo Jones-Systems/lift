@@ -52,21 +52,15 @@ test('late old-session read never releases private result', async () => {
   await assert.rejects(result, changed(false));
   await session.dispose();
 });
-test('late mutation acknowledgment preserves original uncertainty without new-session retry', async () => {
-  const pending = deferred();
-  const { session, expire } = fixture(() => pending.promise);
-  const result = session.resources.createCalendar('America/New_York', key());
-  expire(); pending.resolve({ revision: 1 });
-  await assert.rejects(result, changed(true));
-  await session.dispose();
-});
-test('late mutation rejection also reserves the old operation outcome', async () => {
-  const pending = deferred();
-  const { session, expire } = fixture(() => pending.promise);
-  const result = session.resources.createCalendar('America/New_York', key());
-  expire(); pending.reject(new Error('synthetic connection loss'));
-  await assert.rejects(result, changed(true));
-  await session.dispose();
+test('late mutation acknowledgment or rejection preserves original uncertainty without new-session retry', async () => {
+  for (const outcome of ['resolve', 'reject']) {
+    const pending = deferred();
+    const { session, expire } = fixture(() => pending.promise);
+    const result = session.resources.createCalendar('America/New_York', key());
+    expire(); pending[outcome](outcome === 'resolve' ? { revision: 1 } : new Error('synthetic connection loss'));
+    await assert.rejects(result, changed(true));
+    await session.dispose();
+  }
 });
 test('disposed resource aliases remain unusable and dispose is idempotent', async () => {
   let calls = 0;
@@ -112,38 +106,26 @@ test('root session exposes only the dedicated Activity owner-input channel', asy
   await session.dispose();
 });
 
-test('current session exposes the supplied secure command key issuer', async () => {
+test('secure command key issuer serves current sessions and rejects invalidated or disposed sessions without consuming keys', async () => {
   let calls = 0;
   const issued = [key(), 'b72b62f0-699f-43c8-a848-dedac08b6a58'];
-  const { session } = fixture(async () => {}, 'current-key-session', () => issued[calls++]);
+  const current = fixture(async () => {}, 'current-key-session', () => issued[calls++]);
   try {
-    assert.equal(session.newSecureKey(), issued[0]);
-    assert.equal(session.newSecureKey(), issued[1]);
+    assert.equal(current.session.newSecureKey(), issued[0]);
+    assert.equal(current.session.newSecureKey(), issued[1]);
     assert.equal(calls, 2);
-  } finally { await session.dispose(); }
-});
+  } finally { await current.session.dispose(); }
 
-test('invalidated session rejects secure key issuance before consuming the issuer', async () => {
-  let calls = 0;
-  const { session, expire } = fixture(async () => {}, 'old-key-session', () => { calls++; return key(); });
-  const issue = session.newSecureKey;
-  try {
-    assert.equal(issue(), key());
-    expire();
-    assert.throws(issue, changed(false));
-    assert.throws(() => session.newSecureKey(), changed(false));
-    assert.equal(calls, 1);
-  } finally { await session.dispose(); }
-});
-
-test('disposed session rejects retained secure key issuers without consuming a key', async () => {
-  let calls = 0;
-  const { session } = fixture(async () => {}, 'disposed-key-session', () => { calls++; return key(); });
-  const issue = session.newSecureKey;
-  try {
-    await session.dispose();
-    assert.throws(issue, changed(false));
-    assert.throws(() => session.newSecureKey(), changed(false));
-    assert.equal(calls, 0);
-  } finally { await session.dispose(); }
+  for (const end of ['expire', 'dispose']) {
+    let issuedCount = 0;
+    const f = fixture(async () => {}, `${end}-key-session`, () => { issuedCount++; return key(); });
+    const issue = f.session.newSecureKey;
+    try {
+      if (end === 'expire') { assert.equal(issue(), key()); f.expire(); }
+      else await f.session.dispose();
+      assert.throws(issue, changed(false));
+      assert.throws(() => f.session.newSecureKey(), changed(false));
+      assert.equal(issuedCount, end === 'expire' ? 1 : 0);
+    } finally { await f.session.dispose(); }
+  }
 });

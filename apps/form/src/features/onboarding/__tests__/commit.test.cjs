@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const transpileCache = new Map();
 // Transpile the actual commit, first-plan decoder and transport error in memory against a synthetic server.
@@ -13,8 +14,9 @@ function loader(stubs = {}) {
     const mod = { exports: {} }; cache.set(file, mod);
     let out = transpileCache.get(file);
     if (out === undefined) {
-      out = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file,
-        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+      out = transpileCached(ts, file, readFileSync(file, 'utf8'), {
+        target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+      });
       transpileCache.set(file, out);
     }
     const req = name => {
@@ -290,30 +292,24 @@ test('a 401 stops the commit, sends nothing further and keeps the draft', async 
   assert.deepEqual(h.statuses().slice(-1), ['plan:running']);
 });
 
-test('first_plan_unavailable finishes the plan stage with no plan and skips the template', async () => {
-  const srv = server();
-  srv.faults.first = [{ error: new ApiError(501, 'first_plan_unavailable', 'Synthetic unavailable.') }];
-  const h = harness(srv);
-  const { plan, account } = await h.pending;
-  assert.equal(plan, null);
-  assert.equal(account.onboarding.status, 'completed');
-  assert.deepEqual(h.statuses().slice(-3), ['plan:running', 'plan:done', 'schedule:skipped']);
-  assert.equal(srv.calls.some(c => c[0].includes('schedule')), false);
-  assert.equal(h.drafts.cleared, 1);
-});
-
-test('blocked preparation keeps the completed account and never schedules or generates a substitute', async () => {
-  const srv = server();
-  srv.faults.first = [{ error: new ApiError(422, 'first_plan_blocked', 'No qualified plan was saved.') }];
-  const h = harness(srv, { firstPlan: () => assert.fail('Unexpected generator') });
-  const { plan, account } = await h.pending;
-  assert.equal(plan, null);
-  assert.equal(account.onboarding.status, 'completed');
-  assert.deepEqual(account.profile.goals, draft().answers.goals);
-  assert.deepEqual(srv.state.plans, []);
-  assert.deepEqual(h.statuses().slice(-3), ['plan:running', 'plan:done', 'schedule:skipped']);
-  assert.equal(srv.calls.at(-1)[0], 'POST /v1/plans/first');
-  assert.equal(h.drafts.cleared, 1);
+test('unavailable or blocked first-plan preparation keeps the completed account without scheduling or substituting', async () => {
+  for (const [status, code, message] of [
+    [501, 'first_plan_unavailable', 'Synthetic unavailable.'],
+    [422, 'first_plan_blocked', 'No qualified plan was saved.'],
+  ]) {
+    const srv = server();
+    srv.faults.first = [{ error: new ApiError(status, code, message) }];
+    const h = harness(srv, { firstPlan: () => assert.fail('Unexpected generator') });
+    const { plan, account } = await h.pending;
+    assert.equal(plan, null);
+    assert.equal(account.onboarding.status, 'completed');
+    assert.deepEqual(account.profile.goals, draft().answers.goals);
+    assert.deepEqual(srv.state.plans, []);
+    assert.deepEqual(h.statuses().slice(-3), ['plan:running', 'plan:done', 'schedule:skipped']);
+    assert.equal(srv.calls.some(c => c[0].includes('schedule')), false);
+    assert.equal(srv.calls.at(-1)[0], 'POST /v1/plans/first');
+    assert.equal(h.drafts.cleared, 1);
+  }
 });
 
 test('a later preparation gap cannot resolve a lost first-plan receipt or rotate the key', async () => {
@@ -335,31 +331,29 @@ test('a later preparation gap cannot resolve a lost first-plan receipt or rotate
   assert.deepEqual(posts, [posts[0], posts[0], posts[0]]);
 });
 
-test('a session change between steps sends nothing further', async () => {
-  const srv = server();
-  const original = srv.resources.completeOnboarding;
-  let h;
-  srv.resources.completeOnboarding = async (...args) => { const value = await original(...args); h.session.current = false; return value; };
-  h = harness(srv);
-  const { error } = await h.settled;
-  assert.equal(error.reason, 'session_changed');
-  assert.equal(srv.calls.at(-1)[0], 'POST /v1/me/onboarding/complete');
-  assert.deepEqual(h.statuses(), ['answers:running', 'answers:done', 'complete:running']);
-  assert.equal(h.drafts.cleared, 0);
-});
+test('a session change between steps or before a retry sends nothing further', async () => {
+  const between = server();
+  const original = between.resources.completeOnboarding;
+  let h1;
+  between.resources.completeOnboarding = async (...args) => { const value = await original(...args); h1.session.current = false; return value; };
+  h1 = harness(between);
+  const { error: betweenError } = await h1.settled;
+  assert.equal(betweenError.reason, 'session_changed');
+  assert.equal(between.calls.at(-1)[0], 'POST /v1/me/onboarding/complete');
+  assert.deepEqual(h1.statuses(), ['answers:running', 'answers:done', 'complete:running']);
+  assert.equal(h1.drafts.cleared, 0);
 
-test('a retry after the session changed sends nothing', async () => {
-  const srv = server();
-  srv.faults.complete = [{ error: unknownError() }];
-  const h = harness(srv);
-  await until(h, () => h.last()?.status === 'unknown');
-  const before = srv.calls.length, events = h.events.length;
-  h.session.current = false;
-  h.last().retry();
-  const { error } = await h.settled;
-  assert.equal(error.reason, 'session_changed');
-  assert.equal(srv.calls.length, before);
-  assert.equal(h.events.length, events);
+  const retrying = server();
+  retrying.faults.complete = [{ error: unknownError() }];
+  const h2 = harness(retrying);
+  await until(h2, () => h2.last()?.status === 'unknown');
+  const before = retrying.calls.length, events = h2.events.length;
+  h2.session.current = false;
+  h2.last().retry();
+  const { error: retryError } = await h2.settled;
+  assert.equal(retryError.reason, 'session_changed');
+  assert.equal(retrying.calls.length, before);
+  assert.equal(h2.events.length, events);
 });
 
 test('the injected local generator runs once and its exact fields and key are resent after an unknown result', async () => {

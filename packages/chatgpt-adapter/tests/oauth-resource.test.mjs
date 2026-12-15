@@ -61,29 +61,31 @@ test('token shape, issuer, audience, expiry and safe verifier failure reject bef
   } finally { await handler.close(); }
 });
 
-for (const mode of ['legacy', { pin: '2026-07-28' }]) test(`OAuth offline official client, raw metadata and scoped reads (${JSON.stringify(mode)})`, async () => {
-  const f = oauthFixture(), handler = createFormOAuthResourceHandler(f.options);
-  let raw;
-  const client = new Client({ name: 'form-oauth-offline', version: '1.0.0' }, { versionNegotiation: { mode } });
-  const transport = new StreamableHTTPClientTransport(new URL(resourceUrl), { fetch: async (input, init) => {
-    const request = new Request(input, init);
-    request.headers.set('host', 'form.example'); request.headers.set('authorization', 'Bearer synthetic-a');
-    const body = request.method === 'POST' ? await request.clone().json() : null;
-    const response = await handler.fetch(request);
-    if (body?.method === 'tools/list') raw = await wire(response.clone());
-    return response;
-  } });
-  try {
-    await client.connect(transport);
-    assert.equal((await client.listTools()).tools.length, 5);
-    for (const descriptor of raw.result.tools) assert.deepEqual(descriptor.securitySchemes, descriptor._meta.securitySchemes);
-    const result = await client.callTool({ name: 'form_get_workout', arguments: { workoutId: 'workout_1' } });
-    assert.equal(result.structuredContent.ok, true);
-    assert.equal(result.structuredContent.data.sets[0].status, 'voided');
-    assert.ok(!JSON.stringify(result).includes('SYNTHETIC_PRIVATE'));
-    assert.deepEqual(f.state.seen, ['account_a']);
-    assert.deepEqual(f.state.guards, ['authority-before', 'account-before', 'account-after', 'authority-after']);
-  } finally { await client.close(); await handler.close(); }
+test('OAuth offline official client, raw metadata and scoped reads across protocol modes', async () => {
+  for (const mode of ['legacy', { pin: '2026-07-28' }]) {
+    const f = oauthFixture(), handler = createFormOAuthResourceHandler(f.options);
+    let raw;
+    const client = new Client({ name: 'form-oauth-offline', version: '1.0.0' }, { versionNegotiation: { mode } });
+    const transport = new StreamableHTTPClientTransport(new URL(resourceUrl), { fetch: async (input, init) => {
+      const request = new Request(input, init);
+      request.headers.set('host', 'form.example'); request.headers.set('authorization', 'Bearer synthetic-a');
+      const body = request.method === 'POST' ? await request.clone().json() : null;
+      const response = await handler.fetch(request);
+      if (body?.method === 'tools/list') raw = await wire(response.clone());
+      return response;
+    } });
+    try {
+      await client.connect(transport);
+      assert.equal((await client.listTools()).tools.length, 5);
+      for (const descriptor of raw.result.tools) assert.deepEqual(descriptor.securitySchemes, descriptor._meta.securitySchemes);
+      const result = await client.callTool({ name: 'form_get_workout', arguments: { workoutId: 'workout_1' } });
+      assert.equal(result.structuredContent.ok, true);
+      assert.equal(result.structuredContent.data.sets[0].status, 'voided');
+      assert.ok(!JSON.stringify(result).includes('SYNTHETIC_PRIVATE'));
+      assert.deepEqual(f.state.seen, ['account_a']);
+      assert.deepEqual(f.state.guards, ['authority-before', 'account-before', 'account-after', 'authority-after']);
+    } finally { await client.close(); await handler.close(); }
+  }
 });
 
 test('per-tool scope denial challenges only that permission and never reads data', async () => {
@@ -228,55 +230,57 @@ test('expiry or close during the final authority check prevents disclosure', asy
   }
 });
 
-for (const mode of ['legacy', { pin: '2026-07-28' }]) test(`raw OAuth tool errors discard data and preserve fresh denial (${JSON.stringify(mode)})`, async () => {
-  for (const scenario of ['invalid_token', 'insufficient_scope', 'account', 'backend', 'late-account', 'late-backend', 'late-auth-change']) {
-    const f = oauthFixture(), bind = f.options.bindAuthorization;
-    f.options.bindAuthorization = token => {
-      const binding = bind(token);
-      return { ...binding, assertCurrent() {
-        const check = ++f.state.checks;
-        if (check === 3 && scenario.startsWith('late-')) {
-          if (scenario === 'late-account') throw new FormAuthorizationError('account_unavailable');
-          if (scenario === 'late-backend') throw new Error('SYNTHETIC_PROVIDER_SECRET');
-          throw new FormAuthorizationError('insufficient_scope');
+test('raw OAuth tool errors discard data and preserve fresh denial across protocol modes', async () => {
+  for (const mode of ['legacy', { pin: '2026-07-28' }]) {
+    for (const scenario of ['invalid_token', 'insufficient_scope', 'account', 'backend', 'late-account', 'late-backend', 'late-auth-change']) {
+      const f = oauthFixture(), bind = f.options.bindAuthorization;
+      f.options.bindAuthorization = token => {
+        const binding = bind(token);
+        return { ...binding, assertCurrent() {
+          const check = ++f.state.checks;
+          if (check === 3 && scenario.startsWith('late-')) {
+            if (scenario === 'late-account') throw new FormAuthorizationError('account_unavailable');
+            if (scenario === 'late-backend') throw new Error('SYNTHETIC_PROVIDER_SECRET');
+            throw new FormAuthorizationError('insufficient_scope');
+          }
+          return true;
+        }, withCurrentRead(context, read) {
+          binding.withCurrentRead(context, read);
+          if (scenario === 'account') throw new FormAuthorizationError('account_unavailable');
+          if (scenario === 'backend') throw new Error('SYNTHETIC_PROVIDER_SECRET');
+          throw new FormAuthorizationError(scenario === 'insufficient_scope' ? scenario : 'invalid_token');
+        } };
+      };
+      const handler = createFormOAuthResourceHandler(f.options);
+      const body = callRequest();
+      if (mode !== 'legacy') body.params._meta = {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': {},
+      };
+      const headers = mode === 'legacy' ? {} : {
+        'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': body.method, 'Mcp-Name': body.params.name,
+      };
+      try {
+        const response = await handler.fetch(oauthRequest(body, headers));
+        const raw = await wire(response), serialized = JSON.stringify(raw);
+        assert.equal(f.state.reads, 1);
+        assert.ok(!serialized.includes('workout_1')); assert.ok(!serialized.includes('sets'));
+        assert.ok(!serialized.includes('SYNTHETIC')); assert.ok(!serialized.includes('external|'));
+        if (['invalid_token', 'insufficient_scope'].includes(scenario)) {
+          assert.equal(response.status, 200);
+          assert.equal(raw.result.isError, true);
+          assert.equal(raw.result.structuredContent.ok, false);
+          assert.equal(Object.hasOwn(raw.result.structuredContent, 'data'), false);
+          const [challenge] = raw.result._meta['mcp/www_authenticate'];
+          assert.ok(challenge.includes(`error="${scenario}"`));
+          assert.ok(challenge.includes('error_description="'));
+          assert.ok(challenge.includes('resource_metadata="https://form.example/.well-known/oauth-protected-resource/mcp"'));
+        } else {
+          assert.equal(response.status, scenario.includes('backend') ? 503 : 403);
+          assert.ok(!serialized.includes('mcp/www_authenticate'));
+          if (scenario !== 'late-auth-change') assert.equal(response.headers.get('www-authenticate'), null);
         }
-        return true;
-      }, withCurrentRead(context, read) {
-        binding.withCurrentRead(context, read);
-        if (scenario === 'account') throw new FormAuthorizationError('account_unavailable');
-        if (scenario === 'backend') throw new Error('SYNTHETIC_PROVIDER_SECRET');
-        throw new FormAuthorizationError(scenario === 'insufficient_scope' ? scenario : 'invalid_token');
-      } };
-    };
-    const handler = createFormOAuthResourceHandler(f.options);
-    const body = callRequest();
-    if (mode !== 'legacy') body.params._meta = {
-      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-      'io.modelcontextprotocol/clientCapabilities': {},
-    };
-    const headers = mode === 'legacy' ? {} : {
-      'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': body.method, 'Mcp-Name': body.params.name,
-    };
-    try {
-      const response = await handler.fetch(oauthRequest(body, headers));
-      const raw = await wire(response), serialized = JSON.stringify(raw);
-      assert.equal(f.state.reads, 1);
-      assert.ok(!serialized.includes('workout_1')); assert.ok(!serialized.includes('sets'));
-      assert.ok(!serialized.includes('SYNTHETIC')); assert.ok(!serialized.includes('external|'));
-      if (['invalid_token', 'insufficient_scope'].includes(scenario)) {
-        assert.equal(response.status, 200);
-        assert.equal(raw.result.isError, true);
-        assert.equal(raw.result.structuredContent.ok, false);
-        assert.equal(Object.hasOwn(raw.result.structuredContent, 'data'), false);
-        const [challenge] = raw.result._meta['mcp/www_authenticate'];
-        assert.ok(challenge.includes(`error="${scenario}"`));
-        assert.ok(challenge.includes('error_description="'));
-        assert.ok(challenge.includes('resource_metadata="https://form.example/.well-known/oauth-protected-resource/mcp"'));
-      } else {
-        assert.equal(response.status, scenario.includes('backend') ? 503 : 403);
-        assert.ok(!serialized.includes('mcp/www_authenticate'));
-        if (scenario !== 'late-auth-change') assert.equal(response.headers.get('www-authenticate'), null);
-      }
-    } finally { await handler.close(); }
+      } finally { await handler.close(); }
+    }
   }
 });

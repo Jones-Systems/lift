@@ -110,15 +110,12 @@ async function openCheckIn() {
 }
 afterEach(async () => { await cleanup(); });
 
-test.each([
-  { change: 'sign-in generation', next: { sessionGeneration: 'second' } },
-  { change: 'account', next: { account: { ...account, accountId: 'replacement' } } },
-])('a warning survives a tab round trip and clears when the $change changes while Coach is hidden', async ({ next }) => {
+test('a warning survives a tab round trip and clears when the sign-in generation or account changes while Coach is hidden', async () => {
   const { view, props, calls } = await mount();
+  const warning = /Keep weight off the hot, swollen joint/;
   await openCheckIn();
   await press('More symptoms');
   await fireEvent.press(screen.getByRole('radio', { name: 'A hot, swollen joint' }));
-  const warning = /Keep weight off the hot, swollen joint/;
   expect(screen.getByText(warning)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Other warning signs' })).toBeTruthy();
 
@@ -131,7 +128,16 @@ test.each([
   expect(screen.queryByRole('button', { name: 'Review answers' })).toBeNull();
 
   await tab('Workout');
-  await view.rerender(<TrainingSlot {...props} {...next} />);
+  await view.rerender(<TrainingSlot {...props} sessionGeneration="second" />);
+  await openCheckIn();
+  expect(await screen.findByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
+  expect(screen.queryByText(warning)).toBeNull();
+
+  await press('More symptoms');
+  await fireEvent.press(screen.getByRole('radio', { name: 'A hot, swollen joint' }));
+  expect(screen.getByText(warning)).toBeTruthy();
+  await tab('Workout');
+  await view.rerender(<TrainingSlot {...props} sessionGeneration="second" account={{ ...account, accountId: 'replacement' }} />);
   await openCheckIn();
   expect(await screen.findByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
   expect(screen.queryByText(warning)).toBeNull();

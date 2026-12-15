@@ -7,8 +7,11 @@ import { createConfirmedCaptureHost, confirmedCaptureKind, confirmedCaptureOpera
   type CaptureContent } from '../../../src/integration/first-plan/confirmed-capture.js';
 import { createR1CaptureContentPort, r1IntakeContentDigest, r1IntakeDefinition,
   type R1ContentAuthority } from '../../../src/integration/first-plan/r1-intake-content.js';
+import { bindSuppressionAuthority } from '../../../src/lifecycle/guards.js';
+import type { AccountContext } from '../../../src/lifecycle/types.js';
 import { inspectConstraintCapture, type ConstraintCapture } from '../../../src/planning/constraints/confirmed-capture.js';
-import { fixture as accountFixture } from '../account-modules/fixture.js';
+import { cloneMemoryDatabase } from '../../template-db.js';
+import { install, suppressionLedger } from '../account-modules/fixture.js';
 
 // Invented content exercises persistence only; no production consent or clinical authority is supplied.
 const content: CaptureContent = {
@@ -27,8 +30,28 @@ const payload = {
   consent: { decision: 'granted' as const, statementId: 'synthetic-consent', statementRevision: '1' },
 };
 const code = (value: string) => (error: unknown) => error instanceof DomainError && error.code === value;
+function fastAccountFixture() {
+  const db = cloneMemoryDatabase('first-plan-account-modules-v1', seed => {
+    install(seed);
+    const authority = suppressionLedger(); bindSuppressionAuthority(seed, authority.ledger);
+    const domain = new Domain(seed);
+    for (const id of ['one', 'two']) {
+      seed.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)').run(id, id, `${id}@synthetic.invalid`, 1, 1);
+      domain.account(id, id);
+      seed.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, 1, 1, 1);
+    }
+  });
+  const authority = suppressionLedger(); bindSuppressionAuthority(db, authority.ledger);
+  db.prepare('UPDATE session SET expiresAt=?').run(Date.now() + 600000);
+  const actor = (id: string): AccountContext => {
+    const row = db.prepare('SELECT id FROM form_accounts WHERE auth_user_id=?').get(id) as { id: string };
+    return { accountId: row.id, authUserId: id, sessionId: id, epoch: 0 };
+  };
+  return { db, one: actor('one'), two: actor('two'), close: () => db.close() };
+}
+
 function fixture(t: TestContext) {
-  const f = accountFixture(); t.after(f.close);
+  const f = fastAccountFixture(); t.after(f.close);
   const domain = new Domain(f.db), writer = createCanonicalAccountWriter(f.db);
   let current: CaptureContent | null = structuredClone(content);
   const host = createConfirmedCaptureHost(domain, writer, { readWithinWrite: actor => {

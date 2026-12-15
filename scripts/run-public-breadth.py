@@ -29,79 +29,105 @@ ADDITIONAL_PEAK_BYTES = 6 * 1024 ** 3
 RESERVE_BYTES = 2 * 1024 ** 3
 APPLE_SKIP = "real Apple-signed Sandbox positive-proof gate"
 APPLE_REASON = "No licensed, provisioned Form Sandbox signed JWS is supplied. Synthetic claims do not prove successful cryptographic verification or native activation."
-# Observed VPS Node 24 weights (tenths of a second, under --test-isolation=none)
-# to balance whole-file shards across the 4-worker DAG without stranding a tail.
+# Post-Wave-2 Node 24 test timings in tenths of a second. While Jest runs,
+# the four-slot DAG has room to start three API shards together.
 API_BREADTH_SHARDS = 3
 API_BREADTH_DEFAULT_WEIGHT = 1
 API_BREADTH_WEIGHTS = {
-    "services/api/tests/credentials/credentials.test.ts": 137,
-    "services/api/tests/integration/training-feedback/account-modules.test.ts": 43,
-    "services/api/tests/native-settings-smoke.test.mjs": 40,
-    "services/api/tests/training-feedback/http.test.mjs": 26,
-    "services/api/tests/integration/credential-server.test.ts": 23,
-    "services/api/tests/body/manual-retention.test.ts": 21,
-    "services/api/tests/integration/body-numbered-composition.test.ts": 19,
+    "services/api/tests/credentials/credentials.test.ts": 131,
+    "services/api/tests/integration/commerce-host.test.ts": 83,
+    "services/api/tests/integration/commerce-admission.test.ts": 64,
+    "services/api/tests/integration/training-feedback/account-modules.test.ts": 62,
+    "services/api/tests/integration/body-numbered-composition.test.ts": 57,
+    "services/api/tests/native-settings-smoke.test.mjs": 49,
+    "services/api/tests/integration/credential-server.test.ts": 46,
+    "services/api/tests/integration/commerce-http.test.ts": 44,
+    "services/api/tests/purchases/notification-inbox.test.ts": 41,
+    "services/api/tests/integration/community-migrations.test.ts": 38,
+    "services/api/tests/body/manual-retention.test.ts": 37,
+    "services/api/tests/checkout/stripe.test.ts": 33,
+    "services/api/tests/training-feedback/http.test.mjs": 33,
+    "services/api/tests/integration/body-server.test.ts": 31,
+    "services/api/tests/integration/commerce-site.test.ts": 30,
+    "services/api/tests/integration/first-plan/server.test.ts": 26,
+    "services/api/tests/source-prescription-migration.test.ts": 25,
+    "services/api/tests/integration/commerce-hosted-site.test.ts": 23,
+    "services/api/tests/community/community.test.ts": 21,
+    "services/api/tests/integration/closure-http.test.ts": 21,
+    "services/api/tests/integration/manual-retention-source.test.ts": 20,
+    "services/api/tests/integration/adaptive-host.test.ts": 19,
     "services/api/tests/integration/training-feedback/context-association.test.ts": 19,
-    "services/api/tests/integration/first-plan/server.test.ts": 11,
-    "services/api/tests/community/community.test.ts": 10,
-    "services/api/tests/training-feedback/comparison.test.mjs": 10,
-    "services/api/tests/integration/body-server.test.ts": 9,
-    "services/api/tests/integration/first-plan/confirmed-capture.test.ts": 9,
-    "services/api/tests/community/completion.test.ts": 8,
-    "services/api/tests/training-feedback/ledger.test.mjs": 8,
-    "services/api/tests/activity/domain.test.ts": 7,
+    "services/api/tests/integration/closure-host.test.ts": 18,
+    "services/api/tests/integration/apple-sandbox.test.ts": 17,
+    "services/api/tests/community/completion.test.ts": 16,
+    "services/api/tests/phone/phone.test.ts": 15,
+    "services/api/tests/activity/domain.test.ts": 14,
+    "services/api/tests/community/b4-matching.test.ts": 14,
+    "services/api/tests/integration/adaptive-context.test.ts": 14,
+    "services/api/tests/training-feedback/comparison.test.mjs": 14,
+    "services/api/tests/integration/coaching-http.test.ts": 13,
+    "services/api/tests/community/b4-privacy.test.ts": 12,
+    "services/api/tests/integration/first-plan/confirmed-capture.test.ts": 12,
+    "services/api/tests/source-reported-load-migration.test.ts": 12,
+    "services/api/tests/schedule/http.test.ts": 11,
+    "services/api/tests/usage-limits/ledger.test.ts": 10,
+    "services/api/tests/activity/integration/legacy-reader.test.ts": 9,
+    "services/api/tests/training-feedback/ledger.test.mjs": 9,
+    "services/api/tests/source-prescription-domain.test.ts": 8,
     "services/api/tests/community/b4-governance.test.ts": 7,
-    "services/api/tests/integration/community-migrations.test.ts": 7,
-    "services/api/tests/integration/manual-retention-source.test.ts": 7,
-    "services/api/tests/phone/phone.test.ts": 7,
-    "services/api/tests/purchases/notification-inbox.test.ts": 7,
-    "services/api/tests/source-prescription-domain.test.ts": 7,
-    "services/api/tests/community/b4-privacy.test.ts": 6,
+    "services/api/tests/community/persistence.test.ts": 7,
+    "services/api/tests/community/integration.test.ts": 6,
+    "services/api/tests/community/request-scope.test.ts": 6,
+    "services/api/tests/integration/adaptive-changes.test.ts": 6,
+    "services/api/tests/progress-comparison/comparison.test.mjs": 6,
+    "services/api/tests/schedule/changes.test.ts": 6,
+    "services/api/tests/usage-limits/scratch.test.ts": 6,
+    "services/api/tests/integration/source-resolution.test.mjs": 5,
     "services/api/tests/progress-comparison/persistence.test.mjs": 5,
-    "services/api/tests/schedule/http.test.ts": 5,
-    "services/api/tests/source-prescription-migration.test.ts": 5,
-    "services/api/tests/source-reported-load-migration.test.ts": 5,
-    "services/api/tests/activity/integration/legacy-reader.test.ts": 4,
-    "services/api/tests/community/b4-matching.test.ts": 4,
-    "services/api/tests/community/persistence.test.ts": 4,
-    "services/api/tests/progress-comparison/comparison.test.mjs": 4,
-    "services/api/tests/usage-limits/scratch.test.ts": 4,
+    "services/api/tests/activity/integration/composition.test.ts": 4,
+    "services/api/tests/community/b4-posts.test.ts": 4,
+    "services/api/tests/integration/starter.test.ts": 4,
+    "services/api/tests/source-reported-load.test.ts": 4,
     "services/api/tests/activity/lifecycle-community.test.ts": 3,
-    "services/api/tests/community/request-scope.test.ts": 3,
-    "services/api/tests/integration/first-plan/host.test.ts": 3,
-    "services/api/tests/schedule/changes.test.ts": 3,
-    "services/api/tests/activity/integration/composition.test.ts": 2,
+    "services/api/tests/activity/storage.test.ts": 3,
+    "services/api/tests/bug-intake/triage.test.ts": 3,
     "services/api/tests/activity/integration/request-channel.test.ts": 2,
-    "services/api/tests/activity/storage.test.ts": 2,
-    "services/api/tests/community/b4-posts.test.ts": 2,
-    "services/api/tests/community/integration.test.ts": 2,
+    "services/api/tests/bug-intake/dispatch/reviewed.test.ts": 2,
     "services/api/tests/community/today-activity.test.ts": 2,
+    "services/api/tests/domain-features/cardio/informative.test.ts": 2,
+    "services/api/tests/domain-features/nutrition/citation-followthrough.test.ts": 2,
+    "services/api/tests/family-membership/family.test.ts": 2,
+    "services/api/tests/integration/first-plan/host.test.ts": 2,
+    "services/api/tests/integration/first-plan/r1-intake-content.test.ts": 2,
     "services/api/tests/integration/nutrition-conversation/controller.test.ts": 2,
-    "services/api/tests/integration/source-resolution.test.mjs": 2,
-    "services/api/tests/schedule/item-moves.test.ts": 2,
-    "services/api/tests/source-reported-load.test.ts": 2,
-    "services/api/tests/usage-limits/ledger.test.ts": 2,
+    "services/api/tests/integration/nutrition-conversation/host.test.ts": 2,
+    "services/api/tests/planning/constraints/constraints.test.mjs": 2,
 }
 APP_BREADTH_SHARDS = 4
 APP_BREADTH_DEFAULT_WEIGHT = 1
 APP_BREADTH_WEIGHTS = {
-    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 59,
-    "apps/form/src/api/tests/session-lifetime.test.cjs": 37,
-    "apps/form/src/integration/tests/authenticated-401-runtime.test.cjs": 15,
-    "apps/form/scripts/run-app-tests.test.cjs": 7,
-    "apps/form/src/api/tests/source-reported-load.test.cjs": 7,
-    "apps/form/src/features/training/__tests__/source-training-mount.test.cjs": 5,
-    "apps/form/src/api/tests/community.test.cjs": 4,
-    "apps/form/src/features/training/__tests__/source-model.test.cjs": 4,
-    "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs": 3,
-    "apps/form/src/integration/tests/account-security-session.test.cjs": 3,
-    "apps/form/src/integration/tests/command-owner-session.test.cjs": 3,
-    "apps/form/src/integration/tests/source-plan-host.test.cjs": 3,
-    "apps/form/src/integration/tests/standard-coaching-session.test.cjs": 3,
-    "apps/form/src/activity/drafts/tests/activity.test.cjs": 2,
+    # Include the emitted API module loading cost, outside the timed test bodies.
+    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 77,
+    "apps/form/src/api/tests/session-lifetime.test.cjs": 23,
+    "apps/form/src/api/tests/source-reported-load.test.cjs": 18,
+    "apps/form/src/features/training/__tests__/source-model.test.cjs": 18,
+    "apps/form/scripts/run-app-tests.test.cjs": 16,
+    "apps/form/src/integration/tests/authenticated-401-runtime.test.cjs": 16,
+    "apps/form/src/api/tests/community.test.cjs": 12,
+    "apps/form/src/features/training/__tests__/source-training-mount.test.cjs": 9,
+    "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs": 7,
+    "apps/form/src/features/training/__tests__/start-write.test.cjs": 7,
+    "apps/form/src/integration/tests/account-security-session.test.cjs": 7,
+    "apps/form/src/activity/drafts/tests/activity.test.cjs": 5,
+    "apps/form/src/integration/tests/source-plan-host.test.cjs": 4,
+    "apps/form/src/features/training/__tests__/useWorkout.test.cjs": 3,
+    "apps/form/src/account-lifecycle/__tests__/native-custody.test.cjs": 2,
+    "apps/form/src/api/tests/credentials.test.cjs": 2,
+    "apps/form/src/api/tests/training-codec.test.cjs": 2,
+    "apps/form/src/features/plans/__tests__/plan-write.test.cjs": 2,
     "apps/form/src/integration/tests/account-email-session.test.cjs": 2,
     "apps/form/src/integration/tests/context-confirmation-mount.test.cjs": 2,
-    "apps/form/src/integration/tests/saved-first-plan-destination.test.cjs": 2,
+    "apps/form/src/integration/tests/standard-coaching-session.test.cjs": 2,
 }
 
 
@@ -265,7 +291,6 @@ def command_dependencies(commands):
     app_install = next((i for i, cmd in enumerate(commands) if cmd["group"] == "install" and cmd["cwd"] == APP), None)
     adapter_install = next((i for i, cmd in enumerate(commands) if cmd["group"] == "install" and cmd["cwd"] == ADAPTER), None)
     api_compile = next((i for i, cmd in enumerate(commands) if cmd["group"] == "api-compile"), None)
-    app_transport_compile = next((i for i, cmd in enumerate(commands) if cmd["group"] == "app-transport-compile"), None)
     known = set(GROUP_IDS) | {"install", "api-compile", "app-transport-compile"}
     deps = {}
     last_unknown = None
@@ -286,9 +311,8 @@ def command_dependencies(commands):
             if app_install is not None:
                 required.add(app_install)
         elif group == "app-breadth":
-            if app_transport_compile is not None:
-                required.add(app_transport_compile)
-            elif app_install is not None:
+            # The embedded transport suite in phone-signin transpiles its own JS in memory.
+            if app_install is not None:
                 required.add(app_install)
             # manual-progress-http.test.cjs loads fresh emitted services/api/dist/ modules.
             if any(src.endswith("/manual-progress-http.test.cjs") for src in command["test_sources"]) and api_compile is not None:
@@ -310,15 +334,17 @@ def command_priority(index, command):
     if group == "install":
         order = {APP: 0, API: 1, ADAPTER: 2}
         return (order.get(cwd, 3), index)
-    if group in ("api-compile", "app-transport-compile"):
+    if group == "api-compile":
         return (3, index)
-    if group == "api-breadth":
-        return (4, index)
     if group == "app-renderer":
+        return (4, index)
+    if group == "api-breadth":
         return (5, index)
     if group == "app-breadth":
         return (6, index)
-    return (7, index)
+    if group == "app-transport-compile":
+        return (7, index)
+    return (8, index)
 
 
 def _populate_workspace(root, workspace, install):
@@ -465,7 +491,9 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
         stable_name = ".lift-breadth-run" if jest_cache else None
         with public.cancellation_handlers(), owned_workspace(root, install, stable_name=stable_name, scratch_parent=scratch_parent) as workspace:
             receipt["scratch_root"] = str(workspace)
-            environment = {**os.environ, "TMPDIR": str(workspace), "TMP": str(workspace), "TEMP": str(workspace),
+            home = workspace / "home"
+            home.mkdir(mode=0o700)
+            environment = {**os.environ, "HOME": str(home), "TMPDIR": str(workspace), "TMP": str(workspace), "TEMP": str(workspace),
                            "PYTHONDONTWRITEBYTECODE": "1", "CI": "1", "EXPO_NO_TELEMETRY": "1", "EXPO_NO_DOTENV": "1",
                            "EXPO_PUBLIC_FORM_API_URL": "http://127.0.0.1:9", "npm_config_cache": str(workspace / "npm-cache"),
                            "FORM_BROWSER_VOICE_SESSION_MODULE": str(workspace / APP / "src/voice-coaching/session-controller.ts")}

@@ -52,7 +52,7 @@ test('native nutrition composition retrieves once and retains quantitative sourc
   assert.equal(evaluation.fidelity.publicationRightsAssessed, false);
 });
 
-test('fresh explicit corrections change retrieval/context and invalidate the old native answer', async () => {
+test('explicit question and context-only corrections invalidate the old native answer', async () => {
   const conversation = createGroundedNutritionConversation(retriever());
   const original = await conversation.submit(initial());
   const replacement: NutritionConversationInput = { ...initial(), choice: 'correct-question', previousTurnId: 1,
@@ -67,19 +67,17 @@ test('fresh explicit corrections change retrieval/context and invalidate the old
   assert.ok(stale.fidelity.failures.some(failure => failure.code === 'context_mismatch'));
   assert.ok(stale.fidelity.failures.some(failure => failure.code === 'source_mismatch'));
   assert.deepEqual(corrected.turns[0], original.turns[0]);
-});
 
-test('context-only replacement invalidates old context even when source retrieval stays identical', async () => {
-  const conversation = createGroundedNutritionConversation(retriever());
-  const original = await conversation.submit(initial());
-  const replacement: NutritionConversationInput = { ...initial(), choice: 'update-context', previousTurnId: 1,
+  const contextOnly = createGroundedNutritionConversation(retriever());
+  const first = await contextOnly.submit(initial());
+  const contextReplacement: NutritionConversationInput = { ...initial(), choice: 'update-context', previousTurnId: 1,
     userContext: ['Explicitly replaced synthetic fact.'], correction: 'Replace my context only.' };
-  const corrected = await conversation.submit(replacement);
+  const updated = await contextOnly.submit(contextReplacement);
   const evidence = retriever().retrieve({ query: 'strength', topic: 'NUT-I3' });
-  const stale = evaluateNutritionAnswer(original.currentExplanation, evidence, expectation(replacement, 2));
-  assert.equal(stale.passed, false);
-  assert.deepEqual(stale.fidelity.failures, [{ code: 'context_mismatch', statementId: null }]);
-  assert.equal(evaluateNutritionAnswer(corrected.currentExplanation, evidence, expectation(replacement, 2)).passed, true);
+  const staleContext = evaluateNutritionAnswer(first.currentExplanation, evidence, expectation(contextReplacement, 2));
+  assert.equal(staleContext.passed, false);
+  assert.deepEqual(staleContext.fidelity.failures, [{ code: 'context_mismatch', statementId: null }]);
+  assert.equal(evaluateNutritionAnswer(updated.currentExplanation, evidence, expectation(contextReplacement, 2)).passed, true);
 });
 
 test('native evaluation rejects tampered qualifiers, choice, missingness and context against separate expectations', async () => {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS };
 function sourceFunction(relative, name, dependencies) {
@@ -11,12 +12,12 @@ function sourceFunction(relative, name, dependencies) {
   const declarations = source.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
   assert.equal(declarations.length, 1, `One actual ${name} declaration exists`);
   // Compile the unchanged private function text in memory; this adds no production export or copied implementation.
-  const compiled = ts.transpileModule(declarations[0].getText(source), { compilerOptions: options }).outputText;
+  const compiled = transpileCached(ts, file, declarations[0].getText(source), options);
   return new Function(...Object.keys(dependencies), 'exports', `${compiled}\nreturn ${name};`)(...Object.values(dependencies), {});
 }
 const transport = { exports: {} };
-const compiledTransport = ts.transpileModule(readFileSync(resolve(__dirname, '../../../api/transport.ts'), 'utf8'),
-  { compilerOptions: options }).outputText;
+const filename = resolve(__dirname, '../../../api/transport.ts');
+const compiledTransport = transpileCached(ts, filename, readFileSync(filename, 'utf8'), options);
 new Function('require', 'module', 'exports', compiledTransport)(name => { throw new Error(`Unexpected import: ${name}`); }, transport, transport.exports);
 const { ApiError } = transport.exports;
 const toServerError = sourceFunction('model.ts', 'toServerError', { ApiError });

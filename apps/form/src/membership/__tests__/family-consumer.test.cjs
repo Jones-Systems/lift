@@ -144,27 +144,6 @@ test('only an explicit discovered invitation dispatches acceptance and membershi
   assert.deepEqual(f.consumer.getState().invitations.items, []);
 });
 
-test('unknown acceptance retains controller receipt/key and reconciliation does not replay acceptance', async () => {
-  const f = fixture();
-  await f.consumer.load();
-  f.state.outcome = { status: 'unknown', code: 'timeout' };
-  await f.consumer.acceptInvitation(INVITE.invitationId);
-  assert.equal(f.consumer.getState().family.status, 'unknown');
-  const recovery = f.consumer.getRecovery();
-  assert.deepEqual(recovery.request, { command: { type: 'accept', invitationId: INVITE.invitationId }, idempotencyKey: 'accept-key' });
-  recovery.request.command.invitationId = 'tampered';
-  await f.consumer.load();
-  await f.consumer.acceptInvitation(INVITE.invitationId);
-  f.state.outcome = { status: 'applied', receiptId: 'receipt-a' };
-  f.state.snapshot = joined(); f.state.invitations = [];
-  await f.consumer.checkAgain();
-  const commands = f.calls.filter(call => call[0] === 'command' || call[0] === 'reconcile');
-  assert.equal(commands.length, 2);
-  assert.deepEqual(commands.map(call => call[0]), ['command', 'reconcile']);
-  assert.deepEqual(commands[0][1], commands[1][1]);
-  assert.equal(f.consumer.getRecovery(), null);
-});
-
 test('injected discovery failure clears data without producing a membership command or paid grant', async () => {
   const f = fixture();
   await f.consumer.load();
@@ -193,23 +172,6 @@ test('dispose fences pending discovery, callbacks and future acceptance', async 
   assert.equal(f.consumer.getState().family.reason, 'disposed');
   assert.deepEqual(f.consumer.getState().invitations.items, []);
   assert.equal(f.calls.filter(call => call[0] === 'command').length, 0);
-});
-
-test('session replacement during acceptance hides late readback and retains original uncertain intent', async () => {
-  const f = fixture();
-  await f.consumer.load();
-  const pending = deferred();
-  f.session.command = request => { f.calls.push(['command', request]); return pending.promise; };
-  const operation = f.consumer.acceptInvitation(INVITE.invitationId);
-  f.state.current = false;
-  pending.resolve(f.response({ status: 'applied', receiptId: 'receipt-a' }));
-  await operation;
-  await f.consumer.checkAgain();
-  assert.equal(f.consumer.getState().family.snapshot, null);
-  assert.deepEqual(f.consumer.getState().invitations.items, []);
-  assert.equal(f.consumer.getRecovery().accountId, 'member-a');
-  assert.equal(f.calls.filter(call => call[0] === 'read').length, 1);
-  assert.equal(f.calls.filter(call => call[0] === 'reconcile').length, 0);
 });
 
 const owned = (revision = '1') => ({ kind: 'commercial_family', familyId: 'owned-family', revision,
@@ -314,20 +276,34 @@ test('stale-revision rejection stays visible until explicit reload supplies a ne
   assert.deepEqual(commands(f).map(call => [call[1].command.expectedRevision, call[1].idempotencyKey]), [['1', 'key-1'], ['9', 'key-2']]);
 });
 
-test('unknown owner command preserves its exact intent and blocks all controls until receipt reconciliation', async () => {
-  const f = fixture(); f.state.snapshot = owned(); await f.consumer.load();
-  f.state.outcome = { status: 'unknown', code: 'offline' };
-  await f.consumer.inviteAccount('member-c');
-  const recovery = f.consumer.getRecovery(); recovery.request.command.inviteeAccountId = 'tampered';
-  await f.consumer.load(); await allControls(f.consumer); await f.consumer.acceptInvitation(INVITE.invitationId);
-  assert.equal(commands(f).length, 1);
-  f.state.outcome = { status: 'applied', receiptId: 'receipt-b' }; f.state.snapshot = owned('2');
-  await f.consumer.checkAgain();
-  const reconciliation = f.calls.filter(call => call[0] === 'reconcile');
-  assert.equal(reconciliation.length, 1);
-  assert.deepEqual(reconciliation[0][1], commands(f)[0][1]);
-  assert.equal(reconciliation[0][1].command.inviteeAccountId, 'member-c');
-  assert.equal(f.consumer.getRecovery(), null);
+test('unknown acceptance and owner commands preserve exact intent and block all controls until receipt reconciliation', async () => {
+  for (const kind of ['accept', 'invite']) {
+    const f = fixture();
+    if (kind === 'invite') f.state.snapshot = owned();
+    await f.consumer.load();
+    f.state.outcome = { status: 'unknown', code: kind === 'accept' ? 'timeout' : 'offline' };
+    if (kind === 'accept') await f.consumer.acceptInvitation(INVITE.invitationId);
+    else await f.consumer.inviteAccount('member-c');
+    assert.equal(f.consumer.getState().family.status, 'unknown', kind);
+    const recovery = f.consumer.getRecovery();
+    if (kind === 'accept') {
+      assert.deepEqual(recovery.request, { command: { type: 'accept', invitationId: INVITE.invitationId }, idempotencyKey: 'accept-key' });
+      recovery.request.command.invitationId = 'tampered';
+    } else {
+      recovery.request.command.inviteeAccountId = 'tampered';
+    }
+    await f.consumer.load(); await allControls(f.consumer); await f.consumer.acceptInvitation(INVITE.invitationId);
+    assert.equal(commands(f).length, 1, kind);
+    f.state.outcome = { status: 'applied', receiptId: 'receipt-b' };
+    f.state.snapshot = kind === 'accept' ? joined() : owned('2');
+    if (kind === 'accept') f.state.invitations = [];
+    await f.consumer.checkAgain();
+    const calls = f.calls.filter(call => call[0] === 'command' || call[0] === 'reconcile');
+    assert.deepEqual(calls.map(call => call[0]), ['command', 'reconcile'], kind);
+    assert.deepEqual(calls[0][1], calls[1][1], kind);
+    if (kind === 'invite') assert.equal(calls[1][1].command.inviteeAccountId, 'member-c');
+    assert.equal(f.consumer.getRecovery(), null, kind);
+  }
 });
 
 test('applied removal with failed readback retains its receipt and retries only the read', async () => {
@@ -346,20 +322,26 @@ test('applied removal with failed readback retains its receipt and retries only 
   assert.equal(f.consumer.getRecovery(), null);
 });
 
-test('late owner-command results remain on the original account and cannot trigger replacement readback', async () => {
-  const f = fixture(); f.state.snapshot = owned(); await f.consumer.load();
-  const pending = deferred();
-  f.session.command = request => { f.calls.push(['command', request]); return pending.promise; };
-  const operation = f.consumer.inviteAccount('member-c');
-  f.state.current = false;
-  f.ports.captureSession = () => { throw new Error('replacement capture forbidden'); };
-  pending.resolve(f.response({ status: 'applied', receiptId: 'late' })); await operation;
-  await allControls(f.consumer); await f.consumer.checkAgain();
-  assert.equal(commands(f).length, 1);
-  assert.equal(f.calls.filter(call => call[0] === 'read').length, 1);
-  assert.equal(f.consumer.getState().family.snapshot, null);
-  assert.equal(f.consumer.getRecovery().request.command.inviteeAccountId, 'member-c');
-  assert.equal(f.consumer.getRecovery().accountId, 'member-a');
+test('session replacement during acceptance or owner commands hides late readback and retains original uncertain intent', async () => {
+  for (const kind of ['accept', 'invite']) {
+    const f = fixture();
+    if (kind === 'invite') f.state.snapshot = owned();
+    await f.consumer.load();
+    const pending = deferred();
+    f.session.command = request => { f.calls.push(['command', request]); return pending.promise; };
+    const operation = kind === 'accept' ? f.consumer.acceptInvitation(INVITE.invitationId) : f.consumer.inviteAccount('member-c');
+    f.state.current = false;
+    f.ports.captureSession = () => { throw new Error('replacement capture forbidden'); };
+    pending.resolve(f.response({ status: 'applied', receiptId: 'late' })); await operation;
+    await allControls(f.consumer); await f.consumer.checkAgain();
+    assert.equal(commands(f).length, 1, kind);
+    assert.equal(f.calls.filter(call => call[0] === 'read').length, 1, kind);
+    assert.equal(f.calls.filter(call => call[0] === 'reconcile').length, 0, kind);
+    assert.equal(f.consumer.getState().family.snapshot, null, kind);
+    assert.deepEqual(f.consumer.getState().invitations.items, [], kind);
+    assert.equal(f.consumer.getRecovery().accountId, 'member-a', kind);
+    if (kind === 'invite') assert.equal(f.consumer.getRecovery().request.command.inviteeAccountId, 'member-c');
+  }
 });
 
 test('disposal during removal retains uncertainty and fences further controls and notifications', async () => {

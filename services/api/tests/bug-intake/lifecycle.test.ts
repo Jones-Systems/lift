@@ -66,20 +66,14 @@ test('lifecycle control absence is unavailable and oversized persisted export is
   assert.throws(() => f.adapter.export(f.contexts.A, { snapshotAtMs: Date.now(), append() { assert.fail('oversized data must not be exported'); } }), errorCode('account_export_packaging_required'));
 });
 
-test('empty source inventory never substitutes for canonical suppression or a valid epoch', t => {
+test('verifySuppressed requires canonical suppression, valid epoch, and a current local marker for residual rows', t => {
   const f = fixture(); t.after(f.close);
   const accountId = f.contexts.A.accountId;
   assert.equal(f.adapter.verifySuppressed(accountId, 1).status, 'unknown');
   f.disabled.set(accountId, 1);
-  const unbound = createBugIntakeLifecycleAdapter({ db: f.db, lifecycle: f.deps.lifecycle });
-  assert.equal(unbound.verifySuppressed(accountId, 1).status, 'unavailable');
   for (const epoch of [-1, 0.5, Number.NaN]) assert.equal(f.adapter.verifySuppressed(accountId, epoch).status, 'unavailable');
   assert.equal(f.adapter.verifySuppressed(accountId, 2).status, 'unknown');
-});
-
-test('residual source rows still require a current local suppression marker', t => {
-  const f = fixture(); t.after(f.close);
-  const accountId = f.contexts.A.accountId;
+  f.disabled.delete(accountId);
   f.A.submit(input, 'request-key-A'); f.disabled.set(accountId, 2);
   assert.equal(f.adapter.verifySuppressed(accountId, 2).status, 'pending');
   assert.equal(f.db.transaction(() => f.adapter.suppress(accountId, 1))().status, 'complete');

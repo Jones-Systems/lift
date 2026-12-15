@@ -240,7 +240,37 @@ test('a failed retake drops the previous result and requires a new front view wi
   expect(f.analyses[1]).toMatchObject({ frontFrameId: 'front3', sideFrameId: 'side2' });
 });
 
-test.each(['back', 'background', 'abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
+test('late analysis after back or background cannot restore a result and cleanly re-enables entry', async () => {
+  const f = fixture();
+  let reply!: () => void;
+  f.port.analyze = async (_, decision) => new Promise(resolve => { reply = () => resolve(pair(decision)); });
+  await f.open();
+  await confirmPair();
+  await next();
+  expect(screen.getByText('Comparing the two views…')).toBeTruthy();
+  await press('a-back');
+  expect(f.cleanups).toHaveLength(1);
+  await act(async () => { reply(); });
+  expect(f.cancelled).toHaveLength(1);
+  expect(f.cancelled[0]).toMatchObject({ leaseId: 'request-1', operationId: 'operation' });
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+  expect(screen.queryByTestId('photo-result')).toBeNull();
+
+  await press('body-guided-photos');
+  await confirmPair();
+  await next();
+  expect(screen.getByText('Comparing the two views…')).toBeTruthy();
+  await f.appState('background');
+  await f.appState('active');
+  expect(f.cleanups).toHaveLength(2);
+  await act(async () => { reply(); });
+  expect(f.cancelled).toHaveLength(2);
+  expect(f.cancelled[1]).toMatchObject({ leaseId: 'request-2', operationId: 'operation' });
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+  expect(screen.queryByTestId('photo-result')).toBeNull();
+});
+
+test.each(['abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
   const f = fixture();
   let reply!: () => void;
   f.port.analyze = async (_, decision) => new Promise(resolve => { reply = () => resolve(pair(decision)); });
@@ -248,8 +278,6 @@ test.each(['back', 'background', 'abort', 'sign-in', 'unmount'])('late analysis 
   await confirmPair();
   await next();
   expect(screen.getByText('Comparing the two views…')).toBeTruthy();
-  if (action === 'back') await press('a-back');
-  if (action === 'background') { await f.appState('background'); await f.appState('active'); }
   if (action === 'abort') await act(async () => { f.controller.abort(); });
   if (action === 'sign-in') await mounted.rerender(f.body({ ...f.session, sessionGeneration: 'another-sign-in' }));
   if (action === 'unmount') await mounted.unmount();

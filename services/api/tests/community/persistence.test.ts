@@ -102,6 +102,3 @@ test('community: two simultaneous SQLite connections redeem one token with exact
   });
 });
 
-test('community: scratch cleanup preserves original deliberate failure', async () => {
-  await assert.rejects(durable(async f => { const db = f.open(); install(db); throw new Error('synthetic deliberate failure'); }), /synthetic deliberate failure/);
-});

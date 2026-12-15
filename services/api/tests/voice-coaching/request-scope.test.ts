@@ -27,12 +27,9 @@ test('scope validates immediately and preserves a frozen clone of the original a
   assert.equal(seen[1], scope.actor);
 });
 
-test('pre-aborted requests cannot reach lifecycle admission', () => {
+test('pre-aborted and expired admissions reject before work', () => {
   const abort = new AbortController(); abort.abort(new Error('cancelled'));
   assert.throws(() => createCoachingRequestScope(actor(), { assertActive: () => assert.fail('admitted') }, abort.signal), /cancelled/);
-});
-
-test('lifecycle rejects expired admission before work', () => {
   assert.throws(() => createCoachingRequestScope(actor(), { assertActive: () => { throw new Error('expired'); } }, new AbortController().signal), /expired/);
 });
 

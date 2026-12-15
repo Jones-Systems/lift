@@ -46,8 +46,8 @@ test('channel checks a fixed operation allowlist without inspecting a hostile pa
   assert.throws(() => channel.assertPersistable(lease.context, 'profile.write' as ActivityOperation, sentinel), code('activity_owner_channel_required'));
   lease.release(); assert.throws(() => channel.assertPersistable(lease.context, 'entry.create', sentinel), code('activity_owner_channel_required'));
 });
-for (const variation of ['expired', 'revoked', 'epoch', 'suppression', 'authority-unavailable'] as const) {
-  test(`canonical ${variation} is rechecked before write and receipt replay`, t => {
+test('canonical session, epoch, suppression and authority loss are rechecked before write and receipt replay', t => {
+  for (const variation of ['expired', 'revoked', 'epoch', 'suppression', 'authority-unavailable'] as const) {
     const f = fixture(); t.after(() => f.db.close());
     const lease = f.integration.openOwnerRequest(f.contexts.A);
     f.integration.service.createExercise(lease.context, 'replay-key', personalFields);
@@ -56,11 +56,11 @@ for (const variation of ['expired', 'revoked', 'epoch', 'suppression', 'authorit
     if (variation === 'epoch') f.db.prepare('UPDATE account_lifecycle SET epoch=1 WHERE account_id=?').run(lease.context.accountId);
     if (variation === 'suppression') f.suppress(lease.context.accountId);
     if (variation === 'authority-unavailable') f.authorityAvailable(false);
-    assert.throws(() => f.integration.service.createExercise(lease.context, 'replay-key', personalFields));
-    assert.throws(() => f.integration.openOwnerRequest(f.contexts.A));
+    assert.throws(() => f.integration.service.createExercise(lease.context, 'replay-key', personalFields), Error, variation);
+    assert.throws(() => f.integration.openOwnerRequest(f.contexts.A), Error, variation);
     lease.release();
-  });
-}
+  }
+});
 test('missing lifecycle schema or authority cannot accept epoch zero', t => {
   const cases: ReadonlyArray<{ lifecycleSchema?: boolean; authority?: boolean }> = [{ lifecycleSchema: false }, { authority: false }];
   for (const options of cases) {
@@ -85,8 +85,8 @@ test('source restore of active epoch zero does not undo surviving suppression au
   lease.release();
 });
 
-for (const variation of ['session', 'epoch', 'suppression'] as const) {
-  test(`late canonical ${variation} at writer entry rolls back without a receipt`, t => {
+test('late canonical session, epoch and suppression loss at writer entry roll back without a receipt', t => {
+  for (const variation of ['session', 'epoch', 'suppression'] as const) {
     const f = fixture(); t.after(() => f.db.close());
     const integration = createActivityIntegration({ db: f.db, lifecycleControl: f.lifecycleControl,
       lifecycle: { ...f.lifecycle, withActiveWrite<T>(context: AccountContext, effect: () => T): T {
@@ -99,9 +99,9 @@ for (const variation of ['session', 'epoch', 'suppression'] as const) {
       } },
     });
     const lease = integration.openOwnerRequest(f.contexts.A);
-    assert.throws(() => integration.service.createExercise(lease.context, 'late-writer-key', personalFields));
-    assert.equal((f.db.prepare('SELECT count(*) AS n FROM activity_exercises').get() as { n: number }).n, 0);
-    assert.equal((f.db.prepare('SELECT count(*) AS n FROM command_receipts').get() as { n: number }).n, 0);
+    assert.throws(() => integration.service.createExercise(lease.context, 'late-writer-key', personalFields), Error, variation);
+    assert.equal((f.db.prepare('SELECT count(*) AS n FROM activity_exercises').get() as { n: number }).n, 0, variation);
+    assert.equal((f.db.prepare('SELECT count(*) AS n FROM command_receipts').get() as { n: number }).n, 0, variation);
     lease.release();
-  });
-}
+  }
+});
