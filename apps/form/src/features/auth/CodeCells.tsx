@@ -8,7 +8,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { springConfig, staggerDelay } from '../shared/motion';
 import { useReduceMotion } from '../shared/motionProvider';
-import { L, t } from '../shared/tokens';
+import { L, t, variantTheme } from '../shared/tokens';
 import { FieldError, Shake, TextAnswer, Txt } from '../shared/ui';
 import { useTextScale } from '../../variants/a/theme';
 import { codeCellModel, type CodeCell } from './authForm';
@@ -112,7 +112,7 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
     alignItems: 'center', justifyContent: 'center',
   },
-  cellNext: { borderWidth: t.stroke.focus, borderColor: t.color.action },
+  cellNext: { borderWidth: t.stroke.focus, borderColor: variantTheme?.color.actionBorder ?? t.color.action },
   cellInvalid: { borderWidth: t.stroke.focus, borderColor: t.color.error },
   digit: { fontVariant: ['tabular-nums'] },
   input: {

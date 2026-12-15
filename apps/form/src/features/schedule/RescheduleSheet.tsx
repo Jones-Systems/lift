@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTextScale, useEssentialOutline } from '../../variants/a/theme';
 import { Choices, ChoiceRow, Notice, Panel, PlainAction, PrimaryAction, Segmented, Sheet, Txt, useToast } from '../shared/ui';
 import { focusAccessibility } from '../shared/shellChrome';
-import { L, t } from '../shared/tokens';
+import { L, t, variantTheme } from '../shared/tokens';
 import type { Schedule, ScheduleDay } from '../../api/domain';
 import type { ServerError } from '../training/model';
 import type { AcknowledgedChange, ScheduleController } from './controller';
@@ -348,7 +348,7 @@ const s = StyleSheet.create({
     backgroundColor: t.color.surface, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
   },
   cellPast: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
-  cellCurrent: { borderWidth: t.stroke.selection, borderColor: t.color.action },
+  cellCurrent: { borderWidth: t.stroke.selection, borderColor: variantTheme?.color.actionBorder ?? t.color.action },
   cellSelected: { backgroundColor: t.color.action, borderColor: t.color.action },
   cellPressed: { backgroundColor: t.color.selection },
   dot: { width: t.space.s8, height: t.space.s8, borderRadius: t.radius.capsule, backgroundColor: t.color.transparent },

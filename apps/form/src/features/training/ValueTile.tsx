@@ -122,7 +122,7 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
       <Txt role="meta" tone="secondary" style={onForest ? s.forestSecondary : undefined}>{label}</Txt>
       <View style={s.row}>
         <PressFeedback kind="button" testID={`${testID}-decrease`} accessibilityLabel={`Decrease next set ${noun}`}
-          disabled={disabled || atMin} onPress={() => step(-1)} style={onForest ? [s.step, s.forestStep] : s.step}>
+          disabled={disabled || atMin} hitSlop={t.space.s4} onPress={() => step(-1)} style={onForest ? [s.step, s.forestStep] : s.step}>
           <Icon name="minus" size={L.icon.standard} color={controlInk} />
         </PressFeedback>
         {editing ? (
@@ -146,11 +146,11 @@ export function ValueTile({ kind, label, value, unit, disabled, full, testID, on
           <Pressable testID={`${testID}-value`} accessibilityRole="button" accessibilityLabel={`${label}, ${display}`}
             accessibilityHint={TC.valueTileHint} disabled={disabled} onPress={startEditing}
             style={({ pressed }) => [s.valueButton, pressed && (onForest ? s.forestStep : s.valuePressed)]}>
-            <Txt role="value" numberOfLines={1} adjustsFontSizeToFit style={onForest ? [s.valueText, s.forestNumeral] : s.valueText}>{display}</Txt>
+            <Txt role="value" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={onForest ? [s.valueText, s.forestNumeral] : s.valueText}>{display}</Txt>
           </Pressable>
         )}
         <PressFeedback kind="button" testID={`${testID}-increase`} accessibilityLabel={`Increase next set ${noun}`}
-          disabled={disabled || atMax} onPress={() => step(1)} style={onForest ? [s.step, s.forestStep] : s.step}>
+          disabled={disabled || atMax} hitSlop={t.space.s4} onPress={() => step(1)} style={onForest ? [s.step, s.forestStep] : s.step}>
           <Icon name="plus" size={L.icon.standard} color={controlInk} />
         </PressFeedback>
       </View>
@@ -183,16 +183,17 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: L.field.innerGap },
   step: {
     width: L.field.controlTarget, height: L.field.controlTarget, borderRadius: t.radius.capsule,
-    backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+    backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center', flexShrink: 1, minWidth: t.space.s32,
   },
+  // The number keeps its own width and the steppers give way first (32 pt drawn, 44 pt target through hitSlop).
   valueButton: {
-    flex: 1, minWidth: L.field.valueMinWidth, minHeight: L.frame.minimumTarget, alignItems: 'center', justifyContent: 'center',
+    flexGrow: 1, flexShrink: 0, minWidth: L.field.valueMinWidth, minHeight: L.frame.minimumTarget, alignItems: 'center', justifyContent: 'center',
     borderRadius: t.radius.small,
   },
   valuePressed: { backgroundColor: t.color.selection },
   valueText: { textAlign: 'center' },
   input: {
-    flex: 1, minWidth: L.field.valueMinWidth, minHeight: L.frame.minimumTarget, textAlign: 'center', color: t.color.ink,
+    flexGrow: 1, flexShrink: 0, minWidth: L.field.valueMinWidth, minHeight: L.frame.minimumTarget, textAlign: 'center', color: t.color.ink,
     paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0,
   },
 });

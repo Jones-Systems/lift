@@ -253,6 +253,7 @@ function Run({ props, boot }: { props: OnboardingV3Props; boot: Boot }) {
   useEffect(() => { recorder.stepViewed(S.screen); }, [S.screen]);
   // VoiceOver focus moves to the new title one frame after the screen mounts, without waiting for the transition.
   useEffect(() => {
+    if (Platform.OS === 'web') return undefined; // no native handle on react-native-web
     const frame = requestAnimationFrame(() => {
       const node = titleRef.current ? findNodeHandle(titleRef.current) : null;
       if (node) AccessibilityInfo.setAccessibilityFocus(node);

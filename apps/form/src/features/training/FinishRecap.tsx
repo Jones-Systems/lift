@@ -4,7 +4,7 @@
 // are interactive from the first frame (I7: nothing waits for the motion).
 // Fixed testIDs (frozen by the seam): screen-recap, a-recap-title, a-recap-view, a-recap-week; Nav back label 'Progress'.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import type { AppMode, Exercise, WorkoutSession } from '../../api/domain';
 import { PaperFigure } from '../shared/illustration';
 import { haptic } from '../shared/motion';
@@ -39,6 +39,7 @@ export function FinishRecap({ session, appMode, exercises, loadUnit, onViewWorko
       haptic('success');
       AccessibilityInfo.announceForAccessibility(TC.recapAnnounce(recap.confirmedSets));
     }
+    if (Platform.OS === 'web') return; // no native handle on react-native-web
     const handle = findNodeHandle(titleRef.current);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps

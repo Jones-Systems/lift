@@ -17,6 +17,7 @@ import { Entrance } from '../shared/motionPrimitives';
 import { useReduceMotion } from '../shared/motionProvider';
 import { L, t, variantTheme } from '../shared/tokens';
 import { SurfaceWash } from '../shared/light';
+import { destructiveColors } from '../../variants/a/primitives';
 import {
   Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt,
 } from '../shared/ui';
@@ -116,6 +117,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   useEffect(() => {
     if (seenFocus.current === occurrenceId) return;
     seenFocus.current = occurrenceId;
+    if (Platform.OS === 'web') return; // react-native-web has no native handle to move focus to; the web gallery would throw here
     const handle = findNodeHandle(titleRef.current);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   }, [occurrenceId]);
@@ -300,9 +302,12 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
       {workoutSurface && presented && Platform.OS !== 'web' ? <StatusBar barStyle="light-content" /> : null}
       <Screen testID="screen-workout" topInsetColor={workoutSurface?.topBar} footer={dock} footerInset="none" onScroll={setScrollY} scrollToTopKey={occurrence.id}
         nav={(
-          <Nav back="Workout" onBack={onLeave} trailing={active
-            ? <PlainAction label="Finish" captureId="a-workout-finish" chevron={null} placement="trailing" onPress={() => setFinishOpen(true)} />
-            : undefined} />
+          <View style={workoutSurface ? s.stageNav : undefined}>
+            <Nav back="Workout" onBack={onLeave} onDark={workoutSurface?.ink} trailing={active
+              ? <PlainAction label="Finish" captureId="a-workout-finish" chevron={null} placement="trailing" onDark={workoutSurface?.ink}
+                onPress={() => setFinishOpen(true)} />
+              : undefined} />
+          </View>
         )}>
         <View onLayout={onHeaderLayout} style={workoutSurface ? s.stage : undefined}>
           {workoutSurface ? <SurfaceWash radial={workoutSurface.dapple} /> : null}
@@ -462,7 +467,7 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
       <Sheet visible title={`Set ${set.setNumber}`} onClose={close} testID="a-remove-sheet"
         actions={(
           <>
-            <PrimaryAction label={TC.removePrimary} captureId="a-set-remove-confirm" onPress={() => { onRemove(set); close(); }} />
+            <PrimaryAction label={TC.removePrimary} captureId="a-set-remove-confirm" colors={destructiveColors} onPress={() => { onRemove(set); close(); }} />
             <PlainAction label={TC.removeCancel} chevron={null} placement="centered" onPress={() => setConfirmRemove(false)} />
           </>
         )}>
@@ -479,7 +484,7 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
             disabled={set.status !== 'draft' && reps === null && kg === null}
             onPress={() => { onSave(set, { reps: r, weightKg: w, status: 'confirmed' }); close(); }} />
           {voidAvailable ? (
-            <PlainAction label={TC.removePrimary} captureId="a-set-remove" tone="ink" chevron={null} placement="centered" onPress={() => setConfirmRemove(true)} />
+            <PlainAction label={TC.removePrimary} captureId="a-set-remove" tone="danger" chevron={null} placement="centered" onPress={() => setConfirmRemove(true)} />
           ) : null}
         </>
       )}>
@@ -528,6 +533,8 @@ function FinishSheet({ visible, session, commands, complete, onClose, onContinue
 }
 
 const s = StyleSheet.create({
+  // The nav row is part of the forest stage: the same bar colour as the status strip, reaching up over the nav gap.
+  stageNav: { backgroundColor: workoutSurface?.topBar, marginTop: -L.frame.navGap, paddingTop: L.frame.navGap },
   stage: { backgroundColor: workoutSurface?.fill, paddingTop: t.space.s16, paddingBottom: t.space.s16 },
   stageInk: { color: workoutSurface?.ink },
   stageSecondary: { color: workoutSurface?.secondary },

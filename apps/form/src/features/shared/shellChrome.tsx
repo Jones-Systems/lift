@@ -4,7 +4,7 @@
 //  - `focusAccessibility(ref)`: moves VoiceOver focus to a node after a commit (sheet step swaps, sheet dismissal).
 //  - `useFocusReturn()`: a row that opens a shell sheet marks itself; the shell restores focus to it once the sheet is gone.
 import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react';
-import { AccessibilityInfo, findNodeHandle, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Platform, View } from 'react-native';
 
 const HomeCoveredContext = createContext(false);
 export const HomeCoveredProvider = HomeCoveredContext.Provider;
@@ -25,6 +25,7 @@ export function toastBottomOffset(input: { tabHeight: number; homeVisible: boole
 
 /** Focuses `target` for VoiceOver/TalkBack. False when the node is not mounted (nothing to focus). */
 export function focusAccessibility(target: RefObject<unknown> | null | undefined): boolean {
+  if (Platform.OS === 'web') return false; // react-native-web has no native handle; the web gallery must not throw here
   const node = target?.current ? findNodeHandle(target.current as never) : null;
   if (node === null || node === undefined) return false;
   AccessibilityInfo.setAccessibilityFocus(node);

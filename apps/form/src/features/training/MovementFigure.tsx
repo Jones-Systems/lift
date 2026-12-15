@@ -4,7 +4,7 @@
 // features/shared/illustration only (never figure/exercises or figure/clip, FOUNDATION).
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { t } from '../shared/tokens';
+import { t, variantTheme } from '../shared/tokens';
 import { figureCanCelebrate, figureCycleMs, figureDemoCycles, figureMovementFor, PaperFigure } from '../shared/illustration';
 import { useReduceMotion } from '../shared/motionProvider';
 import { PlainAction, Txt } from '../shared/ui';
@@ -16,6 +16,8 @@ export const DEMO_CYCLES = 3;
 export const CELEBRATE_HOLD_MS = 1600;
 /** An unmatched movement's standing figure, per requested size. */
 const UNMATCHED_SIZE = { 200: 120, 120: 96 } as const;
+/** A theme with a dark workout stage (04's forest) draws the figure's own words in the stage's ink, not the page's. */
+const STAGE = variantTheme?.native.workout ?? null;
 
 type FigureMode = 'demo' | 'still' | 'celebrate';
 
@@ -106,7 +108,7 @@ export function MovementFigure({ exerciseId, exerciseName, size, presented, offs
     return (
       <View style={s.wrap}>
         <PaperFigure movement="stand" state={mode === 'celebrate' ? 'celebrate' : 'still'} size={UNMATCHED_SIZE[size]} decorative testID={testID} />
-        <Txt role="meta" tone="secondary" style={s.caption}>{TC.demoNone}</Txt>
+        <Txt role="meta" tone="secondary" style={[s.caption, STAGE ? { color: STAGE.secondary } : null]}>{TC.demoNone}</Txt>
       </View>
     );
   }
@@ -118,7 +120,7 @@ export function MovementFigure({ exerciseId, exerciseName, size, presented, offs
         <PaperFigure movement={movement} state={mode} size={size} paused={!live} label={TC.demoLabel(exerciseName)} testID={testID} />
       </Pressable>
       {canReplay ? (
-        <PlainAction label={TC.demoReplay} captureId="a-workout-demo-replay" chevron={null} placement="centered" onPress={playDemo} />
+        <PlainAction label={TC.demoReplay} captureId="a-workout-demo-replay" chevron={null} placement="centered" onDark={STAGE?.ink} onPress={playDemo} />
       ) : null}
     </View>
   );

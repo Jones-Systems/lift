@@ -46,6 +46,7 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
   n: number; reps: number; weightKg: number; unit: LoadUnit; status: RowStatus;
   onPress?: () => void; onRetry?: () => void; onConfirm?: () => void; testID?: string;
 }) {
+  const { large } = useTextScale();
   const struck = status === 'voided';
   const text = `Set ${n} · ${plural(reps, 'rep', 'reps')} · ${loadLabel(weightKg, unit)}`;
   const trailing: ReactNode = (() => {
@@ -53,7 +54,7 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
       case 'pending': return <State icon="loader-circle" tone="secondary" text={TC.saving} />;
       case 'removing': return <State icon="loader-circle" tone="secondary" text={TC.removing} />;
       case 'unknown': return (
-        <View style={s.stateCol}>
+        <View style={[s.stateCol, large && s.stateColLarge]}>
           <State icon="triangle-alert" tone="warning" text={TC.unconfirmed} />
           {onRetry ? <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={onRetry} /> : null}
         </View>
@@ -69,14 +70,14 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
     : status === 'unknown' || status === 'draft' ? TC.unconfirmed : status === 'removing' ? TC.removing : TC.saving}`;
   const body = (
     <>
-      <Txt role="body" style={[s.flex, tabular, struck && s.struck]} tone={struck ? 'secondary' : 'ink'}>{text}</Txt>
+      <Txt role="body" style={[large ? null : s.flex, tabular, struck && s.struck]} tone={struck ? 'secondary' : 'ink'}>{text}</Txt>
       {trailing}
     </>
   );
-  if (!onPress) return <View testID={testID} accessible accessibilityLabel={label} style={s.setRow}>{body}</View>;
+  if (!onPress) return <View testID={testID} accessible accessibilityLabel={label} style={[s.setRow, large && s.setRowLarge]}>{body}</View>;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => [s.setRow, pressed && s.pressed]}>
+      style={({ pressed }) => [s.setRow, large && s.setRowLarge, pressed && s.pressed]}>
       {body}
     </Pressable>
   );
@@ -242,8 +243,12 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: t.space.s12, minHeight: L.setLog.minHeight,
     paddingVertical: L.setLog.paddingY, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
+  // At Large text the set sentence takes the whole row and its status sits underneath, instead of the sentence being
+  // squeezed into a four-line column beside the status.
+  setRowLarge: { flexDirection: 'column', alignItems: 'flex-start', gap: t.space.s4 },
   state: { flexDirection: 'row', alignItems: 'center', gap: t.space.s4, minHeight: L.setLog.statusTarget },
   stateCol: { alignItems: 'flex-end' },
+  stateColLarge: { alignItems: 'flex-start' },
   tRow: {
     flexDirection: 'row', alignItems: 'center', gap: L.targetTable.columnGap, minHeight: L.targetTable.rowMinHeight,
     paddingHorizontal: t.space.s8, borderRadius: t.radius.small,

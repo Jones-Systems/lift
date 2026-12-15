@@ -5,7 +5,7 @@ import { Icon } from '../shared/icons';
 import { semanticIcon } from '../shared/icons';
 import type { CivilDate } from '../schedule/dates';
 import type { StripCell } from '../schedule/today';
-import { L, t } from '../shared/tokens';
+import { L, t, variantTheme } from '../shared/tokens';
 import { PressFeedback, Txt } from '../shared/ui';
 import { HC } from './hubCopy';
 
@@ -59,8 +59,8 @@ const s = StyleSheet.create({
     gap: L.dayPicker.innerGap, paddingVertical: L.dayPicker.padY, borderRadius: t.radius.capsule },
   cellSelected: { backgroundColor: t.color.selection },
   number: { minWidth: t.space.s24, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.capsule, borderWidth: t.stroke.selection, borderColor: t.color.transparent },
-  numberToday: { borderColor: t.color.action },
-  dot: { width: L.dayPicker.statusSize / 2 + MARKER / 2, height: L.dayPicker.statusSize / 2 + MARKER / 2, borderRadius: t.radius.capsule, backgroundColor: t.color.action },
+  numberToday: { borderColor: variantTheme?.color.actionBorder ?? t.color.action },
+  dot: { width: L.dayPicker.statusSize / 2 + MARKER / 2, height: L.dayPicker.statusSize / 2 + MARKER / 2, borderRadius: t.radius.capsule, backgroundColor: variantTheme?.color.actionBorder ?? t.color.action },
   dotPast: { opacity: 0.6 },
   ring: { width: L.dayPicker.statusSize / 2 + MARKER / 2, height: L.dayPicker.statusSize / 2 + MARKER / 2, borderRadius: t.radius.capsule, borderWidth: t.stroke.divider, borderColor: t.color.secondary },
   markerSpace: { width: L.dayPicker.statusSize / 2 + MARKER / 2, height: L.dayPicker.statusSize / 2 + MARKER / 2 },

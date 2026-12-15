@@ -15,7 +15,8 @@ import {
   clock, currentMove, movementDone, planMoves, planTitle, planTotals, remainingRest, restName, weekCounts, MOVES,
   type Action, type State,
 } from './model';
-import { Gutter, MetaLine, mt, NavRow, Notice, PageTitle, PlainAction, PrimaryAction, PromptChoice, Txt } from './primitives';
+import { EditorialProgressBody } from './editorial';
+import { changeColors, Gutter, MetaLine, mt, NavRow, Notice, PageTitle, PlainAction, PrimaryAction, PromptChoice, Txt } from './primitives';
 import { L, t, tabular, useTextScale } from './theme';
 
 export type Api = {
@@ -384,6 +385,18 @@ export function ProgressScreen({ state, api }: ScreenProps) {
       </Page>
     );
   }
+  if (variantTheme?.native.progress) {
+    return (
+      <Page id="a-screen-progress">
+        <NavRow title="Progress" />
+        <Gutter>
+          <PageTitle text={'Look what\nadds up.'} captureId="a-progress-heading" />
+          {n ? <Notice kind={n.kind} text={n.text} announce style={mt('s16')} /> : null}
+          <EditorialProgressBody state={state} act={api.act} />
+        </Gutter>
+      </Page>
+    );
+  }
   const week = state.history.filter((r) => r.week === state.selectedWeek);
   const weekSets = week.reduce((sum, r) => sum + r.sets, 0);
   const weekMinutes = week.reduce((sum, r) => sum + r.min, 0);
@@ -505,7 +518,7 @@ function adjustSheet(state: State, api: Api): SheetSpec {
         </SheetSection>
         <SheetActions>
           <Txt role="body">Nothing changes until you apply this option.</Txt>
-          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" colors={variantTheme?.native.forestAction ?? undefined} onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
+          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" colors={changeColors} onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
           <PlainAction label="Keep 35-minute workout" captureId="a-adjust-keep" chevron={null} placement="centered" onPress={() => api.closeSheet()} />
         </SheetActions>
       </>
@@ -524,7 +537,7 @@ function finishSheet(state: State, api: Api): SheetSpec {
           <Txt role="body" style={mt('s12')}>Confirm a set to record it. Ending now saves nothing.</Txt>
           <SheetActions>
             <PrimaryAction label="Keep going" captureId="a-finish-continue" onPress={() => api.closeSheet()} />
-            <PlainAction label="End without recording" captureId="a-finish-end" chevron={null} placement="centered"
+            <PlainAction label="End without recording" captureId="a-finish-end" tone="danger" chevron={null} placement="centered"
               onPress={() => api.closeSheet(() => api.act({ type: 'end-without-recording' }))} />
           </SheetActions>
         </>

@@ -6,8 +6,7 @@ import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, t
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SurfaceWash } from '../../features/shared/light';
 import { actionText, light, variantTheme, type ActionColors } from '../../features/shared/tokens';
-import { Icon } from './art';
-import type { IconName } from './assets/generatedicons';
+import { Icon, type IconName } from '../../features/shared/icons';
 import { useCapture } from './capture';
 import { L, maxMultiplier, t, useEssentialOutline, useTextScale, useTypeStyle, type ColorRole, type TypeRole } from './theme';
 
@@ -65,6 +64,11 @@ export function NavRow({ title, titleRole = 'bodyStrong', trailing }: { title: s
 export function PageTitle({ text, captureId, role = 'pageTitle', style }: { text: string; captureId?: string; role?: TypeRole; style?: StyleProp<TextStyle> }) {
   return <Txt role={role} accessibilityRole="header" captureId={captureId} style={[s.pageTitle, style]}>{text}</Txt>;
 }
+
+/** The filled colours for removing or discarding in a theme that must not let it pass for the primary action; else none. */
+export const destructiveColors: ActionColors | undefined = variantTheme?.native.destructiveAction ?? undefined;
+/** The filled colours for an adjustment ("Apply 20-minute option") in a theme where a change must not look like Save. */
+export const changeColors: ActionColors | undefined = variantTheme?.native.forestAction ?? variantTheme?.native.changeAction ?? undefined;
 
 /* ---------------- CMP-A04 PrimaryAction ---------------- */
 
@@ -139,7 +143,8 @@ export type PlainProps = {
   chevron?: IconName | null;
   lead?: IconName;
   placement?: 'leading' | 'trailing' | 'centered';
-  tone?: 'action' | 'ink';
+  /** `danger` is for removing or discarding: in a theme that defines a destructive colour it also leads with a bin. */
+  tone?: 'action' | 'ink' | 'danger';
   disabled?: boolean;
   expanded?: boolean;
   forcedPressed?: boolean;
@@ -151,7 +156,9 @@ export type PlainProps = {
 /** Action-green text action, min 44, optional 16 pt chevron; pressed fills selection. */
 export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style, onDark }: PlainProps) {
   const ref = useCapture(captureId);
-  const color = onDark ?? (disabled ? t.color.secondary : tone === 'ink' ? t.color.ink : actionText);
+  const dangerous = tone === 'danger' ? variantTheme?.native.destructiveAction ?? null : null;
+  const color = onDark ?? (disabled ? t.color.secondary : dangerous ? dangerous.fill : tone === 'action' ? actionText : t.color.ink);
+  const leading = lead ?? (dangerous ? 'trash-2' : undefined);
   return (
     <Pressable
       ref={ref}
@@ -169,7 +176,7 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
         style,
       ]}
     >
-      {lead ? <Icon name={lead} size={L.icon.inline} color={color} /> : null}
+      {leading ? <Icon name={leading} size={L.icon.inline} color={color} /> : null}
       <Txt role="bodyStrong" style={{ color }}>{label}</Txt>
       {chevron ? <Icon name={chevron} size={L.icon.inline} color={color} /> : null}
     </Pressable>
@@ -191,12 +198,19 @@ export function MetaLine({ items, captureId, style, color }: { items: readonly s
 
 /* ---------------- CMP-A12 Notice ---------------- */
 
-export type NoticeKind = 'success' | 'warning' | 'error' | 'info';
-const NOTICE: Record<NoticeKind, { icon: IconName; bg: string; fg: string }> = {
+export type NoticeKind = 'success' | 'warning' | 'error' | 'info' | 'change';
+type NoticeSpec = { icon: IconName; bg: string; fg: string; rule?: string };
+const change = variantTheme?.color;
+const NOTICE: Record<NoticeKind, NoticeSpec> = {
   success: { icon: 'circle-check', bg: t.color.successSurface, fg: t.color.success },
   warning: { icon: 'triangle-alert', bg: t.color.warningSurface, fg: t.color.warning },
   error: { icon: 'circle-alert', bg: t.color.errorSurface, fg: t.color.error },
   info: { icon: 'info', bg: t.color.selection, fg: t.color.ink },
+  // A plan or schedule adjustment is neither a save nor a problem. A theme that defines change colours shows it with its
+  // own wash, mark and arrows; every other theme keeps the success look it always had.
+  change: change?.changeSurface
+    ? { icon: 'repeat', bg: change.changeSurface, fg: change.changeInk ?? t.color.ink, rule: change.changeAccent }
+    : { icon: 'circle-check', bg: t.color.successSurface, fg: t.color.success },
 };
 
 export type NoticeAction = { label: string; captureId?: string; onPress?: () => void; icon?: IconName };
@@ -206,13 +220,15 @@ export function Notice({ kind, text, action, captureId = 'a-notice', announce = 
   kind: NoticeKind; text: string; action?: NoticeAction | null; captureId?: string | null; announce?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const spec = NOTICE[kind];
+  // In a theme, every state also carries a rule down its leading edge, so colour is never the only cue for which it is.
+  const rule = variantTheme ? spec.rule ?? spec.fg : undefined;
   const id = captureId ?? undefined;
   const ref = useCapture(id);
   useEffect(() => {
     if (announce) AccessibilityInfo.announceForAccessibility(text);
   }, [announce, text]);
   return (
-    <View ref={ref} testID={id} accessibilityLiveRegion="polite" style={[s.notice, { backgroundColor: spec.bg }, style]}>
+    <View ref={ref} testID={id} accessibilityLiveRegion="polite" style={[s.notice, { backgroundColor: spec.bg }, ...(rule ? [s.noticeRule, { borderLeftColor: rule }] : []), style]}>
       <View style={s.noticeIcon}><Icon name={spec.icon} size={L.icon.notice} color={spec.fg} /></View>
       <View style={s.noticeBody}>
         <Txt role="body" style={{ color: spec.fg }}>{text}</Txt>
@@ -281,6 +297,7 @@ const s = StyleSheet.create({
     borderRadius: t.radius.notice, borderCurve: 'continuous', padding: L.notice.padding,
     flexDirection: 'row', gap: L.notice.iconGap, alignItems: 'flex-start',
   },
+  noticeRule: { borderLeftWidth: t.space.s4 },
   noticeIcon: { marginTop: t.space.s2 },
   noticeBody: { flex: 1, gap: L.notice.textGap },
   noticeAction: { minHeight: L.notice.actionMinHeight },

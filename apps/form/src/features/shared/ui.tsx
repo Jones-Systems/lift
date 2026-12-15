@@ -104,7 +104,11 @@ export function backAccessibilityLabel(back: string): string {
  *  2. Pass "Back" when there is no meaningful destination. It reads "Back".
  *  3. Never pass a sentence. "Back to …" is tolerated, but it is not the house style.
  */
-export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack?: () => void; trailing?: ReactNode; leading?: ReactNode }) {
+export function Nav({ back, onBack, trailing, leading, onDark }: {
+  back?: string; onBack?: () => void; trailing?: ReactNode; leading?: ReactNode;
+  /** Ink for the Back control when the nav row sits on a dark stage (the workout surface of a themed build). */
+  onDark?: string;
+}) {
   const { large } = useTextScale();
   const collapse = large && !!trailing;
   return (
@@ -112,8 +116,8 @@ export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack
       {back ? (
         <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={backAccessibilityLabel(back)} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
-          <Icon name="chevron-left" size={L.icon.standard} color={actionText} />
-          {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
+          <Icon name="chevron-left" size={L.icon.standard} color={onDark ?? actionText} />
+          {collapse ? null : <Txt role="body" tone="action" style={onDark ? { color: onDark } : undefined}>{back}</Txt>}
         </Pressable>
       ) : leading ?? <View />}
       {trailing ?? null}
