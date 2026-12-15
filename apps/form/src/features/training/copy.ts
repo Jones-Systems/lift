@@ -105,6 +105,11 @@ export const TC = {
 
   /* ---------------- Progress ranges and movement pages (D4 §4.3) ---------------- */
   rangeOption: { '4w': '4 weeks', '12w': '12 weeks', all: 'All time' },
+  liftedTitle: 'Weight lifted',
+  liftedMonth: 'This month',
+  liftedYear: 'This year',
+  liftedAll: 'Overall',
+  liftedPending: 'Shown once older workouts load',
   rangeRadioGroup: 'Time range',
   rangeSince: (date: string) => `Since ${date}`,
   rangeLoading: 'Loading older workouts…',

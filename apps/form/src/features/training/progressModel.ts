@@ -387,3 +387,20 @@ export function totalsAnnouncement(range: RangeId, totals: RangeTotals, mode: Ap
 
 /** Weeks the weekly bars show for a range: 4 for 4 weeks and All time, 12 for 12 weeks. */
 export const weeklyBarCount = (range: RangeId): number => (range === '12w' ? 12 : 4);
+
+/* ---------------- weight lifted ledger ---------------- */
+
+/** Total load lifted (kg) this calendar month, this calendar year and all time. Null: the figure can't be stated yet. */
+export type LiftedLedger = Readonly<{ month: number | null; year: number | null; allTime: number | null }>;
+
+/**
+ * This month and this year come from loaded workouts, and only when those pages provably reach the period's first day
+ * (local time); otherwise they stay null rather than understate. All time is the server's total. Voided and draft sets
+ * never count (see `rangeTotals`).
+ */
+export function liftedLedger(history: History | null, allTimeKg: number | null, clock: Date): LiftedLedger {
+  const monthStart = new Date(clock.getFullYear(), clock.getMonth(), 1);
+  const yearStart = new Date(clock.getFullYear(), 0, 1);
+  const within = (since: Date) => (history && historyCovers(history, since) ? rangeTotals(history.items, since).volumeKg : null);
+  return { month: within(monthStart), year: within(yearStart), allTime: allTimeKg };
+}

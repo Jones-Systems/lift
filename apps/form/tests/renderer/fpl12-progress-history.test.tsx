@@ -16,7 +16,7 @@ import { createFocusReturn, FocusReturnProvider } from '../../src/features/share
 import { L, t } from '../../src/features/shared/tokens';
 import { MovementProgressScreen } from '../../src/features/training/MovementProgress';
 import { SessionTrend } from '../../src/features/training/ProgressParts';
-import { historyEntries, monthGroups, trendHeights, type RangeId, type SeriesPoint } from '../../src/features/training/progressModel';
+import { historyEntries, liftedLedger, monthGroups, trendHeights, type RangeId, type SeriesPoint } from '../../src/features/training/progressModel';
 import { HistoryScreen, StatsScreen } from '../../src/features/training/screens';
 import type { Remote, ServerError } from '../../src/features/training/model';
 import { TextScaleOverride } from '../../src/variants/a/theme';
@@ -490,5 +490,36 @@ describe('History draws a window of a long list', () => {
     await mounted.rerender(node(days(60), 'cursor-2'));
     expect(present('a-history-s58')).toBe(true);
     expect(drawnKeys().length).toBeGreaterThan(historyEntries(monthGroups(first)).length);
+  });
+});
+
+describe('weight lifted ledger (Quiet Editorial progress)', () => {
+  // A (Dec 3): 8×24 + 6×20 = 312 kg; B is bodyweight; C (Oct 5): 150 kg; D (Aug 1): 320 kg.
+  test('this month and this year total the loaded workouts once the pages reach the period start; overall is the server total', () => {
+    const history: History = { items: [A, B, C, D], nextBefore: null };
+    expect(liftedLedger(history, STATS.volumeKg, NOW)).toEqual({ month: 312, year: 782, allTime: 782 });
+  });
+
+  test('a period the loaded pages do not reach stays unstated instead of understating it', () => {
+    const partial: History = { items: [A, B], nextBefore: 'cursor' };
+    // The last loaded workout (Nov 20) is before December, so the month is covered; the year is not.
+    expect(liftedLedger(partial, null, NOW)).toEqual({ month: 312, year: null, allTime: null });
+    expect(liftedLedger(null, 782, NOW)).toEqual({ month: null, year: null, allTime: 782 });
+  });
+});
+
+describe('weight lifted ledger on Progress', () => {
+  test('Advanced states month, year and overall weight lifted, and names a period it cannot total yet', async () => {
+    const view = await render(<StatsHost history={UNREACHED} />);
+    expect(label('a-progress-lifted-month')).toBe('This month: 312 kg');
+    expect(label('a-progress-lifted-year')).toBe('This year: Shown once older workouts load');
+    expect(label('a-progress-lifted-all')).toBe('Overall: 782 kg');
+    await view.rerender(<StatsHost history={COMPLETE} />);
+    expect(label('a-progress-lifted-year')).toBe('This year: 782 kg');
+  });
+
+  test('Basic never shows the weight lifted ledger', async () => {
+    await render(<StatsHost history={COMPLETE} appMode="basic" />);
+    expect(screen.queryByTestId('a-progress-lifted', HIDDEN)).toBeNull();
   });
 });

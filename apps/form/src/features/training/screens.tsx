@@ -22,7 +22,7 @@ import {
 } from './model';
 import { rowStatus, SessionRow, TargetTable, WeekBars } from './parts';
 import {
-  HISTORY_WINDOW, historyEntries, historyWindow, monthGroups, movementSummaries, rangeHeading, rangeLoad, rangePending, rangeSince,
+  HISTORY_WINDOW, historyEntries, historyWindow, liftedLedger, monthGroups, movementSummaries, rangeHeading, rangeLoad, rangePending, rangeSince,
   rangeTotals, statsMovementSummaries, statsTotals, weeklyBarCount, type MovementSummary, type RangeId, type RangeTotals, type WindowSlice,
 } from './progressModel';
 import {
@@ -268,6 +268,11 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
             onShowAllTime={() => onRange('all')} />
         </Section>
       ) : null}
+      {/* Basic never shows a weight or a volume; Advanced adds the ledger. */}
+      {!wholeEmpty && appMode === 'advanced' ? (
+        <LiftedLedgerCard unit={loadUnit} ledger={liftedLedger(history.status === 'ready' ? history.value : null,
+          value && !statsEmpty ? value.volumeKg : null, clock)} />
+      ) : null}
       {shown?.weeks ? (
         <HeldRegion held={held} testID="a-progress-weeks">
           <Section>
@@ -318,6 +323,37 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
 
 /** What the Progress root draws for one settled range. */
 type StatsView = { range: RangeId; totals: RangeTotals; movements: MovementSummary[]; weeks: { start: Date; count: number }[] | null };
+
+/**
+ * Weight lifted this month, this year and all time, in tabular figures so the three columns line up as they change. A
+ * figure that can't be stated yet (older workouts not loaded) says so instead of showing a smaller number. Bodyweight-only
+ * training lifts nothing here, so the card stays away until some load is recorded.
+ */
+function LiftedLedgerCard({ ledger, unit }: { ledger: ReturnType<typeof liftedLedger>; unit: LoadUnit }) {
+  const cells = [
+    { key: 'month', label: TC.liftedMonth, kg: ledger.month },
+    { key: 'year', label: TC.liftedYear, kg: ledger.year },
+    { key: 'all', label: TC.liftedAll, kg: ledger.allTime },
+  ] as const;
+  if (!cells.some(cell => (cell.kg ?? 0) > 0)) return null;
+  return (
+    <Section>
+      <Txt role="sectionTitle" accessibilityRole="header">{TC.liftedTitle}</Txt>
+      <View testID="a-progress-lifted" style={s.ledger}>
+        {cells.map((cell, i) => (
+          <View key={cell.key} testID={`a-progress-lifted-${cell.key}`} accessible
+            accessibilityLabel={`${cell.label}: ${cell.kg === null ? TC.liftedPending : loadLabel(cell.kg, unit)}`}
+            style={[s.ledgerCell, i > 0 && s.ledgerDivided]}>
+            <Txt role="meta" tone="secondary">{cell.label}</Txt>
+            {cell.kg === null
+              ? <Txt role="meta" tone="secondary">{TC.liftedPending}</Txt>
+              : <Txt role="bodyStrong" style={tabular}>{loadLabel(cell.kg, unit)}</Txt>}
+          </View>
+        ))}
+      </View>
+    </Section>
+  );
+}
 
 export function historyMeta(x: WorkoutSession, appMode: AppMode, unit: LoadUnit): string[] {
   const totals = sessionTotals(x);
@@ -575,6 +611,9 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
 }
 
 const s = StyleSheet.create({
+  ledger: { flexDirection: 'row', flexWrap: 'wrap', rowGap: t.space.s12, marginTop: t.space.s12 },
+  ledgerCell: { flexGrow: 1, flexBasis: L.frame.contentWidth / 3 - t.space.s16, minWidth: 0, gap: t.space.s4, paddingRight: t.space.s12 },
+  ledgerDivided: { paddingLeft: t.space.s12, borderLeftWidth: t.stroke.divider, borderLeftColor: t.color.line },
   gap32: { marginTop: t.space.s32 },
   navTrail: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
   avatar: {
