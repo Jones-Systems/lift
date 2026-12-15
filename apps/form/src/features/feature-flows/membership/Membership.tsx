@@ -46,7 +46,7 @@ const STATUS_WORDS: Record<Status, { plan: string; line: string; tag: string; ic
 };
 
 export function Membership({ state }: { state: MembershipState }) {
-  const { stacked } = useFlowEnv();
+  const { stacked, large } = useFlowEnv();
   const [status, setStatus] = useState<Status>(state === 'active' ? 'active' : state === 'unknown' ? 'unknown' : 'free');
   const [plan, setPlan] = useState<PlanId>('yearly');
   const [restore, setRestore] = useState<'idle' | 'running' | 'none'>(state === 'restore-none' ? 'none' : 'idle');
@@ -171,14 +171,14 @@ export function Membership({ state }: { state: MembershipState }) {
           ) : null}
           {redeeming ? (
             <Card testID="membership-redeem">
-              <Field label="Code" value={code} onChangeText={(text) => { setCode(text.toUpperCase()); setCodeResult(false); }} placeholder="For example FORM-1234" autoCapitalize="characters"
+              <Field label="Code" value={code} onChangeText={(text) => { setCode(text.toUpperCase()); setCodeResult(false); }} placeholder="FORM-1234" autoCapitalize="characters"
                 testID="membership-code" />
               {codeResult ? (
                 <Note tone="info" testID="membership-code-result" text="This is a preview, so no code was redeemed. In the app, Plus would start right away." />
               ) : null}
-              <ActionRow style={s.top}>
+              <ActionRow style={large ? undefined : s.top}>
                 <ActionButton size="compact" label="Redeem code" disabled={code.trim().length < 6} reason="Enter the code from your invitation." testID="membership-redeem-send"
-                  onPress={() => setCodeResult(true)} style={s.flex} />
+                  onPress={() => setCodeResult(true)} style={large ? undefined : s.flex} />
                 <QuietButton size="compact" label="Cancel" testID="membership-redeem-cancel" onPress={() => { setRedeeming(false); setCodeResult(false); }} />
               </ActionRow>
             </Card>

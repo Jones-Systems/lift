@@ -1,19 +1,25 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { findGalleryPage, galleryPages, GalleryPageView } from '../../src/gallery/registry';
 import { contrastRatio } from '../../src/features/shared/contrast';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { BodyFlow, BODY_STATES } from '../../src/features/feature-flows/body/BodyFlow';
+import {
+  CM_PER_UNIT, openingProgress, partStart, repReadout, REVIEW_LINE_X, reviewFrame, SAMPLE_SET, type RepReview,
+} from '../../src/features/feature-flows/body/reviewModel';
+import { overlaps, stageOverlays, type Box } from '../../src/features/feature-flows/body/stageLayout';
 import { CommunityFlow, COMMUNITY_STATES } from '../../src/features/feature-flows/community/Community';
 import { FLOWS } from '../../src/features/feature-flows/FeatureFlowsGallery';
 import {
   FLOW_IDS, LIST, mergeQuery, parseSelection, resolveState, selectionQuery,
 } from '../../src/features/feature-flows/galleryModel';
-import { FlowColumn } from '../../src/features/feature-flows/kit';
+import { Dock, FlowColumn, T } from '../../src/features/feature-flows/kit';
 import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
 import { Membership, MEMBERSHIP_STATES } from '../../src/features/feature-flows/membership/Membership';
 import { flow, flowTextPairs, light, t } from '../../src/features/feature-flows/tokens';
 import { VoiceCoach, VOICE_STATES } from '../../src/features/feature-flows/voice/VoiceCoach';
+import { typeStyles } from '../../src/variants/a/theme';
 
 const inColumn = (node: React.ReactNode, textScale?: number) => (
   <FoundationProvider reduceMotion><FlowColumn textScale={textScale}>{node}</FlowColumn></FoundationProvider>
@@ -108,7 +114,7 @@ describe('Margin Note', () => {
   const type = async (id: string, text: string) => { await fireEvent.changeText(screen.getByTestId(id), text); };
 
   test('writes a note, marks a spot, reads it back with details off, sends and receives', async () => {
-    await render(inColumn(<MarginNote state="entry" />));
+    await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
     expect(screen.getByTestId('margin-privacy')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('margin-start'));
 
@@ -132,12 +138,32 @@ describe('Margin Note', () => {
   });
 
   test('technical details are off until the person turns them on, and read back as included', async () => {
-    await render(inColumn(<MarginNote state="review" />));
+    await render(inColumn(<MarginNote state="review" />, flow.textScale.standard));
     await fireEvent(screen.getByTestId('margin-details-toggle-switch'), 'valueChange', true);
     expect(screen.getByTestId('margin-details-toggle-state').props.children).toBe('On');
     await fireEvent.press(screen.getByTestId('margin-send'));
     await settle(flow.margin.sendMs);
     expect(screen.getByTestId('margin-details-state').props.children).toBe('Included with this note.');
+  });
+
+  test('technical details start open at the system size and closed at large text, and always say whether they go with the note', async () => {
+    const standard = await render(inColumn(<MarginNote state="review" />, flow.textScale.standard));
+    expect(screen.getByTestId('margin-details-body')).toBeTruthy();
+    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included · 4 items');
+    await standard.unmount();
+
+    await render(inColumn(<MarginNote state="review" />, flow.textScale.ax2));
+    expect(screen.queryByTestId('margin-details-body')).toBeNull();
+    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included · 4 items');
+    expect(screen.getByTestId('margin-details-summary').props.accessibilityState.expanded).toBe(false);
+
+    await fireEvent.press(screen.getByTestId('margin-details-summary'));
+    expect(screen.getByTestId('margin-details-summary').props.accessibilityState.expanded).toBe(true);
+    await fireEvent(screen.getByTestId('margin-details-toggle-switch'), 'valueChange', true);
+    // Closed again by the person, it stays closed and the summary still says what goes with the note.
+    await fireEvent.press(screen.getByTestId('margin-details-summary'));
+    expect(screen.queryByTestId('margin-details-body')).toBeNull();
+    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Included · 4 items');
   });
 
   test('a send that could not be confirmed or an offline phone both recover in place and keep the note', async () => {
@@ -241,10 +267,45 @@ describe('Voice coaching v3', () => {
     expect(screen.getByTestId('voice-thinking')).toBeTruthy();
   });
 
-  test('stacks the typed composer under large text so the field keeps the full width', async () => {
+  test('at large text the dock stays one compact band: a smaller disc, and a two-row field beside one column of speak and send', async () => {
+    const standard = await render(inColumn(<VoiceCoach state="ready" />, flow.textScale.standard));
+    expect(screen.queryByTestId('voice-dock-compact')).toBeNull();
+    await standard.unmount();
+
+    const large = await render(inColumn(<VoiceCoach state="ready" />, flow.textScale.ax2));
+    expect(screen.getByTestId('voice-dock-compact')).toBeTruthy();
+    const disc = StyleSheet.flatten(screen.getByTestId('voice-disc').props.style);
+    expect(disc.width).toBe(flow.disc.sizeLarge);
+    await large.unmount();
+
     await render(inColumn(<VoiceCoach state="typed" />, flow.textScale.ax2));
-    expect(screen.getByTestId('voice-composer')).toBeTruthy();
+    expect(screen.getByTestId('voice-composer-controls')).toBeTruthy();
     expect(screen.getByTestId('voice-input').props.numberOfLines).toBe(flow.disc.composerRowsLarge);
+    expect(flow.disc.composerRowsLarge).toBe(2);
+  });
+
+  test('at the system size the typed composer is one row of speak, field and send', async () => {
+    await render(inColumn(<VoiceCoach state="typed" />, flow.textScale.standard));
+    expect(screen.getByTestId('voice-composer')).toBeTruthy();
+    expect(screen.queryByTestId('voice-composer-controls')).toBeNull();
+  });
+});
+
+describe('Dock and large text', () => {
+  const fontSize = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).fontSize as number;
+
+  test('text in the fixed dock stops at the display cap while page text keeps growing', async () => {
+    await render(inColumn(<><T testID="page-text">Page</T><Dock><T testID="dock-text">Dock</T></Dock></>, flow.textScale.large));
+    expect(fontSize('dock-text')).toBeLessThanOrEqual((typeStyles.body.fontSize ?? 0) * flow.dock.textMaxScale + 0.01);
+    expect(fontSize('page-text')).toBeGreaterThan(fontSize('dock-text'));
+  });
+
+  test('the community save dock is one compact Save over a text Discard at large text', async () => {
+    await render(inColumn(<CommunityFlow state="sharing" />, flow.textScale.ax2));
+    await fireEvent(screen.getByTestId('community-share-participation-switch'), 'valueChange', true);
+    expect(screen.getByTestId('community-save-bar')).toBeTruthy();
+    expect(screen.getByTestId('community-save')).toBeTruthy();
+    expect(screen.getByTestId('community-discard')).toBeTruthy();
   });
 });
 
@@ -300,6 +361,19 @@ describe('Body: form review and measurements', () => {
     expect(screen.getByTestId('review-readouts')).toBeTruthy();
   });
 
+  test('with Reduce Motion the play button steps to the next moment, wraps at the end, and says so', async () => {
+    await render(inColumn(<BodyFlow state="review" />));
+    expect(screen.getByTestId('review-reduce-note')).toBeTruthy();
+    expect(screen.getByTestId('review-play').props.accessibilityLabel).toBe('Next moment of this rep');
+    // Rep 4 opens halfway up; the next moment is the top, then the loop starts again from the first.
+    expect(screen.getByTestId('review-part-up').props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(screen.getByTestId('review-play'));
+    expect(screen.getByTestId('review-stage').props.accessibilityLabel).toMatch(/standing up/);
+    await fireEvent.press(screen.getByTestId('review-play'));
+    expect(screen.getByTestId('review-part-down').props.accessibilityState.selected).toBe(true);
+    expect(screen.getByTestId('review-stage').props.accessibilityLabel).toMatch(/lowering/);
+  });
+
   test('an empty review explains how to film a set', async () => {
     await render(inColumn(<BodyFlow state="review-empty" />));
     expect(screen.getByTestId('review-empty')).toBeTruthy();
@@ -321,5 +395,100 @@ describe('Body: form review and measurements', () => {
     await fireEvent.press(screen.getByTestId('measure-delete-cancel'));
     expect(screen.queryByTestId('measure-delete')).toBeNull();
     expect(screen.getByTestId('measure-history')).toBeTruthy();
+  });
+});
+
+describe('Form review stage readings', () => {
+  const reps = SAMPLE_SET.reps as readonly RepReview[];
+  // Stage units per screen point: a stage 375, 320, 288, 256 and 228 pt wide (the viewBox is 320 units wide).
+  const scales = [0.85, 1, 1.11, 1.25, 1.4];
+  const platePx = (rep: RepReview, progress: number): Box => {
+    const frame = reviewFrame(rep, progress);
+    return { x: frame.bar[0] + flow.stage.rigShift - flow.stage.plateRadius, y: frame.bar[1] - flow.stage.plateRadius, w: 2 * flow.stage.plateRadius, h: 2 * flow.stage.plateRadius };
+  };
+
+  test('every reading stays on the stage, clear of every other reading and of the bar plate, at every moment and width', () => {
+    const failures: string[] = [];
+    for (const unitsPerPt of scales) {
+      for (const rep of reps) {
+        for (let step = 0; step <= 50; step += 1) {
+          const progress = step / 50;
+          const frame = reviewFrame(rep, progress);
+          const overlays = stageOverlays(rep, frame, progress, unitsPerPt);
+          const named: [string, Box][] = [
+            ['phase', overlays.phase.box], ['depth', overlays.depth.box], ['knee', overlays.knee.box], ['hip', overlays.hip.box],
+            ['plate', platePx(rep, progress)],
+          ];
+          if (overlays.drift) named.push(['drift', overlays.drift.pill.box]);
+          const where = `rep ${rep.id} at ${progress} (${unitsPerPt} units/pt)`;
+          for (const [name, box] of named) {
+            if (box.x < 0 || box.y < 0 || box.x + box.w > flow.stage.boxWidth || box.y + box.h > flow.stage.boxHeight) failures.push(`${name} leaves the stage: ${where}`);
+          }
+          for (let a = 0; a < named.length; a += 1) {
+            for (let b = a + 1; b < named.length; b += 1) {
+              if (overlaps(named[a][1], named[b][1])) failures.push(`${named[a][0]} covers ${named[b][0]}: ${where}`);
+            }
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  test('readings keep one size in screen points whatever width the stage is shown at', () => {
+    const rep = reps[3];
+    const progress = openingProgress(rep);
+    const frame = reviewFrame(rep, progress);
+    for (const unitsPerPt of scales) {
+      const overlays = stageOverlays(rep, frame, progress, unitsPerPt);
+      const heightInPoints = (box: Box) => box.h / unitsPerPt;
+      expect(overlays.knee.size / unitsPerPt).toBeCloseTo(flow.stage.calloutPt, 5);
+      expect(heightInPoints(overlays.knee.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
+      expect(heightInPoints(overlays.hip.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
+      expect(overlays.drift).not.toBeNull();
+      expect(heightInPoints(overlays.drift!.pill.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
+      expect(overlays.phase.size / unitsPerPt).toBeCloseTo(flow.stage.hudPt, 5);
+      expect(overlays.depth.size / unitsPerPt).toBeCloseTo(flow.stage.hudPt, 5);
+      expect(overlays.stroke / unitsPerPt).toBeCloseTo(flow.stage.pillStrokePt, 5);
+    }
+  });
+
+  test('the drift dimension runs from the mid-foot line to the bar, reads the same distance as the bar path, and is gone on the line', () => {
+    const rep = reps[3];
+    const drifting = openingProgress(rep);
+    const frame = reviewFrame(rep, drifting);
+    const overlays = stageOverlays(rep, frame, drifting, 1);
+    const offsetCm = (frame.bar[0] - REVIEW_LINE_X) * CM_PER_UNIT;
+    expect(offsetCm).toBeGreaterThan(flow.stage.dimMinCm);
+    expect(overlays.drift?.pill.text).toBe(`${offsetCm.toFixed(1)} cm`);
+    expect(overlays.drift?.x1).toBe(REVIEW_LINE_X + flow.stage.rigShift);
+    expect(overlays.drift?.x2).toBeCloseTo(frame.bar[0] + flow.stage.rigShift, 5);
+    // It sits above the plate it measures, never over it.
+    expect(overlays.drift!.y).toBeLessThan(frame.bar[1] - flow.stage.plateRadius);
+
+    for (const progress of [0, partStart(rep, 'pause') + 0.0001, 1]) {
+      expect(stageOverlays(rep, reviewFrame(rep, progress), progress, 1).drift).toBeNull();
+    }
+    // A steady rep never leaves the line by more than a centimetre or so: nothing to dimension for most of it.
+    const quiet = reps[0];
+    expect(stageOverlays(quiet, reviewFrame(quiet, 0), 0, 1).drift).toBeNull();
+  });
+
+  test('the badges name the moment of the rep and where the hip is against the knee line, and agree with the depth readout', () => {
+    const rep = reps[3];
+    const start = stageOverlays(rep, reviewFrame(rep, 0), 0, 1);
+    expect(start.phase.text).toBe('Down · 0.0 s');
+    expect(start.depth.text).toMatch(/^Hip \d+ cm above$/);
+    for (const item of [reps[3], reps[4], reps[0]]) {
+      const bottomAt = partStart(item, 'pause') + 0.0001;
+      const bottom = stageOverlays(item, reviewFrame(item, bottomAt), bottomAt, 1);
+      expect(bottom.phase.text).toMatch(/^Pause · /);
+      const { depth } = repReadout(item);
+      // Level reads "Hip level"; otherwise the side the badge names is the side the Depth readout names.
+      expect(bottom.depth.text).toMatch(depth === 'level' ? /^Hip level$/ : new RegExp(`^Hip \\d+ cm ${depth}$`));
+    }
+    // Rep 5 stopped a little high: its badge must never say the hip is below the knee line.
+    const high = partStart(reps[4], 'pause') + 0.0001;
+    expect(stageOverlays(reps[4], reviewFrame(reps[4], high), high, 1).depth.text).toMatch(/above$/);
   });
 });

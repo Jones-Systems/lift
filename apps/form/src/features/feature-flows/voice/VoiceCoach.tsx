@@ -2,7 +2,8 @@
 // capture disc in the middle, one contextual control on the right. The disc is green and lit only while the
 // microphone is live; at rest it is a quiet white control. The coach's answer always sits above the words it
 // answers, and typing is one tap away from every state, including when the microphone or the network is not
-// available.
+// available. At large text the dock stays one compact band: the disc steps down a size, captions follow the
+// dock's display cap, and the typed field sits beside one column of speak and send, two rows tall.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -11,7 +12,10 @@ import { Icon, semanticIcon, type IconName } from '../../shared/icons';
 import { BusyIndicator } from '../../shared/inline';
 import { haptic, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { Card, Divider, FlowScreen, GradientFill, LinkAction, OverFill, Note, QuietButton, ScreenHeader, Stack, T, Tag, useFlowEnv, useTextPoints } from '../kit';
+import {
+  Card, Divider, FlowScreen, GradientFill, LinkAction, OverFill, Note, QuietButton, ScreenHeader, Stack, T, Tag, useEffectiveScale, useFlowEnv, useTextCap,
+  useTextPoints,
+} from '../kit';
 import { flow, t } from '../tokens';
 
 export const VOICE_STATES = [
@@ -288,21 +292,24 @@ const DISC_REASON: Partial<Record<Phase, string>> = {
 function VoiceDock({ phase, blocked, sound, onDisc, onType, onCancel, onSound }: {
   phase: Phase; blocked: boolean; sound: boolean; onDisc: () => void; onType: () => void; onCancel: () => void; onSound: () => void;
 }) {
+  const { large } = useFlowEnv();
   const live = phase === 'listening';
   const words = DISC_WORDS[phase];
   const busy = phase === 'listening' || phase === 'thinking';
+  const size = large ? flow.disc.sizeLarge : flow.disc.size;
+  const disc = { width: size, height: size };
   return (
-    <View style={s.dockRow}>
+    <View style={s.dockRow} testID={large ? 'voice-dock-compact' : undefined}>
       <View style={s.slot}>
         <SideControl icon="type" caption="Type" label="Type your question instead" testID="voice-type" onPress={onType} />
       </View>
       <View style={s.discSlot}>
-        <View style={s.discWrap}>
+        <View style={[s.discWrap, disc]}>
           {live ? <Halo /> : null}
           <Pressable testID="voice-disc" accessibilityRole="button" accessibilityLabel={words.label} accessibilityHint={DISC_REASON[phase]}
             accessibilityState={{ disabled: blocked, selected: live }} disabled={blocked} onPress={onDisc}
-            style={({ pressed }) => [s.disc, live ? s.discLive : blocked ? s.discBlocked : s.discIdle, pressed && !live && s.discPressed]}>
-            {live ? <View testID="voice-disc-glow" style={s.discFill}><GradientFill stops={flow.gradient.action} radius={flow.disc.size} /></View> : null}
+            style={({ pressed }) => [s.disc, disc, live ? s.discLive : blocked ? s.discBlocked : s.discIdle, pressed && !live && s.discPressed]}>
+            {live ? <View testID="voice-disc-glow" style={s.discFill}><GradientFill stops={flow.gradient.action} radius={size} /></View> : null}
             <OverFill><Icon name={words.icon} size={flow.disc.icon} color={live ? t.color.onAction : blocked ? t.color.secondary : t.color.ink} /></OverFill>
           </Pressable>
         </View>
@@ -319,12 +326,16 @@ function VoiceDock({ phase, blocked, sound, onDisc, onType, onCancel, onSound }:
 }
 
 function SideControl({ icon, caption, label, onPress, testID }: { icon: IconName; caption: string; label: string; onPress: () => void; testID: string }) {
+  const { large } = useFlowEnv();
+  const target = large ? flow.disc.sideTargetLarge : flow.disc.sideTarget;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptic('selection'); onPress(); }} style={s.side}>
       {({ pressed }) => (
         <>
-          <View style={s.sideStage}>
-            <View style={[s.sideDisc, pressed && s.sideDiscPressed]}><Icon name={icon} size={flow.disc.sideIcon} color={t.color.ink} /></View>
+          <View style={[s.sideStage, { height: large ? flow.disc.sizeLarge : flow.disc.size }]}>
+            <View style={[s.sideDisc, { width: target, height: target }, pressed && s.sideDiscPressed]}>
+              <Icon name={icon} size={flow.disc.sideIcon} color={t.color.ink} />
+            </View>
           </View>
           <T role="caption" tone="secondary" style={s.centre}>{caption}</T>
         </>
@@ -356,7 +367,12 @@ function Halo() {
     opacity: HALO_MIN_OPACITY + HALO_OPACITY_SPAN * pulse.value,
     transform: [{ scale: HALO_MIN_SCALE + HALO_SCALE_SPAN * pulse.value }],
   }));
-  return <Animated.View testID="voice-disc-halo" style={[s.halo, breathing]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  const { large } = useFlowEnv();
+  const halo = large ? flow.disc.haloLarge : flow.disc.halo;
+  return (
+    <Animated.View testID="voice-disc-halo" style={[s.halo, { width: halo, height: halo }, breathing]}
+      accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+  );
 }
 
 /* ---------------- typed composer ---------------- */
@@ -365,23 +381,29 @@ function Composer({ draft, onDraft, onSend, onSpeak, micOff }: {
   draft: string; onDraft: (text: string) => void; onSend: () => void; onSpeak: () => void; micOff: boolean;
 }) {
   const points = useTextPoints('body');
-  const { emulated, stacked } = useFlowEnv();
+  const { emulated, large } = useFlowEnv();
+  const cap = useTextCap();
+  const scale = useEffectiveScale('body');
   const [focused, setFocused] = useState(false);
-  // A web textarea does not grow with its text size: reserve the rows the stacked field promises.
-  const rows = stacked && emulated ? flow.disc.composerRowsLarge : null;
-  const reserved = rows !== null && points?.lineHeight ? { minHeight: rows * points.lineHeight } : null;
+  // Large text: the field is exactly two rows tall, beside a column of speak and send, and scrolls past that.
+  // The rows are reserved in points because a web textarea does not grow, and a native one would keep growing.
+  const rows = large ? flow.disc.composerRowsLarge : null;
+  const line = (typeStyles.body.lineHeight ?? 0) * scale;
+  const reserved = rows !== null ? { minHeight: rows * line, maxHeight: rows * line } : null;
+  const control = large ? flow.disc.composerControlLarge : flow.disc.send;
+  const round = { width: control, height: control };
   const empty = draft.trim().length === 0;
   const speak = (
     <Pressable testID="voice-speak" accessibilityRole="button" accessibilityLabel={micOff ? 'Speak instead. The microphone is off for Form.' : 'Speak instead'}
-      onPress={() => { haptic('selection'); onSpeak(); }} style={({ pressed }) => [s.round, s.roundQuiet, pressed && s.sideDiscPressed]}>
+      onPress={() => { haptic('selection'); onSpeak(); }} style={({ pressed }) => [s.round, round, s.roundQuiet, pressed && s.sideDiscPressed]}>
       <Icon name={micOff ? 'mic-off' : 'mic'} color={t.color.ink} />
     </Pressable>
   );
   const field = (
-    <View style={[s.composerField, stacked && s.composerFieldStacked, focused && s.composerFieldFocused]}>
+    <View style={[s.composerField, large && s.composerFieldLarge, focused && s.composerFieldFocused]}>
       <TextInput testID="voice-input" value={draft} onChangeText={onDraft} placeholder="Type your question" placeholderTextColor={t.color.secondary}
-        accessibilityLabel="Your question" multiline numberOfLines={rows ?? undefined}
-        allowFontScaling={!emulated} selectionColor={t.color.action} returnKeyType="send"
+        accessibilityLabel="Your question" multiline numberOfLines={rows ?? undefined} scrollEnabled
+        allowFontScaling={!emulated} maxFontSizeMultiplier={cap} selectionColor={t.color.action} returnKeyType="send"
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSubmitEditing={() => { if (!empty) onSend(); }}
         style={[typeStyles.body, s.composerInput, points, reserved, rows !== null && s.composerInputTop]} />
     </View>
@@ -389,20 +411,21 @@ function Composer({ draft, onDraft, onSend, onSpeak, micOff }: {
   const send = (
     <Pressable testID="voice-send" accessibilityRole="button" accessibilityLabel="Send question" accessibilityHint={empty ? 'Type a question first.' : undefined}
       accessibilityState={{ disabled: empty }} disabled={empty} onPress={() => { haptic('light'); onSend(); }}
-      style={({ pressed }) => [s.round, empty ? s.roundDisabled : pressed ? s.roundSendPressed : s.roundSend]}>
+      style={({ pressed }) => [s.round, round, empty ? s.roundDisabled : pressed ? s.roundSendPressed : s.roundSend]}>
       {({ pressed }) => (
         <>
-          {empty ? null : <GradientFill stops={pressed ? flow.gradient.actionPressed : flow.gradient.action} radius={flow.disc.send} />}
+          {empty ? null : <GradientFill stops={pressed ? flow.gradient.actionPressed : flow.gradient.action} radius={control} />}
           <OverFill><Icon name="send" color={empty ? t.color.secondary : t.color.onAction} /></OverFill>
         </>
       )}
     </Pressable>
   );
-  // Large text or a narrow column: the field takes the full width and the two round controls sit under it.
-  return stacked ? (
-    <View style={s.composerStack} testID="voice-composer">
+  // Large text: one compact row. The field keeps almost the full width; speak and send stack beside it, send
+  // at the bottom where the thumb rests. Otherwise speak, field and send share one row.
+  return large ? (
+    <View style={s.composer} testID="voice-composer">
       {field}
-      <View style={s.composerControls}>{speak}{send}</View>
+      <View style={s.composerColumn} testID="voice-composer-controls">{speak}{send}</View>
     </View>
   ) : (
     <View style={s.composer} testID="voice-composer">{speak}{field}{send}</View>
@@ -435,18 +458,12 @@ const s = StyleSheet.create({
 
   dockRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: flow.dock.rowGap },
   slot: { flex: 1, minWidth: 0, alignItems: 'center', paddingTop: flow.disc.slotGap },
-  sideStage: { height: flow.disc.size, justifyContent: 'center', marginBottom: flow.disc.haloClear },
+  sideStage: { justifyContent: 'center', marginBottom: flow.disc.haloClear },
   discSlot: { alignItems: 'center', gap: flow.disc.labelGap },
-  discWrap: {
-    width: flow.disc.size, height: flow.disc.size, alignItems: 'center', justifyContent: 'center', marginTop: flow.disc.slotGap,
-    marginBottom: flow.disc.haloClear,
-  },
-  halo: {
-    position: 'absolute', width: flow.disc.halo, height: flow.disc.halo, borderRadius: t.radius.capsule, backgroundColor: flow.color.discHalo,
-  },
+  discWrap: { alignItems: 'center', justifyContent: 'center', marginTop: flow.disc.slotGap, marginBottom: flow.disc.haloClear },
+  halo: { position: 'absolute', borderRadius: t.radius.capsule, backgroundColor: flow.color.discHalo },
   disc: {
-    width: flow.disc.size, height: flow.disc.size, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center',
-    borderWidth: flow.disc.borderWidth, overflow: 'hidden',
+    borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', borderWidth: flow.disc.borderWidth, overflow: 'hidden',
   },
   discFill: { ...StyleSheet.absoluteFill },
   discIdle: { backgroundColor: flow.color.discIdle, borderColor: flow.color.discIdleBorder, boxShadow: flow.shadow.idleDisc },
@@ -454,16 +471,12 @@ const s = StyleSheet.create({
   discBlocked: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
   discLive: { backgroundColor: t.color.action, borderColor: t.color.action, boxShadow: flow.shadow.disc },
   side: { alignItems: 'center', gap: flow.disc.labelGap, minWidth: flow.disc.sideTarget },
-  sideDisc: {
-    width: flow.disc.sideTarget, height: flow.disc.sideTarget, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.color.selection,
-  },
+  sideDisc: { borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: t.color.selection },
   sideDiscPressed: { backgroundColor: t.color.line },
 
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: flow.disc.composerGap },
-  composerStack: { gap: flow.disc.composerGap },
-  composerControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  composerFieldStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch', justifyContent: 'flex-start' },
+  composerColumn: { gap: flow.disc.composerGap, justifyContent: 'flex-end' },
+  composerFieldLarge: { justifyContent: 'flex-start', paddingVertical: flow.disc.composerPaddingYLarge },
   composerField: {
     flex: 1, minWidth: 0, minHeight: flow.disc.send, justifyContent: 'center', borderRadius: flow.disc.composerRadius, borderCurve: 'continuous',
     borderWidth: flow.field.borderWidth, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
@@ -472,9 +485,7 @@ const s = StyleSheet.create({
   composerFieldFocused: { borderColor: t.color.ink, boxShadow: `inset 0 0 0 ${t.stroke.control}px ${t.color.ink}` },
   composerInput: { color: t.color.ink, paddingVertical: t.space.s0, minWidth: 0 },
   composerInputTop: { textAlignVertical: 'top' },
-  round: {
-    width: flow.disc.send, height: flow.disc.send, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-  },
+  round: { borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   roundQuiet: { backgroundColor: t.color.selection },
   roundSend: { backgroundColor: t.color.action, boxShadow: flow.shadow.disc },
   roundSendPressed: { backgroundColor: t.color.actionPressed, boxShadow: flow.shadow.discPressed },

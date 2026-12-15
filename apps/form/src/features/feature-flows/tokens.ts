@@ -17,7 +17,8 @@ export const flow = {
    * so it is the size most likely to clip.
    */
   textScale: { standard: 1, ax2: 1.94, large: 2.35 },
-  /** Side-by-side pairs stack from this text scale, or in a column narrower than `compactWidth`. */
+  /** Side-by-side pairs stack from this text scale, or in a column narrower than `compactWidth`. It is also
+   * where `large` layouts begin: a compact dock, collapsed technical details, stacked action rows. */
   stackAtScale: 1.5,
   compactWidth: 360,
   /** Widest the phone column grows on web (Open Mat reference viewport). */
@@ -61,6 +62,9 @@ export const flow = {
     focusWidth: t.stroke.focus,
     focusOffset: t.stroke.focusOffset,
     reasonGap: t.space.s8,
+    /** The reason under a disabled action: an info glyph, then the words, both aligned to the button's edge. */
+    reasonIconGap: t.space.s8,
+    reasonIconTop: t.space.s2,
   },
 
   chip: {
@@ -107,6 +111,12 @@ export const flow = {
     divider: t.stroke.divider,
   },
 
+  /**
+   * Glyphs beside text grow with it up to the display cap (Open Mat's limit for display roles), so an icon never
+   * shrinks to a speck next to large text, and never outgrows the control that holds it.
+   */
+  glyph: { maxScale: t.accessibility.displayMaxMultiplier },
+
   tag: {
     paddingX: t.space.s8,
     paddingY: t.space.s2,
@@ -134,7 +144,15 @@ export const flow = {
     paddingBottom: t.space.s16,
     gap: t.space.s12,
     rowGap: t.space.s8,
+    /** Space between a stacked primary action and the text action under it. */
+    stackGap: t.space.s4,
     borderWidth: t.stroke.divider,
+    /**
+     * Text in the fixed dock follows the display cap (Open Mat's limit for display roles), as bars and toolbars
+     * do on iOS. Page content keeps the full text size; the band that never scrolls stays a band, so at AX2 it
+     * keeps well under a third of a 568 pt screen and the content above it stays readable.
+     */
+    textMaxScale: t.accessibility.displayMaxMultiplier,
   },
 
   /** Voice capture control. The halo and gradient exist only while capture is live. */
@@ -164,8 +182,17 @@ export const flow = {
     /** Typed composer: round speak and send controls either side of the field. */
     send: 48,
     composerGap: t.space.s8,
-    /** Rows the typed field shows under an emulated large text size (a web textarea does not grow by itself). */
-    composerRowsLarge: 3,
+    /**
+     * Rows the typed field shows at large text. The field keeps the dock's width beside one column of two
+     * 44 pt controls (speak above send); past two rows it scrolls, so the answer above keeps the screen.
+     */
+    composerRowsLarge: 2,
+    composerControlLarge: L.frame.minimumTarget,
+    composerPaddingYLarge: t.space.s8,
+    /** At large text the disc and its side controls step down one size, so the dock stays one compact band. */
+    sizeLarge: 64,
+    haloLarge: 88,
+    sideTargetLarge: 48,
     composerRadius: t.radius.message,
     composerPaddingX: t.space.s16,
     composerPaddingY: t.space.s12,
@@ -203,13 +230,10 @@ export const flow = {
     jointStroke: 1.6,
     arcRadius: 15,
     arcWidth: 2,
-    labelSize: 11,
-    labelOffset: 27,
-    labelHalo: 3.4,
-    labelLift: 3.6,
     guideWidth: 1.4,
     guideDash: '4 4',
-    guideRise: 196,
+    /** The mid-foot line runs from the floor to this height in the stage, the full height of any lift. */
+    guideTop: 8,
     caret: 5,
     pathWidth: 2.8,
     ghostWidth: 1.4,
@@ -227,6 +251,33 @@ export const flow = {
     legendKey: t.space.s20,
     legendKeyHeight: t.space.s12,
     legendItemGap: t.space.s8,
+    /**
+     * Callouts drawn on the stage. Sizes ending in `Pt` are screen points: the stage converts them to its own
+     * units from its measured width, so a reading is the same crisp size on a 288 pt stage and a 350 pt one.
+     */
+    calloutPt: 12,
+    hudPt: 11,
+    pillStrokePt: 1,
+    hudInsetPt: 8,
+    /** Clear space between a joint's arc and the reading beside it, in points. */
+    pillGapPt: 4,
+    /** Pill geometry in ems of its own text. Characters are measured in three widths (digits and letters, narrow
+     * marks, wide marks) because the stage cannot ask the font; each is a little generous, so padding never runs short. */
+    pillPadEm: 0.62,
+    pillHeightEm: 1.8,
+    charEm: 0.6,
+    narrowEm: 0.32,
+    wideEm: 0.88,
+    baselineEm: 0.36,
+    /** The phase badge's dot: its radius, and the space between it and the words. */
+    hudDotEm: 0.26,
+    hudDotGapEm: 0.42,
+    /** The live drift dimension: drawn above the plate, between the mid-foot line and the bar. */
+    dimLift: 9,
+    dimTick: 4,
+    dimWidth: 1.4,
+    /** Below this many centimetres the bar counts as on the line and no dimension is drawn. */
+    dimMinCm: 1,
   },
 
   /** Replay transport: a play control and a timeline whose segments are the rep's tempo. */
@@ -467,6 +518,12 @@ export const flow = {
     stageFloor: t.color.art.mat,
     stageLabel: t.color.ink,
     stageLabelHalo: light.color.surface,
+    /** Heads-up badges on the stage: the moment of the rep on ink, and the hip against the knee line on white. */
+    hudFill: t.color.ink,
+    hudText: t.color.onAction,
+    /** The drift reading shares the bar path's green, with white text, so it reads as part of the path. */
+    driftFill: t.color.action,
+    driftText: t.color.onAction,
     plate: t.color.ink,
     plateFill: light.color.surface,
     tapeTick: t.color.controlBorder,
@@ -533,4 +590,7 @@ export const flowTextPairs: readonly { name: string; text: string; background: s
   { name: 'action on proposedSurface', text: flow.color.proposed, background: flow.color.proposedSurface },
   { name: 'ink on dock', text: t.color.ink, background: flow.color.dock },
   { name: 'secondary on dock', text: t.color.secondary, background: flow.color.dock },
+  { name: 'hudText on hudFill', text: flow.color.hudText, background: flow.color.hudFill },
+  { name: 'driftText on driftFill', text: flow.color.driftText, background: flow.color.driftFill },
+  { name: 'stageLabel on stageLabelHalo', text: flow.color.stageLabel, background: flow.color.stageLabelHalo },
 ];

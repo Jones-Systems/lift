@@ -1,14 +1,17 @@
 // Margin Note: reporting a problem as a note written on one sheet of warm paper. A thin drawn rule runs down
 // the left margin and small marks sit in that margin beside each part. Nothing is raised or boxed: fields
 // are lines on the paper, the reporter's own words are set in a true italic under “Your words”, and the
-// technical details are a flat list with their own Off-by-default choice. The flow runs entry → note and
-// mark-up → read it back → sending → received, with could-not-confirm and offline both recovering in place.
+// technical details are a flat list with their own Off-by-default choice, behind a one-tap summary line that
+// starts closed at large text (open otherwise) and always says whether they are included. The flow runs
+// entry → note and mark-up → read it back → sending → received, with could-not-confirm and offline both
+// recovering in place.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { typeStyles } from '../../../variants/a/theme';
 import { bugIntakeCopy } from '../../bug-intake/model';
 import { Icon, semanticIcon } from '../../shared/icons';
+import { haptic } from '../../shared/motion';
 import { ActionButton, ActionRow, Chip, ChipRow, FlowScreen, LinkAction, Note, QuietButton, T, ToggleRow, useFlowEnv, useTextPoints } from '../kit';
 import { flow, t } from '../tokens';
 
@@ -52,7 +55,6 @@ const PLACES = [
 const placeOf = (pin: Pin) => (pin.y < 1 / 3 ? PLACES[0] : pin.y < 2 / 3 ? PLACES[1] : PLACES[2]);
 
 export function MarginNote({ state }: { state: MarginState }) {
-  const { stacked } = useFlowEnv();
   const [step, setStep] = useState<MarginState>(state);
   const [draft, setDraft] = useState<Draft>(state === 'entry' ? EMPTY : SAMPLE);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -165,25 +167,53 @@ export function MarginNote({ state }: { state: MarginState }) {
       </Marked>
 
       <Hairline />
-      <View style={s.details} testID="margin-details">
-        <T role="bodyStrong" accessibilityRole="header">Technical details</T>
-        <T role="meta" tone="secondary">{bugIntakeCopy.diagnostics}</T>
-        {locked ? (
-          <T role="meta" testID="margin-details-state">{draft.details ? 'Included with this note.' : 'Not included with this note.'}</T>
-        ) : (
-          <ToggleRow testID="margin-details-toggle" label="Include technical details" detail="Off unless you turn it on."
-            value={draft.details} onChange={(details) => setDraft({ ...draft, details })} />
-        )}
-        <View>
-          {DETAILS.map((row) => (
-            <View key={row.label} style={s.detailRow}>
-              <T role="meta" tone="secondary" style={s.detailLabel}>{row.label}</T>
-              <T role="meta" tone={draft.details ? 'ink' : 'secondary'} style={stacked ? s.detailValueLeft : s.detailValue}>{row.value}</T>
-            </View>
-          ))}
-        </View>
-      </View>
+      <TechnicalDetails included={draft.details} locked={locked} onChange={(details) => setDraft({ ...draft, details })} />
     </Sheet>
+  );
+}
+
+/**
+ * The technical details: one summary line that says whether they go with the note, and opens the list and
+ * its choice in one tap. Closed by default at large text, where four long rows would push the note itself
+ * off the screen; open otherwise. Once the person opens or closes it, it stays as they left it.
+ */
+function TechnicalDetails({ included, locked, onChange }: { included: boolean; locked: boolean; onChange: (included: boolean) => void }) {
+  const { stacked, large } = useFlowEnv();
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? !large;
+  const status = included ? 'Included' : 'Not included';
+  const summary = `${status} · ${DETAILS.length} items`;
+  return (
+    <View style={s.details} testID="margin-details">
+      <Pressable testID="margin-details-summary" accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Technical details. ${status} with this note.`} accessibilityHint={open ? 'Hides the list.' : 'Shows what they are.'}
+        onPress={() => { haptic('selection'); setChosen(!open); }} style={({ pressed }) => [s.detailsHead, pressed && s.detailsHeadPressed]}>
+        <View style={s.flex}>
+          <T role="bodyStrong">Technical details</T>
+          <T role="meta" tone="secondary" testID="margin-details-summary-state">{summary}</T>
+        </View>
+        <View style={s.detailsChevron}><Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={t.color.secondary} /></View>
+      </Pressable>
+      {open ? (
+        <View style={s.detailsBody} testID="margin-details-body">
+          <T role="meta" tone="secondary">{bugIntakeCopy.diagnostics}</T>
+          {locked ? (
+            <T role="meta" testID="margin-details-state">{included ? 'Included with this note.' : 'Not included with this note.'}</T>
+          ) : (
+            <ToggleRow testID="margin-details-toggle" label="Include technical details" detail="Off unless you turn it on."
+              value={included} onChange={onChange} />
+          )}
+          <View>
+            {DETAILS.map((row) => (
+              <View key={row.label} style={[s.detailRow, stacked && s.detailRowStacked]}>
+                <T role="meta" tone="secondary" style={stacked ? null : s.detailLabel}>{row.label}</T>
+                <T role="meta" tone={included ? 'ink' : 'secondary'} style={stacked ? null : s.detailValue}>{row.value}</T>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -373,11 +403,17 @@ const s = StyleSheet.create({
   outcome: { gap: flow.margin.blockGap, alignItems: 'flex-start' },
   inlineAction: { alignSelf: 'auto' },
   details: { gap: flow.margin.detailGap },
+  // Flat on the paper: no box and no fill; a press only dims it, like a pencil mark under the thumb.
+  detailsHead: { flexDirection: 'row', alignItems: 'center', gap: flow.margin.detailGap, minHeight: flow.frame.target },
+  detailsHeadPressed: { opacity: flow.opacity.pressed },
+  detailsChevron: { width: flow.frame.target, height: flow.frame.target, alignItems: 'flex-end', justifyContent: 'center' },
+  detailsBody: { gap: flow.margin.detailGap },
   detailRow: {
     flexDirection: 'row', flexWrap: 'wrap', columnGap: flow.margin.detailGap, paddingVertical: flow.margin.detailRowY,
     borderTopWidth: flow.margin.hairline, borderTopColor: flow.color.sheetLine,
   },
+  // Large text or a narrow sheet: each value sits under its label, both from the same edge.
+  detailRowStacked: { flexDirection: 'column', rowGap: flow.frame.hairGap },
   detailLabel: { flexGrow: 1 },
   detailValue: { textAlign: 'right' },
-  detailValueLeft: { textAlign: 'left' },
 });

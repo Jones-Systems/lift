@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Txt, type TxtProps } from '../../variants/a/primitives';
 import { maxMultiplier, typeStyles, type TypeRole } from '../../variants/a/theme';
-import { Icon, type IconName } from '../shared/icons';
+import { Icon, iconSize, type IconName, type IconSize } from '../shared/icons';
 import { BusyIndicator } from '../shared/inline';
 import { LightBackdrop, LightSurface, type Elevation } from '../shared/light';
 import { haptic } from '../shared/motion';
@@ -33,11 +33,14 @@ export type FlowEnv = Readonly<{
   compact: boolean;
   /** Side-by-side pairs should stack: large text or a compact column. */
   stacked: boolean;
+  /** Large text (`flow.stackAtScale` and up), whatever the column width: compact docks and collapsed details. */
+  large: boolean;
   gutter: number;
 }>;
 
 const EnvContext = createContext<FlowEnv>({
-  fontScale: 1, emulated: false, width: flow.columnMaxWidth, height: flow.columnHeight, compact: false, stacked: false, gutter: flow.frame.gutter,
+  fontScale: 1, emulated: false, width: flow.columnMaxWidth, height: flow.columnHeight, compact: false, stacked: false, large: false,
+  gutter: flow.frame.gutter,
 });
 
 export const useFlowEnv = () => useContext(EnvContext);
@@ -53,9 +56,10 @@ export function FlowColumn({ textScale, children, testID }: { textScale?: number
   const fontScale = textScale ?? window.fontScale;
   const env = useMemo<FlowEnv>(() => {
     const compact = size.width < flow.compactWidth;
+    const large = fontScale >= flow.stackAtScale;
     return {
-      fontScale, emulated: textScale !== undefined, width: size.width, height: size.height, compact,
-      stacked: compact || fontScale >= flow.stackAtScale,
+      fontScale, emulated: textScale !== undefined, width: size.width, height: size.height, compact, large,
+      stacked: compact || large,
       gutter: compact ? flow.frame.gutterCompact : flow.frame.gutter,
     };
   }, [fontScale, textScale, size]);
@@ -72,12 +76,34 @@ export function FlowColumn({ textScale, children, testID }: { textScale?: number
 
 /* ---------------- text ---------------- */
 
-function scaledType(role: TypeRole, fontScale: number): TextStyle {
-  const cap = maxMultiplier(role);
+/**
+ * The most a band of fixed chrome lets its text grow (see `flow.dock.textMaxScale`). Undefined on the page,
+ * where text follows the full size.
+ */
+const TextCap = createContext<number | undefined>(undefined);
+
+/** The tighter of the role's own cap and the band's cap. */
+function capFor(role: TypeRole, band: number | undefined): number | undefined {
+  const own = maxMultiplier(role);
+  if (band === undefined) return own;
+  return own === undefined ? band : Math.min(own, band);
+}
+
+function scaledType(role: TypeRole, fontScale: number, cap: number | undefined): TextStyle {
   const factor = cap ? Math.min(fontScale, cap) : fontScale;
   const base = typeStyles[role];
   return { fontSize: (base.fontSize ?? 0) * factor, lineHeight: (base.lineHeight ?? 0) * factor };
 }
+
+/** The text scale a role actually reaches here: the system or emulated size, under its role and band caps. */
+export function useEffectiveScale(role: TypeRole = 'body') {
+  const { fontScale } = useFlowEnv();
+  const cap = capFor(role, useContext(TextCap));
+  return cap ? Math.min(fontScale, cap) : fontScale;
+}
+
+/** The band cap in force (inside a dock), for controls such as a text field that set their own multiplier. */
+export const useTextCap = () => useContext(TextCap);
 
 export type TProps = TxtProps & {
   /** The reporter's own words: a true italic face. */
@@ -89,16 +115,26 @@ export type TProps = TxtProps & {
 /** Open Mat text. Under an emulated text size it scales here and turns platform scaling off. */
 export function T({ role = 'body', voice, fixed, style, ...rest }: TProps) {
   const { fontScale, emulated } = useFlowEnv();
+  const band = useContext(TextCap);
+  const cap = capFor(role, band);
+  const scaling = emulated || fixed ? { allowFontScaling: false } : band !== undefined ? { maxFontSizeMultiplier: cap } : null;
   return (
-    <Txt role={role} {...(emulated || fixed ? { allowFontScaling: false } : null)} {...rest}
-      style={[emulated && !fixed ? scaledType(role, fontScale) : null, voice ? s.voice : null, style]} />
+    <Txt role={role} {...scaling} {...rest}
+      style={[emulated && !fixed ? scaledType(role, fontScale, cap) : null, voice ? s.voice : null, style]} />
   );
 }
 
 /** Scales a points value that must track body text (for example a text field's line box). */
 export function useTextPoints(role: TypeRole = 'body') {
   const { fontScale, emulated } = useFlowEnv();
-  return emulated ? scaledType(role, fontScale) : null;
+  const cap = capFor(role, useContext(TextCap));
+  return emulated ? scaledType(role, fontScale, cap) : null;
+}
+
+/** An icon size in points that grows with the text up to `flow.glyph.maxScale`, so a glyph keeps pace with its label. */
+export function useGlyph(size: IconSize): number {
+  const { fontScale } = useFlowEnv();
+  return Math.round(iconSize[size] * Math.min(Math.max(fontScale, 1), flow.glyph.maxScale));
 }
 
 /* ---------------- gradients and backdrops ---------------- */
@@ -181,7 +217,8 @@ export function FlowScreen({ backdrop = 'light', children, dock, overlay, testID
 
 /**
  * Fixed bottom band for a screen's primary actions. It takes the page's material: lit glass on the light
- * page, plain white on the community mat, and flat paper with a hairline on the margin-note sheet.
+ * page, plain white on the community mat, and flat paper with a hairline on the margin-note sheet. Its text
+ * stops growing at the display cap, so at the largest sizes it stays a band and never becomes the screen.
  */
 export function Dock({ children, testID, tone = 'light' }: { children: ReactNode; testID?: string; tone?: Backdrop }) {
   const { compact } = useFlowEnv();
@@ -189,7 +226,7 @@ export function Dock({ children, testID, tone = 'light' }: { children: ReactNode
   return (
     <View testID={testID} style={[s.dock, tone === 'mat' ? s.dockMat : tone === 'sheet' ? s.dockSheet : null, compact && s.dockCompact,
       { paddingBottom: flow.dock.paddingBottom + insets.bottom }]}>
-      {children}
+      <TextCap.Provider value={flow.dock.textMaxScale}>{children}</TextCap.Provider>
     </View>
   );
 }
@@ -200,9 +237,14 @@ export function Stack({ gap = 'block', children, style, testID, onLayout }: {
   return <View testID={testID} style={[gaps[gap], style]} onLayout={onLayout}>{children}</View>;
 }
 
-/** Actions that sit beside each other and wrap when they run out of room. */
+/**
+ * Actions that sit beside each other and wrap when they run out of room. At large text they stack, each the
+ * full width, so no label is squeezed inside a button too narrow for it. A child that flexes in the row must
+ * drop its flex when `large` is true (a column has no width to share).
+ */
 export function ActionRow({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[s.actionRow, style]}>{children}</View>;
+  const { large } = useFlowEnv();
+  return <View style={[s.actionRow, large && s.actionRowStacked, style]}>{children}</View>;
 }
 
 /* ---------------- header ---------------- */
@@ -247,6 +289,8 @@ export function ActionButton({ label, onPress, icon, tone = 'action', size = 're
 }) {
   const inactive = !!disabled || !!loading;
   const fg = disabled ? t.color.secondary : t.color.onAction;
+  const glyph = useGlyph('standard');
+  const small = useGlyph('inline');
   return (
     <View style={[s.buttonHost, style]}>
       <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
@@ -259,12 +303,18 @@ export function ActionButton({ label, onPress, icon, tone = 'action', size = 're
           <>
             {!disabled && tone === 'action'
               ? <GradientFill stops={pressed ? flow.gradient.actionPressed : flow.gradient.action} radius={flow.button.radius} /> : null}
-            {loading ? <BusyIndicator color={fg} decorative /> : icon ? <OverFill><Icon name={icon} color={fg} /></OverFill> : null}
+            {loading ? <BusyIndicator color={fg} decorative /> : icon ? <OverFill><Icon name={icon} size={glyph} color={fg} /></OverFill> : null}
             <T role="button" style={[s.buttonLabel, { color: fg }]}>{label}</T>
           </>
         )}
       </Pressable>
-      {disabled && reason ? <T role="meta" tone="secondary" style={s.reason} testID={testID ? `${testID}-reason` : undefined}>{reason}</T> : null}
+      {disabled && reason ? (
+        // Aligned to the button's leading edge, like the copy around it; the glyph ties it to the button above.
+        <View style={s.reason}>
+          <View style={s.reasonIcon}><Icon name="info" size={small} color={t.color.secondary} /></View>
+          <T role="meta" tone="secondary" style={s.flex} testID={testID ? `${testID}-reason` : undefined}>{reason}</T>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -276,13 +326,14 @@ export function QuietButton({ label, onPress, icon, tone = 'ink', size = 'regula
 }) {
   const inactive = !!disabled || !!loading;
   const fg = disabled ? t.color.secondary : tone === 'danger' ? t.color.error : tone === 'action' ? t.color.action : t.color.ink;
+  const glyph = useGlyph('standard');
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: !!loading }} disabled={inactive}
       onPress={() => { haptic('selection'); onPress?.(); }}
       style={({ pressed }) => [s.button, s.buttonQuiet, size === 'compact' && s.buttonCompact, tone === 'danger' && s.buttonQuietDanger,
         disabled && s.buttonQuietDisabled, pressed && s.buttonQuietPressed, style]}>
-      {loading ? <BusyIndicator color={fg} decorative /> : icon ? <Icon name={icon} color={fg} /> : null}
+      {loading ? <BusyIndicator color={fg} decorative /> : icon ? <View style={s.glyph}><Icon name={icon} size={glyph} color={fg} /></View> : null}
       <T role="button" style={[s.buttonLabel, { color: fg }]}>{label}</T>
     </Pressable>
   );
@@ -294,13 +345,14 @@ export function LinkAction({ label, onPress, icon, trailing, tone = 'action', di
   disabled?: boolean; testID?: string; accessibilityLabel?: string; expanded?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const fg = disabled ? t.color.secondary : tone === 'danger' ? t.color.error : tone === 'ink' ? t.color.ink : tone === 'secondary' ? t.color.secondary : t.color.action;
+  const glyph = useGlyph('inline');
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled, expanded }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.link, pressed && s.linkPressed, style]}>
-      {icon ? <Icon name={icon} size="inline" color={fg} /> : null}
+      {icon ? <View style={s.glyph}><Icon name={icon} size={glyph} color={fg} /></View> : null}
       <T role="bodyStrong" style={[s.linkLabel, { color: fg }]}>{label}</T>
-      {trailing ? <Icon name={trailing} size="inline" color={fg} /> : null}
+      {trailing ? <View style={s.glyph}><Icon name={trailing} size={glyph} color={fg} /></View> : null}
     </Pressable>
   );
 }
@@ -347,11 +399,12 @@ export function Note({ tone, title, text, icon, children, testID, plain }: {
 }) {
   const spec = NOTE[tone];
   const urgent = tone === 'error' || tone === 'warning';
+  const glyph = useGlyph('notice');
   return (
     <View testID={testID} style={[s.note, plain ? s.notePlain : { backgroundColor: spec.surface }]}>
       <View accessible accessibilityRole={urgent ? 'alert' : 'text'} accessibilityLiveRegion={urgent ? 'assertive' : 'polite'}
         accessibilityLabel={title ? `${title}. ${text}` : text} style={s.noteMessage}>
-        <View style={s.noteIcon}><Icon name={icon ?? spec.icon} size="notice" color={spec.ink} /></View>
+        <View style={s.noteIcon}><Icon name={icon ?? spec.icon} size={glyph} color={spec.ink} /></View>
         <View style={s.noteText}>
           {title ? <T role="bodyStrong" tone={spec.text}>{title}</T> : null}
           <T role="meta" tone={spec.text}>{text}</T>
@@ -367,9 +420,10 @@ export type TagTone = 'neutral' | 'saved' | 'proposed' | 'preview' | 'danger' | 
 /** Small labelled state. Meaning is in the words and the glyph, never the colour alone. */
 export function Tag({ label, tone = 'neutral', icon, testID }: { label: string; tone?: TagTone; icon?: IconName; testID?: string }) {
   const ink = tone === 'proposed' ? t.color.action : tone === 'danger' ? t.color.error : tone === 'success' ? t.color.success : tone === 'neutral' || tone === 'saved' ? t.color.secondary : t.color.ink;
+  const glyph = useGlyph('status');
   return (
     <View testID={testID} style={[s.tag, tags[tone]]}>
-      {icon ? <Icon name={icon} size="status" color={ink} /> : null}
+      {icon ? <Icon name={icon} size={glyph} color={ink} /> : null}
       <T role="caption" style={[s.tagLabel, { color: ink }]}>{label}</T>
     </View>
   );
@@ -384,11 +438,12 @@ export function Divider({ style }: { style?: StyleProp<ViewStyle> }) {
 export function Chip({ label, selected, onPress, icon, testID, accessibilityLabel }: {
   label: string; selected: boolean; onPress: () => void; icon?: IconName; testID?: string; accessibilityLabel?: string;
 }) {
+  const glyph = useGlyph('inline');
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ checked: selected }}
       onPress={() => { haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.chip, selected && s.chipSelected, pressed && !selected && s.chipPressed]}>
-      {icon ? <Icon name={icon} size="inline" color={t.color.ink} /> : null}
+      {icon ? <View style={s.glyph}><Icon name={icon} size={glyph} color={t.color.ink} /></View> : null}
       <T role="bodyStrong">{label}</T>
     </Pressable>
   );
@@ -548,6 +603,7 @@ const s = StyleSheet.create({
   dockSheet: { backgroundColor: flow.color.sheet, borderTopColor: flow.color.sheetLine, boxShadow: 'none' },
   dockCompact: { paddingHorizontal: flow.dock.paddingXCompact },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: flow.note.actionGap },
+  actionRowStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
 
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.frame.blockGap },
   headerText: { flex: 1, minWidth: 0, gap: flow.frame.hairGap },
@@ -570,7 +626,10 @@ const s = StyleSheet.create({
   buttonQuietDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
   buttonQuietPressed: { backgroundColor: t.color.selection },
   buttonLabel: { textAlign: 'center', flexShrink: 1 },
-  reason: { marginTop: flow.button.reasonGap, textAlign: 'center' },
+  // A glyph keeps its size when a long label wraps beside it; only the words give way.
+  glyph: { flexShrink: 0 },
+  reason: { marginTop: flow.button.reasonGap, flexDirection: 'row', alignItems: 'flex-start', gap: flow.button.reasonIconGap },
+  reasonIcon: { marginTop: flow.button.reasonIconTop },
 
   link: {
     minHeight: flow.frame.target, flexDirection: 'row', alignItems: 'center', gap: flow.chip.gap, alignSelf: 'flex-start',

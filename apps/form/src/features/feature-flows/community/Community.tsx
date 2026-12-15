@@ -99,8 +99,11 @@ function SharingScreen({ tabs, start }: { tabs: ReactNode; start: 'sharing' | 'p
   return (
     <FlowScreen backdrop="mat" testID="community-sharing"
       dock={dirty ? (
-        <View style={[s.saveBar, stacked && s.saveBarStacked]}>
-          <ActionButton label={saveLabel} loading={saving} onPress={save} testID="community-save" style={stacked ? undefined : s.flex} />
+        // Stacked (large text or a narrow column): one compact Save the full width, Discard as a text action
+        // under it. The dock's text stops at the display cap, so Save keeps one line and the band stays slim.
+        <View style={[s.saveBar, stacked && s.saveBarStacked]} testID="community-save-bar">
+          <ActionButton label={saveLabel} loading={saving} onPress={save} testID="community-save" size={stacked ? 'compact' : 'regular'}
+            style={stacked ? undefined : s.flex} />
           {stacked
             ? <LinkAction label="Discard changes" tone="ink" disabled={saving} onPress={discard} testID="community-discard" style={s.centre} />
             : <QuietButton label="Discard" disabled={saving} onPress={discard} testID="community-discard" />}
@@ -244,7 +247,7 @@ const REQUESTS: readonly Request[] = [
 ];
 
 function GroupScreen({ tabs, checkedIn }: { tabs: ReactNode; checkedIn: boolean }) {
-  const { stacked } = useFlowEnv();
+  const { stacked, large } = useFlowEnv();
   const [choice, setChoice] = useState<CheckIn | null>(checkedIn ? 'at_my_pace' : null);
   const [shared, setShared] = useState(checkedIn);
   const [supported, setSupported] = useState<readonly string[]>([]);
@@ -334,7 +337,7 @@ function GroupScreen({ tabs, checkedIn }: { tabs: ReactNode; checkedIn: boolean 
             <Field label="Your idea, in a sentence" value={idea} onChangeText={setIdea} placeholder="What would make Form better for you?" testID="community-suggest-input" multiline />
             <ActionRow>
               <ActionButton size="compact" label="Send suggestion" disabled={idea.trim().length < 4} reason="Write a few words first." testID="community-suggest-send"
-                onPress={() => { setSent(true); setSuggesting(false); }} style={s.flex} />
+                onPress={() => { setSent(true); setSuggesting(false); }} style={large ? undefined : s.flex} />
               <QuietButton size="compact" label="Cancel" onPress={() => setSuggesting(false)} testID="community-suggest-cancel" />
             </ActionRow>
           </Card>
@@ -350,7 +353,7 @@ const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   centre: { alignSelf: 'center' },
   saveBar: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: flow.dock.gap },
-  saveBarStacked: { flexDirection: 'column', alignItems: 'stretch', gap: flow.frame.hairGap },
+  saveBarStacked: { flexDirection: 'column', alignItems: 'stretch', gap: flow.dock.stackGap },
   mirrorHead: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.frame.blockGap },
   mirror: { borderRadius: flow.mirror.radius, borderCurve: 'continuous', padding: flow.mirror.padding, gap: flow.mirror.gap },
   mirrorSaved: { borderWidth: flow.mirror.borderWidth, borderColor: flow.color.hairline, backgroundColor: flow.color.matPage },

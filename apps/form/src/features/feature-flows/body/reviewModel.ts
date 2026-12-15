@@ -180,6 +180,14 @@ export function reviewFrame(rep: RepReview, progress: number): ReviewFrame {
   };
 }
 
+/** Where the hip crease is against the knee line right now: whole centimetres and which side, level within a centimetre. */
+export function hipAgainstKnee(frame: ReviewFrame): { cm: number; side: 'above' | 'below' | 'level' } {
+  // Screen y grows downward: a positive gap means the hip is below the knee.
+  const gap = (frame.hip[1] - frame.knee[1]) * CM_PER_UNIT;
+  if (Math.abs(gap) < 1) return { cm: 0, side: 'level' };
+  return { cm: Math.round(Math.abs(gap)), side: gap > 0 ? 'below' : 'above' };
+}
+
 /** The bar's whole path through a rep, as `samples + 1` points in rig space. */
 export function barPath(rep: RepReview, samples: number): Point[] {
   const points: Point[] = [];

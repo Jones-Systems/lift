@@ -12,7 +12,7 @@ import { Card, Note, QuietButton, SectionTitle, Stack, T, Tag, useFlowEnv } from
 import { flow, t } from '../tokens';
 import { FormStage, STAGE_LEGEND, StageKey } from './FormStage';
 import {
-  CM_PER_UNIT, DEPTH_WORDS, openingProgress, partStart, REP_PART_LABEL, REP_PARTS, repMoment, repReadout, repSeconds,
+  CM_PER_UNIT, DEPTH_WORDS, hipAgainstKnee, openingProgress, partStart, REP_PART_LABEL, REP_PARTS, repMoment, repReadout, repSeconds,
   REVIEW_LINE_X, reviewFrame, SAMPLE_SET, type RepPart, type RepReview,
 } from './reviewModel';
 
@@ -96,8 +96,10 @@ function Review() {
   const readout = useMemo(() => repReadout(rep), [rep]);
   const moment = repMoment(rep, progress);
   const offsetCm = (frame.bar[0] - REVIEW_LINE_X) * CM_PER_UNIT;
+  const hipDepth = hipAgainstKnee(frame);
   const stageLabel = `Rep ${rep.id} of ${reps.length}, ${PART_WORDS[moment.part]}. Knee ${frame.kneeAngle} degrees, hip ${frame.hipAngle} degrees, `
-    + `back leaning ${frame.backLean} degrees. Bar ${oneDecimal(Math.abs(offsetCm))} centimetres ${offsetCm >= 0 ? 'ahead of' : 'behind'} the mid-foot line.`;
+    + `back leaning ${frame.backLean} degrees. Bar ${oneDecimal(Math.abs(offsetCm))} centimetres ${offsetCm >= 0 ? 'ahead of' : 'behind'} the mid-foot line. `
+    + (hipDepth.side === 'level' ? 'Hip level with the knee line.' : `Hip ${hipDepth.cm} centimetres ${hipDepth.side} the knee line.`);
   const steady = reps.filter((item) => item.verdict === 'steady').length;
 
   return (
@@ -233,6 +235,10 @@ function Transport({ rep, progress, playing, reduce, part, onToggle, onSeek }: {
           <View style={[s.playhead, { left: `${Math.round(progress * 1000) / 10}%` }]} />
         </View>
       </View>
+      {reduce ? (
+        // Reduce Motion: the stage never sweeps, so say what the button does instead of leaving a bare skip glyph.
+        <T role="caption" tone="secondary" testID="review-reduce-note">Reduce Motion is on, so the button steps to the next moment of the rep instead of playing it.</T>
+      ) : null}
       <View style={[s.parts, stacked && s.partsStacked]}>
         {REP_PARTS.map((name) => (
           <Pressable key={name} testID={`review-part-${name}`} accessibilityRole="button" accessibilityState={{ selected: part === name }}
