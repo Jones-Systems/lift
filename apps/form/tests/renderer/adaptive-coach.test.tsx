@@ -60,6 +60,7 @@ function fixture(reply: (request: AdaptiveRequest, call: number) => unknown = of
 
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const tab = (name: string) => fireEvent.press(screen.getByRole('tab', { name }));
+const enterCheckIn = async () => fireEvent.press(await screen.findByTestId('a-coach-check-in'));
 const undoLabel = 'Recheck and undo if possible';
 const select = (name: string) => fireEvent.press(screen.getByRole('radio', { name }));
 const report = (name: string) => fireEvent.press(screen.getByRole('checkbox', { name }));
@@ -478,9 +479,11 @@ test('Coach keeps local warnings across real tab and workflow switches, then dro
   const ctx = training(props);
   const view = await render(<TrainingSlot {...ctx} />);
   await tab('Coach');
+  await enterCheckIn();
   await select('I’m not sure');
   await tab('Today');
   await tab('Coach');
+  await enterCheckIn();
   expect(screen.getByText(/Stop exercising\. If you’re unsure/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
   await select('Feeling faint now');
@@ -488,8 +491,10 @@ test('Coach keeps local warnings across real tab and workflow switches, then dro
   expect(screen.queryByTestId('screen-coach')).toBeNull();
   await view.rerender(<TrainingSlot {...ctx} adaptiveCoach={false} />);
   await tab('Coach');
-  expect(screen.getByTestId('a-coach-status')).toBeTruthy();
+  expect(screen.queryByTestId('a-coach-check-in')).toBeNull();
+  expect(screen.getByTestId('screen-coach')).toBeTruthy();
   await view.rerender(<TrainingSlot {...ctx} appMode="advanced" />);
+  await enterCheckIn();
   expect(screen.getByText(/Sit or lie down now/)).toBeTruthy();
   await press('Other warning signs');
   await report('Symptoms are getting worse');
@@ -497,6 +502,7 @@ test('Coach keeps local warnings across real tab and workflow switches, then dro
   expect(screen.queryByText('Review answers')).toBeNull();
   await view.rerender(<TrainingSlot {...ctx} account={{ ...ctx.account, accountId: 'replacement' }} />);
   await tab('Coach');
+  await enterCheckIn();
   expect(screen.queryByText(/Stop exercising/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
   expect(calls).toHaveLength(0);
@@ -509,6 +515,7 @@ test('original pending Apply and Undo survive tab switches and temporary pauses 
   const ctx = training(props);
   const view = await render(<TrainingSlot {...ctx} />);
   await tab('Coach');
+  await enterCheckIn();
   await confirm();
   await press('Choose alternative 1');
   for (const action of ['Apply', 'Undo'] as const) {
@@ -519,15 +526,18 @@ test('original pending Apply and Undo survive tab switches and temporary pauses 
     await tab('Workout');
     await view.rerender(<TrainingSlot {...ctx} adaptiveChanges={false} />);
     await tab('Coach');
+    await enterCheckIn();
     expect(screen.getByRole('button', { name: action === 'Apply' ? 'Apply changes' : undoLabel, disabled: true })).toBeTruthy();
     expect(screen.queryByText(`Retry ${action}`)).toBeNull();
     await tab('Today');
     await act(async () => { lose(); });
     await tab('Coach');
+    await enterCheckIn();
     expect(screen.getByRole('button', { name: `Retry ${action}`, disabled: true })).toBeTruthy();
     expect(screen.queryByText('Review answers')).toBeNull();
     await view.rerender(<TrainingSlot {...ctx} adaptiveCoach={false} />);
     await view.rerender(<TrainingSlot {...ctx} />);
+    await enterCheckIn();
     expect(calls).toHaveLength(count);
     await press(`Retry ${action}`);
     expect(calls).toHaveLength(count + 1);
@@ -726,6 +736,7 @@ test('TrainingSlot retires a pending Undo with its account session and ignores i
   const ctx = training(props);
   const view = await render(<TrainingSlot {...ctx} />);
   await tab('Coach');
+  await enterCheckIn();
   await confirm();
   await press('Choose alternative 1');
   await press('Apply changes');
@@ -733,6 +744,7 @@ test('TrainingSlot retires a pending Undo with its account session and ignores i
   expect(screen.getByRole('button', { name: undoLabel, disabled: true })).toBeTruthy();
   await view.rerender(<TrainingSlot {...ctx} sessionGeneration="replacement" />);
   await tab('Coach');
+  await enterCheckIn();
   await act(async () => { finish(); });
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
   expect(screen.queryByText(/Changes undone|Retry Undo|Recheck and undo/)).toBeNull();
@@ -768,6 +780,7 @@ test('a late Apply emergency supersedes a local warning while Coach is hidden', 
   const ctx = training(props);
   await render(<TrainingSlot {...ctx} />);
   await tab('Coach');
+  await enterCheckIn();
   await confirm();
   await press('Choose alternative 1');
   await press('Apply changes');
@@ -777,6 +790,7 @@ test('a late Apply emergency supersedes a local warning while Coach is hidden', 
   await pending.finish(emergency);
   expect(screen.queryByTestId('screen-coach')).toBeNull();
   await tab('Coach');
+  await enterCheckIn();
   expect(screen.getByText(emergency.message)).toBeTruthy();
   expect(screen.queryByText(/1–2 minutes|Changes applied|Changes undone/)).toBeNull();
   expect(screen.queryAllByRole('button', { name: /Retry|Apply changes|Recheck and undo|Other warning signs/ })).toHaveLength(0);

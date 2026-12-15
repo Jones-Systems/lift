@@ -107,7 +107,9 @@ APP_BREADTH_SHARDS = 4
 APP_BREADTH_DEFAULT_WEIGHT = 1
 APP_BREADTH_WEIGHTS = {
     # Include the emitted API module loading cost, outside the timed test bodies.
-    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 77,
+    # The measured 77 is raised to reserve the fixture's own shard beside the
+    # V3 suite: the other app-breadth files now weigh 247, so ceil(247 / 3).
+    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 83,
     "apps/form/src/api/tests/session-lifetime.test.cjs": 23,
     "apps/form/src/api/tests/source-reported-load.test.cjs": 18,
     "apps/form/src/features/training/__tests__/source-model.test.cjs": 18,

@@ -20,14 +20,18 @@ export const templateEntry = z.object({
 export const scheduleTemplate = z.array(templateEntry).max(7)
   .refine(entries => new Set(entries.map(entry => entry.weekday)).size === entries.length, { message: 'One session per weekday' });
 
-const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civilDate, onConflict: z.enum(['swap', 'shift']).optional() };
+// `time` on a move sets the moved session's time of day on its new date; the dedicated `time` kind changes it in place.
+// Both are additive: documents stored before they existed contain neither and decode and resolve unchanged.
+const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civilDate, onConflict: z.enum(['swap', 'shift']).optional(), time: scheduleTime.optional() };
 const skipFields = { kind: z.literal('skip'), fromDate: civilDate };
 const shiftFields = { kind: z.literal('shift'), fromDate: civilDate, days: z.number().int().min(1).max(scheduleShiftMaxDays) };
+const timeFields = { kind: z.literal('time'), fromDate: civilDate, time: scheduleTime };
 const stored = { id: z.uuid(), createdAt: z.iso.datetime() };
 export const scheduleChange = z.union([
   z.object({ ...stored, ...moveFields }).strict(),
   z.object({ ...stored, ...skipFields }).strict(),
   z.object({ ...stored, ...shiftFields }).strict(),
+  z.object({ ...stored, ...timeFields }).strict(),
 ]);
 export const scheduleDocument = z.object({
   zone: zoneName, template: scheduleTemplate, changes: z.array(scheduleChange).max(scheduleChangesMax),
@@ -40,6 +44,7 @@ export const changeCreate = z.union([
   z.object({ ...createFields, ...moveFields }).strict(),
   z.object({ ...createFields, ...skipFields }).strict(),
   z.object({ ...createFields, ...shiftFields }).strict(),
+  z.object({ ...createFields, ...timeFields }).strict(),
 ]);
 export const scheduleQuery = z.object({ from: civilDate, to: civilDate, zone: zoneName.optional() }).strict();
 export const changeDeleteQuery = z.object({ expectedRevision: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict();

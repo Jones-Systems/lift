@@ -15,7 +15,8 @@ import {
   type HapticIntent,
 } from './motion';
 import { useReduceMotion } from './motionProvider';
-import { light, t } from './tokens';
+import { actionText, light, t } from './tokens';
+import { webChoice } from './webChoice';
 
 const clamp01 = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
 
@@ -94,6 +95,7 @@ export function PressFeedback({
   };
   return (
     <AnimatedPressable
+      {...webChoice(accessibilityRole, accessibilityState)}
       {...rest}
       accessibilityRole={accessibilityRole}
       accessibilityState={isDisabled ? { ...accessibilityState, disabled: true } : accessibilityState}
@@ -236,6 +238,13 @@ type ProgressProps = {
   /** 0..1, clamped. */
   progress: number;
   transition?: ProgressTransition;
+  /**
+   * With `restartFrom`: when this value changes the fill jumps to `restartFrom` and then runs `transition` toward
+   * `progress`. A rest timer bumps it on every start, resume and adjustment so a drain always begins at the time left.
+   */
+  restartKey?: string | number;
+  /** 0..1. Where a restart begins; also the starting value on first mount when `restartKey` is given. */
+  restartFrom?: number;
   color?: string;
   trackColor?: string;
   accessibilityLabel?: string;
@@ -247,15 +256,21 @@ type ProgressProps = {
  * Animates toward `progress` from the current rendered value. A timed linear transition is kept under
  * Reduce Motion (it is essential progress, e.g. a rest-timer drain); springs and eased fills complete at once.
  */
-function useProgressValue(progress: number, transition: ProgressTransition) {
+function useProgressValue(progress: number, transition: ProgressTransition, restartKey?: string | number, restartFrom?: number) {
   const reduce = useReduceMotion();
   const clamped = clamp01(progress);
-  const value = useSharedValue(clamped);
+  const restarts = restartKey !== undefined && restartFrom !== undefined;
+  const value = useSharedValue(restarts ? clamp01(restartFrom) : clamped);
+  const seenKey = useRef(restartKey);
   const timed = transition !== 'spring';
   const durationMs = timed ? transition.durationMs : 0;
   const linear = timed && transition.easing === 'linear';
 
   useEffect(() => {
+    if (restarts && !Object.is(seenKey.current, restartKey)) {
+      seenKey.current = restartKey;
+      value.value = clamp01(restartFrom);
+    }
     if (!timed) {
       value.value = withSpring(clamped, springConfig('gentle', reduce));
     } else if (durationMs <= 0) {
@@ -263,7 +278,7 @@ function useProgressValue(progress: number, transition: ProgressTransition) {
     } else {
       value.value = withTiming(clamped, timingConfig(durationMs, reduce, linear ? motionEasing.linear : motionEasing.out, linear));
     }
-  }, [clamped, reduce, timed, durationMs, linear]);
+  }, [clamped, reduce, timed, durationMs, linear, restartKey]);
 
   return { value, clamped };
 }
@@ -275,8 +290,8 @@ const progressValue = (clamped: number) => ({ min: 0, max: 100, now: Math.round(
  * `progressbar` role with a 0–100 value. For a clock-driven drain set `progress` to 0 once with
  * `{ durationMs: remainingMs, easing: 'linear' }`; never step it per second.
  */
-export function ProgressBar({ progress, transition = 'spring', height = 8, color = t.color.action, trackColor = t.color.line, accessibilityLabel, testID, style }: ProgressProps & { height?: number }) {
-  const { value, clamped } = useProgressValue(progress, transition);
+export function ProgressBar({ progress, transition = 'spring', restartKey, restartFrom, height = 8, color = actionText, trackColor = t.color.line, accessibilityLabel, testID, style }: ProgressProps & { height?: number }) {
+  const { value, clamped } = useProgressValue(progress, transition, restartKey, restartFrom);
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.min(1, Math.max(0, value.value)) }] }));
   return (
     <View
@@ -298,12 +313,12 @@ const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
  * Circular progress starting at 12 o'clock with a round cap; `children` are centred inside. Same transition
  * and accessibility rules as {@link ProgressBar}.
  */
-export function ProgressRing({ progress, transition = 'spring', size = 64, strokeWidth = 6, color = t.color.action, trackColor = t.color.line, accessibilityLabel, testID, style, children }: ProgressProps & {
+export function ProgressRing({ progress, transition = 'spring', restartKey, restartFrom, size = 64, strokeWidth = 6, color = actionText, trackColor = t.color.line, accessibilityLabel, testID, style, children }: ProgressProps & {
   size?: number;
   strokeWidth?: number;
   children?: ReactNode;
 }) {
-  const { value, clamped } = useProgressValue(progress, transition);
+  const { value, clamped } = useProgressValue(progress, transition, restartKey, restartFrom);
   const centre = size / 2;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -325,6 +340,7 @@ export function ProgressRing({ progress, transition = 'spring', size = 64, strok
         <Circle cx={centre} cy={centre} r={radius} stroke={trackColor} strokeWidth={strokeWidth} fill="none" />
         <G rotation={-90} origin={`${centre}, ${centre}`}>
           <AnimatedCircle
+            testID={testID ? `${testID}-arc` : undefined}
             cx={centre} cy={centre} r={radius} stroke={color} strokeWidth={strokeWidth} fill="none"
             strokeLinecap="round" strokeDasharray={[circumference, circumference]} animatedProps={arcProps}
           />

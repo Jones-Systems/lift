@@ -3,16 +3,31 @@
 // arrays that a worklet can sample every frame. New exercises need a JSON file, not code.
 import { contactAt, JOINT_LIMITS, JOINTS, RIG_BOX, solveRig, type Joint, type RigAnchor, type RigContact } from './rig';
 
-export type FigureMovement = 'squat' | 'hinge' | 'push' | 'press' | 'row' | 'calf' | 'stand' | 'tpose' | 'side';
-export const FIGURE_MOVEMENTS: readonly FigureMovement[] = ['squat', 'hinge', 'push', 'press', 'row', 'calf', 'stand', 'tpose', 'side'];
+export type FigureMovement =
+  | 'squat' | 'hinge' | 'push' | 'press' | 'row' | 'calf' | 'split' | 'deadbug' | 'wallpush'
+  | 'overhead' | 'bridge' | 'plank' | 'curl' | 'stand' | 'tpose' | 'side';
+export const FIGURE_MOVEMENTS: readonly FigureMovement[] = [
+  'squat', 'hinge', 'push', 'press', 'row', 'calf', 'split', 'deadbug', 'wallpush', 'overhead', 'bridge', 'plank', 'curl', 'stand', 'tpose', 'side',
+];
 
 export type ClipEase = 'linear' | 'in' | 'out' | 'inOut';
 const EASES: readonly ClipEase[] = ['linear', 'in', 'out', 'inOut'];
 const EASE_INDEX: Record<ClipEase, number> = { linear: 0, in: 1, out: 2, inOut: 3 };
 
 /** Contacts that may be planted on the floor; validation checks each one at every key pose. */
-export type PlantedContact = Extract<RigContact, 'nearToe' | 'nearHeel' | 'farToe' | 'farHeel' | 'nearPalm' | 'farPalm'>;
-const PLANTABLE: readonly PlantedContact[] = ['nearToe', 'nearHeel', 'farToe', 'farHeel', 'nearPalm', 'farPalm'];
+export type PlantedContact = Extract<RigContact,
+  'nearToe' | 'nearHeel' | 'farToe' | 'farHeel' | 'nearPalm' | 'farPalm' | 'nearElbow' | 'farElbow' | 'sacrum' | 'upperBack' | 'shoulders'>;
+const PLANTABLE: readonly PlantedContact[] = [
+  'nearToe', 'nearHeel', 'farToe', 'farHeel', 'nearPalm', 'farPalm', 'nearElbow', 'farElbow', 'sacrum', 'upperBack', 'shoulders',
+];
+/** Contacts that may be braced on a prop (the wall's face); validation checks each one at every key pose. */
+export type BracedContact = Extract<RigContact, 'nearPalm' | 'farPalm'>;
+const BRACEABLE: readonly BracedContact[] = ['nearPalm', 'farPalm'];
+const ANCHORS: readonly RigAnchor[] = ['nearAnkle', 'nearToe', 'sacrum'];
+/** Static scenery a clip can lean on. The wall's face is a vertical line at `x`, drawn like the mat. */
+export type ClipProp = { kind: 'wall'; x: number };
+/** Where a wall face may stand: right of centre (the figure faces right) and inside the canvas. */
+export const WALL_RANGE = [120, 228] as const;
 
 /** Joints that move a planted contact; a timing lag on them would let that contact slide. */
 const SUPPORT_JOINTS: Record<PlantedContact, readonly Joint[]> = {
@@ -22,6 +37,11 @@ const SUPPORT_JOINTS: Record<PlantedContact, readonly Joint[]> = {
   farHeel: ['pelvis', 'hipFar', 'kneeFar', 'ankleFar'],
   nearPalm: ['pelvis', 'spine', 'shoulderNear', 'elbowNear', 'wristNear'],
   farPalm: ['pelvis', 'spine', 'shoulderFar', 'elbowFar', 'wristFar'],
+  nearElbow: ['pelvis', 'spine', 'shoulderNear', 'elbowNear'],
+  farElbow: ['pelvis', 'spine', 'shoulderFar', 'elbowFar'],
+  sacrum: ['pelvis'],
+  upperBack: ['pelvis', 'spine'],
+  shoulders: ['pelvis', 'spine'],
 };
 
 /** Floor-contact tolerance in rig units: exact at key poses, and the bound between them for hands. */
@@ -47,12 +67,22 @@ export type ExerciseClipData = {
   source: string;
   anchor: { contact: RigAnchor; at: [number, number] };
   planted: PlantedContact[];
-  /** Pose shown when motion is reduced or the figure is still. */
+  /** Optional scenery (only `wall` today) and the hand contacts braced on it. */
+  prop?: ClipProp;
+  braced?: BracedContact[];
+  /** Pose shown when motion is reduced or the figure is still: the first key, so the loop starts and ends on it. */
   stillKey: string;
+  /**
+   * Optional pose shown under Reduce Motion, when the figure will not move at all: the one frame that says what the
+   * exercise is (a squat's bottom, a press's lockout). Defaults to `stillKey`. It changes nothing about the loop.
+   */
+  keyPoseKey?: string;
   /** Optional per-joint delay, as a fraction of each transition, so parts never move in unison. */
   lag?: Partial<Record<Joint, number>>;
   /** Optional narrower limits for this exercise. */
   limits?: Partial<Record<Joint, [number, number]>>;
+  /** Optional number of loops a workout demo plays (1–3); screens use their own default when it is absent. */
+  demoCycles?: number;
   keys: ExerciseKey[];
 };
 
@@ -63,6 +93,7 @@ export type CompiledClip = Readonly<{
   label: string;
   anchor: RigAnchor;
   at: readonly [number, number];
+  prop: Readonly<ClipProp> | null;
   /** Key angles, one JOINTS-ordered array per key. */
   keys: readonly (readonly number[])[];
   holds: readonly number[];
@@ -71,6 +102,9 @@ export type CompiledClip = Readonly<{
   lag: readonly number[];
   cycleMs: number;
   stillIndex: number;
+  /** Index of the Reduce Motion key pose (`keyPoseKey`, else the still pose). */
+  keyPoseIndex: number;
+  demoCycles: number | null;
 }>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -88,14 +122,23 @@ export function validateClip(raw: unknown): string[] {
   if (typeof raw.label !== 'string' || !raw.label.trim()) fail('label is required');
   if (typeof raw.source !== 'string' || raw.source.trim().length < 12) fail('source must say who authored the angles and how');
   const anchor = raw.anchor;
-  if (!isRecord(anchor) || (anchor.contact !== 'nearAnkle' && anchor.contact !== 'nearToe')
+  if (!isRecord(anchor) || !ANCHORS.includes(anchor.contact as RigAnchor)
     || !Array.isArray(anchor.at) || anchor.at.length !== 2 || !anchor.at.every(isFiniteNumber)
     || (anchor.at[0] as number) < 0 || (anchor.at[0] as number) > RIG_BOX.width
     || (anchor.at[1] as number) < 0 || (anchor.at[1] as number) > RIG_BOX.ground) {
-    fail('anchor needs contact nearAnkle|nearToe and an `at` point inside the canvas');
+    fail('anchor needs contact nearAnkle|nearToe|sacrum and an `at` point inside the canvas');
   }
   const planted = Array.isArray(raw.planted) ? raw.planted : null;
   if (!planted || !planted.every((item) => PLANTABLE.includes(item as PlantedContact))) fail('planted must list floor contacts');
+  const prop = raw.prop;
+  if (prop !== undefined && (!isRecord(prop) || prop.kind !== 'wall' || !isFiniteNumber(prop.x)
+    || (prop.x as number) < WALL_RANGE[0] || (prop.x as number) > WALL_RANGE[1])) {
+    fail(`prop must be { kind: 'wall', x } with x in ${WALL_RANGE[0]}..${WALL_RANGE[1]}`);
+  }
+  const braced = raw.braced === undefined ? [] : Array.isArray(raw.braced) ? raw.braced : null;
+  if (!braced || !braced.every((item) => BRACEABLE.includes(item as BracedContact))) fail('braced must list hand contacts');
+  else if (braced.length && prop === undefined) fail('braced contacts need a prop to brace on');
+  const supported = [...(planted ?? []), ...(braced ?? [])] as PlantedContact[];
 
   const limits: Record<Joint, readonly [number, number]> = { ...JOINT_LIMITS };
   if (raw.limits !== undefined) {
@@ -117,7 +160,7 @@ export function validateClip(raw: unknown): string[] {
     else for (const [joint, value] of Object.entries(raw.lag)) {
       if (!JOINTS.includes(joint as Joint)) { fail(`lag: unknown joint ${joint}`); continue; }
       if (!isFiniteNumber(value) || value < 0 || value > 0.25) fail(`lag.${joint} must be 0–0.25`);
-      for (const contact of (planted ?? []) as PlantedContact[]) {
+      for (const contact of supported) {
         if (SUPPORT_JOINTS[contact]?.includes(joint as Joint)) fail(`lag.${joint} would let planted ${contact} slide`);
       }
     }
@@ -148,6 +191,12 @@ export function validateClip(raw: unknown): string[] {
     }
   });
   if (typeof raw.stillKey !== 'string' || !ids.has(raw.stillKey)) fail('stillKey must name a key');
+  // The loop starts on the still pose, so a demo that ends on a cycle boundary (or a paused loop) shows exactly it.
+  else if (isRecord(keys[0]) && keys[0].id !== raw.stillKey) fail('stillKey must be the first key');
+  if (raw.keyPoseKey !== undefined && (typeof raw.keyPoseKey !== 'string' || !ids.has(raw.keyPoseKey))) fail('keyPoseKey must name a key');
+  if (raw.demoCycles !== undefined && (!Number.isInteger(raw.demoCycles) || (raw.demoCycles as number) < 1 || (raw.demoCycles as number) > 3)) {
+    fail('demoCycles must be 1, 2 or 3');
+  }
   if (errors.length) return errors;
 
   // Floor contacts: every planted contact touches the floor at every key pose, and the body stays on canvas.
@@ -157,6 +206,13 @@ export function validateClip(raw: unknown): string[] {
     for (const contact of (raw as ExerciseClipData).planted) {
       const [, y] = contactAt(solved, contact);
       if (Math.abs(y - RIG_BOX.ground) > CONTACT_TOLERANCE) fail(`keys[${index}] ${contact} is ${(y - RIG_BOX.ground).toFixed(1)} off the floor`);
+    }
+    for (const contact of (raw as ExerciseClipData).braced ?? []) {
+      const [x] = contactAt(solved, contact);
+      if (clip.prop && Math.abs(x - clip.prop.x) > CONTACT_TOLERANCE) fail(`keys[${index}] ${contact} is ${(x - clip.prop.x).toFixed(1)} off the wall`);
+    }
+    if (clip.prop) for (let part = 0; part < solved.length / 3; part += 1) {
+      if (solved[part * 3] > clip.prop.x) fail(`keys[${index}] passes through the wall`);
     }
     for (let part = 0; part < solved.length / 3; part += 1) {
       const x = solved[part * 3];
@@ -179,6 +235,7 @@ function compileUnchecked(data: ExerciseClipData): CompiledClip {
     label: data.label,
     anchor: data.anchor.contact,
     at: [data.anchor.at[0], data.anchor.at[1]],
+    prop: data.prop ? { kind: data.prop.kind, x: data.prop.x } : null,
     keys,
     holds,
     travels,
@@ -186,6 +243,8 @@ function compileUnchecked(data: ExerciseClipData): CompiledClip {
     lag: JOINTS.map((joint) => data.lag?.[joint] ?? 0),
     cycleMs: holds.reduce((sum, value) => sum + value, 0) + travels.reduce((sum, value) => sum + value, 0),
     stillIndex: Math.max(0, data.keys.findIndex((key) => key.id === data.stillKey)),
+    keyPoseIndex: Math.max(0, data.keys.findIndex((key) => key.id === (data.keyPoseKey ?? data.stillKey))),
+    demoCycles: data.demoCycles ?? null,
   };
 }
 

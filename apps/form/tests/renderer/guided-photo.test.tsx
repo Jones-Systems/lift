@@ -1,13 +1,14 @@
 import React, { useLayoutEffect } from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, View, type AppStateStatus } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { AppState, BackHandler, View, type AppStateStatus } from 'react-native';
 import { BodyFlow } from '../../src/body/BodyFlow';
 import type {
   CaptureCleanup, CaptureLease, CapturePreview, CaptureScope, PhotoAnalysisConsent,
   PhotoCapturePort, PhotoCapturePreviewRenderer,
 } from '../../src/body/capture';
 import * as capture from '../../src/body/qualifiedCapture';
+import { MotionProvider } from '../../src/features/shared/motionProvider';
 import type { BodyScanSaveInput, SavedBodyScan } from '../../src/body/scan/proportions';
 import { ApiError } from '../../src/api/transport';
 import * as native from '../../src/native/runtime';
@@ -58,6 +59,7 @@ const next = () => press('photo-next');
 
 function fixture() {
   const controller = new AbortController();
+  const onClose = jest.fn();
   const cleanups: Promise<CaptureCleanup>[] = [];
   const calls: string[] = [];
   const analyses: PhotoAnalysisConsent[] = [];
@@ -103,7 +105,9 @@ function fixture() {
   }
   const scans = scanStore();
   const body = (host = session, store: Store = scans) => (
-    <BodyFlow appMode="basic" onClose={() => {}} accountId={host.accountId} photoSession={host} scans={store} />
+    <MotionProvider reduceMotion>
+      <BodyFlow appMode="basic" onClose={onClose} accountId={host.accountId} photoSession={host} scans={store} />
+    </MotionProvider>
   );
   const listeners = new Set<(value: AppStateStatus) => void>();
   async function open() {
@@ -116,7 +120,7 @@ function fixture() {
     await press('body-guided-photos');
     return rendered;
   }
-  return { port, renderer, session, controller, cleanups, calls, analyses, scopes, cancelled, shown, open, body, scans,
+  return { port, renderer, session, controller, cleanups, calls, analyses, scopes, cancelled, shown, open, body, onClose, scans,
     appState: (state: AppStateStatus) => act(async () => { listeners.forEach(listener => listener(state)); }) };
 }
 
@@ -144,7 +148,10 @@ test('without the native module a shell binding keeps Body Scan unavailable and 
   expect(bind).toHaveBeenCalledWith('FormPhotoCapture');
   expect(screen.getAllByText(/needs the Form iPhone app with camera access/).length).toBeGreaterThan(0);
   expect(screen.queryByTestId('body-guided-photos')).toBeNull();
-  expect(screen.getByTestId('body-unavailable-cameraCapture')).toBeTruthy();
+  // Both photo rows say why they are unavailable.
+  for (const id of ['cameraCapture', 'automaticEstimates']) {
+    expect(within(screen.getByTestId(`body-unavailable-${id}`)).getByText(/needs the Form iPhone app with camera access/)).toBeTruthy();
+  }
   await press('body-continue');
   await press('body-session-only');
   await press('body-purpose-continue');
@@ -209,6 +216,25 @@ test('a declined permission never opens the camera and manual entry remains usab
   expect(f.calls).toEqual(['availability']);
   await press('body-continue');
   expect(screen.getByTestId('body-purpose')).toBeTruthy();
+  expect(screen.getByTestId('body-session-only').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByTestId('body-purpose-continue').props.accessibilityState.disabled).toBe(true);
+  expect(screen.getByTestId('body-choice-retainedPhotos')).toBeTruthy();
+  await press('body-session-only');
+  await press('body-purpose-continue');
+  expect(screen.getByText('Step 2 of 4')).toBeTruthy();
+  expect(screen.getByText(/Manual entry doesn’t use the camera/)).toBeTruthy();
+  await press('body-session-pill');
+  expect(screen.getByTestId('body-session-sheet')).toBeTruthy();
+  await press('body-session-close');
+  await press('body-protocol-enter');
+  await press('body-construct-stature');
+  await fireEvent.changeText(screen.getByTestId('body-value-input'), '170');
+  await press('body-by-self');
+  await press('body-measure-commit');
+  await press('a-footer-secondary');
+  expect(screen.getByTestId('body-result-stature:none')).toBeTruthy();
+  expect(f.calls).toEqual(['availability']);
+  expect(f.analyses).toEqual([]);
 });
 
 test('a mismatched preview cannot be confirmed and unknown cleanup blocks another camera attempt', async () => {
@@ -290,6 +316,7 @@ test('late analysis after back or background cannot restore a result and cleanly
   await next();
   expect(screen.getByText('Comparing the two views…')).toBeTruthy();
   await press('a-back');
+  expect(f.onClose).not.toHaveBeenCalled();
   expect(f.cleanups).toHaveLength(1);
   await act(async () => { reply(); });
   expect(f.cancelled).toHaveLength(1);
@@ -303,6 +330,7 @@ test('late analysis after back or background cannot restore a result and cleanly
   expect(screen.getByText('Comparing the two views…')).toBeTruthy();
   await f.appState('background');
   await f.appState('active');
+  expect(f.onClose).not.toHaveBeenCalled();
   expect(f.cleanups).toHaveLength(2);
   await act(async () => { reply(); });
   expect(f.cancelled).toHaveLength(2);
@@ -311,17 +339,23 @@ test('late analysis after back or background cannot restore a result and cleanly
   expect(screen.queryByTestId('scan-result')).toBeNull();
 });
 
-test.each(['abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
+test.each(['hardware-back', 'abort', 'sign-in', 'unmount'])('late analysis after %s cannot restore a result', async action => {
   const f = fixture();
+  const back = jest.spyOn(BackHandler, 'addEventListener');
   let reply!: () => void;
   f.port.analyze = async (_, decision) => new Promise(resolve => { reply = () => resolve(pair(decision)); });
   const mounted = await f.open();
   await confirmPair();
   await next();
   expect(screen.getByText('Comparing the two views…')).toBeTruthy();
+  if (action === 'hardware-back') {
+    const handler = back.mock.calls.find(([event]) => event === 'hardwareBackPress')?.[1];
+    await act(async () => { expect(handler?.({ type: 'hardwareBackPress', timeStamp: 1 })).toBe(true); });
+  }
   if (action === 'abort') await act(async () => { f.controller.abort(); });
   if (action === 'sign-in') await mounted.rerender(f.body({ ...f.session, sessionGeneration: 'another-sign-in' }));
   if (action === 'unmount') await mounted.unmount();
+  expect(f.onClose).not.toHaveBeenCalled();
   expect(f.cleanups).toHaveLength(1);
   await act(async () => { reply(); });
   expect(f.cancelled).toHaveLength(1);

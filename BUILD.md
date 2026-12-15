@@ -162,6 +162,50 @@ Screenshot capture permits two 60-second attempts with a five-second gap and
 separate output paths/logs. A successful PNG capture is still required. Inspect
 the resulting `launch.png` before claiming that the initial screen rendered.
 
+## Compare the three V3 editions
+
+For an account-free walkthrough, open a web build with `?studio=dawn`,
+`?studio=pace` or `?studio=grove`. Add `&at=workout`, `&at=partial`,
+`&at=recap`, `&at=groups` or `&at=progress` to start with an example.
+Use `&motion=reduce` to see the still presentation, `&mode=advanced` for
+the trends and extra detail, and `&fault=save` to rehearse a failed save
+or reschedule with its Retry. The studio uses synthetic records and keeps
+changes in memory. Reloading starts over. Its sample groups, camera
+examples and plan choices have no external effect.
+
+To make a self-contained comparison file, start in `apps/form` with the
+locked dependencies installed and no public build selectors or service
+configuration set. Choose a fresh output directory outside this checkout.
+The HTML embeds the web app, bundled fonts and license notices. Treat
+embedded public build settings as visible to every recipient.
+
+```sh
+out="$(mktemp -d)"
+EXPO_NO_DOTENV=1 node node_modules/expo/bin/cli export --platform web --max-workers 1 --output-dir "$out/web"
+FORM_PREVIEW_BASE="$(git rev-parse HEAD)" node scripts/package-studio.cjs "$out/web" "$out/Form.html"
+```
+
+Open the file with `?studio=dawn`, `pace` or `grove` for one edition, or
+without it to compare all three on a wide window. The header switches
+editions without reloading them. Its Basic/Advanced and Standard/Large
+(AX2) controls fold into an Options menu on narrow windows, and the
+collapsed Notes hold the failed-save rehearsal. Add `&frame=full` to fill
+the window with one edition and hide the controls. Large approximates
+enlarged type with browser font scaling. Check native Dynamic Type
+separately.
+
+Select the account experience at build time with
+`EXPO_PUBLIC_FORM_EDITION=dawn`, `pace` or `grove`. Leaving the selector
+unset preserves the original route. A numbered variant or a studio build
+takes precedence. All three editions share the existing account, plan and
+workout APIs. The selector never enables a service or changes its endpoint.
+
+For layout review of account screens with inert synthetic fixtures, set
+`EXPO_PUBLIC_FORM_INSPECTION=1` on a separate web build and open a loopback
+URL such as `/?studio=grove&inspect=workout`. Keep that selector out of
+distributed builds. Check account state, mutations and session recovery
+through the account runtime separately.
+
 ## Local shipping hooks
 
 `apps/form/ship.profile.json` supplies the app directory, Node version and

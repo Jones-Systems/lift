@@ -3,8 +3,12 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { BodyGalleryPage } from '../body/BodyGalleryPage';
+import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
+import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -25,6 +29,30 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
     Component: FigureGallery,
+  },
+  {
+    id: 'shell-schedule',
+    title: 'Shell and schedule',
+    description: 'Shell layers, schedule-driven Today and week, the Reschedule sheet, edit sheets, Coach and Progress.',
+    Component: ShellScheduleGallery,
+  },
+  {
+    id: 'workout-delight',
+    title: 'Workout delight',
+    description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
+    Component: WorkoutDelightGallery,
+  },
+  {
+    id: 'onboarding-v3',
+    title: 'Onboarding v3',
+    description: 'Walk v3 onboarding from Welcome to Ready with a synthetic account, at any text size, with or without Reduce Motion.',
+    Component: OnboardingV3Gallery,
+  },
+  {
+    id: 'body-assessment',
+    title: 'Body assessment',
+    description: 'The Body Measure page with rejected answers and the Results page with a ratio card and a gap card, from invented measurements, at any text size and motion setting.',
+    Component: BodyGalleryPage,
   },
 ];
 

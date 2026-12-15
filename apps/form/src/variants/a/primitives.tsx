@@ -4,28 +4,39 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { SurfaceWash } from '../../features/shared/light';
+import { useLiveDesign } from '../../coreLab/live/context';
+import { actionText, light, variantTheme, type ActionColors } from '../../features/shared/tokens';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
-import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
+import { L, maxMultiplier, t, useEssentialOutline, useTextScale, useTypeStyle, type ColorRole, type TypeRole } from './theme';
 
 /* ---------------- text ---------------- */
 
 export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string };
 
-/** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
+/**
+ * One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type.
+ * Under a gallery's `TextScaleOverride` the size is scaled here instead and native scaling is off; with no
+ * override the props are exactly what they always were.
+ */
 export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
   const ref = useCapture(captureId);
+  const { style: typeStyle, noNativeScaling } = useTypeStyle(role);
+  const theme = useLiveDesign()?.theme;
+  const color = theme && (tone === 'ink' ? theme.ink : tone === 'secondary' ? theme.muted :
+    tone === 'action' ? theme.action : tone === 'onAction' ? theme.onAction : undefined);
   return (
-    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
-      style={[typeStyles[role], tones[tone], style]} />
+    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...(noNativeScaling ? { allowFontScaling: false } : {})} {...rest}
+      style={[typeStyle, color ? { color } : tones[tone], style]} />
   );
 }
 
 const tones = StyleSheet.create(
   Object.fromEntries((Object.keys(t.color) as (keyof typeof t.color)[])
     .filter((key) => typeof t.color[key] === 'string')
-    .map((key) => [key, { color: t.color[key] as string }])) as Record<ColorRole, TextStyle>,
+    .map((key) => [key, { color: key === 'action' ? actionText : t.color[key] as string }])) as Record<ColorRole, TextStyle>,
 );
 
 /* ---------------- spacing helpers (token margins only) ---------------- */
@@ -72,22 +83,28 @@ export type PrimaryProps = {
   forced?: 'pressed' | 'focused';
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  colors?: ActionColors;
 };
 
 /** Filled action-green button, min 56, radius 28. Pressed is instant; it returns over motion.press. */
-export function PrimaryAction({ label, captureId, onPress, disabled, loading, icon, forced, accessibilityLabel, style }: PrimaryProps) {
+export function PrimaryAction({ label, captureId, onPress, disabled, loading, icon, forced, accessibilityLabel, style, colors }: PrimaryProps) {
   const ref = useCapture(captureId);
   const pressed = useSharedValue<number>(forced === 'pressed' ? 1 : 0);
   const [focused, setFocused] = useState(forced === 'focused');
   const inactive = !!disabled || !!loading;
   const outline = useEssentialOutline();
+  const theme = useLiveDesign()?.theme;
+  const base = colors?.fill ?? theme?.action ?? t.color.action;
+  const down = colors?.pressed ?? theme?.ink ?? t.color.actionPressed;
+  const border = colors?.border ?? variantTheme?.color.actionBorder;
   const fill = useAnimatedStyle(() => {
     if (inactive) return {};
-    const color = interpolateColor(pressed.value, [0, 1], [t.color.action, t.color.actionPressed]);
-    return { backgroundColor: color, borderColor: color };
+    const color = interpolateColor(pressed.value, [0, 1], [base, down]);
+    return { backgroundColor: color, borderColor: border ?? color };
   });
+  const wash = useAnimatedStyle(() => ({ opacity: 1 - pressed.value }));
   const iconName: IconName | undefined = loading ? 'loader-circle' : icon;
-  const fg = inactive ? t.color.secondary : t.color.onAction;
+  const fg = inactive ? t.color.secondary : colors?.ink ?? theme?.onAction ?? t.color.onAction;
   return (
     <Pressable
       ref={ref}
@@ -103,7 +120,12 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
       onBlur={() => setFocused(forced === 'focused')}
       style={[s.primaryHost, style]}
     >
-      <Reanimated.View style={[s.primary, inactive && s.primaryDisabled, inactive && outline, fill]}>
+      <Reanimated.View style={[s.primary, inactive ? s.primaryDisabled : !!variantTheme && s.variantAction, inactive && outline, fill]}>
+        {variantTheme && !inactive && !colors ? (
+          <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}>
+            <SurfaceWash gradient={light.gradient.action} radius={Math.max(0, t.radius.button - variantTheme.native.buttonBorderWidth)} />
+          </Reanimated.View>
+        ) : null}
         {iconName ? <Icon name={iconName} size={L.icon.standard} color={fg} /> : null}
         <Txt role="button" style={[s.primaryLabel, { color: fg }]}>{label}</Txt>
       </Reanimated.View>
@@ -128,12 +150,15 @@ export type PlainProps = {
   forcedPressed?: boolean;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  onDark?: string;
 };
 
 /** Action-green text action, min 44, optional 16 pt chevron; pressed fills selection. */
-export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style }: PlainProps) {
+export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style, onDark }: PlainProps) {
   const ref = useCapture(captureId);
-  const color = disabled ? t.color.secondary : tone === 'ink' ? t.color.ink : t.color.action;
+  const theme = useLiveDesign()?.theme;
+  const color = onDark ?? (disabled ? theme?.muted ?? t.color.secondary
+    : tone === 'ink' ? theme?.ink ?? t.color.ink : theme?.action ?? actionText);
   return (
     <Pressable
       ref={ref}
@@ -141,13 +166,14 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled, expanded }}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [
         s.plain,
         placement === 'trailing' && s.plainTrailing,
         placement === 'centered' && s.plainCentered,
-        (pressed || forcedPressed) && !disabled && s.plainPressed,
+        (pressed || forcedPressed) && !disabled && (onDark ? s.plainPressedOnDark : s.plainPressed),
         style,
       ]}
     >
@@ -161,12 +187,12 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
 /* ---------------- metadata line ---------------- */
 
 /** Spaced metadata items (16 column gap); stacks at large text. */
-export function MetaLine({ items, captureId, style }: { items: readonly string[]; captureId?: string; style?: StyleProp<ViewStyle> }) {
+export function MetaLine({ items, captureId, style, color }: { items: readonly string[]; captureId?: string; style?: StyleProp<ViewStyle>; color?: string }) {
   const { large } = useTextScale();
   const ref = useCapture(captureId);
   return (
     <View ref={ref} testID={captureId} style={[s.meta, large && s.metaLarge, style]}>
-      {items.map((item) => <Txt key={item} role="meta" tone="secondary">{item}</Txt>)}
+      {items.map((item) => <Txt key={item} role="meta" tone="secondary" style={color ? { color } : undefined}>{item}</Txt>)}
     </View>
   );
 }
@@ -238,9 +264,10 @@ const s = StyleSheet.create({
   primary: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: L.button.iconGap,
     minHeight: L.button.minHeight, paddingVertical: L.button.paddingY, paddingHorizontal: L.button.paddingX,
-    borderRadius: t.radius.button, borderCurve: 'continuous', borderWidth: t.stroke.control,
+    borderRadius: t.radius.button, borderCurve: 'continuous', borderWidth: variantTheme?.native.buttonBorderWidth ?? t.stroke.control,
     backgroundColor: t.color.action, borderColor: t.color.action,
   },
+  variantAction: variantTheme ? { boxShadow: light.glow.action } : {},
   primaryDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.controlBorder },
   primaryLabel: { textAlign: 'center', flexShrink: 1 },
   focusRing: {
@@ -255,6 +282,7 @@ const s = StyleSheet.create({
   plainTrailing: { alignSelf: 'auto', paddingLeft: L.plainAction.paddingX, paddingRight: t.space.s0 },
   plainCentered: { alignSelf: 'center', paddingLeft: L.plainAction.paddingX },
   plainPressed: { backgroundColor: t.color.selection },
+  plainPressedOnDark: { transform: [{ scale: 0.98 }] },
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: t.space.s16 },
   metaLarge: { flexDirection: 'column' },
   notice: {

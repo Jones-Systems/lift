@@ -64,8 +64,16 @@ function hooks() {
     flushRoutes() { holdRoutes = false; for (const apply of routeUpdates.splice(0)) apply(); },
     dispose() { for (const slot of slots) slot?.cleanup?.(); } };
 }
-const jsx = (type, props, key) => ({ type, props, key });
+// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
+// The shell's schedule and layer modules are mocked at their module boundary, like the other UI leaves.
+const shellMocks = names => ({
+  '../account/EditSheets': names, '../schedule/toasts': names,
+  '../schedule/controller': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+  '../shared/shellChrome': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+  './ShellLayers': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
+});
 const tokens = new Proxy({}, { get: () => tokens });
 const noop = () => {};
 const speech = { dispose: async () => {}, cancel: async () => {} };
@@ -117,9 +125,9 @@ async function fixture() {
     '../../api/client': { ...transport, commandKey: () => 'synthetic-key-' + (++keys) }, './transport': transport,
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return speech; } },
-    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names,
+    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../movements/MovementLibraryScreen': names,
     '../onboarding/OnboardingFlow': names, '../plans/PlansScreens': names,
-    '../shared/copy': { COPY: {}, errorCopy: error => error.message }, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names };
+    '../shared/copy': { COPY: {}, errorCopy: error => error.message }, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, ...shellMocks(names) };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');
   const props = { resources, appMode: 'basic', renderHome: ctx => { home = ctx; return 'home'; },
     renderSettings: ctx => { settings = ctx; return 'settings'; },

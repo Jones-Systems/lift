@@ -1,0 +1,11 @@
+appId: com.jonessystems.form.private
+# Opens the plain workout start screen from Today. Lane I2 owns this helper; flow 03 calls it.
+# Today's primary action depends on the weekday (Start workout, Resume, Do it today, Set your week), and a scheduled
+# Start goes straight into the workout. The Workout tab opens the start screen on every day of the week.
+---
+- tapOn:
+    text: "Workout"
+- extendedWaitUntil:
+    visible:
+      id: screen-workout-start
+    timeout: 30000
