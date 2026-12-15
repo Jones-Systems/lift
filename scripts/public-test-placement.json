@@ -345,7 +345,6 @@
         "apps/form/tests/renderer/coach-navigation.test.tsx",
         "apps/form/tests/renderer/coach-progress.test.tsx",
         "apps/form/tests/renderer/flow-step.test.tsx",
-        "apps/form/tests/renderer/signed-out-recovery.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/fpl01-gallery.test.tsx",
         "apps/form/tests/renderer/fpl01-shell-stack.test.tsx",
@@ -415,11 +414,13 @@
         "apps/form/tests/renderer/shell-navigation.test.tsx",
         "apps/form/tests/renderer/shell-onboarding-v3.test.tsx",
         "apps/form/tests/renderer/shell-plan-edit.test.tsx",
+        "apps/form/tests/renderer/signed-out-recovery.test.tsx",
         "apps/form/tests/renderer/starter-recovery.test.tsx",
         "apps/form/tests/renderer/text-scale-override.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
         "apps/form/tests/renderer/today-first-plan.test.tsx",
         "apps/form/tests/renderer/today-schedule.test.tsx",
+        "apps/form/tests/renderer/v3-verification-defects.test.tsx",
         "apps/form/tests/renderer/workout-delight.test.tsx"
       ]
     },

@@ -485,7 +485,8 @@ describe('unknown and stale results on a profile sheet', () => {
     await tap('a-row-name');
     await fireEvent.changeText(screen.getByTestId('a-edit-name-field-input'), 'Alex');
     await save('name');
-    expect(screen.getByText('The result could not be confirmed. Retry this same action without changing it.')).toBeTruthy();
+    // The unconfirmed notice also names the value the account still holds.
+    expect(screen.getByText('The result could not be confirmed. Retry this same action without changing it. Your saved name is still “Sam”.')).toBeTruthy();
     expect(screen.getByTestId('a-edit-name-sheet')).toBeTruthy();
     await fireEvent.press(screen.getByText('Try again'));
     await flush();
@@ -504,6 +505,8 @@ describe('unknown and stale results on a profile sheet', () => {
     expect(screen.getByTestId('a-edit-name-sheet')).toBeTruthy();
     expect(screen.getByTestId('a-edit-name-field-input').props.value).toBe('Alex');
     expect(screen.queryByText('Enter a name.')).toBeNull();
+    // The error keeps showing the value the account still holds (Open Mat V3 verification).
+    expect(screen.getByText(/Your saved name is still “Sam”\./)).toBeTruthy();
     expect(profileWrites()).toHaveLength(1);
     rowValue('a-row-name', 'Sam');
   });

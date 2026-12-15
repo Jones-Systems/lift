@@ -50,9 +50,11 @@ type Banner = { kind: 'info' | 'error' | 'warning'; text: string; retry?: () => 
 
 /**
  * Result handling of every edit sheet: saved closes (with a success haptic), stale reloads the fields from the latest
- * value (`onStale`), unknown keeps the SAME retry, failed shows the server's copy.
+ * value (`onStale`), unknown keeps the SAME retry, failed shows the server's copy. `savedLine` names what is still saved,
+ * so a failed or unconfirmed save never leaves the person guessing which value the account holds.
  */
-function useEditSave<T>(close: () => void, onStale: () => void) {
+function useEditSave<T>(close: () => void, onStale: () => void, savedLine?: () => string | null) {
+  const withSaved = (text: string) => { const line = savedLine?.(); return line ? `${text} ${line}` : text; };
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const run = (attempt: () => Promise<SaveResult<T>>): Promise<void> => single(async () => {
@@ -62,8 +64,8 @@ function useEditSave<T>(close: () => void, onStale: () => void) {
     else if (result.status === 'stale') { onStale(); setBanner({ kind: 'info', text: COPY.stale }); }
     else if (result.status === 'unknown') {
       // The writer's own retry closure resends the exact payload, revision and key; it is never rebuilt from the draft.
-      setBanner({ kind: 'warning', text: UNCONFIRMED, retry: () => void run(result.retry) });
-    } else { haptic('error'); setBanner({ kind: 'error', text: errorCopy(result.error) }); }
+      setBanner({ kind: 'warning', text: withSaved(UNCONFIRMED), retry: () => void run(result.retry) });
+    } else { haptic('error'); setBanner({ kind: 'error', text: withSaved(errorCopy(result.error)) }); }
   });
   const notice = banner ? <SaveNotice kind={banner.kind} text={banner.text} retry={banner.retry} /> : null;
   return { busy, run, notice, clear: () => setBanner(null) };
@@ -88,7 +90,8 @@ export function NameSheet({ visible, profile, onClose, save }: ProfileSheetProps
   const [refusals, setRefusals] = useState(0);
   const reset = () => { setDraft(null); setAttempted(false); };
   const close = () => { reset(); onClose(); };
-  const { busy, run, notice, clear } = useEditSave<Profile>(close, () => { reset(); });
+  const { busy, run, notice, clear } = useEditSave<Profile>(close, () => { reset(); },
+    () => (profile.name.trim() ? `Your saved name is still “${profile.name}”.` : null));
   const value = draft ?? profile.name;
   const trimmed = value.trim();
   const error = attempted && !trimmed ? 'Enter a name.' : null;
@@ -128,7 +131,8 @@ export function AgeSheet({ visible, profile, onClose, save }: ProfileSheetProps)
   const [refusals, setRefusals] = useState(0);
   const reset = () => { setDraft(null); setAttempted(false); };
   const close = () => { reset(); onClose(); };
-  const { busy, run, notice, clear } = useEditSave<Profile>(close, () => { reset(); });
+  const { busy, run, notice, clear } = useEditSave<Profile>(close, () => { reset(); },
+    () => (profile.age === null ? 'Your age is still not set.' : `Your saved age is still ${profile.age}.`));
   const saved = profile.age === null ? '' : String(profile.age);
   const value = draft ?? saved;
   const age = parseAge(value);

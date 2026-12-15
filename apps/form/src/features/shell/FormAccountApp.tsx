@@ -113,6 +113,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
   /** Height of the visible screen's bottom dock (workout controls); a bottom toast clears it. */
   const [dock, setDock] = useState<number | null>(null);
   const reportDock = useCallback((height: number | null) => setDock(previous => (previous === height ? previous : height)), []);
+  /** Height of a full-screen flow's anchored footer (onboarding Continue) above the safe area; bottom toasts clear it. */
+  const [flowDock, setFlowDock] = useState<number | null>(null);
+  const reportFlowDock = useCallback((height: number | null) => setFlowDock(previous => (previous === height ? previous : height)), []);
   const focusReturn = useMemo(createFocusReturn, []);
   const latest = useRef(data);
   latest.current = data;
@@ -1163,8 +1166,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const homeVisible = phase === 'ready' && !routeCovered && !!props.renderHome;
   return (
     <FoundationProvider scopeKey={accountSession?.sessionGeneration ?? null} reduceMotion={props.reduceMotionOverride}
-      toastPlacement="bottom" toastBottomOffset={toastBottomOffset({ tabHeight: L.frame.tabHeight, homeVisible, dock })}>
-      {node}
+      toastPlacement="bottom" toastBottomOffset={toastBottomOffset({ tabHeight: L.frame.tabHeight, homeVisible, dock, flowDock })}>
+      <DockReporterProvider value={reportFlowDock}>{node}</DockReporterProvider>
     </FoundationProvider>
   );
 }

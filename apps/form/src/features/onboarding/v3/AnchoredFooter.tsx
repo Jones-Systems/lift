@@ -17,6 +17,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { PressFeedback } from '../../shared/motionPrimitives';
 import { PlainAction } from '../../shared/ui';
 import { L, light, t, variantTheme } from '../../shared/tokens';
+import { useDockReporter } from '../../shared/shellChrome';
 import { surfaceStyle, SurfaceWash } from '../../shared/light';
 
 export type FooterAction = {
@@ -95,6 +96,11 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight, step }: {
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
   const { large } = useTextScale();
+  // The shell's bottom toasts sit above this footer (its height above the safe area), so a toast never covers Continue.
+  const reportDock = useDockReporter();
+  const empty = !primary && !secondary;
+  useEffect(() => { if (empty) reportDock(null); }, [empty, reportDock]);
+  useEffect(() => () => reportDock(null), [reportDock]);
   const outline = useEssentialOutline();
   const enabled = useSharedValue(primary && !primary.disabled && !primary.busy ? 1 : 0);
   const inactive = !primary || !!primary.disabled || !!primary.busy;
@@ -106,7 +112,11 @@ export function AnchoredFooter({ primary, secondary, onLayoutHeight, step }: {
   const reason = primary?.disabled && !primary.busy ? primary.reason : undefined;
   if (!primary && !secondary) return null;
   return (
-    <View testID="a-footer" onLayout={event => onLayoutHeight?.(event.nativeEvent.layout.height)}
+    <View testID="a-footer" onLayout={event => {
+      const { height } = event.nativeEvent.layout;
+      reportDock(Math.max(0, height - insets.bottom));
+      onLayoutHeight?.(height);
+    }}
       style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>
       {primary ? <DisabledReason reason={reason} step={step} /> : null}
       {primary ? (

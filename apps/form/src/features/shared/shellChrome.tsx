@@ -4,7 +4,7 @@
 //  - `focusAccessibility(ref)`: moves VoiceOver focus to a node after a commit (sheet step swaps, sheet dismissal).
 //  - `useFocusReturn()`: a row that opens a shell sheet marks itself; the shell restores focus to it once the sheet is gone.
 import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react';
-import { AccessibilityInfo, findNodeHandle, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Platform, View } from 'react-native';
 
 const HomeCoveredContext = createContext(false);
 export const HomeCoveredProvider = HomeCoveredContext.Provider;
@@ -18,13 +18,31 @@ const DockContext = createContext<DockReporter>(noDock);
 export const DockReporterProvider = DockContext.Provider;
 export const useDockReporter = (): DockReporter => useContext(DockContext);
 
-/** The bottom offset for toasts: the tab bar plus any visible dock. Zero while Home is covered. */
-export function toastBottomOffset(input: { tabHeight: number; homeVisible: boolean; dock: number | null }): number {
-  return input.homeVisible ? input.tabHeight + Math.max(0, input.dock ?? 0) : 0;
+/**
+ * The bottom offset for toasts: the tab bar plus any visible dock while Home shows. Without Home (a full-screen flow such
+ * as onboarding or sign-in, or a pushed route), the flow's own anchored footer: a toast then sits above Continue and
+ * never covers it.
+ */
+export function toastBottomOffset(input: { tabHeight: number; homeVisible: boolean; dock: number | null; flowDock?: number | null }): number {
+  return input.homeVisible ? input.tabHeight + Math.max(0, input.dock ?? 0) : Math.max(0, input.flowDock ?? 0);
 }
 
-/** Focuses `target` for VoiceOver/TalkBack. False when the node is not mounted (nothing to focus). */
+type WebFocusable = { focus?: (options?: { preventScroll?: boolean }) => void; querySelector?: (selector: string) => WebFocusable | null };
+const WEB_FOCUSABLE = 'button, [role="button"], a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Focuses `target` for VoiceOver/TalkBack. False when the node is not mounted (nothing to focus). On web the platform's
+ * accessibility focus is a no-op, so keyboard focus moves instead: to the first control inside the target (the row that
+ * opened a sheet), or to the target itself.
+ */
 export function focusAccessibility(target: RefObject<unknown> | null | undefined): boolean {
+  if (Platform.OS === 'web') {
+    const element = target?.current as WebFocusable | null | undefined;
+    if (!element) return false;
+    const control = element.querySelector?.(WEB_FOCUSABLE) ?? element;
+    if (typeof control.focus !== 'function') return false;
+    try { control.focus({ preventScroll: true }); return true; } catch { return false; }
+  }
   const node = target?.current ? findNodeHandle(target.current as never) : null;
   if (node === null || node === undefined) return false;
   AccessibilityInfo.setAccessibilityFocus(node);
