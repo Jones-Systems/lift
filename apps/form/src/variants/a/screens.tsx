@@ -1,18 +1,23 @@
 // Open Mat five tab roots (Today, Plan, Workout, Coach, Progress) and their four sheets,
 // composed only from the shared components. Layout follows app/app.js + app/open-mat.css.
-import { type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import {
+  cuesFor, CueSelector, describeTime, DAY_NAMES, ledgerWithRecent, ProgressLedger, RepsField, RescheduleSheet, WeightField,
+  WorkoutCelebration, type CueOption, type useReschedule,
+} from '../../features/shared/controls';
 import { Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
 import {
-  ChatMessage, Composer, Cue, DayPicker, EmptyBlock, FieldError, HistoryRow, kgLabel, loadText, MovementRow, NumericField,
+  ChatMessage, Composer, DayPicker, EmptyBlock, FieldError, HistoryRow, kgLabel, loadText, MovementRow,
   ProposalBlock, RestPanel, SessionSummary, setsOf, SetChips, SummaryRow, WeeklyChart, COMPOSER_LIMIT, type ChipState,
 } from './components';
 import { Compare, SheetActions, SheetRow, SheetSection, type SheetSpec } from './frame';
 import { fixtures } from './generatedfixtures';
+import { ledgerRecords } from './ledger';
 import {
-  clock, currentMove, movementDone, planMoves, planTitle, planTotals, remainingRest, restName, weekCounts, MOVES,
-  type Action, type State,
+  clock, currentMove, LEDGER_TODAY, movementDone, planMoves, planTitle, planTotals, remainingRest, RESCHEDULE_DATES,
+  RESCHEDULE_ITEM, restName, weekCounts, MOVES, type Action, type State,
 } from './model';
 import { Gutter, MetaLine, mt, NavRow, Notice, PageTitle, PlainAction, PrimaryAction, PromptChoice, Txt } from './primitives';
 import { L, t, tabular, useTextScale } from './theme';
@@ -25,6 +30,8 @@ export type Api = {
   reduceMotion: boolean;
   composerFocused: boolean;
   setComposerFocused: (focused: boolean) => void;
+  /** Friday's session in the shared Reschedule sheet; lives at the root so it survives tab switches. */
+  reschedule: ReturnType<typeof useReschedule>;
 };
 
 type ScreenProps = { state: State; api: Api };
@@ -159,16 +166,36 @@ export function PlanScreen({ state, api }: ScreenProps) {
     const variant = day.kind === 'today' ? state.plan : 'full';
     const totals = planTotals(variant);
     const moves = planMoves(variant);
+    // A planned day can move. Its session is the shared Reschedule sheet's item; once moved, the panel says where.
+    const moved = day.kind === 'planned' ? api.reschedule.item : undefined;
+    const away = moved && moved.day !== day.id ? moved : undefined;
+    const when = moved && !away ? describeTime(moved.time) : null;
     panel = (
       <>
-        <Txt role="meta" tone="secondary">{(day.kind === 'today' ? 'Today, ' : '') + day.long}</Txt>
+        <Txt role="meta" tone="secondary">{(day.kind === 'today' ? 'Today, ' : '') + day.long + (when ? ` · ${when}` : '')}</Txt>
         <Txt role="sectionTitle" accessibilityRole="header" style={mt('s4')}>{planTitle(variant)}</Txt>
-        <MetaLine style={mt('s8')} items={[`${totals.minutes} minutes`, `${totals.moves} movements`, `${totals.sets} sets`]} />
+        {away ? (
+          <View style={[s.recorded, mt('s8')]}>
+            <IconSlot name="check" color={t.color.success} />
+            <Txt role="meta" tone="success" style={s.shrink}>{`Moved to ${DAY_NAMES[away.day]}, ${describeTime(away.time).toLowerCase()}`}</Txt>
+          </View>
+        ) : (
+          <MetaLine style={mt('s8')} items={[`${totals.minutes} minutes`, `${totals.moves} movements`, `${totals.sets} sets`]} />
+        )}
         <View style={mt('s12')}>
           {moves.map((m, i) => <MovementRow key={m.id} move={m} variant={variant} ord={i + 1} last={i === moves.length - 1} />)}
         </View>
-        <PrimaryAction style={s.planAction} captureId="a-plan-change" label="Change this workout"
-          onPress={() => api.act({ type: 'open-adjust', from: 'plan' }, 'a-plan-change')} />
+        {day.kind === 'planned' ? (
+          <>
+            <PrimaryAction style={s.planAction} captureId="a-plan-reschedule" icon="calendar-days" label={away ? 'Reschedule again' : `Reschedule ${day.long.split(',')[0]}`}
+              onPress={() => api.reschedule.setOpen(true)} />
+            <PlainAction style={mt('s12')} captureId="a-plan-change" label="Change this workout"
+              onPress={() => api.act({ type: 'open-adjust', from: 'plan' }, 'a-plan-change')} />
+          </>
+        ) : (
+          <PrimaryAction style={s.planAction} captureId="a-plan-change" label="Change this workout"
+            onPress={() => api.act({ type: 'open-adjust', from: 'plan' }, 'a-plan-change')} />
+        )}
       </>
     );
   }
@@ -184,9 +211,12 @@ export function PlanScreen({ state, api }: ScreenProps) {
           <Notice kind={n.kind} text={n.text} announce style={mt('s20')}
             action={n.undo ? { label: 'Undo change', captureId: 'a-plan-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
         ) : null}
+        {api.reschedule.status ? <View style={mt('s20')}>{api.reschedule.status}</View> : null}
         <View ref={panelRef} testID="a-plan-session" style={[s.planPanel, mt('s20')]}>{panel}</View>
         {after}
       </Gutter>
+      <RescheduleSheet visible={api.reschedule.open} week={api.reschedule.week} itemId={RESCHEDULE_ITEM} firstDay="wed"
+        dates={RESCHEDULE_DATES} onConfirm={api.reschedule.confirm} onClose={() => api.reschedule.setOpen(false)} testID="a-reschedule" />
     </Page>
   );
 }
@@ -210,21 +240,25 @@ export function WorkoutScreen({ state, api }: ScreenProps) {
   const drawSet = state.drawCheck && state.drawCheck.startsWith(`${session.move}:`) ? Number(state.drawCheck.split(':')[1]) : null;
   const done = movementDone(view);
   const nextName = done && moves[session.move + 1] ? moves[session.move + 1].name : `Set ${session.set}`;
-  const fieldState = (kind: 'reps' | 'kg') => (state.draft.error === kind ? 'error' : state.draft.focus === kind ? 'focused' : 'default');
   const recordedText = last ? `Set ${last.set} recorded: ${last.reps} reps at ${loadText(last.kg)}.` : '';
+  // The plan's own cue leads; the shared selector offers the movement's other cues (Advanced lists all with why).
+  const cues = useMemo<readonly CueOption[]>(() => {
+    const options = cuesFor(m.name);
+    return options.some((cue) => cue.text === m.cue) ? options : [{ id: `${m.id}-plan`, text: m.cue, why: 'From today’s plan.' }, ...options];
+  }, [m.id, m.name, m.cue]);
+  const planCue = cues.find((cue) => cue.text === m.cue)?.id ?? cues[0]?.id ?? '';
   let body: ReactNode = null;
   if (session.status === 'active') {
     body = (
       <>
         <View style={[s.fields, large && s.fieldsLarge, mt('s16')]}>
-          <NumericField kind="reps" label="Reps" value={state.draft.reps} state={fieldState('reps')} moveName={m.name}
-            onStep={(direction) => api.act({ type: 'step', field: 'reps', direction })} />
-          <NumericField kind="kg" label="Weight, kg" value={state.draft.kg} state={fieldState('kg')} moveName={m.name}
-            onStep={(direction) => api.act({ type: 'step', field: 'kg', direction })} />
+          <RepsField value={state.draft.reps} testID="a-reps"
+            error={state.draft.error === 'reps' ? 'Enter 1–99 reps.' : undefined}
+            onChange={(value) => api.act({ type: 'set-value', field: 'reps', value })} />
+          <WeightField unit="kg" value={state.draft.kg} exercise={m.name} previous={m.kg} testID="a-weight"
+            error={state.draft.error === 'kg' ? 'Use 0–200 kg in 0.5 kg steps.' : undefined}
+            onChange={(value) => api.act({ type: 'set-value', field: 'kg', value })} />
         </View>
-        {state.draft.error ? (
-          <FieldError captureId="a-workout-error" text={state.draft.error === 'reps' ? 'Enter 1–99 reps.' : 'Use 0–200 kg in 0.5 kg steps.'} />
-        ) : null}
         <PrimaryAction style={mt('s20')} captureId="a-confirm-set" label="Confirm set" disabled={!!state.draft.error}
           onPress={() => api.act({ type: 'confirm-set', now: Date.now() })} />
       </>
@@ -272,7 +306,9 @@ export function WorkoutScreen({ state, api }: ScreenProps) {
       )}
       <Gutter>
         <View style={mt('s16')}>
-          <Cue cue={m.cue} last={`Last time: ${m.defReps} reps at ${kgLabel(m, m.kg)}`} />
+          <CueSelector cues={cues} primaryId={state.cues[m.id] ?? planCue} testID="a-cue"
+            onChange={(id) => api.act({ type: 'cue', move: m.id, id })} />
+          <Txt role="meta" tone="secondary" style={mt('s8')}>{`Last time: ${m.defReps} reps at ${kgLabel(m, m.kg)}`}</Txt>
         </View>
         <View style={mt('s16')}>
           <SetChips label={`Set ${session.set} of ${total}`} chips={chips} drawSet={drawSet} reduceMotion={api.reduceMotion} />
@@ -361,6 +397,7 @@ export function CoachAccessory({ state, api }: ScreenProps) {
 
 export function ProgressScreen({ state, api }: ScreenProps) {
   const n = noticeFor(state, 'progress');
+  const ledger = useMemo(() => ledgerWithRecent(LEDGER_TODAY, 'kg', ledgerRecords(state.history)), [state.history]);
   const counts = weekCounts(state.history);
   const total = state.history.length;
   const chart = <WeeklyChart counts={counts} selected={state.selectedWeek} onSelect={(week) => api.act({ type: 'select-week', week })} />;
@@ -387,16 +424,30 @@ export function ProgressScreen({ state, api }: ScreenProps) {
   const weekSets = week.reduce((sum, r) => sum + r.sets, 0);
   const weekMinutes = week.reduce((sum, r) => sum + r.min, 0);
   const list = state.progressExpanded ? state.history : state.history.slice(0, 2);
+  const saved = n && state.saved ? state.saved : null;
+  const savedRecord = saved ? state.history.find((r) => r.id === saved.id) : undefined;
   return (
     <Page id="a-screen-progress">
       <NavRow title="Progress" />
       <Gutter>
         <PageTitle text={'Look what\nadds up.'} captureId="a-progress-heading" />
-        {n ? <Notice kind={n.kind} text={n.text} announce style={mt('s16')} /> : null}
+        {saved ? (
+          <View style={mt('s16')}>
+            <WorkoutCelebration testID="a-celebration" unit="kg" sets={saved.sets} minutes={saved.minutes}
+              volume={saved.volume} previousVolume={saved.previousVolume}
+              detail={`${planTitle(state.plan)} · ${savedRecord?.day ?? 'Today'}`}
+              onViewWorkout={() => api.act({ type: 'open-history', id: saved.id }, 'a-celebration-view')}
+              onThisWeek={() => api.act({ type: 'tab', to: 'plan' })} />
+          </View>
+        ) : n ? <Notice kind={n.kind} text={n.text} announce style={mt('s16')} /> : null}
         <ProgressStat total={total} />
         <View style={mt('s24')}>{chart}</View>
         <ProgressSummary title={state.selectedWeek === fixtures.thisWeek ? 'This week' : `Week of ${fixtures.weeks[state.selectedWeek]}`}
           workouts={week.length} sets={weekSets} minutes={weekMinutes} />
+        <Txt role="sectionTitle" accessibilityRole="header" style={mt('s32')}>Total lifted</Txt>
+        <View style={mt('s12')}>
+          <ProgressLedger testID="a-ledger" today={LEDGER_TODAY} unit="kg" initialRange="4w" history={ledger} showHistory={false} />
+        </View>
         <Txt role="sectionTitle" accessibilityRole="header" style={mt('s32')}>Recent workouts</Txt>
         <View style={mt('s4')}>
           {list.map((r) => (

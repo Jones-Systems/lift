@@ -7,18 +7,25 @@ import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTim
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
-import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
+import { forcedTextStyle, L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
 
 /* ---------------- text ---------------- */
 
-export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string };
+export type TxtProps = Omit<TextProps, 'role'> & {
+  role?: TypeRole;
+  tone?: ColorRole;
+  captureId?: string;
+  /** Simulated device chrome (the 9:41 clock): drawn at its fixed size, never scaled by Dynamic Type or the preview. */
+  chrome?: boolean;
+};
 
 /** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
-export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
+export function Txt({ role = 'body', tone = 'ink', captureId, chrome, style, ...rest }: TxtProps) {
   const ref = useCapture(captureId);
+  const { forced } = useTextScale();
   return (
-    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
-      style={[typeStyles[role], tones[tone], style]} />
+    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} allowFontScaling={!chrome && forced === null} {...rest}
+      style={[typeStyles[role], chrome ? null : forcedTextStyle(role, forced), tones[tone], style]} />
   );
 }
 

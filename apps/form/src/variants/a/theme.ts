@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Platform, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { Easing } from 'react-native-reanimated';
+import { usePreviewReducedMotion, usePreviewTextScale } from '../../features/shared/previewEnvironment';
 import { tokens } from './tokens';
 
 export const t = tokens;
@@ -48,14 +49,25 @@ export const easeOut = Easing.bezier(...tokens.motion.easeOut);
  * Switches when the system text scale reaches accessibility.largeTextScale (see DGR A-RN-03).
  */
 export function useTextScale() {
-  const { fontScale } = useWindowDimensions();
+  const system = useWindowDimensions().fontScale;
+  // The gallery's Large AX2 preview forces the multiplier (web ignores the OS text size).
+  const forced = usePreviewTextScale();
+  const fontScale = forced ?? system;
   const large = fontScale >= tokens.accessibility.largeTextScale;
   /** Effective multiplier for a role, mirroring RN's maxFontSizeMultiplier cap. */
   const scaleFor = (role: TypeRole) => {
     const cap = maxMultiplier(role);
     return cap ? Math.min(fontScale, cap) : fontScale;
   };
-  return { fontScale, large, scaleFor };
+  return { fontScale, large, scaleFor, forced };
+}
+
+/** Explicit size for a role when the gallery forces a text scale; null leaves scaling to the OS. */
+export function forcedTextStyle(role: TypeRole, forced: number | null): TextStyle | null {
+  if (forced === null) return null;
+  const spec = tokens.type[role];
+  const multiplier = Math.min(forced, maxMultiplier(role) ?? forced);
+  return { fontSize: spec.fontSize * multiplier, lineHeight: spec.lineHeight * multiplier };
 }
 
 export type Prefs = { reduceMotion: boolean; reduceTransparency: boolean; increaseContrast: boolean };
@@ -80,7 +92,10 @@ export function useAccessibilityPrefs(): Prefs {
       for (const subscription of subscriptions) subscription.remove();
     };
   }, []);
-  return useMemo(() => ({ reduceMotion, reduceTransparency, increaseContrast }), [reduceMotion, reduceTransparency, increaseContrast]);
+  // The gallery's Reduced motion preview adds to (never overrides) the OS setting.
+  const previewReduced = usePreviewReducedMotion();
+  const motion = reduceMotion || previewReduced;
+  return useMemo(() => ({ reduceMotion: motion, reduceTransparency, increaseContrast }), [motion, reduceTransparency, increaseContrast]);
 }
 
 export const PrefsContext = createContext<Prefs>({ reduceMotion: false, reduceTransparency: false, increaseContrast: false });

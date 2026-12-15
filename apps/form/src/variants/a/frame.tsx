@@ -60,7 +60,7 @@ export function SimulatedChrome() {
     <>
       <View testID="chrome-status" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.status}>
         <View style={s.statusRow}>
-          <View style={s.statusTime}><Txt role="bodyStrong" style={{ color: ink }}>9:41</Txt></View>
+          <View style={s.statusTime}><Txt role="bodyStrong" chrome style={{ color: ink }}>9:41</Txt></View>
           <View style={s.statusIcons}>
             <StatusGlyph name="signal" color={ink} />
             <StatusGlyph name="wifi" color={ink} />

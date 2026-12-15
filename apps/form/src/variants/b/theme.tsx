@@ -1,6 +1,7 @@
 // Club Circuit environment and text roles. Every value comes from generatedtokens.ts.
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, Text, useWindowDimensions, type TextProps, type TextStyle } from 'react-native';
+import { usePreviewEnvironment } from '../../features/shared/previewEnvironment';
 import { tokens as t } from './generatedtokens';
 import { guide } from './generatedguide';
 import { useCapture } from './capture';
@@ -31,7 +32,9 @@ export function useClubEnvironment(): Env {
   const { fontScale } = useWindowDimensions();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
-  const webLarge = webQuery('dt') === 'accessibility-large';
+  // The gallery's review bar can force Large AX2 and Reduced motion; both add to the URL and OS settings.
+  const preview = usePreviewEnvironment();
+  const webLarge = webQuery('dt') === 'accessibility-large' || preview?.textScale === 'ax2';
   useEffect(() => {
     let live = true;
     AccessibilityInfo.isReduceMotionEnabled().then((on) => { if (live) setReduceMotion(on); }, () => undefined);
@@ -43,7 +46,8 @@ export function useClubEnvironment(): Env {
     }
     return () => { live = false; motion.remove(); contrast?.remove(); };
   }, []);
-  return { stacked: webLarge || fontScale >= t.dataVisual.accessibilityTextScale, webLarge, reduceMotion, highContrast };
+  const reduced = reduceMotion || preview?.motion === 'reduced';
+  return { stacked: webLarge || fontScale >= t.dataVisual.accessibilityTextScale, webLarge, reduceMotion: reduced, highContrast };
 }
 
 const RAMP = guide.typeRamp as Partial<Record<TypeRole, Ramp>>;

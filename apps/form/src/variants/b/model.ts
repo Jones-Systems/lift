@@ -2,6 +2,7 @@
 // Pure functions over generated fixtures; no network, no device clock, no persistence.
 import { fixtures as FX } from './generatedfixtures';
 import { tokens as t } from './generatedtokens';
+import type { LoggedWorkout } from '../../features/shared/controls/model';
 import type { ScreenId } from '../../types';
 
 export type PageId = ScreenId;
@@ -62,6 +63,8 @@ export type State = {
   notice: Record<PageId, Notice>;
   sheet: Sheet | null;
   view: { variant: Variant };
+  /** Primary cue chosen per exercise id in the shared CueSelector; absent means the exercise's own cue. */
+  cues: Record<string, string>;
 };
 
 export type Action =
@@ -76,7 +79,8 @@ export type Action =
   | { type: 'composer'; value: string } | { type: 'send'; text?: string } | { type: 'prompt'; kind: 'shorter' | 'explain' | 'full' }
   | { type: 'set-metric'; metric: 'sets' | 'sessions' } | { type: 'select-week'; week: string } | { type: 'open-sessions' }
   | { type: 'toggle-session'; id: string } | { type: 'open-session-detail'; sessionId: string }
-  | { type: 'close-sheet' } | { type: 'dismiss-notice'; page: PageId };
+  | { type: 'close-sheet' } | { type: 'dismiss-notice'; page: PageId }
+  | { type: 'choose-cue'; exerciseId: string; cueId: string };
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 export const exerciseById = (id: string): Exercise => FX.exercises.find((e) => e.id === id) as Exercise;
@@ -142,6 +146,7 @@ export function initialState(screen: PageId = 'today'): State {
     notice: { today: null, plan: null, workout: null, coach: null, progress: null },
     sheet: null,
     view: { variant: null },
+    cues: {},
   };
 }
 
@@ -179,6 +184,31 @@ export function allSessions(s: State): Session[] {
   if (s.finished) list.push(s.finished);
   return list;
 }
+/** Recorded sessions as ledger entries (reps × load per confirmed set), newest first. */
+export function ledgerSessions(s: State): LoggedWorkout[] {
+  return allSessions(s)
+    .map((session) => ({
+      id: session.id, date: session.date, title: session.name,
+      minutes: PLANS[session.planKey as PlanKey]?.minutes ?? PLANS.full.minutes,
+      sets: session.confirmedSets.map((r) => ({ exercise: exerciseById(r.exerciseId)?.name ?? r.exerciseId, reps: r.repetitions, weight: r.loadKg })),
+    }))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+export const sessionVolume = (session: Session) => session.confirmedSets.reduce((sum, r) => sum + r.repetitions * r.loadKg, 0);
+
+/** The same exercise sets the last time each was recorded: the celebration's like-for-like comparison. */
+export function lastTimeVolume(s: State, session: Session): number | undefined {
+  const earlier = allSessions(s).filter((x) => x.id !== session.id && x.date < session.date).sort((a, b) => (a.date < b.date ? 1 : -1));
+  let total = 0;
+  for (const set of session.confirmedSets) {
+    const match = earlier.flatMap((x) => x.confirmedSets).find((r) => r.exerciseId === set.exerciseId && r.setNumber === set.setNumber);
+    if (!match) return undefined;
+    total += match.repetitions * match.loadKg;
+  }
+  return total;
+}
+
 export const sessionById = (s: State, id: string | null) => allSessions(s).find((x) => x.id === id) ?? null;
 export const sessionsForWeek = (s: State, weekStart: string) => allSessions(s).filter((x) => weekStartOf(x.date) === weekStart);
 
@@ -353,6 +383,9 @@ export function reducer(prev: State, action: Action): State {
       s.notice.workout = { kind: 'set-undone', setNumber: last.setNumber }; return s;
     }
     case 'toggle-cue': w.cueOpen = !w.cueOpen; return s;
+    case 'choose-cue':
+      if (s.cues[action.exerciseId] === action.cueId) return prev;
+      s.cues = { ...s.cues, [action.exerciseId]: action.cueId }; return s;
     case 'open-finish':
       if (w.status !== 'active') return prev;
       s.sheet = { page: 'workout', kind: 'finish' }; return s;

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useReducer, useRef, useState } from 'rea
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StatusBar, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { ControlSkinProvider, marginSkin } from '../../features/shared/controls';
 import type { VariantProps } from '../../types';
 import { Box, TopBar } from './primitives';
 import { HomeArea, ResetSheet, Tabs, WebStatus } from './navigation';
@@ -35,7 +36,7 @@ export default function VariantApp({initialScreen='today',initialState='default'
    if(Platform.OS==='ios'&&(action.type==='confirm'||action.type==='save'||action.type==='draft'&&action.operation==='apply'))void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
  },[state,onScreenChange]);
  const Screen={today:Today,plan:Plan,workout:Workout,coach:Coach,progress:Progress}[state.screen];
- return <MarginEnvironment.Provider value={env}><Box testID={showcase?'c-showcase-screen':`c-${state.screen}-screen`} onLayout={e=>setWidth(e.nativeEvent.layout.width)} style={{flex:1,backgroundColor:t.role.surface.page,paddingTop:Platform.OS==='web'?t.space.none:insets.top}}>
+ return <MarginEnvironment.Provider value={env}><ControlSkinProvider skin={marginSkin} large={env.stacked} reduceMotion={env.reducedMotion}><Box testID={showcase?'c-showcase-screen':`c-${state.screen}-screen`} onLayout={e=>setWidth(e.nativeEvent.layout.width)} style={{flex:1,backgroundColor:t.role.surface.page,paddingTop:Platform.OS==='web'?t.space.none:insets.top}}>
    <StatusBar barStyle="dark-content"/><WebStatus/><TopBar screen={showcase?'showcase':state.screen} scrolled={scrolled} system={showcase}/>
    <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1}}>
     <ScrollView ref={scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={e=>{scrollOffset.current=e.nativeEvent.contentOffset.y;setScrolled(scrollOffset.current>0);}} onContentSizeChange={()=>{const id=pendingEntry.current;if(!id)return;pendingEntry.current=null;requestAnimationFrame(()=>{void captureMarginFrames().then(({elements})=>{const entry=elements.find(e=>e.a11y_id===id),bar=elements.find(e=>e.a11y_id==='c-coach-topbar');if(entry&&bar){const scale=bar.frame_pt[2]/width;scroll.current?.scrollTo({y:Math.max(0,scrollOffset.current+(entry.frame_pt[1]-bar.frame_pt[1]-bar.frame_pt[3])/scale-t.space.xl),animated:false});}});});}} scrollEventThrottle={t.motion.duration.tick} contentContainerStyle={{paddingBottom:t.layout.scrollBottomPad}}>
@@ -45,5 +46,5 @@ export default function VariantApp({initialScreen='today',initialState='default'
    </KeyboardAvoidingView>
    {!showcase&&<Tabs screen={state.screen} onChange={screen=>act({type:'tab',screen})}/>}<HomeArea/>
    <ResetSheet visible={state.sheet} count={confirmedCount(state)} onKeep={()=>act({type:'reset-close'})} onConfirm={()=>act({type:'reset-confirm'})}/>
- </Box></MarginEnvironment.Provider>;
+ </Box></ControlSkinProvider></MarginEnvironment.Provider>;
 }

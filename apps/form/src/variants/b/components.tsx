@@ -345,6 +345,8 @@ export type EntryProps = {
   label: string; hint: string; value: string; unit: string; id: string; decLabel: string; incLabel: string;
   canDec: boolean; canInc: boolean; error?: string | null; keyboard: 'number-pad' | 'decimal-pad'; step: number;
   onChange?: (value: string) => void; onStep?: (delta: number) => void; onSubmit?: () => void;
+  /** Optional control under the hint, beside the typed field (the shared weight wheel's Dial button). */
+  accessory?: React.ReactNode;
 };
 export function NumericEntry(o: EntryProps) {
   const env = useEnv();
@@ -357,6 +359,7 @@ export function NumericEntry(o: EntryProps) {
         <View style={s.entryLabel}>
           <Txt type="rowTitle" nativeID={`${o.id}.label`}>{o.label}</Txt>
           <Txt type="support" tone="secondary">{o.hint}</Txt>
+          {o.accessory ? <View style={s.entryAccessory}>{o.accessory}</View> : null}
         </View>
         <View style={[s.entryControls, env.stacked && s.fullWidth]}>
           <IconButton icon="minus" label={o.decLabel} id={`${o.id}.decrease`} boxed disabled={!o.canDec} onPress={() => o.onStep?.(-o.step)} />
@@ -757,6 +760,7 @@ const s = StyleSheet.create({
   entryRow: { flexDirection: 'row', alignItems: 'center', gap: L.entry.labelColumnGap },
   entryRowStacked: { flexDirection: 'column', alignItems: 'stretch' },
   entryLabel: { flexGrow: 1, flexShrink: 1, gap: L.numericField.hintGap },
+  entryAccessory: { alignSelf: 'flex-start', marginTop: t.space.xs },
   entryControls: { flexDirection: 'row', alignItems: 'center', gap: L.numericField.stepperGap },
   entryCell: {
     width: L.entry.valueCellWidth, minHeight: L.numericField.minHeight, paddingVertical: L.numericField.paddingVertical,

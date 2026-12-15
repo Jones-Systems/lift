@@ -1,9 +1,12 @@
 // The five Club Circuit pages (package screens/b-pages.js), composed from the shared components.
-import React, { type ReactNode } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
-  Box, Chart, Compare, Composer, ConversationTurn, Counts, Disclosure, Header, Heading, Icon, Notice, NumericEntry, OutlineAction,
-  PrimaryButton, Proposal, Rail, Section, Segment, SessionBoard, SetRow, StatusLabel, Summary, TextAction, Total, TrainingRow, WeekRow,
+  ControlButton, CueSelector, cuesFor, ledgerWithRecent, ProgressLedger, WeightWheelSheet, WorkoutCelebration, type CueOption,
+} from '../../features/shared/controls';
+import {
+  Box, Chart, Compare, Composer, ConversationTurn, Counts, Header, Heading, Icon, Notice, NumericEntry, OutlineAction,
+  PrimaryButton, Proposal, Rail, Section, Segment, SessionBoard, SetRow, StatusLabel, TextAction, Total, TrainingRow, WeekRow,
   componentStyles as cs, type BoardProps, type TrainingRowProps,
 } from './components';
 import type { SheetSpec } from './sheet';
@@ -11,7 +14,8 @@ import { dividerColor, t, Txt, useEnv } from './theme';
 import { fixtures as FX } from './generatedfixtures';
 import {
   ACTIVE_DATE, COPY, MOVE_CHOICES, PLANS, canStep, chartMax, confirmedCount, dayInfo, exerciseById, fullExercises, hasActiveRecords,
-  isConfirmed, longDate, planExercises, planLocked, planOf, plural, possessiveDay, presc, recordsFor, sessionById, sessionsForWeek,
+  isConfirmed, lastTimeVolume, ledgerSessions, longDate, planExercises, planLocked, planOf, plural, possessiveDay, presc, recordsFor,
+  sessionById, sessionsForWeek, sessionVolume,
   setValues, sets, todayBoard, trainingDays, weekDays, weekRange, weekSummaryText, weekdayName, weeklySummary, workoutPrimary,
   type Action, type PageId, type Session, type State, type StatusText,
 } from './model';
@@ -311,12 +315,19 @@ export function workout(state: State, api: Api): PageOut {
 
   if (w.status === 'finished' && state.finished) {
     const f = state.finished, n = f.confirmedSets.length, missing = f.plannedSetCount - n;
+    const note = missing > 0 ? `${plural(missing, 'planned set was', 'planned sets were')} not recorded.` : 'Every planned set is recorded.';
     return {
       scroll: (
         <>
           <Header title="Workout" id="b.workout.heading" lines={[{ text: f.name, type: 'rowTitle', id: 'b.workout.session-title' }]} />
-          <Summary title={f.status === 'partial' ? 'Partial workout recorded' : 'Workout recorded'} count={n} countLabel={n === 1 ? 'set recorded' : 'sets recorded'}
-            note={missing > 0 ? `${plural(missing, 'planned set was', 'planned sets were')} not recorded.` : 'Every planned set is recorded.'} filing={w.filing} />
+          <View style={s.block}>
+            <WorkoutCelebration testID="b.workout.celebration" unit="kg"
+              title={f.status === 'partial' ? 'Partial workout saved.' : 'Workout saved.'}
+              detail={`${longDate(f.date)}. ${note}`} sets={n} minutes={PLANS[f.planKey as keyof typeof PLANS]?.minutes ?? p.minutes}
+              volume={sessionVolume(f)} previousVolume={lastTimeVolume(state, f)}
+              onViewWorkout={() => { api.act({ type: 'open-session-detail', sessionId: f.id }); api.go('progress'); }}
+              onThisWeek={() => api.go('plan')} />
+          </View>
           <Section>
             <Heading title="What you recorded" id="b.workout.section.recorded" />
             <ExerciseSummaryList session={f} />
@@ -352,7 +363,9 @@ export function workout(state: State, api: Api): PageOut {
         <NumericEntry label="Weight" hint={ex.loadLabel} value={w.draft.kg} unit="kg" id="b.workout.weight"
           decLabel="Decrease weight" incLabel="Increase weight" canDec={canStep(state, 'kg', -t.dataVisual.loadStepKg)} canInc={canStep(state, 'kg', t.dataVisual.loadStepKg)}
           error={w.errors.kg} keyboard="decimal-pad" step={t.dataVisual.loadStepKg} onSubmit={confirm}
-          onChange={(value) => api.act({ type: 'edit', field: 'kg', value })} onStep={(delta) => api.act({ type: 'step', field: 'kg', delta })} />
+          onChange={(value) => api.act({ type: 'edit', field: 'kg', value })} onStep={(delta) => api.act({ type: 'step', field: 'kg', delta })}
+          accessory={<WeightDial value={w.draft.kg} exercise={ex.name} previous={ex.proposedLoadKg}
+            onCommit={(kg) => api.act({ type: 'edit', field: 'kg', value: String(kg) })} />} />
         {v === 'error' ? <Notice tone="error" id="b.workout.notice.record-error" title="The set was not recorded. Try again." body="Your values are still in the fields." /> : null}
       </Box>
     );
@@ -402,8 +415,8 @@ export function workout(state: State, api: Api): PageOut {
           <View style={s.undone}><Notice id="b.workout.notice.set-undone" title={`Set ${wn.setNumber} is not recorded.`} body="Its values are back in the fields." /></View>
         ) : null}
         <View style={s.block}>
-          <Disclosure summary="One cue for this set" content={cue} open={w.cueOpen} id="b.workout.cue-toggle" contentId="b.workout.cue-content"
-            onToggle={() => api.act({ type: 'toggle-cue' })} />
+          <StationCue exerciseId={ex.id} name={ex.name} cue={cue} chosen={state.cues[ex.id]} expanded={w.cueOpen}
+            onChange={(cueId) => api.act({ type: 'choose-cue', exerciseId: ex.id, cueId })} />
         </View>
         <Section><Heading title={`${ex.name} sets`} id="b.workout.section.sets" /><View>{setRows}</View></Section>
         <Section><Heading title="Your stations" id="b.workout.section.stations" /><View>{stations}</View></Section>
@@ -613,10 +626,44 @@ export function progress(state: State, api: Api): PageOut {
           <PrimaryButton label="Review sessions" id="b.progress.review-sessions" onPress={() => api.act({ type: 'open-sessions' }, 'b.progress.review-sessions')} />
           <Txt type="support" tone="secondary" captureId="b.progress.footnote">Only confirmed sets appear here.</Txt>
         </Section>
+        {v === null || v === 'long-text' ? (
+          <Section gap="md">
+            <Heading title="Total lifted" id="b.progress.section.ledger" desc="Reps × weight for every confirmed set." />
+            <ProgressLedger testID="b.progress.ledger" today={ACTIVE_DATE} unit="kg" initialRange="4w" historyRows={3}
+              history={ledgerWithRecent(ACTIVE_DATE, 'kg', ledgerSessions(state))} />
+          </Section>
+        ) : null}
       </>
     ),
     sheet,
   };
+}
+
+/** The shared detent wheel beside Club Circuit's typed weight field: the field keeps keyboard entry. */
+function WeightDial({ value, exercise, previous, onCommit }: { value: string; exercise: string; previous: number; onCommit: (kg: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const typed = parseFloat(value.trim().replace(',', '.'));
+  const current = Number.isFinite(typed) ? typed : previous;
+  return (
+    <>
+      <ControlButton kind="secondary" compact icon="chevrons-up-down" label="Dial" testID="b.workout.weight.dial"
+        accessibilityLabel="Dial the weight" accessibilityHint="Opens the weight wheel" onPress={() => setOpen(true)} />
+      <WeightWheelSheet visible={open} unit="kg" value={current} exercise={exercise} previous={previous} testID="b.workout.weight-wheel"
+        onClose={() => setOpen(false)} onCommit={(kg) => { setOpen(false); onCommit(kg); }} />
+    </>
+  );
+}
+
+/** The station's one cue, now a primary cue selector: the exercise's own cue leads, the shared cues follow. */
+function StationCue({ exerciseId, name, cue, chosen, expanded, onChange }: {
+  exerciseId: string; name: string; cue: string; chosen?: string; expanded: boolean; onChange: (cueId: string) => void;
+}) {
+  const own: CueOption = { id: `${exerciseId}-station`, text: cue, why: 'The station card’s cue.' };
+  const cues = [own, ...cuesFor(name)];
+  return (
+    <CueSelector cues={cues} primaryId={chosen ?? own.id} title="One cue for this set" testID="b.workout.cue"
+      expanded={expanded ? true : undefined} onChange={onChange} />
+  );
 }
 
 function SessionItem({ session, open, onPress }: { session: Session; open: boolean; onPress: () => void }) {

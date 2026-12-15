@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Pressable, TextInput, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ControlButton, useControls, WeightWheelSheet } from '../../features/shared/controls';
 import { Icon } from './assets/icons';
 import { Box, Txt, Button, Content, Gutter, MarginRow, Disclosure, Mark, type ControlState } from './primitives';
 import { t, s, focusStyle, textStyle, useMargin, easingOut, easingStandard, type TypeRole } from './theme';
@@ -31,10 +32,11 @@ export function SessionSummary({state,testID='c-today-session'}:{state:State;tes
    <Txt role="titleMd">Full-body strength</Txt><Txt role="metaMd" tone="secondary" style={s.detail}>{state.saved?`Saved · ${count} sets`:`${list.length} movements · ${plannedCount(state)} sets${count?` · ${count} of ${plannedCount(state)} sets confirmed`:''}`}</Txt>
  </MarginRow>;
 }
-export function WeekTally({saved=false,moved=false,testID='c-today-week'}:{saved?:boolean;moved?:boolean;testID?:string}) {
- return <Box testID={testID} accessibilityLabel={`This week: Monday logged, Wednesday ${saved?'logged':'today'}, ${moved?'Saturday':'Friday'} planned.`}>
-   <Txt>{saved?`2 of 3 sessions logged. Next: ${moved?'Saturday':'Friday'}.`:'1 of 3 sessions logged. Today is next.'}</Txt>
-   <View style={{flexDirection:'row',gap:t.space.xl,minHeight:t.size.touchMin,alignItems:'center',marginTop:t.space.sm}}>{(['Mon','Wed',moved?'Sat':'Fri'] as const).map((day,i)=><View key={day} style={{flexDirection:'row',gap:t.space.xs,alignItems:'center'}}><Tick small state={i===0||i===1&&saved?'checked':i===1?'current':'empty'}/><Txt role="labelSm">{day}</Txt></View>)}</View>
+export function WeekTally({saved=false,moved=false,movedTo,testID='c-today-week'}:{saved?:boolean;moved?:boolean;movedTo?:{long:string;short:string};testID?:string}) {
+ const next=moved?movedTo??{long:'Saturday',short:'Sat'}:{long:'Friday',short:'Fri'};
+ return <Box testID={testID} accessibilityLabel={`This week: Monday logged, Wednesday ${saved?'logged':'today'}, ${next.long} planned.`}>
+   <Txt>{saved?`2 of 3 sessions logged. Next: ${next.long}.`:'1 of 3 sessions logged. Today is next.'}</Txt>
+   <View style={{flexDirection:'row',gap:t.space.xl,minHeight:t.size.touchMin,alignItems:'center',marginTop:t.space.sm}}>{(['Mon','Wed',next.short] as const).map((day,i)=><View key={day} style={{flexDirection:'row',gap:t.space.xs,alignItems:'center'}}><Tick small state={i===0||i===1&&saved?'checked':i===1?'current':'empty'}/><Txt role="labelSm">{day}</Txt></View>)}</View>
  </Box>;
 }
 export function Stepper({field,value,min,max,step,onChange,testID,visualState='default'}:{field:'reps'|'load';value:number;min:number;max:number;step:number;onChange?:(delta:number)=>void;testID?:string;visualState?:ControlState}) {
@@ -46,9 +48,15 @@ export function Stepper({field,value,min,max,step,onChange,testID,visualState='d
  </View>;
 }
 export function ActiveSet({movement,value,onChange}:{movement:Movement;value:SetValue;onChange?:(field:keyof SetValue,delta:number)=>void}) {
+ const [dial,setDial]=useState(false);
+ const {large}=useControls();
+ // The shared detent wheel sets the load in one move; Margin's stepper keeps its ± rhythm. Commits snap to this movement's step.
+ const commit=(kg:number)=>{setDial(false);const snapped=Math.max(movement.loadMinKg,Math.min(movement.loadMaxKg,Math.round(kg/movement.loadStepKg)*movement.loadStepKg));if(snapped!==value.loadKg)onChange?.('loadKg',snapped-value.loadKg);};
  return <Box testID="c-workout-active" style={[s.well,{marginTop:t.space.xs,marginBottom:t.space.md}]}>
    <Stepper field="reps" value={value.reps} min={movement.repsMin} max={movement.repsMax} step={1} onChange={d=>onChange?.('reps',d)}/>
    <View style={s.smallGap}><Stepper field="load" value={value.loadKg} min={movement.loadMinKg} max={movement.loadMaxKg} step={movement.loadStepKg} onChange={d=>onChange?.('loadKg',d)}/></View>
+   {movement.loadMaxKg>0&&<View style={[s.smallGap,{alignItems:'flex-start'}]}><ControlButton kind="quiet" compact icon="chevrons-up-down" label={large?'Dial load':'Dial the load'} testID="c-workout-load-dial" accessibilityHint="Opens the weight wheel" onPress={()=>setDial(true)}/></View>}
+   <WeightWheelSheet visible={dial} unit="kg" value={value.loadKg} exercise={movement.name} previous={parseFloat(movement.last.loadLabel)||undefined} testID="c-workout-load-wheel" onClose={()=>setDial(false)} onCommit={commit}/>
    <Txt role="metaMd" tone="secondary" style={s.smallGap}>{'The target is a guide.\nRecord what you did.'}</Txt>
  </Box>;
 }
