@@ -864,7 +864,7 @@ SLIM_SIMULATOR_DISABLED_JOBS = (
 )
 
 CACHE_DIRS = ('npm', 'cocoapods', 'react-native', 'expo-template',
-              'xcode-cas', 'expo-modules-jsi', 'metro-cache', 'prebuilt-pods')
+              'xcode-cas', 'expo-modules-jsi', 'prebuilt-pods')
 CACHE_METRIC_DIRS = ('npm', 'cocoapods', 'react-native',
                      'xcode-cas', 'expo-modules-jsi', 'metro-cache', 'prebuilt-pods')
 EXPO_MODULES_JSI_SLICE_ID = 'ios-arm64_x86_64-simulator'
@@ -3099,24 +3099,33 @@ def _metro_regular_files(root):
 
 
 def copy_metro_tree(source, destination):
-    if source.parent.is_symlink() or os.path.lexists(destination):
+    staging = destination.with_name('metro-cache-staging')
+    if os.path.lexists(staging) or os.path.lexists(destination):
         return 0
     try:
+        if source.parent.is_symlink():
+            return 0
         count = sum(1 for _ in _metro_regular_files(source))
+        if not count:
+            return 0
         if sys.platform == 'darwin':
-            subprocess.run(['/bin/cp', '-cR', '-P', str(source), str(destination)],
+            subprocess.run(['/bin/cp', '-cR', '-P', str(source), str(staging)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120)
         else:
-            shutil.copytree(source, destination, symlinks=True)
+            shutil.copytree(source, staging, symlinks=True)
         # A link introduced during the copy must never reach Metro, even with cp -P.
-        if sum(1 for _ in _metro_regular_files(destination)) != count:
+        if sum(1 for _ in _metro_regular_files(staging)) != count:
             raise ValueError('incomplete Metro cache copy')
+        os.replace(staging, destination)
         return count
     except (OSError, ValueError, subprocess.SubprocessError):
-        if not destination.is_symlink() and destination.is_dir():
-            shutil.rmtree(destination)
-        else:
-            destination.unlink(missing_ok=True)
+        try:
+            if not staging.is_symlink() and staging.is_dir():
+                shutil.rmtree(staging)
+            else:
+                staging.unlink(missing_ok=True)
+        except OSError:
+            pass
         return 0
 
 
@@ -3128,10 +3137,19 @@ def prepare_metro_cache(*, app, scratch, cache, mode, cache_mode, manifest, env,
     if not real_node or not metro_cache_allowed(cache=cache, mode=mode, manifest=manifest, env=env):
         return real_node, None
     namespace = compute_metro_cache_namespace(app)
-    source = cache / 'metro-cache' / namespace
+    metro_root = cache / 'metro-cache'
+    source = metro_root / namespace
     destination = scratch / 'metro-cache'
     metrics.update(metro_cache='cold', metro_cache_namespace=namespace, metro_cache_restored_files=0)
-    if source.parent.is_symlink() or os.path.lexists(destination):
+    if os.path.lexists(destination):
+        return real_node, None
+    try:
+        if os.path.lexists(metro_root):
+            if not stat.S_ISDIR(metro_root.lstat().st_mode):
+                return real_node, None
+        elif cache_mode == 'write':
+            metro_root.mkdir(parents=True)
+    except OSError:
         return real_node, None
     if os.path.lexists(source):
         restored = copy_metro_tree(source, destination)
@@ -3232,8 +3250,6 @@ def build(args):
             # React Native verifies Maven SHA-1, the template is hash-pinned, and
             # ExpoModulesJSI / prebuilt-pods verify full source/toolchain SHA-256 hashes.
             for name in CACHE_DIRS:
-                if name == 'metro-cache' and cache_mode != 'write':
-                    continue
                 (cache / name).mkdir(parents=True, exist_ok=True)
             manifest['cache'] = {name.replace('-', '_') + '_restored_mb': directory_mb(cache / name)
                                  for name in CACHE_METRIC_DIRS}

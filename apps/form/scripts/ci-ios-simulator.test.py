@@ -2384,6 +2384,58 @@ exports.project = path => {
         args = ['cli.js', 'export:embed', '--reset-cache']
         self.assertEqual(subprocess.check_output([node, *args], text=True).splitlines(), args)
 
+    def test_failed_metro_copy_with_cleanup_denied_leaves_active_path_clean(self):
+        cache = self.parent / 'cache'
+        src = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent)
+        src.mkdir(parents=True)
+        (src / 'safe').write_text('real transform')
+        scratch = self.parent / 'scratch'
+        scratch.mkdir()
+        active = scratch / 'metro-cache'
+        api_url = 'http://127.0.0.1:9'
+        manifest = {'api_url': api_url}
+
+        def fail_copy(command, **kwargs):
+            target = Path(command[-1])
+            target.mkdir()
+            (target / 'partial').touch()
+            raise subprocess.CalledProcessError(1, command)
+
+        with patch.object(ci.sys, 'platform', 'darwin'), \
+             patch.object(ci.subprocess, 'run', side_effect=fail_copy), \
+             patch.object(ci.shutil, 'rmtree', side_effect=PermissionError) as cleanup:
+            node, source = ci.prepare_metro_cache(
+                app=self.parent, scratch=scratch, cache=cache, mode='launch', cache_mode='write',
+                manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node='/usr/bin/node')
+        cleanup.assert_called_once()
+        self.assertTrue((cleanup.call_args.args[0] / 'partial').is_file())
+        self.assertFalse(os.path.lexists(active))
+        self.assertEqual((node, source), ('/usr/bin/node', None))
+        self.assertEqual(manifest['cache']['metro_cache'], 'cold')
+        self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+
+    def test_launch_skips_invalid_metro_cache_root_in_write_mode(self):
+        for case in ('file', 'dangling-link'):
+            with self.subTest(case=case):
+                cache = self.parent / case
+                cache.mkdir()
+                root = cache / 'metro-cache'
+                if case == 'file':
+                    root.write_text('preserve')
+                else:
+                    root.symlink_to('missing')
+                manifest, seen = self.launch(case, cache=cache)
+                self.assertEqual(manifest['status'], 'passed')
+                self.assertEqual(manifest['cache']['metro_cache'], 'cold')
+                self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+                self.assertNotIn('metro_cache_saved_files', manifest['cache'])
+                self.assertNotIn('node-metro-shim', seen['xcode_env_local'])
+                if case == 'file':
+                    self.assertEqual(root.read_text(), 'preserve')
+                else:
+                    self.assertEqual(os.readlink(root), 'missing')
+                    self.assertFalse(root.exists())
+
     def test_darwin_metro_rejects_unsafe_source_failed_clone_and_unsafe_copy(self):
         cache = self.parent / 'cache'
         src = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent)
@@ -2395,18 +2447,19 @@ exports.project = path => {
                 scratch = self.parent / case
                 scratch.mkdir()
                 dst = scratch / 'metro-cache'
+                staging = scratch / 'metro-cache-staging'
                 if case == 'fifo':
                     os.mkfifo(src / case)
                 elif case in ('symlink', 'directory-link'):
                     (src / case).symlink_to(src if case == 'directory-link' else src / 'safe')
 
                 def clone(command, **kwargs):
-                    self.assertEqual(command, ['/bin/cp', '-cR', '-P', str(src), str(dst)])
-                    dst.mkdir()
+                    self.assertEqual(command, ['/bin/cp', '-cR', '-P', str(src), str(staging)])
+                    staging.mkdir()
                     if case == 'failed-clone':
-                        (dst / 'partial').touch()
+                        (staging / 'partial').touch()
                         raise subprocess.CalledProcessError(1, command)
-                    (dst / 'safe').symlink_to(src / 'safe')
+                    (staging / 'safe').symlink_to(src / 'safe')
 
                 manifest = {'api_url': api_url}
                 with patch.object(ci.sys, 'platform', 'darwin'), patch.object(ci.subprocess, 'run', side_effect=clone) as cp:
@@ -2422,6 +2475,7 @@ exports.project = path => {
                 self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
                 self.assertEqual(node, '/usr/bin/node')
                 self.assertFalse(os.path.lexists(dst))
+                self.assertFalse(os.path.lexists(staging))
 
     def test_directory_mb_uses_du_and_falls_back_to_file_sizes(self):
         (self.parent / 'entry').write_bytes(b'x' * 1024 * 1024)
