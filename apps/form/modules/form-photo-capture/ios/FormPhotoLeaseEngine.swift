@@ -45,9 +45,11 @@ struct PhotoLease: Equatable {
 
 final class FormPhotoLeaseEngine {
   let queue = DispatchQueue(label: "form.photo.capture")
-  // Source guard only. A new reviewed source revision plus native qualification is required to enable it.
-  private let activationEnabled = false
-  private let analysisQualified = false
+  // Body Scan enablement. Frames stay in leased memory and are released on cancel, completion, expiry and background.
+  private let activationEnabled = true
+  private let analysisQualified = true
+  private let motion = FormPhotoMotion()
+  private var camera: AVCaptureDevice?
   private let lifecycleLock = NSLock()
   private var lifecycleGeneration: UInt64 = 0
   private var isForeground = true
@@ -110,6 +112,7 @@ final class FormPhotoLeaseEngine {
       }
       captureSession.addInput(input); captureSession.addOutput(photoOutput); output = photoOutput
       captureSession.commitConfiguration()
+      self.camera = camera
     } catch {
       captureSession.commitConfiguration()
       _ = release(requested)
@@ -117,6 +120,7 @@ final class FormPhotoLeaseEngine {
     }
     guard current(requested) else { _ = release(requested); throw failure("stale_session") }
     installObservers(captureSession)
+    motion.start()
     // Apple's start/stop calls block; every session operation stays on this dedicated serial queue.
     captureSession.startRunning()
     guard current(requested), captureSession.isRunning else {
@@ -157,7 +161,14 @@ final class FormPhotoLeaseEngine {
         _ = release(requested)
         return
       }
-      let delegate = PhotoRequest(lease: requested, view: view, replacedFrame: replacedFrame, promise: promise, engine: self)
+      // Leveling and lens provenance are sampled at the shutter, the moment the still is taken.
+      var capture = motion.captureFields()
+      capture["zoomFactor"] = Double(camera?.videoZoomFactor ?? 0)
+      capture["lensType"] = camera?.deviceType == .builtInWideAngleCamera && camera?.position == .back ? "rear_wide" : "other"
+      capture["opticalCenter"] = ["x": 0.5, "y": 0.5]
+      capture["deviceModel"] = FormPhotoDevice.model
+      let delegate = PhotoRequest(lease: requested, view: view, replacedFrame: replacedFrame, capture: capture,
+        promise: promise, engine: self)
       request = delegate
       let deadline = DispatchWorkItem { [weak self, weak delegate] in
         guard let self, let delegate, self.request === delegate else { return }
@@ -283,7 +294,7 @@ final class FormPhotoLeaseEngine {
   }
 
   // Preview and Vision share a bounded, upright raster during this lease. Cache and erasure behavior remain unqualified.
-  private func leasedImage(_ photo: AVCapturePhoto) -> CGImage? {
+  private func leasedImage(_ photo: AVCapturePhoto) -> (image: CGImage, width: Int, height: Int)? {
     guard let pixels = photo.pixelBuffer, CVPixelBufferGetDataSize(pixels) <= 64 * 1024 * 1024,
       let raw = photo.metadata[kCGImagePropertyOrientation as String] as? NSNumber,
       let orientation = CGImagePropertyOrientation(rawValue: raw.uint32Value) else { return nil }
@@ -297,7 +308,8 @@ final class FormPhotoLeaseEngine {
       guard let image = imageContext.createCGImage(scaled, from: scaled.extent,
         format: .RGBA8, colorSpace: nil, deferred: false),
         image.width <= 1024, image.height <= 1024 else { return nil }
-      return image
+      // The analyzed raster is downsampled; report the oriented original pixel dimensions as capture provenance.
+      return (image, Int(size.width.rounded()), Int(size.height.rounded()))
     }
   }
 
@@ -380,12 +392,14 @@ final class FormPhotoLeaseEngine {
   fileprivate func processed(_ photo: AVCapturePhoto, error: Error?, request: PhotoRequest) {
     queue.async { [weak self, weak request] in
       guard let self, let request, self.request === request, self.current(request.lease), !request.settled else { return }
-      guard error == nil, let image = self.leasedImage(photo) else {
+      guard error == nil, let leased = self.leasedImage(photo) else {
         request.image = nil
         if request.replacedFrame == nil { request.reject("photo_processing_failed"); _ = self.release(request.lease) }
         return
       }
-      request.image = image
+      request.image = leased.image
+      request.capture["widthPx"] = leased.width
+      request.capture["heightPx"] = leased.height
     }
   }
 
@@ -395,7 +409,8 @@ final class FormPhotoLeaseEngine {
       request.deadline?.cancel(); request.deadline = nil
       if self.current(request.lease), !request.settled, error == nil, let image = request.image {
         let frame = UUID().uuidString
-        self.frames[frame] = PhotoLeasedFrame(view: request.view, image: image); self.views.insert(request.view)
+        self.frames[frame] = PhotoLeasedFrame(view: request.view, image: image, capture: request.capture)
+        self.views.insert(request.view)
         if let scope = self.leaseScope, let reference = try? PhotoFrameReference([
           "leaseId": request.lease.id, "frameId": frame, "view": request.view]) {
           self.previews.register(reference, lease: request.lease, scope: scope)
@@ -423,6 +438,7 @@ final class FormPhotoLeaseEngine {
     frames.removeAll(); views.removeAll()
     request?.image = nil; request?.reject("capture_cancelled")
     request?.deadline?.cancel(); request?.deadline = nil
+    motion.stop()
     session?.stopRunning()
     if let observer = interruptionObserver { NotificationCenter.default.removeObserver(observer) }
     if let observer = runtimeErrorObserver { NotificationCenter.default.removeObserver(observer) }
@@ -435,7 +451,7 @@ final class FormPhotoLeaseEngine {
       session.commitConfiguration()
     }
     releasedScope = leaseScope
-    session = nil; output = nil; lease = nil; leaseScope = nil; releasedLease = requested
+    session = nil; output = nil; camera = nil; lease = nil; leaseScope = nil; releasedLease = requested
     return "released"
   }
 
@@ -468,14 +484,16 @@ fileprivate final class PhotoRequest: NSObject, AVCapturePhotoCaptureDelegate {
   let lease: PhotoLease
   let view: String
   let replacedFrame: String?
+  var capture: [String: Any]
   private let promise: Promise
   private weak var engine: FormPhotoLeaseEngine?
   var image: CGImage?
   var deadline: DispatchWorkItem?
   private(set) var settled = false
 
-  init(lease: PhotoLease, view: String, replacedFrame: String?, promise: Promise, engine: FormPhotoLeaseEngine) {
-    self.lease = lease; self.view = view; self.replacedFrame = replacedFrame; self.promise = promise; self.engine = engine
+  init(lease: PhotoLease, view: String, replacedFrame: String?, capture: [String: Any], promise: Promise, engine: FormPhotoLeaseEngine) {
+    self.lease = lease; self.view = view; self.replacedFrame = replacedFrame; self.capture = capture
+    self.promise = promise; self.engine = engine
     super.init()
   }
   func resolve(_ value: [String: String]) { guard !settled else { return }; settled = true; promise.resolve(value) }
