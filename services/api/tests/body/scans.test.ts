@@ -87,8 +87,17 @@ test('capabilities advertise derived scan persistence and never photo upload', (
   }
 });
 
+const scanTables = (f: { backend: FormServer }) => (f.backend.db
+  .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'body_scan_*' ORDER BY name").all() as { name: string }[])
+  .map(row => row.name);
+
 test('save, read latest, list and delete round-trip with idempotent keys', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
+  // Reads, refused writes and deletes before the first save leave the schema untouched.
+  assert.deepEqual((await f.request(scans, { token })).body, { items: [] });
+  assert.equal((await f.request(`${scans}/00000000-0000-4000-8000-000000000000`, { method: 'DELETE', token, key: 'scan-delete-0' })).status, 404);
+  assert.equal((await f.request(scans, { method: 'POST', token, body: scan({ photo: 'x' }), key: 'scan-photo' })).status, 422);
+  assert.deepEqual(scanTables(f), []);
   const capabilities = await f.request('/v1/body/capabilities', { token });
   assert.equal(capabilities.body.derivedScanPersistence, true);
   assert.equal(capabilities.body.photoUpload.status, 'unavailable');
@@ -96,6 +105,7 @@ test('save, read latest, list and delete round-trip with idempotent keys', () =>
 
   const first = await f.request(scans, { method: 'POST', token, body: scan(), key: 'scan-save-1' });
   assert.equal(first.status, 201);
+  assert.deepEqual(scanTables(f), ['body_scan_receipts', 'body_scan_results']);
   assert.match(first.body.id, /^[0-9a-f-]{36}$/);
   assert.deepEqual({ ...first.body, id: undefined, createdAt: undefined }, { ...scan(), id: undefined, createdAt: undefined });
   const replay = await f.request(scans, { method: 'POST', token, body: scan(), key: 'scan-save-1' });
@@ -159,7 +169,8 @@ test('raw photo payloads and malformed results are refused without storing anyth
     raw: '--x\r\nContent-Disposition: form-data; name="photo"; filename="a.jpg"\r\n\r\nAAAA\r\n--x--' });
   assert.equal(multipart.status, 415);
   assert.equal((await post(scan(), '')).status, 400);
-  assert.equal((f.backend.db.prepare('SELECT count(*) AS n FROM body_scan_results').get() as { n: number }).n, 0);
+  // Nothing was ever kept, so the scan tables were never created.
+  assert.deepEqual(scanTables(f), []);
 }));
 
 test('lifecycle compositions hold scan persistence until erasure is qualified', () => fixture(async f => {
@@ -169,7 +180,7 @@ test('lifecycle compositions hold scan persistence until erasure is qualified', 
   const response = await f.request(scans, { method: 'POST', token, body: scan(), key: 'scan-save' });
   assert.equal(response.status, 501);
   assert.equal(response.body.error.code, 'body_scan_persistence_unavailable');
-  assert.equal(f.backend.db.prepare("SELECT 1 FROM sqlite_master WHERE name='body_scan_results'").get(), undefined);
+  assert.deepEqual(scanTables(f), []);
 }, { lifecycle: { ledger } }));
 
 test('the save schema accepts measured and unmeasured leveling consistently', () => {
