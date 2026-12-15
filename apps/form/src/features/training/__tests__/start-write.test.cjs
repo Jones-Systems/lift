@@ -48,7 +48,9 @@ for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'leg
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
   'SessionSummary', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
-const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, ...resumeFeedback, HC: hubCopy.HC, s: { targets: {} } });
+const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, ...resumeFeedback, HC: hubCopy.HC, s: { targets: {} },
+  // The themed Resume colours are read off the active variant theme; none is selected in this harness.
+  variantTheme: null });
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve, reject;
@@ -116,7 +118,8 @@ function fixture(startWorkout, accountId = 'account-1', extra = {}) {
     useToast: () => ({ show: () => 'toast' }), useContinuity: () => ({ capture: async id => { calls.capture.push(id); return true; }, clear: () => undefined }),
     useHomeCovered: () => shell.covered, useDockReporter: () => height => { calls.dock.push(height); },
     useSchedule: () => scheduleSnapshot, useReceiptAfterDismiss: () => ({ hold: () => undefined, release: () => undefined }),
-    showScheduleReceipt: () => undefined, showScheduleOutcome: () => undefined, showScheduleUnknown: () => undefined });
+    showScheduleReceipt: () => undefined, showScheduleOutcome: () => undefined, showScheduleUnknown: () => undefined,
+    movementPortsFor: () => null });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
   const bar = () => find(read(), node => node.type === 'TabBar');

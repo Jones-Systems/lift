@@ -138,6 +138,14 @@ export class FormResources {
   undoPlanItemMove = (receipt: Pick<PlanItemMoveReceipt, 'moveId' | 'plans'>) =>
     this.request<PlanItemMoveReceipt>(`/v1/plans/item-moves/${resource(receipt.moveId)}/undo`, 'POST',
       { expectedRevisions: Object.fromEntries(receipt.plans.map(plan => [plan.id, plan.revision])) });
+  /** A raw request bound to this auth intent and session, for stores built outside this module (Form Check). */
+  sessionRequest(): { request: (path: string, method?: string, body?: unknown, key?: string) => Promise<unknown>; isCurrent: () => boolean } {
+    const auth = this.api.captureAuthContext();
+    return {
+      request: (path, method, body, key) => this.request<unknown>(path, method, body, key),
+      isCurrent: () => auth.isCurrent() && (this.sessionCurrent?.() ?? true),
+    };
+  }
   entitlements = () => this.request<Entitlements>('/v1/entitlements');
   redeem = (code: string, key: string) => this.request<{ grant: Omit<Entitlements['grants'][number], 'active'>; charged: false }>(
     '/v1/promo-redemptions', 'POST', { code }, key);
