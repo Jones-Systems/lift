@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import type { RecapProps } from '../contract';
 import { Action, Type } from '../kit';
+import { FollowUps, Lifted } from '../RecapParts';
 import { useStudioFontScale } from '../typeScale';
 import { duration, Link, Page, quantity, styles, usePage } from './elements';
 import { Scene } from './Scene';
@@ -18,7 +19,7 @@ function Stat({ value, label, large, spoken }: { value: number | string; label: 
   );
 }
 
-export function Recap({ session, reduced, profile, insight, week, onDone, onProgress, onResume, onShare }: RecapProps) {
+export function Recap({ session, reduced, profile, insight, week, onDone, onWorkout, onWeek, onResume, onShare }: RecapProps) {
   const { height, width, onLayout, gutter, compact } = usePage();
   const large = useStudioFontScale() > 1.3;
   const { entries, plan } = session;
@@ -63,18 +64,20 @@ export function Recap({ session, reduced, profile, insight, week, onDone, onProg
             <Stat value={reps} label={reps === 1 ? 'rep' : 'reps'} large={large} />
             <Stat value={duration(session.seconds)} label="active time" large={large} spoken={`${minutes}, ${seconds} of active time`} />
           </View>
+          <View style={s.lifted}><Lifted theme={theme} session={session} unit={profile.unit} center /></View>
           {sets > 0 && <WorkoutTrail plan={plan} session={session} unit={profile.unit} label="View logged sets" />}
           <View style={[s.comparison, styles.rule]}>
             <Type theme={theme} style={styles.center}>{insight || `${quantity(week, 'workout')} saved this week`}</Type>
           </View>
         </View>
       </View>
-      <View style={inset}>
+      <View style={[inset, s.actions]}>
         <Action theme={theme} label="Done" onPress={onDone} />
+        {sets > 0 && <FollowUps theme={theme} stacked={large} plain={width < 365} onWorkout={onWorkout} onWeek={onWeek} />}
         {partial && !onResume && <Type theme={theme} style={styles.center}>Your workout is saved. Check your current preferences before resuming.</Type>}
-            {partial && onResume && <Link label="Resume workout" onPress={onResume} />}
+        {partial && onResume && <Link label="Resume workout" onPress={onResume} />}
         <View style={!large && styles.actions}>
-          <Link label="View progress" onPress={onProgress} />
+          {!sets && <Link label="This week" onPress={onWeek} />}
           {sets > 0 && <Link icon="users-round" label="Share a win" onPress={onShare} />}
         </View>
         {sets > 0 && (
@@ -102,4 +105,6 @@ const s = StyleSheet.create({
   statRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', columnGap: v3.space.s12 },
   number: { fontFamily: theme.display, color: theme.ink, fontSize: v3.typeSize.pt34, lineHeight: v3.leading.pt40, letterSpacing: v3.tracking.tight100, fontVariant: ['tabular-nums'] },
   comparison: { gap: v3.space.s6, paddingTop: v3.space.s14 },
+  lifted: { marginTop: v3.space.s12 },
+  actions: { gap: v3.space.s8 },
 });

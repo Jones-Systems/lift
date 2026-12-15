@@ -9,6 +9,7 @@ import type { ProgressProps, Theme } from '../contract';
 import { Action, Back, Tick, Type } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { History, Week, WorkoutDetails } from './History';
+import { Ledger } from './Ledger';
 import { Plot } from './Plot';
 import { comparison, count, inPeriod, movementSeries, partial, savedWorkouts, shortDate, time, weightLabels, type Series } from './model';
 
@@ -153,17 +154,22 @@ function Insight({ design: { theme, Scene }, reduced, item, since, focus, select
   );
 }
 
-export function Progress({ design, reduced, history, profile, plan, start, openRecap, back }: ProgressProps) {
+const none: readonly { at: number; kg: number }[] = [];
+
+export function Progress({ design, reduced, history, profile, plan, start, openRecap, back, focus: opened, weighIns = none }: ProgressProps) {
   const { theme, Scene } = design;
   const large = useStudioFontScale() > 1.4;
   const now = new Date();
   const workouts = useMemo(() => savedWorkouts(history), [history]);
   const choices = useMemo(() => movementSeries(workouts), [workouts]);
   const weight = useMemo(() => weightLabels(choices, profile.unit), [choices, profile.unit]);
-  const [range, setRange] = useState<RangeId>(() => inPeriod(workouts, '4w', now).length ? '4w' : 'all');
+  // A workout opened from its recap lands in history with its sets showing, in a period that includes it.
+  const target = workouts.find(workout => workout.id === opened);
+  const [range, setRange] = useState<RangeId>(() =>
+    inPeriod(target ? [target] : workouts, '4w', now).length ? '4w' : 'all');
   const [movement, setMovement] = useState<string>();
   const [focus, setFocus] = useState<string>();
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(!!target);
   const since = rangeSince(range, now);
   const scoped = inPeriod(workouts, range, now);
   const item = choices.find(choice => choice.key === movement) ?? choices.find(choice =>
@@ -187,7 +193,8 @@ export function Progress({ design, reduced, history, profile, plan, start, openR
           <Type theme={theme} role="display" style={large && s.largeTitle}>Workout history</Type>
           {selector}
           {scoped.length ? (
-            <History key={range} theme={theme} workouts={scoped} weight={weight} openRecap={openRecap} />
+            <History key={range} theme={theme} workouts={scoped} weight={weight} unit={profile.unit} openRecap={openRecap}
+              focus={target?.id} />
           ) : (
             <View style={s.empty}>
               <Type theme={theme}>No workouts saved in this period.</Type>
@@ -210,7 +217,10 @@ export function Progress({ design, reduced, history, profile, plan, start, openR
           {item ? (
             <>
               {selector}
-              <View>
+              <Ledger theme={theme} workouts={workouts} scoped={scoped} range={range} unit={profile.unit} now={now}
+                since={since} weighIns={weighIns} />
+              <View style={[s.section, { borderColor: theme.line }]}>
+                <Type theme={theme} role="caption" color={theme.muted} style={{ fontFamily: theme.bold }}>Reps by movement</Type>
                 <Picker theme={theme} current={item} weight={weight} choices={choices}
                   choose={choice => { setMovement(choice.key); setFocus(undefined); }} />
                 <Insight key={item.key} design={design} reduced={reduced} weight={weight} item={item} since={since}
@@ -270,5 +280,6 @@ const s = StyleSheet.create({
   empty: { gap: v3.space.s16 },
   singleton: { gap: v3.space.s8, marginVertical: v3.space.s8 },
   week: { borderTopWidth: v3.stroke.line, paddingTop: v3.space.s20 },
+  section: { borderTopWidth: v3.stroke.focus, paddingTop: v3.space.s14, marginTop: v3.space.s8 },
   pressed: { opacity: v3.alpha.a65 },
 });

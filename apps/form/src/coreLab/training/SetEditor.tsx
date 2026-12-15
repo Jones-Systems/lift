@@ -1,5 +1,5 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { haptic } from '../../features/shared/motion';
@@ -14,6 +14,13 @@ type Field = 'reps' | 'kg';
 type Props = {
   theme: Theme; unit: Unit; weighted: boolean; draft: Entry; compact: boolean; preferInline?: boolean;
   update(entry: Entry): void; setUnit(unit: Unit): void; onEditing(editing: boolean): void;
+  /** Opens the weight wheel. Without it the weight opens for typing, like reps. */
+  onWheel?(): void;
+  /** Bumped by the wheel's "Type a number" to open the weight for typing. */
+  typeRequest?: number;
+  /** The set to compare against, printed beside each value with its short name. */
+  reference?: Pick<Entry, 'reps' | 'kg'>;
+  referenceLabel?: string;
 };
 
 function Adjust({ theme, add, noun, disabled, compact, onPress }: {
@@ -32,12 +39,21 @@ function Adjust({ theme, add, noun, disabled, compact, onPress }: {
   );
 }
 
-export function SetEditor({ theme, unit, weighted, draft, update, setUnit, onEditing, compact, preferInline = false }: Props) {
+export function SetEditor({
+  theme, unit, weighted, draft, update, setUnit, onEditing, compact, preferInline = false, onWheel, typeRequest = 0, reference,
+  referenceLabel = 'Last set',
+}: Props) {
   const fontScale = useStudioFontScale();
   const [input, setInput] = useState<{ field: Field; text: string } | null>(null);
   const value = (field: Field) => field === 'kg' ? displayLoad(draft.kg, unit) : draft.reps;
+  const type = (field: Field) => { setInput({ field, text: String(value(field)) }); onEditing(true); };
+  useEffect(() => {
+    if (typeRequest > 0) type('kg');
+    // Only a new request opens the field. Later edits to the draft must not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeRequest]);
   const setField = (field: Field, n: number) => update({ ...draft, [field]: n });
-  const numberStyle = [s.value, { color: theme.ink, fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.bold }];
+  const numberStyle = [s.value, { color: theme.ink, fontFamily: theme.id === 'pace' ? v3.font.figure : theme.bold }];
   const close = () => { setInput(null); onEditing(false); };
   if (input) {
     const reps = input.field === 'reps';
@@ -87,23 +103,40 @@ export function SetEditor({ theme, unit, weighted, draft, update, setUnit, onEdi
     const reflow = !stackWeight && (preferInline || (weighted && fontScale > 1.15));
     const stacked = stackWeight || (!reflow && (fontScale > 1.15 || shown >= 100));
     const controls = reflow ? s.wrapStepper : stacked ? null : [s.inline, compact && s.inlineCompact];
+    const before = reference && fontScale <= 1.15 ? (reps ? reference.reps : displayLoad(reference.kg, unit)) : null;
+    const change = before === null ? 0 : Math.round((shown - before) * 2) / 2;
     return (
       <View style={[stacked ? s.stack : s.row, stackWeight && s.largeLoad, compact && !stacked && s.rowCompact, reflow && s.wrapRow,
         !reps && { borderTopWidth: v3.stroke.line, borderColor: theme.line }]}>
-        <View style={[s.label, reflow && s.wrapLabel, stackWeight && s.largeLoadLabel]}>
-          <Type theme={theme} role="strong">{reps ? 'Reps' : 'Weight'}</Type>
-          {!reps && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Weight in ${unit}. Switch to ${other}`}
-              onPress={() => setUnit(other)} style={({ pressed }) => [s.unit, pressed && { backgroundColor: theme.soft }]}>
-              <Type theme={theme} role="strong" color={theme.action}>{unit}</Type>
-              <Icon name="chevrons-left-right" size={16} color={theme.action} />
-            </Pressable>
+        <View style={[s.labelBlock, reflow && s.wrapLabel]}>
+          <View style={[s.label, stackWeight && s.largeLoadLabel]}>
+            <Type theme={theme} role="strong">{reps ? 'Reps' : 'Weight'}</Type>
+            {!reps && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Weight in ${unit}. Switch to ${other}`}
+                onPress={() => setUnit(other)} style={({ pressed }) => [s.unit, pressed && { backgroundColor: theme.soft }]}>
+                <Type theme={theme} role="strong" color={theme.action}>{unit}</Type>
+                <Icon name="chevrons-left-right" size={16} color={theme.action} />
+              </Pressable>
+            )}
+          </View>
+          {before !== null && (
+            <View style={s.reference} accessible
+              accessibilityLabel={`${referenceLabel}, ${before}${reps ? '' : ` ${unit}`}${change ? `. Now ${change > 0 ? 'up' : 'down'} ${Math.abs(change)}` : ''}`}>
+              <Text style={[s.referenceText, { color: theme.muted, fontFamily: theme.body }]}>{referenceLabel}</Text>
+              <Text style={[s.referenceValue, { color: theme.ink, fontFamily: v3.font.figure }]}>{before}</Text>
+              {change !== 0 && (
+                <Text style={[s.referenceValue, { color: theme.accent, fontFamily: v3.font.figure }]}>
+                  {`${change > 0 ? '+' : '−'}${Math.abs(change)}`}
+                </Text>
+              )}
+            </View>
           )}
         </View>
         <View style={[s.stepper, controls]}>
           <Adjust theme={theme} compact={compact} add={false} noun={noun} onPress={() => step(-1)} disabled={shown <= (reps ? 1 : 0)} />
           <Pressable accessibilityRole="button" accessibilityLabel={reps ? `${shown} reps` : `Weight, ${shown} ${unit}`}
-            accessibilityHint="Type a number" onPress={() => { setInput({ field, text: String(shown) }); onEditing(true); }}
+            accessibilityHint={!reps && onWheel ? 'Opens the weight wheel' : 'Type a number'}
+            onPress={() => !reps && onWheel ? onWheel() : type(field)}
             style={({ pressed }) => [s.number, compact && s.numberCompact, pressed && { backgroundColor: theme.soft }]}>
             <Text style={[...numberStyle, compact && s.valueCompact]}>{shown}</Text>
           </Pressable>
@@ -136,7 +169,11 @@ const s = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center' },
   inline: { width: `${v3.percent.p60}%` as const, maxWidth: v3.size.pt222 },
   inlineCompact: { width: `${v3.percent.p57}%` as const },
+  labelBlock: { flexShrink: 1 },
   label: { flexShrink: 1, alignItems: 'center', flexDirection: 'row', gap: v3.space.s4, flexWrap: 'wrap' },
+  reference: { flexDirection: 'row', alignItems: 'baseline', gap: v3.space.s5, marginTop: -v3.space.s4 },
+  referenceText: { fontSize: v3.typeSize.pt14, lineHeight: v3.leading.pt18 },
+  referenceValue: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt20, fontVariant: ['tabular-nums'] },
   unit: { minHeight: v3.size.touchMinimum, minWidth: v3.size.touchMinimum, borderRadius: v3.radius.r8, gap: v3.space.s4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   adjust: { width: v3.size.pt52, height: v3.size.pt52, justifyContent: 'center', alignItems: 'center' },
   adjustCompact: { width: v3.size.touchMinimum, height: v3.size.touchMinimum },

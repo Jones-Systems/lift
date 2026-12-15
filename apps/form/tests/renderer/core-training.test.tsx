@@ -50,9 +50,10 @@ test.each(['dawn','pace','grove'] as const)('%s ignores a burst across Confirm, 
   expectSets(3, 7);
   await press('Finish');
   await press('Save workout');
-  await press('View progress');
-  await press('History');
-  expect(screen.getByRole('button', { name: /Partial · 3 sets/ })).toBeTruthy();
+  // View workout lands in history with this workout's sets already showing.
+  await press('View workout');
+  expect(screen.getByText('Workout history')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /, Full-body strength · Partial, 3 sets · /, expanded: true })).toBeTruthy();
 });
 
 test('the chosen unit survives a partial save, direct resume and review', async () => {
@@ -148,7 +149,7 @@ test('Dawn corrects an undone set, holds rest through pause and review, and resu
   await press('Save workout');
   expect(screen.getByText('Full-body strength · Partial workout')).toBeTruthy();
   expect(screen.getByLabelText('19 reps')).toBeTruthy();
-  await press(/^View progress/);
+  await press('This week');
   expect(screen.getByText('1 workout saved · 2 sets')).toBeTruthy();
 });
 
@@ -169,11 +170,11 @@ test('Pace reopens a partial from history and replaces it with one complete work
   await press('Save workout');
   expect(screen.getByText('Workout saved')).toBeTruthy();
   expect(screen.getByLabelText('9 reps in total')).toBeTruthy();
-  await press(/^View progress/);
+  await press('This week');
   expect(screen.getByText('1 workout saved · 1 set')).toBeTruthy();
   await press('History');
   expect(screen.getByText('1 workout saved')).toBeTruthy();
-  await press(/, Full-body strength, Partial · 1 set · 7 sec$/);
+  await press(/, Full-body strength · Partial, 1 set · 7 sec$/);
   expect(screen.getByLabelText('Set 1, 9 reps, Body weight')).toBeTruthy();
   await press('View recap');
   await advance(60);
@@ -191,7 +192,12 @@ test('Pace reopens a partial from history and replaces it with one complete work
   await press('Review workout');
   await press('Undo last set');
   expectSets(2, 3);
+  // The weight opens the wheel. Typing an exact number stays one tap away.
   await press('Weight, 11 lb');
+  expect(screen.getByTestId('weight-wheel')).toBeTruthy();
+  expect(screen.getByRole('adjustable', { name: 'Weight in lb', value: { text: '11 lb' } })).toBeTruthy();
+  await press('Type a number');
+  expect(screen.queryByTestId('weight-wheel')).toBeNull();
   expect(screen.getByText('Supported row')).toBeTruthy();
   expect(screen.getByText('Target  8 reps at 11 lb')).toBeTruthy();
   expect(screen.getByText('8 reps')).toBeTruthy();
@@ -209,17 +215,18 @@ test('Pace reopens a partial from history and replaces it with one complete work
   expect(screen.getByLabelText('25 reps in total')).toBeTruthy();
   expect(screen.getByText('1 workout saved this week')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
-  await press(/^View progress/);
+  await press('This week');
   expect(screen.getByText('1 workout saved · 3 sets')).toBeTruthy();
+  expect(screen.getByLabelText('Last workout, Mon, Dec 7, 96 lb')).toBeTruthy();
   expect(screen.getByText('2 sets · 9, 8 reps')).toBeTruthy();
   await press('Choose movement and weight. Squat, Body weight');
   await press('Supported row, 12 lb, 1 workout');
   expect(screen.getByText('One set · 12 lb')).toBeTruthy();
   await press('History');
   expect(screen.getByText('1 workout saved')).toBeTruthy();
-  expect(screen.getByText('3 sets · 12 sec active')).toBeTruthy();
+  expect(screen.getByText('3 sets · 96 lb lifted · 12 sec active')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Partial/ })).toBeNull();
-  await press(/, Full-body strength, 3 sets · 12 sec$/);
+  await press(/^Monday, December 7, 2026, .+, Full-body strength, 3 sets · 96 lb · 12 sec$/);
   expect(screen.getByLabelText('Set 1, 8 reps, 12 lb')).toBeTruthy();
   await press('View recap');
   expect(screen.getByText('Workout complete')).toBeTruthy();
@@ -251,7 +258,7 @@ test('Grove protects a different workout in progress when an earlier partial is 
   await press('Finish');
   await press('Save workout');
   expect(screen.getByLabelText('9 reps')).toBeTruthy();
-  await press('View progress');
+  await press('This week');
   expect(screen.getByText('2 workouts saved · 3 sets')).toBeTruthy();
   expect(screen.getByLabelText(/, today\. 2 workouts saved\.$/)).toBeTruthy();
   await press(/, 8 reps, partial workout$/);
@@ -355,7 +362,99 @@ for (const edition of ['dawn', 'pace', 'grove'] as const) {
     await press('Confirm set');
     await press('Finish');
     await press('Save workout');
-    await press('View progress');
+    await press('This week');
     expect(screen.getByText('1 workout saved · 3 sets')).toBeTruthy();
   });
 }
+
+const lb = (label: string) => Number(/([\d,]+) lb(?:, \d+ workouts)?$/.exec(label)?.[1].replaceAll(',', ''));
+const range = (name: string) => fireEvent.press(screen.getByRole('radio', { name }));
+const rowValue = (prefix: string) => lb(screen.getByLabelText(new RegExp('^' + prefix + ', ')).props.accessibilityLabel);
+
+test('Progress leads with weight lifted by period and never repeats the same total twice', async () => {
+  await render(<CoreLab launch={{ edition: 'pace', at: 'progress', still: true }} />);
+  const headline = screen.getByLabelText(/^Total weight lifted in the last 4 weeks, /);
+  expect(headline.props.accessibilityLabel).toMatch(/^Total weight lifted in the last 4 weeks, [\d,]+ lb, 8 workouts$/);
+  expect(screen.getByText('8 workouts in the last 4 weeks')).toBeTruthy();
+  const last = rowValue('Last workout, Sat, Dec 5');
+  const month = rowValue('This month, December');
+  // Every sample workout is from this year, so This year carries the all-time span and All time has no row.
+  const all = rowValue('This year, 2026 · Since Oct 12');
+  expect(screen.queryByLabelText(/^All time, /)).toBeNull();
+  expect(last).toBeGreaterThan(0);
+  expect(month).toBeGreaterThan(last);
+  expect(all).toBeGreaterThan(month);
+  expect(lb(headline.props.accessibilityLabel)).toBeLessThan(all);
+  // Trends belong to Advanced.
+  expect(screen.queryByLabelText(/^Heaviest set, /)).toBeNull();
+  expect(screen.queryByLabelText(/^Body weight, /)).toBeNull();
+
+  await range('All time');
+  expect(screen.getByLabelText(`Total weight lifted in all time, ${all.toLocaleString('en-US')} lb, 15 workouts`)).toBeTruthy();
+  expect(screen.getByText('15 workouts since Oct 12')).toBeTruthy();
+  expect(screen.queryByLabelText(/^All time, /)).toBeNull();
+  expect(screen.queryByLabelText(/^This year, /)).toBeNull();
+  expect(screen.getByLabelText(/^This month, December, /)).toBeTruthy();
+});
+
+test('Advanced adds the heaviest set and body weight over the chosen period', async () => {
+  await render(<CoreLab launch={{ edition: 'grove', at: 'progress', still: true, mode: 'advanced' }} />);
+  expect(screen.getByLabelText(/^Heaviest set, 11 lb × \d+, .+ · Dec 5\. Steady at 11 lb across \d+ workouts\.$/)).toBeTruthy();
+  expect(screen.getByLabelText('Body weight, 172.2 lb, Dec 6. 1.1 lb lower than on Nov 17.')).toBeTruthy();
+  await range('All time');
+  // Four weeks back the same movements were half a kilogram lighter. The trend draws the latest 12 weighted workouts.
+  expect(screen.getByLabelText(/^Heaviest set, 11 lb × \d+, .+ · Dec 5\. 10 lb on Oct 25, 11 lb on Dec 5\.$/)).toBeTruthy();
+  await press('History');
+  expect(screen.getByRole('button', {
+    name: /^Saturday, December 5, 2026, 9:15 AM, Full-body strength, \d+ sets · [\d,]+ lb · \d+ min \d+ sec, Heaviest set 11 lb × \d+$/,
+  })).toBeTruthy();
+});
+
+test('Reschedule moves the open workout with its logged set, and a failed change keeps the choice beside Retry', async () => {
+  await render(<CoreLab launch={{ edition: 'dawn', at: 'today', still: true, fault: 'save' }} />);
+  await press('Start workout');
+  await press('Confirm set');
+  await press('Back');
+  await press('Reschedule');
+  expect(screen.getByText('Your logged set stays with this workout.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Save', disabled: true })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 8' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Evening' }));
+  await fireEvent.press(screen.getByRole('radio', { name: '6:30 PM' }));
+  await press('Save');
+
+  // The rehearsed failure: nothing moved, the choice is still selected and Retry sits beside Cancel.
+  expect(screen.getByTestId('reschedule-failed')).toBeTruthy();
+  expect(screen.getByText('Still set for Today. Your new choice is still selected.')).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Tuesday, December 8', checked: true })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: '6:30 PM', checked: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  await press('Retry');
+
+  expect(screen.queryByTestId('reschedule')).toBeNull();
+  const notice = within(screen.getByTestId('studio-notice'));
+  expect(notice.getByText('Moved to Tomorrow · 6:30 PM')).toBeTruthy();
+  expect(notice.getByText('1 logged set kept with this workout.')).toBeTruthy();
+  // Today repeats the new time beside the workout's facts.
+  expect(screen.getAllByText('Moved to Tomorrow · 6:30 PM')).toHaveLength(2);
+  await press('Dismiss');
+  expect(screen.queryByTestId('studio-notice')).toBeNull();
+  await press('Resume workout');
+  expectSets(1, 7);
+});
+
+test.each(['dawn', 'pace', 'grove'] as const)('%s keeps every confirmed set when a save fails and saves once on Retry', async edition => {
+  await render(<CoreLab launch={{ edition, at: 'workout', still: true, fault: 'save' }} />);
+  await press('Confirm set');
+  await press('Finish');
+  await press('Save workout');
+  expect(screen.getByTestId('workout-save-failed')).toBeTruthy();
+  expect(screen.getByText('Your confirmed set is still here. Nothing was lost.')).toBeTruthy();
+  expect(screen.getByText(/^1 of 7 sets confirmed in /)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Save workout' })).toBeNull();
+  await press('Retry save');
+  await press('View workout');
+  // One save, not two: today holds a single workout in history.
+  expect(screen.getAllByRole('button', { name: /^Monday, December 7, 2026, / })).toHaveLength(1);
+  expect(screen.getByRole('button', { name: /, Full-body strength · Partial, 1 set · /, expanded: true })).toBeTruthy();
+});

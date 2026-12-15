@@ -9,9 +9,12 @@ import type { Session, Theme, WorkoutProps } from '../contract';
 import { Action, Back, Type } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { Break, BreakAction, LinkButton, Review } from './Breaks';
+import { CueLine, CuePicker, cuesFor } from './CuePicker';
+import { SetMarks } from './Marks';
 import { Movement } from './Movement';
 import { SetEditor } from './SetEditor';
 import { performanceLabel, useSession } from './useSession';
+import { WeightWheel } from './WeightWheel';
 
 type State = ReturnType<typeof useSession>;
 
@@ -26,7 +29,7 @@ function Elapsed({ state, theme }: { state: State; theme: Theme }) {
     return () => clearInterval(timer);
   }, [elapsed, running]);
   const time = formatRest(seconds * 1000);
-  const text = <Text maxFontSizeMultiplier={1.5} style={[s.time, { fontFamily: theme.bold, color: theme.ink }]}>{time}</Text>;
+  const text = <Text maxFontSizeMultiplier={1.5} style={[s.time, { fontFamily: theme.id === 'pace' ? v3.font.figure : theme.bold, color: theme.ink }]}>{time}</Text>;
   if (!running) return text;
   return (
     <Pressable onPress={pause} accessibilityRole="button" accessibilityLabel="Pause workout"
@@ -35,6 +38,28 @@ function Elapsed({ state, theme }: { state: State; theme: Theme }) {
       <Icon name="pause" color={theme.ink} size={17} />
       {text}
     </Pressable>
+  );
+}
+
+/** Pace only: the time on the current set, counted from the last confirmation. */
+function Split({ state, theme }: { state: State; theme: Theme }) {
+  const { split, next, screen } = state;
+  const running = screen === 'workout' && !!next;
+  const [seconds, setSeconds] = useState(split);
+  useEffect(() => {
+    setSeconds(split());
+    if (!running) return;
+    const timer = setInterval(() => setSeconds(split()), 1000);
+    return () => clearInterval(timer);
+    // `split` reads a ref. The set count restarts the reading after each confirmation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, state.last]);
+  const time = formatRest(seconds * 1000);
+  return (
+    <View accessible accessibilityLabel={`Split, ${time}`} style={s.split}>
+      <Type theme={theme} role="caption" color={theme.muted} style={{ fontFamily: theme.bold }}>Split</Type>
+      <Text maxFontSizeMultiplier={1.5} style={[s.splitTime, { fontFamily: v3.font.figure, color: theme.accent }]}>{time}</Text>
+    </View>
   );
 }
 
@@ -59,27 +84,20 @@ function Header({ session, state, theme, iconOnly, short }: {
           </Pressable>
         </View>
       )}
-      <View style={[s.track, short && s.trackShort]} accessible accessibilityRole="progressbar" accessibilityLabel="Confirmed sets"
+      <View accessible accessibilityRole="progressbar" accessibilityLabel="Confirmed sets"
         accessibilityValue={{ min: 0, now: entries.length, max: plan.total }}>
-        {plan.moves.map(move => {
-          const completed = entries.filter(e => e.moveId === move.id).length;
-          return (
-            <View key={move.id} style={[s.group, { flex: move.sets }]}>
-              {Array.from({ length: move.sets }, (_, i) => (
-                <View key={i} style={[s.segment, { backgroundColor: i < completed ? theme.action : theme.line,
-                  borderRadius: theme.id === 'pace' ? 1 : 4 }]} />
-              ))}
-            </View>
-          );
-        })}
+        <SetMarks theme={theme} plan={plan} entries={entries} short={short} />
       </View>
     </View>
   );
 }
 
-function ActiveSet({ state, theme, reduced, large, short, compact, metadata }: {
+function ActiveSet({ state, theme, reduced, large, short, compact, metadata, sets, cues, pickCue }: {
   state: State; theme: Theme; reduced: boolean; large: boolean; short: boolean; compact: boolean; metadata: ReactNode;
+  sets: { count: number; total: number }; cues?: WorkoutProps['cues']; pickCue?: WorkoutProps['pickCue'];
 }) {
+  const [sheet, setSheet] = useState<'wheel' | 'cue' | null>(null);
+  const [typeRequest, setTypeRequest] = useState(0);
   // A keyboard resize must not move the focused editor into a different scroll view.
   const [editingIn, setEditingIn] = useState<'page' | 'dock' | null>(null);
   const editing = editingIn !== null;
@@ -100,19 +118,22 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata }: {
   const { move, number, previous } = next;
   const prior = previous ?? lastTime;
   const source = !previous ? 'Last time' : draft === previous ? `Copied from set ${number - 1}` : `Set ${number - 1}`;
+  // Pace prints the earlier values beside each control instead of repeating them in a sentence.
+  const beside = theme.id === 'pace' && !large ? prior : undefined;
+  const cue = cues?.[move.id] ?? move.cue;
   // Keep multi-line history out of the dock when both values are editable at large type.
   const historyAbove = large && move.weighted;
-  const history = !editing && prior && (
+  // With the values beside the controls, the line is only needed to carry Undo.
+  const history = !editing && prior && !(beside && !previous) && (
     <View style={s.previous}>
       <Type theme={theme} role="caption" color={theme.muted} style={[s.shrink, compact && s.captionCompact]}>
-        {`${source} · ${performanceLabel(prior, unit, move.weighted)}`}
+        {beside ? `Set ${number - 1} logged` : `${source} · ${performanceLabel(prior, unit, move.weighted)}`}
       </Type>
       {previous && <LinkButton theme={theme} icon="undo-2" label="Undo" onPress={state.undo} />}
     </View>
   );
   const showCue = !editing || (!short && !large);
   const isPace = theme.id === 'pace';
-  const grove = theme.id === 'grove';
   const revealInput = () => {
     if (editing) scroll.current?.scrollTo({ y: 0, animated: false });
   };
@@ -129,17 +150,15 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata }: {
   const setHeading = <View style={s.setHeading}>{heading}{setNumber}</View>;
   const coach = !editing && <LinkButton theme={theme} label="Coach" hint="Pause and ask about this exercise or discomfort"
     icon="message-circle" onPress={state.coach} />;
-  const cue = showCue && (
-    <View style={grove && {
-      backgroundColor: theme.soft, borderRadius: theme.radius, paddingHorizontal: v3.space.s10, paddingVertical: compact ? 3 : 7,
-    }}>
-      <Type theme={theme} style={[compact && s.cueCompact, grove && s.center]}>{move.cue}</Type>
-    </View>
+  const cueLine = showCue && (
+    <CueLine theme={theme} cue={cue} compact={compact} choices={pickCue ? cuesFor(move).length : 1} onPress={() => setSheet('cue')} />
   );
   const rule = { borderColor: isPace ? theme.ink : theme.line, borderTopWidth: isPace ? 2 : 1 };
   const editor = (
     <SetEditor draft={draft} theme={theme} compact={compact} weighted={move.weighted} unit={unit} setUnit={state.setUnit}
-      update={state.setEdit} onEditing={onEditing} preferInline={singleScroll} />
+      update={state.setEdit} onEditing={onEditing} preferInline={singleScroll} reference={beside}
+      referenceLabel={previous ? `Set ${number - 1}` : 'Last time'}
+      onWheel={() => setSheet('wheel')} typeRequest={typeRequest} />
   );
   const content = (
     <View style={s.page}>
@@ -163,7 +182,7 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata }: {
                 {historyAbove && history}
                 {coach}
               </View>
-              {cue}
+              {cueLine}
             </>
           )}
           <View style={singleScroll ? [s.details, rule] : [s.setInfo, short && s.setShort, large && s.stack]}>
@@ -177,9 +196,9 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata }: {
               {`Set ${number - 1} · ${performanceLabel(previous, unit, move.weighted)}`}
             </Type>
           )}
-          {singleScroll && <>{metadata}{coach}{cue}</>}
+          {singleScroll && <>{metadata}{coach}{cueLine}</>}
         </View>
-        <Movement theme={theme} loadKg={draft.kg} move={move} reduced={reduced || editing} visible={visible && !editing} short={short}
+        <Movement theme={theme} loadKg={draft.kg} move={move} reduced={reduced || editing} visible={visible && !editing} short={short} sets={sets}
           sideControls={short && compact && move.weighted && !large} />
       </ScrollView>
       {!singleScroll && (
@@ -196,7 +215,20 @@ function ActiveSet({ state, theme, reduced, large, short, compact, metadata }: {
       </View>}
     </View>
   );
-  return <>{!singleScroll && metadata}{content}</>;
+  return (
+    <>
+      {!singleScroll && metadata}
+      {content}
+      {sheet === 'wheel' && (
+        <WeightWheel theme={theme} unit={unit} kg={draft.kg} onCancel={() => setSheet(null)}
+          onDone={kg => { state.setEdit({ ...draft, kg }); setSheet(null); }}
+          onType={() => { setSheet(null); setTypeRequest(count => count + 1); }} />
+      )}
+      {sheet === 'cue' && pickCue && (
+        <CuePicker theme={theme} move={move} current={cue} close={() => setSheet(null)} choose={picked => pickCue(move.id, picked)} />
+      )}
+    </>
+  );
 }
 
 function WorkoutSession(props: WorkoutProps) {
@@ -217,6 +249,7 @@ function WorkoutSession(props: WorkoutProps) {
       <Type theme={theme} role="caption" color={theme.muted} style={{ fontFamily: theme.bold }}>
         {next ? `Move ${next.index + 1} of ${session.plan.moves.length}` : 'Workout'}
       </Type>
+      {theme.id === 'pace' && !large && working && <Split state={state} theme={theme} />}
       <Type theme={theme} role="caption" color={theme.muted}>
         {`${session.entries.length} of ${session.plan.total} sets`}
       </Type>
@@ -229,11 +262,12 @@ function WorkoutSession(props: WorkoutProps) {
           setViewport({ width: layout.width, height: layout.height });
         }
       }}
-      style={[s.page, { paddingHorizontal: viewport.width < 360 ? 16 : 22, backgroundColor: theme.paper }]} testID="workout">
+      style={[s.page, { paddingHorizontal: viewport.width < 360 ? v3.space.s16 : v3.space.s22, backgroundColor: theme.paper }]} testID="workout">
       <Header state={state} theme={theme} session={session} iconOnly={large || viewport.width < 350} short={short} />
       {working ? (
         <ActiveSet key={session.entries.length} state={state} theme={theme} reduced={reduced} metadata={metadata}
-          large={large} short={short} compact={compact} />
+          large={large} short={short} compact={compact} cues={props.cues} pickCue={props.pickCue}
+          sets={{ count: session.entries.length, total: session.plan.total }} />
       ) : (
         <>
           {metadata}
@@ -280,15 +314,13 @@ const s = StyleSheet.create({
   pressed: { opacity: v3.alpha.a62 },
   elapsed: { minHeight: v3.size.touchMinimum, paddingHorizontal: v3.space.s14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6 },
   time: { fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt24, fontVariant: ['tabular-nums'] },
-  track: { flexDirection: 'row', gap: v3.space.s8, paddingTop: v3.space.s6 },
-  trackShort: { paddingTop: v3.space.s2 },
-  group: { flexDirection: 'row', gap: v3.space.s2 },
-  segment: { flex: 1, height: v3.size.pt6 },
+  split: { flexDirection: 'row', alignItems: 'baseline', gap: v3.space.s6 },
+  splitTime: { fontSize: v3.typeSize.pt18, lineHeight: v3.leading.pt20, fontVariant: ['tabular-nums'] },
   metadata: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingTop: v3.space.s12, columnGap: v3.space.s12, paddingBottom: v3.space.s4 },
   metadataShort: { paddingTop: v3.space.s4, paddingBottom: 0 },
   active: { flexGrow: 1 },
-  dock: { paddingTop: v3.space.s8, paddingBottom: v3.space.s12 },
-  dockShort: { paddingTop: v3.space.s4, paddingBottom: v3.space.s6 },
+  dock: { paddingTop: v3.space.s8, paddingBottom: v3.space.s12, gap: v3.space.s8 },
+  dockShort: { paddingTop: v3.space.s6, paddingBottom: v3.space.s6, gap: v3.space.s6 },
   secondary: { flexGrow: 1, justifyContent: 'space-between', gap: v3.space.s24, paddingBottom: v3.space.s16, paddingTop: v3.space.s16 },
   title: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: v3.space.s12 },
   setHeading: { paddingVertical: v3.space.s4 },
@@ -296,8 +328,6 @@ const s = StyleSheet.create({
   heading: { flexShrink: 1, marginVertical: v3.space.s2, fontSize: v3.typeSize.pt34, lineHeight: v3.leading.pt40 },
   pace: { fontSize: v3.typeSize.pt32, lineHeight: v3.leading.pt38 },
   headingCompact: { fontSize: v3.typeSize.pt26, lineHeight: v3.leading.pt30, letterSpacing: v3.tracking.tight80 },
-  cueCompact: { fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt20 },
-  center: { textAlign: 'center' },
   stack: { flexDirection: 'column', gap: v3.space.s4, alignItems: 'flex-start' },
   setInfo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', columnGap: v3.space.s6, marginTop: v3.space.s12, paddingBottom: v3.space.s6 },
   setShort: { marginTop: v3.space.s4, paddingBottom: v3.space.s4 },

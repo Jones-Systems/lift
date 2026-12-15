@@ -33,6 +33,21 @@ const library = {
 } satisfies Record<string, Drill>;
 type Choice = keyof typeof library;
 
+// Other reminders a person can make the main cue for a movement.
+const more: Record<Choice, readonly string[]> = {
+  squat: ['Keep your whole foot on the floor.', 'Stand tall and breathe out at the top.'],
+  goblet: ['Let your elbows travel inside your knees.', 'Keep your chest tall as you lower.'],
+  push: ['Keep your body in one long line.', 'Press the wall away to finish.'],
+  press: ['Keep your wrists stacked over your elbows.', 'Breathe out as you press up.'],
+  row: ['Keep your shoulders level.', 'Lower the weight slower than you lift it.'],
+  bridge: ['Press through your heels.', 'Keep your ribs down as your hips rise.'],
+  calf: ['Rise for two counts, lower for three.', 'Keep your ankles in line with your toes.'],
+  core: ['Keep your lower back heavy on the floor.', 'Breathe out as you reach.'],
+  hinge: ['Keep a soft bend in your knees.', 'Send your hips back before you bend.'],
+  curl: ['Lower the weights slower than you lift them.', 'Keep your wrists straight.'],
+  floor: ['Keep your elbows close to your ribs.', 'Press the floor away to finish.'],
+};
+
 const skip: Record<Profile['avoid'], readonly Choice[]> = {
   knees: ['squat', 'goblet'], shoulders: ['press', 'row', 'floor', 'push', 'core', 'curl'],
   back: ['hinge', 'goblet', 'row', 'floor', 'bridge'], none: [], pause: [],
@@ -60,7 +75,7 @@ export function makePlan(profile: Profile): Plan {
   const moves = names.map((id, index): Move => {
     const [movement, name, cue, kg = 0]: Drill = library[id];
     return {
-      id, name, movement, cue, sets: schedule[index], weighted: kg > 0,
+      id, name, movement, cue, cues: [cue, ...more[id]], sets: schedule[index], weighted: kg > 0,
       reps: experience === 'new' ? 6 : experience === 'returning' ? 8 : 10,
       kg,
     };
@@ -155,6 +170,23 @@ export function insightFor(record: Session, history: Session[], profile?: Profil
   return n === 1 ? 'Your first workout saved this week.' : 'You’ve made time for ' + n + ' workouts this week.';
 }
 
+/** Weight moved in a workout: reps multiplied by the load, for sets with added weight. */
+export function liftedKg(session: Pick<Session, 'entries'>) {
+  return session.entries.reduce((sum, entry) => sum + entry.reps * entry.kg, 0);
+}
+
+export type WeighIn = { at: number; kg: number };
+
+// Sample weigh-ins for the returning-person tour. A first run has none.
+export function sampleWeighIns(now: number): WeighIn[] {
+  return [54, 47, 41, 33, 26, 20, 12, 6, 1].map((daysAgo, i) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() - daysAgo);
+    date.setHours(7, 30, 0, 0);
+    return { at: date.getTime(), kg: 79.4 - i * 0.16 - (i % 3 === 1 ? 0.2 : 0) };
+  });
+}
+
 // Only the explicit returning-person tour includes sample history. First-run journeys start empty.
 export function example(profile: Profile, at: number, partial = false): Session {
   const plan = makePlan(profile);
@@ -174,6 +206,10 @@ export function sampleHistory(now: number) {
     date.setDate(date.getDate() - daysAgo);
     date.setHours(9, 15, 0, 0);
     const session = example({ ...profile, minutes: i % 3 === 1 ? 35 : 20 }, date.getTime(), i === 4);
-    return { ...session, entries: session.entries.map(e => ({ ...e, reps: Math.max(3, e.reps - Math.floor(i / 4) - 1) })) };
+    // Four weeks back the same movements were done half a kilogram lighter.
+    const lighter = i >= 8 ? 0.5 : 0;
+    return { ...session, entries: session.entries.map(e => ({
+      ...e, reps: Math.max(3, e.reps - Math.floor(i / 4) - 1), kg: e.kg > 0 ? e.kg - lighter : 0,
+    })) };
   });
 }

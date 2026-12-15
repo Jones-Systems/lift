@@ -5,6 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { loadLabel, plural } from '../../features/training/model';
 import { formatRest } from '../../features/training/workoutView';
 import type { Entry, Move, Profile, RecapProps } from '../contract';
+import { FollowUps, Lifted } from '../RecapParts';
 import { useStudioFontScale } from '../typeScale';
 import { Link, Masthead, Primary, figures, print, theme, useColumn } from './print';
 import { laneColor, SetTrack } from './SetTrack';
@@ -49,7 +50,7 @@ function Breakdown({ move, sets, unit, color }: {
   );
 }
 
-export function Recap({ reduced, profile, session, insight, week, onDone, onProgress, onShare, onResume }: RecapProps) {
+export function Recap({ reduced, profile, session, insight, week, onDone, onWorkout, onWeek, onShare, onResume }: RecapProps) {
   const { width, height, onLayout } = useColumn();
   const fontScale = useStudioFontScale();
   const large = fontScale > 1.2;
@@ -78,9 +79,10 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onProg
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[print.title, docked && s.compactTitle]}>
             {plan.name}
           </Text>
-          <View style={s.meta}>
+          <View style={[s.meta, large && s.metaStacked]}>
             <Text style={print.detail}>{partial ? 'Partial workout' : 'Workout complete'}</Text>
-            <Text style={print.detail}>/   {date.toLocaleDateString('en-US', {
+            {/* Large sizes stack the two lines, so the divider is dropped. */}
+            <Text style={print.detail}>{large ? '' : '/   '}{date.toLocaleDateString('en-US', {
               month: 'short', day: 'numeric', year: 'numeric',
             })}</Text>
           </View>
@@ -98,13 +100,15 @@ export function Recap({ reduced, profile, session, insight, week, onDone, onProg
               <Text style={print.detail}>Active time</Text>
             </View>
           </View>
+          <Lifted theme={theme} session={session} unit={profile.unit} />
           {any && !!insight && <Text style={print.body}>{insight}</Text>}
-          <View>
+          <View style={s.actions}>
             {!docked && done}
+            {any && <FollowUps theme={theme} stacked={large} plain={width < 365} onWorkout={onWorkout} onWeek={onWeek} />}
             <View style={!large && s.links}>
               {partial && !onResume && <Text style={print.body}>Your workout is saved. Check your current preferences before resuming.</Text>}
-            {partial && onResume && <Link label="Resume workout" onPress={onResume} testID="pace-resume" />}
-              <Link label="View progress" onPress={onProgress} />
+              {partial && onResume && <Link label="Resume workout" onPress={onResume} testID="pace-resume" />}
+              {!any && <Link label="This week" onPress={onWeek} />}
               {any && <Link label="Share a win" icon="share" onPress={onShare} testID="pace-share" />}
             </View>
           </View>
@@ -135,8 +139,10 @@ const s = StyleSheet.create({
   tightHeading: { paddingTop: v3.space.s2, paddingBottom: v3.space.s8 },
   compactTitle: { fontSize: v3.typeSize.pt28, lineHeight: v3.leading.pt33 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s12 },
+  metaStacked: { flexDirection: 'column' },
   story: { paddingTop: v3.space.s10, gap: v3.space.s8 },
   tightStory: { paddingTop: v3.space.s6, gap: v3.space.s4 },
+  actions: { gap: v3.space.s8 },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: v3.space.s20 },
   week: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s8, paddingTop: v3.space.s12 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s36, rowGap: v3.space.s12 },

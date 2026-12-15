@@ -53,7 +53,9 @@ export function Today(props: TodayProps) {
   const title = held ? (profile.avoid === 'pause' ? 'Training is paused' : 'No workout yet') : plan.name;
   const summary = session
     ? `${done} of ${plan.total} sets logged${saved ? ` in ${duration(session.seconds)}` : ''}`
-    : `${plan.minutes} min   ${quantity(plan.moves.length, 'exercise')}   ${quantity(plan.total, 'set')}`;
+    // Each fact keeps its number and word together, so large text wraps between facts, never inside one.
+    : [`${plan.minutes} min`, quantity(plan.moves.length, 'exercise'), quantity(plan.total, 'set')]
+      .map(fact => fact.replaceAll(' ', '\u00a0')).join('   ');
   const inset = { paddingHorizontal: gutter };
   const compact = large || (resumeSaved && height < 550);
   const landscape = Math.round(Math.min(width * 0.68, height * (compact ? 0.24 : 0.365)));
@@ -71,6 +73,9 @@ export function Today(props: TodayProps) {
           <Text accessibilityRole="header" style={[s.title, width < 371 && s.small]} maxFontSizeMultiplier={1.5}>
             {title}
           </Text>
+          {!!props.schedule && !held && (
+            <Type theme={theme} style={styles.center} color={theme.muted}>{`Moved to ${props.schedule}`}</Type>
+          )}
           {held ? (
             <Type theme={theme} style={styles.center} color={theme.muted}>Change your preferences whenever you’re ready.</Type>
           ) : (
@@ -89,8 +94,9 @@ export function Today(props: TodayProps) {
             {resumeSaved && <Link label="View recap" onPress={props.onRecap} />}
             {!active && !held && (saved && canStart
               ? <Link label="Start another" onPress={props.onStart} />
-              : <Link label={saved ? 'Review choices' : 'Edit workout'} icon="pencil" onPress={props.onChange} />)}
-            <Link label="View plan" icon="calendar-days" onPress={props.onPlan} />
+              : <Link label={saved ? 'Review choices' : 'Edit workout'} onPress={props.onChange} />)}
+            <Link label="View plan" onPress={props.onPlan} />
+            {props.onReschedule && <Link label="Reschedule" onPress={props.onReschedule} />}
           </View>
         </View>
       </View>

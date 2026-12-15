@@ -3,12 +3,13 @@ import { PlannedGrip } from '../athlete/PlannedGrip';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
-import { Entrance, PressFeedback, ProgressRing } from '../../features/shared/motionPrimitives';
+import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives';
 import { useAppActive } from '../../features/training/useAppActive';
 import { formatRest } from '../../features/training/workoutView';
 import type { Direction, Session, Theme } from '../contract';
-import { Action, Type } from '../kit';
+import { Action, Notice, Pair, Type } from '../kit';
 import { useStudioFontScale } from '../typeScale';
+import { dialFrame, RestDial } from './RestDial';
 import { performanceLabel, type useSession } from './useSession';
 
 type State = ReturnType<typeof useSession>;
@@ -26,37 +27,44 @@ export function LinkButton({ theme, label, icon, hint, onPress }: {
   );
 }
 
+// The receipt for the set just logged. Undo sits in the dock, where it stays in reach at any text size.
 function Confirmation({ session, design: { theme }, state, compact }: Props & { compact: boolean }) {
   const { last } = state;
-  const large = useStudioFontScale() > 1.25;
   if (!last) return null;
   const move = session.plan.moves.find(m => m.id === last.moveId);
   const number = session.entries.filter(entry => entry.moveId === last.moveId).length;
+  const pace = theme.id === 'pace';
   return (
-    <View style={[s.confirmation, compact && s.confirmationCompact, large && { flexDirection: 'column', alignItems: 'stretch' }, { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
-      <View accessibilityLiveRegion="polite" style={[s.summary, compact && s.summaryCompact, large && { flexBasis: 'auto' }]}>
-        <View style={s.row}>
-          <Entrance from="up" distance={5} play={state.animateConfirmation}>
-            <Icon name="circle-check" color={theme.action} />
-          </Entrance>
-          <Type theme={theme} role="strong" style={s.shrink}>{`Set ${number} confirmed`}</Type>
-        </View>
-        <Type theme={theme} role={compact ? 'caption' : 'body'}>{move?.name}</Type>
-        <Type theme={theme} role={compact ? 'caption' : 'body'} color={theme.muted}>
+    <View accessibilityLiveRegion="polite"
+      style={[s.confirmation, compact && s.confirmationCompact, { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
+      <View style={s.row}>
+        <Entrance from="up" distance={5} play={state.animateConfirmation}>
+          <Icon name="circle-check" color={theme.action} />
+        </Entrance>
+        <Type theme={theme} role="strong" style={s.shrink}>{`Set ${number} confirmed`}</Type>
+      </View>
+      <View style={s.receipt}>
+        <Type theme={theme} role={compact ? 'caption' : 'body'} style={s.shrink}>{move?.name}</Type>
+        <Type theme={theme} role={compact ? 'caption' : 'body'} color={theme.muted} style={s.shrink}>
           {performanceLabel(last, state.unit, !!move?.weighted)}
         </Type>
+        {pace && last.split !== undefined && (
+          <Type theme={theme} role={compact ? 'caption' : 'body'} color={theme.muted} style={s.shrink}>
+            {`Split ${formatRest(last.split * 1000)}`}
+          </Type>
+        )}
       </View>
-      <LinkButton theme={theme} label="Undo" icon="undo-2" onPress={state.undo} />
     </View>
   );
 }
 
-function Countdown({ theme, rest, viewport, compact }: Frame & { theme: Theme; rest: State['rest'] }) {
+function Countdown({ theme, rest, viewport, compact, sets }: Frame & {
+  theme: Theme; rest: State['rest']; sets: { count: number; total: number };
+}) {
   const { store } = rest;
   const fontScale = useStudioFontScale();
   const large = fontScale > 1.25;
-  const smallDial = viewport.height < 705;
-  const size = large ? 36 : Math.min(viewport.width - 46, smallDial ? 144 : 216);
+  const frame = dialFrame(theme, viewport, large);
   const active = useAppActive();
   const timer = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   const drive = useRef({ epoch: rest.epoch, remainingMs: timer?.remainingMs ?? 0 });
@@ -68,49 +76,45 @@ function Countdown({ theme, rest, viewport, compact }: Frame & { theme: Theme; r
   }, [done, active]);
   if (!timer) return null;
   const paused = timer.status === 'paused';
+  const pace = theme.id === 'pace';
   // Let the ring drain continuously on the UI thread between adjustments.
   if (drive.current.epoch !== rest.epoch) drive.current = { epoch: rest.epoch, remainingMs: timer.remainingMs };
-  const remaining = (paused ? timer.remainingMs : drive.current.remainingMs) / (timer.durationSeconds * 1000);
+  const remaining = done ? 0 : (paused ? timer.remainingMs : drive.current.remainingMs) / (timer.durationSeconds * 1000);
   const title = done ? 'Rest complete' : paused ? 'Rest paused' : 'Rest';
   const time = formatRest(timer.remainingMs);
   // Web previews scale the rendered type after layout. Reserve room for every digit, including hours.
-  const width = large ? viewport.width - 44 : size - (smallDial ? 24 : 40);
-  const fontSize = Math.min(smallDial && !large ? 38 : 54, Math.floor(width / (time.length * 0.75 * fontScale)));
+  const room = large ? viewport.width - 44 : frame.inner;
+  const cap = large ? 54 : pace ? (frame.short ? 46 : 68) : frame.short ? 36 : 52;
+  const fontSize = Math.min(cap, Math.floor(room / (time.length * (pace ? 0.6 : 0.75) * fontScale)));
   const clock = done ? <Icon name="check" size={44} color={theme.action} /> : (
     <Text adjustsFontSizeToFit numberOfLines={1} style={[s.time, {
-      fontSize, lineHeight: Math.ceil(fontSize * 1.2), color: theme.ink,
-      fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.bold,
+      fontSize, lineHeight: Math.ceil(fontSize * 1.16), color: theme.ink,
+      fontFamily: pace ? v3.font.figure : theme.bold,
     }]}>{time}</Text>
   );
-  const toggle = !done && <LinkButton theme={theme} icon={paused ? 'play' : 'pause'}
-    label={paused ? 'Resume rest' : 'Pause rest'} onPress={paused ? rest.resume : rest.pause} />;
+  const chip = [s.adjust, compact && s.adjustCompact, { backgroundColor: theme.card, borderColor: theme.line, borderRadius: theme.radius }];
   return (
-    <View style={[s.timer, (smallDial || large) && { gap: v3.space.s6 }]}>
+    <View style={[s.timer, (frame.short || large) && s.timerShort]}>
       <View style={s.dial} accessible accessibilityLabel={`${title}, ${Math.ceil(timer.remainingMs / 1000)} seconds left`}>
         <View testID="workout-rest-dial" style={large && s.row}>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <ProgressRing size={size} strokeWidth={large ? 4 : smallDial ? 8 : 10} color={theme.action} trackColor={theme.line}
-              progress={paused ? remaining : 0} restartKey={rest.epoch} restartFrom={remaining}
-              transition={{ durationMs: paused || done ? 0 : drive.current.remainingMs, easing: 'linear' }} />
+            <RestDial theme={theme} frame={frame} sets={sets} compact={large}
+              drain={{ remaining, running: !paused && !done, epoch: rest.epoch, durationMs: drive.current.remainingMs }} />
           </View>
-          <View style={large ? s.shrink : [StyleSheet.absoluteFill, s.timerText, smallDial && { padding: v3.space.s12 }]}>
+          <View style={large ? s.shrink : [StyleSheet.absoluteFill, s.timerText]}>
             {!large && clock}
-            <Type theme={theme} role={smallDial ? 'caption' : 'body'} color={theme.muted} style={s.center}>{title}</Type>
+            <Type theme={theme} role={frame.short ? 'caption' : 'body'} color={theme.muted} style={s.center}>{title}</Type>
           </View>
         </View>
         {large && clock}
       </View>
-      {large && toggle}
       <View style={[s.adjustments, compact && s.adjustmentsCompact]}>
         {!done && (
-          <PressFeedback style={[s.adjust, compact && s.adjustCompact, { backgroundColor: theme.soft, borderRadius: theme.radius }]}
-            accessibilityLabel="Subtract 15 seconds" onPress={() => rest.adjust(-15)}>
+          <PressFeedback style={chip} accessibilityLabel="Subtract 15 seconds" onPress={() => rest.adjust(-15)}>
             <Type theme={theme} role="strong">−15s</Type>
           </PressFeedback>
         )}
-        {!large && toggle}
-        <PressFeedback style={[s.adjust, compact && s.adjustCompact, { backgroundColor: theme.soft, borderRadius: theme.radius }]}
-          accessibilityLabel="Add 15 seconds" onPress={() => rest.adjust(15)}>
+        <PressFeedback style={chip} accessibilityLabel="Add 15 seconds" onPress={() => rest.adjust(15)}>
           <Type theme={theme} role="strong">+15s</Type>
         </PressFeedback>
       </View>
@@ -126,7 +130,8 @@ export function Break(props: Props & Frame) {
   const scale = useStudioFontScale();
   const clockFirst = scale > 1.25 && !paused && !!next;
   const heading = (viewport.width - 44) / scale < 194 ? 'title' : 'display';
-  const timer = <Countdown theme={theme} rest={rest} viewport={viewport} compact={compact} />;
+  const timer = <Countdown theme={theme} rest={rest} viewport={viewport} compact={compact}
+    sets={{ count: session.entries.length, total: session.plan.total }} />;
   return (
     <>
       {clockFirst && timer}
@@ -163,17 +168,39 @@ export function Break(props: Props & Frame) {
   );
 }
 
+/**
+ * The fixed dock for a break. Pause and Undo share one row at equal weight
+ * above the primary action, so neither depends on scrolling the page.
+ */
 export function BreakAction({ state, theme }: { state: State; theme: Theme }) {
   const { next, rest, screen } = state;
-  if (!next) return <Action theme={theme} label="Review workout" onPress={state.review} />;
+  const large = useStudioFontScale() > 1.25;
   if (screen === 'paused') return (
     <>
       <Action theme={theme} label="Resume workout" onPress={state.resume} />
       <Action theme={theme} label="Leave for now" kind="quiet" onPress={state.leave} />
     </>
   );
-  return <Action theme={theme} label={rest.status === 'finished' ? 'Start next set' : 'Skip rest'}
-    onPress={state.skipRest} testID="workout-next" />;
+  const undo = <Action theme={theme} kind="tonal" icon={large ? undefined : 'undo-2'} label="Undo" onPress={state.undo} fill />;
+  if (!next) return (
+    <>
+      <Pair>{undo}</Pair>
+      <Action theme={theme} label="Review workout" onPress={state.review} />
+    </>
+  );
+  const paused = rest.status === 'paused';
+  const done = rest.status === 'finished';
+  return (
+    <>
+      <Pair>
+        {!done && <Action theme={theme} kind="tonal" icon={large ? undefined : paused ? 'play' : 'pause'} fill
+          label={paused ? 'Resume rest' : 'Pause rest'} text={large ? (paused ? 'Resume' : 'Pause') : undefined}
+          onPress={paused ? rest.resume : rest.pause} />}
+        {undo}
+      </Pair>
+      <Action theme={theme} label={done ? 'Start next set' : 'Skip rest'} onPress={state.skipRest} testID="workout-next" />
+    </>
+  );
 }
 
 export function Review({ session, design: { theme }, state }: Props) {
@@ -209,7 +236,12 @@ export function Review({ session, design: { theme }, state }: Props) {
       <View style={s.section}>
         {!count && <Action theme={theme} label="Leave for now" kind="quiet" onPress={state.leave} />}
         {count > 0 && !state.canSave && <Type theme={theme}>Check your last set before saving.</Type>}
-        <Action theme={theme} label="Save workout" testID="workout-save" disabled={!state.canSave} onPress={state.finish} />
+        {state.saveFailed && (
+          <Notice theme={theme} tone="failed" testID="workout-save-failed" title="Couldn’t save yet"
+            detail={`Your ${count === 1 ? 'confirmed set is' : `${count} confirmed sets are`} still here. Nothing was lost.`} />
+        )}
+        <Action theme={theme} label={state.saveFailed ? 'Retry save' : 'Save workout'} icon={state.saveFailed ? 'rotate-cw' : undefined}
+          testID="workout-save" disabled={!state.canSave} onPress={state.finish} />
         <Action theme={theme} label={complete ? 'Back to workout' : 'Keep going'} kind="outline" onPress={state.resume} />
       </View>
     </>
@@ -222,21 +254,21 @@ const s = StyleSheet.create({
   pausedCompact: { fontSize: v3.typeSize.pt27, lineHeight: v3.leading.pt32, letterSpacing: v3.tracking.tight80 },
   row: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s6 },
   shrink: { flexShrink: 1 },
-  summary: { flexGrow: 1, flexShrink: 1, flexBasis: 130, gap: v3.space.s4 },
-  summaryCompact: { gap: v3.space.s2 },
-  confirmation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: v3.space.s8, padding: v3.space.s16 },
-  confirmationCompact: { paddingHorizontal: v3.space.s12, paddingVertical: v3.space.s10 },
+  confirmation: { gap: v3.space.s4, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s12 },
+  confirmationCompact: { paddingHorizontal: v3.space.s12, paddingVertical: v3.space.s8, gap: v3.space.s2 },
+  receipt: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s12, rowGap: v3.space.s2 },
   link: { minWidth: v3.size.touchMinimum, minHeight: v3.size.pt46, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: v3.space.s6 },
   linkText: { flexShrink: 1, fontSize: v3.typeSize.pt17 },
   center: { textAlign: 'center' },
-  timer: { alignItems: 'center', gap: v3.space.s20 },
+  timer: { alignItems: 'center', gap: v3.space.s16 },
+  timerShort: { gap: v3.space.s6 },
   dial: { alignItems: 'center', justifyContent: 'center' },
   timerText: { justifyContent: 'center', alignItems: 'center', padding: v3.space.s20 },
   time: { textAlign: 'center', letterSpacing: v3.tracking.tight150, fontVariant: ['tabular-nums'] },
   adjustments: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: v3.space.s12 },
-  adjustmentsCompact: { gap: v3.space.s6 },
-  adjust: { padding: v3.space.s12, minHeight: v3.size.pt52, minWidth: v3.size.pt72, justifyContent: 'center', alignItems: 'center' },
-  adjustCompact: { padding: v3.space.s6, minWidth: v3.size.pt56, minHeight: v3.size.pt46 },
+  adjustmentsCompact: { gap: v3.space.s8 },
+  adjust: { paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s8, minHeight: v3.size.pt48, minWidth: v3.size.pt88, justifyContent: 'center', alignItems: 'center', borderWidth: v3.stroke.line },
+  adjustCompact: { minWidth: v3.size.pt76, minHeight: v3.size.touchMinimum, paddingVertical: v3.space.s4 },
   upNext: { gap: v3.space.s4, paddingBottom: v3.space.s8 },
   upNextCompact: { gap: v3.space.s2, paddingBottom: 0 },
   nextNameCompact: { fontSize: v3.typeSize.pt20, lineHeight: v3.leading.pt24 },

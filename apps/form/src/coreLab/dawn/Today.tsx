@@ -74,6 +74,7 @@ export function Today(props: TodayProps) {
               {!current && <Fact icon="dumbbell" label={countText(plan.moves.length, 'move')} />}
               <Fact icon="list-checks" label={current
                 ? `${count} of ${countText(plan.total, 'set')} logged` : countText(plan.total, 'set')} />
+              {!!props.schedule && <Fact icon="calendar-clock" label={`Moved to ${props.schedule}`} />}
             </View>
             {next && <Text style={s.detail}>{`Next up · ${next.name}`}</Text>}
           </>
@@ -85,8 +86,9 @@ export function Today(props: TodayProps) {
           {resumeSaved && <Link label="View recap" onPress={onRecap} />}
           {!active && !trainingPaused && (saved
             ? <Link label={resumeSaved ? 'Start another' : 'Start another workout'} onPress={onStart} />
-            : <Link label="Edit workout" icon="pencil" onPress={onChange} testID="dawn-edit" />)}
+            : <Link label="Edit workout" onPress={onChange} testID="dawn-edit" />)}
           <Link label="View plan" onPress={onPlan} />
+          {props.onReschedule && <Link label="Reschedule" onPress={props.onReschedule} testID="dawn-reschedule" />}
         </View>
       </View>
       <View style={[inset, styles.destinations]}>

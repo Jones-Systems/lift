@@ -147,9 +147,11 @@ the resulting `launch.png` before claiming that the initial screen rendered.
 For an account-free walkthrough, open a web build with `?studio=dawn`,
 `?studio=pace` or `?studio=grove`. Add `&at=workout`, `&at=partial`,
 `&at=recap`, `&at=groups` or `&at=progress` to start with an example.
-Use `&motion=reduce` to see the still presentation. The studio uses
-synthetic records and keeps changes in memory. Reloading starts over.
-Its sample groups, camera examples and plan choices have no external effect.
+Use `&motion=reduce` to see the still presentation, `&mode=advanced` for
+the trends and extra detail, and `&fault=save` to rehearse a failed save
+or reschedule with its Retry. The studio uses synthetic records and keeps
+changes in memory. Reloading starts over. Its sample groups, camera
+examples and plan choices have no external effect.
 
 To make a self-contained comparison file, start in `apps/form` with the
 locked dependencies installed and no public build selectors or service
@@ -163,8 +165,14 @@ EXPO_NO_DOTENV=1 node node_modules/expo/bin/cli export --platform web --max-work
 FORM_PREVIEW_BASE="$(git rev-parse HEAD)" node scripts/package-studio.cjs "$out/web" "$out/Form.html"
 ```
 
-The page includes motion and browser text-size controls. Font scaling here
-approximates enlarged type. Check native Dynamic Type separately.
+Open the file with `?studio=dawn`, `pace` or `grove` for one edition, or
+without it to compare all three on a wide window. The header switches
+editions without reloading them. Its Basic/Advanced and Standard/Large
+(AX2) controls fold into an Options menu on narrow windows, and the
+collapsed Notes hold the failed-save rehearsal. Add `&frame=full` to fill
+the window with one edition and hide the controls. Large approximates
+enlarged type with browser font scaling. Check native Dynamic Type
+separately.
 
 Select the account experience at build time with
 `EXPO_PUBLIC_FORM_EDITION=dawn`, `pace` or `grove`. Leaving the selector

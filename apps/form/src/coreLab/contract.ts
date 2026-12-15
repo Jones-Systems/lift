@@ -19,9 +19,12 @@ export type Profile = {
 export type Move = {
   id: string; name: string; movement: FigureMovement; sets: number; reps: number;
   kg: number; cue: string; weighted: boolean;
+  /** Alternative reminders for the same movement. `cue` is the default. */
+  cues?: readonly string[];
 };
 export type Plan = { name: string; minutes: number; moves: Move[]; total: number; reason: string };
-export type Entry = { moveId: string; reps: number; kg: number };
+/** `split` is the seconds from the previous confirmation to this one, when the set was logged live. */
+export type Entry = { moveId: string; reps: number; kg: number; split?: number };
 export type Session = {
   id: string; plan: Plan; entries: Entry[]; seconds: number;
   startedAt: number; savedAt?: number;
@@ -38,10 +41,15 @@ export type TodayProps = {
   week: number; groupTitle: string; groupUpdate: string;
   onStart(): void; onChange(): void; onPlan(): void; onGroups(): void; onProgress(): void;
   onProfile(): void; onRecap(): void; onResumeSaved?(): void;
+  /** Where the workout was moved to, when it is no longer set for today at any time. */
+  schedule?: string;
+  onReschedule?(): void;
 };
 export type RecapProps = {
   reduced: boolean; profile: Profile; session: Session; insight: string; week: number;
-  onDone(): void; onProgress(): void; onShare(): void; onResume?(): void;
+  onDone(): void; onShare(): void; onResume?(): void;
+  /** The paired follow-ups: this workout's saved sets, and the week it belongs to. */
+  onWorkout(): void; onWeek(): void;
 };
 export type Direction = {
   theme: Theme;
@@ -58,11 +66,17 @@ export type IntakeProps = ScreenProps & {
 };
 export type WorkoutProps = ScreenProps & {
   profile: Profile; session: Session; history: Session[];
-  change(session: Session): void; save(session: Session): void; setUnit(unit: Profile['unit']): void; openCoach(): void;
+  change(session: Session): void; setUnit(unit: Profile['unit']): void; openCoach(): void;
+  /** Returns false when nothing was written, so the workout can offer the same action again. */
+  save(session: Session): boolean | void;
+  cues?: Readonly<Record<string, string>>; pickCue?(moveId: string, cue: string): void;
 };
 export type ProgressProps = ScreenProps & {
   profile: Profile; history: Session[]; plan: Plan;
   openRecap(id: string): void; start(): void;
+  /** Opens history with this workout's saved sets showing. */
+  focus?: string;
+  weighIns?: readonly { at: number; kg: number }[];
 };
 export type GroupsProps = ScreenProps & {
   fresh?: boolean; shareId?: string; onSummary(title: string, update: string): void;

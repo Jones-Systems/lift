@@ -1,6 +1,7 @@
 import { KG_PER_LB, plural, weekStart } from '../../features/training/model';
-import { rangeSince, type RangeId } from '../../features/training/progressModel';
-import type { Move, Profile, Session } from '../contract';
+import { rangeSince, TREND_LIMIT, type RangeId } from '../../features/training/progressModel';
+import type { Entry, Move, Profile, Session } from '../contract';
+import { liftedKg } from '../demoStore';
 
 export type Saved = Session & { savedAt: number };
 export type Point = { session: Saved; reps: number };
@@ -43,6 +44,48 @@ export function movementSeries(workouts: Saved[]) {
   return [...series.values()];
 }
 
+/** Weight moved across these workouts, in kg. Body-weight sets add nothing. */
+export const lifted = (workouts: readonly Saved[]) => workouts.reduce((sum, workout) => sum + liftedKg(workout), 0);
+
+/** The set with the most added weight; more reps break a tie. */
+export function heaviestSet(entries: readonly Entry[]) {
+  return entries.reduce<Entry | undefined>((best, entry) =>
+    entry.kg > 0 && (!best || entry.kg > best.kg || (entry.kg === best.kg && entry.reps > best.reps)) ? entry : best, undefined);
+}
+
+/**
+ * Weight moved by calendar period. Month and year follow the local calendar,
+ * so the first workout of a month starts a new total.
+ */
+export function ledger(workouts: readonly Saved[], now: Date) {
+  const month = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const year = new Date(now.getFullYear(), 0, 1).getTime();
+  let last: Saved | undefined;
+  let first: Saved | undefined;
+  for (const workout of workouts) {
+    if (!last || workout.savedAt > last.savedAt) last = workout;
+    if (!first || workout.savedAt < first.savedAt) first = workout;
+  }
+  return {
+    all: lifted(workouts),
+    year: lifted(workouts.filter(workout => workout.savedAt >= year)),
+    month: lifted(workouts.filter(workout => workout.savedAt >= month)),
+    last, lastKg: last ? liftedKg(last) : 0, first,
+  };
+}
+
+export type TopSet = { at: number; kg: number; reps: number; name: string };
+
+/** Each workout's heaviest set, oldest first, limited to the most recent points a trend draws. */
+export function heaviestTrend(workouts: readonly Saved[]): TopSet[] {
+  return workouts.flatMap(workout => {
+    const top = heaviestSet(workout.entries);
+    if (!top) return [];
+    const name = workout.plan.moves.find(move => move.id === top.moveId)?.name ?? 'Movement';
+    return [{ at: workout.savedAt, kg: top.kg, reps: top.reps, name }];
+  }).sort((a, b) => a.at - b.at).slice(-TREND_LIMIT);
+}
+
 export function weekOf(workouts: Saved[], now: Date) {
   const monday = weekStart(now);
   return Array.from({ length: 7 }, (_, day) => {
@@ -63,6 +106,8 @@ export const time = (at: number) => new Date(at).toLocaleTimeString('en-US', { h
 
 export function duration(seconds: number) {
   const minutes = Math.floor(seconds / 60);
+  // Totals across many workouts read in hours and minutes.
+  if (minutes >= 60) return [`${Math.floor(minutes / 60)} hr`, minutes % 60 ? `${minutes % 60} min` : ''].filter(Boolean).join(' ');
   const rest = Math.floor(seconds % 60);
   return [minutes ? `${minutes} min` : '', rest || !minutes ? `${rest} sec` : ''].filter(Boolean).join(' ');
 }

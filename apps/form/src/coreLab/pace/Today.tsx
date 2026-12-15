@@ -96,9 +96,10 @@ function Workout(props: TodayProps & { width: number; large: boolean; compact: b
     <View style={[s.links, large && s.stacked]}>
       {resumeSaved && <Link label="View recap" onPress={props.onRecap} />}
       {saved && canStart ? <Link label="Start another" onPress={props.onStart} /> : !active && (
-        <Link label="Edit workout" icon="pencil" onPress={props.onChange} testID="pace-edit" />
+        <Link label="Edit workout" onPress={props.onChange} testID="pace-edit" />
       )}
-      <Link label="View plan" icon="calendar-days" onPress={props.onPlan} />
+      <Link label="View plan" onPress={props.onPlan} />
+      {props.onReschedule && <Link label="Reschedule" onPress={props.onReschedule} testID="pace-reschedule" />}
     </View>
   );
   return (
@@ -106,6 +107,7 @@ function Workout(props: TodayProps & { width: number; large: boolean; compact: b
       <View style={print.inset}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[print.title, compact && s.compactTitle]}>{plan.name}</Text>
         <Text style={[print.detail, s.meta]}>{status}</Text>
+        {!!props.schedule && <Text style={[print.detail, s.meta]}>{`Moved to ${props.schedule}`}</Text>}
       </View>
       {compact && large && <View style={print.inset}>{action}{resumeSaved && links}</View>}
       <View style={[s.spread, large && s.stacked]}>

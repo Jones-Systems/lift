@@ -72,6 +72,9 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
   // Confirm and Skip share the same tap target across renders. One burst
   // must never skip the rest or credit a second (possibly different) move.
   const { take: takePress, reset: resetPress } = usePressGuard();
+  // A set's split runs from the previous confirmation (or the start) to its own.
+  const splitFrom = useRef(session.seconds);
+  const [saveFailed, setSaveFailed] = useState(false);
   const skipRest = () => {
     if (screen === 'workout' && !exited.current && rest.store.snapshot() && takePress()) rest.skip();
   };
@@ -92,6 +95,7 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
     if (next) clock.resume();
     if (resumeRest.current) rest.resume();
     resumeRest.current = false;
+    setSaveFailed(false);
     setScreen('workout');
   };
   const leave = (go: () => void) => {
@@ -109,8 +113,10 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
     if (count.current !== entries.length) return;
     if (draft.moveId !== next.move.id || !Number.isInteger(draft.reps) || draft.reps < 1 || draft.reps > 100
       || !Number.isFinite(draft.kg) || draft.kg < 0 || draft.kg > 500) return;
-    const updated = [...entries, { ...draft, kg: next.move.weighted ? draft.kg : 0 }];
+    const at = clock.read();
+    const updated = [...entries, { ...draft, kg: next.move.weighted ? draft.kg : 0, split: Math.max(0, at - splitFrom.current) }];
     if (!isSavable({ ...session, entries: updated }) || !takePress()) return;
+    splitFrom.current = at;
     const complete = updated.length === session.plan.total;
     if (complete) clock.pause();
     else rest.start(next.move.id);
@@ -127,6 +133,8 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
     resumeRest.current = false;
     setConfirmed(undefined);
     setEdit(last);
+    setSaveFailed(false);
+    splitFrom.current = Math.max(0, clock.read() - (last.split ?? 0));
     clock.resume();
     setScreen('workout');
     checkpoint(entries.slice(0, -1));
@@ -139,14 +147,21 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
     exited.current = true;
     rest.skip();
     const { pending: _pending, ...record } = session;
-    save({ ...record, seconds: clock.read() });
+    if (save({ ...record, seconds: clock.read() }) === false) {
+      // Nothing was written. Keep every confirmed set on screen and offer the same action again.
+      exited.current = false;
+      setSaveFailed(true);
+      haptic('error');
+      AccessibilityInfo.announceForAccessibility('Workout not saved yet. Your sets are still here.');
+    }
   };
 
   return {
     animateConfirmation: !!last && last === confirmed && !reduced,
     screen, next, last, lastTime, draft, unit, setUnit, setEdit, rest, skipRest, elapsed: clock.read, confirm, undo, finish, canSave,
+    saveFailed, split: () => Math.max(0, clock.read() - splitFrom.current),
     pause: () => { hold(); setScreen('paused'); }, resume, review,
-    cancelReview: () => fromPause.current ? setScreen('paused') : resume(),
+    cancelReview: () => { setSaveFailed(false); if (fromPause.current) setScreen('paused'); else resume(); },
     leave: () => leave(back), coach: () => leave(openCoach),
   };
 }
