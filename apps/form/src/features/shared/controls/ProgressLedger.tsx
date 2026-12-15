@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../icons';
 import { bodyweightHistory, ledgerHistory } from './fixtures';
 import {
-  bodyweightTrend, dateParts, inRange, formatDay, formatNumber, formatVolume, formatWeight, heaviestSetTrend, ledgerSummary, monthLabel, monthKey,
+  bodyweightTrend, dateParts, inRange, formatDay, formatNumber, formatVolume, formatWeight, groupDigits, heaviestSetTrend, ledgerSummary, monthLabel, monthKey,
   RANGE_LABELS, trendChange, volumeByMonth, weeklyVolume, workoutVolume,
   type BodyweightEntry, type LedgerRange, type LoggedWorkout, type TrendPoint, type WeightUnit,
 } from './model';
@@ -21,6 +21,8 @@ const TREND_LIFTS = ['Goblet squat', 'Dumbbell floor press', 'Supported row', 'R
 const SHORT_LIFT: Record<(typeof TREND_LIFTS)[number], string> = {
   'Goblet squat': 'Squat', 'Dumbbell floor press': 'Press', 'Supported row': 'Row', 'Romanian deadlift': 'Hinge',
 };
+/** The range inside an overline: the count stays with its unit, so large text wraps "12 weeks" as one piece. */
+const rangeInline = (range: LedgerRange) => RANGE_LABELS[range].replace(' ', '\u00A0');
 
 export type ProgressLedgerProps = {
   today: string;
@@ -55,8 +57,9 @@ export function ProgressLedger({ today, unit, history, bodyweight, initialRange 
       />
 
       <View style={s.headline} accessible accessibilityLabel={`Total lifted, ${RANGE_LABELS[range]}: ${formatVolume(summary.totalVolume, unit)} across ${summary.workouts} workouts.`}>
-        <Overline>{`Total lifted · ${RANGE_LABELS[range]}`}</Overline>
-        <CText role="stat" testID={`${testID}-total`}>{formatVolume(summary.totalVolume, unit)}</CText>
+        <Overline>{`Total lifted · ${rangeInline(range)}`}</Overline>
+        {/* The number leads and the unit stays quiet, the same pairing as the weight wheel's readout. */}
+        <CText role="stat" testID={`${testID}-total`}>{groupDigits(summary.totalVolume)}<CText role="title" tone="secondary">{` ${unit}`}</CText></CText>
         <CText role="meta" tone="secondary">
           {summary.workouts
             ? `${summary.workouts} workouts · about ${formatVolume(summary.averageVolume, unit)} each`
@@ -78,7 +81,7 @@ export function ProgressLedger({ today, unit, history, bodyweight, initialRange 
 
       {summary.heaviest ? (
         <View style={s.section}>
-          <Overline>{`Heaviest set · ${RANGE_LABELS[range]}`}</Overline>
+          <Overline>{`Heaviest set · ${rangeInline(range)}`}</Overline>
           <View style={s.heaviest}>
             <CText role="title">{`${summary.heaviest.reps} × ${formatWeight(summary.heaviest.weight, unit)}`}</CText>
             <CText role="meta" tone="secondary">{`${summary.heaviest.exercise} · ${formatDay(summary.heaviest.date)}`}</CText>

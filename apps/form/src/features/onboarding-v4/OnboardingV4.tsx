@@ -360,8 +360,10 @@ function WeekBuilder({ answers, update }: { answers: Answers; update: (patch: Pa
         </View>
       )}
       <View style={s.weekSummary} accessibilityLiveRegion="polite">
-        <CText role="title">{`${answers.days.length} strength ${answers.days.length === 1 ? 'day' : 'days'} · ${weeklyMinutes(answers)} min a week`}</CText>
-        <CText role="meta" tone="secondary">{answers.days.length ? DAY_KEYS.filter((d) => answers.days.includes(d)).map((d) => DAY3[d]).join(' · ') : 'No days yet'}</CText>
+        <CText role="title">{`${answers.days.length} strength ${answers.days.length === 1 ? 'day' : 'days'}`}</CText>
+        <CText role="meta" tone="secondary">
+          {answers.days.length ? `${weeklyMinutes(answers)} min a week · ${DAY_KEYS.filter((d) => answers.days.includes(d)).map((d) => DAY3[d]).join(' · ')}` : 'No days yet'}
+        </CText>
         {advice ? (
           <View style={[s.advice, { backgroundColor: skin.color.warningSurface, borderRadius: skin.radius.small }]}>
             <Icon name="info" size="inline" color={skin.color.warning} />
@@ -389,8 +391,7 @@ function MovementStage() {
       <Title eyebrow="Movements" title="Meet the three patterns." lead="Almost everything you’ll do is a squat, a hinge or a push. Tap the stage to pause." />
       <Pressable testID="onboarding-stage" accessibilityRole="button" accessibilityLabel={`${current.label} demonstration. ${paused ? 'Paused' : 'Playing'}.`}
         accessibilityHint={paused ? 'Plays the movement' : 'Pauses the movement'} onPress={() => setPaused((p) => !p)}
-        style={[s.stage, { backgroundColor: skin.color.atmosphere, borderRadius: skin.radius.card }]}>
-        <View style={[s.stageFloor, { backgroundColor: C.mat, borderRadius: skin.radius.small }]} />
+        style={[s.stage, { backgroundColor: C.stage, borderRadius: skin.radius.card }]}>
         <PaperFigure movement={move} state={reduceMotion ? 'still' : 'demo'} paused={paused} size={large ? L.figure.stage * 0.75 : L.figure.stage} decorative />
         <View style={[s.stagePill, { backgroundColor: skin.color.surface, borderRadius: skin.radius.small }]}>
           <Icon name={paused || reduceMotion ? 'play' : 'pause'} size="status" color={skin.color.ink} />
@@ -449,7 +450,7 @@ function MoveRow({ move }: { move: PlannedMove }) {
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={skin.color.action} />
         <CText role="label" tone="action">Why</CText>
       </Pressable>
-      {open ? <CText role="meta" tone="ink">{move.why}</CText> : null}
+      {open ? <CText role="meta" tone="ink" style={s.whyText}>{move.why}</CText> : null}
     </View>
   );
 }
@@ -471,7 +472,7 @@ function Practice({ reps, setReps }: { reps: number; setReps: (n: number) => voi
       <Title eyebrow="Practice" title={done ? 'That’s the movement.' : 'Try three slow reps.'}
         lead={done ? 'Nice and steady. Your first workout starts exactly like this.' : 'Stand up from a chair, then sit back down. Tap after each one. Go at your own pace.'} />
       <View style={[s.practice, large && s.practiceLarge]}>
-        <View style={[s.practiceFigure, { backgroundColor: skin.color.atmosphere, borderRadius: skin.radius.card }]}>
+        <View style={[s.practiceFigure, { backgroundColor: C.stage, borderRadius: skin.radius.card }]}>
           <PaperFigure movement="squat" state={done && !reduceMotion ? 'celebrate' : reduceMotion ? 'still' : 'demo'} progress={done ? undefined : progress}
             size={large ? L.figure.practice * 0.8 : L.figure.practice} decorative />
         </View>
@@ -490,7 +491,7 @@ function Practice({ reps, setReps }: { reps: number; setReps: (n: number) => voi
               backgroundColor: done ? skin.color.successSurface : pressed ? skin.color.actionPressed : skin.color.action,
             }]}>
             {done ? <Icon name="circle-check" size="large" color={skin.color.success} /> : <CText role="title" tone="onAction">{`Rep ${reps + 1}`}</CText>}
-            <CText role="caption" tone={done ? 'success' : 'onAction'}>{done ? 'All three done' : 'Tap when you stand'}</CText>
+            <CText role="caption" tone={done ? 'success' : 'onAction'} align="center">{done ? 'All three done' : 'Tap when you stand'}</CText>
           </Pressable>
         </View>
       </View>
@@ -549,9 +550,11 @@ function PlanRow({ icon, label, value, last }: { icon: IconName; label: string; 
 const s = StyleSheet.create({
   root: { flex: 1 },
   fill: { flex: 1 },
-  scroll: { paddingHorizontal: L.gutter, paddingTop: space.s8, paddingBottom: space.s32, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
+  // The header owns the 8 pt under the progress bar, so scrolled content clips clear of it; the beat adds its own
+  // air above the eyebrow so the eyebrow reads with its title, not with the bar.
+  scroll: { paddingHorizontal: L.gutter, paddingTop: space.s12, paddingBottom: space.s32, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
   beat: { gap: space.s20 },
-  header: { paddingHorizontal: L.gutter, paddingTop: space.s8, gap: space.s8, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
+  header: { paddingHorizontal: L.gutter, paddingTop: space.s8, paddingBottom: space.s8, gap: space.s8, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: L.header.minHeight - space.s12 },
   headerSpacer: { width: L.choice.minHeight - space.s20 },
   headerText: { flex: 1, alignItems: 'center' },
@@ -586,15 +589,16 @@ const s = StyleSheet.create({
   weekSummary: { gap: space.s4 },
   advice: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s8, padding: space.s12, marginTop: space.s8 },
   stage: { minHeight: L.stage.minHeight, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: space.s16, overflow: 'hidden' },
-  stageFloor: { position: 'absolute', left: space.s32, right: space.s32, bottom: space.s16, height: L.stage.floor },
   stagePill: { position: 'absolute', top: space.s12, right: space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s4, paddingHorizontal: space.s8, paddingVertical: space.s4 },
   stageChips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   stageChip: { flexGrow: 1, minHeight: L.chip.minHeight, paddingHorizontal: space.s16, alignItems: 'center', justifyContent: 'center', borderWidth: hairline },
   cue: { borderLeftWidth: selectionStroke * 2, paddingLeft: space.s12, gap: space.s2 },
-  move: { padding: space.s16, gap: space.s8, borderWidth: hairline },
+  // The Why row is a 44 pt target with a short label; it supplies most of the card's bottom inset.
+  move: { paddingHorizontal: space.s16, paddingTop: space.s16, paddingBottom: space.s4, gap: space.s4, borderWidth: hairline },
   moveHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s12, flexWrap: 'wrap' },
   tag: { flexDirection: 'row', alignItems: 'center', gap: space.s4, paddingHorizontal: space.s8, paddingVertical: space.s2 },
   why: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: L.chip.minHeight - space.s4, alignSelf: 'flex-start' },
+  whyText: { paddingBottom: space.s12 },
   practice: { flexDirection: 'row', gap: space.s16, alignItems: 'center' },
   practiceLarge: { flexDirection: 'column', alignItems: 'stretch' },
   practiceFigure: { alignItems: 'center', justifyContent: 'center', padding: space.s12 },

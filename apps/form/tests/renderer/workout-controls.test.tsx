@@ -284,9 +284,9 @@ describe('cue selector, retry, celebration and ledger', () => {
   test('the ledger headline follows the range filter', async () => {
     const history = [workout('2026-10-05', [[10, 12]]), workout('2026-06-01', [[10, 20]]), workout('2025-01-10', [[10, 30]])];
     await render(<ProgressLedger today="2026-10-07" unit="kg" history={history} initialRange="4w" testID="ledger" />);
-    expect(screen.getByTestId('ledger-total').props.children).toBe('120 kg');
+    expect(screen.getByTestId('ledger-total')).toHaveTextContent('120 kg', { exact: true });
     await fireEvent.press(screen.getByTestId('ledger-range-all'));
-    expect(screen.getByTestId('ledger-total').props.children).toBe('620 kg');
+    expect(screen.getByTestId('ledger-total')).toHaveTextContent('620 kg', { exact: true });
   });
 
   test('the controls page renders in every direction skin', async () => {

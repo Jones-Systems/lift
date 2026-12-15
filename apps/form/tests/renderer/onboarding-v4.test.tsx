@@ -75,9 +75,11 @@ describe('onboarding V4 flow', () => {
 
   test('the live week builder updates the ribbon as days are tapped', async () => {
     await render(<OnboardingV4 initialBeat="week" />);
-    expect(screen.getByText('3 strength days · 90 min a week')).toBeTruthy();
+    expect(screen.getByText('3 strength days')).toBeTruthy();
+    expect(screen.getByText('90 min a week · Mon · Wed · Fri')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('onboarding-day-sat'));
-    expect(screen.getByText('4 strength days · 120 min a week')).toBeTruthy();
+    expect(screen.getByText('4 strength days')).toBeTruthy();
+    expect(screen.getByText('120 min a week · Mon · Wed · Fri · Sat')).toBeTruthy();
   });
 
   test('the practice mini-set counts three reps before Continue stops offering to skip', async () => {

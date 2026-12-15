@@ -10,7 +10,7 @@ export const onboardingLayout = {
   choice: { minHeight: 64, indicator: 24 },
   chip: { minHeight: 48 },
   figure: { welcome: 210, stage: 196, practice: 176, peek: 72 },
-  stage: { minHeight: 248, floor: 14 },
+  stage: { minHeight: 248 },
   ribbon: { cellMinHeight: 84, block: 36, gap: 4, swatch: 14 },
   repButton: { size: 132 },
   /** Below `stickyMinHeight` window height at large text, the footer scrolls with the beat instead of pinning. */
@@ -25,5 +25,6 @@ export const onboardingColor = {
   aqua: light.color.glowAqua,
   paper: light.color.paper,
   paperDeep: light.color.paperDeep,
-  mat: t.color.art.mat,
+  /** Panel behind a demonstrating figure. The figure's mat is the atmosphere colour, so it only reads on a warm panel. */
+  stage: light.color.glowSun,
 } as const;
