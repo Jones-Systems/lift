@@ -11,11 +11,16 @@ import { useFrame, focusMarginElement } from './capture';
 import { craft } from './crafttokens';
 import type { ScreenId } from '../../types';
 export const screens:ScreenId[]=['today','plan','workout','coach','progress'];
+// A frame narrower than any island phone (a 320 pt preview) draws the status bar the way those phones do, with no
+// island: the island is kept only while the measured icons still clear it.
 export function WebStatus() {
- return Platform.OS==='web'?<View accessible={false} importantForAccessibility="no-hide-descendants" style={{height:t.render.safeTop,flexShrink:0}}>
+ const [width,setWidth]=useState(0);
+ const [icons,setIcons]=useState(0);
+ const island=width===0||icons===0||(width-t.render.islandWidth)/2>=t.render.statusInset+icons+t.render.statusIconGap;
+ return Platform.OS==='web'?<View accessible={false} importantForAccessibility="no-hide-descendants" onLayout={e=>setWidth(e.nativeEvent.layout.width)} style={{height:t.render.safeTop,flexShrink:0}}>
    <Txt role="labelMd" chrome style={{position:'absolute',left:t.render.statusInset,top:t.render.statusTop}}>9:41</Txt>
-   <View style={{position:'absolute',top:t.render.islandTop,alignSelf:'center',width:t.render.islandWidth,height:t.render.islandHeight,borderRadius:t.render.islandRadius,backgroundColor:t.role.text.primary}}/>
-   <View style={{position:'absolute',right:t.render.statusInset,top:t.render.statusTop,flexDirection:'row',gap:t.render.statusIconGap,alignItems:'center'}}><StatusGlyphs/></View>
+   {island&&<View testID="c-status-island" style={{position:'absolute',top:t.render.islandTop,alignSelf:'center',width:t.render.islandWidth,height:t.render.islandHeight,borderRadius:t.render.islandRadius,backgroundColor:t.role.text.primary}}/>}
+   <View onLayout={e=>setIcons(e.nativeEvent.layout.width)} style={{position:'absolute',right:t.render.statusInset,top:t.render.statusTop,flexDirection:'row',gap:t.render.statusIconGap,alignItems:'center'}}><StatusGlyphs/></View>
  </View>:null;
 }
 export function HomeArea() {

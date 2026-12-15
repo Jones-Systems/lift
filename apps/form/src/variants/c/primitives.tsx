@@ -31,9 +31,13 @@ export function Section({heading,children,testID,style,stacked:forceStacked}:Rea
     {children}
   </Box>;
 }
+// A calendar date is reading text, not a changing figure: tabular figures in this face also set the comma on a figure
+// width ("Wednesday , October 7"), so the date line is proportional. A coach or workout context line stays tabular.
+const proportionalDate: TextStyle = { fontVariant: ['proportional-nums'] };
 export function Header({screen,date,title,lead}: {screen:string;date:string;title:string;lead?:string}) {
+  const context = ['coach','workout'].includes(screen);
   return <Box style={{paddingTop:t.layout.pageHeaderTop,paddingHorizontal:t.layout.screenInsetX,paddingBottom:t.layout.headerBottom}}>
-    <Txt role="metaMd" tone="secondary" testID={`c-${screen}-${['coach','workout'].includes(screen)?'context':'date'}`}>{date}</Txt>
+    <Txt role="metaMd" tone="secondary" testID={`c-${screen}-${context?'context':'date'}`} style={context?undefined:proportionalDate}>{date}</Txt>
     <Txt role="displayXl" accessibilityRole="header" testID={`c-${screen}-title`} style={{marginTop:t.layout.dateToTitle}}>{title}</Txt>
     {!!lead && <Txt role="bodyLead" tone="secondary" testID={`c-${screen}-lead`} style={{marginTop:t.layout.titleToLead}}>{lead.replace(/<br\s*\/?\s*>/g,'\n')}</Txt>}
   </Box>;

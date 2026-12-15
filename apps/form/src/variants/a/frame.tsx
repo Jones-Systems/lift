@@ -232,6 +232,8 @@ export function SimulatedChrome() {
           <TextScaleOverride fontScale={1}>
             <View style={s.statusTime}><Txt role="bodyStrong" numberOfLines={1} style={{ color: ink }}>9:41</Txt></View>
           </TextScaleOverride>
+          {/* Reserves the island's width so a narrow frame (320 pt) shrinks the ears instead of sliding icons under it. */}
+          <View style={s.statusIsland} />
           <View style={s.statusIcons}>
             <StatusGlyph name="signal" color={ink} />
             <StatusGlyph name="wifi" color={ink} />
@@ -443,8 +445,9 @@ const s = StyleSheet.create({
     position: 'absolute', top: 0, left: 0, right: 0, height: C.statusBarHeight, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: C.statusSideInset,
   },
-  statusTime: { width: C.statusTimeWidth, alignItems: 'center' },
-  statusIcons: { width: C.statusTimeWidth, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: C.statusIconGap },
+  statusTime: { flex: 1, maxWidth: C.statusTimeWidth, alignItems: 'center' },
+  statusIsland: { width: C.islandWidth + t.space.s8 },
+  statusIcons: { flex: 1, maxWidth: C.statusTimeWidth, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: C.statusIconGap },
   islandRow: { position: 'absolute', top: C.islandTop, left: 0, right: 0, alignItems: 'center' },
   island: { width: C.islandWidth, height: C.islandHeight, borderRadius: t.radius.capsule, backgroundColor: t.color.chrome.island },
   homeRow: { position: 'absolute', bottom: C.homeIndicatorBottom, left: 0, right: 0, alignItems: 'center' },

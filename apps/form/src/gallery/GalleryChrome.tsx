@@ -116,23 +116,32 @@ export function GalleryBar({ current, params, onNavigate, onIndex, onChange, not
   const large = params.text !== 'standard';
   const compact = useWindowDimensions().width < COMPACT_WINDOW;
   const largeLabel = params.text === 'large' ? 'Large ×2.35' : compact ? 'AX2' : 'Large (AX2)';
-  // Keep the selected destination in view: a narrow window scrolls the row so it never sits off the edge.
+  // Keep the selected destination in view. A chip that already fits leaves the row at its start, so the first chips
+  // are never cropped; one past the edge is centred, so the chips either side of it stay readable.
   const scroller = useRef<ScrollView>(null);
-  const offsets = useRef(new Map<string, number>());
+  const chips = useRef(new Map<string, { x: number; width: number }>());
+  const visible = useRef(0);
   const reveal = (key: string | null) => {
-    const x = offsets.current.get(key ?? 'index');
-    if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - t.space.s48), animated: false });
+    const chip = chips.current.get(key ?? 'index');
+    if (!chip || visible.current <= 0) return;
+    const fits = chip.x + chip.width + t.space.s16 <= visible.current;
+    const x = fits ? 0 : Math.max(0, chip.x + chip.width / 2 - visible.current / 2);
+    scroller.current?.scrollTo({ x, animated: false });
   };
   useEffect(() => { reveal(current); }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
-  const measured = (key: string) => (x: number) => {
-    offsets.current.set(key, x);
+  const measured = (key: string) => (chip: { x: number; width: number }) => {
+    chips.current.set(key, chip);
     if (key === (current ?? 'index')) reveal(current);
+  };
+  const measuredRow = (width: number) => {
+    visible.current = width;
+    reveal(current);
   };
   return (
     <View testID="gallery-bar" style={s.bar}>
       <View style={s.row}>
         <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={s.scroll} contentContainerStyle={s.destinations}
-          accessibilityRole="tablist" accessibilityLabel="Gallery destinations">
+          onLayout={({ nativeEvent }) => measuredRow(nativeEvent.layout.width)} accessibilityRole="tablist" accessibilityLabel="Gallery destinations">
           <BarChip testID="gallery-bar-index" label="Index" icon="list" selected={current === null} onPress={onIndex} onX={measured('index')} />
           {GALLERY_DESTINATIONS.map(destination => (
             <BarChip key={destination.key} testID={`gallery-bar-${destination.key}`} label={destination.label}
@@ -165,11 +174,11 @@ export function GalleryBar({ current, params, onNavigate, onIndex, onChange, not
 }
 
 function BarChip({ label, icon, selected, onPress, onX, testID }: {
-  label: string; icon?: 'list'; selected: boolean; onPress: () => void; onX: (x: number) => void; testID: string;
+  label: string; icon?: 'list'; selected: boolean; onPress: () => void; onX: (chip: { x: number; width: number }) => void; testID: string;
 }) {
   return (
     <Pressable testID={testID} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={label}
-      onLayout={({ nativeEvent }) => onX(nativeEvent.layout.x)}
+      onLayout={({ nativeEvent }) => onX({ x: nativeEvent.layout.x, width: nativeEvent.layout.width })}
       onPress={() => { if (!selected) { selectionHaptic(); onPress(); } }}
       style={({ pressed }) => [s.chip, selected && s.chipSelected, pressed && !selected && s.pressed]}>
       {icon ? <Icon name={icon} size={L.icon.inline} color={selected ? t.color.onAction : t.color.ink} /> : null}
