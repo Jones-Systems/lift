@@ -1,0 +1,391 @@
+// Account-scoped derived Movement Assessments and longitudinal Movement Capabilities. Only numbers, short coaching
+// text and a downsampled normalized bar path cross this boundary. Video, photos, frames and pose landmarks never do:
+// the request is refused on the device before dispatch, and every response is checked against the same contract.
+import { ApiError } from './transport';
+
+export const MOVEMENT_ASSESSMENT_SCHEMA_VERSION = 1 as const;
+export const MOVEMENT_CAPABILITIES_SCHEMA = 'form.movement-capabilities/v1' as const;
+export const MOVEMENT_EXERCISE_KINDS = ['squat', 'hack_squat', 'rdl', 'deadlift', 'bench_press', 'overhead_press'] as const;
+export const MOVEMENT_LIMITS = Object.freeze({ reps: 50, barPathPoints: 120, strengths: 8, issues: 12, listMax: 200 });
+
+export type MovementExerciseKind = typeof MOVEMENT_EXERCISE_KINDS[number];
+export type MovementCaptureMode = 'post_clip' | 'live';
+export type MovementRepStatus = 'pass' | 'warn' | 'issue';
+export type MovementSeverity = 'low' | 'medium' | 'high';
+
+export interface MovementCaptureProtocol {
+  cameraView: 'side' | 'oblique_45';
+  fps: number;
+  trackerMode: 'pose_only' | 'pose_and_plate';
+  plateCalibrated: boolean;
+  /** Present exactly when the plate is calibrated. */
+  plateDiameterMm: number | null;
+  protocolFingerprint: string;
+}
+export interface MovementSummary {
+  repCount: number;
+  validFrameRatio: number;
+  avgBottomKneeAngleDeg: number | null;
+  avgBottomThighAngleDeg: number | null;
+  avgTorsoLeanDeg: number | null;
+  avgEccentricSec: number | null;
+  avgConcentricSec: number | null;
+  maxHorizontalDriftPct: number | null;
+  /** Centimetres and metres per second exist only when `captureProtocol.plateCalibrated` is true. */
+  maxHorizontalDriftCm: number | null;
+  meanConcentricVelocityMs: number | null;
+  velocityLossPct: number | null;
+}
+export interface MovementRep {
+  repIndex: number;
+  bottomKneeAngleDeg: number | null;
+  bottomThighAngleDeg: number | null;
+  torsoLeanDeg: number | null;
+  eccentricSec: number | null;
+  pauseSec: number | null;
+  concentricSec: number | null;
+  horizontalDriftPct: number | null;
+  horizontalDriftCm: number | null;
+  meanVelocityMs: number | null;
+  status: MovementRepStatus;
+}
+/** One downsampled point of the bar path, normalized to the capture frame (0 to 1, clamp before saving). */
+export interface MovementBarPathPoint { x: number; y: number; phase: 'eccentric' | 'concentric'; repIndex: number }
+export interface MovementIssue { code: string; severity: MovementSeverity; title: string; cue: string; reps?: number[] }
+export interface MovementCritique { strengths: string[]; issues: MovementIssue[]; proportionAdjusted: boolean }
+export interface MovementCapabilityScores {
+  depthConsistency: number | null; tempoControl: number | null; barPathEfficiency: number | null;
+  romScore: number | null; overallScore: number;
+}
+export interface MovementAssessmentInput {
+  schemaVersion: typeof MOVEMENT_ASSESSMENT_SCHEMA_VERSION;
+  exerciseKind: MovementExerciseKind;
+  exerciseLabel?: string;
+  workoutSessionId?: string;
+  exerciseOccurrenceId?: string;
+  setId?: string;
+  setRevision?: number;
+  bodyScanId?: string;
+  captureMode: MovementCaptureMode;
+  captureProtocol: MovementCaptureProtocol;
+  summary: MovementSummary;
+  reps: MovementRep[];
+  barPathSummary?: MovementBarPathPoint[];
+  critique: MovementCritique;
+  capability: MovementCapabilityScores;
+}
+export type MovementAssessmentRecord = Readonly<MovementAssessmentInput & { id: string; accountId: string; createdAt: string }>;
+
+export type MovementTrendStatus = 'no_data' | 'insufficient_history' | 'trend';
+export interface MovementMetricTrend {
+  status: MovementTrendStatus; sampleCount: number; latest: number | null; baseline: number | null;
+  deltaFromBaseline: number | null; recentDelta: number | null;
+  direction: 'up' | 'down' | 'flat' | null;
+  /** 'unrated' for measures with no better or worse direction, such as tempo and velocity. */
+  assessment: 'improving' | 'declining' | 'steady' | 'unrated' | null;
+}
+export type MovementVelocityTrend = MovementMetricTrend | { status: 'uncalibrated'; sampleCount: 0 };
+export interface MovementFault { code: string; title: string; severity: MovementSeverity; occurrences: number; lastSeenAt: string }
+export const MOVEMENT_TREND_METRICS = ['overallScore', 'depthConsistency', 'tempoControl', 'barPathEfficiency',
+  'avgEccentricSec', 'maxHorizontalDriftPct'] as const;
+export type MovementTrendMetric = typeof MOVEMENT_TREND_METRICS[number];
+export interface MovementCohort {
+  protocolFingerprint: string;
+  /** The cohort holding the newest assessment. Others are history under a different protocol. */
+  isCurrent: boolean;
+  cameraView: MovementCaptureProtocol['cameraView']; trackerMode: MovementCaptureProtocol['trackerMode'];
+  plateCalibrated: boolean; plateDiameterMm: number | null; fps: number;
+  assessmentCount: number; captureModes: { post_clip: number; live: number };
+  firstAt: string; lastAt: string; latestAssessmentId: string;
+  metrics: Record<MovementTrendMetric, MovementMetricTrend>;
+  velocity: MovementVelocityTrend;
+  faults: {
+    counts: { recurring: number; resolved: number; new: number };
+    recurring: MovementFault[]; resolved: MovementFault[]; new: MovementFault[];
+  };
+}
+export interface MovementExerciseCapability {
+  exerciseKind: MovementExerciseKind; assessmentCount: number; latestAt: string;
+  /** `protocol_changed` means older assessments used another protocol and are reported, never compared. */
+  comparability: {
+    status: 'single_protocol' | 'protocol_changed'; currentProtocolFingerprint: string;
+    comparableAssessmentCount: number; excludedAssessmentCount: number;
+  };
+  cohorts: MovementCohort[];
+}
+export interface MovementCapabilities {
+  schema: typeof MOVEMENT_CAPABILITIES_SCHEMA; generatedAt: string;
+  window: { assessmentCount: number; limit: number; truncated: boolean };
+  exercises: MovementExerciseCapability[];
+}
+
+export interface MovementListFilters { exerciseKind?: MovementExerciseKind; workoutSessionId?: string; limit?: number }
+export type MovementAssessmentRequest = (path: string, method?: string, body?: unknown, key?: string) => Promise<unknown>;
+export interface MovementAssessmentStore {
+  saveMovementAssessment(input: MovementAssessmentInput, key: string): Promise<MovementAssessmentRecord>;
+  listMovementAssessments(filters?: MovementListFilters): Promise<readonly MovementAssessmentRecord[]>;
+  getMovementAssessment(id: string): Promise<MovementAssessmentRecord>;
+  deleteMovementAssessment(id: string, key: string): Promise<void>;
+  getMovementCapabilities(filters?: { exerciseKind?: MovementExerciseKind }): Promise<MovementCapabilities>;
+}
+
+const invalid = () => new ApiError(502, 'invalid_response', 'The saved movement assessment could not be read.');
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+function closed(value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
+  if (!record(value) || keys.some(key => !Object.hasOwn(value, key))
+    || Object.keys(value).some(key => !keys.includes(key) && !optional.includes(key))) throw invalid();
+  return value;
+}
+const number = (value: unknown, min: number, max: number): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw invalid();
+  return value;
+};
+const maybe = (value: unknown, min: number, max: number): number | null => value === null ? null : number(value, min, max);
+const integer = (value: unknown, min: number, max: number): number => {
+  if (!Number.isSafeInteger(value)) throw invalid();
+  return number(value, min, max);
+};
+const text = (value: unknown, max: number): string => {
+  if (typeof value !== 'string' || value.length < 1 || value.length > max) throw invalid();
+  return value;
+};
+const identifier = (value: unknown): string => {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(value)) throw invalid();
+  return value;
+};
+const instant = (value: unknown): string => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value))) throw invalid();
+  return value;
+};
+const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T => {
+  if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) throw invalid();
+  return value as T;
+};
+const array = (value: unknown, max: number): unknown[] => {
+  if (!Array.isArray(value) || value.length > max) throw invalid();
+  return value;
+};
+
+function decodeProtocol(value: unknown): MovementCaptureProtocol {
+  const row = closed(value, ['cameraView', 'fps', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'protocolFingerprint']);
+  if (typeof row.plateCalibrated !== 'boolean') throw invalid();
+  const diameter = maybe(row.plateDiameterMm, 50, 700);
+  if (row.plateCalibrated !== (diameter !== null)) throw invalid();
+  if (typeof row.protocolFingerprint !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/.test(row.protocolFingerprint)) throw invalid();
+  return Object.freeze({ cameraView: oneOf(row.cameraView, ['side', 'oblique_45'] as const), fps: number(row.fps, 1, 240),
+    trackerMode: oneOf(row.trackerMode, ['pose_only', 'pose_and_plate'] as const), plateCalibrated: row.plateCalibrated,
+    plateDiameterMm: diameter, protocolFingerprint: row.protocolFingerprint });
+}
+function decodeSummary(value: unknown): MovementSummary {
+  const row = closed(value, ['repCount', 'validFrameRatio', 'avgBottomKneeAngleDeg', 'avgBottomThighAngleDeg', 'avgTorsoLeanDeg',
+    'avgEccentricSec', 'avgConcentricSec', 'maxHorizontalDriftPct', 'maxHorizontalDriftCm', 'meanConcentricVelocityMs', 'velocityLossPct']);
+  return Object.freeze({ repCount: integer(row.repCount, 1, MOVEMENT_LIMITS.reps), validFrameRatio: number(row.validFrameRatio, 0, 1),
+    avgBottomKneeAngleDeg: maybe(row.avgBottomKneeAngleDeg, 0, 180), avgBottomThighAngleDeg: maybe(row.avgBottomThighAngleDeg, -180, 180),
+    avgTorsoLeanDeg: maybe(row.avgTorsoLeanDeg, -180, 180), avgEccentricSec: maybe(row.avgEccentricSec, 0, 60),
+    avgConcentricSec: maybe(row.avgConcentricSec, 0, 60), maxHorizontalDriftPct: maybe(row.maxHorizontalDriftPct, 0, 100),
+    maxHorizontalDriftCm: maybe(row.maxHorizontalDriftCm, 0, 200), meanConcentricVelocityMs: maybe(row.meanConcentricVelocityMs, 0, 5),
+    velocityLossPct: maybe(row.velocityLossPct, -100, 100) });
+}
+function decodeRep(value: unknown): MovementRep {
+  const row = closed(value, ['repIndex', 'bottomKneeAngleDeg', 'bottomThighAngleDeg', 'torsoLeanDeg', 'eccentricSec', 'pauseSec',
+    'concentricSec', 'horizontalDriftPct', 'horizontalDriftCm', 'meanVelocityMs', 'status']);
+  return Object.freeze({ repIndex: integer(row.repIndex, 1, MOVEMENT_LIMITS.reps), bottomKneeAngleDeg: maybe(row.bottomKneeAngleDeg, 0, 180),
+    bottomThighAngleDeg: maybe(row.bottomThighAngleDeg, -180, 180), torsoLeanDeg: maybe(row.torsoLeanDeg, -180, 180),
+    eccentricSec: maybe(row.eccentricSec, 0, 60), pauseSec: maybe(row.pauseSec, 0, 60), concentricSec: maybe(row.concentricSec, 0, 60),
+    horizontalDriftPct: maybe(row.horizontalDriftPct, 0, 100), horizontalDriftCm: maybe(row.horizontalDriftCm, 0, 200),
+    meanVelocityMs: maybe(row.meanVelocityMs, 0, 5), status: oneOf(row.status, ['pass', 'warn', 'issue'] as const) });
+}
+function decodeIssue(value: unknown): MovementIssue {
+  const row = closed(value, ['code', 'severity', 'title', 'cue'], ['reps']);
+  if (typeof row.code !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(row.code)) throw invalid();
+  const reps = row.reps === undefined ? undefined : array(row.reps, MOVEMENT_LIMITS.reps).map(rep => integer(rep, 1, MOVEMENT_LIMITS.reps));
+  return Object.freeze({ code: row.code, severity: oneOf(row.severity, ['low', 'medium', 'high'] as const), title: text(row.title, 80),
+    cue: text(row.cue, 240), ...(reps ? { reps } : {}) });
+}
+const score = (value: unknown) => number(value, 0, 100);
+
+export function decodeMovementAssessment(value: unknown): MovementAssessmentRecord {
+  const row = closed(value, ['id', 'accountId', 'createdAt', 'schemaVersion', 'exerciseKind', 'captureMode', 'captureProtocol', 'summary',
+    'reps', 'critique', 'capability'], ['exerciseLabel', 'workoutSessionId', 'exerciseOccurrenceId', 'setId', 'setRevision', 'bodyScanId', 'barPathSummary']);
+  if (row.schemaVersion !== MOVEMENT_ASSESSMENT_SCHEMA_VERSION || typeof row.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.id)
+    || typeof row.accountId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.accountId)) throw invalid();
+  const protocol = decodeProtocol(row.captureProtocol), summary = decodeSummary(row.summary);
+  const reps = array(row.reps, MOVEMENT_LIMITS.reps).map(decodeRep);
+  // Physical units never appear without a calibrated plate, in any layer of the saved result.
+  if (!protocol.plateCalibrated && (summary.maxHorizontalDriftCm !== null || summary.meanConcentricVelocityMs !== null
+    || reps.some(rep => rep.horizontalDriftCm !== null || rep.meanVelocityMs !== null))) throw invalid();
+  if (reps.length > summary.repCount || new Set(reps.map(rep => rep.repIndex)).size !== reps.length
+    || reps.some(rep => rep.repIndex > summary.repCount)) throw invalid();
+  const critique = closed(row.critique, ['strengths', 'issues', 'proportionAdjusted']);
+  if (typeof critique.proportionAdjusted !== 'boolean') throw invalid();
+  const capability = closed(row.capability, ['depthConsistency', 'tempoControl', 'barPathEfficiency', 'romScore', 'overallScore']);
+  const barPath = row.barPathSummary === undefined ? undefined : array(row.barPathSummary, MOVEMENT_LIMITS.barPathPoints).map(point => {
+    const item = closed(point, ['x', 'y', 'phase', 'repIndex']);
+    const repIndex = integer(item.repIndex, 1, summary.repCount);
+    return Object.freeze({ x: number(item.x, 0, 1), y: number(item.y, 0, 1), phase: oneOf(item.phase, ['eccentric', 'concentric'] as const), repIndex });
+  });
+  return Object.freeze({
+    id: row.id, accountId: row.accountId, createdAt: instant(row.createdAt), schemaVersion: MOVEMENT_ASSESSMENT_SCHEMA_VERSION,
+    exerciseKind: oneOf(row.exerciseKind, MOVEMENT_EXERCISE_KINDS), captureMode: oneOf(row.captureMode, ['post_clip', 'live'] as const),
+    ...(row.exerciseLabel === undefined ? {} : { exerciseLabel: text(row.exerciseLabel, 80) }),
+    ...(row.workoutSessionId === undefined ? {} : { workoutSessionId: identifier(row.workoutSessionId) }),
+    ...(row.exerciseOccurrenceId === undefined ? {} : { exerciseOccurrenceId: identifier(row.exerciseOccurrenceId) }),
+    ...(row.setId === undefined ? {} : { setId: identifier(row.setId) }),
+    ...(row.setRevision === undefined ? {} : { setRevision: integer(row.setRevision, 0, Number.MAX_SAFE_INTEGER) }),
+    ...(row.bodyScanId === undefined ? {} : { bodyScanId: identifier(row.bodyScanId) }),
+    captureProtocol: protocol, summary, reps: Object.freeze(reps) as MovementRep[],
+    ...(barPath ? { barPathSummary: Object.freeze(barPath) as MovementBarPathPoint[] } : {}),
+    critique: Object.freeze({ strengths: Object.freeze(array(critique.strengths, MOVEMENT_LIMITS.strengths).map(item => text(item, 160))) as string[],
+      issues: Object.freeze(array(critique.issues, MOVEMENT_LIMITS.issues).map(decodeIssue)) as MovementIssue[],
+      proportionAdjusted: critique.proportionAdjusted }),
+    capability: Object.freeze({ depthConsistency: capability.depthConsistency === null ? null : score(capability.depthConsistency),
+      tempoControl: capability.tempoControl === null ? null : score(capability.tempoControl),
+      barPathEfficiency: capability.barPathEfficiency === null ? null : score(capability.barPathEfficiency),
+      romScore: capability.romScore === null ? null : score(capability.romScore), overallScore: score(capability.overallScore) }),
+  });
+}
+
+function decodeTrend(value: unknown): MovementMetricTrend {
+  const row = closed(value, ['status', 'sampleCount', 'latest', 'baseline', 'deltaFromBaseline', 'recentDelta', 'direction', 'assessment']);
+  const status = oneOf(row.status, ['no_data', 'insufficient_history', 'trend'] as const);
+  const delta = (item: unknown) => maybe(item, -1e6, 1e6);
+  return Object.freeze({ status, sampleCount: integer(row.sampleCount, 0, 1000), latest: delta(row.latest), baseline: delta(row.baseline),
+    deltaFromBaseline: delta(row.deltaFromBaseline), recentDelta: delta(row.recentDelta),
+    direction: row.direction === null ? null : oneOf(row.direction, ['up', 'down', 'flat'] as const),
+    assessment: row.assessment === null ? null : oneOf(row.assessment, ['improving', 'declining', 'steady', 'unrated'] as const) });
+}
+function decodeUncalibrated(value: unknown): MovementVelocityTrend {
+  const row = closed(value, ['status', 'sampleCount']);
+  if (row.sampleCount !== 0) throw invalid();
+  return Object.freeze({ status: 'uncalibrated' as const, sampleCount: 0 as const });
+}
+function decodeFault(value: unknown): MovementFault {
+  const row = closed(value, ['code', 'title', 'severity', 'occurrences', 'lastSeenAt']);
+  return Object.freeze({ code: text(row.code, 64), title: text(row.title, 80), severity: oneOf(row.severity, ['low', 'medium', 'high'] as const),
+    occurrences: integer(row.occurrences, 1, 1000), lastSeenAt: instant(row.lastSeenAt) });
+}
+function decodeCohort(value: unknown): MovementCohort {
+  const row = closed(value, ['protocolFingerprint', 'isCurrent', 'cameraView', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'fps',
+    'assessmentCount', 'captureModes', 'firstAt', 'lastAt', 'latestAssessmentId', 'metrics', 'velocity', 'faults']);
+  if (typeof row.isCurrent !== 'boolean' || typeof row.plateCalibrated !== 'boolean' || typeof row.protocolFingerprint !== 'string') throw invalid();
+  const modes = closed(row.captureModes, ['post_clip', 'live']);
+  const metrics = closed(row.metrics, MOVEMENT_TREND_METRICS);
+  const faults = closed(row.faults, ['counts', 'recurring', 'resolved', 'new']);
+  const counts = closed(faults.counts, ['recurring', 'resolved', 'new']);
+  const list = (items: unknown) => Object.freeze(array(items, 100).map(decodeFault)) as MovementFault[];
+  const result = { recurring: list(faults.recurring), resolved: list(faults.resolved), new: list(faults.new) };
+  for (const kind of ['recurring', 'resolved', 'new'] as const) if (integer(counts[kind], 0, 100) !== result[kind].length) throw invalid();
+  const velocity: MovementVelocityTrend = record(row.velocity) && row.velocity.status === 'uncalibrated'
+    ? decodeUncalibrated(row.velocity) : decodeTrend(row.velocity);
+  // An uncalibrated protocol can never report a physical velocity trend.
+  if (!row.plateCalibrated && velocity.status !== 'uncalibrated') throw invalid();
+  return Object.freeze({
+    protocolFingerprint: row.protocolFingerprint, isCurrent: row.isCurrent,
+    cameraView: oneOf(row.cameraView, ['side', 'oblique_45'] as const), trackerMode: oneOf(row.trackerMode, ['pose_only', 'pose_and_plate'] as const),
+    plateCalibrated: row.plateCalibrated, plateDiameterMm: maybe(row.plateDiameterMm, 50, 700), fps: number(row.fps, 1, 240),
+    assessmentCount: integer(row.assessmentCount, 1, 1000),
+    captureModes: Object.freeze({ post_clip: integer(modes.post_clip, 0, 1000), live: integer(modes.live, 0, 1000) }),
+    firstAt: instant(row.firstAt), lastAt: instant(row.lastAt), latestAssessmentId: text(row.latestAssessmentId, 64),
+    metrics: Object.freeze(Object.fromEntries(MOVEMENT_TREND_METRICS.map(id => [id, decodeTrend(metrics[id])]))) as MovementCohort['metrics'],
+    velocity,
+    faults: Object.freeze({ counts: Object.freeze({ recurring: result.recurring.length, resolved: result.resolved.length, new: result.new.length }), ...result }),
+  });
+}
+
+export function decodeMovementCapabilities(value: unknown): MovementCapabilities {
+  const row = closed(value, ['schema', 'generatedAt', 'window', 'exercises']);
+  if (row.schema !== MOVEMENT_CAPABILITIES_SCHEMA) throw invalid();
+  const window = closed(row.window, ['assessmentCount', 'limit', 'truncated']);
+  if (typeof window.truncated !== 'boolean') throw invalid();
+  const exercises = array(row.exercises, MOVEMENT_EXERCISE_KINDS.length).map(item => {
+    const exercise = closed(item, ['exerciseKind', 'assessmentCount', 'latestAt', 'comparability', 'cohorts']);
+    const comparability = closed(exercise.comparability, ['status', 'currentProtocolFingerprint', 'comparableAssessmentCount', 'excludedAssessmentCount']);
+    const cohorts = array(exercise.cohorts, 100).map(decodeCohort);
+    const status = oneOf(comparability.status, ['single_protocol', 'protocol_changed'] as const);
+    // The server never mixes protocols in a comparison; a response that does is refused rather than displayed.
+    if (cohorts.length < 1 || (status === 'single_protocol') !== (cohorts.length === 1) || cohorts.filter(cohort => cohort.isCurrent).length !== 1
+      || cohorts.some(cohort => cohort.isCurrent && cohort.protocolFingerprint !== comparability.currentProtocolFingerprint)) throw invalid();
+    return Object.freeze({ exerciseKind: oneOf(exercise.exerciseKind, MOVEMENT_EXERCISE_KINDS), assessmentCount: integer(exercise.assessmentCount, 1, 1000),
+      latestAt: instant(exercise.latestAt),
+      comparability: Object.freeze({ status, currentProtocolFingerprint: text(comparability.currentProtocolFingerprint, 96),
+        comparableAssessmentCount: integer(comparability.comparableAssessmentCount, 1, 1000),
+        excludedAssessmentCount: integer(comparability.excludedAssessmentCount, 0, 1000) }),
+      cohorts: Object.freeze(cohorts) as MovementCohort[] });
+  });
+  return Object.freeze({ schema: MOVEMENT_CAPABILITIES_SCHEMA, generatedAt: instant(row.generatedAt),
+    window: Object.freeze({ assessmentCount: integer(window.assessmentCount, 0, 1000), limit: integer(window.limit, 1, 1000), truncated: window.truncated }),
+    exercises: Object.freeze(exercises) as MovementExerciseCapability[] });
+}
+
+const mediaKey = /video|frame|image|photo|picture|pixel|jpe?g|png|heic|base64|bytes|blob|data.?url|uri|url|landmark|joint|keypoint|skeleton|exif|location|gps|media|thumbnail|snapshot|audio|recording/i;
+/** Raw media never leaves the device, not even to be refused: a payload with a media-like field is stopped here. */
+function assertDerivedOnly(value: unknown, depth = 0): void {
+  const refuse = () => new ApiError(422, 'movement_assessment_media_forbidden', 'Movement assessments keep numbers only, never video or photos.');
+  if (depth > 6) throw refuse();
+  if (typeof value === 'string') { if (value.length > 256 || /^data:/.test(value)) throw refuse(); return; }
+  if (Array.isArray(value)) { if (value.length > 256) throw refuse(); value.forEach(item => assertDerivedOnly(item, depth + 1)); return; }
+  if (record(value)) for (const [key, child] of Object.entries(value)) {
+    if (key !== 'validFrameRatio' && mediaKey.test(key)) throw refuse();
+    assertDerivedOnly(child, depth + 1);
+  }
+}
+
+const assessmentId = (id: string) => {
+  // "capabilities" is a sibling route, never an assessment.
+  if (typeof id !== 'string' || id === 'capabilities' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) throw new ApiError(422, 'movement_assessment_invalid_input', 'Choose a saved assessment.');
+  return encodeURIComponent(id);
+};
+function query(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) if (value !== undefined) search.set(name, String(value));
+  return search.size ? `?${search}` : '';
+}
+function listQuery(filters: MovementListFilters = {}): string {
+  if (filters.exerciseKind !== undefined && !(MOVEMENT_EXERCISE_KINDS as readonly string[]).includes(filters.exerciseKind)
+    || filters.workoutSessionId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(filters.workoutSessionId)
+    || filters.limit !== undefined && !(Number.isSafeInteger(filters.limit) && filters.limit >= 1 && filters.limit <= MOVEMENT_LIMITS.listMax)) {
+    throw new ApiError(422, 'movement_assessment_invalid_input', 'Choose a valid assessment filter.');
+  }
+  return query({ exerciseKind: filters.exerciseKind, workoutSessionId: filters.workoutSessionId, limit: filters.limit });
+}
+
+/**
+ * Every response is checked against the original account session before it is returned, so a late result from
+ * a previous sign-in can never surface in the current one.
+ */
+export function createMovementAssessmentStore(request: MovementAssessmentRequest, isCurrent: () => boolean): MovementAssessmentStore {
+  const changed = (write: boolean) => new ApiError(409, 'session_changed',
+    'The account session changed. Check the original account before repeating a change.', false, write);
+  const call = async (path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> => {
+    if (!isCurrent()) throw changed(false);
+    const result = await request(path, method, body, key);
+    if (!isCurrent()) throw changed(method !== 'GET');
+    return result;
+  };
+  return Object.freeze({
+    async saveMovementAssessment(input, key) {
+      assertDerivedOnly(input);
+      return decodeMovementAssessment(await call('/v1/movement-assessments', 'POST', input, key));
+    },
+    async listMovementAssessments(filters) {
+      const path = `/v1/movement-assessments${listQuery(filters)}`;
+      const row = closed(await call(path), ['items']);
+      return Object.freeze(array(row.items, MOVEMENT_LIMITS.listMax).map(decodeMovementAssessment));
+    },
+    async getMovementAssessment(id) {
+      const result = decodeMovementAssessment(await call(`/v1/movement-assessments/${assessmentId(id)}`));
+      if (result.id !== id) throw invalid();
+      return result;
+    },
+    async deleteMovementAssessment(id, key) {
+      const row = closed(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id']);
+      if (row.deleted !== true || row.id !== id) throw invalid();
+    },
+    async getMovementCapabilities(filters) {
+      if (filters?.exerciseKind !== undefined && !(MOVEMENT_EXERCISE_KINDS as readonly string[]).includes(filters.exerciseKind)) {
+        throw new ApiError(422, 'movement_assessment_invalid_input', 'Choose a valid exercise.');
+      }
+      return decodeMovementCapabilities(await call(`/v1/movement-assessments/capabilities${query({ exerciseKind: filters?.exerciseKind })}`));
+    },
+  } satisfies MovementAssessmentStore);
+}

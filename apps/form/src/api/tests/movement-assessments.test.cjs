@@ -1,0 +1,195 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const root = path.resolve(__dirname, '../..'), cache = new Map();
+function load(relative) {
+  const file = path.resolve(root, relative);
+  assert.ok(file.startsWith(root + path.sep));
+  if (cache.has(file)) return cache.get(file).exports;
+  const module = { exports: {} }; cache.set(file, module);
+  const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
+  new Function('require', 'module', 'exports', code)(name => {
+    assert.ok(name.startsWith('.'));
+    return load(path.relative(root, path.resolve(path.dirname(file), name + '.ts')));
+  }, module, module.exports);
+  return module.exports;
+}
+const { createMovementAssessmentStore, decodeMovementAssessment, decodeMovementCapabilities } = load('api/movementAssessments.ts');
+const { ApiError } = load('api/transport.ts');
+
+const id = '0b6f8a2e-1c1d-4c55-9f00-000000000001';
+const calibrated = { cameraView: 'side', fps: 30, trackerMode: 'pose_and_plate', plateCalibrated: true, plateDiameterMm: 450,
+  protocolFingerprint: 'side-30-plate-450-v1' };
+const uncalibrated = { cameraView: 'side', fps: 30, trackerMode: 'pose_only', plateCalibrated: false, plateDiameterMm: null,
+  protocolFingerprint: 'side-30-pose-v1' };
+const rep = (repIndex, changes = {}) => ({ repIndex, bottomKneeAngleDeg: 78, bottomThighAngleDeg: -4, torsoLeanDeg: 38, eccentricSec: 2.1,
+  pauseSec: 0.3, concentricSec: 1.1, horizontalDriftPct: 2.4, horizontalDriftCm: 3.1, meanVelocityMs: 0.52, status: 'pass', ...changes });
+const input = (changes = {}) => ({
+  schemaVersion: 1, exerciseKind: 'squat', exerciseLabel: 'High-bar squat', workoutSessionId: 'session-1', exerciseOccurrenceId: 'occurrence-1',
+  setId: 'set-1', setRevision: 2, bodyScanId: id, captureMode: 'post_clip', captureProtocol: calibrated,
+  summary: { repCount: 2, validFrameRatio: 0.96, avgBottomKneeAngleDeg: 78, avgBottomThighAngleDeg: -4, avgTorsoLeanDeg: 38,
+    avgEccentricSec: 2.1, avgConcentricSec: 1.1, maxHorizontalDriftPct: 3.2, maxHorizontalDriftCm: 4.1, meanConcentricVelocityMs: 0.52,
+    velocityLossPct: 6 },
+  reps: [rep(1), rep(2, { status: 'warn' })],
+  barPathSummary: [{ x: 0.5, y: 0.1, phase: 'eccentric', repIndex: 1 }, { x: 0.5, y: 0.9, phase: 'concentric', repIndex: 2 }],
+  critique: { strengths: ['Consistent depth'], issues: [{ code: 'knee_cave', severity: 'medium', title: 'Knees cave in', cue: 'Push the knees out.', reps: [2] }],
+    proportionAdjusted: true },
+  capability: { depthConsistency: 80, tempoControl: null, barPathEfficiency: 75, romScore: 88, overallScore: 72 },
+  ...changes,
+});
+const saved = (changes = {}) => ({ ...input(), id, accountId: 'a1b2c3d4-0000-4000-8000-000000000002', createdAt: '2026-12-15T10:00:01.000Z', ...changes });
+const trend = (latest, changes = {}) => ({ status: 'trend', sampleCount: 4, latest, baseline: latest - 5, deltaFromBaseline: 5, recentDelta: 4,
+  direction: 'up', assessment: 'improving', ...changes });
+const fault = (code) => ({ code, title: code, severity: 'medium', occurrences: 2, lastSeenAt: '2026-12-15T10:00:00.000Z' });
+const cohort = (changes = {}) => ({
+  protocolFingerprint: 'side-30-plate-450-v1', isCurrent: true, cameraView: 'side', trackerMode: 'pose_and_plate', plateCalibrated: true,
+  plateDiameterMm: 450, fps: 30, assessmentCount: 4, captureModes: { post_clip: 3, live: 1 },
+  firstAt: '2026-12-01T10:00:00.000Z', lastAt: '2026-12-15T10:00:00.000Z', latestAssessmentId: id,
+  metrics: { overallScore: trend(78), depthConsistency: trend(76), tempoControl: trend(60, { assessment: 'steady', direction: 'flat' }),
+    barPathEfficiency: { status: 'no_data', sampleCount: 0, latest: null, baseline: null, deltaFromBaseline: null, recentDelta: null, direction: null, assessment: null },
+    avgEccentricSec: trend(3.5, { assessment: 'unrated' }), maxHorizontalDriftPct: trend(3, { direction: 'down' }) },
+  velocity: trend(0.58, { assessment: 'unrated' }),
+  faults: { counts: { recurring: 1, resolved: 1, new: 0 }, recurring: [fault('torso_lean')], resolved: [fault('heel_rise')], new: [] },
+  ...changes,
+});
+const capabilities = (changes = {}) => ({
+  schema: 'form.movement-capabilities/v1', generatedAt: '2026-12-15T12:00:00.000Z', window: { assessmentCount: 4, limit: 500, truncated: false },
+  exercises: [{ exerciseKind: 'squat', assessmentCount: 4, latestAt: '2026-12-15T10:00:00.000Z',
+    comparability: { status: 'single_protocol', currentProtocolFingerprint: 'side-30-plate-450-v1', comparableAssessmentCount: 4, excludedAssessmentCount: 0 },
+    cohorts: [cohort()] }],
+  ...changes,
+});
+function fixture(respond) {
+  const calls = [], state = { current: true };
+  const store = createMovementAssessmentStore(async (...args) => { calls.push(args); return respond(...args); }, () => state.current);
+  return { calls, state, store };
+}
+
+test('save, list, get, delete and capabilities use the exact contract, paths and keys', async () => {
+  const f = fixture(async (url, method) => {
+    if (method === 'POST') return saved();
+    if (method === 'DELETE') return { deleted: true, id };
+    if (url.startsWith('/v1/movement-assessments/capabilities')) return capabilities();
+    if (url === `/v1/movement-assessments/${id}`) return saved();
+    return { items: [saved(), saved({ id: 'second' })] };
+  });
+  const value = input();
+  assert.equal((await f.store.saveMovementAssessment(value, 'intent-1')).id, id);
+  assert.deepEqual(f.calls[0], ['/v1/movement-assessments', 'POST', value, 'intent-1']);
+  assert.equal((await f.store.listMovementAssessments()).length, 2);
+  assert.equal((await f.store.listMovementAssessments({ exerciseKind: 'squat', workoutSessionId: 'session-1', limit: 10 })).length, 2);
+  assert.equal((await f.store.getMovementAssessment(id)).captureProtocol.protocolFingerprint, 'side-30-plate-450-v1');
+  await f.store.deleteMovementAssessment(id, 'intent-2');
+  assert.equal((await f.store.getMovementCapabilities({ exerciseKind: 'squat' })).exercises[0].cohorts[0].metrics.overallScore.latest, 78);
+  await f.store.getMovementCapabilities();
+  assert.deepEqual(f.calls.slice(1).map(call => call.slice(0, 2)), [
+    ['/v1/movement-assessments', 'GET'],
+    ['/v1/movement-assessments?exerciseKind=squat&workoutSessionId=session-1&limit=10', 'GET'],
+    [`/v1/movement-assessments/${id}`, 'GET'], [`/v1/movement-assessments/${id}`, 'DELETE'],
+    ['/v1/movement-assessments/capabilities?exerciseKind=squat', 'GET'], ['/v1/movement-assessments/capabilities', 'GET']]);
+  assert.equal(f.calls[4][3], 'intent-2');
+});
+
+test('raw media and unsafe requests are refused before dispatch', async () => {
+  const f = fixture(async () => saved());
+  for (const changes of [{ video: 'x' }, { frames: [] }, { photo: 'x' }, { rawMedia: {} }, { blob: 'x' }, { dataUrl: 'x' }, { videoBase64: 'x' },
+    { captureProtocol: { ...calibrated, frameUri: 'x' } }, { exerciseLabel: 'data:image/png;base64,AAAA' },
+    { critique: { strengths: ['x'.repeat(300)], issues: [], proportionAdjusted: false } }]) {
+    await assert.rejects(f.store.saveMovementAssessment(input(changes), 'k'), { code: 'movement_assessment_media_forbidden' }, JSON.stringify(changes).slice(0, 60));
+  }
+  // validFrameRatio is a number, not frame content.
+  await f.store.saveMovementAssessment(input(), 'ok');
+  assert.equal(f.calls.length, 1);
+  await assert.rejects(f.store.getMovementAssessment('../x'), { code: 'movement_assessment_invalid_input' });
+  await assert.rejects(f.store.getMovementAssessment('capabilities'), { code: 'movement_assessment_invalid_input' });
+  await assert.rejects(f.store.deleteMovementAssessment('../x', 'k'), { code: 'movement_assessment_invalid_input' });
+  await assert.rejects(f.store.listMovementAssessments({ limit: 0 }), { code: 'movement_assessment_invalid_input' });
+  await assert.rejects(f.store.listMovementAssessments({ limit: 201 }), { code: 'movement_assessment_invalid_input' });
+  await assert.rejects(f.store.listMovementAssessments({ exerciseKind: 'curl' }), { code: 'movement_assessment_invalid_input' });
+  await assert.rejects(f.store.getMovementCapabilities({ exerciseKind: 'curl' }), { code: 'movement_assessment_invalid_input' });
+  assert.equal(f.calls.length, 1);
+});
+
+test('responses from another sign-in are refused, and writes after a switch report an unknown effect', async () => {
+  let release;
+  const f = fixture(() => new Promise(resolve => { release = resolve; }));
+  const pending = f.store.saveMovementAssessment(input(), 'intent-1');
+  f.state.current = false;
+  release(saved());
+  await assert.rejects(pending, error => error instanceof ApiError && error.code === 'session_changed' && error.originalEffectUnknown === true);
+  await assert.rejects(f.store.listMovementAssessments(), { code: 'session_changed' });
+  await assert.rejects(f.store.getMovementCapabilities(), { code: 'session_changed' });
+  assert.equal(f.calls.length, 1);
+});
+
+test('saved assessments decode, freeze and keep optional linkage optional', () => {
+  const full = decodeMovementAssessment(saved());
+  assert.equal(full.setRevision, 2);
+  assert.ok(Object.isFrozen(full) && Object.isFrozen(full.reps) && Object.isFrozen(full.captureProtocol));
+  const { exerciseLabel, workoutSessionId, exerciseOccurrenceId, setId, setRevision, bodyScanId, barPathSummary, ...bare } = saved();
+  const minimal = decodeMovementAssessment(bare);
+  assert.equal(minimal.workoutSessionId, undefined);
+  assert.equal(Object.hasOwn(minimal, 'barPathSummary'), false);
+  assert.ok(exerciseLabel && workoutSessionId && exerciseOccurrenceId && setId && setRevision !== undefined && bodyScanId && barPathSummary);
+});
+
+test('malformed or widened server results are rejected rather than displayed', () => {
+  const dry = (changes = {}) => saved({
+    captureProtocol: uncalibrated,
+    summary: { ...input().summary, maxHorizontalDriftCm: null, meanConcentricVelocityMs: null },
+    reps: [rep(1, { horizontalDriftCm: null, meanVelocityMs: null }), rep(2, { horizontalDriftCm: null, meanVelocityMs: null })], ...changes });
+  assert.doesNotThrow(() => decodeMovementAssessment(dry()));
+  for (const value of [
+    { ...saved(), video: 'x' }, saved({ schemaVersion: 2 }), saved({ exerciseKind: 'curl' }), saved({ captureMode: 'upload' }),
+    saved({ id: '../other' }), saved({ createdAt: 'yesterday' }),
+    saved({ captureProtocol: { ...calibrated, plateDiameterMm: null } }),
+    saved({ captureProtocol: { ...uncalibrated, plateDiameterMm: 450 } }),
+    saved({ captureProtocol: { ...calibrated, protocolFingerprint: 'x' } }),
+    // Physical units without calibration, in the summary or in a rep.
+    dry({ summary: { ...input().summary, maxHorizontalDriftCm: 3, meanConcentricVelocityMs: null } }),
+    dry({ summary: { ...input().summary, maxHorizontalDriftCm: null } }),
+    dry({ reps: [rep(1, { horizontalDriftCm: null }), rep(2, { horizontalDriftCm: null, meanVelocityMs: null })] }),
+    saved({ capability: { ...input().capability, overallScore: 101 } }), saved({ capability: { ...input().capability, overallScore: undefined } }),
+    saved({ summary: { ...input().summary, repCount: 0 } }), saved({ summary: { ...input().summary, validFrameRatio: 2 } }),
+    saved({ reps: [rep(1), rep(1)] }), saved({ reps: [rep(1), rep(3)] }),
+    saved({ barPathSummary: [{ x: 2, y: 0, phase: 'eccentric', repIndex: 1 }] }),
+    saved({ barPathSummary: [{ x: 0.5, y: 0.5, phase: 'sideways', repIndex: 1 }] }),
+    saved({ barPathSummary: Array.from({ length: 121 }, () => ({ x: 0.5, y: 0.5, phase: 'concentric', repIndex: 1 })) }),
+    saved({ critique: { ...input().critique, issues: [{ ...input().critique.issues[0], code: 'Bad Code' }] } }),
+    saved({ critique: { ...input().critique, issues: [{ ...input().critique.issues[0], severity: 'urgent' }] } }),
+  ]) assert.throws(() => decodeMovementAssessment(value), { code: 'invalid_response' });
+});
+
+test('capabilities decode with per-protocol cohorts and refuse mixed or contradictory results', () => {
+  const decoded = decodeMovementCapabilities(capabilities());
+  assert.equal(decoded.exercises[0].cohorts[0].faults.counts.recurring, 1);
+  assert.equal(decoded.exercises[0].cohorts[0].velocity.status, 'trend');
+  assert.ok(Object.isFrozen(decoded) && Object.isFrozen(decoded.exercises[0].cohorts[0].metrics));
+  assert.deepEqual(decodeMovementCapabilities(capabilities({ exercises: [] })).exercises, []);
+
+  const changed = capabilities({ exercises: [{ ...capabilities().exercises[0], assessmentCount: 6,
+    comparability: { status: 'protocol_changed', currentProtocolFingerprint: 'side-30-pose-v1', comparableAssessmentCount: 2, excludedAssessmentCount: 4 },
+    cohorts: [cohort({ protocolFingerprint: 'side-30-pose-v1', plateCalibrated: false, plateDiameterMm: null, trackerMode: 'pose_only',
+      assessmentCount: 2, velocity: { status: 'uncalibrated', sampleCount: 0 } }), cohort({ isCurrent: false })] }] });
+  const mixed = decodeMovementCapabilities(changed).exercises[0];
+  assert.equal(mixed.comparability.status, 'protocol_changed');
+  assert.deepEqual(mixed.cohorts.map(item => item.isCurrent), [true, false]);
+
+  const bad = (mutate) => { const value = capabilities(); mutate(value.exercises[0]); return value; };
+  for (const value of [
+    capabilities({ schema: 'other' }),
+    capabilities({ window: { assessmentCount: 4, limit: 500, truncated: 'no' } }),
+    bad(exercise => { exercise.comparability.status = 'protocol_changed'; }),
+    bad(exercise => { exercise.cohorts.push(cohort({ isCurrent: false })); }),
+    bad(exercise => { exercise.cohorts[0].isCurrent = false; }),
+    bad(exercise => { exercise.comparability.currentProtocolFingerprint = 'someone-else-1'; }),
+    bad(exercise => { exercise.cohorts[0].plateCalibrated = false; }),
+    bad(exercise => { exercise.cohorts[0].faults.counts.recurring = 3; }),
+    bad(exercise => { exercise.cohorts[0].metrics.overallScore.direction = 'sideways'; }),
+    bad(exercise => { delete exercise.cohorts[0].metrics.tempoControl; }),
+    bad(exercise => { exercise.exerciseKind = 'curl'; }),
+  ]) assert.throws(() => decodeMovementCapabilities(value), { code: 'invalid_response' });
+});
