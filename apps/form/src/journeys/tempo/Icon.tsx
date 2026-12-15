@@ -21,6 +21,7 @@ const paths = {
   info: 'M12 11v5m0-9v.3',
   person: 'M4 20c0-8 16-8 16 0',
   mark: 'M8 7 4 20M15 5l-4 13M22 3l-4 13',
+  replay: 'M20 4v5h-5M20 9a8.5 8.5 0 1 0 .5 5',
 };
 
 export type SymbolName = keyof typeof paths;

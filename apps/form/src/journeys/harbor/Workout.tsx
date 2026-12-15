@@ -4,11 +4,13 @@ import { Pressable, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { clockText } from '../dates';
 import type { Journey, Rest, Training } from '../model';
+import type { Move } from '../port';
+import { useDemo } from '../shared/demo';
 import { SourceFields } from '../shared/SourceFields';
 import { entryText } from '../shared/Workout';
 import { Brand, Button, Copy, Footer, Round, Row, Scroll, Symbol, waitReason } from './controls';
 import { Constraints, Fields, target } from './Fields';
-import { Stage, usePlayback } from './Scenery';
+import { Stage } from './Scenery';
 import { color, motion, s, size } from './tokens';
 
 type Live = { j: Journey; run: Training };
@@ -104,9 +106,33 @@ function Review({ j, run }: Live) {
   </>;
 }
 
+/** The cue shown during the set, with which of the movement's cues is active and a way to choose another. */
+function Cue({ j, move, cue }: { j: Journey; move: Move; cue: string }) {
+  const options = move.cues.includes(cue) ? move.cues : [cue];
+  const index = options.indexOf(cue);
+  const chosen = !!j.data.primary[move.id];
+  const place = options.length > 1 ? ' · ' + (index + 1) + ' of ' + options.length : '';
+  return <Pressable testID="workout-cue" accessibilityRole="button"
+    accessibilityLabel={(chosen ? 'Your cue' : 'Cue') + place + '. ' + cue}
+    accessibilityHint="Choose which cue shows first." onPress={() => j.go('cues', { guide: move })}
+    style={({ pressed }) => [s.cue, !!j.block && s.timedShortcut, pressed && s.press]}>
+    <View style={[s.fill, s.compactStack]}>
+      <View style={s.line}>
+        <Symbol name="pin" tint={color.action} width={size.small} />
+        <Copy face="detail" style={s.actionText}>{(chosen ? 'Your cue' : 'Cue') + place}</Copy>
+      </View>
+      <Copy face="label">{cue}</Copy>
+    </View>
+    {options.length > 1 && <View style={s.dots}>
+      {options.map((option, i) => <View key={option} style={[s.dot, i === index && s.dotOn]} />)}
+    </View>}
+    <Symbol name="next" tint={color.muted} width={size.small} />
+  </Pressable>;
+}
+
 function Working({ j, run }: Live) {
   const { move, cue, number, editing, session } = run;
-  const playback = usePlayback(j.quiet);
+  const demo = useDemo(j.quiet);
   const reason = waitReason(j);
   const unit = j.data.prefs.unit;
   const source = move.kind.startsWith('source-');
@@ -117,14 +143,14 @@ function Working({ j, run }: Live) {
     : 'Check the set details before saving.');
   return <>
     <Scroll safe key={move.key + '-' + number + (editing?.id ?? '')} testID="harbor-workout">
-      <Heading j={j} run={run} right={move.movement ? playback.control :
+      <Heading j={j} run={run} right={move.movement ? undefined :
         <Round label="Movement guide" icon="info" onPress={onGuide} />} />
       <View style={s.inset}>
         <Copy testID="workout-movement" accessibilityRole="header" face="work">{move.name}</Copy>
-        {cue ? <Copy style={[s.muted, s.shortcut, !!j.block && s.timedShortcut]}>{cue}</Copy> : null}
+        {cue ? <Cue j={j} move={move} cue={cue} /> : null}
       </View>
       {move.movement
-        ? <Stage move={move} compact={!!j.block} playback={playback} onGuide={onGuide} onCues={onCues} />
+        ? <Stage move={move} compact={!!j.block} demo={demo} onGuide={onGuide} />
         : <View style={[s.inset, s.group, s.block]}>
           <Copy face="small" style={s.muted}>No demonstration available for this movement.</Copy>
           {move.steps.filter(step => step !== cue).map((step, n) => <Copy key={n}>{step}</Copy>)}

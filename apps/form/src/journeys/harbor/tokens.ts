@@ -18,6 +18,7 @@ export const paths = {
   play: 'M6 5c0-1.4 1-2 2.2-1.2l11.5 7q1.8 1.2 0 2.4l-11.5 7C7 21 6 20.4 6 19Z',
   pause: 'M8 5v14M16 5v14', step: 'M5 5l10 7-10 7ZM19 5v14',
   undo: 'M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7',
+  replay: 'M20 4v5h-5M20 9a8.5 8.5 0 1 0 .5 5', pin: 'M9 4h6l-1 6 3 3H7l3-3ZM12 13v7',
 };
 
 export const color = {
@@ -157,6 +158,17 @@ export const s = StyleSheet.create({
   passed: { backgroundColor: color.action },
   stage: { width: '100%', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   stageArt: { position: 'absolute', width: size.wide, height: size.wide / size.ratio, opacity: 0.36 },
+  transport: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: size.tap, marginTop: 4 },
+  control: { height: size.tap, minWidth: size.tap, paddingHorizontal: 4, borderRadius: 100, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: color.mist },
+  controlOn: { backgroundColor: color.action },
+  onAction: { color: color.white },
+  cue: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: size.tap, marginTop: 10, paddingVertical: 8,
+    paddingLeft: 12, paddingRight: 4, borderLeftWidth: 4, borderLeftColor: color.action, borderRadius: 4,
+    backgroundColor: color.mist },
+  dots: { flexDirection: 'row', gap: 4, alignItems: 'center' },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: color.line },
+  dotOn: { width: 16, backgroundColor: color.action },
   figure: { width: '100%' },
   setHeader: { paddingTop: 6, marginBottom: 4, borderTopWidth: 1, borderTopColor: color.line },
   editors: { marginTop: 16, gap: 18, flexDirection: 'row', alignItems: 'flex-start' },

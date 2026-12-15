@@ -1,11 +1,12 @@
 import React, { useEffect, useId, useState, type ReactNode } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Athlete } from '../athlete/Athlete';
 import type { Guide } from '../port';
-import { Button, Copy, Round, useHarbor } from './controls';
-import { haze, motion, s, size } from './tokens';
+import type { Demo } from '../shared/demo';
+import { Copy, Symbol, useHarbor, type SymbolName } from './controls';
+import { color, haze, motion, s, size } from './tokens';
 
 const dawn = require('../../../assets/journeys/dawn.jpg');
 const day = require('../../../assets/journeys/day.jpg');
@@ -64,22 +65,34 @@ export function Hero({ heading, header, children, finished = false, quiet, inset
   </>;
 }
 
-export function usePlayback(quiet: boolean) {
-  const [paused, setPaused] = useState(false);
-  const [phase, setPhase] = useState(size.still);
-  return {
-    playing: !quiet && !paused, phase: quiet ? phase : undefined,
-    control: <Round icon={quiet ? 'step' : paused ? 'play' : 'pause'}
-      label={quiet ? 'Next demonstration pose' : paused ? 'Play demonstration' : 'Pause demonstration'}
-      onPress={() => quiet ? setPhase(p => (p + size.phaseStep) % 1) : setPaused(p => !p)} />,
-  };
+function Control({ icon, label, selected, value, onPress, text }: {
+  icon?: SymbolName; label: string; selected?: boolean; value?: string; onPress(): void; text?: string;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    accessibilityState={selected === undefined ? undefined : { selected }} accessibilityValue={value ? { text: value } : undefined}
+    style={({ pressed }) => [s.control, selected && s.controlOn, pressed && s.press]}>
+    {icon ? <Symbol name={icon} tint={selected ? color.white : color.ink} width={size.small} />
+      : <Copy face="detail" style={selected && s.onAction}>{text}</Copy>}
+  </Pressable>;
 }
 
-type StageProps = {
-  move: Guide; playback: ReturnType<typeof usePlayback>; compact?: boolean;
-  onGuide?: () => void; onCues?: () => void;
-};
-export function Stage({ move, playback, compact, onGuide, onCues }: StageProps) {
+/** Demonstration transport: frequent controls act at once; reduced motion keeps a still that steps by hand. */
+export function Transport({ demo, onGuide }: { demo: Demo; onGuide?: () => void }) {
+  const status = demo.pose ? demo.pose + (demo.quiet ? ' · still pose' : '') : demo.slow ? 'Half speed' : demo.held ? 'Paused' : undefined;
+  return <View style={[s.transport, s.inset]}>
+    {!demo.quiet && <>
+      <Control icon={demo.held ? 'play' : 'pause'} label={demo.held ? 'Play demonstration' : 'Pause demonstration'} onPress={demo.toggle} />
+      <Control icon="replay" label="Replay demonstration" onPress={demo.replay} />
+      <Control text="½×" label="Half speed" selected={demo.slow} onPress={demo.slower} />
+    </>}
+    <Copy face="small" accessibilityLiveRegion="polite" numberOfLines={1} style={[s.fill, s.muted, demo.quiet ? undefined : s.center]}>{status ?? ''}</Copy>
+    <Control icon="step" label="Next key pose" value={demo.poseText} onPress={demo.step} />
+    {onGuide && <Control icon="info" label="Movement guide" onPress={onGuide} />}
+  </View>;
+}
+
+type StageProps = { move: Guide; demo: Demo; compact?: boolean; onGuide?: () => void };
+export function Stage({ move, demo, compact, onGuide }: StageProps) {
   const { large, wide, short, contentWidth } = useHarbor();
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const small = compact || short || contentWidth < size.compact;
@@ -99,13 +112,10 @@ export function Stage({ move, playback, compact, onGuide, onCues }: StageProps) 
       </Svg>
     </View>
     {move.movement ? <View style={[s.figure, { height: figure, width: contentWidth * size.poseWidth }]}>
-      <Athlete movement={move.movement} variant="harbor" playing={playback.playing} phase={playback.phase}
-        label={move.name + ' demonstration'} />
+      <Athlete key={demo.take} movement={move.movement} variant="harbor" playing={demo.playing} phase={demo.phase}
+        speed={demo.speed} label={move.name + ' demonstration' + (demo.pose ? ', ' + demo.pose.toLowerCase() + ' pose' : '')} />
     </View> : null}
   </View>
-    {(onCues || onGuide) && <View style={[s.between, s.inset]}>
-      {onCues && <Button kind="link" icon="cues" label="Choose cues" onPress={onCues} />}
-      {onGuide && <Button kind="link" icon="play" label="Watch demo" onPress={onGuide} />}
-    </View>}
+    {move.movement ? <Transport demo={demo} onGuide={onGuide} /> : null}
   </>;
 }

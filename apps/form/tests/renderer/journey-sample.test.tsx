@@ -213,4 +213,44 @@ for (const variant of ['harbor', 'tempo'] as const) {
     expect(await AsyncStorage.getAllKeys()).toEqual([key]);
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  test(variant + ' demo transport slows, steps key poses and replays, and the cue card marks and changes the active cue', async () => {
+    const harbor = variant === 'harbor';
+    const noun = harbor ? 'demonstration' : 'movement';
+    await render(<MotionProvider reduceMotion={false}><Journeys launch={{ variant, scenario: 'fresh', local: true }} /></MotionProvider>);
+    await press(harbor ? 'Preview my plan' : 'Quick plan');
+    await press('Start now');
+    expect(await screen.findByLabelText('Pause ' + noun)).toBeTruthy();
+    const key = (name: string) => screen.getByRole('button', { name });
+    expect(key('Half speed').props.accessibilityState.selected).toBe(false);
+    await fireEvent.press(key('Half speed'));
+    expect(key('Half speed').props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(key('Next key pose'));
+    expect(key('Next key pose').props.accessibilityValue.text).toBe('Start, 1 of 4');
+    expect(screen.getByLabelText('Play ' + noun)).toBeTruthy();
+    await fireEvent.press(key('Next key pose'));
+    expect(key('Next key pose').props.accessibilityValue.text).toBe('Middle, 2 of 4');
+    await fireEvent.press(key('Replay ' + noun));
+    expect(screen.getByLabelText('Pause ' + noun)).toBeTruthy();
+    expect(key('Next key pose').props.accessibilityValue?.text).toBeUndefined();
+    expect(key('Half speed').props.accessibilityState.selected).toBe(true);
+
+    await press('Cue · 1 of 3. Sit back as if you’re finding a chair.');
+    await fireEvent.press(await screen.findByText('Keep your heels on the floor.'));
+    await press('Back to workout');
+    expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();
+  });
 }
+
+test('reduced motion holds a still portrait that steps through key poses without playback keys', async () => {
+  await render(local('harbor'));
+  await press('Preview my plan');
+  await press('Start now');
+  const step = await screen.findByRole('button', { name: 'Next key pose' });
+  expect(step.props.accessibilityValue.text).toBe('Hold, 3 of 4');
+  expect(screen.queryByLabelText('Pause demonstration')).toBeNull();
+  expect(screen.queryByLabelText('Half speed')).toBeNull();
+  await fireEvent.press(step);
+  expect(screen.getByRole('button', { name: 'Next key pose' }).props.accessibilityValue.text).toBe('Return, 4 of 4');
+  expect(screen.getByText('Return · still pose')).toBeTruthy();
+});

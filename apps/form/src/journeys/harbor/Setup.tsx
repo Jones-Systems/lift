@@ -11,7 +11,8 @@ import { displayNumber } from '../wheel/model';
 import { Brand, Button, Copy, Footer, Round, Row, Scroll, Symbol, useHarbor, waitReason } from './controls';
 import { shownLoad } from '../weight';
 import { Constraints, Fields, target } from './Fields';
-import { Hero, Stage, usePlayback } from './Scenery';
+import { Hero, Stage } from './Scenery';
+import { useDemo } from '../shared/demo';
 import { dateToday, Facts } from './Today';
 import { color, s, size } from './tokens';
 
@@ -202,10 +203,10 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
   const [load, setLoad] = useState(originalLoad);
   const [reps, setReps] = useState(move.reps ?? setup.practiceReps);
   const [tried, setTried] = useState(false);
-  const playback = usePlayback(j.quiet || tried);
+  const demo = useDemo(j.quiet);
   const review = () => fromReview ? j.back() : open(j, 'review');
   const weighted = move.kind === 'weighted';
-  return <Panel j={j} title="Practice" right={!tried && move.movement ? playback.control : undefined}
+  return <Panel j={j} title="Practice"
     footer={tried ? <>
       {weighted && <Button kind="link" label="Use these targets" onPress={() => {
         j.setSetup({ practiceReps: reps, practiceKg: load === originalLoad ? setup.practiceKg : kgFromDisplay(load, setup.unit) });
@@ -220,7 +221,7 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
       <Copy face="label">{move.name}</Copy>
       <Copy style={s.muted}>{tried ? 'This practice set stays out of your history.' : 'Try the controls. Nothing here counts toward your week.'}</Copy>
     </View>
-    <Stage move={move} playback={playback} compact />
+    <Stage move={move} demo={demo} compact />
     <View style={s.inset}>
       {tried ? <View style={s.group}>
         <Copy face="large" accessibilityLiveRegion="polite" style={s.center}>
