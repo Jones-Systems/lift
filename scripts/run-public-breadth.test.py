@@ -258,6 +258,8 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
         api_i, app_i, adapter_i = 0, 1, 2
         api_c = next(i for i, c in enumerate(commands) if c["group"] == "api-compile")
         app_tc = next(i for i, c in enumerate(commands) if c["group"] == "app-transport-compile")
+        renderer = next(i for i, c in enumerate(commands) if c["group"] == "app-renderer")
+        priority = [breadth.command_priority(idx, cmd) for idx, cmd in enumerate(commands)]
         self.assertEqual(deps[api_i], frozenset())
         self.assertEqual(deps[app_i], frozenset())
         self.assertEqual(deps[adapter_i], frozenset())
@@ -268,15 +270,17 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
                 self.assertEqual(deps[idx], frozenset({api_i}))
             elif cmd["group"] == "api-breadth":
                 self.assertEqual(deps[idx], frozenset({api_c}))
+                self.assertLess(priority[renderer], priority[idx])
             elif cmd["group"] in ("app-transport-compile", "app-renderer"):
                 self.assertEqual(deps[idx], frozenset({app_i}))
             elif cmd["group"] == "adapter-unit":
                 self.assertEqual(deps[idx], frozenset({adapter_i}))
             elif cmd["group"] == "app-breadth":
-                expected = {app_tc}
+                expected = {app_i}
                 if any(s.endswith("/manual-progress-http.test.cjs") for s in cmd["test_sources"]):
                     expected.add(api_c)
                 self.assertEqual(deps[idx], frozenset(expected))
+                self.assertLess(priority[idx], priority[app_tc])
         # Shards execute concurrently and aggregate TAP counts + executed_test_files in deterministic order.
         root = self.fixture()
         gate = self.parent / "shard-gate"

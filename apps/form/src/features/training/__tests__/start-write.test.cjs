@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX };
 const compiled = new Map();
@@ -13,7 +14,7 @@ function source(relative, name = '') {
     const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     const functions = ast.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
     if (name) assert.equal(functions.length, 1, `One actual ${name} declaration exists`);
-    compiled.set(key, ts.transpileModule(name ? functions[0].getText(ast) : text, { fileName: file, compilerOptions: options }).outputText);
+    compiled.set(key, transpileCached(ts, file, name ? functions[0].getText(ast) : text, options));
   }
   return compiled.get(key);
 }

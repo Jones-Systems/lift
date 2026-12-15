@@ -1,14 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..'), modules = new Map();
 function load(name) {
   const file = path.resolve(root, name); assert.ok(file.startsWith(root + path.sep));
   if (modules.has(file)) return modules.get(file).exports;
   const module = { exports: {} }; modules.set(file, module);
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('require', 'module', 'exports', code)(specifier => {
     assert.ok(specifier.startsWith('.'));
     return load(path.relative(root, path.resolve(path.dirname(file), specifier + '.ts')));
@@ -99,9 +100,10 @@ test('auth replacement during lazy protocol loading cannot dispatch under a repl
 
 test('legacy no-context transport loads and dispatches without executing a protocol import', async () => {
   const module = { exports: {} }, calls = [];
-  const code = ts.transpileModule(fs.readFileSync(path.join(root, 'api/transport.ts'), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const filename = path.join(root, 'api/transport.ts');
+  const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
   new Function('require', 'module', 'exports', code)(() => assert.fail('No-context transport must not load the protocol module'), module, module.exports);
   const api = new module.exports.FormTransport('https://form.example.invalid', {
     async load() { return null; }, async save() {}, async clear() {},

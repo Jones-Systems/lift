@@ -1,6 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..'), cache = new Map(), compiled = new Map();
 function load(file, mocks) {
   file = path.resolve(root, file);
@@ -9,9 +10,9 @@ function load(file, mocks) {
   const m = { exports: {} };
   if (!mocks) cache.set(file, m);
   if (!compiled.has(file)) {
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText;
+    });
     compiled.set(file, new Function('require', 'module', 'exports', code));
   }
   compiled.get(file)(name => {

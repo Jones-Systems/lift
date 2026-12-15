@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 const activityRoot = path.resolve(__dirname, '../..');
 const cache = new Map();
 // Production modules compile in memory. No filesystem scratch, network or native runtime is created.
@@ -11,9 +12,9 @@ function load(file) {
   assert.ok(filename.startsWith(activityRoot + path.sep));
   if (cache.has(filename)) return cache.get(filename).exports;
   const module = { exports: {} }; cache.set(filename, module);
-  const compiled = ts.transpileModule(readFileSync(filename, 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   new Function('require', 'module', 'exports', compiled)(name => {
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency ${name}`);
     return load(path.relative(activityRoot, path.resolve(path.dirname(filename), name + '.ts')));

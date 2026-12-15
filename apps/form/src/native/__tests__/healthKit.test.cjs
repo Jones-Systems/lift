@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Execute the real adapter in memory with synthetic platform/native boundaries.
 // These checks do not establish Swift compilation or Apple authorization behavior.
-const compiled = ts.transpileModule(readFileSync(join(__dirname, '../healthKit.ts'), 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
+const filename = join(__dirname, '../healthKit.ts');
+const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+});
 
 function deferred() {
   let resolve, reject;

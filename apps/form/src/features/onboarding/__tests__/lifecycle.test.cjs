@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 const transpileCache = new Map();
 // Execute the actual component callbacks and effects with controlled promises, without a native renderer or scratch.
@@ -39,9 +40,9 @@ function harness(file) {
     let compiled = transpileCache.get(path);
     if (compiled === undefined) {
       const source = readFileSync(path, 'utf8');
-      compiled = ts.transpileModule(source, { fileName: path, compilerOptions: {
+      compiled = transpileCached(ts, path, source, {
         target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
-      } }).outputText;
+      });
       transpileCache.set(path, compiled);
     }
     const localRequire = name => {

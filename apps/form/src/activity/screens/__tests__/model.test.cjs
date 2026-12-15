@@ -3,13 +3,15 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
+const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Compile the presentation model and its one runtime dependency (parser-lane civil-date helpers) in memory.
 // No files are written. This checks display/mapping behavior only, not React rendering or TS type correctness.
 function load(path, resolve) {
-  const compiled = ts.transpileModule(readFileSync(join(__dirname, path), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
+  const filename = join(__dirname, path);
+  const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)(resolve, mod, mod.exports);
   return mod.exports;
