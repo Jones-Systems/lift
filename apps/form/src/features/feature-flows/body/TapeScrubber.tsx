@@ -1,10 +1,11 @@
 // Tape scrubber: a measuring tape that slides under a fixed needle. One tick is 0.1 of the unit, so the
 // value can only land on a real step; every step gives one selection haptic. Drag the tape, or use the
 // minus and plus controls for one step at a time. The last saved value is marked on the tape when it is in
-// view. One adjustable control for assistive tech: swipe up or down moves a step.
+// view, below the numbers; the needle stays in the tick band, so no number is ever struck through or covered.
+// One adjustable control for assistive tech: swipe up or down moves a step.
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { IconButton, useFlowEnv } from '../kit';
 import { flow } from '../tokens';
@@ -93,17 +94,18 @@ export function TapeScrubber({ label, value, unit, prior, onChange, testID, chil
             })}
             {priorVisible && priorX !== null ? (
               <G testID={`${testID}-prior`}>
-                <Line x1={priorX} x2={priorX} y1={0} y2={P.major + P.priorSize} stroke={flow.color.tapePrior} strokeWidth={P.priorWidth} strokeDasharray="2 3" />
-                <Path d={`M ${priorX} ${P.major + P.priorSize} l ${P.priorSize} ${P.priorSize} l ${-P.priorSize} ${P.priorSize} l ${-P.priorSize} ${-P.priorSize} Z`}
+                <Line x1={priorX} x2={priorX} y1={0} y2={P.major} stroke={flow.color.tapePrior} strokeWidth={P.priorWidth} strokeDasharray="2 3" />
+                <Path d={`M ${priorX} ${P.priorY - P.priorSize} l ${P.priorSize} ${P.priorSize} l ${-P.priorSize} ${P.priorSize} l ${-P.priorSize} ${-P.priorSize} Z`}
                   fill={flow.color.tapeSurface} stroke={flow.color.tapePrior} strokeWidth={P.priorWidth} strokeLinejoin="round" />
-                <SvgText x={priorX} y={P.major + P.priorSize * 3 + P.labelGap} fontSize={P.labelSize} fontFamily={flow.font.label}
+                <SvgText x={priorX} y={P.priorLabelY} fontSize={P.labelSize} fontFamily={flow.font.label}
                   fill={flow.color.tapePrior} textAnchor="middle">last</SvgText>
               </G>
             ) : null}
             <Rect x={0} y={0} width={P.fadeWidth} height={P.height} fill={`url(#${id}-left)`} />
             <Rect x={width - P.fadeWidth} y={0} width={P.fadeWidth} height={P.height} fill={`url(#${id}-right)`} />
-            <Line x1={centre} x2={centre} y1={0} y2={P.height - P.needleInset} stroke={flow.color.tapeNeedle} strokeWidth={P.needleWidth} strokeLinecap="round" />
+            <Line x1={centre} x2={centre} y1={0} y2={P.needleLength} stroke={flow.color.tapeNeedle} strokeWidth={P.needleWidth} strokeLinecap="round" />
             <Path d={`M ${centre - P.needleCap} 0 L ${centre + P.needleCap} 0 L ${centre} ${P.needleCap * 1.6} Z`} fill={flow.color.tapeNeedle} />
+            <Circle cx={centre} cy={P.needleLength} r={P.needleDot} fill={flow.color.tapeNeedle} />
           </Svg>
         ) : null}
       </View>

@@ -1,14 +1,17 @@
 // Form review: a side-view replay of one recorded set, for the lifter to look at their own lift. The stage
-// shows one moment; the transport scrubs through the rep, and its three segments are the rep's tempo. Every
-// reading on the picture is repeated underneath as text. Copy rules: describe what happened in plain words,
-// offer at most one cue per rep, and never score, diagnose or change the plan.
+// shows one moment; the transport scrubs through the rep, and its three segments are the rep's tempo. A clock
+// under the track counts the rep's own seconds, half speed slows the replay without changing them, and a
+// scrub that crosses from one part of the rep into the next ticks once. Every reading on the picture is
+// repeated underneath as text: a live strip for this moment and a summary list for the whole rep.
+// Copy rules: describe what happened in plain words, offer at most one cue per rep, and never score,
+// diagnose or change the plan.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Icon, semanticIcon } from '../../shared/icons';
 import { PaperFigure } from '../../shared/illustration';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { Card, Note, QuietButton, SectionTitle, Stack, T, Tag, useFlowEnv } from '../kit';
+import { Card, Divider, Note, QuietButton, SectionTitle, Stack, T, Tag, useFlowEnv, useLineGlyph } from '../kit';
 import { flow, t } from '../tokens';
 import { FormStage, STAGE_LEGEND, StageKey } from './FormStage';
 import {
@@ -18,6 +21,8 @@ import {
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const oneDecimal = (value: number) => value.toFixed(1);
+/** Keeps a number and its unit on one line when large text wraps a value. */
+const NBSP = '\u00a0';
 
 function driftWords(cm: number, side: 'ahead' | 'behind'): string {
   if (cm < 2) return `The bar stayed within ${oneDecimal(Math.max(cm, 0.5))} cm of your mid-foot line.`;
@@ -51,6 +56,10 @@ function Review() {
   const rep = reps[repIndex];
   const [progress, setProgress] = useState(() => openingProgress(rep));
   const [playing, setPlaying] = useState(false);
+  const [slow, setSlow] = useState(false);
+  // Where the replay stands right now, so a scrub can tell when it crosses from one part of the rep to the next.
+  const live = useRef({ rep, progress });
+  live.current = { rep, progress };
 
   const select = useCallback((index: number) => {
     setPlaying(false);
@@ -61,7 +70,8 @@ function Review() {
   // Clock-driven replay: progress is elapsed time over the rep's own length, so every refresh rate agrees.
   useEffect(() => {
     if (!playing || reduce) return undefined;
-    const total = repSeconds(rep) * 1000;
+    // Half speed stretches the replay; the clock still shows the rep's own seconds.
+    const total = (repSeconds(rep) * 1000) / (slow ? flow.transport.slowRate : 1);
     let last: number | null = null;
     let frame = requestAnimationFrame(function tick(now: number) {
       const elapsed = last === null ? 0 : now - last;
@@ -76,7 +86,7 @@ function Review() {
       else frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [playing, reduce, rep]);
+  }, [playing, reduce, rep, slow]);
 
   const stops = useMemo(() => [0, partStart(rep, 'pause') + 0.0001, partStart(rep, 'up') + (1 - partStart(rep, 'up')) * 0.5, 1], [rep]);
   const toggle = () => {
@@ -90,7 +100,15 @@ function Review() {
     if (!playing && progress >= 1) setProgress(0);
     setPlaying((value) => !value);
   };
-  const seek = useCallback((value: number) => { setPlaying(false); setProgress(clamp01(value)); }, []);
+  // A scrub that crosses into the next part of the rep ticks once; a control that already ticked passes quiet.
+  const seek = useCallback((value: number, quiet = false) => {
+    setPlaying(false);
+    const next = clamp01(value);
+    const { rep: current, progress: before } = live.current;
+    if (!quiet && repMoment(current, next).part !== repMoment(current, before).part) haptic('selection');
+    live.current = { rep: current, progress: next };
+    setProgress(next);
+  }, []);
 
   const frame = useMemo(() => reviewFrame(rep, progress), [rep, progress]);
   const readout = useMemo(() => repReadout(rep), [rep]);
@@ -121,12 +139,17 @@ function Review() {
             </View>
           ))}
         </View>
-        <Transport rep={rep} progress={progress} playing={playing} reduce={reduce} part={moment.part} onToggle={toggle} onSeek={seek} />
-        <View style={[s.angles, stacked && s.anglesStacked]} testID="review-angles">
-          <Angle label="Knee" value={`${frame.kneeAngle}°`} />
-          <Angle label="Hip" value={`${frame.hipAngle}°`} />
-          <Angle label="Back lean" value={`${frame.backLean}°`} />
-        </View>
+        <Transport rep={rep} progress={progress} playing={playing} reduce={reduce} part={moment.part} slow={slow}
+          onSlow={() => { haptic('selection'); setSlow((value) => !value); }} onToggle={toggle} onSeek={seek} />
+        <LiveReadings columns={stacked ? 1 : 2} readings={[
+          { label: 'Knee', value: `${frame.kneeAngle}°` },
+          { label: 'Hip', value: `${frame.hipAngle}°` },
+          { label: 'Back lean', value: `${frame.backLean}°` },
+          // "On line" only when the distance rounds to nothing, so the strip never hides a reading the stage shows.
+          oneDecimal(Math.abs(offsetCm)) === oneDecimal(0)
+            ? { label: 'Bar', value: 'On line' }
+            : { label: offsetCm >= 0 ? 'Bar ahead' : 'Bar behind', value: `${oneDecimal(Math.abs(offsetCm))}${NBSP}cm` },
+        ]} />
         <View accessibilityRole="radiogroup" accessibilityLabel="Rep" style={s.repStrip}>
           {reps.map((item, index) => (
             <Pressable key={item.id} testID={`review-rep-${item.id}`} accessibilityRole="radio" accessibilityState={{ checked: index === repIndex }}
@@ -139,11 +162,18 @@ function Review() {
         </View>
       </Card>
 
-      <View style={[s.readouts, stacked && s.readoutsStacked]} testID="review-readouts">
-        <Readout stacked={stacked} label="Bar path" value={`${oneDecimal(readout.driftCm)} cm ${readout.driftSide}`} detail="furthest from mid-foot" />
-        <Readout stacked={stacked} label="Depth" value={readout.depth === 'below' ? 'Below knee' : readout.depth === 'above' ? 'Above knee' : 'Level with knee'} detail="hip crease at the bottom" />
-        <Readout stacked={stacked} label="Tempo" value={`${readout.tempo} s`} detail="down · pause · up" />
-      </View>
+      <Stack gap="tight">
+        <SectionTitle text={`Rep ${rep.id} at a glance`} />
+        <Card testID="review-readouts" style={s.summary}>
+          <SummaryRow stacked={stacked} icon="target" label="Bar path" value={`${oneDecimal(readout.driftCm)}${NBSP}cm ${readout.driftSide}`}
+            detail="At its furthest" />
+          <Divider />
+          <SummaryRow stacked={stacked} icon="chevrons-down" label="Depth"
+            value={readout.depth === 'below' ? 'Below knee' : readout.depth === 'above' ? 'Above knee' : 'Level with knee'} detail="Hip crease at the bottom" />
+          <Divider />
+          <SummaryRow stacked={stacked} icon="timer" label="Tempo" value={`${readout.tempo}${NBSP}s`} detail="Down · pause · up" />
+        </Card>
+      </Stack>
 
       <Stack gap="block">
         <SectionTitle text="Rep by rep" detail={`${steady} steady, ${reps.length - steady} worth a look. Tap a rep to replay it.`} />
@@ -164,29 +194,49 @@ function Verdict({ verdict }: { verdict: RepReview['verdict'] }) {
     : <Tag label="Worth a look" tone="proposed" icon="eye" />;
 }
 
-function Angle({ label, value }: { label: string; value: string }) {
+/**
+ * The readings at this moment, in one tinted band of equal cells split by hairlines: label over value in a
+ * grid, or label beside value when there is one column. Numerals are tabular, so a value changing under a
+ * scrub never shifts its neighbours.
+ */
+function LiveReadings({ readings, columns }: { readings: readonly { label: string; value: string }[]; columns: number }) {
+  const inline = columns === 1;
   return (
-    <View style={s.angle} accessible accessibilityLabel={`${label} ${value}`}>
-      <T role="caption" tone="secondary">{label}</T>
-      <T role="bodyStrong" style={s.tabular}>{value}</T>
+    <View style={s.live} testID="review-angles">
+      {readings.map((reading, index) => (
+        <View key={reading.label} accessible accessibilityLabel={`${reading.label} ${reading.value}`}
+          style={[s.liveCell, { flexBasis: `${100 / columns}%` }, inline && s.liveCellInline, index % columns > 0 && s.liveCellAfter,
+            index >= columns && s.liveCellBelow]}>
+          <T role="caption" tone="secondary" style={inline ? s.liveLabelInline : null}>{reading.label}</T>
+          <T role="bodyStrong" style={s.tabular}>{reading.value}</T>
+        </View>
+      ))}
     </View>
   );
 }
 
-function Readout({ label, value, detail, stacked }: { label: string; value: string; detail: string; stacked: boolean }) {
+/** One line of the rep summary: a round glyph, what it is, and its value (under the label when stacked). */
+function SummaryRow({ icon, label, value, detail, stacked }: {
+  icon: 'target' | 'chevrons-down' | 'timer'; label: string; value: string; detail: string; stacked: boolean;
+}) {
   return (
-    <View style={[s.readout, stacked && s.readoutStacked]} accessible accessibilityLabel={`${label}: ${value}, ${detail}`}>
-      <T role="caption" tone="secondary">{label}</T>
-      <T role="bodyStrong">{value}</T>
-      <T role="meta" tone="secondary">{detail}</T>
+    <View style={[s.summaryRow, stacked && s.summaryRowStacked]} accessible accessibilityLabel={`${label}: ${value}. ${detail}.`}>
+      <View style={s.summaryBadge}><Icon name={icon} size="inline" color={t.color.action} /></View>
+      <View style={s.summaryText}>
+        <T role={stacked ? 'caption' : 'bodyStrong'} tone={stacked ? 'secondary' : 'ink'}>{label}</T>
+        {stacked ? <T role="bodyStrong" style={s.tabular}>{value}</T> : null}
+        <T role="meta" tone="secondary">{detail}</T>
+      </View>
+      {stacked ? null : <T role="bodyStrong" style={[s.tabular, s.summaryValue]}>{value}</T>}
     </View>
   );
 }
 
 /* ---------------- transport ---------------- */
 
-function Transport({ rep, progress, playing, reduce, part, onToggle, onSeek }: {
-  rep: RepReview; progress: number; playing: boolean; reduce: boolean; part: RepPart; onToggle: () => void; onSeek: (value: number) => void;
+function Transport({ rep, progress, playing, reduce, part, slow, onSlow, onToggle, onSeek }: {
+  rep: RepReview; progress: number; playing: boolean; reduce: boolean; part: RepPart; slow: boolean; onSlow: () => void; onToggle: () => void;
+  onSeek: (value: number, quiet?: boolean) => void;
 }) {
   const width = useRef(1);
   const start = useRef(0);
@@ -235,6 +285,19 @@ function Transport({ rep, progress, playing, reduce, part, onToggle, onSeek }: {
           <View style={[s.playhead, { left: `${Math.round(progress * 1000) / 10}%` }]} />
         </View>
       </View>
+      <View style={[s.clock, !stacked && s.clockUnderTrack]}>
+        <View style={s.clockTime} accessible accessibilityLabel={`${oneDecimal(seconds)} of ${oneDecimal(total)} seconds`}>
+          <T role="bodyStrong" style={s.tabular} testID="review-clock">{`${oneDecimal(seconds)} s`}</T>
+          <T role="meta" tone="secondary" style={s.tabular}>{`of ${oneDecimal(total)} s`}</T>
+        </View>
+        {reduce ? null : (
+          <Pressable testID="review-slow" accessibilityRole="switch" accessibilityLabel="Half speed" accessibilityState={{ checked: slow }}
+            onPress={onSlow} style={({ pressed }) => [s.slow, slow && s.slowOn, pressed && !slow && s.slowPressed]}>
+            <Icon name={slow ? 'check' : 'gauge'} size="inline" color={slow ? t.color.ink : t.color.secondary} />
+            <T role="caption" tone={slow ? 'ink' : 'secondary'}>Half speed</T>
+          </Pressable>
+        )}
+      </View>
       {reduce ? (
         // Reduce Motion: the stage never sweeps, so say what the button does instead of leaving a bare skip glyph.
         <T role="caption" tone="secondary" testID="review-reduce-note">Reduce Motion is on, so the button steps to the next moment of the rep instead of playing it.</T>
@@ -243,7 +306,7 @@ function Transport({ rep, progress, playing, reduce, part, onToggle, onSeek }: {
         {REP_PARTS.map((name) => (
           <Pressable key={name} testID={`review-part-${name}`} accessibilityRole="button" accessibilityState={{ selected: part === name }}
             accessibilityLabel={`${REP_PART_LABEL[name]}, ${oneDecimal(rep.seconds[name])} seconds. Jump to this part.`}
-            onPress={() => { haptic('selection'); onSeek(partStart(rep, name) + 0.0001); }}
+            onPress={() => { haptic('selection'); onSeek(partStart(rep, name) + 0.0001, true); }}
             style={({ pressed }) => [s.part, stacked && s.partStacked, part === name && s.partOn, pressed && part !== name && s.partPressed]}>
             <T role="caption" tone="secondary">{REP_PART_LABEL[name]}</T>
             <T role="bodyStrong" style={s.tabular}>{`${oneDecimal(rep.seconds[name])} s`}</T>
@@ -291,9 +354,10 @@ function RepCard({ rep, selected, onPress }: { rep: RepReview; selected: boolean
 }
 
 function Fact({ icon, text }: { icon: 'target' | 'chevrons-down' | 'timer'; text: string }) {
+  const glyph = useLineGlyph('inline', 'meta');
   return (
     <View style={s.fact}>
-      <View style={s.factIcon}><Icon name={icon} size="inline" color={t.color.secondary} /></View>
+      <View style={{ marginTop: glyph.top }}><Icon name={icon} size={glyph.size} color={t.color.secondary} /></View>
       <T role="meta" style={s.factText}>{text}</T>
     </View>
   );
@@ -329,20 +393,41 @@ const s = StyleSheet.create({
     paddingVertical: flow.frame.tightGap, borderRadius: flow.readout.radius, borderCurve: 'continuous', borderWidth: t.stroke.control,
     borderColor: t.color.line, backgroundColor: t.color.surface, gap: flow.readout.textGap,
   },
-  partsStacked: { flexDirection: 'column' },
+  // No wrap in a column: a wrapping column sizes its line to the widest part instead of the card.
+  partsStacked: { flexDirection: 'column', flexWrap: 'nowrap' },
   // A part is a labelled value: label left and value right once the row is the full width.
   partStacked: { flexBasis: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: flow.readout.gap },
   partOn: { borderColor: t.color.ink, backgroundColor: t.color.selection },
   partPressed: { backgroundColor: t.color.selection },
 
-  angles: { flexDirection: 'row', flexWrap: 'wrap', columnGap: flow.frame.sectionGap, rowGap: flow.frame.tightGap },
-  anglesStacked: { columnGap: flow.frame.blockGap },
-  angle: { gap: flow.readout.textGap },
+  clock: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: flow.transport.clockGap },
+  // Beside the play button the clock starts where the track starts, so the time reads as the track's own.
+  clockUnderTrack: { marginLeft: flow.transport.button + flow.transport.gap, marginTop: -flow.transport.gap / 2 },
+  clockTime: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: flow.transport.clockGap },
+  slow: {
+    minHeight: flow.frame.target, flexDirection: 'row', alignItems: 'center', gap: flow.transport.speedGap,
+    paddingHorizontal: flow.transport.speedPaddingX, paddingVertical: flow.transport.speedPaddingY, borderRadius: t.radius.capsule,
+    borderWidth: t.stroke.control, borderColor: t.color.line, backgroundColor: t.color.surface,
+  },
+  slowOn: { borderColor: t.color.ink, backgroundColor: t.color.selection },
+  slowPressed: { backgroundColor: t.color.selection },
 
-  repStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: flow.rep.gap },
+  live: {
+    flexDirection: 'row', flexWrap: 'wrap', borderRadius: flow.readout.radius, borderCurve: 'continuous', backgroundColor: t.color.selection,
+    overflow: 'hidden',
+  },
+  liveCell: { paddingHorizontal: flow.readout.cellPaddingX, paddingVertical: flow.readout.cellPaddingY, gap: flow.readout.textGap },
+  liveCellInline: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: flow.readout.gap },
+  liveLabelInline: { flexShrink: 1 },
+  liveCellAfter: { borderLeftWidth: flow.row.divider, borderLeftColor: t.color.line },
+  liveCellBelow: { borderTopWidth: flow.row.divider, borderTopColor: t.color.line },
+
+  // Five equal chips across the card, so the strip lines up with everything above it.
+  repStrip: { flexDirection: 'row', gap: flow.rep.gap },
   repChip: {
-    width: flow.rep.chip, height: flow.rep.chip + flow.rep.mark, borderRadius: t.radius.small, borderCurve: 'continuous', alignItems: 'center',
-    justifyContent: 'center', gap: flow.frame.hairGap, borderWidth: t.stroke.control, borderColor: t.color.line, backgroundColor: t.color.surface,
+    flexGrow: 1, flexBasis: 0, minWidth: flow.rep.chip, minHeight: flow.rep.chip + flow.rep.mark, paddingVertical: flow.frame.hairGap,
+    borderRadius: t.radius.small, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', gap: flow.frame.hairGap,
+    borderWidth: t.stroke.control, borderColor: t.color.line, backgroundColor: t.color.surface,
   },
   repChipOn: { borderColor: t.color.ink, backgroundColor: t.color.selection, boxShadow: `inset 0 0 0 ${t.stroke.control}px ${t.color.ink}` },
   repChipPressed: { backgroundColor: t.color.selection },
@@ -350,14 +435,16 @@ const s = StyleSheet.create({
   repMarkSteady: { backgroundColor: t.color.success },
   repMarkLook: { backgroundColor: t.color.action, width: flow.rep.mark * 2 },
 
-  readouts: { flexDirection: 'row', flexWrap: 'wrap', gap: flow.readout.gap },
-  readoutsStacked: { flexDirection: 'column' },
-  // In a column the basis would be a height, so cards must size to their text instead.
-  readoutStacked: { flexBasis: 'auto' },
-  readout: {
-    flexGrow: 1, flexBasis: flow.readout.minWidth, padding: flow.readout.padding, borderRadius: flow.readout.radius, borderCurve: 'continuous',
-    backgroundColor: t.color.surface, boxShadow: flow.shadow.card, gap: flow.readout.textGap,
+  summary: { paddingVertical: flow.frame.hairGap },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: flow.readout.rowGap, paddingVertical: flow.readout.rowY },
+  // Once the value moves under the label the row is tall, so the badge sits with its first line.
+  summaryRowStacked: { alignItems: 'flex-start' },
+  summaryBadge: {
+    width: flow.readout.badge, height: flow.readout.badge, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: t.color.selection,
   },
+  summaryText: { flex: 1, minWidth: 0, gap: flow.readout.textGap },
+  summaryValue: { flexShrink: 0, textAlign: 'right' },
 
   repCard: {
     padding: flow.rep.cardPadding, borderRadius: flow.rep.cardRadius, borderCurve: 'continuous', backgroundColor: t.color.surface,
@@ -372,7 +459,6 @@ const s = StyleSheet.create({
   repBadgeLook: { backgroundColor: t.color.selection },
   repBody: { gap: flow.rep.cardGap, paddingTop: flow.frame.hairGap },
   fact: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.frame.tightGap },
-  factIcon: { marginTop: flow.note.iconTop },
   factText: { flex: 1, minWidth: 0 },
   cue: { padding: flow.rep.cuePadding, borderRadius: flow.rep.cueRadius, borderCurve: 'continuous', backgroundColor: t.color.selection, gap: flow.readout.textGap },
 });

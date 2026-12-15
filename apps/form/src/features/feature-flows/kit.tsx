@@ -137,6 +137,13 @@ export function useGlyph(size: IconSize): number {
   return Math.round(iconSize[size] * Math.min(Math.max(fontScale, 1), flow.glyph.maxScale));
 }
 
+/** A `useGlyph` icon beside `role` text, and the top inset that centres it on the text's first line at any size. */
+export function useLineGlyph(size: IconSize, role: TypeRole = 'body') {
+  const glyph = useGlyph(size);
+  const line = (typeStyles[role].lineHeight ?? 0) * useEffectiveScale(role);
+  return { size: glyph, top: Math.max(0, (line - glyph) / 2) };
+}
+
 /* ---------------- gradients and backdrops ---------------- */
 
 function stopsOf(stops: GradientStops) {

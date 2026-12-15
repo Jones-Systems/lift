@@ -13,8 +13,8 @@ import { BusyIndicator } from '../../shared/inline';
 import { haptic, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import {
-  Card, Divider, FlowScreen, GradientFill, LinkAction, OverFill, Note, QuietButton, ScreenHeader, Stack, T, Tag, useEffectiveScale, useFlowEnv, useTextCap,
-  useTextPoints,
+  Card, Divider, FlowScreen, GradientFill, LinkAction, OverFill, Note, QuietButton, ScreenHeader, Stack, T, Tag, useEffectiveScale, useFlowEnv, useLineGlyph,
+  useTextCap, useTextPoints,
 } from '../kit';
 import { flow, t } from '../tokens';
 
@@ -178,12 +178,7 @@ export function VoiceCoach({ state }: { state: VoiceState }) {
           <Tag label="Coach’s answer" icon="message-circle" />
           <T role="sectionTitle" accessibilityRole="header" testID="voice-answer-headline">{answer.headline}</T>
           <View style={s.points}>
-            {answer.points.map((point) => (
-              <View key={point.text} style={s.point}>
-                <View style={s.pointIcon}><Icon name={point.icon} size="notice" color={t.color.action} /></View>
-                <T style={s.flex}>{point.text}</T>
-              </View>
-            ))}
+            {answer.points.map((point) => <AnswerPoint key={point.text} icon={point.icon} text={point.text} />)}
           </View>
           <Divider />
           <T role="meta" tone="secondary">{answer.basis}</T>
@@ -238,6 +233,17 @@ export function VoiceCoach({ state }: { state: VoiceState }) {
 }
 
 /* ---------------- listening ---------------- */
+
+/** One reason in the answer: its glyph grows with the text and stays centred on the first line. */
+function AnswerPoint({ icon, text }: { icon: IconName; text: string }) {
+  const glyph = useLineGlyph('notice');
+  return (
+    <View style={s.point}>
+      <View style={{ marginTop: glyph.top }}><Icon name={icon} size={glyph.size} color={t.color.action} /></View>
+      <T style={s.flex}>{text}</T>
+    </View>
+  );
+}
 
 function Listening() {
   return (
@@ -440,7 +446,6 @@ const s = StyleSheet.create({
   skeletonBar: { height: flow.answer.skeletonHeight, borderRadius: flow.answer.skeletonRadius, backgroundColor: flow.color.skeleton },
   points: { gap: flow.answer.stepGap },
   point: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.answer.pointGap },
-  pointIcon: { marginTop: flow.answer.stepIconTop },
   askedHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: flow.frame.tightGap },
   quote: { flexDirection: 'row', gap: flow.answer.quotePadding },
   quoteBar: { width: flow.answer.quoteBar, borderRadius: t.radius.capsule, backgroundColor: flow.color.hairline },

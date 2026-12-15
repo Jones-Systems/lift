@@ -203,7 +203,6 @@ export const flow = {
   answer: {
     stepGap: t.space.s12,
     stepIcon: L.icon.notice,
-    stepIconTop: t.space.s2,
     quoteBar: 3,
     quotePadding: t.space.s12,
     skeletonHeight: t.space.s16,
@@ -292,6 +291,13 @@ export const flow = {
     icon: L.icon.standard,
     labelGap: t.space.s4,
     segmentMinWidth: 72,
+    /** The clock under the track: elapsed and total time, and the half-speed switch at its end. */
+    clockGap: t.space.s8,
+    speedPaddingX: t.space.s12,
+    speedPaddingY: t.space.s4,
+    speedGap: t.space.s4,
+    /** Playback rate while half speed is on; time on the clock still reads in real seconds. */
+    slowRate: 0.5,
   },
 
   readout: {
@@ -300,6 +306,13 @@ export const flow = {
     radius: t.radius.notice,
     minWidth: 96,
     textGap: t.space.s2,
+    /** Live readings strip: one tinted band split by hairlines, two by two, or one row per reading when stacked. */
+    cellPaddingX: t.space.s12,
+    cellPaddingY: t.space.s8,
+    /** Rep summary rows: a round glyph badge, the reading and its value. */
+    badge: t.space.s32,
+    rowY: t.space.s12,
+    rowGap: t.space.s12,
   },
 
   rep: {
@@ -329,7 +342,12 @@ export const flow = {
     labelGap: 14,
     needleWidth: 2.4,
     needleCap: 5,
-    needleInset: 6,
+    /** The needle stays in the tick band, so the number under it is never struck through. */
+    needleLength: 38,
+    needleDot: 3,
+    /** The last saved value: a diamond and the word "last", both below the numbers, never on them. */
+    priorY: 58,
+    priorLabelY: 78,
     radius: t.radius.field,
     borderWidth: t.stroke.control,
     stepTarget: 48,
@@ -355,7 +373,11 @@ export const flow = {
     gridWidth: 1,
     gridDash: '2 5',
     labelSize: 11,
-    labelGap: 14,
+    /** Room for the value labels left of the plot ("83.2" at the label size), so no point touches its label. */
+    labelWidth: 30,
+    labelPad: 10,
+    /** A dashed guide drops from the selected point to the baseline. */
+    guideDash: '2 3',
     target: L.frame.minimumTarget,
     boxWidth: 320,
   },

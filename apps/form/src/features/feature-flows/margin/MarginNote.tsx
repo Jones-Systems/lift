@@ -12,7 +12,7 @@ import { typeStyles } from '../../../variants/a/theme';
 import { bugIntakeCopy } from '../../bug-intake/model';
 import { Icon, semanticIcon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
-import { ActionButton, ActionRow, Chip, ChipRow, FlowScreen, LinkAction, Note, QuietButton, T, ToggleRow, useFlowEnv, useTextPoints } from '../kit';
+import { ActionButton, ActionRow, Chip, ChipRow, FlowScreen, LinkAction, Note, QuietButton, T, ToggleRow, useFlowEnv, useGlyph, useTextPoints } from '../kit';
 import { flow, t } from '../tokens';
 
 export const MARGIN_STATES = [
@@ -182,7 +182,10 @@ function TechnicalDetails({ included, locked, onChange }: { included: boolean; l
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? !large;
   const status = included ? 'Included' : 'Not included';
-  const summary = `${status} · ${DETAILS.length} items`;
+  // The count sits in brackets, not after a separator, so a wrapped line never ends on a lone dot; a no-break
+  // space keeps the count with its noun at large text.
+  const summary = `${status} (${DETAILS.length}\u00a0items)`;
+  const chevron = useGlyph('inline');
   return (
     <View style={s.details} testID="margin-details">
       <Pressable testID="margin-details-summary" accessibilityRole="button" accessibilityState={{ expanded: open }}
@@ -192,7 +195,7 @@ function TechnicalDetails({ included, locked, onChange }: { included: boolean; l
           <T role="bodyStrong">Technical details</T>
           <T role="meta" tone="secondary" testID="margin-details-summary-state">{summary}</T>
         </View>
-        <View style={s.detailsChevron}><Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={t.color.secondary} /></View>
+        <View style={s.detailsChevron}><Icon name={open ? 'chevron-up' : 'chevron-down'} size={chevron} color={t.color.secondary} /></View>
       </Pressable>
       {open ? (
         <View style={s.detailsBody} testID="margin-details-body">

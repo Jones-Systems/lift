@@ -27,6 +27,7 @@ const CONSENT_POINTS: readonly { icon: 'ruler' | 'lock-keyhole' | 'trash-2' | 'u
 ];
 
 export function MeasurementsScreen({ tabs, start, testID }: { tabs: ReactNode; start: MeasureStart; testID: string }) {
+  const { stacked } = useFlowEnv();
   const firstTime = start === 'first-entry';
   const [entries, setEntries] = useState<readonly SavedEntry[]>(firstTime ? [] : SAMPLE_HISTORY);
   const [view, setView] = useState<'entry' | 'trend'>(start === 'trend' || start === 'delete' ? 'trend' : 'entry');
@@ -150,11 +151,12 @@ export function MeasurementsScreen({ tabs, start, testID }: { tabs: ReactNode; s
         <ValueLine name={name} value={value} unit={unit} onUnit={changeUnit} />
         <TapeScrubber testID="measure-tape" label={name} value={value} unit={unit} prior={prior ? fromCm(prior.cm, unit) : null} onChange={setValue}>
           {prior ? (
-            <T role="meta" tone="secondary" style={s.centre} testID="measure-prior">
+            // Centred between the steppers; under them (large text or a narrow column) it aligns with the card's copy.
+            <T role="meta" tone="secondary" style={stacked ? null : s.centre} testID="measure-prior">
               {`Last saved ${formatValue(fromCm(prior.cm, unit))} ${unit} · ${formatDay(prior.day)}`}
             </T>
           ) : (
-            <T role="meta" tone="secondary" style={s.centre} testID="measure-prior">{`No ${name.toLowerCase()} saved yet`}</T>
+            <T role="meta" tone="secondary" style={stacked ? null : s.centre} testID="measure-prior">{`No ${name.toLowerCase()} saved yet`}</T>
           )}
         </TapeScrubber>
         {prior ? (

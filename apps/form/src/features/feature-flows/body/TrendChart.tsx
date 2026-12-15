@@ -19,12 +19,14 @@ export function TrendChart({ entries, unit, selectedId, onSelect, testID }: {
   const high = Math.max(...values);
   const low = Math.min(...values);
   const span = Math.max(0.1, high - low);
-  const left = C.padX + C.labelGap * 2;
+  const left = C.padX + C.labelWidth + C.labelPad;
   const plotWidth = Math.max(1, width - left - C.padX);
   const plotHeight = C.height - C.padTop - C.padBottom;
   const x = (index: number) => left + (entries.length === 1 ? plotWidth / 2 : (index / (entries.length - 1)) * plotWidth);
   const y = (value: number) => C.padTop + (1 - (value - low) / span) * plotHeight;
   const points = values.map((value, index) => ({ x: x(index), y: y(value), entry: entries[index], value }));
+  const chosen = points.find((point) => point.entry.id === selectedId) ?? null;
+  const baseline = C.height - C.padBottom;
   const summary = `Trend of ${entries.length} saved values in ${unitName(unit)}, from ${formatValue(values[0])} on ${formatDay(entries[0].day)} `
     + `to ${formatValue(values[values.length - 1])} on ${formatDay(entries[entries.length - 1].day)}.`;
 
@@ -44,6 +46,10 @@ export function TrendChart({ entries, unit, selectedId, onSelect, testID }: {
             <SvgText x={width - C.padX} y={C.height - C.labelSize / 2} fontSize={C.labelSize} fontFamily={flow.font.label} fill={flow.color.chartLine} textAnchor="end">
               {formatDay(entries[entries.length - 1].day)}
             </SvgText>
+          ) : null}
+          {chosen ? (
+            <Line x1={chosen.x} x2={chosen.x} y1={chosen.y} y2={baseline} stroke={flow.color.chartLine} strokeWidth={C.gridWidth}
+              strokeDasharray={C.guideDash} />
           ) : null}
           <Polyline points={points.map((point) => `${point.x},${point.y}`).join(' ')} fill="none" stroke={flow.color.chartLine}
             strokeWidth={C.lineWidth} strokeLinecap="round" strokeLinejoin="round" />

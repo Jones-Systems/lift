@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as Haptics from 'expo-haptics';
 import { StyleSheet } from 'react-native';
 import { findGalleryPage, galleryPages, GalleryPageView } from '../../src/gallery/registry';
 import { contrastRatio } from '../../src/features/shared/contrast';
@@ -149,12 +150,12 @@ describe('Margin Note', () => {
   test('technical details start open at the system size and closed at large text, and always say whether they go with the note', async () => {
     const standard = await render(inColumn(<MarginNote state="review" />, flow.textScale.standard));
     expect(screen.getByTestId('margin-details-body')).toBeTruthy();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included · 4 items');
+    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included (4\u00a0items)');
     await standard.unmount();
 
     await render(inColumn(<MarginNote state="review" />, flow.textScale.ax2));
     expect(screen.queryByTestId('margin-details-body')).toBeNull();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included · 4 items');
+    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included (4\u00a0items)');
     expect(screen.getByTestId('margin-details-summary').props.accessibilityState.expanded).toBe(false);
 
     await fireEvent.press(screen.getByTestId('margin-details-summary'));
@@ -163,7 +164,7 @@ describe('Margin Note', () => {
     // Closed again by the person, it stays closed and the summary still says what goes with the note.
     await fireEvent.press(screen.getByTestId('margin-details-summary'));
     expect(screen.queryByTestId('margin-details-body')).toBeNull();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Included · 4 items');
+    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Included (4\u00a0items)');
   });
 
   test('a send that could not be confirmed or an offline phone both recover in place and keep the note', async () => {
@@ -372,6 +373,46 @@ describe('Body: form review and measurements', () => {
     await fireEvent.press(screen.getByTestId('review-play'));
     expect(screen.getByTestId('review-part-down').props.accessibilityState.selected).toBe(true);
     expect(screen.getByTestId('review-stage').props.accessibilityLabel).toMatch(/lowering/);
+  });
+
+  test('the clock counts the rep in real seconds and the strip reads four values for the moment on the stage', async () => {
+    await render(inColumn(<BodyFlow state="review" />));
+    const rep = (SAMPLE_SET.reps as readonly RepReview[])[3];
+    const total = rep.seconds.down + rep.seconds.pause + rep.seconds.up;
+    await fireEvent.press(screen.getByTestId('review-part-down'));
+    expect(screen.getByTestId('review-clock').props.children).toBe('0.0 s');
+    await fireEvent.press(screen.getByTestId('review-part-up'));
+    expect(screen.getByTestId('review-clock').props.children).toBe(`${((partStart(rep, 'up') + 0.0001) * total).toFixed(1)} s`);
+    expect(screen.getByText(`of ${total.toFixed(1)} s`)).toBeTruthy();
+    for (const reading of [/^Knee \d+°$/, /^Hip \d+°$/, /^Back lean \d+°$/, /^(Bar (ahead|behind) \d+\.\d cm|Bar On line)$/]) {
+      expect(screen.getByLabelText(reading)).toBeTruthy();
+    }
+    // Reduce Motion never plays, so there is nothing to slow down.
+    expect(screen.queryByTestId('review-slow')).toBeNull();
+  });
+
+  test('half speed is a switch, and scrubbing into the next part of the rep ticks once', async () => {
+    const tick = jest.spyOn(Haptics, 'selectionAsync').mockResolvedValue(undefined);
+    try {
+      await render(<FoundationProvider reduceMotion={false}><FlowColumn><BodyFlow state="review" /></FlowColumn></FoundationProvider>);
+      expect(screen.getByTestId('review-slow').props.accessibilityRole).toBe('switch');
+      expect(screen.getByTestId('review-slow').props.accessibilityState.checked).toBe(false);
+      await fireEvent.press(screen.getByTestId('review-slow'));
+      expect(screen.getByTestId('review-slow').props.accessibilityState.checked).toBe(true);
+
+      // Rep 4 opens halfway up: a nudge forward stays in the same part, a long nudge back crosses into the pause.
+      const track = screen.getByTestId('review-track');
+      tick.mockClear();
+      await fireEvent(track, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+      expect(tick).not.toHaveBeenCalled();
+      for (let step = 0; step < 4 && screen.getByTestId('review-part-up').props.accessibilityState.selected; step += 1) {
+        await fireEvent(track, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+      }
+      expect(screen.getByTestId('review-part-up').props.accessibilityState.selected).toBe(false);
+      expect(tick).toHaveBeenCalledTimes(1);
+    } finally {
+      tick.mockRestore();
+    }
   });
 
   test('an empty review explains how to film a set', async () => {
