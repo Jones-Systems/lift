@@ -21,22 +21,7 @@ test('source-bound interacting restrictions compose and retain every item trace'
   assert.deepEqual(trace.demandSources, [input.candidates[0].items[0].demands[1].source]);
 });
 
-test('QA-05 unresolved regional preflight prevents all alternatives before rule evaluation', () => {
-  const input = request();
-  input.preflight.regions[0].route = 'unknown';
-  input.candidates.push(candidate({ id: 'unaffected-looking', items: [item({ demands: [], equipment: [], contexts: 'any' })] }));
-  const result = evaluateConstraints(input);
-  assert.equal(result.status, 'unavailable');
-  assert.deepEqual(result.eligibleCandidateIds, []);
-  for (const decision of result.candidates) {
-    assert.equal(decision.status, 'unknown');
-    assert.deepEqual(decision.rules, []);
-    assert.equal(decision.comparison, null);
-  }
-  assert(reasons(result).includes('regional_route_blocks'));
-});
-
-test('higher R1 routes, incomplete preflight and missing regional coverage never become fitness clearance', () => {
+test('QA-05 unresolved or higher R1 routes, incomplete preflight and missing regional coverage block all alternatives before rule evaluation', () => {
   for (const state of ['urgent', 'same_day', 'clinical_review', 'safety_unknown']) {
     const input = request(); input.preflight.trainingState = state;
     const result = evaluateConstraints(input);
@@ -45,7 +30,16 @@ test('higher R1 routes, incomplete preflight and missing regional coverage never
   }
   for (const route of ['emergency', 'urgent_assessment', 'unknown']) {
     const input = request(); input.preflight.regions[0].route = route;
-    assert.equal(evaluateConstraints(input).status, 'unavailable', route);
+    input.candidates.push(candidate({ id: 'unaffected-looking', items: [item({ demands: [], equipment: [], contexts: 'any' })] }));
+    const result = evaluateConstraints(input);
+    assert.equal(result.status, 'unavailable', route);
+    assert.deepEqual(result.eligibleCandidateIds, []);
+    for (const decision of result.candidates) {
+      assert.equal(decision.status, 'unknown');
+      assert.deepEqual(decision.rules, []);
+      assert.equal(decision.comparison, null);
+    }
+    assert(reasons(result).includes('regional_route_blocks'));
   }
   const incomplete = request(); incomplete.preflight.complete = false;
   assert(reasons(evaluateConstraints(incomplete)).includes('preflight_unavailable'));
