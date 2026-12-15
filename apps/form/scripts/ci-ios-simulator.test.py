@@ -24,6 +24,7 @@ EXPECTED_ENTITLEMENTS = {'application-identifier': 'com.jonessystems.form.privat
                          'keychain-access-groups': ['com.jonessystems.form.private']}
 APP_INFO = {'CFBundleIdentifier': 'com.jonessystems.form.private',
             'CFBundleExecutable': 'Form', 'CFBundleSupportedPlatforms': ['iPhoneSimulator']}
+V5_BASE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
 
 
 # Native encoder output from hosted run 39348122865, source ecd1206a66443549f767858f44405b8619cf16f4.
@@ -1774,6 +1775,11 @@ class CacheTests(unittest.TestCase):
         self.assertFalse(Path(manifest['scratch_root']).exists())
         self.assertEqual(sorted(events), ['scratch', 'simulator'])
 
+    def test_live_driver_uses_v5_base_cache_digest(self):
+        actual, effective = ci._prebuilt_driver_digests(Path(ci.__file__))
+        self.assertEqual(effective, V5_BASE_DRIVER_SHA256)
+        self.assertNotEqual(effective, actual)
+
     def test_prebuilt_pods_hash_restore_patch_tamper_fallback_and_strip_save(self):
         app = self.parent / 'prebuilt-app'
         pods = app / 'ios/Pods'
@@ -1927,7 +1933,7 @@ class CacheTests(unittest.TestCase):
             self.assertEqual(h_rea_0, ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'))
 
             # Freeze the driver's input to the SHA used to generate these values with 06e68410.
-            base_driver = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
+            base_driver = V5_BASE_DRIVER_SHA256
             with patch.object(ci, '_prebuilt_driver_digests', return_value=(base_driver, base_driver)):
                 uncached = {pod: ci.compute_prebuilt_pod_hash(pod, app=app, env={}, sdk_version='27.0')
                             for pod in ci.PREBUILT_PODS}
