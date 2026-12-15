@@ -46,8 +46,10 @@ enum FormPhotoVision {
       try handler.perform([pose, people])
       let poses = pose.results ?? []
       let boxes = people.results ?? []
+      var capture = frame.capture
+      capture["visionRevision"] = pose.revision
       var result: [String: Any] = ["frameId": id, "view": frame.view,
-        "poseCount": poses.count, "personCount": boxes.count]
+        "poseCount": poses.count, "personCount": boxes.count, "capture": capture]
       guard poses.count == 1, boxes.count == 1 else { return result }
 
       let points = try poses[0].recognizedPoints(.all)

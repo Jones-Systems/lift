@@ -1,18 +1,32 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ApiError } from '../api/transport';
+import type { BodyScanStore } from '../api/bodyScans';
 import {
   createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
-  type PhotoCaptureLifecycle,
+  type PhotoAnalysisResult, type PhotoCaptureLifecycle,
 } from './capture';
 import { GuidedPhoto } from './GuidedPhoto';
 import { qualifiedCapture, type PhotoSession } from './qualifiedCapture';
+import type { SavedBodyScan } from './scan/proportions';
+import { ScanResult } from './ScanResult';
 
 type Visit = {
   session: PhotoSession;
   lifecycle: PhotoCaptureLifecycle;
   consent: PhotoAnalysisConsent | null;
+  consented: boolean;
   current(): boolean;
   end(reason: CaptureCloseReason, issue?: string): void;
 };
+/** A finished scan holds derived numbers only; its photos were released when it was created. */
+type Finished = { session: PhotoSession; accountId: string; result: PhotoAnalysisResult };
+export type SavedScanState = Readonly<
+  | { status: 'loading' | 'unavailable' | 'error'; scan: null }
+  | { status: 'ready'; scan: SavedBodyScan | null }>;
+export type SavedScanControls = Readonly<{
+  saved: SavedScanState;
+  remove: (() => Promise<boolean>) | undefined;
+}>;
 
 function valid(session: PhotoSession, accountId: string) {
   try {
@@ -22,15 +36,61 @@ function valid(session: PhotoSession, accountId: string) {
   } catch { return false; }
 }
 
-export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, generation }: CaptureFence) {
+/** Saved results load and change only for the original sign-in; a late response from another is discarded. */
+function useSavedScan(session: PhotoSession | undefined, accountId: string, store: BodyScanStore | null) {
+  const [saved, setSaved] = useState<SavedScanState>({ status: 'loading', scan: null });
+  const owner = useRef(0);
+  const live = useCallback((token: number) => owner.current === token && !!session && valid(session, accountId),
+    [session, accountId]);
+  useEffect(() => {
+    const token = ++owner.current;
+    setSaved({ status: store && session ? 'loading' : 'unavailable', scan: null });
+    if (!store || !session) return;
+    store.latest().then(scan => { if (live(token)) setSaved({ status: 'ready', scan }); }, error => {
+      if (!live(token)) return;
+      const unavailable = error instanceof ApiError && (error.status === 501 || error.code === 'body_scan_persistence_unavailable');
+      setSaved({ status: unavailable ? 'unavailable' : 'error', scan: null });
+    });
+    return () => { owner.current++; };
+  }, [store, session, live]);
+  // A save that resolves after a sign-in change belongs to the earlier session and is not shown.
+  const showing = useRef({ session, accountId });
+  showing.current = { session, accountId };
+  const remember = useCallback((scan: SavedBodyScan) => {
+    const shown = showing.current;
+    if (shown.session !== session || shown.accountId !== accountId) return;
+    if (session && valid(session, accountId) && scan) setSaved({ status: 'ready', scan });
+  }, [session, accountId]);
+  const scan = saved.status === 'ready' ? saved.scan : null;
+  const remove = store && session && scan ? async () => {
+    const token = owner.current;
+    try {
+      await store.remove(scan.id, session.createRequestId());
+      if (!live(token)) return false;
+      // The next latest scan, if any, takes its place.
+      const next = await store.latest();
+      if (live(token)) setSaved({ status: 'ready', scan: next });
+      return true;
+    } catch { return false; }
+  } : undefined;
+  return { saved, remember, remove };
+}
+
+export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, generation }: CaptureFence,
+  store: BodyScanStore | null = null) {
   const binding = useMemo(() => session ? qualifiedCapture() : null, [session]);
   const [visit, setVisit] = useState<Visit | null>(null);
+  const [finished, setFinished] = useState<Finished | null>(null);
+  const [retake, setRetake] = useState(false);
   const owner = useRef<Visit | null>(null);
   const retiring = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const [cleanup, setCleanup] = useState<'pending' | 'unknown' | null>(null);
+  const { saved, remember, remove } = useSavedScan(session, accountId, store);
   const finish = useCallback((reason: CaptureCloseReason, issue?: string) => {
+    // Background, account change and unmount also clear a finished result held on screen.
     const original = owner.current;
+    if (reason !== 'cancel' || !original) setFinished(null);
     if (!original) return;
     retiring.current = true;
     owner.current = null;
@@ -62,8 +122,13 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
   useLayoutEffect(() => {
     if (visit && !current) finish('account_change');
   }, [visit, current, finish]);
+  const resultCurrent = !!finished && finished.session === session && finished.accountId === accountId
+    && !!session && valid(session, accountId);
+  useLayoutEffect(() => {
+    if (finished && !resultCurrent) setFinished(null);
+  }, [finished, resultCurrent]);
 
-  const start = () => {
+  const start = (consented = false) => {
     if (!session || !binding || retiring.current || owner.current || !valid(session, accountId)) return;
     try {
       const shellSessionGeneration = session.sessionGeneration;
@@ -80,22 +145,52 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
             && held.frontFrameId === decision.frontFrameId && held.sideFrameId === decision.sideFrameId;
         },
       }, binding.port);
-      const next: Visit = { session, lifecycle, consent: null, current: active,
+      const next: Visit = { session, lifecycle, consent: null, consented, current: active,
         end(reason, issue) { if (owner.current === next) finish(reason, issue); } };
       owner.current = next;
+      setFinished(null);
       setMessage(null);
       setVisit(next);
-    } catch { setMessage('Guided photos are unavailable. You can still enter measurements.'); }
+    } catch { setMessage('Body Scan is unavailable. You can still enter measurements.'); }
   };
 
+  const complete = (from: Visit, result: PhotoAnalysisResult) => {
+    if (owner.current !== from || !from.current()) return;
+    setFinished({ session: from.session, accountId, result });
+    // Release the lease and both photos now; only the derived result remains.
+    finish('cancel');
+  };
+
+  // A retake waits for the previous lease to be released, then reopens with this sign-in's choices.
+  useEffect(() => {
+    if (!retake || cleanup === 'pending') return;
+    setRetake(false);
+    if (!cleanup && allowed) start(true);
+  });
+
+  const resultSession = resultCurrent ? finished!.session : null;
   const screen = visit && current && binding ? (
-    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} current={visit.current}
+    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} current={visit.current} consented={visit.consented}
       decide={decision => { if (owner.current === visit) visit.consent = decision; }}
-      end={visit.end} />
+      complete={result => complete(visit, result)} end={visit.end} />
+  ) : resultCurrent && resultSession ? (
+    <ScanResult result={finished!.result}
+      save={store && saved.status !== 'unavailable' ? async (input, key) => {
+        const scan = await store.save(input, key);
+        remember(scan);
+        return scan;
+      } : null}
+      createKey={() => resultSession.createRequestId()}
+      current={() => valid(resultSession, accountId) && resultSession === session}
+      onSaved={() => {}}
+      onRetake={() => { setFinished(null); setRetake(true); }}
+      onDone={() => setFinished(null)} />
   ) : null;
+  const controls: SavedScanControls = { saved, remove };
   return {
-    screen, finish, allowed, start: allowed && !cleanup ? start : undefined,
-    message: cleanup === 'unknown' ? 'Form couldn’t confirm the camera session ended. Guided photos are paused.'
-      : cleanup === 'pending' ? 'Closing the camera session…' : message,
+    screen, finish, allowed, savedScan: controls,
+    start: allowed && !cleanup ? () => start(false) : undefined,
+    message: cleanup === 'unknown' ? 'Form couldn’t confirm the camera session ended. Body Scan is paused.'
+      : cleanup === 'pending' && !finished ? 'Closing the camera session…' : message,
   };
 }

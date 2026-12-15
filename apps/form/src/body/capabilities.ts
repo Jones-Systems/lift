@@ -9,6 +9,8 @@ export type CapabilityStatus = 'unsupported' | 'unconfigured' | 'implemented_unv
 export type UnavailableReason =
   /** Ordinary Expo capture writes a file to the app cache; no verified in-memory native path exists. */
   | 'no_memory_only_camera_path'
+  /** Guided Body Scan runs only through Form's in-memory native iPhone camera module. */
+  | 'requires_native_camera'
   /** No landmark/measurement method, calibration or population has been validated for Form. */
   | 'no_qualified_method'
   /** Femur length, hip level, pelvic tilt and posture are not observable from ordinary photos or tape. */
@@ -33,8 +35,9 @@ export type BodyCapabilityId =
 export const BODY_CAPABILITIES: Readonly<Record<BodyCapabilityId, Readonly<BodyCapability>>> = Object.freeze({
   // Source exists; its synthetic tests have not been executed and native memory behavior is unqualified.
   manualSession: Object.freeze({ status: 'implemented_unverified', reason: null }),
-  cameraCapture: Object.freeze({ status: 'unsupported', reason: 'no_memory_only_camera_path' }),
-  automaticEstimates: Object.freeze({ status: 'unsupported', reason: 'no_qualified_method' }),
+  // In-memory native leases and on-device Vision. Ranges are projected 2D estimates that abstain on any failed check.
+  cameraCapture: Object.freeze({ status: 'implemented_unverified', reason: 'requires_native_camera' }),
+  automaticEstimates: Object.freeze({ status: 'implemented_unverified', reason: 'requires_native_camera' }),
   anatomicalAssessment: Object.freeze({ status: 'unsupported', reason: 'construct_not_observable' }),
   retainedMeasurements: Object.freeze({ status: 'unconfigured', reason: 'no_qualified_storage_or_deletion' }),
   retainedPhotos: Object.freeze({ status: 'unconfigured', reason: 'no_qualified_storage_or_deletion' }),
