@@ -957,7 +957,7 @@ PREBUILT_POD_HASH_SCHEMA = 'v2'
 # base driver. The alias applies only to this exact driver; later edits use
 # their own digest. Normalize the expected hash itself to avoid self-reference.
 PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
-PREBUILT_COMPATIBILITY_REVISION_SHA256 = '9dc48ca55c72e7bf298103d9fda4afd1aa7f20ca932d0651d25923cfe843bc33'
+PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'bdef15685fe7f6fcc402b39d56fdb9bc423417c189b8bf3776a5e11eef4f1c8c'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -3076,19 +3076,17 @@ def _prune_stale_metro_namespaces(metro_root, *, keep_namespace):
             pass
 
 
-def metro_cache_allowed(*, cache, mode, manifest, env, cache_mode=None):
-    api_url = manifest.get('api_url')
-    if not cache or not api_url:
+def metro_cache_allowed(*, cache, mode, manifest, env):
+    # Binary transforms can embed the launch origin even when a byte scan cannot find it.
+    if not cache or mode != 'launch' or manifest.get('api_url') != 'http://127.0.0.1:9':
         return False
     expo_public = {key: value for key, value in env.items() if key.startswith('EXPO_PUBLIC_')}
-    if expo_public != {'EXPO_PUBLIC_FORM_API_URL': api_url}:
-        return False
-    if mode == 'launch':
-        return api_url == 'http://127.0.0.1:9'
-    return mode == 'e2e' and cache_mode == 'read' and api_url != 'http://127.0.0.1:9'
+    return expo_public == {'EXPO_PUBLIC_FORM_API_URL': manifest['api_url']}
 
 
 def _metro_regular_files(root):
+    if not stat.S_ISDIR(root.lstat().st_mode):
+        raise ValueError('Metro cache root is not a directory')
     for folder, dirs, files in os.walk(root, followlinks=False, onerror=_raise_walk_error):
         for name in dirs:
             if not stat.S_ISDIR((Path(folder) / name).lstat().st_mode):
@@ -3101,65 +3099,48 @@ def _metro_regular_files(root):
 
 
 def copy_metro_tree(source, destination):
-    if source.parent.is_symlink() or source.is_symlink() or not source.is_dir():
+    if source.parent.is_symlink() or os.path.lexists(destination):
         return 0
-    if sys.platform == 'darwin' and not os.path.lexists(destination):
-        try:
-            count = sum(1 for _ in _metro_regular_files(source))
+    try:
+        count = sum(1 for _ in _metro_regular_files(source))
+        if sys.platform == 'darwin':
             subprocess.run(['/bin/cp', '-cR', '-P', str(source), str(destination)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120)
-            return count
-        except (OSError, ValueError, subprocess.SubprocessError):
-            if destination.exists():
-                shutil.rmtree(destination)
-    return copy_regular_tree(source, destination)
-
-
-def _evict_seed_metro(scratch_cache, metrics):
-    for path in _metro_regular_files(scratch_cache):
-        with _open_regular_nofollow(path) as (stream, _):
-            data = stream.read()
-        metrics['metro_cache_scanned_files'] += 1
-        if b'127.0.0.1:9' in data or b'EXPO_PUBLIC_FORM_API_URL' in data or b'EXPO_PUBLIC_API_BASE_URL' in data:
-            path.unlink()
-            metrics['metro_cache_evicted_files'] += 1
-            # BuildInfo also embeds the loopback sentinel. This literal identifies the API client.
-            if b'form.private.session.v1' in data:
-                metrics['metro_cache_api_client_evicted'] = True
-    return metrics['metro_cache_api_client_evicted']
+        else:
+            shutil.copytree(source, destination, symlinks=True)
+        # A link introduced during the copy must never reach Metro, even with cp -P.
+        if sum(1 for _ in _metro_regular_files(destination)) != count:
+            raise ValueError('incomplete Metro cache copy')
+        return count
+    except (OSError, ValueError, subprocess.SubprocessError):
+        if not destination.is_symlink() and destination.is_dir():
+            shutil.rmtree(destination)
+        else:
+            destination.unlink(missing_ok=True)
+        return 0
 
 
 def prepare_metro_cache(*, app, scratch, cache, mode, cache_mode, manifest, env, real_node):
-    if not cache:
+    if not cache and mode != 'e2e':
         return real_node, None
     metrics = manifest.setdefault('cache', {})
     metrics['metro_cache'] = 'disabled'
-    if not real_node or not metro_cache_allowed(cache=cache, mode=mode, manifest=manifest, env=env,
-                                                 cache_mode=cache_mode):
+    if not real_node or not metro_cache_allowed(cache=cache, mode=mode, manifest=manifest, env=env):
         return real_node, None
     namespace = compute_metro_cache_namespace(app)
     source = cache / 'metro-cache' / namespace
     destination = scratch / 'metro-cache'
-    metrics.update(metro_cache_namespace=namespace, metro_cache_restored_files=0)
-    if mode == 'e2e':
-        metrics.update(metro_cache_scanned_files=0, metro_cache_evicted_files=0,
-                       metro_cache_api_client_evicted=False)
-        if source.parent.is_symlink() or source.is_symlink() or not source.is_dir():
-            return real_node, None
-        try:
-            metrics['metro_cache_restored_files'] = copy_metro_tree(source, destination)
-            if metrics['metro_cache_restored_files'] and _evict_seed_metro(destination, metrics):
-                metrics['metro_cache'] = 'warm'
-                return str(write_node_metro_shim(scratch=scratch, real_node=real_node)), source
-            metrics['metro_cache'] = 'disabled_eviction_miss'
-        except (OSError, ValueError, RuntimeError) as exc:
-            metrics.update(metro_cache='disabled_eviction_error', metro_cache_eviction_error=str(exc))
-        if destination.exists():
-            shutil.rmtree(destination)
+    metrics.update(metro_cache='cold', metro_cache_namespace=namespace, metro_cache_restored_files=0)
+    if source.parent.is_symlink() or os.path.lexists(destination):
         return real_node, None
-    restored = copy_metro_tree(source, destination)
-    metrics.update(metro_cache='warm' if restored else 'cold', metro_cache_restored_files=restored)
-    return str(write_node_metro_shim(scratch=scratch, real_node=real_node)), source
+    if os.path.lexists(source):
+        restored = copy_metro_tree(source, destination)
+        if not restored:
+            return real_node, None
+        metrics.update(metro_cache='warm', metro_cache_restored_files=restored)
+    # A new launch seed also needs the shim to direct Metro output into owned scratch.
+    node = write_node_metro_shim(scratch=scratch, real_node=real_node)
+    return str(node), source if cache_mode == 'write' else None
 
 
 def write_node_metro_shim(*, scratch, real_node):
@@ -3251,6 +3232,8 @@ def build(args):
             # React Native verifies Maven SHA-1, the template is hash-pinned, and
             # ExpoModulesJSI / prebuilt-pods verify full source/toolchain SHA-256 hashes.
             for name in CACHE_DIRS:
+                if name == 'metro-cache' and cache_mode != 'write':
+                    continue
                 (cache / name).mkdir(parents=True, exist_ok=True)
             manifest['cache'] = {name.replace('-', '_') + '_restored_mb': directory_mb(cache / name)
                                  for name in CACHE_METRIC_DIRS}

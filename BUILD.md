@@ -222,10 +222,9 @@ seeded exclusively by `form-ios-simulator.yml`'s `seed` job, builds with
 re-verifies the cached Maestro archive against its pinned SHA-256 via
 `LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch.
 
-E2E copies eligible warm Metro transforms to owned scratch and evicts entries
-with the disabled API URL or public API variable. If the scan cannot prove it
-removed the API client's transform, the build clears the scratch copy and
-keeps `--reset-cache`. The E2E job never publishes Metro entries.
+E2E keeps `--reset-cache` so every bundle uses the synthetic API origin.
+It never imports or publishes Metro transforms. Only ordinary launch builds
+can reuse a validated Metro cache.
 
 ```sh
 gh workflow run lift-ios-e2e.yml --repo Jones-Systems/lift \

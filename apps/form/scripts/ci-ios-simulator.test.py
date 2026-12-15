@@ -350,12 +350,8 @@ with ci.owned_scratch(parent, {}) as scratch:
                 if mode == 'e2e':
                     args.mode = mode
                     args.cache_root = self.parent / (case + '-cache')
-                    seed_marker = b'http://127.0.0.1:9 form.private.session.v1'
-                    seed = args.cache_root / 'metro-cache' / ci.compute_metro_cache_namespace(app) / 'client-transform'
-                    seed.parent.mkdir(parents=True)
-                    seed.write_bytes(seed_marker)
                     template = args.cache_root / 'expo-template' / Path(ci.TEMPLATE_URL).name
-                    template.parent.mkdir()
+                    template.parent.mkdir(parents=True)
                     template.write_bytes(b'template fixture')
                 calls, inputs = [], {}
                 def capture(command, **kwargs):
@@ -372,8 +368,6 @@ with ci.owned_scratch(parent, {}) as scratch:
                         with tarfile.open(command[4], 'w') as archive:
                             archive.add(source / 'apps', arcname='apps')
                             archive.add(source / 'services', arcname='services')
-                    if command[:3] == ['/bin/cp', '-cR', '-P']:
-                        ci.copy_regular_tree(Path(command[3]), Path(command[4]))
                     calls.append(command)
                     if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
                         return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {'iOS': []}}), '')
@@ -401,9 +395,9 @@ with ci.owned_scratch(parent, {}) as scratch:
                     if command[0] == 'xcodebuild':
                         if mode == 'e2e':
                             self.assertTrue(inputs, 'E2E XML and DER inputs must be configured before linking')
-                            self.assertIn('node-metro-shim', (cwd / 'ios/.xcode.env.local').read_text())
+                            self.assertNotIn('node-metro-shim', (cwd / 'ios/.xcode.env.local').read_text())
                             metro = Path(env['TMPDIR']) / 'metro-cache'
-                            self.assertFalse((metro / 'client-transform').exists())
+                            metro.mkdir()
                             (metro / 'synthetic-transform').write_bytes(b'http://127.0.0.1:47621')
                         else:
                             self.assertFalse(inputs)
@@ -483,9 +477,8 @@ with ci.owned_scratch(parent, {}) as scratch:
                     boot_index = next(i for i, c in enumerate(calls) if c[:3] == ['xcrun', 'simctl', 'boot'])
                     self.assertLess(calls.index(['install-maestro']), boot_index)
                     self.assertEqual(journeys.call_args.kwargs['maestro_binary'], Path('/owned/maestro'))
-                    self.assertEqual(manifest['cache']['metro_cache'], 'warm')
-                    self.assertEqual(list(seed.parent.iterdir()), [seed])
-                    self.assertEqual(seed.read_bytes(), seed_marker)
+                    self.assertEqual(manifest['cache']['metro_cache'], 'disabled')
+                    self.assertFalse((args.cache_root / 'metro-cache').exists())
                     self.assertNotIn('metro_cache_saved_files', manifest['cache'])
                     self.assertEqual(calls[hash_index][1], inputs['executable'])
                     self.assertEqual(manifest['signing'], 'linker-ad-hoc-simulator')
@@ -893,6 +886,8 @@ class CacheTests(unittest.TestCase):
             if command[:2] == ['git', 'archive']:
                 with tarfile.open(command[4], 'w') as archive:
                     archive.add(source / 'apps', arcname='apps')
+            if command[:3] == ['/bin/cp', '-cR', '-P']:
+                ci.copy_regular_tree(Path(command[3]), Path(command[4]))
             if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
                 return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
             return subprocess.CompletedProcess(command, 0, '', '')
@@ -2364,65 +2359,69 @@ exports.project = path => {
                     self.assertNotIn('sim_image_fallback', manifest['cache'])
 
 
-    def test_read_only_metro_evicts_seed_entries_and_requires_client_proof(self):
+    def test_e2e_ignores_warm_seed_and_preserves_reset_cache(self):
         api_url = 'http://127.0.0.1:47621'
-        app = self.parent / 'app'
-        app.mkdir()
         cache = self.parent / 'cache'
-        seed = cache / 'metro-cache' / ci.compute_metro_cache_namespace(app) / 'f1'
-        seed.mkdir(parents=True)
-        (seed / 'safe').write_bytes(b'unchanged transform')
-        for name, entries, expected in (
-                ('miss', {}, 'disabled_eviction_miss'),
-                ('unrelated-sentinel', {'build-info': b'http://127.0.0.1:9'}, 'disabled_eviction_miss'),
-                ('hit', {'build-info': b'http://127.0.0.1:9',
-                         'client': b'EXPO_PUBLIC_FORM_API_URL form.private.session.v1'}, 'warm')):
-            with self.subTest(name=name):
-                for file, data in entries.items():
-                    (seed / file).write_bytes(data)
-                scratch = self.parent / name
-                scratch.mkdir()
-                manifest = {'api_url': api_url}
-                node, source = ci.prepare_metro_cache(
-                    app=app, scratch=scratch, cache=cache, mode='e2e', cache_mode='read', manifest=manifest,
-                    env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node='/usr/bin/node')
-                metrics = manifest['cache']
-                self.assertEqual(metrics['metro_cache'], expected)
-                self.assertEqual(metrics['metro_cache_restored_files'], 1 + len(entries))
-                self.assertEqual(metrics['metro_cache_scanned_files'], 1 + len(entries))
-                self.assertEqual(metrics['metro_cache_evicted_files'], len(entries))
-                self.assertIs(metrics['metro_cache_api_client_evicted'], expected == 'warm')
-                for file, data in entries.items():
-                    self.assertEqual((seed / file).read_bytes(), data)
-                metro = scratch / 'metro-cache'
-                if expected == 'warm':
-                    self.assertEqual(source, seed.parent)
-                    self.assertEqual(Path(node).name, 'node-metro-shim')
-                    self.assertEqual(list((metro / 'f1').iterdir()), [metro / 'f1/safe'])
-                else:
-                    self.assertEqual((node, source), ('/usr/bin/node', None))
-                    self.assertFalse(metro.exists())
+        seed = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent) / 'client'
+        seed.parent.mkdir(parents=True)
+        marker = b'http://127.0.0.1:9 form.private.session.v1'
+        seed.write_bytes(marker)
+        scratch = self.parent / 'scratch'
+        scratch.mkdir()
+        fake_node = self.parent / 'node'
+        fake_node.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        fake_node.chmod(0o700)
+        manifest = {'api_url': api_url}
+        with patch.object(ci, 'copy_metro_tree') as restore:
+            node, source = ci.prepare_metro_cache(
+                app=self.parent, scratch=scratch, cache=cache, mode='e2e', cache_mode='read',
+                manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node=str(fake_node))
+        restore.assert_not_called()
+        self.assertEqual(manifest['cache']['metro_cache'], 'disabled')
+        self.assertIsNone(source)
+        self.assertFalse((scratch / 'metro-cache').exists())
+        self.assertEqual(seed.read_bytes(), marker)
+        args = ['cli.js', 'export:embed', '--reset-cache']
+        self.assertEqual(subprocess.check_output([node, *args], text=True).splitlines(), args)
 
-    def test_darwin_metro_copy_validates_entries_and_cleans_failed_clone(self):
-        src = self.parent / 'source'
-        src.mkdir()
+    def test_darwin_metro_rejects_unsafe_source_failed_clone_and_unsafe_copy(self):
+        cache = self.parent / 'cache'
+        src = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent)
+        src.mkdir(parents=True)
         (src / 'safe').write_text('real transform')
-        dst = self.parent / 'destination'
+        api_url = 'http://127.0.0.1:9'
+        for case in ('failed-clone', 'copied-link', 'symlink', 'directory-link', 'fifo'):
+            with self.subTest(case=case):
+                scratch = self.parent / case
+                scratch.mkdir()
+                dst = scratch / 'metro-cache'
+                if case == 'fifo':
+                    os.mkfifo(src / case)
+                elif case in ('symlink', 'directory-link'):
+                    (src / case).symlink_to(src if case == 'directory-link' else src / 'safe')
 
-        def fail_clone(command, **kwargs):
-            self.assertEqual(command, ['/bin/cp', '-cR', '-P', str(src), str(dst)])
-            dst.mkdir()
-            (dst / 'partial').touch()
-            raise subprocess.CalledProcessError(1, command)
+                def clone(command, **kwargs):
+                    self.assertEqual(command, ['/bin/cp', '-cR', '-P', str(src), str(dst)])
+                    dst.mkdir()
+                    if case == 'failed-clone':
+                        (dst / 'partial').touch()
+                        raise subprocess.CalledProcessError(1, command)
+                    (dst / 'safe').symlink_to(src / 'safe')
 
-        with patch.object(ci.sys, 'platform', 'darwin'), patch.object(ci.subprocess, 'run', side_effect=fail_clone):
-            self.assertEqual(ci.copy_metro_tree(src, dst), 1)
-        self.assertEqual(list(dst.iterdir()), [dst / 'safe'])
-        (src / 'link').symlink_to(src / 'safe')
-        with patch.object(ci.sys, 'platform', 'darwin'), patch.object(ci.subprocess, 'run') as clone:
-            self.assertEqual(ci.copy_metro_tree(src, self.parent / 'no-symlink'), 1)
-        clone.assert_not_called()
-        self.assertFalse((self.parent / 'no-symlink/link').exists())
+                manifest = {'api_url': api_url}
+                with patch.object(ci.sys, 'platform', 'darwin'), patch.object(ci.subprocess, 'run', side_effect=clone) as cp:
+                    node, _ = ci.prepare_metro_cache(
+                        app=self.parent, scratch=scratch, cache=cache, mode='launch', cache_mode='write',
+                        manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node='/usr/bin/node')
+                if case in ('failed-clone', 'copied-link'):
+                    cp.assert_called_once()
+                else:
+                    cp.assert_not_called()
+                    (src / case).unlink()
+                self.assertEqual(manifest['cache']['metro_cache'], 'cold')
+                self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+                self.assertEqual(node, '/usr/bin/node')
+                self.assertFalse(os.path.lexists(dst))
 
     def test_directory_mb_uses_du_and_falls_back_to_file_sizes(self):
         (self.parent / 'entry').write_bytes(b'x' * 1024 * 1024)

@@ -57,9 +57,14 @@ def load_contract(path):
 def install_maestro(scratch, download=urllib.request.urlretrieve, cache_dir=None, *, cache_write=True):
     archive = scratch / 'maestro.zip'
     cached = Path(cache_dir) / f'maestro-{MAESTRO_VERSION}.zip' if cache_dir else None
-    if cached is not None and not cached.is_symlink() and cached.is_file() and sha256(cached) == MAESTRO_SHA256:
-        archive = cached
-    else:
+    verified = False
+    if cached is not None and not cached.is_symlink() and cached.is_file():
+        try:
+            shutil.copyfile(cached, archive)
+            verified = sha256(archive) == MAESTRO_SHA256
+        except OSError:
+            archive.unlink(missing_ok=True)
+    if not verified:
         download(MAESTRO_URL, archive)
         if sha256(archive) != MAESTRO_SHA256:
             raise ValueError('Maestro ZIP checksum mismatch; nothing executed')
@@ -88,13 +93,7 @@ def install_maestro(scratch, download=urllib.request.urlretrieve, cache_dir=None
             if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
                 raise ValueError('unexpected Maestro archive file type')
         destination.mkdir()
-        unzip = shutil.which('unzip')
-        if unzip:
-            env = {key: value for key, value in os.environ.items() if key not in ('UNZIP', 'UNZIPOPT')}
-            subprocess.run([unzip, '-q', str(archive.resolve()), '-d', str(destination.resolve())],
-                           env=env, stdin=subprocess.DEVNULL, timeout=120, check=True)
-        else:
-            package.extractall(destination, members)
+        package.extractall(destination, members)
         for item in members:
             if not item.is_dir():
                 (destination / item.filename).chmod(0o755 if (item.external_attr >> 16) & 0o111 else 0o644)
@@ -274,6 +273,9 @@ def settle_host(sleep=time.sleep, clock=time.monotonic, probe=None, device=None)
             probe_ms = None
         samples.append([round(elapsed, 1), load])
         probe_samples.append(probe_ms)
+        now_elapsed = clock() - start
+        if now_elapsed >= HOST_SETTLE_SECONDS:
+            break
         if probe_ms is not None and probe_ms < HOST_SETTLE_PROBE_THRESHOLD_MS:
             consecutive_fast += 1
             if consecutive_fast >= HOST_SETTLE_CONSECUTIVE_FAST:
@@ -281,9 +283,6 @@ def settle_host(sleep=time.sleep, clock=time.monotonic, probe=None, device=None)
                 break
         else:
             consecutive_fast = 0
-        now_elapsed = clock() - start
-        if now_elapsed >= HOST_SETTLE_SECONDS:
-            break
         sleep(min(HOST_SETTLE_INTERVAL, HOST_SETTLE_SECONDS - now_elapsed))
     return {
         'cpu_count': cpus,

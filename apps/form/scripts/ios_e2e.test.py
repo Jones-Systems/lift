@@ -55,11 +55,6 @@ class EvidenceTests(unittest.TestCase):
         with patch.object(e2e, 'sha256', return_value=e2e.MAESTRO_SHA256):
             binary = e2e.install_maestro(self.root, download)
         self.assertTrue(os.access(binary, os.X_OK))
-        fallback = self.root / 'python-extraction'
-        fallback.mkdir()
-        with patch.object(e2e, 'sha256', return_value=e2e.MAESTRO_SHA256), \
-             patch.object(e2e.shutil, 'which', return_value=None):
-            self.assertEqual(e2e.install_maestro(fallback, download).read_bytes(), binary.read_bytes())
         other = self.root / 'other'
         other.mkdir()
         def unsafe(url, path):
@@ -76,12 +71,37 @@ class EvidenceTests(unittest.TestCase):
         with zipfile.ZipFile(cached_zip, 'w') as package:
             package.writestr('maestro/bin/maestro', '#!/bin/sh\nexit 0\n')
         good_hash = e2e.sha256(cached_zip)
+        good_bytes = cached_zip.read_bytes()
 
         # Cache hit with matching SHA256 skips download entirely.
         scratch_hit = self.root / 'hit'
         scratch_hit.mkdir()
-        with patch.object(e2e, 'MAESTRO_SHA256', good_hash):
-            binary = e2e.install_maestro(scratch_hit, download=self.fail, cache_dir=cache)
+        digest = e2e.sha256
+
+        def verify(path):
+            self.assertEqual(path, scratch_hit / 'maestro.zip')
+            result = digest(path)
+            cached_zip.write_bytes(b'replaced after verification')
+            return result
+
+        class CheckedZip(zipfile.ZipFile):
+            def infolist(self):
+                self.checked = super().infolist()
+                return self.checked
+
+            def extractall(self, path, members):
+                if members is not self.checked:
+                    raise AssertionError('expected the validated archive members')
+                super().extractall(path, members)
+
+        with patch.object(e2e, 'MAESTRO_SHA256', good_hash), patch.object(e2e, 'sha256', side_effect=verify) as check, \
+             patch.object(e2e.zipfile, 'ZipFile', side_effect=CheckedZip) as opened, \
+             patch.object(e2e.subprocess, 'run') as external:
+            binary = e2e.install_maestro(scratch_hit, download=self.fail, cache_dir=cache, cache_write=False)
+        check.assert_called_once_with(scratch_hit / 'maestro.zip')
+        opened.assert_called_once_with(scratch_hit / 'maestro.zip')
+        external.assert_not_called()
+        self.assertEqual(binary.read_bytes(), b'#!/bin/sh\nexit 0\n')
         self.assertTrue(os.access(binary, os.X_OK))
 
         # Corrupt cache triggers fresh download, verifies SHA256, and refreshes cache.
@@ -91,8 +111,7 @@ class EvidenceTests(unittest.TestCase):
         downloaded = []
         def fresh_download(url, path):
             downloaded.append(url)
-            with zipfile.ZipFile(path, 'w') as package:
-                package.writestr('maestro/bin/maestro', '#!/bin/sh\nexit 0\n')
+            path.write_bytes(good_bytes)
         with patch.object(e2e, 'MAESTRO_SHA256', good_hash):
             binary = e2e.install_maestro(scratch_miss, download=fresh_download, cache_dir=cache)
         self.assertEqual(downloaded, [e2e.MAESTRO_URL])
@@ -1138,7 +1157,24 @@ class StartupOptimizationTests(unittest.TestCase):
         self.assertEqual(result['probe_ms'], 100.0)
         self.assertLessEqual(result['seconds'], 30.1)
 
-    def test_zip_members_all_checked_before_native_unzip(self):
+    def test_host_settle_rejects_fast_probe_finishing_after_deadline(self):
+        now = 0.0
+
+        def sleep(seconds):
+            nonlocal now
+            now = e2e.HOST_SETTLE_SECONDS - 0.05
+
+        def probe():
+            nonlocal now
+            now += 0.1
+            return 100.0
+
+        result = e2e.settle_host(sleep=sleep, clock=lambda: now, probe=probe)
+        self.assertFalse(result['settled'])
+        self.assertEqual(result['probe_samples'], [100.0, 100.0])
+        self.assertGreater(now, e2e.HOST_SETTLE_SECONDS)
+
+    def test_zip_members_all_checked_before_extraction(self):
         symlink = zipfile.ZipInfo('maestro/link')
         symlink.create_system = 3
         symlink.external_attr = 0o120777 << 16
@@ -1154,11 +1190,10 @@ class StartupOptimizationTests(unittest.TestCase):
                         archive.writestr(bad_member, 'malformed')
 
                 with patch.object(e2e, 'sha256', return_value=e2e.MAESTRO_SHA256), \
-                     patch.object(e2e.shutil, 'which', return_value='/usr/bin/unzip'), \
-                     patch.object(e2e.subprocess, 'run') as unzip:
+                     patch.object(zipfile.ZipFile, 'extractall') as extract:
                     with self.assertRaisesRegex(ValueError, message):
                         e2e.install_maestro(scratch, download)
-                unzip.assert_not_called()
+                extract.assert_not_called()
                 self.assertFalse((scratch / 'maestro-cli').exists())
 
     def test_version_processes_are_both_started_before_waiting(self):
