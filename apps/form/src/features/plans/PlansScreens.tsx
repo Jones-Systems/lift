@@ -1,7 +1,10 @@
 // plans + plan-edit (form-onboarding v1). Multiple account plans; edits are revision-guarded, creation is keyed.
 // Past workouts keep their own plan snapshot on the server, so edits never rewrite history.
+// The editor keeps a draft (name, length, movements) and sends it only on Done. Presentation, motion and gestures live
+// in PlanParts and the movement pickers; the harness that executes this file for real replaces those with stand-ins, so
+// this file reaches React only through useState, useRef, useMemo, useCallback and useEffect.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
 import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
@@ -9,14 +12,22 @@ import type { SaveResult } from '../contract';
 import { guardedSave, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, loadText, movementWord, repsText, setWord } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
-import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Sheet,
   StepperField, Subtitle, Title, Txt,
 } from '../shared/ui';
+import { MovementDetailBody, type CueLoader } from '../movements/MovementDetail';
+import { MovementPicker } from '../movements/MovementPicker';
+import { MC } from '../movements/copy';
+import { DiscardSheet, PlanItemRow, PlanLengthField, PlanNameField, SheetStep } from './PlanParts';
+import { PLAN_COPY } from './planCopy';
+import { NEW_PLAN_NAME, createFields, draftFrom, isDirty, moveItem, nameError, planPatch, swapItem, type PlanDraft } from './planDraft';
 
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
+/** The movement sheet's subject: a movement being added, one in the plan, or the replacement chosen for one (`swapOf`). */
+type Editing = { item: PlanItem; isNew: boolean; swapOf?: string };
+type Picker = { mode: 'add' } | { mode: 'swap'; item: PlanItem };
 type PlanCommand = { kind: 'create' | 'edit'; retry: () => Promise<SaveResult<Plan>>; wasUnknown: boolean };
 
 export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, onCreate, error, onRetry }: {
@@ -60,7 +71,10 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
 /** DGR-004 defaults for a newly added movement; confirmed in the movement sheet before it joins the plan. */
 const NEW_ITEM = { setTarget: 3, repMin: 8, repMax: 10, targetKg: 0 } as const;
 
-export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
+export function PlanEditScreen({
+  resources, plan, exercises, appMode, loadUnit, defaultMinutes, backLabel = 'Plans', loadCues, catalogError, onRetryCatalog,
+  onBack, onSaved, onUnauthenticated,
+}: {
   resources: FormResources;
   /** null creates a new plan (DGR-004). */
   plan: Plan | null;
@@ -68,14 +82,29 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   appMode: AppMode;
   loadUnit: 'kg' | 'lb';
   defaultMinutes: number;
+  /** The screen this one returns to; defaults to Plans. */
+  backLabel?: string;
+  /** Reads a movement's cues for "Demo and cues". Absent: that page shows no cues. */
+  loadCues?: CueLoader;
+  /** The movement catalogue could not be loaded; the picker says so and offers a retry. */
+  catalogError?: string | null;
+  onRetryCatalog?: () => void;
   onBack: () => void;
   onSaved: (plan: Plan) => void;
   onUnauthenticated: () => void;
 }) {
+  // `current` is the latest revision known (what a save is made against); `baseline` is what the draft started from,
+  // so a save sends only what the person changed. A stale answer moves `current` and leaves `baseline` where it was.
   const [current, setCurrent] = useState<Plan | null>(plan);
-  const [items, setItems] = useState<PlanItem[]>(plan?.items ?? []);
-  const [editing, setEditing] = useState<{ item: PlanItem; isNew: boolean } | null>(null);
-  const [picking, setPicking] = useState(plan === null);
+  const [baseline, setBaseline] = useState<Plan | null>(plan);
+  const [draft, setDraft] = useState<PlanDraft>(() => draftFrom(plan, defaultMinutes));
+  const [nameProblem, setNameProblem] = useState<'name_missing' | null>(null);
+  const [shake, setShake] = useState(0);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [picker, setPicker] = useState<Picker | null>(() => (plan === null ? { mode: 'add' } : null));
+  const [reordering, setReordering] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [flashes, setFlashes] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const pending = useRef<PlanCommand | null>(null);
@@ -85,17 +114,50 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const currentResources = useRef(resources);
   currentResources.current = resources;
   const originalAuth = useMemo(() => resources.api.captureAuthContext(), [resources]);
+  // The picker keeps showing what it last showed while it slides away, so its title does not flip mid-exit.
+  const lastPicker = useRef<Picker>({ mode: 'add' });
+  if (picker) lastPicker.current = picker;
+  const shownPicker = picker ?? lastPicker.current;
+  // One sheet at a time: on iOS the next sheet opens only after the last has finished leaving.
+  const queued = useRef<(() => void) | null>(null);
+  const pendingFlash = useRef<string | null>(null);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
+  const items = draft.items;
   const names = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises]);
   const original = useMemo(() => new Map((current?.items ?? []).map((i) => [i.id, i])), [current]);
-  const dirty = !current || JSON.stringify(current.items) !== JSON.stringify(items);
-  const title = current?.name ?? 'New plan';
+  const planIds = useMemo(() => new Set(items.map((item) => item.exerciseId)), [items]);
+  const dirty = isDirty(baseline, draft);
   const blocked = busy || pending.current !== null;
   const canEdit = () => alive.current && !sending.current && pending.current === null;
-  const leave = () => { if (canEdit()) onBack(); };
+  const reorderOn = reordering && items.length > 1;
+  const nameOf = (exerciseId: string) => names.get(exerciseId) ?? exerciseId;
+
+  // A committed movement gets one success wash, after the render that put it in the list.
+  useEffect(() => {
+    const id = pendingFlash.current;
+    if (!id) return;
+    pendingFlash.current = null;
+    setFlashes((counts) => ({ ...counts, [id]: (counts[id] ?? 0) + 1 }));
+  }, [items]);
+
+  const afterDismiss = (next: () => void) => {
+    if (Platform.OS === 'ios') queued.current = next;
+    else next();
+  };
+  const dismissed = () => {
+    const next = queued.current;
+    queued.current = null;
+    if (alive.current) next?.();
+  };
+
+  const leave = () => {
+    if (!canEdit()) return;
+    if (dirty) { setDiscarding(true); return; }
+    onBack();
+  };
 
   const reload = async (): Promise<Plan> => {
     const originalResources = resources, planId = current?.id;
@@ -127,11 +189,11 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
 
   const settle = (result: SaveResult<Plan>, command: PlanCommand) => {
     switch (result.status) {
-      case 'saved': release(command); setCurrent(result.value); onSaved(result.value); return;
+      case 'saved': release(command); setCurrent(result.value); setBaseline(result.value); onSaved(result.value); return;
       case 'stale':
         if (command.kind === 'create' && command.wasUnknown) { showUnknown(command); return; }
         release(command);
-        setCurrent(result.latest); // local items stay as edited; the next Done saves against the latest revision
+        setCurrent(result.latest); // the draft stays as edited; the next Done saves against the latest revision
         setBanner({ kind: 'info', text: COPY.stale });
         return;
       case 'unknown':
@@ -166,14 +228,16 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const done = () => {
     if (!canEdit()) return;
     if (!dirty) { leave(); return; }
-    const capturedItems = items.map((item) => ({ ...item }));
+    // An empty name is the one thing a person can fix before anything is sent.
+    const problem = nameError(draft.name);
+    if (problem) { setNameProblem(problem); setShake((n) => n + 1); return; }
     let command: PlanCommand;
     if (current) {
       const base = { ...current, items: current.items.map((item) => ({ ...item })) };
-      const body = { items: capturedItems };
+      const body = planPatch(baseline ?? current, draft);
       command = { kind: 'edit', wasUnknown: false, retry: () => guardedSave(() => resources.editPlan(base, body), reload) };
     } else {
-      const fields = { name: title, minutes: defaultMinutes, items: capturedItems };
+      const fields = createFields(draft);
       const key = create.keyFor({ op: 'create-plan', fields });
       command = { kind: 'create', wasUnknown: false, retry: () => guardedSave(() => resources.createPlan(fields, key),
         () => Promise.reject(new ApiError(409, 'conflict', 'Plan creation conflicted.'))) };
@@ -182,60 +246,109 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
     void perform(command);
   };
 
-  const addMovement = (exercise: Exercise) => {
+  const moveRow = (from: number, to: number) => {
     if (!canEdit()) return;
-    setPicking(false);
-    setEditing({ isNew: true, item: { id: `item-${commandKey()}`, exerciseId: exercise.id, ...NEW_ITEM } });
+    setDraft((d) => ({ ...d, items: moveItem(d.items, from, to) }));
+  };
+
+  /** A chosen movement: closes the picker and, once it has gone, opens the movement sheet to confirm it. */
+  const picked = (exercise: Exercise) => {
+    if (!canEdit() || !picker) return;
+    const from = picker;
+    const id = `item-${commandKey()}`;
+    setPicker(null);
+    afterDismiss(() => setEditing(from.mode === 'swap'
+      ? { isNew: false, swapOf: from.item.id, item: swapItem([from.item], from.item.id, exercise.id, id)[0] }
+      : { isNew: true, item: { id, exerciseId: exercise.id, ...NEW_ITEM } }));
+  };
+
+  /** Swap: closes the movement sheet and, once it has gone, opens the picker for a replacement. */
+  const swap = (item: PlanItem) => {
+    if (!canEdit()) return;
+    setEditing(null);
+    afterDismiss(() => setPicker({ mode: 'swap', item }));
   };
 
   return (
     <>
       <Screen testID="screen-plan-edit"
-        nav={<Nav back="Plans" onBack={leave} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
+        nav={<Nav back={backLabel} onBack={leave} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
           disabled={blocked || items.length === 0} onPress={done} />} />}>
         <Gutter>
-          <Title text={title} testID="a-plan-title" />
+          <PlanNameField value={draft.name} editable={!blocked} shakeKey={shake} error={nameProblem ? PLAN_COPY.nameMissing : null}
+            onChange={(name) => { if (!canEdit()) return; setDraft((d) => ({ ...d, name })); setNameProblem(null); }} />
           <Subtitle text="Edits apply to your next workout. Past workouts keep what you did." />
         </Gutter>
         <Section>
           {banner ? <Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /> : null}
+          <PlanLengthField minutes={draft.minutes} disabled={blocked}
+            onChange={(minutes) => { if (canEdit()) setDraft((d) => ({ ...d, minutes })); }} />
+          <View style={s.listHead}>
+            <Txt role="sectionTitle" accessibilityRole="header">{PLAN_COPY.movements}</Txt>
+            {items.length > 1 ? (
+              <PlainAction label={reorderOn ? PLAN_COPY.reorderDone : PLAN_COPY.reorder} captureId="a-plan-reorder" chevron={null}
+                accessibilityLabel={reorderOn ? PLAN_COPY.reorderDoneA11y : PLAN_COPY.reorderA11y} expanded={reorderOn}
+                disabled={blocked} onPress={() => { if (canEdit()) setReordering(!reorderOn); }} />
+            ) : null}
+          </View>
           <View accessibilityRole="list">
             {items.map((item, i) => (
-              <Pressable key={item.id} testID={`a-plan-move-${i + 1}`} accessibilityRole="button" disabled={blocked}
-                onPress={() => { if (canEdit()) setEditing({ item, isNew: false }); }} style={({ pressed }) => [s.mrow, i === items.length - 1 && s.mrowLast, pressed && s.pressed]}>
-                <Txt role="sectionTitle" style={s.ord} accessibilityElementsHidden importantForAccessibility="no">{String(i + 1)}</Txt>
-                <View style={s.mtext}>
-                  <Txt role="bodyStrong">{names.get(item.exerciseId) ?? item.exerciseId}</Txt>
-                  <MetaLine items={itemMeta(item, appMode, loadUnit)} />
-                </View>
-                <Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} />
-              </Pressable>
+              <PlanItemRow key={item.id} testID={`a-plan-move-${i + 1}`} item={item} index={i} count={items.length}
+                name={nameOf(item.exerciseId)} meta={itemMeta(item, appMode, loadUnit)} reordering={reorderOn} disabled={blocked}
+                highlightKey={flashes[item.id] ?? 0}
+                onPress={() => { if (canEdit()) setEditing({ item, isNew: false }); }} onMove={(to) => moveRow(i, to)} />
             ))}
           </View>
+          {items.length === 0 ? <Txt role="meta" tone="secondary" testID="a-plan-needs-movement">{PLAN_COPY.needsMovement}</Txt> : null}
           <PlainAction label="Add a movement" captureId="a-plan-add" chevron={null} lead="plus" disabled={blocked}
-            onPress={() => { if (canEdit()) setPicking(true); }} />
+            onPress={() => { if (canEdit()) setPicker({ mode: 'add' }); }} />
         </Section>
       </Screen>
       <MovementSheet
         editing={editing}
-        name={editing ? names.get(editing.item.exerciseId) ?? editing.item.exerciseId : ''}
+        name={editing ? nameOf(editing.item.exerciseId) : ''}
+        exercise={editing ? exercises.find((e) => e.id === editing.item.exerciseId) ?? null : null}
         previousKg={editing && !editing.isNew ? original.get(editing.item.id)?.targetKg ?? null : null}
         loadUnit={loadUnit}
+        appMode={appMode}
+        loadCues={loadCues}
+        onUnauthenticated={onUnauthenticated}
         onClose={() => setEditing(null)}
+        onDismissed={dismissed}
         onSave={(next) => {
           if (!canEdit()) return;
           const saved = { ...next };
-          setItems((list) => (editing?.isNew ? [...list, saved] : list.map((x) => (x.id === saved.id ? saved : x))));
+          const target = editing;
+          pendingFlash.current = saved.id;
+          setDraft((d) => ({
+            ...d,
+            items: target?.swapOf ? d.items.map((x) => (x.id === target.swapOf ? saved : x))
+              : target?.isNew ? [...d.items, saved] : d.items.map((x) => (x.id === saved.id ? saved : x)),
+          }));
           setEditing(null);
         }}
-        onRemove={(id) => { if (!canEdit()) return; setItems((list) => list.filter((x) => x.id !== id)); setEditing(null); }}
+        onRemove={(id) => { if (!canEdit()) return; setDraft((d) => ({ ...d, items: d.items.filter((x) => x.id !== id) })); setEditing(null); }}
+        onSwap={swap}
       />
-      <Sheet visible={picking} large title="Add a movement" onClose={() => { setPicking(false); if (!current && items.length === 0) leave(); }}
-        closeTestID="a-pick-close" testID="a-pick-sheet">
-        {exercises.filter((e) => !e.retired).map((e, i, list) => (
-          <AccountRow key={e.id} label={e.name} onPress={() => addMovement(e)} last={i === list.length - 1} />
-        ))}
-      </Sheet>
+      <MovementPicker
+        visible={picker !== null}
+        mode={shownPicker.mode}
+        exercises={exercises}
+        planExerciseIds={planIds}
+        currentExerciseId={shownPicker.mode === 'swap' ? shownPicker.item.exerciseId : null}
+        swapName={shownPicker.mode === 'swap' ? nameOf(shownPicker.item.exerciseId) : undefined}
+        loadCues={loadCues}
+        appMode={appMode}
+        catalogError={catalogError}
+        onRetryCatalog={onRetryCatalog}
+        onUnauthenticated={onUnauthenticated}
+        onPick={picked}
+        onClose={() => { setPicker(null); if (!current && items.length === 0) leave(); }}
+        onDismissed={dismissed}
+      />
+      <DiscardSheet visible={discarding} planName={baseline?.name ?? (draft.name.trim() || NEW_PLAN_NAME)}
+        onKeep={() => setDiscarding(false)}
+        onDiscard={() => { setDiscarding(false); if (canEdit()) onBack(); }} />
     </>
   );
 }
@@ -246,44 +359,77 @@ export function itemMeta(item: PlanItem, mode: AppMode, unit: 'kg' | 'lb'): stri
   return mode === 'advanced' ? [...base, loadText(item.targetKg, unit)] : base;
 }
 
-function MovementSheet({ editing, name, previousKg, loadUnit, onClose, onSave, onRemove }: {
-  editing: { item: PlanItem; isNew: boolean } | null; name: string; previousKg: number | null; loadUnit: 'kg' | 'lb';
-  onClose: () => void; onSave: (item: PlanItem) => void; onRemove: (id: string) => void;
+function MovementSheet({
+  editing, name, exercise, previousKg, loadUnit, appMode, loadCues, onUnauthenticated, onClose, onDismissed, onSave, onRemove, onSwap,
+}: {
+  editing: Editing | null; name: string; exercise: Exercise | null; previousKg: number | null; loadUnit: 'kg' | 'lb';
+  appMode: AppMode; loadCues?: CueLoader; onUnauthenticated: () => void;
+  onClose: () => void; onDismissed: () => void; onSave: (item: PlanItem) => void; onRemove: (id: string) => void;
+  onSwap: (item: PlanItem) => void;
 }) {
   const [draft, setDraft] = useState<PlanItem | null>(null);
+  // The sheet has two pages: the fields, and "Demo and cues". `seq` counts openings so the demo replays each time.
+  const [page, setPage] = useState<{ id: string; about: boolean; seq: number } | null>(null);
+  const direction = useRef<'forward' | 'back'>('forward');
   const item = draft && editing && draft.id === editing.item.id ? draft : editing?.item ?? null;
-  if (!editing || !item) return <Sheet visible={false} title="" onClose={onClose}>{null}</Sheet>;
+  if (!editing || !item) return <Sheet visible={false} title="" onClose={onClose} onDismissed={onDismissed}>{null}</Sheet>;
+  const about = page !== null && page.id === item.id && page.about && exercise !== null;
+  const reset = () => { setDraft(null); setPage(null); };
   const update = (next: Partial<PlanItem>) => setDraft({ ...item, ...next });
   const kgStep = (d: -1 | 1) => (loadUnit === 'kg'
     ? Math.round((item.targetKg + d * 0.5) * 2) / 2 // 0.5 kg client convention
     : Math.round((Math.round(item.targetKg / KG_PER_LB) + d) * KG_PER_LB * 100) / 100);
   const weight = loadUnit === 'kg' ? String(item.targetKg) : String(Math.round(item.targetKg / KG_PER_LB));
+  const openAbout = () => { direction.current = 'forward'; setPage({ id: item.id, about: true, seq: (page?.seq ?? 0) + 1 }); };
+  const closeAbout = () => { direction.current = 'back'; setPage({ id: item.id, about: false, seq: page?.seq ?? 0 }); };
+  const replacing = editing.swapOf !== undefined;
   return (
-    <Sheet visible title={name} onClose={() => { setDraft(null); onClose(); }} closeTestID="a-move-close" testID="a-move-sheet"
-      actions={(
+    <Sheet visible title={about ? MC.about(name) : name} onClose={() => { reset(); onClose(); }} onDismissed={onDismissed}
+      closeTestID="a-move-close" testID="a-move-sheet"
+      actions={about ? (
+        <PrimaryAction label={PLAN_COPY.aboutBack} captureId="a-move-about-back" onPress={closeAbout} />
+      ) : (
         <>
-          <PrimaryAction label={editing.isNew ? 'Add to plan' : 'Save changes'} captureId="a-move-save"
-            onPress={() => { setDraft(null); onSave(item); }} />
-          {editing.isNew ? null : (
-            <View style={s.center}><RemoveAction onPress={() => { setDraft(null); onRemove(item.id); }} /></View>
+          <PrimaryAction label={editing.isNew ? PLAN_COPY.addToPlan : replacing ? PLAN_COPY.swapIn : PLAN_COPY.saveChanges} captureId="a-move-save"
+            onPress={() => { reset(); onSave(item); }} />
+          {editing.isNew || replacing ? null : (
+            <View style={s.center}><RemoveAction onPress={() => { reset(); onRemove(item.id); }} /></View>
           )}
         </>
       )}>
-      <Fields>
-        <StepperField label={loadUnit === 'kg' ? 'Weight, kg' : 'Weight, lb'} value={weight} testID="a-move-weight" focused full
-          onStep={(d) => update({ targetKg: Math.min(500, Math.max(0, kgStep(d))) })} />
-      </Fields>
-      <Fields>
-        <StepperField label="Reps from" value={String(item.repMin)} testID="a-move-rep-min"
-          onStep={(d) => { const repMin = Math.min(100, Math.max(1, item.repMin + d)); update({ repMin, repMax: Math.max(repMin, item.repMax) }); }} />
-        <StepperField label="Reps to" value={String(item.repMax)} testID="a-move-rep-max"
-          onStep={(d) => { const repMax = Math.min(100, Math.max(1, item.repMax + d)); update({ repMax, repMin: Math.min(repMax, item.repMin) }); }} />
-      </Fields>
-      <Fields>
-        <StepperField label="Sets" value={String(item.setTarget)} testID="a-move-sets"
-          onStep={(d) => update({ setTarget: Math.min(20, Math.max(1, item.setTarget + d)) })} />
-      </Fields>
-      {previousKg !== null && previousKg !== item.targetKg ? <Txt role="meta" tone="secondary">{`Was ${loadText(previousKg, loadUnit)}.`}</Txt> : null}
+      <SheetStep stepKey={about ? 'about' : 'edit'} direction={direction.current}>
+        {about && exercise ? (
+          <MovementDetailBody exercise={exercise} presented arrivalSeq={page?.seq ?? 0} appMode={appMode} loadCues={loadCues}
+            onUnauthenticated={onUnauthenticated} />
+        ) : (
+          <>
+            <Fields>
+              <StepperField label={loadUnit === 'kg' ? 'Weight, kg' : 'Weight, lb'} value={weight} testID="a-move-weight" focused full
+                onStep={(d) => update({ targetKg: Math.min(500, Math.max(0, kgStep(d))) })} />
+            </Fields>
+            <Fields>
+              <StepperField label="Reps from" value={String(item.repMin)} testID="a-move-rep-min"
+                onStep={(d) => { const repMin = Math.min(100, Math.max(1, item.repMin + d)); update({ repMin, repMax: Math.max(repMin, item.repMax) }); }} />
+              <StepperField label="Reps to" value={String(item.repMax)} testID="a-move-rep-max"
+                onStep={(d) => { const repMax = Math.min(100, Math.max(1, item.repMax + d)); update({ repMax, repMin: Math.min(repMax, item.repMin) }); }} />
+            </Fields>
+            <Fields>
+              <StepperField label="Sets" value={String(item.setTarget)} testID="a-move-sets"
+                onStep={(d) => update({ setTarget: Math.min(20, Math.max(1, item.setTarget + d)) })} />
+            </Fields>
+            {previousKg !== null && previousKg !== item.targetKg ? <Txt role="meta" tone="secondary">{`Was ${loadText(previousKg, loadUnit)}.`}</Txt> : null}
+            <View style={s.sheetLinks}>
+              {exercise ? (
+                <PlainAction label={PLAN_COPY.about} captureId="a-move-about" chevron="chevron-right" onPress={openAbout} />
+              ) : null}
+              {editing.isNew || replacing ? null : (
+                <PlainAction label={PLAN_COPY.swap} captureId="a-move-swap" chevron={null}
+                  onPress={() => { const chosen = item; reset(); onSwap(chosen); }} />
+              )}
+            </View>
+          </>
+        )}
+      </SheetStep>
     </Sheet>
   );
 }
@@ -291,7 +437,7 @@ function MovementSheet({ editing, name, previousKg, loadUnit, onClose, onSave, o
 function RemoveAction({ onPress }: { onPress: () => void }) {
   return (
     <Pressable testID="a-move-remove" accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.remove, pressed && s.pressed]}>
-      <Txt role="bodyStrong" tone="error">Remove from plan</Txt>
+      <Txt role="bodyStrong" tone="error">{PLAN_COPY.remove}</Txt>
     </Pressable>
   );
 }
@@ -300,13 +446,8 @@ const s = StyleSheet.create({
   panelAction: { marginTop: t.space.s4 },
   rows: { marginTop: t.space.s8 },
   bottom: { marginBottom: t.space.s24 },
-  mrow: {
-    flexDirection: 'row', alignItems: 'center', gap: L.movementRow.gap, minHeight: L.movementRow.minHeight,
-    paddingVertical: L.movementRow.paddingY, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
-  },
-  mrowLast: { borderBottomWidth: 0 },
-  ord: { minWidth: t.type.sectionTitle.fontSize * L.movementRow.ordinalColumn, alignSelf: 'flex-start' },
-  mtext: { flex: 1, minWidth: 0, gap: L.movementRow.detailGap },
+  listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.space.s16 },
+  sheetLinks: { marginTop: t.space.s8 },
   pressed: { backgroundColor: t.color.selection },
   center: { alignItems: 'center' },
   remove: { minHeight: L.plainAction.minHeight, justifyContent: 'center', paddingHorizontal: L.plainAction.paddingX, borderRadius: t.radius.small },

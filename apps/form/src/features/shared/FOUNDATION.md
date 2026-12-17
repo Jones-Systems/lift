@@ -21,18 +21,38 @@ Motion and works without a network.
 | `figure/` | The paper rig (`rig.ts`), clip format and sampler (`clip.ts`), authored exercise files (`exercises/*.json`), default SVG renderer and the figure gallery page |
 | `FoundationGallery.tsx` | Gallery page; on web open `?gallery=1&page=foundation` (`&foundation=1` still works) |
 | `../../gallery/registry.tsx` | Gallery page registry: `?gallery=1&page=<id>`; an unknown id lists the pages |
+| `../../gallery/GalleryPreview.tsx` | Lane gallery pages compose its `PreviewPage` and `PreviewCommonChips`; improve the shared block, never fork a page's chrome |
 
 ## Mounting
 
-Not mounted yet: this slice only adds the modules and gallery pages. The shell slice is to make
-`FormAccountApp` render `FoundationProvider` as the root of every phase (loading, error, signed out,
-onboarding, signed in), so one toast host survives sign-in and route changes. Its `scopeKey` is the account
-session: when it changes, all toasts are cleared so one session's messages and Undo/Retry actions never reach
-the next. The signed-in route stack is to be wrapped in `ShellStack`, and Training tab content in
-`TabTransition`. Figure renderers other than the paper rig are registered through `FoundationProvider`'s
-`renderers` prop.
+`FormAccountApp` renders one `FoundationProvider` as the root of every phase (loading, error, signed out,
+onboarding, signed in), so a single toast host survives sign-in and route changes. Its `scopeKey` is the
+account session (`sessionGeneration`): when it changes, all toasts are cleared so one session's messages and
+Undo/Retry actions never reach the next. Its `reduceMotion` prop is fed by `FormAccountAppProps.reduceMotionOverride`
+(tests and gallery only; product leaves it to the system setting).
+
+What is mounted where:
+
+| Surface | Mount |
+| --- | --- |
+| Signed-in routes | Home and the pushed route live in sibling layers (`shell/ShellLayers.tsx`). `HomeLayer` stays mounted while a route covers it (so a workout's queue and timers survive) and animates back on pop; `RouteLayer` wraps the route in `ShellStack` keyed by route identity. |
+| Training tab content | `TabTransition activeKey={tab}` in `TrainingHome`; the workout layer is a second, always mounted `TabTransition`, so returning to it animates and `ActiveWorkout` is never remounted. Progress sub-routes use `ShellStack`. |
+| Toasts | One host, bottom placement. `toastBottomOffset = tabHeight + dock` while Home is visible, `0` while a route covers it. |
+| Edit sheets | `ShellEditSheets`, mounted once beside the layers (not inside a route), so a sheet opened from Settings, Coach, Today or Plan survives a route pop and can show its toast. |
+
+Chrome the shell shares with the screens it hosts (`shellChrome.tsx`):
+
+- `useHomeCovered()`: true while a pushed route covers Home. `TrainingHome` passes `presented = workoutShown && !homeCovered`
+  to the workout so a covered workout stays silent (no haptics, no announcements).
+- `useDockReporter()`: the visible screen's bottom dock height (workout dock, recap dock), `null` when none is visible.
+  The shell raises the toast offset by it so a toast never covers Confirm.
+- `useFocusReturn()` / `ReturnAnchor`: a row that opens a shell sheet marks itself on press; the shell returns VoiceOver
+  focus to it after the sheet has dismissed.
+- `focusAccessibility(ref)`: moves VoiceOver focus after a commit (sheet step swaps, focus return).
+
 Screens never mount providers of their own; `useToast()` outside a provider is a silent no-op, and
-`useReduceMotion()` outside one reads the system setting itself.
+`useReduceMotion()` outside one reads the system setting itself. Figure renderers other than the paper rig are
+registered through `FoundationProvider`'s `renderers` prop.
 
 ## Toast, inline or full page
 
@@ -175,13 +195,27 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
   morphs. Joint angles are clamped to anatomical limits (`JOINT_LIMITS`).
 - **Exercises are data.** Each exercise is one JSON file in `figure/exercises/` with 3–6 key poses (joint
   angles in anatomical degrees), hold and travel times, easing, the planted floor contacts and the still pose.
-  `validateClip` checks shape, limits, timing, lag and that planted contacts touch the floor at every key.
+  The still pose is the first key, so a demo starts and rests on it. An optional `keyPoseKey` names the Reduce
+  Motion key pose, the one frame that identifies the exercise (squat and RDL: `bottom`). It defaults to the
+  still pose and never changes the loop. The rig is placed by an anchor: the near ankle or toe for standing
+  work, or the `sacrum` for floor work (pelvis −90 lies the figure on its back, head to the left; pelvis below
+  −90 lifts the hips above the shoulders lying on the back). `sacrum`, `upperBack`, `shoulders` (a bridge) and
+  `nearElbow` / `farElbow` (a forearm plank) can be planted like feet. A clip may stand one `wall` prop beside the
+  figure and brace the palms on it (`braced`), and may set `demoCycles` (1–3) when one cycle already holds both
+  sides. `validateClip` checks shape, limits, timing, lag and that planted contacts touch the floor and braced
+  palms touch the wall at every key, with nothing passing through the wall.
   Add a file and list it in `figure/exercises/index.ts`; no component changes. Angles are authored by hand:
   never commit motion-capture files, video or third-party animation data, and record the author in `source`.
 - **States.** `still` holds the still pose; `demo` loops the clip from a clock (a pure function of elapsed
   time, so 60 and 120 Hz agree) or follows a `progress` shared value; `celebrate` is the one bold moment per
-  screen (arms rise with a ~10 % settling overshoot). Reduce Motion always shows `still`. `paused` holds a
-  looping figure, for one that is off screen or covered.
+  screen (arms rise with a ~10 % settling overshoot, on `PAPER_HINGE_SPRING`). A clip whose still pose stands on
+  both feet celebrates from that pose and moves only the upper body, so the feet never slide; any other clip
+  celebrates as the standing figure, so `MovementFigure` keeps lying, split-stance, plank and braced clips on
+  their still pose instead (`figureCanCelebrate`). Reduce Motion shows `still` on the key pose (the rest pose
+  when a celebration was asked for) and drops reactions. `paused` holds a looping figure, for one that is off
+  screen or covered. `reaction={{ kind: 'nod', key }}`
+  plays one nod per key change on a still figure (chin 14°, plus a 3° bow on a standing figure; in on `snappy`,
+  back on `gentle`). A nod asked for within 1.2 s of the last is dropped.
 - **Swappable renderer.** `IllustrationRenderer { id, supports(movement, state), Figure }`. Registered
   renderers are tried first; anything they do not support is drawn by `paperRigRenderer`, which draws every
   movement (the standing pose where no clip exists yet), so a missing figure never leaves a hole. A Skia or
@@ -197,4 +231,8 @@ card paths, clip files or a renderer. Open Mat v3 rules apply to the figure:
   become host elements there. Hooks are not proxied: a component that the harness executes directly and that
   starts calling a foundation hook needs its harness updated in the same change.
 - Training harnesses inject dependencies by name (`start-write.test.cjs`, `source-training-mount.test.cjs`);
-  register new identifiers used inside `TrainingHome` there.
+  register new identifiers used inside `TrainingHome` there. `start-write` extracts the `TrainingHome` source and
+  runs it with a minimal fake React (effects run once), so a new hook or helper used there must be added to its
+  dependency list; `source-training-mount` loads the real module graph and stubs foundation and I3-owned specifiers.
+- Integration suites that load `FormAccountApp.tsx` or `SettingsScreen.tsx` carry explicit module maps: a new import
+  there needs a mock entry in each (`shellChrome`, `ShellLayers`, `EditSheets`, `schedule/*`).

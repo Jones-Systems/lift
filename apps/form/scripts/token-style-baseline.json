@@ -1,9 +1,8 @@
 {
   "schema": "lift.token-style-baseline/v1",
-  "total": 90,
+  "total": 120,
   "files": {
     "App.tsx": {
-      "backgroundColor: '#FFFFFF'": 2,
       "maxHeight: 874": 1,
       "maxWidth: 402": 1
     },
@@ -32,6 +31,53 @@
       "padding: 16": 1,
       "padding: 24": 1,
       "paddingHorizontal: 16": 1
+    },
+    "src/features/movements/MovementPicker.tsx": {
+      "opacity: 0.6": 1
+    },
+    "src/features/onboarding/v3/AnchoredFooter.tsx": {
+      "minHeight: 64": 1
+    },
+    "src/features/onboarding/v3/BodyEntrySheet.tsx": {
+      "minWidth: 88": 1
+    },
+    "src/features/onboarding/v3/BodyNumberInput.tsx": {
+      "height: 56": 1,
+      "minWidth: 96": 1,
+      "width: 56": 1
+    },
+    "src/features/onboarding/v3/BodyTiles.tsx": {
+      "minHeight: 64": 1,
+      "minHeight: 72": 1
+    },
+    "src/features/onboarding/v3/BuildingRows.tsx": {
+      "minHeight: 64": 1
+    },
+    "src/features/onboarding/v3/TryCard.tsx": {
+      "height: 20": 1,
+      "minHeight: 64": 1,
+      "width: 20": 1
+    },
+    "src/features/onboarding/v3/WeekCard.tsx": {
+      "height: 96": 1,
+      "minHeight: 56": 1,
+      "minHeight: 96": 1
+    },
+    "src/features/onboarding/v3/WeekRibbon.tsx": {
+      "borderWidth: 1.5": 1
+    },
+    "src/features/onboarding/v3/controls.tsx": {
+      "minHeight: 56": 2,
+      "minHeight: 64": 2
+    },
+    "src/features/onboarding/v3/copy.ts": {
+      "height: 'Height'": 1
+    },
+    "src/features/onboarding/v3/screens/BodyScreen.tsx": {
+      "height: 'heightCm'": 1
+    },
+    "src/features/plans/PlanParts.tsx": {
+      "opacity: 0.5": 1
     },
     "src/features/shared/FoundationGallery.tsx": {
       "minHeight: 44": 1,
@@ -66,6 +112,17 @@
       "height: 6": 1,
       "shadowOpacity: 0.14": 1,
       "shadowRadius: 14": 1
+    },
+    "src/features/training/WeekStrip.tsx": {
+      "opacity: 0.6": 1
+    },
+    "src/gallery/GalleryPreview.tsx": {
+      "bottom: 34": 2,
+      "height: 874": 1,
+      "height: 956": 1,
+      "top: 62": 2,
+      "width: 402": 1,
+      "width: 440": 1
     },
     "src/gallery/registry.tsx": {
       "backgroundColor: '#EDEDE9'": 1,

@@ -4,6 +4,7 @@
 import type { ScreenId } from '../../types';
 import { COMPOSER_LIMIT, setsOf, type DayId, type HistoryRecord, type Move, type PlanVariant } from './components';
 import { fixtures } from './generatedfixtures';
+import type { RangeId } from './progressModel';
 
 export const MOVES: readonly Move[] = fixtures.moves;
 
@@ -25,7 +26,7 @@ export type SheetId = 'adjust' | 'finish' | 'history' | 'list';
 export type SessionStatus = 'active' | 'resting' | 'ready-next' | 'complete';
 export type Session = { status: SessionStatus; move: number; set: number; restEndsAt: number | null; frozenRest: number | null };
 export type Confirmed = { move: number; set: number; reps: number; kg: number };
-export type NoticeState = { tab: ScreenId; kind: 'success' | 'info'; text: string; undo: boolean };
+export type NoticeState = { tab: ScreenId; kind: 'success' | 'info' | 'change'; text: string; undo: boolean };
 export type ChatEntry = { who: 'user' | 'coach'; text: string };
 export type DraftError = 'reps' | 'kg' | null;
 
@@ -44,6 +45,8 @@ export type State = {
   chat: ChatEntry[];
   composer: string;
   selectedWeek: number;
+  /** Progress range, for a theme that offers 4-week, 12-week and all-time totals. */
+  range: RangeId;
   firstConfirmAnimated: boolean;
   /** "move:set" whose check draws (first confirmation of a session only); cleared by the next action. */
   drawCheck: string | null;
@@ -136,6 +139,7 @@ export function initialState(): State {
     chat: [],
     composer: '',
     selectedWeek: fixtures.thisWeek,
+    range: '4w',
     firstConfirmAnimated: false,
     drawCheck: null,
     emptyHistory: false,
@@ -160,7 +164,7 @@ export function launchState(screen: ScreenId, fixture?: string): State {
   if (screen === 'plan' && state === 'rest-day') s.selectedDay = 'thu';
   if (screen === 'plan' && state === 'changed') {
     s.plan = 'short';
-    s.notice = { tab: 'plan', kind: 'success', text: '20-minute option applied.', undo: true };
+    s.notice = { tab: 'plan', kind: 'change', text: '20-minute option applied.', undo: true };
   }
   if (screen === 'workout') {
     // The normal initial workout has zero confirmed sets.
@@ -179,7 +183,7 @@ export function launchState(screen: ScreenId, fixture?: string): State {
   if (screen === 'coach' && state === 'review') { s.sheet = 'adjust'; s.sheetFrom = 'coach'; }
   if (screen === 'coach' && state === 'applied') {
     s.plan = 'short';
-    s.notice = { tab: 'coach', kind: 'success', text: '20-minute option applied to today.', undo: true };
+    s.notice = { tab: 'coach', kind: 'change', text: '20-minute option applied to today.', undo: true };
   }
   if (screen === 'progress' && state === 'empty') { s.history = []; s.emptyHistory = true; }
   return s;
@@ -207,6 +211,7 @@ export type Action =
   | { type: 'composer'; text: string }
   | { type: 'coach-send' }
   | { type: 'select-week'; week: number }
+  | { type: 'select-range'; range: RangeId }
   | { type: 'toggle-history' };
 
 /** HTML go(): switch root and close any sheet. Viewing Workout opens the session (0 confirmed sets). */
@@ -236,14 +241,14 @@ export function reducer(prev: State, action: Action): State {
       const from = s.sheetFrom ?? s.tab;
       return {
         ...s, plan: 'short', sheet: null,
-        notice: { tab: from, kind: 'success', text: from === 'coach' ? '20-minute option applied to today.' : '20-minute option applied.', undo: true },
+        notice: { tab: from, kind: 'change', text: from === 'coach' ? '20-minute option applied to today.' : '20-minute option applied.', undo: true },
       };
     }
     case 'undo-short':
       if (s.session) {
         return { ...s, notice: { tab: s.tab, kind: 'info', text: 'Undo isn’t available after the workout starts. Finish or save it first.', undo: false } };
       }
-      return { ...s, plan: 'full', notice: { tab: s.tab, kind: 'success', text: '35-minute workout restored.', undo: false } };
+      return { ...s, plan: 'full', notice: { tab: s.tab, kind: 'change', text: '35-minute workout restored.', undo: false } };
     case 'start-workout':
       return go({ ...s, session: s.session ?? newSession() }, 'workout');
     case 'step': {
@@ -301,7 +306,7 @@ export function reducer(prev: State, action: Action): State {
       // Saved record copy follows the fixture (app.js saveRecorded): Wed, Oct 7, 18 min, this week.
       const record: HistoryRecord = {
         id: `w${s.history.length + 9}`, day: 'Wed, Oct 7', min: 18, sets: n, week: fixtures.thisWeek,
-        partial: n < planTotals(s.plan).sets,
+        partial: n < planTotals(s.plan).sets, kg: s.confirmed.reduce((sum, c) => sum + c.reps * c.kg, 0),
       };
       return go({
         ...s, history: [record, ...s.history], confirmed: [], session: null, firstConfirmAnimated: false,
@@ -321,6 +326,8 @@ export function reducer(prev: State, action: Action): State {
     }
     case 'select-week':
       return s.selectedWeek === action.week ? s : { ...s, selectedWeek: action.week };
+    case 'select-range':
+      return s.range === action.range ? s : { ...s, range: action.range };
     case 'toggle-history':
       return { ...s, progressExpanded: !s.progressExpanded };
     default:

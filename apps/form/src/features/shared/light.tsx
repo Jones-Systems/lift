@@ -4,11 +4,9 @@
 import { useId, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { light, t } from './tokens';
+import { light, t, variantTheme, type GradientStop, type RadialLayer } from './tokens';
 
-type Stops = readonly (readonly [number, string, number])[];
-
-function stops(list: Stops) {
+function stops(list: readonly GradientStop[]) {
   return list.map(([offset, color, opacity]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />);
 }
 
@@ -22,10 +20,13 @@ export function LightBackdrop({ style, testID }: { style?: StyleProp<ViewStyle>;
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const sun = light.gradient.pageSun;
   const aqua = light.gradient.pageAqua;
+  const page = variantTheme?.layers.gradient.page;
+  const ledger = variantTheme?.native.ledger;
   return (
     <View testID={testID} style={[StyleSheet.absoluteFill, { backgroundColor: light.color.paper }, style]} {...hidden}>
       <Svg width="100%" height="100%">
         <Defs>
+          {page ? <LinearGradient id={`${id}-page`} x1="0" y1="0" x2="0" y2="1">{stops(page)}</LinearGradient> : null}
           <RadialGradient id={`${id}-sun`} cx={sun.cx} cy={sun.cy} rx={sun.rx} ry={sun.ry} fx={sun.cx} fy={sun.cy} gradientUnits="objectBoundingBox">
             {stops(sun.stops)}
           </RadialGradient>
@@ -33,8 +34,10 @@ export function LightBackdrop({ style, testID }: { style?: StyleProp<ViewStyle>;
             {stops(aqua.stops)}
           </RadialGradient>
         </Defs>
+        {page ? <Rect width="100%" height="100%" fill={`url(#${id}-page)`} /> : null}
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-sun)`} />
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-aqua)`} />
+        {ledger ? <Rect x={ledger.inset} width={ledger.width} height="100%" fill={ledger.color} /> : null}
       </Svg>
     </View>
   );
@@ -55,22 +58,56 @@ export function Sheen({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
+export function SurfaceWash({ gradient, radial, radius }: {
+  gradient?: readonly GradientStop[]; radial?: RadialLayer; radius?: number;
+}) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <View style={[s.clip, { borderRadius: radius }]} {...hidden}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          {gradient ? <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">{stops(gradient)}</LinearGradient> : null}
+          {radial ? <RadialGradient id={id} cx={radial.cx} cy={radial.cy} rx={radial.rx} ry={radial.ry}
+            fx={radial.cx} fy={radial.cy} gradientUnits="objectBoundingBox">{stops(radial.stops)}</RadialGradient> : null}
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+type SurfaceRole = keyof NonNullable<typeof variantTheme>['surfaces'];
+
+export function surfaceStyle(role: SurfaceRole): ViewStyle | undefined {
+  const surface = variantTheme?.surfaces[role];
+  if (!surface) return undefined;
+  return {
+    backgroundColor: surface.fill, borderColor: surface.borderColor, borderWidth: surface.borderWidth,
+    borderRadius: surface.radius, boxShadow: surface.boxShadow,
+  };
+}
+
 export type Elevation = keyof typeof light.elevation;
 
 /** Style for a raised surface: luminous white, hairline edge, layered ink-tinted shadow. */
 export function elevationStyle(level: Exclude<Elevation, 'sheenInset' | 'sheet'> = 'e1'): ViewStyle {
+  const card = surfaceStyle('card');
+  if (card) return { ...card, boxShadow: light.elevation[level] };
   return { backgroundColor: light.color.surface, boxShadow: `${light.elevation[level]}, ${light.elevation.sheenInset}` };
 }
 
 /** A raised, top-lit card on the light page. `glow` adds a warm or success halo for one highlighted card. */
-export function LightSurface({ children, level = 'e1', glow, sheen = true, radius = light.radius.card, style, testID }: {
+export function LightSurface({ children, level, glow, sheen = true, radius = light.radius.card, style, testID }: {
   children: ReactNode; level?: Exclude<Elevation, 'sheenInset' | 'sheet'>; glow?: keyof typeof light.glow; sheen?: boolean;
   radius?: number; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
-  const shadow = glow ? `${light.glow[glow]}, ${light.elevation[level]}` : light.elevation[level];
+  const card = surfaceStyle('card');
+  const elevation = level ? light.elevation[level] : card?.boxShadow ?? light.elevation.e1;
+  const shadow = glow ? `${light.glow[glow]}, ${elevation}` : elevation;
   // The shadow lives on the outer view; only the inner view clips, so the sheen follows the radius.
   return (
-    <View testID={testID} style={[s.surface, { borderRadius: radius, boxShadow: shadow }, style]}>
+    <View testID={testID} style={[s.surface, card, { borderRadius: radius, boxShadow: shadow }, style]}>
+      {variantTheme ? <SurfaceWash gradient={light.gradient.surface} radius={radius} /> : null}
       <View style={[s.clip, { borderRadius: radius }]} {...hidden}>{sheen ? <Sheen /> : null}</View>
       {children}
     </View>

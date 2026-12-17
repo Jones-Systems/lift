@@ -6,6 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icons/form-main.png",
     "ios": {
       "bundleIdentifier": "com.jonessystems.form.private",
       "buildNumber": "1",
@@ -18,6 +19,7 @@
         "NSCameraUsageDescription": "Form uses your camera only when you choose to take progress photos or analyze a lift. Analysis stays on this device.",
         "NSPhotoLibraryUsageDescription": "Form opens a video you choose to analyze a lift on this device. It never uploads or changes your library.",
         "NSHealthShareUsageDescription": "Form reads the workouts, steps, energy, heart rate, sleep and body weight you choose to share from Apple Health to adjust your training.",
+        "NSHealthUpdateUsageDescription": "Form uses Apple Health permissions only when you choose to share health data to adjust your training; it does not write health records.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true

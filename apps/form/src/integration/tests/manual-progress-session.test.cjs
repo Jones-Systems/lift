@@ -57,7 +57,8 @@ function harness() {
   }, dispose() { for (const h of instances) for (const slot of h.slots) slot?.cleanup?.(); } };
 }
 
-const jsx = (type, props, key) => ({ type, props, key }), noop = () => {};
+// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key }), noop = () => {};
 const load = loader(), { ApiError } = load('api/transport.ts');
 const { createCommandOwnerRegistry } = load('integration/commandOwnerSession.ts');
 const { createManualProgressController } = load('body/manualProgressController.ts');
@@ -366,10 +367,14 @@ async function actualShellFixture() {
     'integration/presentationPolicy.ts': { resolvePresentationPolicy: () => ({}) },
     'integration/systemMotion.ts': { observeSystemMotion: () => noop }, 'settings/appMode.ts': { appModeFrom: () => 'basic' },
     'features/index.ts': { FormAccountApp: 'ActualShellEntry' },
-    'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names, 'features/cues/CuesScreen.tsx': names,
+    'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names, 'features/cues/CuesScreen.tsx': names, 'features/movements/MovementLibraryScreen.tsx': names,
     'features/onboarding/OnboardingFlow.tsx': names, 'features/plans/PlansScreens.tsx': names,
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
     'features/shared/tokens.ts': { t: tokens, L: tokens }, 'features/shared/ui.tsx': names,
+    'features/account/EditSheets.tsx': names, 'features/schedule/toasts.ts': names,
+    'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+    'features/shared/shellChrome.tsx': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+    'features/shell/ShellLayers.tsx': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
   };
   const fixtureLoad = loader(mocks);
   const { FormRuntime } = fixtureLoad('FormRuntime.tsx'), { FormAccountApp } = fixtureLoad('features/shell/FormAccountApp.tsx');

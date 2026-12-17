@@ -1,5 +1,6 @@
 import type { AdaptiveOption } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan, PlanItem, Preferences } from '../../api/domain';
+import { changeColors } from '../../variants/a/primitives';
 import { Gutter, Nav, Notice, OutlineAction, Panel, PrimaryAction, Screen, Section, Stack, Title, Txt } from '../shared/ui';
 import { loadLabel, plural, repsRange } from '../training/model';
 import { WarningChoices } from './CheckIn';
@@ -78,7 +79,7 @@ export function ReviewChanges({ plan, option, limitations, unit, names, onApply,
       </Section>
       <Section>
         <Txt>{`Apply changes to replace ${plan.name} in your saved plans. Undo is possible only if your previous plan passes a new check.`}</Txt>
-        <PrimaryAction label="Apply changes" onPress={onApply} />
+        <PrimaryAction label="Apply changes" colors={changeColors} onPress={onApply} />
         <OutlineAction label="Back to options" onPress={onKeep} />
       </Section>
       <WarningChoices onWarning={onWarning} />
@@ -93,7 +94,7 @@ function ChangeDetails({ change, enabled, stale, workoutState, undo, leave, retr
   if (change.stage === 'pending') return (
     <>
       <Notice kind="info" announce text={applying ? 'Saving your plan…' : 'Checking whether your previous plan can be restored…'} />
-      {applying ? <PrimaryAction label="Apply changes" disabled loading /> : <OutlineAction label={undoLabel} disabled loading />}
+      {applying ? <PrimaryAction label="Apply changes" colors={changeColors} disabled loading /> : <OutlineAction label={undoLabel} disabled loading />}
     </>
   );
   const unavailable = !enabled ? 'Plan changes are temporarily unavailable.' : null;
@@ -124,7 +125,7 @@ function ChangeDetails({ change, enabled, stale, workoutState, undo, leave, retr
   const warning = applying ? reason : unavailable;
   return (
     <>
-      <Notice kind="success" announce text={`Form saved ${saved.name} (${saved.minutes} minutes).`} />
+      <Notice kind="change" announce text={`Form saved ${saved.name} (${saved.minutes} minutes).`} />
       <Txt>{`Plan version ${fromRevision} updated to version ${toRevision}.`}</Txt>
       <Txt>Your plan may have changed since then.</Txt>
       {applying && <Txt>{`Form will restore ${change.plan.name} (${change.plan.minutes} minutes) only if your plan and training context still pass the check.`}</Txt>}

@@ -1,0 +1,874 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`with no variant the entry renders exactly as it did at the base commit 1`] = `
+<View
+  onLayout={[Function]}
+  style={
+    [
+      {
+        "backgroundColor": "#fbfefd",
+        "flex": 1,
+      },
+      {
+        "paddingBottom": 0,
+      },
+    ]
+  }
+  testID="screen-sign-in"
+>
+  <RCTScrollView
+    contentContainerStyle={
+      [
+        {
+          "flexGrow": 1,
+        },
+        {
+          "paddingTop": 8,
+        },
+      ]
+    }
+    contentInsetAdjustmentBehavior="never"
+    keyboardShouldPersistTaps="handled"
+    style={
+      {
+        "backgroundColor": "#fbfefd",
+        "flex": 1,
+      }
+    }
+  >
+    <View>
+      <View
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "flexWrap": "wrap",
+              "gap": 12,
+              "justifyContent": "space-between",
+              "minHeight": 44,
+              "paddingHorizontal": 24,
+            },
+            false,
+          ]
+        }
+      >
+        <Text
+          maxFontSizeMultiplier={1.5}
+          style={
+            [
+              {
+                "fontFamily": "Bricolage700",
+                "fontSize": 24,
+                "letterSpacing": -0.2,
+                "lineHeight": 29,
+              },
+              {
+                "color": "#193d38",
+              },
+              undefined,
+            ]
+          }
+          testID="a-wordmark"
+        >
+          form
+        </Text>
+      </View>
+      <View
+        style={
+          [
+            {
+              "paddingHorizontal": 24,
+            },
+            undefined,
+          ]
+        }
+      >
+        <Text
+          accessibilityRole="header"
+          maxFontSizeMultiplier={1.5}
+          style={
+            [
+              {
+                "fontFamily": "Bricolage700",
+                "fontSize": 38,
+                "letterSpacing": -0.6,
+                "lineHeight": 42,
+              },
+              {
+                "color": "#193d38",
+              },
+              {
+                "marginTop": 16,
+              },
+            ]
+          }
+          testID="a-signin-title"
+        >
+          Step onto the mat.
+        </Text>
+        <Text
+          style={
+            [
+              {
+                "fontFamily": "AtkinsonNext400",
+                "fontSize": 17,
+                "letterSpacing": 0,
+                "lineHeight": 24,
+              },
+              {
+                "color": "#506d65",
+              },
+              {
+                "marginTop": 8,
+              },
+            ]
+          }
+        >
+          Sign in to keep your plans, sets and coach notes with you.
+        </Text>
+      </View>
+      <View
+        style={
+          [
+            {
+              "paddingHorizontal": 24,
+            },
+            {
+              "marginTop": 32,
+            },
+          ]
+        }
+      >
+        <View
+          accessibilityElementsHidden={true}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          style={
+            [
+              {
+                "height": 168,
+                "width": 320,
+              },
+              [
+                {
+                  "alignSelf": "center",
+                },
+                undefined,
+              ],
+            ]
+          }
+          testID="a-open-mat-art"
+        >
+          <RNSVGSvgView
+            align="xMidYMid"
+            bbHeight={168}
+            bbWidth={320}
+            focusable={false}
+            height={168}
+            meetOrSlice={0}
+            minX={0}
+            minY={0}
+            style={
+              [
+                {
+                  "backgroundColor": "transparent",
+                  "borderWidth": 0,
+                },
+                {
+                  "flex": 0,
+                  "height": 168,
+                  "width": 320,
+                },
+              ]
+            }
+            vbHeight={168}
+            vbWidth={320}
+            width={320}
+          >
+            <RNSVGGroup
+              fill={
+                {
+                  "payload": 4278190080,
+                  "type": 0,
+                }
+              }
+            >
+              <RNSVGPath
+                d="M24 146C19 132 62 121 150 119C226 117 296 112 305 122C313 133 291 149 216 155C142 161 30 159 24 146Z"
+                fill={
+                  {
+                    "payload": 4292735989,
+                    "type": 0,
+                  }
+                }
+                propList={
+                  [
+                    "fill",
+                  ]
+                }
+              />
+              <RNSVGPath
+                d="M151 94L127 114"
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4281622136,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={23}
+              />
+              <RNSVGPath
+                d="M127 114L135 139"
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4281622136,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={18}
+              />
+              <RNSVGPath
+                d="M156 94L198 116"
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4281622136,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={23}
+              />
+              <RNSVGPath
+                d="M198 116L204 139"
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4281622136,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={18}
+              />
+              <RNSVGPath
+                d="M136 92C136 84 146 80 158 81C168 82 172 88 170 96C168 104 158 107 149 106C140 105 136 100 136 92Z"
+                fill={
+                  {
+                    "payload": 4281622136,
+                    "type": 0,
+                  }
+                }
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+              />
+              <RNSVGRect
+                fill={
+                  {
+                    "payload": 4279844152,
+                    "type": 0,
+                  }
+                }
+                height={10}
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                rx={5}
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                width={32}
+                x={119}
+                y={138}
+              />
+              <RNSVGRect
+                fill={
+                  {
+                    "payload": 4279844152,
+                    "type": 0,
+                  }
+                }
+                height={10}
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                rx={5}
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                width={32}
+                x={192}
+                y={138}
+              />
+              <RNSVGPath
+                d="M161 49C171 44 183 45 190 51L183 89C171 95 153 96 140 91Z"
+                fill={
+                  {
+                    "payload": 4294363499,
+                    "type": 0,
+                  }
+                }
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4294363499,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={6}
+              />
+              <RNSVGPath
+                d="M181 40L178 48"
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4292512882,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={9}
+              />
+              <RNSVGCircle
+                cx={184}
+                cy={31}
+                fill={
+                  {
+                    "payload": 4292512882,
+                    "type": 0,
+                  }
+                }
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                r={14}
+                strokeLinecap={1}
+                strokeLinejoin={1}
+              />
+              <RNSVGPath
+                d="M170 30C170 21 177 16 186 17C193 18 197 22 198 27C191 25 184 26 178 30C176 34 175 38 173 40C171 37 170 34 170 30Z"
+                fill={
+                  {
+                    "payload": 4279844152,
+                    "type": 0,
+                  }
+                }
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+              />
+              <RNSVGPath
+                d="M176 57L188 77"
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4294363499,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={14}
+              />
+              <RNSVGPath
+                d="M189 79L199 66"
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4292512882,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={11}
+              />
+              <RNSVGRect
+                fill={
+                  {
+                    "payload": 4279844152,
+                    "type": 0,
+                  }
+                }
+                height={14}
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                rx={2}
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                width={7}
+                x={190}
+                y={57}
+              />
+              <RNSVGRect
+                fill={
+                  {
+                    "payload": 4279844152,
+                    "type": 0,
+                  }
+                }
+                height={14}
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                rx={2}
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                width={7}
+                x={207}
+                y={57}
+              />
+              <RNSVGRect
+                fill={
+                  {
+                    "payload": 4279844152,
+                    "type": 0,
+                  }
+                }
+                height={4}
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                width={12}
+                x={196}
+                y={62}
+              />
+              <RNSVGCircle
+                cx={202}
+                cy={65}
+                fill={
+                  {
+                    "payload": 4292512882,
+                    "type": 0,
+                  }
+                }
+                propList={
+                  [
+                    "fill",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                r={5.5}
+                strokeLinecap={1}
+                strokeLinejoin={1}
+              />
+            </RNSVGGroup>
+          </RNSVGSvgView>
+        </View>
+      </View>
+      <View
+        style={
+          [
+            {
+              "paddingHorizontal": 24,
+            },
+            {
+              "marginTop": 32,
+            },
+          ]
+        }
+      >
+        <View
+          style={
+            [
+              {
+                "gap": 16,
+              },
+              undefined,
+            ]
+          }
+        >
+          <View
+            accessibilityLiveRegion="polite"
+            style={
+              [
+                {
+                  "alignItems": "flex-start",
+                  "borderCurve": "continuous",
+                  "borderRadius": 16,
+                  "flexDirection": "row",
+                  "gap": 12,
+                  "padding": 16,
+                },
+                {
+                  "backgroundColor": "#e6f1ec",
+                },
+                undefined,
+              ]
+            }
+            testID="a-signin-pending"
+          >
+            <View
+              style={
+                {
+                  "marginTop": 2,
+                }
+              }
+            >
+              <RNSVGSvgView
+                accessibilityElementsHidden={true}
+                align="xMidYMid"
+                bbHeight={20}
+                bbWidth={20}
+                fill="none"
+                focusable={false}
+                height={20}
+                importantForAccessibility="no-hide-descendants"
+                meetOrSlice={0}
+                minX={0}
+                minY={0}
+                stroke="#193d38"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                style={
+                  [
+                    {
+                      "backgroundColor": "transparent",
+                      "borderWidth": 0,
+                    },
+                    {
+                      "flex": 0,
+                      "height": 20,
+                      "width": 20,
+                    },
+                  ]
+                }
+                vbHeight={24}
+                vbWidth={24}
+                width={20}
+              >
+                <RNSVGGroup
+                  fill={null}
+                  propList={
+                    [
+                      "fill",
+                      "stroke",
+                      "strokeWidth",
+                      "strokeLinecap",
+                      "strokeLinejoin",
+                    ]
+                  }
+                  stroke={
+                    {
+                      "payload": 4279844152,
+                      "type": 0,
+                    }
+                  }
+                  strokeLinecap={1}
+                  strokeLinejoin={1}
+                  strokeWidth={2}
+                >
+                  <RNSVGCircle
+                    cx={12}
+                    cy={12}
+                    fill={
+                      {
+                        "payload": 4278190080,
+                        "type": 0,
+                      }
+                    }
+                    r={10}
+                  />
+                  <RNSVGPath
+                    d="M12 16v-4"
+                    fill={
+                      {
+                        "payload": 4278190080,
+                        "type": 0,
+                      }
+                    }
+                  />
+                  <RNSVGPath
+                    d="M12 8h.01"
+                    fill={
+                      {
+                        "payload": 4278190080,
+                        "type": 0,
+                      }
+                    }
+                  />
+                </RNSVGGroup>
+              </RNSVGSvgView>
+            </View>
+            <View
+              style={
+                {
+                  "flex": 1,
+                  "gap": 8,
+                }
+              }
+            >
+              <Text
+                style={
+                  [
+                    {
+                      "fontFamily": "AtkinsonNext400",
+                      "fontSize": 17,
+                      "letterSpacing": 0,
+                      "lineHeight": 24,
+                    },
+                    {
+                      "color": "#193d38",
+                    },
+                    {
+                      "color": "#193d38",
+                    },
+                  ]
+                }
+              >
+                Apple, Google and phone sign-in aren’t set up yet. Use your email for now.
+              </Text>
+            </View>
+          </View>
+          <View
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": false,
+                "checked": undefined,
+                "disabled": false,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                {
+                  "alignSelf": "stretch",
+                },
+                undefined,
+              ]
+            }
+            testID="a-signin-email"
+          >
+            <View
+              style={
+                [
+                  {
+                    "alignItems": "center",
+                    "backgroundColor": "#0b6957",
+                    "borderColor": "#0b6957",
+                    "borderCurve": "continuous",
+                    "borderRadius": 28,
+                    "borderWidth": 1,
+                    "flexDirection": "row",
+                    "gap": 8,
+                    "justifyContent": "center",
+                    "minHeight": 56,
+                    "paddingHorizontal": 24,
+                    "paddingVertical": 16,
+                  },
+                  false,
+                  false,
+                  {
+                    "backgroundColor": undefined,
+                    "borderColor": undefined,
+                  },
+                ]
+              }
+            >
+              <Text
+                style={
+                  [
+                    {
+                      "fontFamily": "AtkinsonNext700",
+                      "fontSize": 18,
+                      "letterSpacing": 0,
+                      "lineHeight": 24,
+                    },
+                    {
+                      "color": "#193d38",
+                    },
+                    [
+                      {
+                        "flexShrink": 1,
+                        "textAlign": "center",
+                      },
+                      {
+                        "color": "#ffffff",
+                      },
+                    ],
+                  ]
+                }
+              >
+                Continue with email
+              </Text>
+            </View>
+          </View>
+        </View>
+        <Text
+          style={
+            [
+              {
+                "fontFamily": "AtkinsonNext400",
+                "fontSize": 15,
+                "letterSpacing": 0,
+                "lineHeight": 21,
+              },
+              {
+                "color": "#506d65",
+              },
+              {
+                "marginTop": 16,
+              },
+            ]
+          }
+        >
+          By continuing you agree to the Terms and Privacy Policy.
+        </Text>
+      </View>
+      <View
+        style={
+          {
+            "height": 100,
+          }
+        }
+      />
+    </View>
+  </RCTScrollView>
+</View>
+`;

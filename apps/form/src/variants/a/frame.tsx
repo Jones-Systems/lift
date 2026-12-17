@@ -11,6 +11,7 @@ import type { IconName } from './assets/generatedicons';
 import { focusElement, useCapture } from './capture';
 import { Txt } from './primitives';
 import { easeOut, L, t } from './theme';
+import { variantTheme } from '../../features/shared/tokens';
 import type { ScreenId } from '../../types';
 
 /* ---------------- tab bar ---------------- */
@@ -22,6 +23,8 @@ const TABS: readonly { id: ScreenId; label: string; icon: IconName }[] = [
   { id: 'coach', label: 'Coach', icon: 'message-circle' },
   { id: 'progress', label: 'Progress', icon: 'chart-no-axes-combined' },
 ];
+const tabSurface = variantTheme?.surfaces.tabBar;
+const tabMarker = variantTheme?.native.tabMarker;
 
 export function TabBar({ current, bottomInset, onSelect, register = true }: {
   current: ScreenId; bottomInset: number; onSelect: (id: ScreenId) => void; register?: boolean;
@@ -38,14 +41,18 @@ export function TabBar({ current, bottomInset, onSelect, register = true }: {
 function TabItem({ tab, selected, onPress, register }: { tab: (typeof TABS)[number]; selected: boolean; onPress: () => void; register: boolean }) {
   const id = register ? `a-tab-${tab.id}` : undefined;
   const ref = useCapture(id);
-  const color = selected ? t.color.chrome.tabSelected : t.color.ink;
+  const color = selected ? t.color.chrome.tabSelected : variantTheme?.color.chrome.tabUnselected ?? t.color.ink;
+  const labelColor = selected ? variantTheme?.color.chrome.tabSelectedLabel ?? color : color;
   return (
     <Pressable ref={ref} testID={id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
       onPress={onPress} style={s.tab}>
+      {selected && tabMarker?.top ? <View pointerEvents="none" style={[s.tabMarker, s.tabMarkerTop]} /> : null}
       <View style={[s.tabPill, selected && s.tabPillSelected]}>
         <Icon name={tab.icon} size={L.icon.nav} color={color} />
       </View>
-      <Txt role="tab" style={{ color }}>{tab.label}</Txt>
+      <Txt role="tab" style={{ color: labelColor }}>{tab.label}</Txt>
+      {selected && tabMarker && !tabMarker.top && tabMarker.height > 0
+        ? <View pointerEvents="none" style={[s.tabMarker, s.tabMarkerBottom]} /> : null}
     </Pressable>
   );
 }
@@ -229,8 +236,9 @@ const C = L.chrome;
 const s = StyleSheet.create({
   fill: { flex: 1 },
   tabbar: {
-    flexDirection: 'row', backgroundColor: t.color.chrome.tabBar,
-    borderTopWidth: t.stroke.divider, borderTopColor: t.color.line, overflow: 'visible',
+    flexDirection: 'row', backgroundColor: tabSurface?.fill ?? t.color.chrome.tabBar,
+    borderTopWidth: tabSurface?.borderWidth ?? t.stroke.divider, borderTopColor: tabSurface?.borderColor ?? t.color.line,
+    ...(tabSurface ? { borderRadius: tabSurface.radius, boxShadow: tabSurface.boxShadow } : null), overflow: 'visible',
   },
   tab: {
     flex: 1, height: L.frame.tabHeight, paddingTop: L.tab.paddingTop, alignItems: 'center',
@@ -241,6 +249,12 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   tabPillSelected: { backgroundColor: t.color.chrome.tabPill },
+  tabMarker: {
+    position: 'absolute', alignSelf: 'center', width: tabMarker?.width, height: tabMarker?.height,
+    backgroundColor: variantTheme?.color.chrome.tabMarker,
+  },
+  tabMarkerTop: { top: 0 },
+  tabMarkerBottom: { bottom: 0 },
   status: { position: 'absolute', top: 0, left: 0, right: 0, height: L.viewport.safeTop, backgroundColor: t.color.canvas },
   statusRow: {
     position: 'absolute', top: 0, left: 0, right: 0, height: C.statusBarHeight, flexDirection: 'row',

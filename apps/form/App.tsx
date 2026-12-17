@@ -1,6 +1,6 @@
 import type { FormAccountAppProps } from './src/features/contract';
 import { MembershipHost, membershipConfiguration, renderMembership } from './src/membership/MembershipHost';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFormFonts } from './src/fonts';
@@ -8,6 +8,9 @@ import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
 import { SettingsSlot } from './src/settings';
 import { TrainingSlot } from './src/features/training';
+import { variantTheme } from './src/features/shared/tokens';
+
+const rootFill = variantTheme?.surfaces.root.fill ?? '#FFFFFF';
 
 const membership = Platform.OS === 'ios' ? membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP) : null;
 const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, children) => (
@@ -37,6 +40,9 @@ export default function App() {
         transformOrigin: 'left top',
         overflow: 'hidden',
       }]}>
+      {variantTheme && Platform.OS !== 'web'
+        ? <StatusBar barStyle={variantTheme.appearance === 'dark' ? 'light-content' : 'dark-content'} />
+        : null}
       {fontsReady ? (gallery ? <GalleryShell /> : <FormRuntime
         {...(membership ? { renderMembership, wrapMembership } : {})}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
@@ -54,7 +60,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: '#FFFFFF' },
-  webStage: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  fill: { flex: 1, backgroundColor: rootFill },
+  webStage: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: rootFill },
   webPhone: { width: '100%', maxWidth: 402, maxHeight: 874 },
 });

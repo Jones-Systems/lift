@@ -25,8 +25,7 @@ export const formLayout = {
   statusLine: { minHeight: 44, iconGap: 12 },
 } as const;
 
-export const t = openMat;
-export const L = { ...openMat.layout, ...formLayout };
+const openMatLayout = { ...openMat.layout, ...formLayout };
 
 const INK_RGB = '25, 61, 56';
 
@@ -36,7 +35,7 @@ const INK_RGB = '25, 61, 56';
  * `lightTextPairs` lists every text/background pairing the light layers support, each WCAG AA
  * (checked by tests/renderer/light-contrast.test.tsx). `actionLight` and the glows are never text colours.
  */
-export const light = {
+const openMatLight = {
   color: {
     paper: '#fcfbf7',
     paperDeep: '#f5f2ea',
@@ -97,21 +96,160 @@ type TextRole = 'ink' | 'secondary' | 'action' | 'error' | 'warning' | 'success'
  * Supported text colour / background pairs for the light layers (all WCAG AA, 4.5:1 for body text).
  * `onAction` text sits on every stop of the action gradient.
  */
-export const lightTextPairs: readonly { text: TextRole; on: string; background: string }[] = [
+const openMatTextPairs: readonly TextPair[] = [
   ...(['ink', 'secondary', 'action', 'error', 'warning', 'success'] as const).flatMap((text) =>
     ([
-      ['paper', light.color.paper], ['paperDeep', light.color.paperDeep],
-      ['surface', light.color.surface], ['surfaceRaised', light.color.surfaceRaised], ['surfaceSunken', light.color.surfaceSunken],
-      ['surfaceTint', light.color.surfaceTint], ['glowSun', light.color.glowSun], ['glowWarm', light.color.glowWarm],
-      ['glowAqua', light.color.glowAqua], ['selection', openMat.color.selection], ['atmosphere', openMat.color.atmosphere],
+      ['paper', openMatLight.color.paper], ['paperDeep', openMatLight.color.paperDeep],
+      ['surface', openMatLight.color.surface], ['surfaceRaised', openMatLight.color.surfaceRaised], ['surfaceSunken', openMatLight.color.surfaceSunken],
+      ['surfaceTint', openMatLight.color.surfaceTint], ['glowSun', openMatLight.color.glowSun], ['glowWarm', openMatLight.color.glowWarm],
+      ['glowAqua', openMatLight.color.glowAqua], ['selection', openMat.color.selection], ['atmosphere', openMat.color.atmosphere],
       ['successSurface', openMat.color.successSurface], ['warningSurface', openMat.color.warningSurface],
       ['errorSurface', openMat.color.errorSurface],
     ] as const).map(([on, background]) => ({ text, on, background }))),
-  ...light.gradient.action.map(([, background]) => ({ text: 'onAction' as const, on: `action ${background}`, background })),
-  ...light.gradient.actionPressed.map(([, background]) => ({ text: 'onAction' as const, on: `actionPressed ${background}`, background })),
+  ...openMatLight.gradient.action.map(([, background]) => ({ text: 'onAction' as const, on: `action ${background}`, background })),
+  ...openMatLight.gradient.actionPressed.map(([, background]) => ({ text: 'onAction' as const, on: `actionPressed ${background}`, background })),
 ];
+
+type TextPair = { text: TextRole; on: string; background: string };
+type VariantId = keyof typeof import('./variant-themes.json');
+type Roles<T, V> = { [K in keyof T]: V };
+export type GradientStop = readonly [offset: number, color: string, opacity: number];
+export type RadialLayer = { cx: number; cy: number; rx: number; ry: number; stops: readonly GradientStop[] };
+type Layers = {
+  color: Roles<typeof openMatLight.color, string>;
+  gradient: Roles<Pick<typeof openMatLight.gradient, 'pageSun' | 'pageAqua' | 'sunrise'>, RadialLayer>
+    & Roles<Omit<typeof openMatLight.gradient, 'pageSun' | 'pageAqua' | 'sunrise'>, readonly GradientStop[]>
+    & { page: readonly GradientStop[] };
+  elevation: Roles<typeof openMatLight.elevation, string>;
+  glow: Roles<typeof openMatLight.glow, string>;
+  radius: Roles<typeof openMatLight.radius, number>;
+};
+type Typography = { fontFamily: string; fontSize: number; fontWeight: number; lineHeight: number; letterSpacing: number; uppercase: boolean; italic: boolean };
+type Surface = { fill: string; borderColor: string; borderWidth: number; radius: number; boxShadow: string };
+export type ActionColors = { fill: string; pressed: string; ink: string; border: string };
+export type VariantTheme = {
+  id: string;
+  name: string;
+  appearance: 'light' | 'dark';
+  color: Roles<Omit<typeof openMat.color, 'art' | 'chrome'>, string> & {
+    paper: string; paperDeep: string; surfaceRaised: string; surfaceSunken: string; surfaceTint: string;
+    hairline: string; focus: string; actionText: string; actionBorder: string; selectedFill: string; selectedInk: string; chartPointFill: string;
+    /** A plan or schedule adjustment, never a save and never a problem: its mark, its wash and the ink that sits on the wash. */
+    changeAccent?: string; changeSurface?: string; changeInk?: string;
+    art: Roles<typeof openMat.color.art, string> & { paperCut: string };
+    chrome: Roles<typeof openMat.color.chrome, string> & { tabUnselected: string; tabSelectedLabel: string; tabMarker: string };
+  };
+  type: Roles<typeof openMat.type, Typography>;
+  radius: Roles<typeof openMat.radius, number>;
+  stroke: Roles<typeof openMat.stroke, number>;
+  layers: Layers;
+  surfaces: Record<'root' | 'footer' | 'panel' | 'card' | 'sheet' | 'toast' | 'tabBar', Surface>;
+  native: {
+    gutter: number;
+    buttonBorderWidth: number;
+    tabMarker: { width: number; height: number; top: boolean };
+    hero: { fill: string; ink: string; action: ActionColors; bottomRightRadius: number } | null;
+    workout: { fill: string; topBar: string; ink: string; secondary: string; numeral: string; controlBorder: string; error: string; dapple: RadialLayer } | null;
+    forestAction: ActionColors | null;
+    ledger: { inset: number; width: number; color: string } | null;
+    /** A logged set chip: `tint` (a pale success wash) or `solid` (an inverted block in the selected colours). */
+    setChip?: { done: 'tint' | 'solid' } | null;
+    /** The filled action for an adjustment such as "Apply 20-minute option", when it must not look like Save. */
+    changeAction?: ActionColors | null;
+    /** The filled action for removing or discarding, when the primary action's colour would read as the same thing. */
+    destructiveAction?: ActionColors | null;
+    /** Progress that opts into 4-week, 12-week and all-time totals, weight lifted and a date-first history. */
+    progress?: { ranges: boolean; weight: boolean; dateFirst: boolean } | null;
+    /** Per-theme layout overrides (hit targets and heights), merged over the Open Mat layout by group. */
+    layout?: Partial<Record<'frame' | 'button' | 'field' | 'setChips' | 'dayPicker' | 'plainAction', Record<string, number>>> | null;
+  };
+};
+
+// Both Metro and the non-Metro integration loaders read this data as CommonJS JSON.
+const registry: Readonly<Record<VariantId, VariantTheme>> = require('./variant-themes.json');
+const coreTheme = { variant: null, t: openMat, L: openMatLayout, light: openMatLight, lightTextPairs: openMatTextPairs };
+
+function numberedTextPairs({ color, layers }: VariantTheme): TextPair[] {
+  const backgrounds = {
+    canvas: color.canvas, paper: color.paper, paperDeep: color.paperDeep, surface: color.surface,
+    surfaceRaised: color.surfaceRaised, surfaceSunken: color.surfaceSunken, surfaceTint: color.surfaceTint,
+    selection: color.selection, atmosphere: color.atmosphere, disabledSurface: color.disabledSurface,
+  };
+  return [
+    ...(['ink', 'secondary', 'action'] as const).flatMap((text) =>
+      Object.entries(backgrounds).map(([on, background]) => ({ text, on, background }))),
+    ...(['success', 'warning', 'error'] as const).flatMap((text) => [
+      { text, on: `${text}Surface`, background: color[`${text}Surface`] },
+      { text, on: 'canvas', background: color.canvas },
+      { text, on: 'surface', background: color.surface },
+    ]),
+    ...(['action', 'actionPressed'] as const).flatMap((on) => [
+      { text: 'onAction' as const, on, background: color[on] },
+      ...layers.gradient[on].map(([, background]) => ({ text: 'onAction' as const, on: `${on} ${background}`, background })),
+    ]),
+  ];
+}
+
+export function resolveTheme(id?: string) {
+  if (!id || !Object.hasOwn(registry, id)) return coreTheme;
+  const variant = registry[id as VariantId];
+  const gutter = variant.native.gutter;
+  const tuned = variant.native.layout ?? {};
+  const layout = {
+    ...openMat.layout,
+    frame: { ...openMat.layout.frame, gutter, contentWidth: openMat.layout.viewport.width - 2 * gutter,
+      largeContentWidth: openMat.layout.viewport.largeWidth - 2 * gutter, ...tuned.frame },
+    button: { ...openMat.layout.button, focusWidth: variant.stroke.focus, focusOffset: variant.stroke.focusOffset, ...tuned.button },
+    sheet: { ...openMat.layout.sheet, topRadius: variant.radius.sheet, paddingX: gutter },
+    field: { ...openMat.layout.field, ...tuned.field },
+    setChips: { ...openMat.layout.setChips, ...tuned.setChips },
+    dayPicker: { ...openMat.layout.dayPicker, ...tuned.dayPicker },
+    plainAction: { ...openMat.layout.plainAction, ...tuned.plainAction },
+  };
+  const { color, type, radius, stroke, layers } = variant;
+  return {
+    variant, t: { ...openMat, color, type, radius, stroke, layout },
+    L: { ...layout, ...formLayout }, light: layers, lightTextPairs: numberedTextPairs(variant),
+  };
+}
+
+/** Every Form Lab theme by its two-digit id, for the Theme Studio and its audits. */
+export const variantThemeRegistry: Readonly<Record<string, VariantTheme>> = registry;
+
+export type ThemeChoice = { id: 'core' | VariantId; source: 'build' | 'address' | 'default' };
+
+/** `?theme=` values: `01`…`10` (or `1`…`10`), and `core`, `0` or `00` for Core Open Mat. Anything else is no choice. */
+export function themeParam(raw: string | null | undefined): 'core' | VariantId | null {
+  const value = raw?.trim().toLowerCase();
+  if (!value) return null;
+  if (value === 'core' || value === '0' || value === '00') return 'core';
+  const id = /^\d{1,2}$/.test(value) ? value.padStart(2, '0') : value;
+  return Object.hasOwn(registry, id) ? (id as VariantId) : null;
+}
+
+/**
+ * Which theme this bundle renders. A build that bakes a variant in (`EXPO_PUBLIC_FORM_VARIANT`) always keeps it. Only
+ * a web bundle with no baked variant reads the address, so one static export previews every theme at `?theme=NN` and
+ * a shipped native build can never be re-themed by a link.
+ */
+export function chooseTheme(buildVariant: string | undefined, search: string | null | undefined): ThemeChoice {
+  if (buildVariant && Object.hasOwn(registry, buildVariant)) return { id: buildVariant as VariantId, source: 'build' };
+  if (buildVariant) return { id: 'core', source: 'build' };
+  const fromAddress = themeParam(new URLSearchParams(search ?? '').get('theme'));
+  return fromAddress ? { id: fromAddress, source: 'address' } : { id: 'core', source: 'default' };
+}
+
+function webSearch(): string | null {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return null;
+  return typeof window.location?.search === 'string' ? window.location.search : null;
+}
+
+export const themeChoice = chooseTheme(process.env.EXPO_PUBLIC_FORM_VARIANT, webSearch());
+const activeTheme = resolveTheme(themeChoice.id === 'core' ? undefined : themeChoice.id);
+export const { variant: variantTheme, t, L, light, lightTextPairs } = activeTheme;
+export const actionText = variantTheme?.color.actionText ?? openMat.color.action;
 
 /** Resolves a `lightTextPairs` text role to its colour. */
 export function lightTextColor(role: TextRole): string {
-  return role === 'onAction' ? openMat.color.onAction : openMat.color[role];
+  return role === 'action' ? actionText : t.color[role];
 }

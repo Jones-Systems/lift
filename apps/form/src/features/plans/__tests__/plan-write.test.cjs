@@ -32,8 +32,12 @@ const item = (changes = {}) => ({ id: 'item-1', exerciseId: 'goblet-squat', setT
 const plan = (changes = {}) => ({ id: 'plan-1', revision: 4, name: 'My plan', minutes: 30, items: [item()], archived: false,
   createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z', ...changes });
 const exercise = { id: 'goblet-squat', name: 'Goblet squat', retired: false };
+const bench = { id: 'bench-press', name: 'Bench press', retired: false };
+const barbellRow = { id: 'barbell-row', name: 'Barbell row', retired: false };
+const catalog = [exercise, bench, barbellRow];
+const twoItems = (changes = {}) => plan({ items: [item(), item({ id: 'item-2', exerciseId: 'bench-press', targetKg: 40 })], ...changes });
 
-function fixture(initial = plan(), overrides = {}) {
+function fixture(initial = plan(), { platform = 'ios', ...overrides } = {}) {
   const calls = { create: [], edit: [], read: 0, acquire: 0, saved: [], back: 0, unauthenticated: 0 };
   let authCurrent = true;
   const resources = {
@@ -74,26 +78,37 @@ function fixture(initial = plan(), overrides = {}) {
     if (name === '../../api/client') return client;
     return unexpected(name);
   });
-  const ui = Object.fromEntries(['AccountRow', 'Fields', 'Gutter', 'MetaLine', 'Nav', 'Notice', 'Panel', 'PlainAction',
-    'PrimaryAction', 'Screen', 'Section', 'Sheet', 'StepperField', 'Subtitle', 'Title', 'Txt'].map(name => [name, name]));
+  const named = names => Object.fromEntries(names.map(name => [name, name]));
+  const ui = named(['AccountRow', 'Fields', 'Gutter', 'MetaLine', 'Nav', 'Notice', 'Panel', 'PlainAction',
+    'PrimaryAction', 'Screen', 'Section', 'Sheet', 'StepperField', 'Subtitle', 'Title', 'Txt']);
   const tokens = { t: { space: {}, color: {}, stroke: {}, radius: {}, type: { sectionTitle: {} } },
     L: { movementRow: {}, plainAction: {}, icon: {} } };
+  // The draft rules, the words and the picker copy are pure and load as they are. Everything that draws, animates or
+  // takes a gesture is replaced by a named stand-in; those pieces have their own renderer tests.
+  const planCopy = load('planCopy.ts', unexpected);
+  const planDraft = load('planDraft.ts', unexpected);
+  const movementCopy = load('../movements/copy.ts', unexpected);
   const { PlanEditScreen } = load('PlansScreens.tsx', name => {
     if (name === 'react') return react;
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' };
-    if (name === 'react-native') return { Pressable: 'Pressable', View: 'View', StyleSheet: { create: value => value } };
+    if (name === 'react-native') return { Platform: { OS: platform }, Pressable: 'Pressable', View: 'View', StyleSheet: { create: value => value } };
     if (name === '../../api/client') return client;
     if (name === '../shared/commands') return commands;
     if (name === '../shared/copy') return copy;
-    if (name === '../shared/icons') return { Icon: 'Icon' };
     if (name === '../shared/tokens') return tokens;
     if (name === '../shared/ui') return ui;
     if (name === '../onboarding/model') return { KG_PER_LB: 0.45359237 };
+    if (name === './PlanParts') return named(['DiscardSheet', 'PlanItemRow', 'PlanLengthField', 'PlanNameField', 'SheetStep']);
+    if (name === './planCopy') return planCopy;
+    if (name === './planDraft') return planDraft;
+    if (name === '../movements/MovementPicker') return named(['MovementPicker']);
+    if (name === '../movements/MovementDetail') return named(['MovementDetailBody']);
+    if (name === '../movements/copy') return movementCopy;
     return unexpected(name);
   });
   const read = () => {
     cursor = 0;
-    return PlanEditScreen({ resources, plan: initial, exercises: [exercise], appMode: 'advanced', loadUnit: 'kg', defaultMinutes: 30,
+    return PlanEditScreen({ resources, plan: initial, exercises: catalog, appMode: 'advanced', loadUnit: 'kg', defaultMinutes: 30,
       onBack: () => calls.back++, onSaved: value => calls.saved.push(value), onUnauthenticated: () => calls.unauthenticated++ });
   };
   return { read, calls, expireAuth: () => { authCurrent = false; }, unmount: () => cleanups.forEach(cleanup => cleanup?.()) };
@@ -114,12 +129,21 @@ const movement = read => find(read(), node => node.type.name === 'MovementSheet'
 const nav = read => find(read(), node => node.type === 'Nav');
 const retry = read => find(read(), node => node.type === 'Notice').action.onPress;
 const done = read => control(read, 'a-plan-done').onPress();
+const stand = (read, type) => find(read(), node => node.type === type);
+const picker = read => stand(read, 'MovementPicker');
+const rows = read => nodes(read()).filter(node => node.type === 'PlanItemRow').map(node => node.props);
+const present = (read, id) => nodes(read()).some(node => node.props.captureId === id || node.props.testID === id);
 function edit(read, patch = {}) {
   control(read, 'a-plan-move-1').onPress();
   const sheet = movement(read); sheet.onSave({ ...sheet.editing.item, ...patch });
 }
+/** Picks a movement the way the screen is driven on iOS: the picker leaves, then the movement sheet opens. */
+function pick(read, chosen) {
+  picker(read).onPick(chosen); assert.equal(picker(read).visible, false);
+  picker(read).onDismissed();
+}
 function add(read) {
-  find(read(), node => node.type === 'AccountRow' && node.props.label === 'Goblet squat').onPress();
+  pick(read, exercise);
   const sheet = movement(read); sheet.onSave(sheet.editing.item);
 }
 
@@ -133,7 +157,7 @@ test('unknown create keeps the original intent despite Done, stale sheet edits, 
   assert.equal(calls.create.length, 1, 'A new command cannot replace unknown creation');
   assert.equal(calls.back, 0, 'Back cannot discard the retained command');
   assert.equal(movement(read).editing?.item.setTarget ?? calls.create[0][0].items[0].setTarget, 3);
-  assert.equal(find(read(), node => node.type === 'Sheet' && node.props.testID === 'a-pick-sheet').visible, false);
+  assert.equal(picker(read).visible, false);
 });
 
 test('pending edit freezes the submitted item body and blocks stale callbacks until it settles', async () => {
@@ -177,7 +201,7 @@ test('edit stale readback retains local edits and requires explicit reconfirmati
   } });
   edit(read, { repMax: 12 }); done(read); await drain(); retry(read)(); await drain();
   assert.equal(calls.read, 1); assert.equal(calls.saved.length, 0); assert.equal(calls.edit.length, 2);
-  assert.match(find(read(), node => node.type === 'MetaLine').items.join(' '), /12/);
+  assert.match(rows(read)[0].meta.join(' '), /12/);
   done(read); await drain();
   assert.deepEqual(calls.edit.map(([base]) => base.revision), [4, 4, 8]);
   assert.deepEqual(calls.edit.map(([, body]) => body.items[0].repMax), [12, 12, 12]);
@@ -302,6 +326,209 @@ test('original auth loss before or during readback cannot promote a replacement 
       assert.equal(f.calls.read, duringRead ? 1 : 0); assert.equal(f.calls.saved.length, 0);
     } finally { f.expireAuth(); gate.resolve({ items: [plan({ revision: 99 })] }); await drain(); }
     assert.equal(f.calls.read, duringRead ? 1 : 0); assert.equal(f.calls.saved.length, 0);
-    assert.equal(find(f.read(), node => node.type === 'Title').text, 'My plan');
+    assert.equal(stand(f.read, 'PlanNameField').value, 'My plan');
   }
+});
+
+/* ---------------- the editor's draft: name, length, order, swap, discard ---------------- */
+
+test('renaming sends only the trimmed name against the loaded revision', async () => {
+  const { read, calls } = fixture();
+  stand(read, 'PlanNameField').onChange('  Upper body  ');
+  assert.equal(stand(read, 'PlanNameField').value, '  Upper body  ');
+  done(read); await drain();
+  assert.equal(calls.edit.length, 1); assert.equal(calls.edit[0][0].revision, 4);
+  assert.deepEqual(calls.edit[0][1], { name: 'Upper body' });
+  assert.equal(calls.saved.length, 1); assert.equal(calls.saved[0].name, 'Upper body');
+});
+
+test('changing the length sends only the length, and every changed field travels together', async () => {
+  const only = fixture();
+  stand(only.read, 'PlanLengthField').onChange(45); done(only.read); await drain();
+  assert.deepEqual(only.calls.edit[0][1], { minutes: 45 });
+  const all = fixture(twoItems());
+  stand(all.read, 'PlanNameField').onChange('Push'); stand(all.read, 'PlanLengthField').onChange(20);
+  rows(all.read)[1].onMove(0); done(all.read); await drain();
+  assert.deepEqual(all.calls.edit[0][1], { name: 'Push', minutes: 20, items: [twoItems().items[1], twoItems().items[0]] });
+});
+
+test('a blank name is refused before anything is sent, shakes the field once per attempt, and clears when typed over', async () => {
+  const { read, calls } = fixture();
+  stand(read, 'PlanNameField').onChange('   '); done(read); await drain();
+  assert.equal(calls.edit.length, 0);
+  assert.equal(stand(read, 'PlanNameField').error, 'Give your plan a name.'); assert.equal(stand(read, 'PlanNameField').shakeKey, 1);
+  done(read); assert.equal(stand(read, 'PlanNameField').shakeKey, 2);
+  stand(read, 'PlanNameField').onChange('Legs'); assert.equal(stand(read, 'PlanNameField').error, null);
+  done(read); await drain();
+  assert.deepEqual(calls.edit[0][1], { name: 'Legs' });
+});
+
+test('Back asks before discarding changes and goes straight back when nothing changed', async () => {
+  const clean = fixture(); nav(clean.read).onBack();
+  assert.equal(clean.calls.back, 1); assert.equal(stand(clean.read, 'DiscardSheet').visible, false);
+
+  const { read, calls } = fixture();
+  stand(read, 'PlanNameField').onChange('Other'); nav(read).onBack();
+  assert.equal(calls.back, 0); assert.equal(stand(read, 'DiscardSheet').visible, true); assert.equal(stand(read, 'DiscardSheet').planName, 'My plan');
+  stand(read, 'DiscardSheet').onKeep();
+  assert.equal(stand(read, 'DiscardSheet').visible, false); assert.equal(calls.back, 0);
+  assert.equal(stand(read, 'PlanNameField').value, 'Other');
+  nav(read).onBack(); stand(read, 'DiscardSheet').onDiscard();
+  assert.equal(calls.back, 1); assert.equal(stand(read, 'DiscardSheet').visible, false); assert.equal(calls.edit.length, 0);
+
+  const undone = fixture();
+  stand(undone.read, 'PlanNameField').onChange('Other'); stand(undone.read, 'PlanNameField').onChange('My plan'); nav(undone.read).onBack();
+  assert.equal(undone.calls.back, 1, 'Typing the name back is no change');
+});
+
+test('a new plan with no movement leaves without asking, and one with a movement asks', async () => {
+  const empty = fixture(null);
+  assert.equal(picker(empty.read).visible, true); assert.equal(picker(empty.read).mode, 'add');
+  picker(empty.read).onClose();
+  assert.equal(empty.calls.back, 1); assert.equal(stand(empty.read, 'DiscardSheet').visible, false);
+
+  const { read, calls } = fixture(null);
+  add(read); nav(read).onBack();
+  assert.equal(calls.back, 0); assert.equal(stand(read, 'DiscardSheet').visible, true); assert.equal(stand(read, 'DiscardSheet').planName, 'New plan');
+});
+
+test('a new plan is created with its name, length and movements, trimmed and in the order shown', async () => {
+  const { read, calls } = fixture(null);
+  assert.equal(stand(read, 'PlanNameField').value, 'New plan'); assert.equal(stand(read, 'PlanLengthField').minutes, 30);
+  add(read); stand(read, 'PlanNameField').onChange(' Push day '); stand(read, 'PlanLengthField').onChange(45);
+  done(read); await drain();
+  assert.equal(calls.create.length, 1);
+  assert.equal(calls.create[0][0].name, 'Push day'); assert.equal(calls.create[0][0].minutes, 45);
+  assert.deepEqual(calls.create[0][0].items.map(i => i.exerciseId), ['goblet-squat']);
+  assert.equal(calls.saved.length, 1);
+});
+
+test('a plan with no movement says why it cannot be saved and Done stays off', async () => {
+  const { read } = fixture();
+  assert.equal(present(read, 'a-plan-needs-movement'), false);
+  control(read, 'a-plan-move-1').onPress(); const sheet = movement(read); sheet.onRemove(sheet.editing.item.id);
+  assert.equal(present(read, 'a-plan-needs-movement'), true); assert.equal(rows(read).length, 0);
+  assert.equal(control(read, 'a-plan-done').disabled, true);
+});
+
+test('reordering is offered from two movements, moves rows in the draft, and sends the new order', async () => {
+  const one = fixture(); assert.equal(present(one.read, 'a-plan-reorder'), false);
+  const { read, calls } = fixture(twoItems());
+  assert.equal(control(read, 'a-plan-reorder').label, 'Reorder'); assert.equal(rows(read)[0].reordering, false);
+  control(read, 'a-plan-reorder').onPress();
+  assert.equal(control(read, 'a-plan-reorder').label, 'Done'); assert.equal(rows(read).every(row => row.reordering), true);
+  rows(read)[1].onMove(0);
+  assert.deepEqual(rows(read).map(row => row.item.id), ['item-2', 'item-1']);
+  assert.deepEqual(rows(read).map(row => [row.index, row.testID]), [[0, 'a-plan-move-1'], [1, 'a-plan-move-2']]);
+  done(read); await drain();
+  assert.deepEqual(calls.edit[0][1], { items: [twoItems().items[1], twoItems().items[0]] });
+});
+
+test('moving a row back to where it was is no change', async () => {
+  const { read, calls } = fixture(twoItems());
+  rows(read)[0].onMove(1); rows(read)[0].onMove(1);
+  assert.deepEqual(rows(read).map(row => row.item.id), ['item-1', 'item-2']);
+  nav(read).onBack(); assert.equal(calls.back, 1);
+});
+
+test('swapping closes the movement sheet, waits for it to leave on iOS, then asks for a replacement', async () => {
+  const { read, calls } = fixture(twoItems());
+  control(read, 'a-plan-move-1').onPress(); const sheet = movement(read);
+  sheet.onSwap({ ...sheet.editing.item, repMax: 12 });
+  assert.equal(movement(read).editing, null); assert.equal(picker(read).visible, false);
+  movement(read).onDismissed();
+  const open = picker(read);
+  assert.equal(open.visible, true); assert.equal(open.mode, 'swap');
+  assert.equal(open.currentExerciseId, 'goblet-squat'); assert.equal(open.swapName, 'Goblet squat');
+  assert.deepEqual([...open.planExerciseIds].sort(), ['bench-press', 'goblet-squat']);
+
+  open.onPick(barbellRow);
+  assert.equal(picker(read).visible, false); assert.equal(movement(read).editing, null);
+  picker(read).onDismissed();
+  const next = movement(read).editing;
+  assert.equal(next.swapOf, 'item-1'); assert.equal(next.isNew, false);
+  assert.equal(next.item.exerciseId, 'barbell-row'); assert.notEqual(next.item.id, 'item-1');
+  assert.deepEqual([next.item.setTarget, next.item.repMin, next.item.repMax], [3, 8, 12], 'Sets and the edited reps carry over');
+  assert.equal(next.item.targetKg, 0, 'A weight for one movement is not carried to another');
+  assert.equal(movement(read).name, 'Barbell row');
+  assert.equal(rows(read)[0].item.id, 'item-1', 'Nothing changes in the plan until the swap is saved');
+  assert.equal(calls.edit.length, 0);
+});
+
+test('saving a swap replaces the movement in its position and sends it with Done; closing the sheet cancels', async () => {
+  const cancelled = fixture(twoItems());
+  control(cancelled.read, 'a-plan-move-1').onPress(); movement(cancelled.read).onSwap(movement(cancelled.read).editing.item);
+  movement(cancelled.read).onDismissed(); pick(cancelled.read, barbellRow);
+  movement(cancelled.read).onClose();
+  assert.equal(movement(cancelled.read).editing, null);
+  assert.deepEqual(rows(cancelled.read).map(row => row.item.exerciseId), ['goblet-squat', 'bench-press']);
+  nav(cancelled.read).onBack(); assert.equal(cancelled.calls.back, 1, 'A cancelled swap leaves the plan unchanged');
+
+  const { read, calls } = fixture(twoItems());
+  control(read, 'a-plan-move-1').onPress(); movement(read).onSwap(movement(read).editing.item);
+  movement(read).onDismissed(); pick(read, barbellRow);
+  const sheet = movement(read); sheet.onSave({ ...sheet.editing.item, targetKg: 55 });
+  assert.deepEqual(rows(read).map(row => row.item.exerciseId), ['barbell-row', 'bench-press']);
+  assert.equal(rows(read)[0].item.targetKg, 55);
+  done(read); await drain();
+  assert.equal(calls.edit.length, 1); assert.equal(calls.edit[0][1].items[0].exerciseId, 'barbell-row');
+  assert.equal(calls.edit[0][1].items[0].targetKg, 55); assert.equal(calls.edit[0][1].items[1].id, 'item-2');
+  assert.deepEqual(Object.keys(calls.edit[0][1]), ['items']);
+});
+
+test('adding to an existing plan opens the picker, then the movement sheet, and appends on Add to plan', async () => {
+  const { read, calls } = fixture(twoItems());
+  control(read, 'a-plan-add').onPress(); assert.equal(picker(read).visible, true); assert.equal(picker(read).mode, 'add');
+  assert.equal(picker(read).currentExerciseId, null);
+  pick(read, barbellRow);
+  assert.equal(movement(read).editing.isNew, true); assert.equal(movement(read).editing.item.exerciseId, 'barbell-row');
+  assert.deepEqual([movement(read).editing.item.setTarget, movement(read).editing.item.repMin, movement(read).editing.item.repMax], [3, 8, 10]);
+  const sheet = movement(read); sheet.onSave(sheet.editing.item);
+  assert.deepEqual(rows(read).map(row => row.item.exerciseId), ['goblet-squat', 'bench-press', 'barbell-row']);
+  done(read); await drain();
+  assert.equal(calls.edit[0][1].items.length, 3); assert.equal(calls.saved.length, 1);
+});
+
+test('closing the picker adds nothing; closing it on a plan that has movements does not leave', async () => {
+  const { read, calls } = fixture();
+  control(read, 'a-plan-add').onPress(); picker(read).onClose();
+  assert.equal(picker(read).visible, false); assert.equal(calls.back, 0); assert.equal(rows(read).length, 1);
+});
+
+test('on Android the next sheet opens at once because there is no dismissal to wait for', async () => {
+  const { read } = fixture(twoItems(), { platform: 'android' });
+  control(read, 'a-plan-move-1').onPress(); movement(read).onSwap(movement(read).editing.item);
+  assert.equal(picker(read).visible, true); assert.equal(picker(read).mode, 'swap');
+  picker(read).onPick(barbellRow);
+  assert.equal(picker(read).visible, false); assert.equal(movement(read).editing.swapOf, 'item-1');
+});
+
+test('the name and length are locked while a save is in flight, and late edits are ignored', async () => {
+  const gate = deferred(); const { read, calls } = fixture(plan(), { editPlan: () => gate.promise });
+  stand(read, 'PlanNameField').onChange('Upper body'); const lateName = stand(read, 'PlanNameField').onChange;
+  const lateLength = stand(read, 'PlanLengthField').onChange;
+  done(read);
+  try {
+    assert.equal(stand(read, 'PlanNameField').editable, false); assert.equal(stand(read, 'PlanLengthField').disabled, true);
+    lateName('Changed after Done'); lateLength(60);
+    assert.equal(stand(read, 'PlanNameField').value, 'Upper body'); assert.equal(stand(read, 'PlanLengthField').minutes, 30);
+    assert.equal(control(read, 'a-plan-add').disabled, true);
+    assert.deepEqual(calls.edit[0][1], { name: 'Upper body' });
+  } finally { gate.resolve(plan({ revision: 5, name: 'Upper body' })); await drain(); }
+  assert.equal(calls.saved.length, 1);
+});
+
+test('a stale answer to a rename keeps the typed name and saves it against the latest revision', async () => {
+  let attempts = 0;
+  const { read, calls } = fixture(plan(), { editPlan: async (base, body) => {
+    if (++attempts === 1) throw new ApiError(409, 'stale_revision', 'Changed');
+    return { ...base, ...body, revision: base.revision + 1 };
+  } });
+  stand(read, 'PlanNameField').onChange('Upper body'); done(read); await drain();
+  assert.equal(calls.saved.length, 0); assert.equal(stand(read, 'PlanNameField').value, 'Upper body');
+  assert.equal(find(read(), node => node.type === 'Notice').kind, 'info');
+  done(read); await drain();
+  assert.deepEqual(calls.edit.map(([base]) => base.revision), [4, 8]);
+  assert.deepEqual(calls.edit.map(([, body]) => body), [{ name: 'Upper body' }, { name: 'Upper body' }]);
+  assert.equal(calls.saved.length, 1);
 });

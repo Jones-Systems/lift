@@ -1,0 +1,98 @@
+{
+  "id": "floor-press",
+  "version": 1,
+  "movement": "press",
+  "label": "Dumbbell floor press",
+  "source": "Hand-authored by Form from a coaching description of the movement; angles chosen and checked against the rig's joint limits and floor contacts. No motion capture, video or third-party animation data.",
+  "anchor": {
+    "contact": "sacrum",
+    "at": [
+      112,
+      226
+    ]
+  },
+  "planted": [
+    "sacrum",
+    "upperBack",
+    "nearToe",
+    "nearHeel",
+    "farToe",
+    "farHeel"
+  ],
+  "stillKey": "top",
+  "lag": {
+    "shoulderFar": 0.06,
+    "elbowFar": 0.06
+  },
+  "keys": [
+    {
+      "id": "top",
+      "holdMs": 300,
+      "toNextMs": 650,
+      "ease": "in",
+      "angles": {
+        "pelvis": -90,
+        "spine": 0,
+        "neck": -10.5,
+        "shoulderNear": 90,
+        "elbowNear": 0,
+        "wristNear": 0,
+        "shoulderFar": 90,
+        "elbowFar": 0,
+        "wristFar": 0,
+        "hipNear": 41,
+        "kneeNear": 100,
+        "ankleNear": -31,
+        "hipFar": 41,
+        "kneeFar": 100,
+        "ankleFar": -31
+      }
+    },
+    {
+      "id": "lowering",
+      "holdMs": 0,
+      "toNextMs": 650,
+      "ease": "out",
+      "angles": {
+        "pelvis": -90,
+        "spine": 0,
+        "neck": -10.5,
+        "shoulderNear": 38.1,
+        "elbowNear": 51.9,
+        "wristNear": 0,
+        "shoulderFar": 38.1,
+        "elbowFar": 51.9,
+        "wristFar": 0,
+        "hipNear": 41,
+        "kneeNear": 100,
+        "ankleNear": -31,
+        "hipFar": 41,
+        "kneeFar": 100,
+        "ankleFar": -31
+      }
+    },
+    {
+      "id": "bottom",
+      "holdMs": 350,
+      "toNextMs": 850,
+      "ease": "inOut",
+      "angles": {
+        "pelvis": -90,
+        "spine": 0,
+        "neck": -10.5,
+        "shoulderNear": -13.8,
+        "elbowNear": 103.8,
+        "wristNear": 0,
+        "shoulderFar": -13.8,
+        "elbowFar": 103.8,
+        "wristFar": 0,
+        "hipNear": 41,
+        "kneeNear": 100,
+        "ankleNear": -31,
+        "hipFar": 41,
+        "kneeFar": 100,
+        "ankleFar": -31
+      }
+    }
+  ]
+}

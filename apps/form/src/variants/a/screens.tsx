@@ -1,7 +1,8 @@
 // Open Mat five tab roots (Today, Plan, Workout, Coach, Progress) and their four sheets,
 // composed only from the shared components. Layout follows app/app.js + app/open-mat.css.
+import { variantTheme } from '../../features/shared/tokens';
 import { type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
 import {
@@ -14,7 +15,8 @@ import {
   clock, currentMove, movementDone, planMoves, planTitle, planTotals, remainingRest, restName, weekCounts, MOVES,
   type Action, type State,
 } from './model';
-import { Gutter, MetaLine, mt, NavRow, Notice, PageTitle, PlainAction, PrimaryAction, PromptChoice, Txt } from './primitives';
+import { EditorialProgressBody } from './editorial';
+import { changeColors, Gutter, MetaLine, mt, NavRow, Notice, PageTitle, PlainAction, PrimaryAction, PromptChoice, Txt } from './primitives';
 import { L, t, tabular, useTextScale } from './theme';
 
 export type Api = {
@@ -322,33 +324,53 @@ export function CoachScreen({ state, api }: ScreenProps) {
           <PrimaryAction style={mt('s16')} captureId="a-coach-review" label="Review 20-minute option"
             onPress={() => api.act({ type: 'open-adjust', from: 'coach' }, 'a-coach-review')} />
         ) : null}
-        <View style={[s.prompts, mt('s16')]}>
-          {full ? (
-            <PromptChoice label="I have 20 minutes" captureId="a-coach-short-prompt"
-              onPress={() => api.act({ type: 'open-adjust', from: 'coach' }, 'a-coach-short-prompt')} />
-          ) : null}
-          <PromptChoice label="Why these movements?" captureId="a-coach-explain-prompt" onPress={() => api.act({ type: 'coach-explain' })} />
-        </View>
-        {/* v2: at large text the footnote ends the thread (s16 after the prompts) instead of the pinned accessory. */}
-        {large ? <Txt role="meta" tone="secondary" captureId="a-coach-footnote" style={mt('s16')}>{fixtures.footnote}</Txt> : null}
+        {/* Large text: the suggestions stay in the thread (stacked, s16 below the action). Default size: they are pinned
+            above the composer (CoachAccessory), so no chip is ever cut by the composer's edge. */}
+        {large ? (
+          <View style={[s.prompts, mt('s16')]}>
+            <CoachPrompts full={full} api={api} />
+          </View>
+        ) : null}
+        {/* The footnote ends the thread at every size, s16 after the last item, so the pinned strip never crowds it. */}
+        <Txt role="meta" tone="secondary" captureId="a-coach-footnote" style={mt('s16')}>{fixtures.footnote}</Txt>
       </Gutter>
     </Page>
+  );
+}
+
+/** The two canned suggestions. "I have 20 minutes" is offered only while today's plan is the full one. */
+function CoachPrompts({ full, api }: { full: boolean; api: Api }) {
+  return (
+    <>
+      {full ? (
+        <PromptChoice label="I have 20 minutes" captureId="a-coach-short-prompt"
+          onPress={() => api.act({ type: 'open-adjust', from: 'coach' }, 'a-coach-short-prompt')} />
+      ) : null}
+      <PromptChoice label="Why these movements?" captureId="a-coach-explain-prompt" onPress={() => api.act({ type: 'coach-explain' })} />
+    </>
   );
 }
 
 /**
  * Coach bottom accessory above the tab bar. The scroll view is its flex sibling, so the scroll
  * area always ends at the accessory's measured top (no hard-coded inset) and refits as the
- * composer grows. Default size: footnote + composer, bottom padding composer.outerGap.
- * Accessibility sizes: composer alone with s8 above and below.
+ * composer grows. Default size: a single-row suggestion strip (scrolls sideways, bleeds to the
+ * screen edges) + composer, labelGap apart, bottom padding composer.outerGap. Accessibility sizes:
+ * composer alone with s8 above and below.
  */
 export function CoachAccessory({ state, api }: ScreenProps) {
   const { large } = useTextScale();
   const ref = useCapture('a-coach-composer-zone');
   const tooLong = state.composer.length > COMPOSER_LIMIT;
+  const full = state.plan === 'full';
   return (
     <View ref={ref} testID="a-coach-composer-zone" style={[s.accessory, large && s.accessoryLarge]}>
-      {large ? null : <Txt role="meta" tone="secondary">{fixtures.footnote}</Txt>}
+      {large ? null : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+          accessibilityLabel="Suggested questions" style={s.strip} contentContainerStyle={s.stripContent}>
+          <CoachPrompts full={full} api={api} />
+        </ScrollView>
+      )}
       <Composer value={state.composer} focused={api.composerFocused}
         onFocus={() => api.setComposerFocused(true)} onBlur={() => api.setComposerFocused(false)}
         onChange={(text) => api.act({ type: 'composer', text })} onSend={() => api.act({ type: 'coach-send' })} />
@@ -379,6 +401,18 @@ export function ProgressScreen({ state, api }: ScreenProps) {
             <Txt role="meta" tone="secondary" style={mt('s4')}>0 workouts recorded</Txt>
           </View>
           <View style={mt('s16')}>{chart}</View>
+        </Gutter>
+      </Page>
+    );
+  }
+  if (variantTheme?.native.progress) {
+    return (
+      <Page id="a-screen-progress">
+        <NavRow title="Progress" />
+        <Gutter>
+          <PageTitle text={'Look what\nadds up.'} captureId="a-progress-heading" />
+          {n ? <Notice kind={n.kind} text={n.text} announce style={mt('s16')} /> : null}
+          <EditorialProgressBody state={state} act={api.act} />
         </Gutter>
       </Page>
     );
@@ -504,7 +538,7 @@ function adjustSheet(state: State, api: Api): SheetSpec {
         </SheetSection>
         <SheetActions>
           <Txt role="body">Nothing changes until you apply this option.</Txt>
-          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
+          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" colors={changeColors} onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
           <PlainAction label="Keep 35-minute workout" captureId="a-adjust-keep" chevron={null} placement="centered" onPress={() => api.closeSheet()} />
         </SheetActions>
       </>
@@ -523,7 +557,7 @@ function finishSheet(state: State, api: Api): SheetSpec {
           <Txt role="body" style={mt('s12')}>Confirm a set to record it. Ending now saves nothing.</Txt>
           <SheetActions>
             <PrimaryAction label="Keep going" captureId="a-finish-continue" onPress={() => api.closeSheet()} />
-            <PlainAction label="End without recording" captureId="a-finish-end" chevron={null} placement="centered"
+            <PlainAction label="End without recording" captureId="a-finish-end" tone="danger" chevron={null} placement="centered"
               onPress={() => api.closeSheet(() => api.act({ type: 'end-without-recording' }))} />
           </SheetActions>
         </>
@@ -603,6 +637,11 @@ const s = StyleSheet.create({
     backgroundColor: t.color.canvas, gap: L.composer.labelGap,
   },
   accessoryLarge: { paddingBottom: t.space.s8 },
+  // The suggestion strip bleeds to the screen edges (it cancels the accessory's gutter) and re-adds it as content
+  // padding, so the first chip lines up with the page and the next one peeks in from the right. The s2 of vertical
+  // padding keeps a chip's focus ring from being trimmed by the scroll view.
+  strip: { flexGrow: 0, marginHorizontal: -L.frame.gutter },
+  stripContent: { gap: L.prompt.gap, paddingHorizontal: L.frame.gutter, paddingVertical: t.space.s2, alignItems: 'center' },
   accessoryError: { marginTop: t.space.s0 },
   stat: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.s12, alignItems: 'baseline' },
 });

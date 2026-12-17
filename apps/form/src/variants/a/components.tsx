@@ -1,7 +1,11 @@
 // Open Mat reusable components CMP-A06…A11, A14, A16…A20 (A01–A05, A12, A13, A15 live in
 // primitives.tsx / frame.tsx / art.tsx). Product screens and the showcase use these same components.
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { semanticIcon } from '../../features/shared/icons';
+import { fadeTiming, motionDuration, springConfig } from '../../features/shared/motion';
+import { variantTheme } from '../../features/shared/tokens';
 import { CheckMark, Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
 import { fixtures } from './generatedfixtures';
@@ -64,13 +68,13 @@ function DayButton({ day, selected, large, onPress, register }: { day: Day; sele
 
 /* ---------------- CMP-A07 SessionSummary ---------------- */
 
-export function SessionSummary({ title, meta, eyebrow, captureId }: { title: string; meta: readonly string[]; eyebrow?: string; captureId?: string }) {
+export function SessionSummary({ title, meta, eyebrow, captureId, color }: { title: string; meta: readonly string[]; eyebrow?: string; captureId?: string; color?: string }) {
   const ref = useCapture(captureId);
   return (
     <View ref={ref} testID={captureId} style={s.session}>
-      {eyebrow ? <Txt role="meta" tone="secondary">{eyebrow}</Txt> : null}
-      <Txt role="sectionTitle" accessibilityRole="header">{title}</Txt>
-      <MetaLine items={meta} />
+      {eyebrow ? <Txt role="meta" tone="secondary" style={color ? { color } : undefined}>{eyebrow}</Txt> : null}
+      <Txt role="sectionTitle" accessibilityRole="header" style={color ? { color } : undefined}>{title}</Txt>
+      <MetaLine items={meta} color={color} />
     </View>
   );
 }
@@ -142,7 +146,8 @@ export function NumericField({ kind, label, value, state, moveName, onStep, regi
       <View style={s.fieldRow}>
         <Stepper icon="minus" label={`Decrease ${moveName.toLowerCase()} ${unit}`} captureId={register ? (kind === 'reps' ? 'a-reps-decrease' : 'a-weight-decrease') : undefined}
           disabled={disabled} onPress={() => onStep?.(-1)} />
-        <Txt role="value" accessibilityLabel={`${moveName} ${kind === 'reps' ? 'reps' : 'kilograms'}, ${value}`} style={s.fieldValue}>{String(value)}</Txt>
+        <Txt role="value" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}
+          accessibilityLabel={`${moveName} ${kind === 'reps' ? 'reps' : 'kilograms'}, ${value}`} style={s.fieldValue}>{String(value)}</Txt>
         <Stepper icon="plus" label={`Increase ${moveName.toLowerCase()} ${unit}`} captureId={register ? (kind === 'reps' ? 'a-reps-increase' : 'a-weight-increase') : undefined}
           disabled={disabled} onPress={() => onStep?.(1)} />
       </View>
@@ -154,7 +159,7 @@ function Stepper({ icon, label, captureId, onPress, disabled }: { icon: 'minus' 
   const ref = useCapture(captureId);
   return (
     <Pressable ref={ref} testID={captureId} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled} onPress={onPress} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
+      disabled={disabled} onPress={onPress} hitSlop={t.space.s4} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
       <Icon name={icon} size={L.icon.standard} color={t.color.ink} />
     </Pressable>
   );
@@ -173,11 +178,29 @@ export function FieldError({ text, captureId, style }: { text: string; captureId
 
 /* ---------------- CMP-A10 SetChips ---------------- */
 
-export type ChipState = 'done' | 'current' | 'not-started';
+/** `pending` is a queued set still saving; `unknown` is one whose save could not be confirmed. Only `done` is acknowledged. */
+export type ChipState = 'done' | 'pending' | 'unknown' | 'current' | 'not-started';
 
-/** "Set N of M" + equal chips: done shows check AND number; current has the ink outline. */
-export function SetChips({ label, chips, drawSet, reduceMotion, register = true }: {
-  label: string; chips: readonly ChipState[]; drawSet?: number | null; reduceMotion: boolean; register?: boolean;
+/**
+ * A theme can log a set as an inverted block (its selected colours) instead of a pale wash. Only an acknowledged set ever
+ * gets either: a pending, unconfirmed or failed set keeps its own outline and glyph and can never pass for logged.
+ */
+const SOLID_DONE = variantTheme?.native.setChip?.done === 'solid' ? { fill: variantTheme.color.selectedFill, ink: variantTheme.color.selectedInk } : null;
+
+/** The chip scales up from this to 1 once, for the first acknowledged set (a badge-sized pop would be too strong). */
+const CHIP_POP_FROM = 0.92;
+
+const CHIP_WORD: Record<ChipState, string> = {
+  done: 'recorded', pending: 'saving', unknown: 'not confirmed', current: 'current', 'not-started': 'not started',
+};
+
+/**
+ * "Set N of M" + equal chips: done shows check AND number; current has the ink outline; pending is dashed;
+ * unknown carries a warning glyph. `drawSet` (1-based) draws that chip's check and fades its fill in once;
+ * `popSet` also pops it once. Reduce Motion keeps the fades and drops the pop.
+ */
+export function SetChips({ label, chips, drawSet, popSet, reduceMotion, register = true }: {
+  label: string; chips: readonly ChipState[]; drawSet?: number | null; popSet?: number | null; reduceMotion: boolean; register?: boolean;
 }) {
   const { large } = useTextScale();
   return (
@@ -185,25 +208,49 @@ export function SetChips({ label, chips, drawSet, reduceMotion, register = true 
       <Txt role="bodyStrong">{label}</Txt>
       <View style={[s.chips, !large && s.chipsRow]}>
         {chips.map((state, i) => (
-          <Chip key={i} n={i + 1} state={state} draw={drawSet === i + 1} reduceMotion={reduceMotion} register={register} />
+          <Chip key={i} n={i + 1} state={state} draw={drawSet === i + 1} pop={popSet === i + 1} reduceMotion={reduceMotion} register={register} />
         ))}
       </View>
     </View>
   );
 }
 
-function Chip({ n, state, draw, reduceMotion, register }: { n: number; state: ChipState; draw: boolean; reduceMotion: boolean; register: boolean }) {
+function Chip({ n, state, draw, pop, reduceMotion, register }: {
+  n: number; state: ChipState; draw: boolean; pop: boolean; reduceMotion: boolean; register: boolean;
+}) {
   const id = register ? `a-set-${n}` : undefined;
   const ref = useCapture(id);
-  const color = state === 'done' ? t.color.success : state === 'current' ? t.color.ink : t.color.secondary;
-  const word = state === 'done' ? 'recorded' : state === 'current' ? 'current' : 'not started';
+  const scale = useSharedValue(1);
+  useEffect(() => {
+    if (!pop || reduceMotion) return;
+    scale.value = CHIP_POP_FROM;
+    scale.value = withSpring(1, springConfig('lively', false));
+  }, [pop, reduceMotion, scale]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const color = state === 'done' ? (SOLID_DONE ? SOLID_DONE.ink : t.color.success) : state === 'unknown' ? t.color.warning
+    : state === 'current' ? t.color.ink : t.color.secondary;
   return (
-    <View ref={ref} testID={id} accessible accessibilityLabel={`Set ${n}, ${word}`}
-      style={[s.chip, state === 'current' && s.chipCurrent, state === 'done' && s.chipDone]}>
-      {state === 'done' ? <CheckMark size={L.icon.inline} color={color} draw={draw} reduceMotion={reduceMotion} /> : null}
-      <View style={s.chipOrd}><Txt role="bodyStrong" style={[tabular, { color }]}>{String(n)}</Txt></View>
-    </View>
+    <Reanimated.View style={[s.chipSlot, popStyle]}>
+      <View ref={ref} testID={id} accessible accessibilityLabel={`Set ${n}, ${CHIP_WORD[state]}`}
+        style={[s.chip, state === 'current' && s.chipCurrent, state === 'done' && s.chipDone, state === 'done' && SOLID_DONE && s.chipSolid,
+          state === 'pending' && s.chipPending, state === 'unknown' && s.chipUnknown, state === 'unknown' && !!variantTheme && s.chipUnknownWash]}>
+        {state === 'done' ? <ChipFill draw={draw} reduceMotion={reduceMotion} solid={!!SOLID_DONE} /> : null}
+        {state === 'done' ? <CheckMark size={L.icon.inline} color={color} draw={draw} reduceMotion={reduceMotion} /> : null}
+        {state === 'unknown' ? <Icon name={semanticIcon.warning} size={L.icon.inline} color={color} /> : null}
+        <View style={s.chipOrd}><Txt role="bodyStrong" style={[tabular, { color }]}>{String(n)}</Txt></View>
+      </View>
+    </Reanimated.View>
   );
+}
+
+/** Success background of a done chip. Fades in over `motionDuration.confirm` when the chip becomes done with `draw`; otherwise static. */
+function ChipFill({ draw, reduceMotion, solid }: { draw: boolean; reduceMotion: boolean; solid: boolean }) {
+  const opacity = useSharedValue(draw ? 0 : 1);
+  useEffect(() => {
+    if (draw) opacity.value = withTiming(1, fadeTiming(reduceMotion, motionDuration.confirm));
+  }, [draw, reduceMotion, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.chipFill, solid && s.chipFillSolid, style]} />;
 }
 
 /* ---------------- CMP-A11 Cue ---------------- */
@@ -356,7 +403,7 @@ function ChartColumn({ week, index, count, selected, large, onPress, register }:
 
 /* ---------------- CMP-A18 HistoryRow ---------------- */
 
-export type HistoryRecord = { id: string; day: string; min: number; sets: number; week: number; partial?: boolean };
+export type HistoryRecord = { id: string; day: string; min: number; sets: number; week: number; partial?: boolean; kg?: number };
 
 export function HistoryRow({ record, onPress, register = true }: { record: HistoryRecord; onPress?: () => void; register?: boolean }) {
   const id = register ? `a-history-${record.id}` : undefined;
@@ -489,10 +536,12 @@ const s = StyleSheet.create({
   fieldError: { borderWidth: t.stroke.focus, borderColor: t.color.error, padding: t.space.s12 },
   fieldDisabled: { backgroundColor: t.color.disabledSurface },
   fieldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: L.field.innerGap },
-  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth, textAlign: 'center' },
+  // The number never wraps or truncates: it keeps its own width and the steppers give way first (down to 32 pt of
+  // drawn circle, still a 44 pt target through hitSlop).
+  fieldValue: { flexGrow: 1, flexShrink: 0, minWidth: L.field.valueMinWidth, textAlign: 'center' },
   step: {
     width: L.field.controlTarget, height: L.field.controlTarget, borderRadius: t.radius.capsule,
-    backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+    backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center', flexShrink: 1, minWidth: t.space.s32,
   },
   stepPressed: { backgroundColor: t.color.line },
   fieldErrorRow: { marginTop: L.field.errorGap, flexDirection: 'row', gap: t.space.s8, alignItems: 'flex-start' },
@@ -506,8 +555,16 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.s4,
     borderWidth: t.stroke.control, borderColor: t.color.line,
   },
+  chipSlot: { flex: 1 },
   chipCurrent: { borderWidth: t.stroke.selection, borderColor: t.color.ink },
-  chipDone: { backgroundColor: t.color.successSurface, borderColor: t.color.successSurface },
+  chipDone: { borderColor: t.color.successSurface, overflow: 'hidden' },
+  // The solid chip is filled on the chip itself, so its white number sits on ink from the first frame (the fade only dresses it).
+  chipSolid: { borderColor: SOLID_DONE?.fill, backgroundColor: SOLID_DONE?.fill },
+  chipFill: { backgroundColor: t.color.successSurface },
+  chipFillSolid: { backgroundColor: SOLID_DONE?.fill },
+  chipUnknownWash: { backgroundColor: t.color.warningSurface },
+  chipPending: { borderWidth: t.stroke.selection, borderColor: t.color.controlBorder, borderStyle: 'dashed' },
+  chipUnknown: { borderWidth: t.stroke.selection, borderColor: t.color.warning },
   chipOrd: {
     width: L.setChips.circle, height: L.setChips.circle, borderRadius: t.radius.capsule,
     alignItems: 'center', justifyContent: 'center',

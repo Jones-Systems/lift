@@ -18,6 +18,7 @@
     "farHeel"
   ],
   "stillKey": "stand",
+  "keyPoseKey": "bottom",
   "lag": {
     "neck": 0.06
   },
