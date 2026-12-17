@@ -37,7 +37,7 @@
 .variant-session .demo-panel{background:#f2f2ee;border:1px solid #dcdcd5;border-radius:18px;padding:24px;box-shadow:none;color:#15171a;max-width:none}
 .variant-session .demo-tabs{display:flex;gap:5px;flex-wrap:wrap;background:#e9e9e3;padding:4px;border-radius:12px;margin-bottom:24px}
 .variant-session .demo-tabs button{flex:1;min-height:44px;background:transparent;border:0;border-radius:9px;padding:10px 15px;color:#545a61;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.variant-session .demo-tabs button[aria-selected="true"]{background:#fff;color:#15171a}
+.variant-session .demo-tabs button[aria-selected="true"]{background:#15171a;color:#fff}
 .variant-session .demo-view{background:#fff;border-radius:14px;padding:22px;min-width:0}
 .variant-session .demo-view[hidden]{display:none}
 .variant-session .demo-view h3{font-size:24px;line-height:1.25;margin-bottom:8px}
@@ -85,3 +85,39 @@
 @media(max-width:1000px){.variant-session .session-intro{gap:35px}.variant-session .session-workspace-layout{grid-template-columns:175px minmax(0,1fr)}.variant-session .session-rail{padding-inline:10px}.variant-session .session-canvas{padding:28px 24px 18px}.variant-session .session-how{gap:50px}.variant-session .session-life{gap:40px;padding:32px}.variant-session .session-articles{gap:22px}}
 @media(max-width:700px){.variant-session .v-container{width:calc(100% - 40px)}.variant-session .session-intro{grid-template-columns:1fr;padding-block:40px 30px;gap:24px}.variant-session .session-intro h1{font-size:40px}.variant-session .session-intro-note{justify-self:start;max-width:100%;font-size:17px}.variant-session .session-workspace-top{padding:18px 20px;gap:7px}.variant-session .session-workspace-layout{grid-template-columns:1fr}.variant-session .session-rail{border-right:0;border-bottom:1px solid #dcdcd5;padding:12px 14px}.variant-session .session-rail-label,.variant-session .session-rail-foot{display:none}.variant-session .session-rail nav{grid-template-columns:1fr 1fr;gap:4px}.variant-session .session-rail nav a{font-size:13px;gap:8px}.variant-session .session-canvas{padding:24px 18px 12px}.variant-session .session-canvas h2{font-size:26px}.variant-session .session-canvas-heading{gap:0}.variant-session .session-canvas-tag{margin-bottom:16px}.variant-session .demo-panel{padding:12px;border-radius:14px}.variant-session .demo-tabs{gap:2px;margin-bottom:12px}.variant-session .demo-tabs button{font-size:13px;padding-inline:8px}.variant-session .demo-view{padding:16px 12px}.variant-session .demo-view h3{font-size:21px}.variant-session .demo-list li{font-size:14px}.variant-session .demo-action{width:100%}.variant-session .session-how{grid-template-columns:1fr;gap:36px;padding-block:64px}.variant-session .session-life{grid-template-columns:1fr;gap:38px;padding:28px 22px}.variant-session .session-journal{padding-block:64px}.variant-session .session-journal-heading{gap:12px;margin-bottom:22px}.variant-session .session-articles{grid-template-columns:1fr;gap:30px}.variant-session .session-closing{align-items:start;flex-direction:column;gap:25px;padding-block:32px}.variant-session .session-closing .v-button{width:100%}}
 @media(prefers-reduced-motion:reduce){.variant-session *{scroll-behavior:auto;animation:none;transition:none}}
+
+/* Round two: a set and weight wheel, and a plan that shows what it kept. */
+.variant-session .session-intro h1{font-size:clamp(40px,4.6vw,66px);letter-spacing:-.045em}
+.variant-session .session-wheel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:100px;align-items:center;padding-block:108px 0;scroll-margin-top:24px}
+.variant-session .session-wheel-hint{font-size:14px}
+.variant-session .session-wheel-card{padding:28px;border:1px solid #dcdcd5;border-radius:22px;background:#fff;--k-soft:#f2f2ee}
+.variant-session .session-wheel-head{display:flex;align-items:start;justify-content:space-between;gap:16px;margin-bottom:22px}
+.variant-session .session-wheel-head h3{margin:6px 0 0;font-size:28px;line-height:1.15}
+.variant-session .session-wheel-head .session-canvas-tag{white-space:nowrap}
+.variant-session .k-wheel-add{font-weight:700}
+.variant-session .session-how{row-gap:56px}
+.variant-session .session-adapt{grid-column:1/-1;padding:32px;border:1px solid #dcdcd5;border-radius:22px;background:#fff;--k-soft:#f2f2ee}
+.variant-session .session-adapt-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:24px 40px}
+.variant-session .session-adapt-controls{display:flex;flex-wrap:wrap;gap:16px 24px}
+.variant-session .session-adapt :is(h2,h3,h4).k-title{letter-spacing:-.04em}
+.variant-session .session-adapt .k-timeline{margin-block:26px 22px}
+.variant-session .session-adapt .k-bar{height:30px}
+.variant-session .session-adapt .k-col{background:#f7f7f3}
+.variant-session .session-adapt .k-col :is(h2,h3,h4){letter-spacing:-.03em}
+.variant-session .session-adapt-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin-top:22px}
+.variant-session .session-adapt-foot .k-status{margin:0 0 0 auto;min-height:0}
+@media(max-width:1000px){.variant-session .session-wheel{gap:50px}}
+@media(max-width:700px){
+  .variant-session .session-rail nav a{min-height:44px;padding-block:8px}
+  .variant-session .session-wheel{grid-template-columns:1fr;gap:28px;padding-top:64px}
+  .variant-session .session-wheel-card{padding:20px 16px}
+  .variant-session .session-wheel-head{flex-direction:column;gap:10px}
+  .variant-session .session-how{row-gap:36px}
+  .variant-session .session-adapt{padding:22px 16px}
+  .variant-session .session-adapt-controls{display:grid;width:100%}
+  .variant-session .session-adapt .k-seg{display:flex}.variant-session .session-adapt .k-seg button{flex:1;padding-inline:8px}
+  .variant-session .session-adapt-foot .k-status{margin-left:0;flex-basis:100%}
+}
+
+/* Round three: one-row sample tabs on phones. */
+@media(max-width:600px){.variant-session .demo-tabs{flex-wrap:nowrap;gap:2px}.variant-session .demo-tabs button{flex:1 1 auto;min-width:0;padding:8px 4px;font-size:13px;white-space:nowrap}}

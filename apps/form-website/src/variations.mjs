@@ -3,8 +3,10 @@ import {renderVariant as daily} from './variations/daily.mjs';
 import {renderVariant as session} from './variations/session.mjs';
 import {renderVariant as guided} from './variations/guided.mjs';
 import {renderVariant as guide} from './variations/guide.mjs';
+import {renderVariant as secondWind} from './variations/second-wind.mjs';
+import {renderVariant as still} from './variations/still.mjs';
 import {escapeHtml as e} from './shell.mjs';
-const renderers={daily,session,guided,guide};
+const renderers={daily,session,guided,guide,'second-wind':secondWind,still};
 const useCases=[
  {id:'everyday-strength',name:'Strength around real life',text:'A shorter session, a change of equipment, or a week that looks different. Explore how editable context could help a plan stay understandable.',detail:'Form is being developed around a purpose-preserving loop: explain your context, inspect a proposed plan, adjust it, and record what you actually did. The working browser example shows fictional session durations and sample set counters. It does not generate a personalized training program.',reading:'a-movement-week-that-fits'},
  {id:'movement-after-weight-loss',name:'Movement after weight loss',text:'A place to explore a new routine and ask better questions about strength and movement. No weight-loss or clinical results are promised.',detail:'Changes in your body or routine can make old plans feel less relevant. Form intends to make goals, context, and adjustments visible. The preview demonstrates that product idea only; it cannot determine what is safe or suitable for your individual circumstances.',reading:'a-routine-map-without-a-weight-promise'},
