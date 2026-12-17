@@ -27,8 +27,11 @@ class PlacementTests(unittest.TestCase):
         ])
         self.assertIn("  cancel-in-progress: true\n", E2E)
         self.assertIn("SOURCE_SHA: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}", E2E)
-        self.assertEqual(E2E.count("ref: ${{ env.SOURCE_SHA }}"), 2)
-        self.assertEqual(E2E.count("persist-credentials: false"), 2)
+        checkouts = [step for step in E2E.split("\n      - ") if step.startswith("uses: actions/checkout@")]
+        self.assertEqual(len(checkouts), 1)
+        self.assertIn("ref: ${{ env.SOURCE_SHA }}", checkouts[0])
+        self.assertIn("path: source", checkouts[0])
+        self.assertIn("persist-credentials: false", checkouts[0])
         self.assertIn("permissions:\n  contents: read\n", E2E)
         self.assertIn("lift-pair/v1 head=${{ github.event.pull_request.head.sha || inputs.source_sha || github.sha }}", E2E)
         self.assertIn("name: Public app, API and portable checks", PUBLIC)
@@ -909,6 +912,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
     def test_e2e_cache_key_inputs_match_simulator_toolchain_hash(self):
         import os
 
+        self.assertIn("DRIVER: ${{ hashFiles('source/apps/form/scripts/ci-ios-simulator.py') }}", E2E)
         script = """
           xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
           xcrun() { echo 27.0; }
@@ -958,7 +962,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                 lines = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                                 env={**env, **changes}, text=True).splitlines()
                 expected_maestro = f"MAESTRO_DIR={maestro_root}" if maestro_enabled else "MAESTRO_DIR="
-                expected_cmd = ["tooling/apps/form/scripts/ci-ios-simulator.py", "--mode", "e2e",
+                expected_cmd = ["source/apps/form/scripts/ci-ios-simulator.py", "--mode", "e2e",
                                 "--source", "source", "--output", "evidence", "--scratch-parent", folder,
                                 "--sha", env["SOURCE_SHA"], "--jobs", "2"]
                 if cache_enabled:
