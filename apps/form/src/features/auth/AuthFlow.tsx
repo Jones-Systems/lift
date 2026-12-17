@@ -8,20 +8,26 @@ import { phoneChallengeEnd } from '../../api/phoneSignIn';
 import { googleSignInConfigured } from '../../api/transport';
 import type { Capabilities } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
-import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
+import type { FormAccountAppProps, IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
 import { useCommandKey } from '../shared/commands';
 import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
 import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
-import {
-  Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
-} from '../shared/ui';
+import { Art, Notice, Stack, Wordmark } from '../shared/ui';
+import * as classic from '../shared/ui';
 import type { SignInButtons } from './NativeSignInButtons';
 
 type Provider = 'apple' | 'google' | 'phone';
+type Journey = FormAccountAppProps['journey'];
+function controls(journey: Journey) {
+  return journey
+    ? (require('../../journeys/account/intake/controls') as typeof import('../../journeys/account/intake/controls')).intake[journey]
+    : classic;
+}
 type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' } | { name: 'phone' };
 
-export function AuthFlow({ resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities, onOpenClosureStatus }: {
+export function AuthFlow({ journey, resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities, onOpenClosureStatus }: {
+  journey?: Journey;
   resources: FormResources;
   capabilities: Capabilities | null;
   identity?: IdentityPorts;
@@ -59,10 +65,10 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
 
   const showPhone = route.name === 'phone' && available.phone;
   const entry = route.name === 'email' ? (
-    <EmailScreen auth={auth} capabilities={capabilities} mode={route.mode}
+    <EmailScreen journey={journey} auth={auth} capabilities={capabilities} mode={route.mode}
       onMode={(mode) => navigate({ name: 'email', mode })} onBack={() => navigate({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
   ) : !showPhone ? (
-    <SignInScreen available={available} capabilitiesLoaded={!!capabilities} notice={notice} invalidate={auth.invalidate}
+    <SignInScreen journey={journey} available={available} capabilitiesLoaded={!!capabilities} notice={notice} invalidate={auth.invalidate}
       backgroundEpoch={backgroundEpoch} apiBaseUrl={resources.api.baseURL}
       onOpenClosureStatus={onOpenClosureStatus ? () => { auth.invalidate(); onOpenClosureStatus(); } : undefined}
       onEmail={() => navigate({ name: 'email', mode: 'sign-in' })} onPhone={() => navigate({ name: 'phone' })}
@@ -74,7 +80,7 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   return (
     <>
       {entry}
-      <PhoneScreen port={ports.phone} visible={showPhone} lifecycle={backgroundEpoch} invalidate={auth.invalidate}
+      <PhoneScreen journey={journey} port={ports.phone} visible={showPhone} lifecycle={backgroundEpoch} invalidate={auth.invalidate}
         onBack={() => setRoute({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
     </>
   );
@@ -82,7 +88,8 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
 
 /* ---------------- sign-in (entry root) ---------------- */
 
-function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backgroundEpoch, apiBaseUrl, onEmail, onPhone, onIdentity, onRetryCapabilities, onOpenClosureStatus }: {
+function SignInScreen({ journey, available, capabilitiesLoaded, notice, invalidate, backgroundEpoch, apiBaseUrl, onEmail, onPhone, onIdentity, onRetryCapabilities, onOpenClosureStatus }: {
+  journey?: Journey;
   available: Record<Provider, boolean>; capabilitiesLoaded: boolean; notice: string | null; apiBaseUrl: string;
   invalidate: () => void; backgroundEpoch: RefObject<number>;
   onOpenClosureStatus?: () => void;
@@ -90,7 +97,12 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
 }) {
   const [active, setActive] = useState<'apple' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
   const pending = !available.apple && !available.google && !available.phone;
+  // Only an explicitly service-disabled build can offer samples. An offline
+  // device with a configured account must stay on the sign-in recovery path.
+  const canExplore = !journey && !capabilitiesLoaded && isDisabledApiBase(apiBaseUrl);
+  const { Screen, Nav, Gutter, Title, Subtitle, Txt, OutlineAction, PrimaryAction, PlainAction } = controls(journey);
   const inFlight = useRef<{ provider: 'apple' | 'google'; epoch: number } | null>(null);
   const [NativeButtons, setNativeButtons] = useState<SignInButtons | null>(null);
   useEffect(() => {
@@ -131,14 +143,13 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
     }
   };
 
-  return (
-    <Screen testID="screen-sign-in" nav={<Nav leading={<Wordmark />} />}>
-      <Gutter>
-        <Title text="Step onto the mat." display testID="a-signin-title" />
-        <Subtitle text="Sign in to keep your plans, sets and coach notes with you." />
-      </Gutter>
-      <Gutter style={{ marginTop: t.space.s32 }}><Art /></Gutter>
-      <Gutter style={{ marginTop: t.space.s32 }}>
+  if (canExplore && preview) {
+    const { Journeys } = require('../../journeys') as typeof import('../../journeys');
+    return <Journeys launch={{ local: true, scenario: 'fresh', variant: null }} onExit={() => setPreview(false)} />;
+  }
+
+  const methods = (
+    <>
         <Stack gap="s16">
           {notice ? <Notice kind="info" text={notice} captureId="a-signin-notice" announce /> : null}
           {error ? <Notice kind="error" text={error} captureId="a-signin-error" announce /> : null}
@@ -146,9 +157,11 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             <Notice kind="error" text={COPY.network} captureId="a-signin-error"
               action={{ label: 'Try again', onPress: onRetryCapabilities }} />
           ) : null}
-          {pending ? <Notice kind="info" text={COPY.providersPending} captureId="a-signin-pending" /> : null}
+          {canExplore && <OutlineAction label="Explore Harbor & Tempo" testID="explore-journeys" onPress={() => setPreview(true)} />}
+          {pending && !journey ? <Notice kind="info" text={COPY.providersPending} captureId="a-signin-pending" /> : null}
           {pending ? (
-            <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
+            <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail}
+              disabled={journey ? isDisabledApiBase(apiBaseUrl) || !!active : undefined} />
           ) : (
             <Stack gap="s12">
               {available.google && NativeButtons ? (
@@ -163,23 +176,38 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             </Stack>
           )}
         </Stack>
-        {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
+        {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" disabled={journey ? !!active : undefined} onPress={onEmail} chevron={null} /></View>}
         <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
         {onOpenClosureStatus ? <PlainAction label="Check an account closure request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
         {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
+    </>
+  );
+  if (journey) {
+    const { Welcome } = require('../../journeys/account/intake/Welcome') as typeof import('../../journeys/account/intake/Welcome');
+    return <Welcome variant={journey} busy={!!active}>{methods}</Welcome>;
+  }
+  return (
+    <Screen testID="screen-sign-in" nav={<Nav leading={<Wordmark />} />}>
+      <Gutter>
+        <Title text="Step onto the mat." display testID="a-signin-title" />
+        <Subtitle text="Sign in to keep your plans, sets and coach notes with you." />
       </Gutter>
+      <Gutter style={{ marginTop: t.space.s32 }}><Art /></Gutter>
+      <Gutter style={{ marginTop: t.space.s32 }}>{methods}</Gutter>
     </Screen>
   );
 }
 
 /* ---------------- email ---------------- */
 
-function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated }: {
+function EmailScreen({ journey, auth, capabilities, mode, onMode, onBack, onAuthenticated }: {
+  journey?: Journey;
   auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create';
   onMode: (mode: 'sign-in' | 'create') => void; onBack: () => void; onAuthenticated: () => void;
 }) {
   const [name, setName] = useState('');
+  const { Screen, Nav, Gutter, Title, Subtitle, Txt, TextAnswer, PrimaryAction, PlainAction } = controls(journey);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -188,7 +216,12 @@ function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated
   const create = mode === 'create';
   const registrationOpen = capabilities?.authentication.emailPassword.registration === 'allowlist';
   const minLength = 12; // server signup schema min(12)
-  const valid = email.includes('@') && password.length >= (create ? minLength : 1) && (!create || name.trim().length > 0);
+  const valid = email.includes('@') && password.length >= (create ? minLength : 1) && (!create || name.trim().length > 0)
+    && (!journey || !create || registrationOpen);
+  const reason = create && !registrationOpen ? 'Use your existing account to sign in.'
+    : create && !name.trim() ? 'Enter a first name.'
+    : !email.includes('@') ? 'Enter an email address.'
+    : create ? 'Enter a password with at least 12 characters.' : 'Enter your password.';
 
   const submit = async () => {
     if (!valid || busy) return;
@@ -223,13 +256,14 @@ function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated
           trailing={<PlainAction label={show ? 'Hide' : 'Show'} chevron={null} onPress={() => setShow(!show)}
             accessibilityLabel={show ? 'Hide password' : 'Show password'} />} />
         {create ? <Txt role="meta" tone="secondary" testID="a-password-hint">At least 12 characters. A passphrase works well.</Txt> : null}
+        {journey && create && !registrationOpen ? <Notice kind="info" text="Registration is unavailable. You can still sign in to an existing account." /> : null}
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
         <PrimaryAction label={create ? 'Create account' : 'Sign in'} captureId="a-email-submit" onPress={() => void submit()}
-          disabled={!valid} loading={busy} />
+          disabled={!valid} loading={busy} {...(journey ? { reason } : {})} />
         {registrationOpen || create ? (
           <PlainAction label={create ? 'I already have an account' : 'Create an account'} captureId="a-email-mode" chevron={null}
-            placement="centered" onPress={() => { setError(null); onMode(create ? 'sign-in' : 'create'); }} />
+            placement="centered" disabled={journey ? busy : undefined} onPress={() => { setError(null); onMode(create ? 'sign-in' : 'create'); }} />
         ) : null}
       </Gutter>
     </Screen>
@@ -260,7 +294,8 @@ function canRunPhoneOperation(operation: PhoneOperation | null, intent: string) 
   return !operation || (operation.phase === 'retry' && operation.intent === intent);
 }
 
-function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthenticated }: {
+function PhoneScreen({ journey, port, visible, lifecycle, invalidate, onBack, onAuthenticated }: {
+  journey?: Journey;
   port: PhoneAuthPort; visible: boolean; lifecycle: RefObject<number>;
   invalidate: () => void; onBack: () => void; onAuthenticated: () => void;
 }) {
@@ -390,6 +425,7 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
   };
 
   if (!visible) return null;
+  const { Screen, Nav, Gutter, Title, Subtitle, Txt, TextAnswer, PrimaryAction, PlainAction } = controls(journey);
 
   const notice = busy ? 'A phone request is in progress.'
     : operation?.phase === 'retry' && !ended ? 'Form couldn’t confirm the result. Retry the same action without changing it.'
@@ -429,6 +465,7 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
         </Gutter>
         <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
           <PrimaryAction label={resume ? 'Enter code' : 'Text me a code'} captureId="a-phone-submit"
+            {...(journey && !e164 ? { reason: 'Enter a U.S. phone number with its area code.' } : {})}
             disabled={!e164 || !canRunPhoneOperation(operation, intent)} loading={busy} onPress={start} />
         </Gutter>
       </Screen>
@@ -472,6 +509,7 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
         <PrimaryAction label="Verify" captureId="a-phone-submit" loading={busy}
+          {...(journey && !codeValid ? { reason: 'Enter all six digits.' } : {})}
           disabled={!codeValid || !canRunPhoneOperation(operation, verifyIntent)}
           onPress={() => { if (codeValid) void attempt(verifyIntent, async (key) => { await port.verify(challenge, code, key); }); }} />
         <PlainAction label="Send a new code" captureId="a-resend" chevron={null} placement="centered"
