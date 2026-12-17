@@ -10,9 +10,11 @@ on:
         required: false
         type: string
   schedule:
-    - cron: '23 6 * * *'
+    # 10:37 UTC: off the top of the hour and clear of neighbouring macOS nightlies.
+    - cron: '37 10 * * *'
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    # Only applying the opt-in label queues a PR run; unlabeled pushes queue nothing.
+    types: [labeled]
     paths:
       - 'apps/form/**'
       - 'services/api/**'

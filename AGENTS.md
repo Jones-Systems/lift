@@ -54,7 +54,7 @@ or delete unrelated artifacts as part of a simulator build.
 `Public app, API and portable checks` is required for routine Lift merges.
 Its first check after exact-source verification is the Tier 0 public boundary.
 `Synthetic installed-app journeys` is advisory: native E2E runs nightly,
-manually, or for relevant same-repository PRs carrying `native-e2e`. Preserve
+manually, or when `native-e2e` is applied to a relevant same-repository PR. Preserve
 its exact-source evidence, assertions and cleanup when changing placement.
 Lift public checks and simulator builds use PR opens, synchronizations and
 reopens, plus manual dispatch. Simulator PR runs retain their path filters.
