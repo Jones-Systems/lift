@@ -5,12 +5,14 @@ import argparse
 from collections import deque
 import concurrent.futures
 from contextlib import contextmanager
+import gzip
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
 import plistlib
+import posixpath
 import re
 import shlex
 import shutil
@@ -601,6 +603,9 @@ def write_step_summary(manifest):
         return
     fields = {key: manifest.get(key) for key in ('status', 'stage', 'xcodebuild_jobs', 'stage_seconds',
                                                  'build_telemetry', 'cache', 'host')}
+    for key in ('native_shell_proof', 'native_shell_e2e_proof'):
+        if key in manifest:
+            fields[key] = manifest[key]
     try:
         with open(path, 'a', encoding='utf-8') as summary:
             summary.write('### Simulator build timing and memory\n\n```json\n' +
@@ -973,7 +978,7 @@ PREBUILT_POD_HASH_SCHEMA = 'v2'
 # base driver. The alias applies only to this exact driver; later edits use
 # their own digest. Normalize the expected hash itself to avoid self-reference.
 PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
-PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'd269e0012bd1f51aba85c52d9e6b0d52911b5b1df14b97a75263a8b6e51c6b1f'
+PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'de0fae2accd8adf8b459318174c0cab4ff1a33f0223d26b54ff6b644edc3eab0'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -3251,6 +3256,630 @@ def api_install_env(env, cache):
     return api_env, 'npm'
 
 
+# Verified Native Shell: Form.app minus the JS bundle and assets that
+# react-native-xcode.sh writes. Layer 1 is the workflow's exact cache key;
+# Layer 2 is the deep fingerprint below. This revision only seeds shells and
+# proves them by a live round trip; no consumer restores one for execution.
+NATIVE_SHELL_SCHEMA = 'lift-ios-shell/v1'
+NATIVE_SHELL_TAR = 'shell.tar.gz'
+NATIVE_SHELL_SHA = 'shell.sha256'
+NATIVE_SHELL_META = 'metadata.json'
+NATIVE_SHELL_FILES = (NATIVE_SHELL_TAR, NATIVE_SHELL_SHA, NATIVE_SHELL_META)
+NATIVE_SHELL_STRIPPED_FILES = ('main.jsbundle', 'main.jsbundle.map')
+NATIVE_SHELL_STRIPPED_DIRS = ('assets',)
+NATIVE_SHELL_BUNDLE_PHASE = 'Bundle React Native code and images'
+NATIVE_SHELL_SHELLS = ('/bin/sh', '/bin/bash')
+NATIVE_SHELL_HERMESC = 'node_modules/hermes-compiler/hermesc/osx-bin/hermesc'
+# (path, required): the scripts the bundle phase runs to recompose a shell.
+NATIVE_SHELL_BUNDLE_SCRIPTS = (
+    ('node_modules/react-native/scripts/react-native-xcode.sh', True),
+    ('node_modules/react-native/scripts/node-binary.sh', False),
+    ('node_modules/react-native/scripts/xcode/with-environment.sh', False),
+    ('node_modules/expo-constants/scripts/get-app-config-ios.sh', False),
+)
+NATIVE_SHELL_BUNDLE_TIMEOUT_SECONDS = 1200
+NATIVE_SHELL_MAX_METADATA_BYTES = 64 * 1024 * 1024
+LAUNCH_API_ORIGIN_RE = re.compile(rb'http://127\.0\.0\.1:9(?![0-9])')
+
+
+def _canonical_sha256(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def _native_shell_stripped(rel):
+    return rel in NATIVE_SHELL_STRIPPED_FILES or rel.split('/', 1)[0] in NATIVE_SHELL_STRIPPED_DIRS
+
+
+def _validate_native_shell_rel(rel):
+    if (not isinstance(rel, str) or not rel or rel.startswith('/') or '\\' in rel or '\0' in rel or
+            any(part in ('', '.', '..') for part in rel.split('/'))):
+        raise RuntimeError('unsafe native shell path: ' + repr(rel))
+    return rel
+
+
+def _native_shell_link_target(rel, raw):
+    """Accept only a relative symlink whose target stays inside the tree root."""
+    if not isinstance(raw, str) or not raw or os.path.isabs(raw) or '\0' in raw:
+        raise RuntimeError('refusing absolute or empty native shell symlink: ' + rel)
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(rel), raw))
+    if resolved == '..' or resolved.startswith('../') or resolved.startswith('/'):
+        raise RuntimeError('refusing escaping native shell symlink: ' + rel)
+    return raw
+
+
+def native_shell_tree_entries(root, *, skip=None):
+    """Sorted path/type/mode/target/SHA-256 manifest of a tree; symlinks are never followed."""
+    root = Path(root)
+    if root.is_symlink() or not root.is_dir():
+        raise RuntimeError('native shell tree root is missing or a symlink: ' + str(root))
+    entries = []
+    for folder, dirs, files in os.walk(root, followlinks=False, onerror=_raise_walk_error):
+        base = Path(folder)
+        prefix = '' if base == root else base.relative_to(root).as_posix() + '/'
+        descend = []
+        for name in sorted(dirs + files):
+            rel = prefix + name
+            if skip is not None and skip(rel):
+                continue
+            path = base / name
+            st = os.lstat(path)
+            if stat.S_ISLNK(st.st_mode):
+                entries.append({'path': rel, 'type': 'symlink',
+                                'target': _native_shell_link_target(rel, os.readlink(path))})
+            elif stat.S_ISDIR(st.st_mode):
+                entries.append({'path': rel, 'type': 'dir', 'mode': st.st_mode & 0o7777})
+                descend.append(name)
+            elif stat.S_ISREG(st.st_mode):
+                with _open_regular_nofollow(path) as (stream, fst):
+                    digest = hashlib.sha256()
+                    for block in iter(lambda: stream.read(1024 * 1024), b''):
+                        digest.update(block)
+                entries.append({'path': rel, 'type': 'file', 'mode': fst.st_mode & 0o7777,
+                                'size': fst.st_size, 'sha256': digest.hexdigest()})
+            else:
+                raise RuntimeError('refusing special file in native shell tree: ' + rel)
+        dirs[:] = descend
+    entries.sort(key=lambda entry: entry['path'])
+    return entries
+
+
+def native_shell_entry_diff(expected, actual, *, ignore=None):
+    """Paths whose presence, type, mode, size, target or SHA-256 differ."""
+    want = {entry['path']: entry for entry in expected if ignore is None or not ignore(entry['path'])}
+    have = {entry['path']: entry for entry in actual if ignore is None or not ignore(entry['path'])}
+    return sorted(path for path in want.keys() | have.keys() if want.get(path) != have.get(path))
+
+
+def _native_shell_file_sha256(path, *, required):
+    try:
+        with _open_regular_nofollow(path) as (stream, _):
+            digest = hashlib.sha256()
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+            return digest.hexdigest()
+    except FileNotFoundError:
+        if required:
+            raise RuntimeError('missing required native shell input: ' + str(path)) from None
+        return None
+
+
+def native_shell_layer2_base(*, app, env, autolinking, toolchain, driver_path=None):
+    """Mode-independent Layer 2 inputs, computed after prebuild and before pod install."""
+    app = Path(app)
+    for key in ('xcode', 'sdk', 'node', 'pods'):
+        if not isinstance(toolchain.get(key), str) or not toolchain[key]:
+            raise RuntimeError('missing native shell toolchain identity: ' + key)
+    if not isinstance(autolinking, str) or not autolinking:
+        raise RuntimeError('missing autolinking resolution for the native shell fingerprint')
+    clang, swiftc = (value.strip() for value in parallel_captures(
+        [['xcrun', 'clang', '--version'], ['xcrun', 'swiftc', '--version']], cwd=app, env=env))
+    if not clang or not swiftc:
+        raise RuntimeError('missing compiler identity for the native shell fingerprint')
+    driver = Path(driver_path) if driver_path is not None else Path(__file__)
+    # The exact driver bytes: any change to how shells are built or proven changes Layer 2.
+    driver_sha256 = _prebuilt_driver_digests(driver)[0]
+    ios_entries = native_shell_tree_entries(app / 'ios')
+    fingerprint = capture(['node', 'scripts/native-fingerprint.mjs'], cwd=app, env=env)
+    if not fingerprint:
+        raise RuntimeError('native-fingerprint.mjs produced no output')
+    hermesc_sha256 = _native_shell_file_sha256(app / NATIVE_SHELL_HERMESC, required=True)
+    scripts = {rel: _native_shell_file_sha256(app / rel, required=required) or 'absent'
+               for rel, required in NATIVE_SHELL_BUNDLE_SCRIPTS}
+    components = {
+        'schema': NATIVE_SHELL_SCHEMA,
+        'app_path': str(app.resolve()),
+        'driver_sha256': driver_sha256,
+        'xcode': toolchain['xcode'], 'clang': clang, 'swiftc': swiftc,
+        'sdk': toolchain['sdk'], 'pods': toolchain['pods'], 'node': toolchain['node'],
+        'template_sha256': TEMPLATE_SHA256,
+        'ios_tree_sha256': _canonical_sha256(ios_entries),
+        'autolinking_sha256': hashlib.sha256(autolinking.encode('utf-8')).hexdigest(),
+        'native_fingerprint_sha256': hashlib.sha256(fingerprint.encode('utf-8')).hexdigest(),
+        'hermesc_sha256': hermesc_sha256,
+        'bundle_scripts_sha256': scripts,
+    }
+    return {'base_sha256': _canonical_sha256(components), 'driver_sha256': driver_sha256,
+            'hermesc_sha256': hermesc_sha256, 'ios_tree_sha256': components['ios_tree_sha256'],
+            'ios_entry_count': len(ios_entries)}
+
+
+def compute_native_shell_layer2_digest(base, *, mode, api_url, expected_der=None):
+    """Layer 2: the base inputs plus build mode, embedded API origin and E2E entitlements."""
+    base_sha256 = base.get('base_sha256') if isinstance(base, dict) else None
+    if not isinstance(base_sha256, str) or not re.fullmatch('[0-9a-f]{64}', base_sha256):
+        raise ValueError('invalid native shell Layer 2 base')
+    if mode not in ('launch', 'e2e'):
+        raise ValueError('native shell mode must be launch or e2e')
+    if not isinstance(api_url, str) or not api_url:
+        raise ValueError('native shell API origin is required')
+    entitlements = None
+    if mode == 'e2e':
+        if not isinstance(expected_der, bytes) or not 0 < len(expected_der) <= 65536:
+            raise ValueError('E2E native shell requires this invocation\'s DER entitlements')
+        entitlements = {'xml_sha256': hashlib.sha256(plistlib.dumps(E2E_ENTITLEMENTS)).hexdigest(),
+                        'der_sha256': hashlib.sha256(expected_der).hexdigest()}
+    elif expected_der is not None:
+        raise ValueError('launch native shells carry no E2E entitlements')
+    return _canonical_sha256({'schema': NATIVE_SHELL_SCHEMA, 'base_sha256': base_sha256, 'mode': mode,
+                              'api_url': api_url, 'e2e_entitlements': entitlements})
+
+
+class _HashingReader:
+    def __init__(self, stream):
+        self.stream = stream
+        self.digest = hashlib.sha256()
+
+    def read(self, size=-1):
+        data = self.stream.read(size)
+        self.digest.update(data)
+        return data
+
+
+def _write_native_shell_tar(root, entries, tar_path):
+    """Sorted entries, root-owned, mtime 0, gzip mtime 0 and no file name: byte-reproducible."""
+    with open(tar_path, 'xb') as raw, \
+            gzip.GzipFile(filename='', mode='wb', fileobj=raw, compresslevel=6, mtime=0) as compressed, \
+            tarfile.open(fileobj=compressed, mode='w', format=tarfile.PAX_FORMAT) as archive:
+        for entry in entries:
+            info = tarfile.TarInfo(entry['path'])
+            info.uid = info.gid = 0
+            info.uname = info.gname = ''
+            info.mtime = 0
+            if entry['type'] == 'dir':
+                info.type = tarfile.DIRTYPE
+                info.mode = entry['mode']
+                archive.addfile(info)
+            elif entry['type'] == 'symlink':
+                info.type = tarfile.SYMTYPE
+                info.linkname = entry['target']
+                info.mode = 0o755
+                archive.addfile(info)
+            else:
+                # Always REGTYPE, so a hardlink in the product is never emitted as LNKTYPE.
+                with _open_regular_nofollow(root / entry['path']) as (stream, st):
+                    if st.st_size != entry['size']:
+                        raise RuntimeError('native shell file changed while packing: ' + entry['path'])
+                    info.type = tarfile.REGTYPE
+                    info.size = st.st_size
+                    info.mode = entry['mode']
+                    reader = _HashingReader(stream)
+                    archive.addfile(info, reader)
+                    if reader.digest.hexdigest() != entry['sha256']:
+                        raise RuntimeError('native shell file changed while packing: ' + entry['path'])
+
+
+def clear_native_shell_dir(shell_dir):
+    """Remove a staged or published shell (and staging leftovers) without following links."""
+    if shell_dir is None:
+        return
+    target = Path(shell_dir)
+    try:
+        if target.is_symlink() or (os.path.lexists(target) and not target.is_dir()):
+            target.unlink()
+        elif target.is_dir():
+            shutil.rmtree(target)
+        parent = target.parent
+        if parent.is_dir() and not parent.is_symlink():
+            for leftover in parent.glob('.' + target.name + '.new-*'):
+                if leftover.is_dir() and not leftover.is_symlink():
+                    shutil.rmtree(leftover, ignore_errors=True)
+    except OSError as exc:
+        print('native shell cleanup failed for ' + str(target) + ': ' + str(exc), flush=True)
+
+
+def read_native_shell(shell_dir):
+    """Validate a shell's metadata, recorded digest, archive digest and entry manifest."""
+    shell_dir = Path(shell_dir)
+    if shell_dir.is_symlink() or not shell_dir.is_dir():
+        raise RuntimeError('native shell directory is missing or a symlink: ' + str(shell_dir))
+    blobs = {}
+    for name in (NATIVE_SHELL_SHA, NATIVE_SHELL_META):
+        with _open_regular_nofollow(shell_dir / name) as (stream, st):
+            if st.st_size > NATIVE_SHELL_MAX_METADATA_BYTES:
+                raise RuntimeError('oversized native shell ' + name)
+            blobs[name] = stream.read()
+    metadata = json.loads(blobs[NATIVE_SHELL_META].decode('utf-8'))
+    if not isinstance(metadata, dict) or metadata.get('schema') != NATIVE_SHELL_SCHEMA:
+        raise RuntimeError('native shell metadata schema mismatch')
+    tar_sha256 = metadata.get('tar_sha256')
+    for key in ('tar_sha256', 'layer2_sha256', 'pod_lock_sha256'):
+        if not isinstance(metadata.get(key), str) or not re.fullmatch('[0-9a-f]{64}', metadata[key]):
+            raise RuntimeError('invalid native shell metadata ' + key)
+    if metadata.get('mode') not in ('launch', 'e2e') or not isinstance(metadata.get('api_url'), str):
+        raise RuntimeError('invalid native shell mode or API origin')
+    if blobs[NATIVE_SHELL_SHA].decode('utf-8').strip() != tar_sha256:
+        raise RuntimeError('native shell sha256 file mismatch')
+    if _native_shell_file_sha256(shell_dir / NATIVE_SHELL_TAR, required=True) != tar_sha256:
+        raise RuntimeError('native shell archive digest mismatch')
+    entries = metadata.get('entries')
+    if not isinstance(entries, list) or not entries:
+        raise RuntimeError('native shell metadata has no entries')
+    seen = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise RuntimeError('malformed native shell entry')
+        rel = _validate_native_shell_rel(entry.get('path'))
+        if rel in seen or _native_shell_stripped(rel):
+            raise RuntimeError('duplicate or bundle-owned native shell entry: ' + rel)
+        seen.add(rel)
+        kind = entry.get('type')
+        if kind == 'file':
+            valid = (set(entry) == {'path', 'type', 'mode', 'size', 'sha256'} and
+                     type(entry['mode']) is int and type(entry['size']) is int and entry['size'] >= 0 and
+                     isinstance(entry['sha256'], str) and re.fullmatch('[0-9a-f]{64}', entry['sha256']))
+        elif kind == 'dir':
+            valid = set(entry) == {'path', 'type', 'mode'} and type(entry['mode']) is int
+        elif kind == 'symlink':
+            valid = set(entry) == {'path', 'type', 'target'}
+            _native_shell_link_target(rel, entry.get('target'))
+        else:
+            valid = False
+        if not valid:
+            raise RuntimeError('malformed native shell entry: ' + rel)
+    if [entry['path'] for entry in entries] != sorted(seen):
+        raise RuntimeError('native shell entries are not sorted')
+    return metadata
+
+
+def stage_native_shell(source_dir, dest_dir):
+    """Atomically replace dest_dir with a verified copy of a shell's three files."""
+    dest_dir = Path(dest_dir)
+    if dest_dir.is_symlink() or dest_dir.parent.is_symlink():
+        raise RuntimeError('refusing symlinked native shell destination: ' + str(dest_dir))
+    dest_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix='.' + dest_dir.name + '.new-', dir=dest_dir.parent))
+    try:
+        for name in NATIVE_SHELL_FILES:
+            with _open_regular_nofollow(Path(source_dir) / name) as (stream, _), \
+                    open(staging / name, 'xb') as copy:
+                shutil.copyfileobj(stream, copy, 1024 * 1024)
+            os.chmod(staging / name, 0o644)
+        os.chmod(staging, 0o755)
+        read_native_shell(staging)
+        if os.path.lexists(dest_dir):
+            clear_native_shell_dir(dest_dir)
+        os.replace(staging, dest_dir)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def pack_native_shell(app_bundle, dest_dir, *, mode, api_url, layer2_sha256, pod_lock_sha256, work_dir):
+    """Strip only bundle-phase outputs from a copy of Form.app and stage a deterministic shell."""
+    app_bundle = Path(app_bundle)
+    if mode not in ('launch', 'e2e') or not isinstance(api_url, str) or not api_url:
+        raise ValueError('native shell needs a launch/e2e mode and API origin')
+    for name, value in (('layer2_sha256', layer2_sha256), ('pod_lock_sha256', pod_lock_sha256)):
+        if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value):
+            raise ValueError('invalid native shell ' + name)
+    staging = Path(tempfile.mkdtemp(prefix='native-shell-pack-', dir=work_dir))
+    try:
+        original = native_shell_tree_entries(app_bundle)
+        stripped_paths = [entry['path'] for entry in original if _native_shell_stripped(entry['path'])]
+        copy = staging / app_bundle.name
+        shutil.copytree(app_bundle, copy, symlinks=True)
+        for name in NATIVE_SHELL_STRIPPED_FILES:
+            path = copy / name
+            if os.path.lexists(path):
+                if not stat.S_ISREG(os.lstat(path).st_mode):
+                    raise RuntimeError('bundle output is not a regular file: ' + name)
+                path.unlink()
+        for name in NATIVE_SHELL_STRIPPED_DIRS:
+            path = copy / name
+            if os.path.lexists(path):
+                if path.is_symlink() or not path.is_dir():
+                    raise RuntimeError('bundle asset output is not a directory: ' + name)
+                shutil.rmtree(path)
+        entries = native_shell_tree_entries(copy)
+        if entries != [entry for entry in original if not _native_shell_stripped(entry['path'])]:
+            raise RuntimeError('native shell staging copy differs from the built product')
+        index = {entry['path']: entry for entry in entries}
+        for required in ('Form', 'Info.plist'):
+            if index.get(required, {}).get('type') != 'file':
+                raise RuntimeError('native shell is missing ' + required)
+        packed = staging / 'shell'
+        packed.mkdir()
+        _write_native_shell_tar(copy, entries, packed / NATIVE_SHELL_TAR)
+        tar_sha256 = sha256(packed / NATIVE_SHELL_TAR)
+        app_config = index.get('EXConstants.bundle/app.config')
+        metadata = {
+            'schema': NATIVE_SHELL_SCHEMA, 'mode': mode, 'api_url': api_url,
+            'layer2_sha256': layer2_sha256, 'tar_sha256': tar_sha256, 'pod_lock_sha256': pod_lock_sha256,
+            'executable_sha256': index['Form']['sha256'], 'info_plist_sha256': index['Info.plist']['sha256'],
+            'stripped_paths': stripped_paths, 'entries': entries,
+        }
+        if app_config is not None:
+            if app_config['type'] != 'file':
+                raise RuntimeError('EXConstants app.config is not a regular file')
+            metadata['exconstants_sha256'] = app_config['sha256']
+        (packed / NATIVE_SHELL_SHA).write_text(tar_sha256 + '\n', encoding='utf-8')
+        (packed / NATIVE_SHELL_META).write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n',
+                                                encoding='utf-8')
+        stage_native_shell(packed, dest_dir)
+        return metadata
+    except BaseException:
+        clear_native_shell_dir(dest_dir)
+        raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def extract_native_shell(shell_dir, dest_app):
+    """Extract a verified shell into a new directory and prove it matches its manifest."""
+    metadata = read_native_shell(shell_dir)
+    dest_app = Path(dest_app)
+    if os.path.lexists(dest_app):
+        raise RuntimeError('native shell extraction target already exists: ' + str(dest_app))
+    expected = metadata['entries']
+    with tarfile.open(Path(shell_dir) / NATIVE_SHELL_TAR, mode='r:gz') as archive:
+        members = archive.getmembers()
+        for member in members:
+            _validate_native_shell_rel(member.name)
+            if member.islnk() or member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE,
+                                                     tarfile.DIRTYPE, tarfile.SYMTYPE):
+                raise RuntimeError('unsupported native shell archive entry (hardlink or special): ' + member.name)
+            if member.issym():
+                _native_shell_link_target(member.name, member.linkname)
+        if [member.name for member in members] != [entry['path'] for entry in expected]:
+            raise RuntimeError('native shell archive members differ from its manifest')
+        dest_app.mkdir(mode=0o755)
+        # Every member was validated above; keep its exact recorded mode.
+        archive.extractall(dest_app, members=members, filter='fully_trusted')
+    mismatch = native_shell_entry_diff(expected, native_shell_tree_entries(dest_app))
+    if mismatch:
+        raise RuntimeError('extracted native shell differs from its manifest: ' + ', '.join(mismatch[:20]))
+    return metadata
+
+
+def _pbxproj_quoted_value(block, key):
+    match = re.search(r'^\s*' + re.escape(key) + r' = "', block, re.M)
+    if not match:
+        raise RuntimeError('missing quoted pbxproj value: ' + key)
+    escapes = {'n': '\n', 't': '\t', 'r': '\r', '"': '"', '\\': '\\', "'": "'"}
+    out, index = [], match.end()
+    while index < len(block):
+        char = block[index]
+        if char == '"':
+            return ''.join(out)
+        if char == '\\':
+            escaped = block[index + 1:index + 2]
+            if escaped not in escapes:
+                raise RuntimeError('unsupported pbxproj escape in ' + key)
+            out.append(escapes[escaped])
+            index += 2
+            continue
+        out.append(char)
+        index += 1
+    raise RuntimeError('unterminated pbxproj value: ' + key)
+
+
+def native_shell_bundle_phase(pbxproj_text):
+    """The exact shell and script of the app target's 'Bundle React Native code and images' phase."""
+    marker = re.compile(r'^\s*name = "?' + re.escape(NATIVE_SHELL_BUNDLE_PHASE) + r'"?;', re.M)
+    phases = [block for block in _extract_pbxproj_section_blocks(pbxproj_text, 'PBXShellScriptBuildPhase').values()
+              if marker.search(block)]
+    if len(phases) != 1:
+        raise RuntimeError('expected exactly one bundle React Native build phase')
+    shell = re.search(r'^\s*shellPath = "?([^";\n]+)"?;', phases[0], re.M)
+    if not shell or shell.group(1) not in NATIVE_SHELL_SHELLS:
+        raise RuntimeError('unexpected bundle phase shell')
+    return shell.group(1), _pbxproj_quoted_value(phases[0], 'shellScript')
+
+
+def native_shell_script_environment(settings_command, *, app, env, products, tmp):
+    """Xcode's script-phase environment: this run's environment plus the Form target build settings."""
+    settings = [item for item in json.loads(capture(settings_command, cwd=app, env=env))
+                if isinstance(item, dict) and item.get('target') == 'Form']
+    if len(settings) != 1 or not isinstance(settings[0].get('buildSettings'), dict):
+        raise RuntimeError('expected exactly one Form target in xcodebuild -showBuildSettings')
+    script_env = dict(env)
+    for key, value in settings[0]['buildSettings'].items():
+        # Xcode can only export identifier-named settings to a script phase.
+        if not isinstance(key, str) or not re.fullmatch('[A-Za-z_][A-Za-z0-9_]*', key):
+            continue
+        if not isinstance(value, str) or '\0' in value:
+            raise RuntimeError('unexpected build setting value from xcodebuild: ' + key)
+        script_env[key] = value
+    for key, expected in (('CONFIGURATION', 'Release'), ('PLATFORM_NAME', 'iphonesimulator'),
+                          ('UNLOCALIZED_RESOURCES_FOLDER_PATH', 'Form.app')):
+        if script_env.get(key) != expected:
+            raise RuntimeError('unexpected Xcode script setting ' + key + ': ' + repr(script_env.get(key)))
+    build_dir = script_env.get('CONFIGURATION_BUILD_DIR')
+    if not build_dir or Path(build_dir).resolve() != Path(products).resolve():
+        raise RuntimeError('Xcode CONFIGURATION_BUILD_DIR differs from the built product directory')
+    if not script_env.get('PODS_ROOT') or not script_env.get('PROJECT_DIR'):
+        raise RuntimeError('missing PODS_ROOT or PROJECT_DIR in Xcode build settings')
+    script_env.pop('SKIP_BUNDLING', None)
+    # Metro's transform cache follows TMPDIR; keep every recompose write inside scratch.
+    script_env.update(TMPDIR=str(tmp), TMP=str(tmp), TEMP=str(tmp))
+    return script_env
+
+
+def native_shell_effective_hermesc_sha256(script_env):
+    """SHA-256 of the hermesc that react-native-xcode.sh will run with this environment."""
+    hermesc = script_env.get('HERMES_CLI_PATH') or str(
+        Path(script_env['PODS_ROOT']) / 'hermes-engine/destroot/bin/hermesc')
+    return _native_shell_file_sha256(Path(hermesc), required=True)
+
+
+def prove_native_shell_roundtrip(*, built, shell_dir, work_dir, app, env, settings_command, mode,
+                                 layer2_sha256, hermesc_sha256, output, reference='xcode', expected_der=None):
+    """Recompose the shell at the product's own path with the real bundle phase and compare every byte.
+
+    reference='xcode' requires the recomposed Form.app to equal the xcodebuild product entry for entry.
+    reference='relink' (the seed's incremental E2E shell, whose product kept a launch bundle) requires
+    equality for every entry except main.jsbundle and its map. The product is always restored.
+    """
+    started = time.monotonic()
+    built, work_dir = Path(built), Path(work_dir)
+    if reference not in ('xcode', 'relink'):
+        raise ValueError('unknown native shell proof reference')
+    if (mode == 'e2e') != (expected_der is not None):
+        raise ValueError('E2E native shell proofs require the expected DER and launch proofs forbid it')
+    metadata = read_native_shell(shell_dir)
+    if metadata['mode'] != mode or metadata['layer2_sha256'] != layer2_sha256:
+        raise RuntimeError('native shell metadata does not match this build')
+    work_dir.mkdir(parents=True)
+    tmp = work_dir / 'tmp'
+    tmp.mkdir()
+    script_env = native_shell_script_environment(settings_command, app=app, env=env,
+                                                 products=built.parent, tmp=tmp)
+    effective_hermesc = native_shell_effective_hermesc_sha256(script_env)
+    if effective_hermesc != hermesc_sha256:
+        raise RuntimeError('the bundle phase hermesc differs from the Layer 2 hermesc')
+    shell, script = native_shell_bundle_phase(
+        (Path(app) / 'ios/Form.xcodeproj/project.pbxproj').read_text(encoding='utf-8'))
+    script_file = work_dir / 'bundle-react-native-code-and-images.sh'
+    script_file.write_text(script, encoding='utf-8')
+    original_entries = native_shell_tree_entries(built)
+    holding = work_dir / 'xcode-product'
+    holding.mkdir()
+    original = holding / built.name
+    os.replace(built, original)
+    try:
+        extract_native_shell(shell_dir, built)
+        before = native_shell_tree_entries(built)
+        run([shell, str(script_file)], cwd=Path(app) / 'ios', env=script_env,
+            log=output / ('native-shell-' + mode + '-bundle.log'), timeout=NATIVE_SHELL_BUNDLE_TIMEOUT_SECONDS)
+        after = native_shell_tree_entries(built)
+        outside = [path for path in native_shell_entry_diff(before, after) if not _native_shell_stripped(path)]
+        if outside:
+            raise RuntimeError('bundle phase changed native shell entries: ' + ', '.join(outside[:20]))
+        bundle = {entry['path']: entry for entry in after}.get('main.jsbundle')
+        if not bundle or bundle['type'] != 'file' or not bundle['size']:
+            raise RuntimeError('recomposed app is missing its embedded JS bundle')
+        ignore = None if reference == 'xcode' else (lambda path: path in NATIVE_SHELL_STRIPPED_FILES)
+        mismatch = native_shell_entry_diff(original_entries, after, ignore=ignore)
+        if mismatch:
+            raise RuntimeError('recomposed Form.app is not byte-identical to the built product: ' +
+                               ', '.join(mismatch[:20]))
+        if expected_der is not None:
+            proof_output = output / ('native-shell-' + mode + '-recomposed')
+            proof_output.mkdir(exist_ok=True)
+            verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=env,
+                                 output=proof_output, manifest={})
+        recompose_seconds = round(time.monotonic() - started, 1)
+    finally:
+        if built.is_symlink() or (os.path.lexists(built) and not built.is_dir()):
+            built.unlink()
+        elif built.is_dir():
+            shutil.rmtree(built)
+        os.replace(original, built)
+    if native_shell_entry_diff(original_entries, native_shell_tree_entries(built)):
+        raise RuntimeError('restored built product differs after the native shell proof')
+    return {'status': 'passed', 'mode': mode, 'reference': reference, 'layer2_sha256': layer2_sha256,
+            'tar_sha256': metadata['tar_sha256'], 'entry_count': len(metadata['entries']),
+            'recomposed_entry_count': len(after), 'stripped_path_count': len(metadata['stripped_paths']),
+            'main_jsbundle_sha256': bundle['sha256'], 'hermesc_sha256': effective_hermesc,
+            'recompose_seconds': recompose_seconds}
+
+
+def produce_native_shell(*, built, app, work_dir, env, settings_command, mode, api_url, layer2_sha256,
+                         hermesc_sha256, pod_lock_sha256, output, reference='xcode', expected_der=None,
+                         save_dir=None):
+    """Pack and prove a shell inside scratch; publish it to save_dir only after the proof passes."""
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True)
+    shell_dir = work_dir / 'shell'
+    pack_native_shell(built, shell_dir, mode=mode, api_url=api_url, layer2_sha256=layer2_sha256,
+                      pod_lock_sha256=pod_lock_sha256, work_dir=work_dir)
+    receipt = prove_native_shell_roundtrip(
+        built=built, shell_dir=shell_dir, work_dir=work_dir / 'proof', app=app, env=env,
+        settings_command=settings_command, mode=mode, layer2_sha256=layer2_sha256,
+        hermesc_sha256=hermesc_sha256, output=output, reference=reference, expected_der=expected_der)
+    if save_dir is not None:
+        stage_native_shell(shell_dir, save_dir)
+    receipt['saved'] = save_dir is not None
+    print('Native shell proof: ' + json.dumps(receipt, sort_keys=True), flush=True)
+    return receipt
+
+
+def remove_stale_exconstants(built):
+    """Drop the launch EXConstants app.config so a relink must regenerate it."""
+    removed = []
+    bundle = built / 'EXConstants.bundle'
+    if bundle.is_symlink() or (os.path.lexists(bundle) and not bundle.is_dir()):
+        bundle.unlink()
+        removed.append(built.name + '/EXConstants.bundle')
+    elif bundle.is_dir():
+        shutil.rmtree(bundle)
+        removed.append(built.name + '/EXConstants.bundle')
+    products = built.parent
+    for config in sorted(products.glob('*/EXConstants.bundle/app.config')) + [products / 'EXConstants.bundle/app.config']:
+        if os.path.lexists(config):
+            config.unlink()
+            removed.append(config.relative_to(products).as_posix())
+    return removed
+
+
+def check_e2e_app_config(built, *, required):
+    """A regenerated E2E app.config must be valid JSON without the launch-only API origin."""
+    config = built / 'EXConstants.bundle/app.config'
+    if not os.path.lexists(config):
+        if required:
+            raise RuntimeError('E2E relink did not regenerate EXConstants.bundle/app.config')
+        return None
+    with _open_regular_nofollow(config) as (stream, _):
+        data = stream.read(4 * 1024 * 1024 + 1)
+    if len(data) > 4 * 1024 * 1024 or not isinstance(json.loads(data.decode('utf-8')), dict):
+        raise RuntimeError('E2E EXConstants app.config is oversized or not a JSON object')
+    if LAUNCH_API_ORIGIN_RE.search(data):
+        raise RuntimeError('E2E EXConstants app.config still carries the launch API origin')
+    return hashlib.sha256(data).hexdigest()
+
+
+def seed_incremental_e2e_native_shell(*, tree, app, scratch, env, built, xcode_target, xcode_overrides, jobs,
+                                      base, pod_lock_sha256, output, save_dir):
+    """Relink the launch DerivedData for E2E, verify it, then pack, prove and publish its shell."""
+    api_url = e2e.load_contract(tree / 'apps/form/e2e/journeys.json')['api_origin']
+    e2e_output = output / 'native-shell-e2e'
+    e2e_output.mkdir()
+    work = scratch / 'native-shell-e2e'
+    (work / 'entitlements').mkdir(parents=True)
+    relink = {'api_url': api_url}
+    had_app_config = os.path.lexists(built / 'EXConstants.bundle/app.config')
+    expected_der = prepare_e2e_entitlements(app=app, scratch=work / 'entitlements', env=env,
+                                            output=e2e_output, manifest=relink)
+    e2e_env = dict(env, EXPO_PUBLIC_FORM_API_URL=api_url)
+    # The launch port-9 app.config must not survive into the E2E product.
+    relink['stale_exconstants_removed'] = remove_stale_exconstants(built)
+    run(['xcodebuild', *xcode_target, '-jobs', str(jobs), *xcode_overrides, 'SKIP_BUNDLING=1', 'build'],
+        cwd=app, env=e2e_env, log=e2e_output / 'xcodebuild.log')
+    relink['exconstants_sha256'] = check_e2e_app_config(built, required=had_app_config)
+    verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=e2e_env, output=e2e_output,
+                         manifest=relink)
+    layer2 = compute_native_shell_layer2_digest(base, mode='e2e', api_url=api_url, expected_der=expected_der)
+    receipt = produce_native_shell(
+        built=built, app=app, work_dir=work / 'shell-work', env=e2e_env,
+        settings_command=['xcodebuild', *xcode_target, *xcode_overrides, '-showBuildSettings', '-json'],
+        mode='e2e', api_url=api_url, layer2_sha256=layer2, hermesc_sha256=base['hermesc_sha256'],
+        pod_lock_sha256=pod_lock_sha256, output=e2e_output, reference='relink',
+        expected_der=expected_der, save_dir=save_dir)
+    receipt['relink'] = {key: relink.get(key) for key in (
+        'api_url', 'stale_exconstants_removed', 'exconstants_sha256', 'signing', 'signing_verified')}
+    return receipt
+
+
 SIMULATOR_BOOT_PHASES = ('create', 'restore', 'disabled_jobs_write', 'boot', 'bootstatus',
                          'verify_disabled_jobs', 'install', 'total')
 
@@ -3381,6 +4010,13 @@ def build(args):
     sim_image_cache = getattr(args, 'sim_image_cache', None)
     sim_image_cache = Path(sim_image_cache).resolve() if sim_image_cache else None
     save_sim_image = bool(getattr(args, 'save_sim_image', False))
+    # Native shells are packed and proven inside scratch; only the trusted seed publishes them.
+    prove_shell = bool(getattr(args, 'prove_shell_on_miss', False))
+    save_shell_dir, save_e2e_shell_dir = (
+        Path(value).absolute() if value else None
+        for value in (getattr(args, 'save_shell_dir', None), getattr(args, 'save_e2e_shell_dir', None)))
+    proves_build_shell = prove_shell or save_shell_dir is not None
+    shell_enabled = proves_build_shell or save_e2e_shell_dir is not None
     source = Path(args.source).resolve()
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -3402,6 +4038,14 @@ def build(args):
     try:
         if not 1 <= jobs <= 4:
             raise ValueError('xcodebuild jobs must be between 1 and 4')
+        if shell_enabled:
+            manifest['native_shell'] = {'schema': NATIVE_SHELL_SCHEMA, 'prove_on_miss': prove_shell,
+                                        'save_launch': save_shell_dir is not None,
+                                        'save_e2e': save_e2e_shell_dir is not None, 'reuse': False}
+        if (save_shell_dir is not None or save_e2e_shell_dir is not None) and cache_mode != 'write':
+            raise ValueError('native shell seeding requires the trusted write cache mode')
+        if save_e2e_shell_dir is not None and mode != 'launch':
+            raise ValueError('the incremental E2E native shell is seeded only from a launch build')
         if not re.fullmatch('[0-9a-f]{40}', args.sha):
             raise ValueError('source SHA must be full lowercase hexadecimal')
         if capture(['git', 'rev-parse', 'HEAD'], cwd=source, env=env) != args.sha:
@@ -3503,6 +4147,14 @@ def build(args):
             if sha256(app / 'package-lock.json') != manifest['package_lock_sha256']:
                 raise RuntimeError('prebuild changed the locked dependencies')
             (output / 'generated-package.json').write_text((app / 'package.json').read_text())
+            native_shell_base = None
+            if shell_enabled:
+                # Layer 2 hashes the generated ios/ tree before pod install rewrites it.
+                native_shell_base = native_shell_layer2_base(
+                    app=app, env=env, autolinking=autolinking,
+                    toolchain={'xcode': manifest['xcode'], 'sdk': manifest['sdk'],
+                               'node': manifest['node'], 'pods': manifest['cocoapods']})
+                manifest['native_shell_layer2_inputs'] = native_shell_base
             enter_stage(manifest, 'pods')
             if cache:
                 rn_cache = react_native_cache_dir()
@@ -3541,19 +4193,20 @@ def build(args):
                 'SWIFT_COMPILATION_MODE=wholemodule',
             ] if cache else []
             manifest['compilation_cache'] = bool(caching)
+            # Shared by the build, its -showBuildSettings for shell proofs and the E2E shell relink.
+            xcode_target = ['-workspace', str(app / 'ios/Form.xcworkspace'),
+                            '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
+                            '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived)]
+            xcode_overrides = ['ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
+                               'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
+                               'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
+                               'COMPILER_INDEX_STORE_ENABLE=NO', *caching]
             telemetry = MemoryMonitor()
             build_log = output / 'xcodebuild.log'
             try:
                 with telemetry:
-                    run(['xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
-                         '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
-                         '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
-                         '-jobs', str(jobs), '-showBuildTimingSummary',
-                         'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
-                         'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
-                         'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
-                         'COMPILER_INDEX_STORE_ENABLE=NO',
-                         *caching, 'build'],
+                    run(['xcodebuild', *xcode_target, '-jobs', str(jobs), '-showBuildTimingSummary',
+                         *xcode_overrides, 'build'],
                         cwd=app, env=env, log=build_log)
                 telemetry_result = {'returncode': 0}
             except subprocess.CalledProcessError as exc:
@@ -3594,6 +4247,18 @@ def build(args):
                                    output=output, manifest=manifest)
             manifest['embedded_js_sha256'] = sha256(bundle)
             manifest['executable_sha256'] = sha256(built / 'Form')
+            if proves_build_shell:
+                enter_stage(manifest, 'native-shell')
+                shell_der = expected_der if mode == 'e2e' else None
+                manifest['native_shell_proof'] = produce_native_shell(
+                    built=built, app=app, work_dir=scratch / 'native-shell' / mode, env=env,
+                    settings_command=['xcodebuild', *xcode_target, *xcode_overrides, '-showBuildSettings', '-json'],
+                    mode=mode, api_url=manifest['api_url'],
+                    layer2_sha256=compute_native_shell_layer2_digest(
+                        native_shell_base, mode=mode, api_url=manifest['api_url'], expected_der=shell_der),
+                    hermesc_sha256=native_shell_base['hermesc_sha256'],
+                    pod_lock_sha256=manifest['pod_lock_sha256'], output=output, expected_der=shell_der,
+                    save_dir=save_shell_dir)
             enter_stage(manifest, 'package')
             zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
             run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
@@ -3771,12 +4436,24 @@ def build(args):
                 time.sleep(15)
                 check_launch(device=device, bundle_id=bundle_id, pid=pid, launch_epoch=launch_epoch,
                              built=built, cwd=app, env=env, output=output, manifest=manifest)
+                if save_e2e_shell_dir is not None:
+                    # Launch acceptance is complete; release the simulator before relinking for E2E.
+                    cleanup_owned_device()
+                    enter_stage(manifest, 'native-shell-e2e')
+                    manifest['native_shell_e2e_proof'] = seed_incremental_e2e_native_shell(
+                        tree=tree, app=app, scratch=scratch, env=env, built=built,
+                        xcode_target=xcode_target, xcode_overrides=xcode_overrides, jobs=jobs,
+                        base=native_shell_base, pod_lock_sha256=manifest['pod_lock_sha256'],
+                        output=output, save_dir=save_e2e_shell_dir)
                 enter_stage(manifest, 'complete')
                 manifest.update(status='passed', process_alive_after_seconds=15)
     except BaseException as exc:
         if sim_image_saved_this_run:
             _clear_sim_image_cache(sim_image_cache)
             manifest.setdefault('cache', {})['sim_image_cache'] = 'aborted'
+        # A failed run never leaves a staged shell behind for the seed's save steps.
+        for shell_dir in (save_shell_dir, save_e2e_shell_dir):
+            clear_native_shell_dir(shell_dir)
         manifest['error'] = str(exc)
         raise
     finally:
@@ -3798,6 +4475,8 @@ def build(args):
             if sim_image_saved_this_run:
                 _clear_sim_image_cache(sim_image_cache)
                 manifest.setdefault('cache', {})['sim_image_cache'] = 'aborted'
+            for shell_dir in (save_shell_dir, save_e2e_shell_dir):
+                clear_native_shell_dir(shell_dir)
             manifest['status'] = 'failed'
         if mode == 'e2e':
             e2e.write_evidence_manifest(output, manifest)
@@ -3825,6 +4504,13 @@ if __name__ == '__main__':
     parser.add_argument('--sim-image-cache', help='Directory for pre-migrated shut-down simulator container cache')
     parser.add_argument('--save-sim-image', action='store_true',
                         help='Snapshot and save pre-migrated simulator container on cold miss (seed job only)')
+    parser.add_argument('--prove-shell-on-miss', action='store_true',
+                        help='Pack this build\'s native shell inside scratch and prove its live round trip')
+    parser.add_argument('--save-shell-dir',
+                        help='Publish the proven native shell of this build here (trusted seed only)')
+    parser.add_argument('--save-e2e-shell-dir',
+                        help='Relink the launch build for E2E and publish its proven native shell here '
+                             '(trusted seed only)')
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     build(parser.parse_args())

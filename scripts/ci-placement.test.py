@@ -90,11 +90,16 @@ class PlacementTests(unittest.TestCase):
                        "apps/form/app.config.ts", "apps/form/babel.config.js", "apps/form/babel.config.cjs",
                        "apps/form/metro.config.js", "apps/form/metro.config.cjs",
                        "apps/form/modules/FormHealth/index.ts", "apps/form/scripts/ci-ios-simulator.py",
-                       ".github/workflows/form-ios-simulator.yml"):
+                       ".github/workflows/form-ios-simulator.yml",
+                       # Native shell locator inputs: bundled assets, local config plugins and the fingerprint.
+                       "apps/form/assets/fonts/Inter.ttf", "apps/form/plugins/withForm.js",
+                       "apps/form/scripts/native-fingerprint.mjs"):
             with self.subTest(push_source=source):
                 self.assertTrue(self._matches_github_paths(source, push_patterns), source)
         for source in ("apps/form/src/app.tsx", "apps/form/modules/form-speech/README.md",
-                       "apps/form/modules/README.md", "services/api/src/server.ts",
+                       "apps/form/modules/README.md", "apps/form/assets/README.md",
+                       "apps/form/plugins/README.md", "apps/form/scripts/ship-config.test.cjs",
+                       "services/api/src/server.ts",
                        "services/api/package.json", "apps/form/package.json", "apps/form/src/babel.config.js",
                        "README.md"):
             with self.subTest(push_excluded=source):
@@ -878,7 +883,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         self.assertIn("    cache-mode: read\n", E2E)
         self.assertNotIn("uses: actions/cache@", E2E)
         self.assertNotIn("uses: actions/cache/save@", E2E)
-        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 5)
+        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 6)
         keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
         expected_maestro_key = f"lift-maestro-v1-{e2e.MAESTRO_VERSION}-{e2e.MAESTRO_SHA256[:16]}"
         self.assertEqual(keys, [
@@ -888,12 +893,13 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             "lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}",
             "lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_deps }}",
             expected_maestro_key,
+            "lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}",
         ])
         for key in keys:
             self.assertIn(key, SIMULATOR)
         for path in ("~/.lift-ios-cache/react-native", "~/.lift-ios-cache/expo-modules-jsi",
                      "~/.lift-ios-cache/prebuilt-pods", "~/.lift-ios-cache/api-npm",
-                     "~/.lift-maestro-cache"):
+                     "~/.lift-maestro-cache", "~/.lift-ios-cache/shell-e2e"):
             self.assertIn(path, E2E)
             self.assertIn(path, SIMULATOR)
         # E2E always bundles with --reset-cache, so it neither restores nor mentions the launch-only Metro cache.
@@ -979,7 +985,12 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
                "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "DRIVER": "2" * 64, "API_LOCK": "3" * 64,
                "APP_JSON": "4" * 64, "APP_CONFIG": "5" * 64, "MODULES_NATIVE": "6" * 64,
-               "METRO_CFG": "7" * 64, "SIM_DRIVER": str(ROOT / "apps/form/scripts/ci-ios-simulator.py")}
+               "METRO_CFG": "7" * 64, "SIM_DRIVER": str(ROOT / "apps/form/scripts/ci-ios-simulator.py"),
+               "PKG_JSON": "8" * 64, "SHELL_MODULES": "9" * 64, "SHELL_PLUGINS": "a" * 64,
+               "SHELL_ASSETS": "b" * 64, "FINGERPRINT_SCRIPT": "c" * 64}
+        for name in ("PKG_JSON", "SHELL_MODULES", "SHELL_PLUGINS", "SHELL_ASSETS", "FINGERPRINT_SCRIPT"):
+            self.assertIn(f"          {name}: ${{{{ hashFiles(", E2E)
+            self.assertIn(f"          {name}: ${{{{ hashFiles(", SIMULATOR)
 
         def outputs(shell, **changes):
             text = subprocess.check_output(["bash", "-eo", "pipefail", "-c", shell],
@@ -993,9 +1004,34 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         self.assertEqual(e2e_map["driver"], env["DRIVER"])
         self.assertEqual(e2e_map["api_lock"], env["API_LOCK"])
         self.assertEqual(e2e_map["api_deps"], f"{e2e_map['api_toolchain']}-{env['API_LOCK']}")
-        for field in ("toolchain", "driver", "lock", "api_lock", "api_toolchain", "api_deps", "prebuilt_pods", "sim_image"):
+        for field in ("toolchain", "driver", "lock", "api_lock", "api_toolchain", "api_deps", "prebuilt_pods", "sim_image",
+                      "shell_key"):
             self.assertRegex(e2e_map[field], r"^[0-9a-f]{16}$|^[0-9a-f]{64}$|^[0-9a-f]{16}-[0-9a-f]{64}$", field)
             self.assertEqual(e2e_map[field], sim_map[field], field)
+        # The native shell locator changes with every shell input in both workflows, never with the
+        # Metro config, native-module podspec subset, API lockfile or runner image version alone.
+        for shell in (script, sim_script):
+            base = outputs(shell)
+            for field in ("ImageOS", "DRIVER", "LOCK", "APP_JSON", "APP_CONFIG", "PKG_JSON", "SHELL_MODULES",
+                          "SHELL_PLUGINS", "SHELL_ASSETS", "FINGERPRINT_SCRIPT"):
+                changed = outputs(shell, **{field: "macos28" if field == "ImageOS" else "f" * 64})
+                self.assertNotEqual(changed["shell_key"], base["shell_key"], field)
+            for field in ("METRO_CFG", "MODULES_NATIVE", "API_LOCK", "ImageVersion"):
+                changed = outputs(shell, **{field: "changed" if field == "ImageVersion" else "f" * 64})
+                self.assertEqual(changed["shell_key"], base["shell_key"], field)
+            # Absent optional plugins/ and assets/ hash to the literal 'none' and still key a shell.
+            for field in ("SHELL_PLUGINS", "SHELL_ASSETS"):
+                absent = outputs(shell, **{field: "none"})
+                self.assertRegex(absent["shell_key"], r"^[0-9a-f]{16}$")
+                self.assertEqual(outputs(shell, **{field: ""})["shell_key"], absent["shell_key"])
+            # Missing or malformed shell inputs omit only shell_key; every other cache stays enabled.
+            for field in ("PKG_JSON", "SHELL_MODULES", "FINGERPRINT_SCRIPT", "SHELL_PLUGINS", "SHELL_ASSETS"):
+                for value in ("", "not-a-digest"):
+                    if value == "" and field in ("SHELL_PLUGINS", "SHELL_ASSETS"):
+                        continue
+                    broken = outputs(shell, **{field: value})
+                    self.assertNotIn("shell_key", broken, field)
+                    self.assertEqual({k: v for k, v in base.items() if k != "shell_key"}, broken, field)
         # Only the launch simulator keys Metro; E2E never computes or restores it.
         self.assertRegex(sim_map["metro_key"], r"^[0-9a-f]{16}$")
         self.assertNotIn("metro_key", e2e_map)
@@ -1034,7 +1070,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
                    "TOOLCHAIN": "known", "GITHUB_OUTPUT": "/dev/null"}
 
-            def check(cache_enabled, maestro_enabled, **changes):
+            def check(cache_enabled, maestro_enabled, prove=False, **changes):
                 lines = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                                 env={**env, **changes}, text=True).splitlines()
                 expected_maestro = f"MAESTRO_DIR={maestro_root}" if maestro_enabled else "MAESTRO_DIR="
@@ -1043,7 +1079,12 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                                 "--sha", env["SOURCE_SHA"], "--jobs", "2", "--cache-mode", "read"]
                 if cache_enabled:
                     expected_cmd.extend(["--cache-root", str(root)])
+                if prove:
+                    expected_cmd.append("--prove-shell-on-miss")
                 self.assertEqual(lines, [expected_maestro, *expected_cmd])
+                # E2E only ever proves inside scratch: it never publishes or reuses a native shell.
+                for forbidden in ("--save-shell-dir", "--save-e2e-shell-dir", "--use-shell"):
+                    self.assertNotIn(forbidden, lines)
 
             compiler = "lift-ios-xcas-v6-known-prev"
             pods = "lift-ios-pods-v1-0123456789abcdef"
@@ -1051,6 +1092,10 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             # Read-only Maestro consumer only exports LIFT_MAESTRO_CACHE_DIR on a verified hit.
             check(True, False)
             check(False, False, TOOLCHAIN="")
+            # The expression is 'true' on a miss, including a skipped lookup on stacked PRs.
+            check(True, False, prove=True, PROVE_SHELL="true")
+            check(False, False, prove=True, PROVE_SHELL="true", TOOLCHAIN="")
+            check(True, False, PROVE_SHELL="false")
             (root / "xcode-cas").mkdir(parents=True)
             check(False, False, COMPILER_MATCHED="")
             # The compiler CAS no longer carries Metro, so xcode-cas alone is the compiler cache.
@@ -1152,13 +1197,53 @@ class TierOneSimulatorCacheContractTests(unittest.TestCase):
         for lookup in (seed, api_seed):
             self.assertIn("          lookup-only: true", lookup.splitlines())
             self.assertIn("github.job == 'seed'", lookup)
-        self.assertEqual(SIMULATOR.count("lookup-only: true"), 2)
-        self.assertEqual(E2E.count("lookup-only"), 0)
+        # Two seed-only publication lookups plus two exact native shell locators; E2E only locates its shell.
+        self.assertEqual(SIMULATOR.count("lookup-only: true"), 4)
+        self.assertEqual(E2E.count("lookup-only"), 1)
         self.assertNotIn("lookup-only:", consumer)
         self.assertNotIn("lookup-only:", api_consumer)
         # The API lookup is exact-key so a prefix hit can never suppress publishing a new lockfile's tarballs.
         self.assertNotIn("restore-keys:", api_seed)
         self.assertIn("restore-keys:", api_consumer)
+
+    def test_native_shell_locators_are_exact_lookup_only_and_seed_only_published(self):
+        def step(workflow, name):
+            return workflow.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
+
+        sim_launch = step(SIMULATOR, "Check verified launch native shell")
+        sim_e2e = step(SIMULATOR, "Check verified E2E native shell")
+        e2e_lookup = step(E2E, "Check verified E2E native shell")
+        for lookup, key in ((sim_launch, "lift-ios-shell-v1-launch-"), (sim_e2e, "lift-ios-shell-v1-e2e-"),
+                            (e2e_lookup, "lift-ios-shell-v1-e2e-")):
+            self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", lookup)
+            self.assertIn("          lookup-only: true", lookup.splitlines())
+            self.assertIn(key + "${{ steps.cache_keys.outputs.shell_key }}\n", lookup)
+            self.assertNotIn("restore-keys:", lookup)
+        self.assertIn("if: steps.cache_keys.outputs.shell_key != ''\n", sim_launch)
+        self.assertIn("if: ${{ github.job == 'seed' && steps.cache_keys.outputs.shell_key != '' }}\n", sim_e2e)
+        self.assertIn("if: steps.cache_keys.outputs.shell_key != ''\n", e2e_lookup)
+        for workflow in (SIMULATOR, E2E):
+            # Exact key only: no shell key ever appears as a restore-keys prefix.
+            self.assertEqual(re.findall(r"^            (lift-ios-shell-[^\n]+)$", workflow, re.M), [])
+            # Reuse stays off: nothing restores a shell for execution or passes it to the driver.
+            self.assertNotIn("--use-shell", workflow)
+            self.assertNotIn("cache_dir_ready shell", workflow)
+        self.assertEqual(E2E.count("lift-ios-shell-v1-"), 1)
+        self.assertNotIn("~/.lift-ios-cache/shell-launch", E2E)
+        # Only seed's exact-key misses with complete staged shells are saved, after the build succeeded.
+        saves = [s for s in SIMULATOR.split("\n      - ") if "uses: actions/cache/save@" in s and "shell_" in s]
+        self.assertEqual(len(saves), 2)
+        for save, kind in zip(saves, ("launch", "e2e")):
+            self.assertIn(f"path: *shell_{kind}_path\n", save)
+            self.assertIn(f"key: *shell_{kind}_key", save)
+            self.assertIn(f"if: ${{{{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && "
+                          f"steps.shell_{kind}_lookup.outputs.cache-hit != 'true' && "
+                          f"steps.shell_prepare.outputs.{kind}_ready == 'true' }}}}", save)
+            self.assertLess(SIMULATOR.index("id: native_build"), SIMULATOR.index(save))
+        driver = (ROOT / "apps/form/scripts/ci-ios-simulator.py").read_text()
+        for flag in ("'--prove-shell-on-miss'", "'--save-shell-dir'", "'--save-e2e-shell-dir'"):
+            self.assertIn(flag, driver)
+        self.assertNotIn("--use-shell", driver)
 
     def test_pinned_driver_keeps_existing_compiler_and_pod_cache_keys(self):
         import hashlib
@@ -1186,7 +1271,16 @@ class TierOneSimulatorCacheContractTests(unittest.TestCase):
         env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
                "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "API_LOCK": "3" * 64,
                "APP_JSON": "4" * 64, "APP_CONFIG": "5" * 64, "MODULES_NATIVE": "6" * 64,
-               "METRO_CFG": "7" * 64, "SIM_DRIVER": str(driver)}
+               "METRO_CFG": "7" * 64, "SIM_DRIVER": str(driver), "PKG_JSON": "8" * 64,
+               "SHELL_MODULES": "9" * 64, "SHELL_PLUGINS": "none", "SHELL_ASSETS": "b" * 64,
+               "FINGERPRINT_SCRIPT": "c" * 64}
+
+        def without_shell_key(output):
+            lines = output.splitlines(keepends=True)
+            shell = [line for line in lines if line.startswith(b"shell_key=")]
+            self.assertEqual(len(shell), 1)
+            return b"".join(line for line in lines if not line.startswith(b"shell_key=")), shell[0]
+
         for workflow in (SIMULATOR, E2E):
             step = workflow.split("      - name: Cache key inputs\n", 1)[1].split("\n      - ", 1)[0]
             script = tools + "\n".join(line[10:] for line in step.split("\n        run: |\n", 1)[1].splitlines())
@@ -1194,8 +1288,13 @@ class TierOneSimulatorCacheContractTests(unittest.TestCase):
                                                       env={**env, "DRIVER": expected})
             new_output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                                  env={**env, "DRIVER": changed})
-            self.assertEqual(new_output, expected_output)
+            # The pinned compiler and pod keys stay identical; the shell locator tracks the exact driver bytes.
+            new_keys, new_shell = without_shell_key(new_output)
+            expected_keys, expected_shell = without_shell_key(expected_output)
+            self.assertEqual(new_keys, expected_keys)
             self.assertIn(f"driver={expected}\n".encode(), new_output)
+            if expected != changed:
+                self.assertNotEqual(new_shell, expected_shell)
 
 
 if __name__ == "__main__":
