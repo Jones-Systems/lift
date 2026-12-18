@@ -56,21 +56,38 @@ and base retargeting do not queue either workflow.
 
 Shared simulator caches (`lift-ios-deps-v3-*` for `npm`, `cocoapods`,
 `react-native` Maven tarballs synced with `~/Library/Caches/ReactNative`, and
-the hash-pinned `expo-template`; `lift-ios-xcas-v5-*` for content-addressed
-Swift/Clang compilation CAS and config-namespaced `metro-cache`;
-exact-key `lift-ios-pods-v1-*` with no `restore-keys:` fallback for immutable
+the hash-pinned `expo-template`; `lift-ios-xcas-v6-*` for the
+content-addressed Swift/Clang compilation CAS (`xcode-cas`) only;
+launch-only `lift-ios-metro-v1-*` for the config-namespaced `metro-cache`,
+keyed by toolchain plus the app lockfile, `app.json`, app config and optional
+`babel.config.*` / `metro.config.*` (absent files hash to `none`, so they never
+disable a cache) and restored and seeded only by `form-ios-simulator.yml`;
+`lift-ios-api-deps-v1-*` for the E2E `services/api` npm tarballs
+(`~/.lift-ios-cache/api-npm`), keyed by OS, Node version and the API
+`package-lock.json`, warmed by the `seed` job from a clean temporary copy of
+the API manifest and lockfile with `npm ci --ignore-scripts` and restored
+read-only by E2E with a prefix fallback; exact-key `lift-ios-pods-v1-*` with
+no `restore-keys:` fallback for immutable
 atomic-generation `prebuilt-pods/<Pod>/<build-hash>/` `strip -S` archives and
 full-manifest + `arm64`-verified `expo-modules-jsi`; plus exact-key
 `lift-maestro-v1-*` seeded only by `form-ios-simulator.yml`'s `seed` job)
 are read-only on PR, manual dispatch and E2E runs (with toolchain-scoped
-`restore-keys:` fallback only for download and compiler CAS caches, and no
+`restore-keys:` fallback only for download, compiler CAS and Metro caches and an
+OS/Node-scoped fallback for the API npm cache, and no
 `restore-keys:` for `lift-ios-pods-v1-*` or `lift-maestro-v1-*`) and are
 seeded only by
 verified `build/lift` builds — automatically on `push` to `build/lift` for
-cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
-`apps/form/app.config.ts`, `apps/form/modules/**`,
+cache-key paths (`apps/form/package-lock.json`, `services/api/package-lock.json`,
+`apps/form/app.json`, `apps/form/app.config.ts`, `apps/form/babel.config.*`,
+`apps/form/metro.config.*`, `apps/form/modules/**`,
 `apps/form/scripts/ci-ios-simulator.py`,
-`.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Built
+`.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Cache
+keys hash the OS image name (`$ImageOS`), Xcode, SDK, Node and CocoaPods
+versions but never the runner image version (`$ImageVersion`), so an image
+rollout without a toolchain change keeps every cache; `$ImageVersion` is
+recorded only in the driver manifest as `runner_image_version`. Both workflows
+compute identical `toolchain`, `prebuilt_pods` and `api_deps` keys for the same
+inputs. Built
 `DerivedData` and `Form.app` products are never restored from cache. The
 pre-migrated simulator container cache (`lift-ios-simimg-v2-*`) is disabled in
 both workflows: neither restores nor seeds it, and every run cold-boots a fresh
@@ -224,7 +241,8 @@ It installs API dependencies once in the archived scratch tree (in parallel with
 app dependencies) and runs the TypeScript fixture directly; it does not build
 private research projections. On trusted `build/lift` and `build/lift`-targeted
 PR runs, the workflow operates strictly read-only (`cache-mode: read`, zero
-cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v5-*`, exact-key
+cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v6-*`,
+`lift-ios-api-deps-v1-*`, exact-key
 `lift-ios-pods-v1-*` (verified `prebuilt-pods` and `expo-modules-jsi`) and
 exact-key `lift-maestro-v1-*` caches seeded exclusively by
 `form-ios-simulator.yml`'s `seed` job, builds with `--jobs 2 --cache-mode read`,
@@ -237,8 +255,13 @@ Maestro timings (count, total, p95 and max milliseconds) parsed from the debug
 `commands` JSON; only command type names and numbers are kept.
 
 E2E keeps `--reset-cache` so every bundle uses the synthetic API origin.
-It never imports or publishes Metro transforms. Only ordinary launch builds
-can reuse a validated Metro cache.
+It never restores, imports or publishes Metro transforms and has no Metro cache
+step; only ordinary launch builds can reuse a validated `lift-ios-metro-v1-*`
+cache. The API `npm ci` restores `lift-ios-api-deps-v1-*` read-only into
+`~/.lift-ios-cache/api-npm` and passes it as `npm_config_cache` (falling back to
+the shared `npm` cache when it is absent, with `--prefer-offline` unchanged); a
+missing or malformed `api-npm` directory is cleared without disabling the other
+caches.
 
 ```sh
 gh workflow run lift-ios-e2e.yml --repo Jones-Systems/lift \

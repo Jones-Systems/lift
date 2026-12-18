@@ -357,7 +357,10 @@ with ci.owned_scratch(parent, {}) as scratch:
                     template = args.cache_root / 'expo-template' / Path(ci.TEMPLATE_URL).name
                     template.parent.mkdir(parents=True)
                     template.write_bytes(b'template fixture')
-                calls, inputs = [], {}
+                    if not (verify_failure or boot_failure):
+                        # A restored read-only API npm cache backs the API install only.
+                        (args.cache_root / 'api-npm').mkdir()
+                calls, inputs, npm_installs = [], {}, {}
                 def capture(command, **kwargs):
                     if command[:2] == ['git', 'rev-parse']: return args.sha
                     if command[:2] == ['git', 'status']: return ''
@@ -379,25 +382,19 @@ with ci.owned_scratch(parent, {}) as scratch:
                 def install_maestro(*args, **kwargs):
                     calls.append(['install-maestro'])
                     self.assertIs(kwargs['cache_write'], False)
+                    if boot_failure:
+                        version_probes['started'].set()
+                        version_probes['release'].wait(10)
                     return Path('/owned/maestro')
                 version_probes = {}
-                def versions(children, binary):
-                    self.assertEqual(binary, Path('/owned/maestro'))
-                    self.assertIn('-XX:TieredStopAtLevel=1', children.env['JAVA_TOOL_OPTIONS'])
-                    self.assertNotIn('E2E_CONTROL_TOKEN', children.env)
-                    calls.append(['maestro-versions'])
-                    if not boot_failure:
-                        return 'openjdk version "17.0.1"', '2.11.0\n'
-                    # A real owned probe that only cancellation can end while the simulator fails to boot.
-                    process = children.start('maestro-version', [sys.executable, '-c', 'import time; time.sleep(60)'])
-                    version_probes['process'] = process
-                    version_probes['started'].set()
-                    return children.finish_command('maestro-version', process, time.monotonic(), 60)
                 version_probes['started'] = threading.Event()
+                version_probes['release'] = threading.Event()
                 def run(command, *, cwd, env, log, **kwargs):
                     self.assertEqual(env['EXPO_PUBLIC_FORM_API_URL'],
                                      'http://127.0.0.1:47621' if mode == 'e2e' else 'http://127.0.0.1:9')
                     calls.append(command)
+                    if command[:2] == ['npm', 'ci']:
+                        npm_installs[cwd.name] = (command, env['npm_config_cache'])
                     if boot_failure and command[:3] == ['xcrun', 'simctl', 'boot']:
                         self.assertTrue(version_probes['started'].wait(10))
                         raise subprocess.CalledProcessError(1, command)
@@ -460,7 +457,8 @@ with ci.owned_scratch(parent, {}) as scratch:
                      patch.object(ci, 'react_native_cache_dir', return_value=self.parent / 'rn-cache'), \
                      patch.object(ci, 'verify_simulator_disabled_jobs', return_value=85), \
                      patch.object(ci.e2e, 'install_maestro', side_effect=install_maestro), \
-                     patch.object(ci.e2e.Children, 'versions', new=versions), \
+                     patch.object(ci, 'terminate_thread_process',
+                                  side_effect=lambda _id: version_probes['release'].set()), \
                      patch.object(ci.e2e, 'execute') as journeys, redirect_stdout(io.StringIO()):
                     if verify_failure or boot_failure:
                         with self.assertRaises(subprocess.CalledProcessError) as error:
@@ -469,12 +467,28 @@ with ci.owned_scratch(parent, {}) as scratch:
                     else:
                         ci.build(args)
                 manifest = json.loads((output / 'manifest.json').read_text())
+                if mode == 'e2e':
+                    # The API install uses a restored api-npm cache when present, otherwise the shared
+                    # npm cache; the app install always keeps the shared one and both stay offline-first.
+                    shared_npm = str(args.cache_root.resolve() / 'npm')
+                    dedicated = not (verify_failure or boot_failure)
+                    expected_api = str(args.cache_root.resolve() / 'api-npm') if dedicated else shared_npm
+                    self.assertEqual(sorted(npm_installs), ['api', 'form'])
+                    self.assertEqual(npm_installs['api'][1], expected_api)
+                    self.assertEqual(npm_installs['form'][1], shared_npm)
+                    for command, _ in npm_installs.values():
+                        self.assertIn('--prefer-offline', command)
+                    self.assertEqual(manifest['cache']['api_npm_cache'], 'api-npm' if dedicated else 'npm')
+                    self.assertEqual('api_npm_restored_mb' in manifest['cache'], dedicated)
+                else:
+                    self.assertEqual(sorted(npm_installs), ['form'])
+                    self.assertNotIn('api_npm_cache', manifest.get('cache', {}))
                 if boot_failure:
                     # The overlapped Maestro probe is cancelled and its owned process group reaped.
                     self.assertEqual(manifest['status'], 'failed')
                     self.assertEqual(manifest['stage'], 'simulator')
                     self.assertEqual(manifest['maestro_precheck']['state'], 'cancelled')
-                    self.assertIsNotNone(version_probes['process'].poll())
+                    version_probes['release'].set()
                     journeys.assert_not_called()
                     self.assertTrue(manifest['simulator_removed'])
                     self.assertTrue(manifest['scratch_removed'])
@@ -514,10 +528,9 @@ with ci.owned_scratch(parent, {}) as scratch:
                     # Maestro install and version probes start only after compilation and packaging,
                     # overlap simulator boot, and are handed to the journeys instead of re-probed.
                     self.assertLess(zip_index, calls.index(['install-maestro']))
-                    self.assertLess(calls.index(['install-maestro']), calls.index(['maestro-versions']))
+                    self.assertNotIn(['maestro-versions'], calls)
                     self.assertEqual(journeys.call_args.kwargs['maestro_binary'], Path('/owned/maestro'))
-                    self.assertEqual(journeys.call_args.kwargs['maestro_versions'],
-                                     ('openjdk version "17.0.1"', '2.11.0\n'))
+                    self.assertIsNone(journeys.call_args.kwargs['maestro_versions'])
                     self.assertEqual(manifest['maestro_precheck']['state'], 'complete')
                     self.assertEqual(manifest['maestro_precheck']['overlapped_with'], 'simulator')
                     self.assertIn('maestro-precheck', manifest['stage_seconds'])
@@ -2549,6 +2562,60 @@ exports.project = path => {
         args = ['cli.js', 'export:embed', '--reset-cache']
         self.assertEqual(subprocess.check_output([node, *args], text=True).splitlines(), args)
 
+    def test_e2e_metro_stays_disabled_when_api_npm_cache_is_restored(self):
+        api_url = 'http://127.0.0.1:47621'
+        cache = self.parent / 'cache'
+        (cache / 'api-npm').mkdir(parents=True)
+        (cache / 'api-npm' / 'index').write_text('api tarballs only')
+        scratch = self.parent / 'scratch'
+        scratch.mkdir()
+        manifest = {'api_url': api_url}
+        node, source = ci.prepare_metro_cache(
+            app=self.parent, scratch=scratch, cache=cache, mode='e2e', cache_mode='read',
+            manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node='/usr/bin/node')
+        self.assertEqual((node, source), ('/usr/bin/node', None))
+        self.assertEqual(manifest['cache']['metro_cache'], 'disabled')
+        self.assertNotIn('metro_cache_namespace', manifest['cache'])
+        self.assertFalse((cache / 'metro-cache').exists())
+        self.assertFalse((scratch / 'metro-cache').exists())
+        self.assertFalse((scratch / 'bin').exists())
+
+    def test_api_install_uses_restored_api_npm_cache_else_shared_npm_cache(self):
+        cache = self.parent / 'api-cache'
+        (cache / 'npm').mkdir(parents=True)
+        base = {'npm_config_cache': str(cache / 'npm'), 'CI': '1',
+                'EXPO_PUBLIC_FORM_API_URL': 'http://127.0.0.1:47621'}
+        pristine = dict(base)
+        # No dedicated cache restored: keep the shared npm cache the app install already warms.
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'npm'), 'npm'))
+        # A restored api-npm directory takes over only the API install.
+        (cache / 'api-npm').mkdir()
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'api-npm'), 'api-npm'))
+        self.assertEqual({k: v for k, v in env.items() if k != 'npm_config_cache'},
+                         {k: v for k, v in base.items() if k != 'npm_config_cache'})
+        self.assertIsNot(env, base)
+        self.assertEqual(base, pristine)
+        # A symlink or plain file at api-npm is never trusted as a cache directory.
+        (cache / 'api-npm').rmdir()
+        target = self.parent / 'elsewhere'
+        target.mkdir()
+        os.symlink(target, cache / 'api-npm')
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'npm'), 'npm'))
+        (cache / 'api-npm').unlink()
+        (cache / 'api-npm').write_text('not a directory')
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'npm'), 'npm'))
+        # Without a cache root the scratch npm cache already in the environment is kept.
+        scratch_env = {**base, 'npm_config_cache': str(self.parent / 'scratch/npm-cache')}
+        env, source = ci.api_install_env(scratch_env, None)
+        self.assertEqual((env, source), (scratch_env, 'scratch'))
+        self.assertIsNot(env, scratch_env)
+        # The api-npm directory is cache-only: the driver never creates or exports it.
+        self.assertNotIn('api-npm', ci.CACHE_DIRS)
+
     def test_failed_metro_copy_with_cleanup_denied_leaves_active_path_clean(self):
         cache = self.parent / 'cache'
         src = cache / 'metro-cache' / ci.compute_metro_cache_namespace(self.parent)
@@ -2845,66 +2912,43 @@ class MaestroPrecheckTests(unittest.TestCase):
         return ci.MaestroPrecheck(scratch=self.parent, output=self.output, cwd=self.parent,
                                   env=dict(os.environ, LIFT_MAESTRO_CACHE_DIR=str(self.parent / 'maestro-cache')))
 
-    def test_precheck_installs_read_only_and_returns_versions(self):
+    def test_precheck_installs_read_only_and_runs_no_version_probes(self):
         precheck = self.precheck()
-        self.assertNotIn('E2E_CONTROL_TOKEN', precheck.children.env)
-        self.assertIn('-Djava.io.tmpdir=' + str(self.parent), precheck.children.env['JAVA_TOOL_OPTIONS'])
+        self.assertFalse(hasattr(precheck, 'children'), 'JVM probes must not run during simulator boot')
         with patch.object(ci.e2e, 'install_maestro', return_value=Path('/owned/maestro')) as install, \
-             patch.object(ci.e2e.Children, 'versions', return_value=('openjdk version "17.0.1"', '2.11.0\n')):
-            self.assertEqual(precheck.start().result(),
-                             (Path('/owned/maestro'), ('openjdk version "17.0.1"', '2.11.0\n')))
+             patch.object(ci.e2e.Children, 'versions') as versions, \
+             patch.object(ci.e2e.Children, 'start_versions') as start_versions:
+            self.assertEqual(precheck.start().result(), Path('/owned/maestro'))
         install.assert_called_once_with(self.parent, cache_dir=str(self.parent / 'maestro-cache'), cache_write=False)
+        versions.assert_not_called()
+        start_versions.assert_not_called()
         summary = precheck.summary()
         self.assertEqual(summary['state'], 'complete')
+        self.assertEqual(summary['overlapped_with'], 'simulator')
         self.assertIsInstance(summary['seconds'], float)
 
     def test_precheck_failure_surfaces_at_result(self):
         precheck = self.precheck()
-        with patch.object(ci.e2e, 'install_maestro', side_effect=ValueError('Maestro ZIP checksum mismatch')), \
-             patch.object(ci.e2e.Children, 'versions') as versions:
+        with patch.object(ci.e2e, 'install_maestro', side_effect=ValueError('Maestro ZIP checksum mismatch')):
             precheck.start()
             with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                 precheck.result()
-        versions.assert_not_called()
         self.assertEqual(precheck.summary()['state'], 'failed')
 
-    def test_cancel_reaps_a_running_version_probe_promptly(self):
-        started = threading.Event()
-        probes = {}
-        def versions(children, binary):
-            process = children.start('maestro-version', [sys.executable, '-c', 'import time; time.sleep(60)'])
-            probes['process'] = process
-            started.set()
-            return children.finish_command('maestro-version', process, time.monotonic(), 60)
-        precheck = self.precheck()
-        with patch.object(ci.e2e, 'install_maestro', return_value=Path('/owned/maestro')), \
-             patch.object(ci.e2e.Children, 'versions', new=versions):
-            precheck.start()
-            self.assertTrue(started.wait(10))
-            began = time.monotonic()
-            precheck.cancel()
-            self.assertLess(time.monotonic() - began, 10)
-        self.assertFalse(precheck.thread.is_alive())
-        self.assertIsNotNone(probes['process'].poll())
-        self.assertEqual(precheck.children.processes, {})
-        self.assertEqual(precheck.summary()['state'], 'cancelled')
-        with self.assertRaises(RuntimeError):
-            precheck.result()
-
-    def test_cancel_before_versions_skips_probes(self):
+    def test_cancel_marks_an_in_flight_install_cancelled(self):
         release = threading.Event()
         def install(*args, **kwargs):
             release.wait(10)
             return Path('/owned/maestro')
         precheck = self.precheck()
         with patch.object(ci.e2e, 'install_maestro', side_effect=install), \
-             patch.object(ci.e2e.Children, 'versions') as versions:
+             patch.object(ci, 'terminate_thread_process', side_effect=lambda _id: release.set()):
             precheck.start()
-            precheck.cancelled.set()
-            release.set()
             precheck.cancel()
-        versions.assert_not_called()
+        self.assertFalse(precheck.thread.is_alive())
         self.assertEqual(precheck.summary()['state'], 'cancelled')
+        with self.assertRaises(RuntimeError):
+            precheck.result()
 
 
 if __name__ == '__main__':

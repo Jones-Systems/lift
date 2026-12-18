@@ -587,7 +587,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_caches_never_restore_build_products(self):
         paths = re.findall(r"~/\.lift-ios-cache/[a-z-]+", WORKFLOW)
-        self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/cocoapods", "~/.lift-ios-cache/expo-modules-jsi",
+        self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/api-npm", "~/.lift-ios-cache/cocoapods",
+                                             "~/.lift-ios-cache/expo-modules-jsi",
                                              "~/.lift-ios-cache/expo-template", "~/.lift-ios-cache/metro-cache",
                                              "~/.lift-ios-cache/npm", "~/.lift-ios-cache/prebuilt-pods",
                                              "~/.lift-ios-cache/react-native", "~/.lift-ios-cache/xcode-cas"])
@@ -597,6 +598,8 @@ class WorkflowTests(unittest.TestCase):
             if not key.startswith("*"):
                 if key.startswith("lift-ios-pods-v1-"):
                     self.assertIn("steps.cache_keys.outputs.prebuilt_pods", key)
+                elif key.startswith("lift-ios-api-deps-v1-"):
+                    self.assertIn("steps.cache_keys.outputs.api_deps", key)
                 elif key.startswith("lift-maestro-v1-"):
                     self.assertRegex(key, r"^lift-maestro-v1-[0-9.]+-[0-9a-f]{16}$")
                 else:
@@ -622,8 +625,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("    branches: [build/lift]\n", push_block)
         self.assertEqual(re.findall(r"      - '([^']+)'", push_block), [
             "apps/form/package-lock.json",
+            "services/api/package-lock.json",
             "apps/form/app.json",
             "apps/form/app.config.ts",
+            "apps/form/babel.config.*",
+            "apps/form/metro.config.*",
             "apps/form/modules/**",
             "!apps/form/modules/**/*.md",
             "apps/form/scripts/ci-ios-simulator.py",
@@ -658,27 +664,35 @@ class WorkflowTests(unittest.TestCase):
 
     def test_exact_cache_keys_and_success_only_publication(self):
         self.assertNotIn("uses: actions/cache@", WORKFLOW)
-        self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 4)
-        self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 4)
-        self.assertEqual(WORKFLOW.count("restore-keys:"), 2)
+        self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 6)
+        self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 6)
+        self.assertEqual(WORKFLOW.count("restore-keys:"), 3)
         self.assertIn("hashFiles('source/apps/form/package-lock.json')", WORKFLOW)
         self.assertIn("hashFiles('source/apps/form/app.json')", WORKFLOW)
         self.assertIn("hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py')", WORKFLOW)
         keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", WORKFLOW, re.M) if not k.startswith("*")]
         self.assertEqual(keys, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
-            "lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-"
+            "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-"
             "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-metro-v1-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.metro_key }}",
             "lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}",
-            "lift-maestro-v1-2.11.0-5384593cb4e7a106"])
+            "lift-maestro-v1-2.11.0-5384593cb4e7a106",
+            "lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_deps }}"])
         restore_prefixes = re.findall(r"^            (lift-ios-[^\n]+)$", WORKFLOW, re.M)
         self.assertEqual(restore_prefixes, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
-            "lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-"])
-        for cache, usable_key in (("downloads", "steps.native_build.outputs.cache_usable"),
-                                  ("compiler", "steps.native_build.outputs.cache_usable"),
-                                  ("prebuilt_pods", "steps.native_build.outputs.cache_usable"),
-                                  ("maestro_cache", "steps.maestro_prepare.outputs.maestro_ready")):
+            "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-",
+            "lift-ios-metro-v1-${{ steps.cache_keys.outputs.toolchain }}-"])
+        enabled = "steps.cache_keys.outputs.enabled"
+        cache_usable = "steps.native_build.outputs.cache_usable"
+        for cache, step_id, required in (
+                ("downloads", "downloads", {cache_usable: "true"}),
+                ("compiler", "compiler", {cache_usable: "true"}),
+                ("metro_cache", "metro_cache", {enabled: "true", "steps.metro_prepare.outputs.metro_ready": "true"}),
+                ("prebuilt_pods", "prebuilt_pods", {cache_usable: "true"}),
+                ("maestro_cache", "maestro_cache", {"steps.maestro_prepare.outputs.maestro_ready": "true"}),
+                ("api_deps", "api_deps_lookup", {enabled: "true", "steps.api_deps_warm.outputs.api_npm_ready": "true"})):
             self.assertIn(f"path: &{cache}_path", WORKFLOW)
             self.assertIn(f"key: &{cache}_key ", WORKFLOW)
             save = next(step for step in WORKFLOW.split("\n      - ") if f"key: *{cache}_key" in step)
@@ -686,13 +700,151 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn("restore-keys:", save)
             self.assertLess(WORKFLOW.index("actions/upload-artifact@"), WORKFLOW.index(save))
             guard = re.search(r"if: \$\{\{ (.+) \}\}", save)[1]
-            values = {"success()": True, "github.job": "seed", usable_key: "true",
-                      f"steps.{cache}.outputs.cache-hit": ""}
+            values = {"success()": True, "github.job": "seed", **required,
+                      f"steps.{step_id}.outputs.cache-hit": ""}
             self.assertTrue(self.evaluate(guard, values))
             for key, value in (("success()", False), ("github.job", "simulator"),
-                               (usable_key, ""),
-                               (f"steps.{cache}.outputs.cache-hit", "true")):
-                self.assertFalse(self.evaluate(guard, {**values, key: value}))
+                               *((name, "") for name in required),
+                               (f"steps.{step_id}.outputs.cache-hit", "true")):
+                self.assertFalse(self.evaluate(guard, {**values, key: value}), (cache, key))
+
+    def test_compiler_cas_holds_only_xcode_cas_and_metro_is_a_launch_only_split(self):
+        compiler = WORKFLOW.split("      - name: Restore content-addressed compiler cache\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("path: &compiler_path ~/.lift-ios-cache/xcode-cas\n", compiler)
+        self.assertNotIn("metro", compiler)
+        self.assertNotIn("lift-ios-xcas-v5", WORKFLOW)
+        self.assertEqual(WORKFLOW.count("lift-ios-xcas-v6-"), 2)
+        metro = WORKFLOW.split("      - name: Restore launch-only Metro cache\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("id: metro_cache\n", metro)
+        self.assertIn("if: steps.cache_keys.outputs.metro_key != ''\n", metro)
+        self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", metro)
+        self.assertIn("path: &metro_cache_path ~/.lift-ios-cache/metro-cache\n", metro)
+        self.assertNotIn("lookup-only", metro)
+        # Metro transforms are published only by the trusted seed job, and only when the driver exported some.
+        prepare = WORKFLOW.split("      - name: Check launch-only Metro cache contents\n", 1)[1].split("\n      - ", 1)[0]
+        seed = WORKFLOW.split("      - name: Seed launch-only Metro cache\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertEqual(re.search(r"if: \$\{\{ (.+) \}\}", seed)[1],
+                         "success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && "
+                         "steps.metro_cache.outputs.cache-hit != 'true' && "
+                         "steps.metro_prepare.outputs.metro_ready == 'true'")
+        prepare_guard = re.search(r"if: \$\{\{ (.+) \}\}", prepare)[1]
+        values = {"success()": True, "github.job": "seed", "steps.cache_keys.outputs.enabled": "true",
+                  "steps.native_build.outputs.cache_usable": "true", "steps.metro_cache.outputs.cache-hit": ""}
+        self.assertTrue(self.evaluate(prepare_guard, values))
+        for key, value in (("success()", False), ("github.job", "simulator"),
+                           ("steps.cache_keys.outputs.enabled", ""),
+                           ("steps.native_build.outputs.cache_usable", ""),
+                           ("steps.metro_cache.outputs.cache-hit", "true")):
+            self.assertFalse(self.evaluate(prepare_guard, {**values, key: value}), key)
+        # Only a real, non-empty directory under an unlinked cache root is ever saved.
+        script = self.step_shell("Check launch-only Metro cache contents")
+        with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
+            home = Path(folder)
+            output = home / "output"
+            env = {"PATH": os.environ["PATH"], "HOME": folder, "GITHUB_OUTPUT": str(output)}
+            def ready():
+                output.write_text("")
+                subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env, check=True)
+                return output.read_text() == "metro_ready=true\n"
+            metro_root = home / ".lift-ios-cache/metro-cache"
+            self.assertFalse(ready())
+            metro_root.mkdir(parents=True)
+            self.assertFalse(ready())
+            (metro_root / "namespace").mkdir()
+            self.assertFalse(ready())
+            (metro_root / "namespace/entry").write_text("transform")
+            self.assertTrue(ready())
+            real = home / "real-metro"
+            metro_root.rename(real)
+            metro_root.symlink_to(real)
+            self.assertFalse(ready())
+
+    def test_e2e_has_no_metro_cache_and_never_writes_caches(self):
+        e2e = (ROOT / ".github/workflows/lift-ios-e2e.yml").read_text()
+        for forbidden in ("metro-cache", "metro_cache", "metro_key", "METRO_CFG", "lift-ios-metro",
+                          "actions/cache/save@", "lookup-only", "lift-ios-xcas-v5"):
+            self.assertNotIn(forbidden, e2e, forbidden)
+        self.assertIn("    cache-mode: read\n", e2e)
+        self.assertIn(" --cache-mode read ", e2e)
+        self.assertIn("lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-", e2e)
+        # The driver keeps E2E on --reset-cache by refusing Metro reuse outside default launch mode.
+        driver = (ROOT / "apps/form/scripts/ci-ios-simulator.py").read_text()
+        self.assertIn("if not cache or mode != 'launch' or manifest.get('api_url') != 'http://127.0.0.1:9':", driver)
+
+    def test_e2e_api_npm_cache_is_seeded_by_seed_only_from_a_clean_copy_of_the_api_lock(self):
+        lookup = WORKFLOW.split("      - name: Check verified E2E API npm cache\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", lookup)
+        self.assertIn("path: &api_deps_path ~/.lift-ios-cache/api-npm\n", lookup)
+        self.assertIn("key: &api_deps_key lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_deps }}\n", lookup)
+        self.assertIn("          lookup-only: true", lookup.splitlines())
+        self.assertNotIn("restore-keys:", lookup)
+        self.assertEqual(re.search(r"if: \$\{\{ (.+) \}\}", lookup)[1],
+                         "github.job == 'seed' && steps.cache_keys.outputs.api_deps != ''")
+        warm = WORKFLOW.split("      - name: Warm verified E2E API npm cache\n", 1)[1].split("\n      - ", 1)[0]
+        seed = WORKFLOW.split("      - name: Seed verified E2E API npm cache\n", 1)[1].split("\n      - ", 1)[0]
+        warm_guard = re.search(r"if: \$\{\{ (.+) \}\}", warm)[1]
+        self.assertEqual(warm_guard, "success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && "
+                         "steps.api_deps_lookup.outputs.cache-hit != 'true'")
+        values = {"success()": True, "github.job": "seed", "steps.cache_keys.outputs.enabled": "true",
+                  "steps.api_deps_lookup.outputs.cache-hit": ""}
+        self.assertTrue(self.evaluate(warm_guard, values))
+        for key, value in (("success()", False), ("github.job", "simulator"),
+                           ("steps.cache_keys.outputs.enabled", ""),
+                           ("steps.api_deps_lookup.outputs.cache-hit", "true")):
+            self.assertFalse(self.evaluate(warm_guard, {**values, key: value}), key)
+        self.assertIn("steps.api_deps_warm.outputs.api_npm_ready == 'true'", seed)
+        self.assertIn("path: *api_deps_path\n", seed)
+        self.assertIn("key: *api_deps_key", seed)
+        script = self.step_shell("Warm verified E2E API npm cache")
+        self.assertIn("trap 'rm -rf \"$tmp\"' EXIT\n", script)
+        self.assertIn('cp source/services/api/package.json source/services/api/package-lock.json "$tmp/"\n', script)
+        self.assertIn('npm ci --prefix "$tmp" --cache "$HOME/.lift-ios-cache/api-npm" '
+                      '--no-audit --no-fund --ignore-scripts --prefer-offline\n', script)
+        with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
+            home = Path(folder)
+            work = home / "work"
+            api = work / "source/services/api"
+            api.mkdir(parents=True)
+            (api / "package.json").write_text('{"name":"api"}')
+            (api / "package-lock.json").write_text('{"lockfileVersion":3}')
+            (home / "tmp").mkdir()
+            stub = home / "stub-bin"
+            stub.mkdir()
+            record = home / "npm-call"
+            npm = stub / "npm"
+            npm.write_text(textwrap.dedent("""\
+                #!/usr/bin/env bash
+                set -eo pipefail
+                printf '%s\\n' "$@" > "$NPM_RECORD"
+                prefix="$3"
+                cache="$5"
+                ls "$prefix" > "$NPM_RECORD.prefix"
+                mkdir -p "$cache/_cacache"
+                printf tarball > "$cache/_cacache/entry"
+                """))
+            npm.chmod(0o755)
+            output = home / "output"
+            env = {"PATH": f"{stub}:{os.environ['PATH']}", "HOME": folder, "TMPDIR": str(home / "tmp"),
+                   "GITHUB_OUTPUT": str(output), "NPM_RECORD": str(record)}
+            before = sorted(path.relative_to(work).as_posix() for path in work.rglob("*"))
+            subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=work, env=env, check=True)
+            cache = home / ".lift-ios-cache/api-npm"
+            self.assertEqual(output.read_text(), "api_npm_ready=true\n")
+            self.assertTrue((cache / "_cacache/entry").is_file())
+            # The checked-out source is untouched and npm only saw a clean temporary copy that is removed.
+            self.assertEqual(sorted(path.relative_to(work).as_posix() for path in work.rglob("*")), before)
+            call = record.read_text().splitlines()
+            self.assertEqual(call[:2], ["ci", "--prefix"])
+            self.assertEqual(call[3:], ["--cache", str(cache), "--no-audit", "--no-fund",
+                                        "--ignore-scripts", "--prefer-offline"])
+            self.assertNotEqual(call[2], str(api))
+            self.assertFalse(Path(call[2]).exists())
+            self.assertEqual(Path(str(record) + ".prefix").read_text().split(), ["package-lock.json", "package.json"])
+            # A stale leftover from an earlier run never leaks into the saved archive.
+            (cache / "stale").write_text("old")
+            subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=work, env=env, check=True)
+            self.assertFalse((cache / "stale").exists())
+            self.assertTrue((cache / "_cacache/entry").is_file())
 
     def test_cache_inputs_require_provenance_and_complete_toolchain(self):
         step = WORKFLOW.split("        id: cache_keys\n", 1)[1]
@@ -716,21 +868,53 @@ class WorkflowTests(unittest.TestCase):
         env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
                "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "DRIVER": "2" * 64,
                "APP_JSON": "3" * 64, "APP_CONFIG": "4" * 64, "MODULES_NATIVE": "5" * 64,
+               "API_LOCK": "6" * 64, "METRO_CFG": "7" * 64,
                "SIM_DRIVER": str(ROOT / "apps/form/scripts/ci-ios-simulator.py")}
         def key(**changes):
             return subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                            env={**env, **changes}, text=True)
-        # Preserve the toolchain key used by the real cold and warm builds on this image.
-        baseline = key()
-        lines = baseline.splitlines()
-        self.assertEqual(lines[:3], ["toolchain=17eb4e8b71489787", f"lock={env['LOCK']}", f"driver={env['DRIVER']}"])
-        self.assertRegex(lines[3], r"^prebuilt_pods=[0-9a-f]{16}$")
-        self.assertRegex(lines[4], r"^sim_image=[0-9a-f]{16}$")
-        self.assertEqual(len(lines), 5)
-        for changed_field in ("ImageVersion", "APP_JSON", "APP_CONFIG", "MODULES_NATIVE", "LOCK", "DRIVER"):
-            self.assertNotEqual(key(**{changed_field: "f" * 64 if changed_field != "ImageVersion" else "changed"}), baseline)
-        for field in ("LOCK", "DRIVER", "APP_JSON", "APP_CONFIG", "MODULES_NATIVE", "ImageOS", "ImageVersion"):
+        def outputs(**changes):
+            return dict(line.split("=", 1) for line in key(**changes).splitlines())
+        # The toolchain key is OS + Xcode + SDK + Node + CocoaPods; the churning runner image version is not an input.
+        baseline = outputs()
+        self.assertEqual(list(baseline), ["enabled", "toolchain", "lock", "driver", "api_lock", "api_toolchain",
+                                          "api_deps", "prebuilt_pods", "metro_key", "sim_image"])
+        self.assertEqual(baseline["enabled"], "true")
+        self.assertEqual(baseline["toolchain"], "1ce57f69d1e45024")
+        self.assertEqual((baseline["lock"], baseline["driver"], baseline["api_lock"]),
+                         (env["LOCK"], env["DRIVER"], env["API_LOCK"]))
+        self.assertEqual(baseline["api_deps"], f"{baseline['api_toolchain']}-{env['API_LOCK']}")
+        for field in ("api_toolchain", "prebuilt_pods", "metro_key", "sim_image"):
+            self.assertRegex(baseline[field], r"^[0-9a-f]{16}$", field)
+        # A runner image rollout alone must not invalidate any shared cache key.
+        rolled = outputs(ImageVersion="20261201.0001.1")
+        for field in ("toolchain", "prebuilt_pods", "metro_key", "api_deps", "api_toolchain", "api_lock", "driver"):
+            self.assertEqual(rolled[field], baseline[field], field)
+        # Real input changes still change exactly the keys that depend on them.
+        affected = {"ImageOS": {"toolchain", "prebuilt_pods", "api_deps", "api_toolchain", "sim_image"},
+                    "APP_JSON": {"prebuilt_pods", "metro_key"}, "APP_CONFIG": {"prebuilt_pods", "metro_key"},
+                    "MODULES_NATIVE": {"prebuilt_pods"}, "LOCK": {"lock", "prebuilt_pods", "metro_key"},
+                    "DRIVER": {"driver", "prebuilt_pods"}, "METRO_CFG": {"metro_key"},
+                    "API_LOCK": {"api_lock", "api_deps"}}
+        for field, expected in affected.items():
+            changed = outputs(**{field: "macos28" if field == "ImageOS" else "f" * 64})
+            self.assertEqual({name for name in baseline if changed[name] != baseline[name]}, expected, field)
+        # Absent Babel/Metro config hashes to the literal 'none': caches stay enabled and the key is stable.
+        for empty in ({"METRO_CFG": "none"}, {"METRO_CFG": ""}):
+            absent = outputs(**empty)
+            self.assertEqual(absent["enabled"], "true")
+            self.assertRegex(absent["metro_key"], r"^[0-9a-f]{16}$")
+            self.assertNotEqual(absent["metro_key"], baseline["metro_key"])
+            self.assertEqual(absent["toolchain"], baseline["toolchain"])
+        unset = {name: value for name, value in env.items() if name != "METRO_CFG"}
+        self.assertEqual(dict(line.split("=", 1) for line in subprocess.check_output(
+            ["bash", "-eo", "pipefail", "-c", script], env=unset, text=True).splitlines()), outputs(METRO_CFG="none"))
+        self.assertEqual(key(METRO_CFG="not-a-digest"), "")
+        for field in ("LOCK", "DRIVER", "API_LOCK", "APP_JSON", "APP_CONFIG", "MODULES_NATIVE", "ImageOS", "ImageVersion"):
             self.assertEqual(key(**{field: ""}), "")
+        self.assertIn(
+            "METRO_CFG: ${{ hashFiles('source/apps/form/babel.config.*', 'source/apps/form/metro.config.*') || 'none' }}",
+            WORKFLOW)
 
     def test_simimg_v2_is_disabled_in_workflow_but_driver_flags_remain(self):
         # simimg-v2 restore/seed is off by default; the driver keeps the flags for a one-line revert.
@@ -769,34 +953,38 @@ class WorkflowTests(unittest.TestCase):
             check(True, JOB_NAME="seed")
             check(False, TOOLCHAIN="")
             check(False, TOOLCHAIN="", JOB_NAME="seed")
+            compiler = "lift-ios-xcas-v6-known-prev"
+            metro = "lift-ios-metro-v1-known-prev"
+            pods = "lift-ios-pods-v1-0123456789abcdef"
             (root / "xcode-cas").mkdir(parents=True)
             check(False, COMPILER_MATCHED="")
-            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
+            # The compiler CAS no longer carries Metro: its match alone makes the root usable.
+            check(True, COMPILER_MATCHED=compiler)
+            # The launch-only Metro cache is verified on its own restore match.
+            check(False, COMPILER_MATCHED=compiler, METRO_MATCHED=metro)
             (root / "metro-cache").mkdir()
-            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
+            check(False, COMPILER_MATCHED=compiler)
+            check(True, COMPILER_MATCHED=compiler, METRO_MATCHED=metro)
+            check(True, JOB_NAME="seed", COMPILER_MATCHED=compiler, METRO_MATCHED=metro)
             (root / "prebuilt-pods").mkdir()
-            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev", PREBUILT_PODS_MATCHED="")
-            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            check(False, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED="")
+            check(False, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods)
             (root / "expo-modules-jsi").mkdir()
-            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            check(True, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods)
             # A leftover sim-image directory no longer affects cache usability or driver flags.
             (root / "sim-image").mkdir()
-            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
-            check(True, JOB_NAME="seed", COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            check(True, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods)
+            check(True, JOB_NAME="seed", COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods)
+            # An API npm directory is not part of the launch simulator's cache root contract.
+            (root / "api-npm").mkdir()
+            check(True, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods)
             (root / "npm").mkdir()
-            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            check(False, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods)
             for name in ("cocoapods", "react-native", "expo-template"):
                 (root / name).mkdir()
-            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
+            check(True, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods,
                   DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev")
-            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
+            check(False, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods,
                   DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev", TOOLCHAIN="")
 
     def test_restore_does_not_imply_compiler_hits_or_double_count_diagnostics(self):

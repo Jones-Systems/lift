@@ -14,8 +14,11 @@ on:
     branches: [build/lift]
     paths:
       - 'apps/form/package-lock.json'
+      - 'services/api/package-lock.json'
       - 'apps/form/app.json'
       - 'apps/form/app.config.ts'
+      - 'apps/form/babel.config.*'
+      - 'apps/form/metro.config.*'
       - 'apps/form/modules/**'
       - '!apps/form/modules/**/*.md'
       - 'apps/form/scripts/ci-ios-simulator.py'
@@ -125,9 +128,15 @@ jobs:
           APP_CONFIG: ${{ hashFiles('source/apps/form/app.config.ts', 'source/apps/form/scripts/ship-config.cjs') }}
           MODULES_NATIVE: ${{ hashFiles('source/apps/form/modules/**/*.podspec', 'source/apps/form/modules/**/app.plugin.*', 'source/apps/form/modules/**/expo-module.config.json') }}
           DRIVER: ${{ hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py') }}
+          API_LOCK: ${{ hashFiles('source/services/api/package-lock.json') }}
+          # babel.config.* and metro.config.* are optional; hashFiles() is empty when neither exists.
+          METRO_CFG: ${{ hashFiles('source/apps/form/babel.config.*', 'source/apps/form/metro.config.*') || 'none' }}
         shell: bash
         run: |
-          [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ && "$APP_JSON" =~ ^[0-9a-f]{64}$ && "$APP_CONFIG" =~ ^[0-9a-f]{64}$ && "$MODULES_NATIVE" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ && "$API_LOCK" =~ ^[0-9a-f]{64}$ && "$APP_JSON" =~ ^[0-9a-f]{64}$ && "$APP_CONFIG" =~ ^[0-9a-f]{64}$ && "$MODULES_NATIVE" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          # Absent Babel/Metro config is the literal 'none', never an empty value that would disable caches.
+          METRO_CFG="${METRO_CFG:-none}"
+          [[ "$METRO_CFG" =~ ^([0-9a-f]{64}|none)$ ]] || exit 0
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           xcodebuild -version > "$tmp/xcode" & p_xcode=$!
@@ -147,19 +156,28 @@ jobs:
           for value in "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods"; do
             [[ -n "$value" ]] || exit 0
           done
-          toolchain="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
+          # $ImageVersion churns with every runner image rollout but is not a cache input
+          # (the Xcode, SDK, Node and CocoaPods versions are); it stays in the driver manifest only.
+          toolchain="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
           sim_driver="${SIM_DRIVER:-tooling/apps/form/scripts/ci-ios-simulator.py}"
           if compatible_driver="$(python3 -B "$sim_driver" --cache-key-driver "$DRIVER" 2>/dev/null)" &&
              [[ "$compatible_driver" =~ ^[0-9a-f]{64}$ ]]; then
             DRIVER="$compatible_driver"
           fi
-          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$pods" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$DRIVER" | shasum -a 256 | cut -c1-16)"
+          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$DRIVER" | shasum -a 256 | cut -c1-16)"
           [[ "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          # E2E API dependency tarballs depend only on the OS, Node/npm and the API lockfile.
+          api_toolchain="$(printf '%s\n' "$ImageOS" "$node" | shasum -a 256 | cut -c1-16)"
+          [[ "$api_toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          api_deps="${api_toolchain}-${API_LOCK}"
+          # Launch-only Metro transforms: the toolchain plus lockfile, app identity and Babel/Metro config.
+          metro_key="$(printf '%s\n' "$LOCK" "$APP_JSON" "$APP_CONFIG" "$METRO_CFG" | shasum -a 256 | cut -c1-16)"
+          [[ "$metro_key" =~ ^[0-9a-f]{16}$ ]] || exit 0
           sim_spec="$(python3 -B -c 'import ast, pathlib, sys; t = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")); v = {n.targets[0].id: ast.literal_eval(n.value) for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("SIMULATOR_RUNTIME", "SIMULATOR_DEVICE_TYPE", "SLIM_SIMULATOR_DISABLED_JOBS")}; assert len(v) == 3; print("\n".join([v["SIMULATOR_RUNTIME"], v["SIMULATOR_DEVICE_TYPE"], *v["SLIM_SIMULATOR_DISABLED_JOBS"]]))' "$sim_driver")" || exit 0
           sim_image="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$sim_spec" | shasum -a 256 | cut -c1-16)"
           [[ "$sim_image" =~ ^[0-9a-f]{16}$ ]] || exit 0
-          printf 'toolchain=%s\nlock=%s\ndriver=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
+          printf 'enabled=true\ntoolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\napi_toolchain=%s\napi_deps=%s\nprebuilt_pods=%s\nmetro_key=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$api_toolchain" "$api_deps" "$prebuilt_pods" "$metro_key" "$sim_image" >> "$GITHUB_OUTPUT"
       - name: Restore verified download caches
         id: downloads
         if: steps.cache_keys.outputs.toolchain != ''
@@ -181,12 +199,21 @@ jobs:
         if: steps.cache_keys.outputs.toolchain != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: &compiler_path |
-            ~/.lift-ios-cache/xcode-cas
-            ~/.lift-ios-cache/metro-cache
-          key: &compiler_key lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
+          path: &compiler_path ~/.lift-ios-cache/xcode-cas
+          key: &compiler_key lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
           restore-keys: |
-            lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-
+            lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-
+      # Launch-only Metro transforms, split from the compiler CAS so the E2E consumer
+      # (which always bundles with --reset-cache) never downloads or restores them.
+      - name: Restore launch-only Metro cache
+        id: metro_cache
+        if: steps.cache_keys.outputs.metro_key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &metro_cache_path ~/.lift-ios-cache/metro-cache
+          key: &metro_cache_key lift-ios-metro-v1-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.metro_key }}
+          restore-keys: |
+            lift-ios-metro-v1-${{ steps.cache_keys.outputs.toolchain }}-
       # Exact-key prebuilt pod static archives and ExpoModulesJSI slice (no restore-keys fallback).
       - name: Restore verified prebuilt pod archives
         id: prebuilt_pods
@@ -206,6 +233,16 @@ jobs:
           path: &maestro_cache_path ~/.lift-maestro-cache
           key: &maestro_cache_key lift-maestro-v1-2.11.0-5384593cb4e7a106
           lookup-only: true
+      # Trusted seed job also publishes the E2E API npm cache (E2E restores it read-only).
+      # Exact-key lookup: a prefix hit must never suppress publishing the new lockfile's key.
+      - name: Check verified E2E API npm cache
+        id: api_deps_lookup
+        if: ${{ github.job == 'seed' && steps.cache_keys.outputs.api_deps != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &api_deps_path ~/.lift-ios-cache/api-npm
+          key: &api_deps_key lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_deps }}
+          lookup-only: true
       - name: Build and launch exact source
         id: native_build
         timeout-minutes: 55
@@ -214,6 +251,7 @@ jobs:
           JOB_NAME: ${{ github.job }}
           DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
+          METRO_MATCHED: ${{ steps.metro_cache.outputs.cache-matched-key }}
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
         shell: bash
         run: |
@@ -234,7 +272,7 @@ jobs:
              cache_dir_ready react-native "$DOWNLOAD_MATCHED" &&
              cache_dir_ready expo-template "$DOWNLOAD_MATCHED" &&
              cache_dir_ready xcode-cas "$COMPILER_MATCHED" &&
-             cache_dir_ready metro-cache "$COMPILER_MATCHED" &&
+             cache_dir_ready metro-cache "$METRO_MATCHED" &&
              cache_dir_ready prebuilt-pods "$PREBUILT_PODS_MATCHED" &&
              cache_dir_ready expo-modules-jsi "$PREBUILT_PODS_MATCHED"; then
             cache_args=(--cache-root "$root")
@@ -248,14 +286,17 @@ jobs:
           DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
           COMPILER_HIT: ${{ steps.compiler.outputs.cache-hit }}
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
+          METRO_HIT: ${{ steps.metro_cache.outputs.cache-hit }}
+          METRO_MATCHED: ${{ steps.metro_cache.outputs.cache-matched-key }}
           PREBUILT_PODS_HIT: ${{ steps.prebuilt_pods.outputs.cache-hit }}
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
           CACHE_USABLE: ${{ steps.native_build.outputs.cache_usable }}
         shell: bash
         run: |
           {
-            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) prebuilt_pods=%s (matched=%s) cache_root_enabled=%s\n' \
+            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) metro=%s (matched=%s) prebuilt_pods=%s (matched=%s) cache_root_enabled=%s\n' \
               "${DOWNLOAD_HIT:-false}" "${DOWNLOAD_MATCHED:-none}" "${COMPILER_HIT:-false}" "${COMPILER_MATCHED:-none}" \
+              "${METRO_HIT:-false}" "${METRO_MATCHED:-none}" \
               "${PREBUILT_PODS_HIT:-false}" "${PREBUILT_PODS_MATCHED:-none}" "${CACHE_USABLE:-false}"
             # Xcode can print both an LLVM CAS diagnostic and a bare hit/miss for one key.
             if [[ -f evidence/xcodebuild.log ]]; then
@@ -302,6 +343,24 @@ jobs:
         with:
           path: *compiler_path
           key: *compiler_key
+      # The launch-only Metro cache is saved only when the seed driver exported a non-empty namespace
+      # into the validated cache root; E2E never restores or writes it.
+      - name: Check launch-only Metro cache contents
+        id: metro_prepare
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.native_build.outputs.cache_usable == 'true' && steps.metro_cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          root="$HOME/.lift-ios-cache"
+          metro_root="$root/metro-cache"
+          [[ ! -L "$root" && ! -L "$metro_root" && -d "$metro_root" ]] || exit 0
+          [[ -n "$(find "$metro_root" -type f -print -quit)" ]] || exit 0
+          echo 'metro_ready=true' >> "$GITHUB_OUTPUT"
+      - name: Seed launch-only Metro cache
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.metro_cache.outputs.cache-hit != 'true' && steps.metro_prepare.outputs.metro_ready == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *metro_cache_path
+          key: *metro_cache_key
       - name: Seed verified prebuilt pod archives
         if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.prebuilt_pods.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -333,6 +392,30 @@ jobs:
         with:
           path: *maestro_cache_path
           key: *maestro_cache_key
+      # Warm the E2E API dependency tarballs from a clean copy of the API manifest and lockfile so the
+      # checked-out source stays untouched; scripts never run and nothing here executes API code.
+      - name: Warm verified E2E API npm cache
+        id: api_deps_warm
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.api_deps_lookup.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          root="$HOME/.lift-ios-cache"
+          api_cache="$root/api-npm"
+          [[ ! -L "$root" && ( ! -e "$root" || -d "$root" ) ]] || exit 0
+          rm -rf -- "$api_cache"
+          mkdir -p "$api_cache"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cp source/services/api/package.json source/services/api/package-lock.json "$tmp/"
+          npm ci --prefix "$tmp" --cache "$HOME/.lift-ios-cache/api-npm" --no-audit --no-fund --ignore-scripts --prefer-offline
+          [[ ! -L "$api_cache" && -n "$(find "$api_cache" -type f -print -quit)" ]] || exit 0
+          echo 'api_npm_ready=true' >> "$GITHUB_OUTPUT"
+      - name: Seed verified E2E API npm cache
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.api_deps_lookup.outputs.cache-hit != 'true' && steps.api_deps_warm.outputs.api_npm_ready == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *api_deps_path
+          key: *api_deps_key
       - name: native executed ${{ steps.native_identity.outputs.input_digest }}
         if: ${{ success() && steps.native_build.outcome == 'success' && steps.native_identity.outputs.input_digest != '' }}
         env:
