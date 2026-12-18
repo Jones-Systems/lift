@@ -21,6 +21,11 @@ on:
       - 'apps/form/metro.config.*'
       - 'apps/form/modules/**'
       - '!apps/form/modules/**/*.md'
+      - 'apps/form/assets/**'
+      - '!apps/form/assets/**/*.md'
+      - 'apps/form/plugins/**'
+      - '!apps/form/plugins/**/*.md'
+      - 'apps/form/scripts/native-fingerprint.mjs'
       - 'apps/form/scripts/ci-ios-simulator.py'
       - '.github/workflows/form-ios-simulator.yml'
   pull_request:
@@ -129,6 +134,13 @@ jobs:
           MODULES_NATIVE: ${{ hashFiles('source/apps/form/modules/**/*.podspec', 'source/apps/form/modules/**/app.plugin.*', 'source/apps/form/modules/**/expo-module.config.json') }}
           DRIVER: ${{ hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py') }}
           API_LOCK: ${{ hashFiles('source/services/api/package-lock.json') }}
+          # Native shell locator inputs: app manifest, every local module, plugin and bundled asset
+          # file, and the native fingerprint script. plugins/ and assets/ are optional ('none').
+          PKG_JSON: ${{ hashFiles('source/apps/form/package.json') }}
+          SHELL_MODULES: ${{ hashFiles('source/apps/form/modules/**', '!source/apps/form/modules/**/*.md') }}
+          SHELL_PLUGINS: ${{ hashFiles('source/apps/form/plugins/**', '!source/apps/form/plugins/**/*.md') || 'none' }}
+          SHELL_ASSETS: ${{ hashFiles('source/apps/form/assets/**', '!source/apps/form/assets/**/*.md') || 'none' }}
+          FINGERPRINT_SCRIPT: ${{ hashFiles('source/apps/form/scripts/native-fingerprint.mjs') }}
           # babel.config.* and metro.config.* are optional; hashFiles() is empty when neither exists.
           METRO_CFG: ${{ hashFiles('source/apps/form/babel.config.*', 'source/apps/form/metro.config.*') || 'none' }}
         shell: bash
@@ -160,6 +172,7 @@ jobs:
           # (the Xcode, SDK, Node and CocoaPods versions are); it stays in the driver manifest only.
           toolchain="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          raw_driver="$DRIVER"
           sim_driver="${SIM_DRIVER:-tooling/apps/form/scripts/ci-ios-simulator.py}"
           if compatible_driver="$(python3 -B "$sim_driver" --cache-key-driver "$DRIVER" 2>/dev/null)" &&
              [[ "$compatible_driver" =~ ^[0-9a-f]{64}$ ]]; then
@@ -177,7 +190,20 @@ jobs:
           sim_spec="$(python3 -B -c 'import ast, pathlib, sys; t = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")); v = {n.targets[0].id: ast.literal_eval(n.value) for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("SIMULATOR_RUNTIME", "SIMULATOR_DEVICE_TYPE", "SLIM_SIMULATOR_DISABLED_JOBS")}; assert len(v) == 3; print("\n".join([v["SIMULATOR_RUNTIME"], v["SIMULATOR_DEVICE_TYPE"], *v["SLIM_SIMULATOR_DISABLED_JOBS"]]))' "$sim_driver")" || exit 0
           sim_image="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$sim_spec" | shasum -a 256 | cut -c1-16)"
           [[ "$sim_image" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          # Native shell locator (Layer 1, exact key only). It hashes the exact driver bytes rather than
+          # the pinned compatible digest, so each driver revision re-seeds shells whose Layer 2
+          # fingerprint it changes. Invalid shell inputs only omit shell_key; other caches stay enabled.
+          shell_key=''
+          SHELL_PLUGINS="${SHELL_PLUGINS:-none}"
+          SHELL_ASSETS="${SHELL_ASSETS:-none}"
+          if [[ "$raw_driver" =~ ^[0-9a-f]{64}$ && "$PKG_JSON" =~ ^[0-9a-f]{64}$ && "$SHELL_MODULES" =~ ^[0-9a-f]{64}$ && "$FINGERPRINT_SCRIPT" =~ ^[0-9a-f]{64}$ && "$SHELL_PLUGINS" =~ ^([0-9a-f]{64}|none)$ && "$SHELL_ASSETS" =~ ^([0-9a-f]{64}|none)$ ]]; then
+            shell_key="$(printf '%s\n' "$toolchain" "$raw_driver" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$PKG_JSON" "$SHELL_MODULES" "$SHELL_PLUGINS" "$SHELL_ASSETS" "$FINGERPRINT_SCRIPT" | shasum -a 256 | cut -c1-16)"
+            [[ "$shell_key" =~ ^[0-9a-f]{16}$ ]] || shell_key=''
+          fi
           printf 'enabled=true\ntoolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\napi_toolchain=%s\napi_deps=%s\nprebuilt_pods=%s\nmetro_key=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$api_toolchain" "$api_deps" "$prebuilt_pods" "$metro_key" "$sim_image" >> "$GITHUB_OUTPUT"
+          if [[ -n "$shell_key" ]]; then
+            printf 'shell_key=%s\n' "$shell_key" >> "$GITHUB_OUTPUT"
+          fi
       - name: Restore verified download caches
         id: downloads
         if: steps.cache_keys.outputs.toolchain != ''
@@ -243,6 +269,24 @@ jobs:
           path: &api_deps_path ~/.lift-ios-cache/api-npm
           key: &api_deps_key lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_deps }}
           lookup-only: true
+      # Native shell locators: exact key, lookup-only, no restore-keys. No job restores a shell for
+      # execution yet; a launch-shell miss runs the driver's live round-trip proof inside scratch.
+      - name: Check verified launch native shell
+        id: shell_launch_lookup
+        if: steps.cache_keys.outputs.shell_key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &shell_launch_path ~/.lift-ios-cache/shell-launch
+          key: &shell_launch_key lift-ios-shell-v1-launch-${{ steps.cache_keys.outputs.shell_key }}
+          lookup-only: true
+      - name: Check verified E2E native shell
+        id: shell_e2e_lookup
+        if: ${{ github.job == 'seed' && steps.cache_keys.outputs.shell_key != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &shell_e2e_path ~/.lift-ios-cache/shell-e2e
+          key: &shell_e2e_key lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}
+          lookup-only: true
       - name: Build and launch exact source
         id: native_build
         timeout-minutes: 55
@@ -253,6 +297,10 @@ jobs:
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
           METRO_MATCHED: ${{ steps.metro_cache.outputs.cache-matched-key }}
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
+          PROVE_SHELL: ${{ steps.shell_launch_lookup.outputs.cache-hit != 'true' }}
+          SHELL_SEED: ${{ github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.cache_keys.outputs.shell_key != '' }}
+          SHELL_LAUNCH_HIT: ${{ steps.shell_launch_lookup.outputs.cache-hit }}
+          SHELL_E2E_HIT: ${{ steps.shell_e2e_lookup.outputs.cache-hit }}
         shell: bash
         run: |
           root="$HOME/.lift-ios-cache"
@@ -278,7 +326,21 @@ jobs:
             cache_args=(--cache-root "$root")
             echo 'cache_usable=true' >> "$GITHUB_OUTPUT"
           fi
-          python3 tooling/apps/form/scripts/ci-ios-simulator.py --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 --cache-mode "$cache_mode" "${cache_args[@]}"
+          # A launch-shell miss proves this build's native shell by live recomposition inside scratch.
+          # Only the trusted seed publishes proven shells, and only for exact keys its lookups missed.
+          shell_args=()
+          if [[ "$PROVE_SHELL" == "true" ]]; then
+            shell_args+=(--prove-shell-on-miss)
+          fi
+          if [[ "$JOB_NAME" == "seed" && "$SHELL_SEED" == "true" ]]; then
+            if [[ "$SHELL_LAUNCH_HIT" != "true" ]]; then
+              shell_args+=(--save-shell-dir "$root/shell-launch")
+            fi
+            if [[ "$SHELL_E2E_HIT" != "true" ]]; then
+              shell_args+=(--save-e2e-shell-dir "$root/shell-e2e")
+            fi
+          fi
+          python3 tooling/apps/form/scripts/ci-ios-simulator.py --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 --cache-mode "$cache_mode" "${cache_args[@]}" "${shell_args[@]}"
       - name: Report archive restores and compiler reuse
         if: always()
         env:
@@ -416,6 +478,42 @@ jobs:
         with:
           path: *api_deps_path
           key: *api_deps_key
+      # The driver stages a shell into the cache root only after its byte-identical round-trip proof;
+      # publish exactly those complete, digest-consistent shells from this successful seed run.
+      - name: Check verified native shell staging
+        id: shell_prepare
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.cache_keys.outputs.shell_key != '' }}
+        shell: bash
+        run: |
+          root="$HOME/.lift-ios-cache"
+          [[ ! -L "$root" && -d "$root" ]] || exit 0
+          for kind in launch e2e; do
+            dir="$root/shell-$kind"
+            ready=true
+            [[ ! -L "$dir" && -d "$dir" ]] || ready=false
+            for name in shell.tar.gz shell.sha256 metadata.json; do
+              [[ "$ready" == true && ! -L "$dir/$name" && -f "$dir/$name" && -s "$dir/$name" ]] || ready=false
+            done
+            if [[ "$ready" == true ]]; then
+              digest="$(shasum -a 256 "$dir/shell.tar.gz" | cut -c1-64)"
+              [[ "$digest" =~ ^[0-9a-f]{64}$ && "$digest" == "$(<"$dir/shell.sha256")" ]] || ready=false
+            fi
+            if [[ "$ready" == true ]]; then
+              echo "${kind}_ready=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+      - name: Seed verified launch native shell
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.shell_launch_lookup.outputs.cache-hit != 'true' && steps.shell_prepare.outputs.launch_ready == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *shell_launch_path
+          key: *shell_launch_key
+      - name: Seed verified E2E native shell
+        if: ${{ success() && github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.shell_e2e_lookup.outputs.cache-hit != 'true' && steps.shell_prepare.outputs.e2e_ready == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *shell_e2e_path
+          key: *shell_e2e_key
       - name: native executed ${{ steps.native_identity.outputs.input_digest }}
         if: ${{ success() && steps.native_build.outcome == 'success' && steps.native_identity.outputs.input_digest != '' }}
         env:

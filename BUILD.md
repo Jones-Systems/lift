@@ -79,7 +79,8 @@ seeded only by
 verified `build/lift` builds — automatically on `push` to `build/lift` for
 cache-key paths (`apps/form/package-lock.json`, `services/api/package-lock.json`,
 `apps/form/app.json`, `apps/form/app.config.ts`, `apps/form/babel.config.*`,
-`apps/form/metro.config.*`, `apps/form/modules/**`,
+`apps/form/metro.config.*`, `apps/form/modules/**`, `apps/form/assets/**`,
+`apps/form/plugins/**` (excluding Markdown), `apps/form/scripts/native-fingerprint.mjs`,
 `apps/form/scripts/ci-ios-simulator.py`,
 `.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Cache
 keys hash the OS image name (`$ImageOS`), Xcode, SDK, Node and CocoaPods
@@ -124,6 +125,42 @@ slim-boot fallback on pre-acceptance warm-hit failures), guards
 `devicePair` `SIGABRT` race, confirms positive UDID absence before removing
 per-UDID temp state dirs, and overlaps owned scratch and simulator cleanup on
 every exit path.
+
+Verified Native Shells are seeded and proven but **never reused**: every
+consumer still runs the full `pod install` and `xcodebuild`, and no built
+product is restored for execution. A shell is `Form.app` with only the outputs
+of the "Bundle React Native code and images" phase removed (`main.jsbundle`,
+`main.jsbundle.map` and `assets/`), packed as a deterministic PAX tar (sorted
+entries, uid/gid 0, empty owner names, mtime 0, regular files only, relative
+in-tree symlinks only) inside a gzip with mtime 0 and no file name, next to
+`shell.sha256` and a `metadata.json` entry manifest (path, type, mode, size and
+SHA-256 or symlink target). Two layers identify a shell. Layer 1 is the
+exact-key-only cache locator `lift-ios-shell-v1-{launch,e2e}-<shell_key>`,
+checked with `lookup-only: true` and no `restore-keys:`; `shell_key` hashes the
+toolchain, the raw driver digest, the app lockfile, `package.json`, `app.json`,
+the app config, `modules/**`, `plugins/**`, `assets/**` and
+`scripts/native-fingerprint.mjs`, and is simply omitted (leaving every other
+cache enabled) when any input cannot be hashed. Layer 2 is a deep fingerprint
+the driver computes after prebuild and before `pod install`: the exact driver
+bytes, the absolute app path, Xcode/clang/swiftc/SDK/CocoaPods/Node identities,
+the pinned template, every generated `ios/` entry (path, mode, bytes and
+symlink target), the autolinking resolution, `native-fingerprint.mjs` output,
+the `hermesc` binary and the bundle-phase scripts, finalized with the build
+mode, the embedded API origin and, for E2E, this invocation's DER
+entitlements. On a Layer 1 miss, launch builds (and the `seed` job) and E2E
+builds run `--prove-shell-on-miss`: the driver packs the shell inside owned
+scratch, moves the built `Form.app` aside, extracts the shell at the same
+product path, replays the real bundle phase script from the generated
+`project.pbxproj` with the Form target's `xcodebuild -showBuildSettings`
+environment, requires that the phase writes nothing but stripped paths and that
+the recomposed app equals the `xcodebuild` product byte for byte, then restores
+and re-verifies the original product. Only the trusted `seed` job publishes
+proven shells, from `--save-shell-dir` (launch) and `--save-e2e-shell-dir`
+(an incremental `SKIP_BUNDLING=1` E2E relink of the accepted launch build, with
+the stale launch `EXConstants` `app.config` removed and E2E signing
+re-verified, proven against that relink with only the JS bundle allowed to
+differ). Any failure clears both staging directories, and the save steps
+publish only complete staging whose archive matches `shell.sha256`.
 
 ## 3-Lane + Asynchronous Trunk-Sync
 
@@ -247,7 +284,10 @@ cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v6-*`,
 exact-key `lift-maestro-v1-*` caches seeded exclusively by
 `form-ios-simulator.yml`'s `seed` job, builds with `--jobs 2 --cache-mode read`,
 and re-verifies the cached Maestro archive against its pinned SHA-256 via
-`LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch. After
+`LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch. It looks
+up (never restores) the exact-key `lift-ios-shell-v1-e2e-*` locator and, on a
+miss, passes `--prove-shell-on-miss` so the E2E build proves its own native
+shell round trip inside scratch. After
 `xcodebuild` finishes, the Maestro install and its Java/Maestro version probes
 run in the background while the simulator boots, and are cancelled and reaped
 if boot fails. The evidence manifest and `summary.md` add per-command-type

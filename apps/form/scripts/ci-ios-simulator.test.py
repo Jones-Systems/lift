@@ -8,9 +8,12 @@ import os
 import plistlib
 from pathlib import Path
 import signal
+import shutil
+import stat
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -914,7 +917,7 @@ class CacheTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
 
-    def launch(self, case, *, cache=None, jobs=None, cache_mode=None, capture_override=None):
+    def launch(self, case, *, cache=None, jobs=None, cache_mode=None, capture_override=None, extra=None):
         from types import SimpleNamespace
         import tarfile
         source = self.parent / (case + '-source')
@@ -932,6 +935,8 @@ class CacheTests(unittest.TestCase):
             args.jobs = jobs
         if cache_mode is not None:
             args.cache_mode = cache_mode
+        for name, value in (extra or {}).items():
+            setattr(args, name, value)
         seen = {'downloads': 0}
         def capture(command, **kwargs):
             if capture_override is not None:
@@ -1102,6 +1107,135 @@ class CacheTests(unittest.TestCase):
         for name in ci.CACHE_METRIC_DIRS:
             self.assertIn(name.replace('-', '_') + '_final_mb', manifest['cache'])
         self.assertTrue((cache / 'expo-template' / Path(ci.TEMPLATE_URL).name).is_file())
+
+    def shell_patches(self, calls, *, produce=None, e2e_seed=None):
+        def base(**kwargs):
+            calls.setdefault('base', []).append(kwargs)
+            return {'base_sha256': 'c' * 64, 'hermesc_sha256': 'd' * 64}
+
+        def default_produce(**kwargs):
+            calls.setdefault('produce', []).append(kwargs)
+            return {'status': 'passed', 'mode': kwargs['mode'], 'saved': kwargs['save_dir'] is not None}
+
+        def default_e2e_seed(**kwargs):
+            calls.setdefault('e2e_seed', []).append(kwargs)
+            calls.setdefault('order', []).append('e2e-shell')
+            return {'status': 'passed', 'mode': 'e2e', 'reference': 'relink'}
+
+        def cleanup(device, manifest, **kwargs):
+            calls.setdefault('order', []).append('cleanup')
+            manifest['simulator_removed'] = True
+
+        from contextlib import ExitStack
+        stack = ExitStack()
+        stack.enter_context(patch.object(ci, 'native_shell_layer2_base', side_effect=base))
+        stack.enter_context(patch.object(ci, 'produce_native_shell', side_effect=produce or default_produce))
+        stack.enter_context(patch.object(ci, 'seed_incremental_e2e_native_shell',
+                                         side_effect=e2e_seed or default_e2e_seed))
+        stack.enter_context(patch.object(ci, 'cleanup_simulator', side_effect=cleanup))
+        stack.enter_context(patch.object(ci, 'save_expo_modules_jsi_cache'))
+        stack.enter_context(patch.object(ci, 'save_prebuilt_pods_cache'))
+        return stack
+
+    def test_prove_shell_on_miss_proves_inside_scratch_and_publishes_nothing(self):
+        calls = {}
+        with self.shell_patches(calls):
+            manifest, seen = self.launch('shell-prove', extra={'prove_shell_on_miss': True})
+        self.assertEqual(manifest['status'], 'passed')
+        self.assertEqual(manifest['native_shell'], {'schema': ci.NATIVE_SHELL_SCHEMA, 'prove_on_miss': True,
+                                                    'save_launch': False, 'save_e2e': False, 'reuse': False})
+        self.assertEqual(manifest['native_shell_proof'], {'status': 'passed', 'mode': 'launch', 'saved': False})
+        self.assertIn('native-shell', manifest['stage_seconds'])
+        self.assertNotIn('native_shell_e2e_proof', manifest)
+        [base] = calls['base']
+        self.assertEqual(set(base['toolchain']), {'xcode', 'sdk', 'node', 'pods'})
+        self.assertTrue(base['autolinking'].startswith('FormSpeech'))
+        [produce] = calls['produce']
+        self.assertIsNone(produce['save_dir'])
+        self.assertIsNone(produce['expected_der'])
+        self.assertEqual(produce['mode'], 'launch')
+        self.assertEqual(produce['api_url'], 'http://127.0.0.1:9')
+        self.assertEqual(produce['layer2_sha256'], ci.compute_native_shell_layer2_digest(
+            {'base_sha256': 'c' * 64}, mode='launch', api_url='http://127.0.0.1:9'))
+        self.assertEqual(produce['hermesc_sha256'], 'd' * 64)
+        # Packing and the proof happen under owned scratch with the exact build's settings.
+        self.assertIn(Path(seen['scratch']), Path(produce['work_dir']).parents)
+        self.assertEqual(produce['built'].name, 'Form.app')
+        command = produce['settings_command']
+        self.assertEqual(command[-2:], ['-showBuildSettings', '-json'])
+        self.assertNotIn('build', command)
+        self.assertEqual(command[1:-2], [arg for arg in seen['xcodebuild'][1:-1]
+                                         if arg not in ('-jobs', '1', '-showBuildTimingSummary')])
+        self.assertNotIn('e2e_seed', calls)
+        self.assertTrue(manifest['scratch_removed'])
+
+    def test_default_build_never_fingerprints_or_packs_a_native_shell(self):
+        calls = {}
+        with self.shell_patches(calls):
+            manifest, _ = self.launch('shell-default')
+        self.assertEqual(calls, {'order': ['cleanup']})
+        for key in ('native_shell', 'native_shell_proof', 'native_shell_layer2_inputs', 'native_shell_e2e_proof'):
+            self.assertNotIn(key, manifest)
+
+    def test_seed_publishes_both_shells_after_launch_acceptance(self):
+        calls = {}
+        cache = self.parent.absolute() / 'seed-cache'
+        save_launch, save_e2e = cache / 'shell-launch', cache / 'shell-e2e'
+        with self.shell_patches(calls):
+            manifest, _ = self.launch('shell-seed', cache=cache, jobs=2, cache_mode='write', extra={
+                'prove_shell_on_miss': True, 'save_shell_dir': str(save_launch),
+                'save_e2e_shell_dir': str(save_e2e)})
+        self.assertEqual(manifest['status'], 'passed')
+        self.assertEqual(calls['produce'][0]['save_dir'], save_launch)
+        [seed] = calls['e2e_seed']
+        self.assertEqual(seed['save_dir'], save_e2e)
+        self.assertEqual(seed['base'], {'base_sha256': 'c' * 64, 'hermesc_sha256': 'd' * 64})
+        self.assertEqual(seed['jobs'], 2)
+        self.assertIn('COMPILATION_CACHE_ENABLE_CACHING=YES', seed['xcode_overrides'])
+        # The simulator is released once, before the E2E relink, and never cleaned twice.
+        self.assertEqual(calls['order'], ['cleanup', 'e2e-shell'])
+        self.assertEqual(manifest['native_shell_e2e_proof']['reference'], 'relink')
+        self.assertIn('native-shell-e2e', manifest['stage_seconds'])
+
+    def test_seed_failure_clears_every_staged_shell_before_exit(self):
+        calls = {}
+        cache = self.parent.absolute() / 'abort-cache'
+        save_launch, save_e2e = cache / 'shell-launch', cache / 'shell-e2e'
+
+        def produce(**kwargs):
+            kwargs['save_dir'].mkdir(parents=True)
+            (kwargs['save_dir'] / 'shell.tar.gz').write_bytes(b'proven')
+            return {'status': 'passed', 'mode': 'launch', 'saved': True}
+
+        def e2e_seed(**kwargs):
+            kwargs['save_dir'].mkdir(parents=True)
+            (kwargs['save_dir'] / 'shell.tar.gz').write_bytes(b'partial')
+            raise RuntimeError('E2E relink failed')
+
+        with self.shell_patches(calls, produce=produce, e2e_seed=e2e_seed), \
+                self.assertRaisesRegex(RuntimeError, 'E2E relink failed'):
+            self.launch('shell-abort', cache=cache, cache_mode='write', extra={
+                'save_shell_dir': str(save_launch), 'save_e2e_shell_dir': str(save_e2e)})
+        self.assertFalse(os.path.lexists(save_launch))
+        self.assertFalse(os.path.lexists(save_e2e))
+        manifest = json.loads((self.parent / 'shell-abort-evidence/manifest.json').read_text())
+        self.assertEqual(manifest['status'], 'failed')
+        self.assertEqual(manifest['stage'], 'native-shell-e2e')
+        self.assertEqual(manifest['error'], 'E2E relink failed')
+
+    def test_shell_seeding_requires_write_mode_and_a_launch_build(self):
+        for case, cache_mode, extra, message in (
+                ('shell-read', 'read', {}, 'trusted write cache mode'),
+                ('shell-e2e-mode', 'write', {'mode': 'e2e'}, 'only from a launch build')):
+            stale = self.parent / (case + '-shells')
+            stale.mkdir()
+            (stale / 'metadata.json').write_text('stale')
+            calls = {}
+            key = 'save_shell_dir' if cache_mode == 'read' else 'save_e2e_shell_dir'
+            with self.subTest(case=case), self.shell_patches(calls), self.assertRaisesRegex(ValueError, message):
+                self.launch(case, cache_mode=cache_mode, extra={**extra, key: str(stale)})
+            self.assertFalse(os.path.lexists(stale))
+            self.assertNotIn('base', calls)
 
     def test_toolchain_probe_failure_propagates_from_parallel_identity_checks(self):
         def failing_pod(command):
@@ -2716,6 +2850,504 @@ exports.project = path => {
         self.assertEqual(du.call_args.args[0], ['du', '-sk', str(self.parent)])
         with patch.object(ci.subprocess, 'check_output', side_effect=OSError):
             self.assertEqual(ci.directory_mb(self.parent), 1.0)
+
+
+LAUNCH_ORIGIN = 'http://127.0.0.1:9'
+TOOLCHAIN = {'xcode': 'Xcode 27.0\nBuild version 27A266a', 'sdk': '27.0', 'node': 'v24.22.3', 'pods': '1.17.0'}
+
+
+def write_form_app(parent, *, bundle=b'hermes-bytecode'):
+    app = Path(parent) / 'Form.app'
+    (app / 'Frameworks/Lib.framework').mkdir(parents=True)
+    (app / 'Form').write_bytes(b'\xcf\xfa\xed\xfe form executable')
+    os.chmod(app / 'Form', 0o755)
+    (app / 'Info.plist').write_bytes(plistlib.dumps(APP_INFO))
+    (app / 'Frameworks/Lib.framework/Lib').write_bytes(b'library')
+    (app / 'Frameworks/Lib.framework/Current').symlink_to('Lib')
+    (app / 'EXConstants.bundle').mkdir()
+    (app / 'EXConstants.bundle/app.config').write_text('{"name":"Form"}')
+    (app / 'main.jsbundle').write_bytes(bundle)
+    (app / 'assets/node_modules/icons').mkdir(parents=True)
+    (app / 'assets/node_modules/icons/back.png').write_bytes(b'png')
+    return app
+
+
+def pbx_string(value):
+    return value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+
+
+class NativeShellTests(unittest.TestCase):
+    """Verified Native Shell packing, Layer 2 fingerprint and live round-trip proof (reuse stays off)."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='form-ci-shell-', dir=Path(__file__).parent)
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def pack(self, app, dest, *, mode='launch', api_url=LAUNCH_ORIGIN, layer2='a' * 64):
+        work = self.root / 'pack-work'
+        work.mkdir(exist_ok=True)
+        return ci.pack_native_shell(app, dest, mode=mode, api_url=api_url, layer2_sha256=layer2,
+                                    pod_lock_sha256='b' * 64, work_dir=work)
+
+    def test_pack_is_deterministic_and_strips_only_bundle_outputs(self):
+        app = write_form_app(self.root / 'products')
+        first = self.pack(app, self.root / 'one')
+        for path in app.rglob('*'):
+            if not path.is_symlink():
+                os.utime(path, (1234567, 1234567))
+        second = self.pack(app, self.root / 'two')
+        self.assertEqual(first, second)
+        tar_one = (self.root / 'one' / ci.NATIVE_SHELL_TAR).read_bytes()
+        self.assertEqual(tar_one, (self.root / 'two' / ci.NATIVE_SHELL_TAR).read_bytes())
+        self.assertEqual(sorted(path.name for path in (self.root / 'one').iterdir()), sorted(ci.NATIVE_SHELL_FILES))
+        # gzip header: no embedded file name and mtime 0.
+        self.assertEqual(tar_one[:3], b'\x1f\x8b\x08')
+        self.assertEqual(tar_one[3] & 0x08, 0)
+        self.assertEqual(tar_one[4:8], b'\0\0\0\0')
+        self.assertEqual(first['tar_sha256'], ci.sha256(self.root / 'one' / ci.NATIVE_SHELL_TAR))
+        self.assertEqual((self.root / 'one' / ci.NATIVE_SHELL_SHA).read_text(), first['tar_sha256'] + '\n')
+        self.assertEqual(json.loads((self.root / 'one' / ci.NATIVE_SHELL_META).read_text()), first)
+        self.assertEqual(first['stripped_paths'], ['assets', 'assets/node_modules', 'assets/node_modules/icons',
+                                                   'assets/node_modules/icons/back.png', 'main.jsbundle'])
+        paths = [entry['path'] for entry in first['entries']]
+        self.assertEqual(paths, ['EXConstants.bundle', 'EXConstants.bundle/app.config', 'Form', 'Frameworks',
+                                 'Frameworks/Lib.framework', 'Frameworks/Lib.framework/Current',
+                                 'Frameworks/Lib.framework/Lib', 'Info.plist'])
+        index = {entry['path']: entry for entry in first['entries']}
+        self.assertEqual(index['Frameworks/Lib.framework/Current'], {
+            'path': 'Frameworks/Lib.framework/Current', 'type': 'symlink', 'target': 'Lib'})
+        self.assertEqual(index['Form']['mode'], 0o755)
+        self.assertEqual(first['executable_sha256'], ci.sha256(app / 'Form'))
+        self.assertEqual(first['info_plist_sha256'], ci.sha256(app / 'Info.plist'))
+        self.assertEqual(first['exconstants_sha256'], ci.sha256(app / 'EXConstants.bundle/app.config'))
+        self.assertEqual((first['schema'], first['mode'], first['api_url']), (ci.NATIVE_SHELL_SCHEMA, 'launch', LAUNCH_ORIGIN))
+        with tarfile.open(self.root / 'one' / ci.NATIVE_SHELL_TAR) as archive:
+            members = archive.getmembers()
+        self.assertEqual([member.name for member in members], paths)
+        for member in members:
+            self.assertEqual((member.mtime, member.uid, member.gid, member.uname, member.gname), (0, 0, 0, '', ''))
+            self.assertFalse(member.islnk())
+        # The built product is never modified and the staging copy is gone.
+        self.assertEqual((app / 'main.jsbundle').read_bytes(), b'hermes-bytecode')
+        self.assertEqual(list((self.root / 'pack-work').iterdir()), [])
+
+    def test_pack_rejects_escaping_symlinks_and_clears_the_destination(self):
+        for name, target in (('absolute', '/etc/hosts'), ('escaping', '../../outside')):
+            app = write_form_app(self.root / name)
+            (app / 'Frameworks/escape').symlink_to(target)
+            dest = self.root / (name + '-dest')
+            dest.mkdir()
+            (dest / ci.NATIVE_SHELL_META).write_text('stale')
+            with self.subTest(target=target), self.assertRaisesRegex(RuntimeError, 'symlink'):
+                self.pack(app, dest)
+            self.assertFalse(os.path.lexists(dest))
+        # A symlinked destination is refused and removed without touching what it points at.
+        outside = self.root / 'outside-dir'
+        outside.mkdir()
+        (outside / 'keep').write_text('untouched')
+        link = self.root / 'linked-dest'
+        link.symlink_to(outside)
+        with self.assertRaisesRegex(RuntimeError, 'symlinked native shell destination'):
+            self.pack(write_form_app(self.root / 'clean'), link)
+        self.assertFalse(os.path.lexists(link))
+        self.assertEqual((outside / 'keep').read_text(), 'untouched')
+        # Bundle outputs must be the expected kinds; a symlinked assets dir is not stripped blindly.
+        odd = write_form_app(self.root / 'odd')
+        shutil.rmtree(odd / 'assets')
+        (odd / 'assets').symlink_to('Frameworks')
+        with self.assertRaisesRegex(RuntimeError, 'not a directory'):
+            self.pack(odd, self.root / 'odd-dest')
+
+    def rewrite_tar(self, shell, members):
+        tar = shell / ci.NATIVE_SHELL_TAR
+        tar.unlink()
+        with tarfile.open(tar, 'w:gz') as archive:
+            for info, data in members:
+                archive.addfile(info, io.BytesIO(data) if data is not None else None)
+        digest = ci.sha256(tar)
+        metadata = json.loads((shell / ci.NATIVE_SHELL_META).read_text())
+        metadata['tar_sha256'] = digest
+        (shell / ci.NATIVE_SHELL_META).write_text(json.dumps(metadata))
+        (shell / ci.NATIVE_SHELL_SHA).write_text(digest + '\n')
+
+    def test_extract_validates_digests_members_and_rejects_hardlinks_and_escapes(self):
+        app = write_form_app(self.root / 'products')
+        shell = self.root / 'shell'
+        metadata = self.pack(app, shell)
+        (self.root / 'recomposed').mkdir()
+        extracted = ci.extract_native_shell(shell, self.root / 'recomposed' / 'Form.app')
+        self.assertEqual(extracted, metadata)
+        self.assertEqual(ci.native_shell_tree_entries(self.root / 'recomposed/Form.app'), metadata['entries'])
+        with self.assertRaisesRegex(RuntimeError, 'already exists'):
+            ci.extract_native_shell(shell, self.root / 'recomposed' / 'Form.app')
+
+        def fresh(name):
+            copy = self.root / name
+            shutil.copytree(shell, copy)
+            return copy
+
+        tampered = fresh('tampered')
+        with (tampered / ci.NATIVE_SHELL_TAR).open('ab') as stream:
+            stream.write(b'x')
+        with self.assertRaisesRegex(RuntimeError, 'archive digest mismatch'):
+            ci.extract_native_shell(tampered, self.root / 'x1')
+        wrong_sha = fresh('wrong-sha')
+        (wrong_sha / ci.NATIVE_SHELL_SHA).write_text('0' * 64 + '\n')
+        with self.assertRaisesRegex(RuntimeError, 'sha256 file mismatch'):
+            ci.extract_native_shell(wrong_sha, self.root / 'x2')
+
+        def info(name, kind, **fields):
+            member = tarfile.TarInfo(name)
+            member.type = kind
+            for key, value in fields.items():
+                setattr(member, key, value)
+            return member
+
+        hardlink = fresh('hardlink')
+        self.rewrite_tar(hardlink, [(info('EXConstants.bundle', tarfile.DIRTYPE, mode=0o755), None),
+                                    (info('EXConstants.bundle/app.config', tarfile.LNKTYPE, linkname='Form'), None)])
+        with self.assertRaisesRegex(RuntimeError, 'hardlink'):
+            ci.extract_native_shell(hardlink, self.root / 'x3')
+        escape = fresh('escape')
+        self.rewrite_tar(escape, [(info('EXConstants.bundle', tarfile.SYMTYPE, linkname='../../etc'), None)])
+        with self.assertRaisesRegex(RuntimeError, 'escaping'):
+            ci.extract_native_shell(escape, self.root / 'x4')
+        traversal = fresh('traversal')
+        self.rewrite_tar(traversal, [(info('../Form', tarfile.REGTYPE, size=1), b'x')])
+        with self.assertRaisesRegex(RuntimeError, 'unsafe native shell path'):
+            ci.extract_native_shell(traversal, self.root / 'x5')
+        extra = fresh('extra')
+        self.rewrite_tar(extra, [(info('Form', tarfile.REGTYPE, size=1, mode=0o755), b'x')])
+        with self.assertRaisesRegex(RuntimeError, 'differ from its manifest'):
+            ci.extract_native_shell(extra, self.root / 'x6')
+        self.assertFalse(os.path.lexists(self.root / 'x6'))
+        bundled = fresh('bundled')
+        meta = json.loads((bundled / ci.NATIVE_SHELL_META).read_text())
+        meta['entries'].append({'path': 'main.jsbundle', 'type': 'file', 'mode': 0o644, 'size': 1, 'sha256': 'a' * 64})
+        (bundled / ci.NATIVE_SHELL_META).write_text(json.dumps(meta))
+        with self.assertRaisesRegex(RuntimeError, 'bundle-owned'):
+            ci.read_native_shell(bundled)
+        # Same names but different bytes: the post-extraction manifest check fails closed.
+        swapped = fresh('swapped')
+        meta = json.loads((swapped / ci.NATIVE_SHELL_META).read_text())
+        for entry in meta['entries']:
+            if entry['path'] == 'Form':
+                entry['sha256'] = '0' * 64
+        (swapped / ci.NATIVE_SHELL_META).write_text(json.dumps(meta))
+        with self.assertRaisesRegex(RuntimeError, 'differs from its manifest: Form'):
+            ci.extract_native_shell(swapped, self.root / 'x7')
+
+    def layer2_fixture(self):
+        app = self.root / 'app'
+        (app / 'ios/Form.xcodeproj').mkdir(parents=True)
+        (app / 'ios/Form.xcodeproj/project.pbxproj').write_text('// pbxproj')
+        (app / 'ios/Podfile').write_text('platform :ios')
+        (app / 'ios/Form/Supporting').mkdir(parents=True)
+        (app / 'ios/Form/Supporting/Expo.plist').write_text('<plist/>')
+        hermesc = app / ci.NATIVE_SHELL_HERMESC
+        hermesc.parent.mkdir(parents=True)
+        hermesc.write_bytes(b'hermesc-1')
+        xcode_script = app / ci.NATIVE_SHELL_BUNDLE_SCRIPTS[0][0]
+        xcode_script.parent.mkdir(parents=True)
+        xcode_script.write_text('#!/bin/bash\n')
+        driver = self.root / 'driver.py'
+        driver.write_text('driver-1')
+        return app, driver
+
+    def layer2_base(self, app, driver, *, autolinking='{"modules":["FormHealth"]}', fingerprint='{"fingerprint":"1"}',
+                    toolchain=TOOLCHAIN, clang='Apple clang 27'):
+        def capture(command, **kwargs):
+            self.assertEqual(command, ['node', 'scripts/native-fingerprint.mjs'])
+            self.assertEqual(kwargs['cwd'], app)
+            return fingerprint
+
+        def probes(commands, **kwargs):
+            self.assertEqual(commands, [['xcrun', 'clang', '--version'], ['xcrun', 'swiftc', '--version']])
+            return [clang, 'Swift 7']
+
+        with patch.object(ci, 'capture', side_effect=capture), \
+             patch.object(ci, 'parallel_captures', side_effect=probes):
+            return ci.native_shell_layer2_base(app=app, env={}, autolinking=autolinking,
+                                               toolchain=toolchain, driver_path=driver)
+
+    def test_layer2_digest_tracks_every_native_input_mode_origin_and_entitlement(self):
+        app, driver = self.layer2_fixture()
+        reference = self.layer2_base(app, driver)
+        self.assertEqual(self.layer2_base(app, driver), reference)
+        self.assertEqual(reference['hermesc_sha256'], ci.sha256(app / ci.NATIVE_SHELL_HERMESC))
+        self.assertEqual(reference['driver_sha256'], ci.sha256(driver))
+        self.assertEqual(reference['ios_entry_count'], 6)
+        changed = {
+            'autolinking': self.layer2_base(app, driver, autolinking='{"modules":[]}')['base_sha256'],
+            'fingerprint': self.layer2_base(app, driver, fingerprint='{"fingerprint":"2"}')['base_sha256'],
+            'clang': self.layer2_base(app, driver, clang='Apple clang 28')['base_sha256'],
+            'xcode': self.layer2_base(app, driver, toolchain={**TOOLCHAIN, 'xcode': 'Xcode 27.1'})['base_sha256'],
+            'pods': self.layer2_base(app, driver, toolchain={**TOOLCHAIN, 'pods': '1.17.1'})['base_sha256'],
+        }
+
+        def edited(path, data=None, mode=None):
+            original = path.read_bytes() if path.exists() else None
+            original_mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
+            if data is not None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            if mode is not None:
+                os.chmod(path, mode)
+            try:
+                return self.layer2_base(app, driver)['base_sha256']
+            finally:
+                if original is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(original)
+                    os.chmod(path, original_mode)
+
+        changed['ios-file'] = edited(app / 'ios/Form/Supporting/Expo.plist', b'<plist>edited</plist>')
+        changed['ios-mode'] = edited(app / 'ios/Podfile', mode=0o600)
+        changed['ios-new-file'] = edited(app / 'ios/Form/Generated.swift', b'// new')
+        changed['hermesc'] = edited(app / ci.NATIVE_SHELL_HERMESC, b'hermesc-2')
+        changed['react-native-xcode'] = edited(app / ci.NATIVE_SHELL_BUNDLE_SCRIPTS[0][0], b'#!/bin/bash\nexit 0\n')
+        changed['app-config-script'] = edited(app / 'node_modules/expo-constants/scripts/get-app-config-ios.sh', b'#!/bin/sh\n')
+        changed['driver'] = edited(driver, b'driver-2')
+        self.assertEqual(self.layer2_base(app, driver), reference)
+        for name, value in changed.items():
+            self.assertNotEqual(value, reference['base_sha256'], name)
+        self.assertEqual(len(set(changed.values())), len(changed))
+        digest = ci.compute_native_shell_layer2_digest
+        launch = digest(reference, mode='launch', api_url=LAUNCH_ORIGIN)
+        e2e_digest = digest(reference, mode='e2e', api_url='http://127.0.0.1:47621', expected_der=NATIVE_DER)
+        variants = [
+            digest(reference, mode='launch', api_url='http://127.0.0.1:47621'),
+            e2e_digest,
+            digest(reference, mode='e2e', api_url=LAUNCH_ORIGIN, expected_der=NATIVE_DER),
+            digest(reference, mode='e2e', api_url='http://127.0.0.1:47621', expected_der=NATIVE_DER + b'\0'),
+            digest({**reference, 'base_sha256': changed['hermesc']}, mode='launch', api_url=LAUNCH_ORIGIN),
+        ]
+        self.assertEqual(len({launch, *variants}), 1 + len(variants))
+        self.assertEqual(digest(reference, mode='launch', api_url=LAUNCH_ORIGIN), launch)
+        for kwargs in ({'mode': 'e2e', 'api_url': LAUNCH_ORIGIN},
+                       {'mode': 'launch', 'api_url': LAUNCH_ORIGIN, 'expected_der': NATIVE_DER},
+                       {'mode': 'debug', 'api_url': LAUNCH_ORIGIN},
+                       {'mode': 'launch', 'api_url': ''}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                digest(reference, **kwargs)
+        with self.assertRaises(ValueError):
+            digest({'base_sha256': 'nope'}, mode='launch', api_url=LAUNCH_ORIGIN)
+
+    def test_layer2_fails_closed_without_hermesc_or_with_escaping_ios_links(self):
+        app, driver = self.layer2_fixture()
+        (app / ci.NATIVE_SHELL_HERMESC).unlink()
+        with self.assertRaisesRegex(RuntimeError, 'missing required native shell input'):
+            self.layer2_base(app, driver)
+        app, driver = self.root / 'app', self.root / 'driver.py'
+        (app / ci.NATIVE_SHELL_HERMESC).write_bytes(b'hermesc-1')
+        (app / ci.NATIVE_SHELL_BUNDLE_SCRIPTS[0][0]).unlink()
+        with self.assertRaisesRegex(RuntimeError, 'react-native-xcode.sh'):
+            self.layer2_base(app, driver)
+        (app / ci.NATIVE_SHELL_BUNDLE_SCRIPTS[0][0]).write_text('#!/bin/bash\n')
+        (app / 'ios/outside').symlink_to('../../secrets')
+        with self.assertRaisesRegex(RuntimeError, 'escaping native shell symlink'):
+            self.layer2_base(app, driver)
+        (app / 'ios/outside').unlink()
+        (app / 'ios/inside').symlink_to('Podfile')
+        self.assertRegex(self.layer2_base(app, driver)['base_sha256'], '^[0-9a-f]{64}$')
+
+    def proof_fixture(self, *, bundle=b'hermes-bytecode', script_extra='', settings=None):
+        app = self.root / 'source/apps/form'
+        (app / 'ios/Form.xcodeproj').mkdir(parents=True)
+        products = self.root / 'scratch/DerivedData/Build/Products/Release-iphonesimulator'
+        built = write_form_app(products, bundle=bundle)
+        hermesc = app / ci.NATIVE_SHELL_HERMESC
+        hermesc.parent.mkdir(parents=True)
+        hermesc.write_text('#!/bin/sh\nprintf "%s" "$PROOF_BUNDLE" > "$1"\n')
+        os.chmod(hermesc, 0o755)
+        script = ('[ -z "$SKIP_BUNDLING" ] || exit 7\n'
+                  '[ "$(pwd -P)" = "$(cd "$PROJECT_DIR" && pwd -P)" ] || exit 6\n'
+                  'case "$TMPDIR" in */proof/tmp) ;; *) exit 5 ;; esac\n'
+                  'dest="$CONFIGURATION_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"\n'
+                  '"$HERMES_CLI_PATH" "$dest/main.jsbundle"\n'
+                  'mkdir -p "$dest/assets/node_modules/icons"\n'
+                  "printf 'png' > \"$dest/assets/node_modules/icons/back.png\"\n" + script_extra)
+        (app / 'ios/Form.xcodeproj/project.pbxproj').write_text(
+            '/* Begin PBXShellScriptBuildPhase section */\n'
+            '\t\t00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */ = {\n'
+            '\t\t\tisa = PBXShellScriptBuildPhase;\n'
+            '\t\t\tname = "Bundle React Native code and images";\n'
+            '\t\t\tshellPath = /bin/sh;\n'
+            '\t\t\tshellScript = "' + pbx_string(script) + '";\n'
+            '\t\t};\n'
+            '\t\t08A4A3CD28434E44B6B9DE2E /* [CP] Check Pods Manifest.lock */ = {\n'
+            '\t\t\tisa = PBXShellScriptBuildPhase;\n'
+            '\t\t\tname = "[CP] Check Pods Manifest.lock";\n'
+            '\t\t\tshellPath = /bin/sh;\n'
+            '\t\t\tshellScript = "exit 1\\n";\n'
+            '\t\t};\n'
+            '/* End PBXShellScriptBuildPhase section */\n')
+        build_settings = {'CONFIGURATION': 'Release', 'PLATFORM_NAME': 'iphonesimulator',
+                          'UNLOCALIZED_RESOURCES_FOLDER_PATH': 'Form.app', 'CONFIGURATION_BUILD_DIR': str(products),
+                          'PODS_ROOT': str(app / 'ios/Pods'), 'PROJECT_DIR': str(app / 'ios'),
+                          'HERMES_CLI_PATH': str(hermesc), 'SKIP_BUNDLING': 'YES', 'not-an-env-name': 'ignored',
+                          **(settings or {})}
+        output = self.root / 'evidence'
+        output.mkdir(exist_ok=True)
+        return app, built, hermesc, build_settings, output
+
+    def prove(self, app, built, hermesc, build_settings, output, *, mode='launch', proof_bundle='hermes-bytecode',
+              reference='xcode', expected_der=None, hermesc_sha256=None, name='proof'):
+        work = self.root / ('work-' + name)
+        work.mkdir()
+        shell = work / 'shell'
+        api_url = LAUNCH_ORIGIN if mode == 'launch' else 'http://127.0.0.1:47621'
+        ci.pack_native_shell(built, shell, mode=mode, api_url=api_url, layer2_sha256='a' * 64,
+                             pod_lock_sha256='b' * 64, work_dir=work)
+        settings_command = ['xcodebuild', '-workspace', 'Form.xcworkspace', '-showBuildSettings', '-json']
+        commands = []
+
+        def capture(command, **kwargs):
+            commands.append(command)
+            return json.dumps([{'target': 'Pods-Form', 'buildSettings': {}},
+                               {'target': 'Form', 'action': 'build', 'buildSettings': build_settings}])
+
+        env = {'PATH': os.environ['PATH'], 'PROOF_BUNDLE': proof_bundle}
+        with patch.object(ci, 'capture', side_effect=capture), redirect_stdout(io.StringIO()):
+            receipt = ci.prove_native_shell_roundtrip(
+                built=built, shell_dir=shell, work_dir=work / 'proof', app=app, env=env,
+                settings_command=settings_command, mode=mode, layer2_sha256='a' * 64,
+                hermesc_sha256=hermesc_sha256 or ci.sha256(hermesc), output=output,
+                reference=reference, expected_der=expected_der)
+        self.assertEqual(commands, [settings_command])
+        return receipt
+
+    def test_round_trip_recomposes_byte_identical_app_with_the_real_bundle_phase(self):
+        app, built, hermesc, build_settings, output = self.proof_fixture()
+        original = ci.native_shell_tree_entries(built)
+        receipt = self.prove(app, built, hermesc, build_settings, output)
+        self.assertEqual(receipt['status'], 'passed')
+        self.assertEqual((receipt['mode'], receipt['reference'], receipt['layer2_sha256']), ('launch', 'xcode', 'a' * 64))
+        self.assertEqual(receipt['entry_count'], 8)
+        self.assertEqual(receipt['recomposed_entry_count'], len(original))
+        self.assertEqual(receipt['stripped_path_count'], 5)
+        self.assertEqual(receipt['main_jsbundle_sha256'], ci.sha256(built / 'main.jsbundle'))
+        self.assertEqual(receipt['hermesc_sha256'], ci.sha256(hermesc))
+        self.assertIsInstance(receipt['recompose_seconds'], float)
+        # The exact xcodebuild product is restored in place afterwards.
+        self.assertEqual(ci.native_shell_tree_entries(built), original)
+        self.assertIn('bundle-react-native-code-and-images.sh', (output / 'native-shell-launch-bundle.log').read_text())
+
+    def test_round_trip_fails_closed_and_restores_the_product(self):
+        cases = (
+            ({'proof_bundle': 'different-bytecode'}, {}, 'not byte-identical to the built product: main.jsbundle'),
+            ({}, {'script_extra': 'printf x >> "$dest/Info.plist"\n'}, 'bundle phase changed native shell entries: Info.plist'),
+            ({}, {'script_extra': 'rm "$dest/main.jsbundle"\n'}, 'missing its embedded JS bundle'),
+            ({'hermesc_sha256': 'f' * 64}, {}, 'hermesc differs from the Layer 2 hermesc'),
+            ({}, {'settings': {'CONFIGURATION_BUILD_DIR': '/elsewhere'}}, 'CONFIGURATION_BUILD_DIR differs'),
+            ({}, {'settings': {'CONFIGURATION': 'Debug'}}, 'unexpected Xcode script setting CONFIGURATION'),
+            ({}, {'script_extra': 'exit 3\n'}, None),
+        )
+        for index, (prove_kwargs, fixture_kwargs, message) in enumerate(cases):
+            with self.subTest(case=index):
+                self.root = Path(tempfile.mkdtemp(prefix='case-', dir=self.temp.name))
+                app, built, hermesc, build_settings, output = self.proof_fixture(**fixture_kwargs)
+                original = ci.native_shell_tree_entries(built)
+                expected = subprocess.CalledProcessError if message is None else RuntimeError
+                with self.assertRaises(expected) as error:
+                    self.prove(app, built, hermesc, build_settings, output, **prove_kwargs)
+                if message is not None:
+                    self.assertIn(message, str(error.exception))
+                self.assertEqual(ci.native_shell_tree_entries(built), original)
+
+    def test_relink_reference_allows_only_a_new_bundle_and_verifies_e2e_entitlements(self):
+        app, built, hermesc, build_settings, output = self.proof_fixture(bundle=b'launch-bytecode')
+        original = ci.native_shell_tree_entries(built)
+        verified = []
+
+        def verify(target, **kwargs):
+            verified.append(((target / 'main.jsbundle').read_bytes(), kwargs['expected_der']))
+
+        with patch.object(ci, 'verify_e2e_simulator', side_effect=verify):
+            receipt = self.prove(app, built, hermesc, build_settings, output, mode='e2e',
+                                 proof_bundle='e2e-bytecode', reference='relink', expected_der=NATIVE_DER)
+            self.assertEqual(receipt['reference'], 'relink')
+            self.assertEqual(verified, [(b'e2e-bytecode', NATIVE_DER)])
+            self.assertEqual(ci.native_shell_tree_entries(built), original)
+            # The same new bundle is not byte-identical to an xcodebuild product that has another bundle.
+            with self.assertRaisesRegex(RuntimeError, 'not byte-identical'):
+                self.prove(app, built, hermesc, build_settings, output, mode='e2e', proof_bundle='e2e-bytecode',
+                           expected_der=NATIVE_DER, name='xcode-ref')
+        with self.assertRaisesRegex(ValueError, 'require the expected DER'):
+            self.prove(app, built, hermesc, build_settings, output, mode='e2e', name='no-der')
+
+    def test_bundle_phase_parser_reads_only_the_exact_phase(self):
+        script = 'export A="x"\nprintf \'%s\\n\' "$A"\n'
+        text = ('/* Begin PBXShellScriptBuildPhase section */\n'
+                '\t\tAAA /* Bundle React Native code and images */ = {\n\t\t\tisa = PBXShellScriptBuildPhase;\n'
+                '\t\t\tname = "Bundle React Native code and images";\n\t\t\tshellPath = /bin/sh;\n'
+                '\t\t\tshellScript = "' + pbx_string(script) + '";\n\t\t};\n'
+                '/* End PBXShellScriptBuildPhase section */\n')
+        self.assertEqual(ci.native_shell_bundle_phase(text), ('/bin/sh', script))
+        with self.assertRaisesRegex(RuntimeError, 'exactly one'):
+            ci.native_shell_bundle_phase(text.replace('Bundle React Native code and images', 'Other'))
+        with self.assertRaisesRegex(RuntimeError, 'unexpected bundle phase shell'):
+            ci.native_shell_bundle_phase(text.replace('/bin/sh', '/usr/bin/python3'))
+        with self.assertRaisesRegex(RuntimeError, 'unsupported pbxproj escape'):
+            ci.native_shell_bundle_phase(text.replace('export A', '\\U0041 A'))
+
+    def test_e2e_relink_drops_stale_exconstants_and_rejects_the_launch_origin(self):
+        products = self.root / 'products'
+        built = write_form_app(products)
+        (built / 'EXConstants.bundle/app.config').write_text('{"extra":{"apiBaseUrl":"http://127.0.0.1:9"}}')
+        (products / 'EXConstants/EXConstants.bundle').mkdir(parents=True)
+        (products / 'EXConstants/EXConstants.bundle/app.config').write_text('{"name":"Form"}')
+        self.assertEqual(ci.remove_stale_exconstants(built),
+                         ['Form.app/EXConstants.bundle', 'EXConstants/EXConstants.bundle/app.config'])
+        self.assertFalse(os.path.lexists(built / 'EXConstants.bundle'))
+        self.assertFalse(os.path.lexists(products / 'EXConstants/EXConstants.bundle/app.config'))
+        self.assertEqual(ci.remove_stale_exconstants(built), [])
+        with self.assertRaisesRegex(RuntimeError, 'did not regenerate'):
+            ci.check_e2e_app_config(built, required=True)
+        self.assertIsNone(ci.check_e2e_app_config(built, required=False))
+        config = built / 'EXConstants.bundle/app.config'
+        config.parent.mkdir()
+        config.write_text('{"extra":{"apiBaseUrl":"http://127.0.0.1:9"}}')
+        with self.assertRaisesRegex(RuntimeError, 'launch API origin'):
+            ci.check_e2e_app_config(built, required=True)
+        config.write_text('[]')
+        with self.assertRaisesRegex(RuntimeError, 'not a JSON object'):
+            ci.check_e2e_app_config(built, required=True)
+        config.write_text('{"extra":{"apiBaseUrl":"http://127.0.0.1:47621","other":"http://127.0.0.1:90"}}')
+        self.assertEqual(ci.check_e2e_app_config(built, required=True), ci.sha256(config))
+
+    def test_staging_and_clearing_never_follow_links(self):
+        app = write_form_app(self.root / 'products')
+        shell = self.root / 'shell'
+        self.pack(app, shell)
+        published = self.root / 'cache/shell-launch'
+        published.parent.mkdir()
+        (self.root / 'cache/.shell-launch.new-stale').mkdir()
+        ci.stage_native_shell(shell, published)
+        self.assertEqual(ci.read_native_shell(published), ci.read_native_shell(shell))
+        self.assertEqual(stat.S_IMODE(published.stat().st_mode), 0o755)
+        ci.clear_native_shell_dir(published)
+        self.assertFalse(os.path.lexists(published))
+        self.assertEqual(list((self.root / 'cache').iterdir()), [])
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (outside / 'keep').write_text('untouched')
+        published.symlink_to(outside)
+        ci.clear_native_shell_dir(published)
+        self.assertFalse(os.path.lexists(published))
+        self.assertEqual((outside / 'keep').read_text(), 'untouched')
+        ci.clear_native_shell_dir(None)
+        # A corrupt source never replaces a published shell.
+        ci.stage_native_shell(shell, published)
+        broken = self.root / 'broken'
+        shutil.copytree(shell, broken)
+        (broken / ci.NATIVE_SHELL_TAR).write_bytes(b'corrupt')
+        with self.assertRaisesRegex(RuntimeError, 'archive digest mismatch'):
+            ci.stage_native_shell(broken, published)
+        self.assertEqual(ci.read_native_shell(published), ci.read_native_shell(shell))
+        self.assertEqual(sorted(path.name for path in (self.root / 'cache').iterdir()), ['shell-launch'])
 
 
 class FakeGroupLeader:

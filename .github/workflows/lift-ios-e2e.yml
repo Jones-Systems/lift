@@ -83,6 +83,13 @@ jobs:
           MODULES_NATIVE: ${{ hashFiles('source/apps/form/modules/**/*.podspec', 'source/apps/form/modules/**/app.plugin.*', 'source/apps/form/modules/**/expo-module.config.json') }}
           DRIVER: ${{ hashFiles('source/apps/form/scripts/ci-ios-simulator.py') }}
           API_LOCK: ${{ hashFiles('source/services/api/package-lock.json') }}
+          # Native shell locator inputs: app manifest, every local module, plugin and bundled asset
+          # file, and the native fingerprint script. plugins/ and assets/ are optional ('none').
+          PKG_JSON: ${{ hashFiles('source/apps/form/package.json') }}
+          SHELL_MODULES: ${{ hashFiles('source/apps/form/modules/**', '!source/apps/form/modules/**/*.md') }}
+          SHELL_PLUGINS: ${{ hashFiles('source/apps/form/plugins/**', '!source/apps/form/plugins/**/*.md') || 'none' }}
+          SHELL_ASSETS: ${{ hashFiles('source/apps/form/assets/**', '!source/apps/form/assets/**/*.md') || 'none' }}
+          FINGERPRINT_SCRIPT: ${{ hashFiles('source/apps/form/scripts/native-fingerprint.mjs') }}
         shell: bash
         run: |
           [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ && "$API_LOCK" =~ ^[0-9a-f]{64}$ && "$APP_JSON" =~ ^[0-9a-f]{64}$ && "$APP_CONFIG" =~ ^[0-9a-f]{64}$ && "$MODULES_NATIVE" =~ ^[0-9a-f]{64}$ ]] || exit 0
@@ -109,6 +116,7 @@ jobs:
           # (the Xcode, SDK, Node and CocoaPods versions are); it stays in the driver manifest only.
           toolchain="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          raw_driver="$DRIVER"
           sim_driver="${SIM_DRIVER:-source/apps/form/scripts/ci-ios-simulator.py}"
           if compatible_driver="$(python3 -B "$sim_driver" --cache-key-driver "$DRIVER" 2>/dev/null)" &&
              [[ "$compatible_driver" =~ ^[0-9a-f]{64}$ ]]; then
@@ -123,7 +131,20 @@ jobs:
           sim_spec="$(python3 -B -c 'import ast, pathlib, sys; t = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")); v = {n.targets[0].id: ast.literal_eval(n.value) for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("SIMULATOR_RUNTIME", "SIMULATOR_DEVICE_TYPE", "SLIM_SIMULATOR_DISABLED_JOBS")}; assert len(v) == 3; print("\n".join([v["SIMULATOR_RUNTIME"], v["SIMULATOR_DEVICE_TYPE"], *v["SLIM_SIMULATOR_DISABLED_JOBS"]]))' "$sim_driver")" || exit 0
           sim_image="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$sim_spec" | shasum -a 256 | cut -c1-16)"
           [[ "$sim_image" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          # Native shell locator (Layer 1, exact key only). It hashes the exact driver bytes rather than
+          # the pinned compatible digest, so each driver revision re-seeds shells whose Layer 2
+          # fingerprint it changes. Invalid shell inputs only omit shell_key; other caches stay enabled.
+          shell_key=''
+          SHELL_PLUGINS="${SHELL_PLUGINS:-none}"
+          SHELL_ASSETS="${SHELL_ASSETS:-none}"
+          if [[ "$raw_driver" =~ ^[0-9a-f]{64}$ && "$PKG_JSON" =~ ^[0-9a-f]{64}$ && "$SHELL_MODULES" =~ ^[0-9a-f]{64}$ && "$FINGERPRINT_SCRIPT" =~ ^[0-9a-f]{64}$ && "$SHELL_PLUGINS" =~ ^([0-9a-f]{64}|none)$ && "$SHELL_ASSETS" =~ ^([0-9a-f]{64}|none)$ ]]; then
+            shell_key="$(printf '%s\n' "$toolchain" "$raw_driver" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$PKG_JSON" "$SHELL_MODULES" "$SHELL_PLUGINS" "$SHELL_ASSETS" "$FINGERPRINT_SCRIPT" | shasum -a 256 | cut -c1-16)"
+            [[ "$shell_key" =~ ^[0-9a-f]{16}$ ]] || shell_key=''
+          fi
           printf 'toolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\napi_toolchain=%s\napi_deps=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$api_toolchain" "$api_deps" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
+          if [[ -n "$shell_key" ]]; then
+            printf 'shell_key=%s\n' "$shell_key" >> "$GITHUB_OUTPUT"
+          fi
       - name: Restore verified download caches
         id: downloads
         if: steps.cache_keys.outputs.toolchain != ''
@@ -175,6 +196,16 @@ jobs:
         with:
           path: ~/.lift-maestro-cache
           key: lift-maestro-v1-2.11.0-5384593cb4e7a106
+      # Exact-key, lookup-only E2E native shell locator (no restore-keys, never saved here). E2E still
+      # builds Form.app from scratch; a miss proves this build's shell by live recomposition in scratch.
+      - name: Check verified E2E native shell
+        id: shell_e2e_lookup
+        if: steps.cache_keys.outputs.shell_key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.lift-ios-cache/shell-e2e
+          key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}
+          lookup-only: true
       - name: Build once and run native journeys
         id: native_build
         timeout-minutes: 75
@@ -185,6 +216,7 @@ jobs:
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
           API_DEPS_MATCHED: ${{ steps.api_deps.outputs.cache-matched-key }}
           MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
+          PROVE_SHELL: ${{ steps.shell_e2e_lookup.outputs.cache-hit != 'true' }}
         shell: bash
         run: |
           root="$HOME/.lift-ios-cache"
@@ -214,7 +246,12 @@ jobs:
             export LIFT_MAESTRO_CACHE_DIR="$maestro_root"
             echo 'maestro_cache_usable=true' >> "$GITHUB_OUTPUT"
           fi
-          python3 source/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 --cache-mode read "${cache_args[@]}"
+          # An E2E-shell miss proves this build's native shell by live recomposition inside scratch only.
+          shell_args=()
+          if [[ "$PROVE_SHELL" == "true" ]]; then
+            shell_args+=(--prove-shell-on-miss)
+          fi
+          python3 source/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 --cache-mode read "${cache_args[@]}" "${shell_args[@]}"
       - name: Report archive restores and compiler reuse
         if: always()
         env:
