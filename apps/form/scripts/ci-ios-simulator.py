@@ -132,15 +132,16 @@ def terminate_thread_process(thread_id):
     if process is None or process.poll() is not None:
         return
     try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except (OSError, ProcessLookupError):
+        # Darwin reports EPERM once only exited members remain; signal_group treats that as gone.
+        e2e.signal_group(process, signal.SIGTERM)
+    except OSError:
         return
     try:
         process.wait(timeout=1 if CANCELLED else 5)
     except subprocess.TimeoutExpired:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except (OSError, ProcessLookupError):
+            e2e.signal_group(process, signal.SIGKILL)
+        except OSError:
             pass
 
 
@@ -163,17 +164,11 @@ def run(command, *, cwd, env, log, timeout=None, check=True):
                     signal.signal(sig, signal.SIG_IGN)
             try:
                 if process.poll() is None:
-                    try:
-                        os.killpg(process.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
+                    e2e.signal_group(process, signal.SIGTERM)
                 try:
                     process.wait(timeout=1 if CANCELLED else 10)
                 except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                    e2e.signal_group(process, signal.SIGKILL)
                     process.wait(timeout=0.3 if CANCELLED else 2)
             except (OSError, subprocess.TimeoutExpired) as cleanup_error:
                 stream.write('Child cleanup error: ' + str(cleanup_error) + '\n')
@@ -206,6 +201,21 @@ def print_failure_log(log):
 
 def capture(command, *, cwd, env):
     return subprocess.check_output(command, cwd=cwd, env=env, text=True).strip()
+
+
+def parallel_captures(commands, *, cwd, env):
+    """Run independent read-only toolchain probes concurrently.
+
+    Every probe is awaited before returning, and the first failure in command
+    order is re-raised so callers see the same error a serial loop would.
+    """
+    commands = list(commands)
+    if not commands:
+        return []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(commands)) as pool:
+        futures = [pool.submit(capture, command, cwd=cwd, env=env) for command in commands]
+        concurrent.futures.wait(futures)
+    return [future.result() for future in futures]
 
 
 def diagnostic(command, *, cwd, env, output, manifest, name, echo=True, timeout=30):
@@ -769,12 +779,17 @@ def verify_e2e_simulator(built, *, expected_der, cwd, env, output, manifest):
                     host_signature_flags=hex(flags))
 
 
+LOCAL_NATIVE_MODULES = ('FormSpeech', 'FormStoreKit', 'FormHealth', 'FormPhotoCapture', 'FormVoice',
+                        'FormMovementVision', 'FormGoogleSignIn')
+
 SIMULATOR_RUNTIME = 'com.apple.CoreSimulator.SimRuntime.iOS-27-0'
 SIMULATOR_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17'
 
 # Non-essential Apple Intelligence, ML, Spotlight, Siri, media-analysis, iCloud,
 # HomeKit, Watch, Fitness+, ScreenTime, Safari, Ads, Maps, Mail, GameCenter,
 # Finance and Weather leaf daemons disabled during sequential simulator boot.
+# apsd (Apple Push Service) is disabled because its unreachable-courier retry
+# storm competes with boot and Maestro; simctl push does not need it.
 # Core UI, install, Keychain, XCTest and Form-module daemons remain enabled.
 SLIM_SIMULATOR_DISABLED_JOBS = (
     'com.apple.intelligenceplatformd',
@@ -861,6 +876,7 @@ SLIM_SIMULATOR_DISABLED_JOBS = (
     'com.apple.amsaccountsd',
     'com.apple.amsengagementd',
     'com.apple.videosubscriptionsd',
+    'com.apple.apsd',
 )
 
 CACHE_DIRS = ('npm', 'cocoapods', 'react-native', 'expo-template',
@@ -957,7 +973,7 @@ PREBUILT_POD_HASH_SCHEMA = 'v2'
 # base driver. The alias applies only to this exact driver; later edits use
 # their own digest. Normalize the expected hash itself to avoid self-reference.
 PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
-PREBUILT_COMPATIBILITY_REVISION_SHA256 = '308155eed746b01ca588725d155278834f5fb051d5d4d28d0accf7a2e50de864'
+PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'aae6654107a4884d92f7b0f3a93e7f49c7efd96805d1954dd73ebb2374f102af'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -1301,12 +1317,40 @@ def write_simulator_disabled_jobs(device, jobs=SLIM_SIMULATOR_DISABLED_JOBS, *,
     return plist_path
 
 
+def run_owned_probe(command, *, cwd, env, timeout):
+    """Capture a bounded probe in its own session and reap the whole group on timeout or interrupt.
+
+    A hung `simctl spawn` can leave launchd_sim helpers behind; subprocess.run would
+    only kill the leader, so the owned group is signalled (EPERM-safe) instead.
+    """
+    process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except BaseException:
+        try:
+            e2e.signal_group(process, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            process.communicate(timeout=0.3 if CANCELLED else 5)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+        raise
+    try:
+        # Descendants that outlived the leader still belong to this probe.
+        e2e.signal_group(process, signal.SIGKILL)
+    except OSError:
+        pass
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def verify_simulator_disabled_jobs(device, *, jobs=SLIM_SIMULATOR_DISABLED_JOBS,
                                    cwd, env, output, manifest, timeout=30):
     """Prove launchd_sim applied our disabled jobs via `launchctl print-disabled system`."""
-    result = subprocess.run(
+    result = run_owned_probe(
         ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'print-disabled', 'system'],
-        cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False,
+        cwd=cwd, env=env, timeout=timeout,
     )
     log_path = Path(output) / 'simulator-disabled-jobs.log'
     try:
@@ -2159,27 +2203,21 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
     if not project_fp:
         return None
 
-    if xcode_version is None:
-        try:
-            xcode_version = capture(['xcodebuild', '-version'], cwd=app_path, env=env).strip()
-        except (OSError, subprocess.SubprocessError):
-            return None
-    if clang_version is None:
-        try:
-            clang_version = capture(['xcrun', 'clang', '--version'], cwd=app_path, env=env).strip()
-        except (OSError, subprocess.SubprocessError):
-            return None
-    if swiftc_version is None:
-        try:
-            swiftc_version = capture(['xcrun', 'swiftc', '--version'], cwd=app_path, env=env).strip()
-        except (OSError, subprocess.SubprocessError):
-            return None
-    if sdk_version is None:
-        try:
-            sdk_version = capture(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'],
-                                  cwd=app_path, env=env).strip()
-        except (OSError, subprocess.SubprocessError):
-            return None
+    probes = {name: command for name, value, command in (
+        ('xcode', xcode_version, ['xcodebuild', '-version']),
+        ('clang', clang_version, ['xcrun', 'clang', '--version']),
+        ('swiftc', swiftc_version, ['xcrun', 'swiftc', '--version']),
+        ('sdk', sdk_version, ['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version']),
+    ) if value is None}
+    try:
+        probed = dict(zip(probes, (value.strip() for value in
+                                   parallel_captures(probes.values(), cwd=app_path, env=env))))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    xcode_version = probed.get('xcode', xcode_version)
+    clang_version = probed.get('clang', clang_version)
+    swiftc_version = probed.get('swiftc', swiftc_version)
+    sdk_version = probed.get('sdk', sdk_version)
     if not (xcode_version and clang_version and swiftc_version and sdk_version):
         return None
 
@@ -3194,9 +3232,130 @@ def write_node_metro_shim(*, scratch, real_node):
     return shim
 
 
+SIMULATOR_BOOT_PHASES = ('create', 'restore', 'disabled_jobs_write', 'boot', 'bootstatus',
+                         'verify_disabled_jobs', 'install', 'total')
+
+
+def new_boot_breakdown():
+    """Monotonic seconds per simulator phase; None marks a phase this attempt never reached."""
+    return dict.fromkeys(SIMULATOR_BOOT_PHASES)
+
+
+@contextmanager
+def boot_phase(breakdown, name):
+    """Record a phase even when it fails or times out, so a hang shows where it stalled."""
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        breakdown[name] = round((breakdown.get(name) or 0) + time.monotonic() - started, 3)
+
+
+def load_average_sample():
+    try:
+        return [round(value, 2) for value in os.getloadavg()]
+    except OSError:
+        return None
+
+
+def create_simulator(name, *, cwd, env, breakdown):
+    with boot_phase(breakdown, 'create'):
+        return capture(['xcrun', 'simctl', 'create', name, SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME],
+                       cwd=cwd, env=env)
+
+
+def boot_slim_simulator(device, *, cwd, env, output, manifest, breakdown, boot_timeout, bootstatus_timeout):
+    """Write the slim disabled-job set, boot, wait for bootstatus and prove launchd applied it."""
+    log = output / 'simulator.log'
+    with boot_phase(breakdown, 'disabled_jobs_write'):
+        write_simulator_disabled_jobs(device)
+    with boot_phase(breakdown, 'boot'):
+        run(simulator_boot_command(device), cwd=cwd, env=env, log=log, timeout=boot_timeout)
+    with boot_phase(breakdown, 'bootstatus'):
+        run_simctl_bootstatus(device, cwd=cwd, env=env, log=log, timeout=bootstatus_timeout)
+    with boot_phase(breakdown, 'verify_disabled_jobs'):
+        verify_simulator_disabled_jobs(device, cwd=cwd, env=env, output=output, manifest=manifest)
+
+
+def install_simulator_app(device, built, *, cwd, env, output, breakdown):
+    with boot_phase(breakdown, 'install'):
+        run(['xcrun', 'simctl', 'install', device, str(built)], cwd=cwd, env=env,
+            log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
+
+
+class MaestroPrecheck:
+    """Install Maestro and run its Java/Maestro version probes while the simulator boots.
+
+    It starts only after xcodebuild has finished, so it never contends with
+    compilation for RAM. Every child belongs to its own session; cancel() reaps
+    them so a boot failure or interrupt cannot leave a JVM behind.
+    """
+
+    def __init__(self, *, scratch, output, cwd, env):
+        self.scratch = scratch
+        self.cache_dir = env.get('LIFT_MAESTRO_CACHE_DIR')
+        self.children = e2e.Children(cwd, e2e.maestro_child_env(env, scratch), output)
+        self.binary = self.versions = self.error = self.seconds = None
+        self.state = 'pending'
+        self.cancelled = threading.Event()
+        self.thread = threading.Thread(target=self._work, name='maestro-precheck', daemon=True)
+
+    def _work(self):
+        started = time.monotonic()
+        self.state = 'running'
+        try:
+            binary = e2e.install_maestro(self.scratch, cache_dir=self.cache_dir, cache_write=False)
+            if self.cancelled.is_set():
+                raise RuntimeError('Maestro precheck cancelled')
+            self.versions = self.children.versions(binary)
+            self.binary = binary
+            self.state = 'complete'
+        except BaseException as exc:
+            self.error = exc
+            self.state = 'cancelled' if self.cancelled.is_set() else 'failed'
+        finally:
+            # signal.signal is main-thread only, so stop owned probes directly instead of Children.cleanup.
+            for name in list(self.children.processes):
+                try:
+                    self.children.stop(name, signal.SIGTERM, 0.2 if self.cancelled.is_set() else 2)
+                except Exception:
+                    pass
+                self.children.processes.pop(name, None)
+            self.seconds = round(time.monotonic() - started, 3)
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def result(self):
+        self.thread.join()
+        if self.error is not None:
+            raise self.error
+        return self.binary, self.versions
+
+    def cancel(self):
+        self.cancelled.set()
+        terminate_thread_process(self.thread.ident)
+        deadline = time.monotonic() + (1 if CANCELLED else 15)
+        while self.thread.is_alive() and time.monotonic() < deadline:
+            for process in list(self.children.processes.values()):
+                try:
+                    e2e.signal_group(process, signal.SIGKILL)
+                except OSError:
+                    pass
+            self.thread.join(timeout=0.2)
+
+    def summary(self):
+        return {'state': self.state, 'seconds': self.seconds, 'overlapped_with': 'simulator',
+                'startup_seconds': dict(self.children.durations)}
+
+
 def build(args):
     mode = getattr(args, 'mode', 'launch')
-    cache_mode = 'read' if mode == 'e2e' else 'write'
+    # Explicit workflows pass --cache-mode; direct callers keep the historical per-mode default.
+    cache_mode = getattr(args, 'cache_mode', None) or ('read' if mode == 'e2e' else 'write')
+    if cache_mode not in ('read', 'write'):
+        raise ValueError('cache mode must be read or write')
     jobs = int(getattr(args, 'jobs', 1) or 1)
     cache = getattr(args, 'cache_root', None)
     cache = Path(cache).resolve() if cache else None
@@ -3210,7 +3369,7 @@ def build(args):
                 'status': 'failed', 'stage': 'identity', 'configuration': 'Release',
                 'scheme': 'Form', 'architecture': 'arm64', 'signing': 'disabled',
                 'api_url': 'http://127.0.0.1:9', 'authenticated_acceptance': False,
-                'mode': mode, 'xcodebuild_jobs': jobs,
+                'mode': mode, 'xcodebuild_jobs': jobs, 'cache_mode': cache_mode,
                 'run_id': os.environ.get('GITHUB_RUN_ID'),
                 'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
                 'runner_image': os.environ.get('ImageOS'),
@@ -3236,12 +3395,11 @@ def build(args):
             contract = e2e.load_contract(source / 'apps/form/e2e/journeys.json')
             manifest.update(api_url=contract['api_origin'],
                             acceptance_scope=f"synthetic local API and {len(contract['flows'])} installed-app journeys; no private corpus or external providers")
-        manifest['xcode'] = capture(['xcodebuild', '-version'], cwd=source, env=env)
+        (manifest['xcode'], manifest['sdk'], manifest['node'], manifest['cocoapods']) = parallel_captures(
+            [['xcodebuild', '-version'], ['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'],
+             ['node', '--version'], ['pod', '--version']], cwd=source, env=env)
         if manifest['xcode'] != 'Xcode 27.0\nBuild version 27A266a':
             raise RuntimeError('unexpected Xcode toolchain; requalify the image')
-        manifest['sdk'] = capture(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], cwd=source, env=env)
-        manifest['node'] = capture(['node', '--version'], cwd=source, env=env)
-        manifest['cocoapods'] = capture(['pod', '--version'], cwd=source, env=env)
         manifest['package_lock_sha256'] = sha256(source / 'apps/form/package-lock.json')
         manifest['host'] = host_profile()
         if cache:
@@ -3309,7 +3467,7 @@ def build(args):
             autolinking = capture(['node', 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking.js',
                                    'resolve', '--platform', 'apple'], cwd=app, env=env)
             (output / 'autolinking.json').write_text(autolinking + '\n')
-            for name in ['FormSpeech', 'FormStoreKit', 'FormHealth', 'FormPhotoCapture', 'FormVoice']:
+            for name in LOCAL_NATIVE_MODULES:
                 if name not in autolinking:
                     raise RuntimeError('missing local native module in autolinking: ' + name)
             enter_stage(manifest, 'prebuild')
@@ -3417,147 +3575,162 @@ def build(args):
             run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
                 cwd=app, env=env, log=output / 'package.log')
             manifest['archive_sha256'] = sha256(zipped)
-            if mode == 'e2e':
-                enter_stage(manifest, 'maestro-install')
-                maestro_binary = e2e.install_maestro(
-                    scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'), cache_write=False)
-            # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
-            enter_stage(manifest, 'simulator')
-            boot_started = time.monotonic()
-            device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12],
-                              SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME], cwd=app, env=env)
-            manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
-                            simulator_device_type=SIMULATOR_DEVICE_TYPE,
-                            simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
-            sim_image_hit = False
-            if sim_image_cache is not None:
-                restore_started = time.monotonic()
-                sim_image_hit = restore_simulator_image(
-                    device=device, cache_dir=sim_image_cache,
-                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
-                    jobs=SLIM_SIMULATOR_DISABLED_JOBS)
-                manifest.setdefault('cache', {})['sim_image_restore_seconds'] = round(
-                    time.monotonic() - restore_started, 1)
-                manifest['cache']['sim_image_cache'] = 'hit' if sim_image_hit else 'miss'
-            elif cache:
-                manifest.setdefault('cache', {})['sim_image_cache'] = 'disabled'
+            maestro_binary = maestro_versions = None
+            # Compilation has finished and released RAM/CPUs, so the Maestro install and
+            # its JVM version probes overlap simulator boot instead of following it.
+            precheck = MaestroPrecheck(scratch=scratch, output=output, cwd=tree / 'services/api',
+                                       env=env).start() if mode == 'e2e' else None
+            try:
+                # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
+                enter_stage(manifest, 'simulator')
+                boot_started = attempt_started = time.monotonic()
+                breakdown = new_boot_breakdown()
+                manifest['simulator_boot_breakdown_seconds'] = breakdown
+                boot_load = manifest['simulator_boot_load_average'] = {'start': load_average_sample(), 'end': None}
+                device = create_simulator('Form-CI-' + args.sha[:12], cwd=app, env=env, breakdown=breakdown)
+                manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
+                                simulator_device_type=SIMULATOR_DEVICE_TYPE,
+                                simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
+                sim_image_hit = False
+                if sim_image_cache is not None:
+                    with boot_phase(breakdown, 'restore'):
+                        sim_image_hit = restore_simulator_image(
+                            device=device, cache_dir=sim_image_cache,
+                            runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
+                            jobs=SLIM_SIMULATOR_DISABLED_JOBS)
+                    manifest.setdefault('cache', {})['sim_image_restore_seconds'] = round(breakdown['restore'], 1)
+                    manifest['cache']['sim_image_cache'] = 'hit' if sim_image_hit else 'miss'
+                elif cache:
+                    manifest.setdefault('cache', {})['sim_image_cache'] = 'disabled'
 
-            if sim_image_hit:
-                # Warm consumer hit: enforce bounded timeouts and allow 1 clean cold slim-boot
-                # fallback ONLY on pre-acceptance failures (never retrying app launch or Maestro).
-                try:
-                    write_simulator_disabled_jobs(device)
-                    run(simulator_boot_command(device), cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS)
-                    run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                          timeout=SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS)
-                    verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                    manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
-                    run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
-                except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as warm_exc:
-                    print('sim-image warm pre-acceptance failed, falling back to clean cold slim-boot: ' +
-                          str(warm_exc), flush=True)
-                    broken_device = device
-                    fallback_cleanup = {}
-                    cleanup_simulator(broken_device, fallback_cleanup, cancelled=CANCELLED)
-                    if fallback_cleanup.get('cleanup_errors') or not fallback_cleanup.get('simulator_removed'):
-                        cleanup_errs = fallback_cleanup.get('cleanup_errors') or [
-                            'warm sim-image fallback simulator removal unconfirmed'
+                if sim_image_hit:
+                    # Warm consumer hit: enforce bounded timeouts and allow 1 clean cold slim-boot
+                    # fallback ONLY on pre-acceptance failures (never retrying app launch or Maestro).
+                    try:
+                        boot_slim_simulator(device, cwd=app, env=env, output=output, manifest=manifest,
+                                            breakdown=breakdown,
+                                            boot_timeout=SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS,
+                                            bootstatus_timeout=SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS)
+                        manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
+                        install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as warm_exc:
+                        breakdown['total'] = round(time.monotonic() - attempt_started, 3)
+                        print('sim-image warm pre-acceptance failed, falling back to clean cold slim-boot: ' +
+                              str(warm_exc), flush=True)
+                        broken_device = device
+                        fallback_cleanup = {}
+                        cleanup_simulator(broken_device, fallback_cleanup, cancelled=CANCELLED)
+                        if fallback_cleanup.get('cleanup_errors') or not fallback_cleanup.get('simulator_removed'):
+                            cleanup_errs = fallback_cleanup.get('cleanup_errors') or [
+                                'warm sim-image fallback simulator removal unconfirmed'
+                            ]
+                            manifest.setdefault('cleanup_errors', []).extend(cleanup_errs)
+                            device = None
+                            device_cleaned = True
+                            raise RuntimeError('warm sim-image rollback cleanup failed: ' + '; '.join(cleanup_errs)) from warm_exc
+                        device = None
+                        fallback_boot_started = attempt_started = time.monotonic()
+                        # Keep the failed warm attempt's phase timings beside the fallback's own.
+                        breakdown = dict(new_boot_breakdown(), warm_attempt=breakdown)
+                        manifest['simulator_boot_breakdown_seconds'] = breakdown
+                        device = create_simulator('Form-CI-' + args.sha[:12] + '-fallback',
+                                                  cwd=app, env=env, breakdown=breakdown)
+                        manifest['simulator_udid'] = device
+                        manifest.setdefault('cache', {}).update(
+                            sim_image_cache='fallback',
+                            sim_image_fallback=True,
+                            sim_image_fallback_reason=str(warm_exc),
+                        )
+                        boot_slim_simulator(device, cwd=app, env=env, output=output, manifest=manifest,
+                                            breakdown=breakdown,
+                                            boot_timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS,
+                                            bootstatus_timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
+                        manifest['simulator_boot_seconds'] = round(time.monotonic() - fallback_boot_started, 1)
+                        install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                elif sim_image_cache is not None and save_sim_image:
+                    # Seed proof: cold boot UDID A -> verify disabled jobs -> shutdown -> save image ->
+                    # positively delete UDID A -> create fresh UDID B -> restore image into B -> boot B
+                    # -> install & accept Form.app on B BEFORE publishing.
+                    boot_slim_simulator(device, cwd=app, env=env, output=output, manifest=manifest,
+                                        breakdown=breakdown,
+                                        boot_timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS,
+                                        bootstatus_timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
+                    breakdown['total'] = round(time.monotonic() - attempt_started, 3)
+                    save_started = time.monotonic()
+                    run(['xcrun', 'simctl', 'shutdown', device], cwd=app, env=env,
+                        log=output / 'simulator.log', timeout=SIMULATOR_SHUTDOWN_TIMEOUT_SECONDS)
+                    save_simulator_image(
+                        device=device, cache_dir=sim_image_cache,
+                        runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
+                        jobs=SLIM_SIMULATOR_DISABLED_JOBS)
+                    sim_image_saved_this_run = True
+                    manifest.setdefault('cache', {})['sim_image_save_seconds'] = round(
+                        time.monotonic() - save_started, 1)
+                    source_device = device
+                    seed_cleanup = {}
+                    cleanup_simulator(source_device, seed_cleanup, cancelled=CANCELLED, already_shutdown=True)
+                    if seed_cleanup.get('cleanup_errors') or not seed_cleanup.get('simulator_removed'):
+                        cleanup_errs = seed_cleanup.get('cleanup_errors') or [
+                            'seed source simulator removal unconfirmed'
                         ]
                         manifest.setdefault('cleanup_errors', []).extend(cleanup_errs)
                         device = None
                         device_cleaned = True
-                        raise RuntimeError('warm sim-image rollback cleanup failed: ' + '; '.join(cleanup_errs)) from warm_exc
+                        raise RuntimeError('seed source simulator cleanup failed: ' + '; '.join(cleanup_errs))
                     device = None
-                    fallback_boot_started = time.monotonic()
-                    device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12] + '-fallback',
-                                      SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME], cwd=app, env=env)
+                    manifest['cache']['sim_image_seed_source_removed'] = True
+                    proof_boot_started = attempt_started = time.monotonic()
+                    breakdown = dict(new_boot_breakdown(), seed_source_attempt=breakdown)
+                    manifest['simulator_boot_breakdown_seconds'] = breakdown
+                    device = create_simulator('Form-CI-' + args.sha[:12] + '-proof',
+                                              cwd=app, env=env, breakdown=breakdown)
+                    if device == source_device:
+                        raise RuntimeError('seed proof simulator reused source UDID')
                     manifest['simulator_udid'] = device
-                    manifest.setdefault('cache', {}).update(
-                        sim_image_cache='fallback',
-                        sim_image_fallback=True,
-                        sim_image_fallback_reason=str(warm_exc),
-                    )
-                    write_simulator_disabled_jobs(device)
-                    run(simulator_boot_command(device), cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
-                    run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                          timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
-                    verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                    manifest['simulator_boot_seconds'] = round(time.monotonic() - fallback_boot_started, 1)
-                    run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
-            elif sim_image_cache is not None and save_sim_image:
-                # Seed proof: cold boot UDID A -> verify disabled jobs -> shutdown -> save image ->
-                # positively delete UDID A -> create fresh UDID B -> restore image into B -> boot B
-                # -> install & accept Form.app on B BEFORE publishing.
-                write_simulator_disabled_jobs(device)
-                run(simulator_boot_command(device), cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
-                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                      timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
-                verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                save_started = time.monotonic()
-                run(['xcrun', 'simctl', 'shutdown', device], cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_SHUTDOWN_TIMEOUT_SECONDS)
-                save_simulator_image(
-                    device=device, cache_dir=sim_image_cache,
-                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
-                    jobs=SLIM_SIMULATOR_DISABLED_JOBS)
-                sim_image_saved_this_run = True
-                manifest.setdefault('cache', {})['sim_image_save_seconds'] = round(
-                    time.monotonic() - save_started, 1)
-                source_device = device
-                seed_cleanup = {}
-                cleanup_simulator(source_device, seed_cleanup, cancelled=CANCELLED, already_shutdown=True)
-                if seed_cleanup.get('cleanup_errors') or not seed_cleanup.get('simulator_removed'):
-                    cleanup_errs = seed_cleanup.get('cleanup_errors') or [
-                        'seed source simulator removal unconfirmed'
-                    ]
-                    manifest.setdefault('cleanup_errors', []).extend(cleanup_errs)
-                    device = None
-                    device_cleaned = True
-                    raise RuntimeError('seed source simulator cleanup failed: ' + '; '.join(cleanup_errs))
-                device = None
-                manifest['cache']['sim_image_seed_source_removed'] = True
-                proof_boot_started = time.monotonic()
-                device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12] + '-proof',
-                                  SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME], cwd=app, env=env)
-                if device == source_device:
-                    raise RuntimeError('seed proof simulator reused source UDID')
-                manifest['simulator_udid'] = device
-                if not restore_simulator_image(
-                    device=device, cache_dir=sim_image_cache,
-                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
-                    jobs=SLIM_SIMULATOR_DISABLED_JOBS,
-                ):
-                    raise RuntimeError('seed proof restore into fresh UDID failed')
-                write_simulator_disabled_jobs(device)
-                run(simulator_boot_command(device), cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS)
-                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                      timeout=SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS)
-                verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                manifest['cache']['sim_image_cache'] = 'saved'
-                manifest['cache']['sim_image_seed_proof'] = 'restored'
-                manifest['simulator_boot_seconds'] = round(time.monotonic() - proof_boot_started, 1)
-                run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
-            else:
-                write_simulator_disabled_jobs(device)
-                run(simulator_boot_command(device), cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
-                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                      timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
-                verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
-                run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
+                    with boot_phase(breakdown, 'restore'):
+                        proof_restored = restore_simulator_image(
+                            device=device, cache_dir=sim_image_cache,
+                            runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
+                            jobs=SLIM_SIMULATOR_DISABLED_JOBS,
+                        )
+                    if not proof_restored:
+                        raise RuntimeError('seed proof restore into fresh UDID failed')
+                    boot_slim_simulator(device, cwd=app, env=env, output=output, manifest=manifest,
+                                        breakdown=breakdown,
+                                        boot_timeout=SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS,
+                                        bootstatus_timeout=SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS)
+                    manifest['cache']['sim_image_cache'] = 'saved'
+                    manifest['cache']['sim_image_seed_proof'] = 'restored'
+                    manifest['simulator_boot_seconds'] = round(time.monotonic() - proof_boot_started, 1)
+                    install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                else:
+                    boot_slim_simulator(device, cwd=app, env=env, output=output, manifest=manifest,
+                                        breakdown=breakdown,
+                                        boot_timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS,
+                                        bootstatus_timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
+                    manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
+                    install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                breakdown['total'] = round(time.monotonic() - attempt_started, 3)
+                boot_load['end'] = load_average_sample()
+                if precheck is not None:
+                    # Usually already finished; this stage records only the residual wait.
+                    enter_stage(manifest, 'maestro-precheck')
+                    maestro_binary, maestro_versions = precheck.result()
+            except BaseException:
+                if precheck is not None:
+                    precheck.cancel()
+                raise
+            finally:
+                if precheck is not None:
+                    manifest['maestro_precheck'] = precheck.summary()
+                load = manifest.get('simulator_boot_load_average')
+                if load is not None and load['end'] is None:
+                    load['end'] = load_average_sample()
             if mode == 'e2e':
                 enter_stage(manifest, 'journeys')
                 e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env,
-                            manifest=manifest, maestro_binary=maestro_binary)
+                            manifest=manifest, maestro_binary=maestro_binary,
+                            maestro_versions=maestro_versions)
                 enter_stage(manifest, 'complete')
                 manifest.update(status='passed', authenticated_acceptance=True)
             else:
@@ -3591,7 +3764,8 @@ def build(args):
         if manifest.get('stage') != 'complete':
             enter_stage(manifest, manifest.get('stage'))
         manifest.pop('_stage_started', None)
-        if cache:
+        if cache and cache_mode == 'write':
+            # Read-only consumers export nothing, so a final du -sk walk would only add latency.
             manifest.setdefault('cache', {}).update(
                 {name.replace('-', '_') + '_final_mb': directory_mb(cache / name)
                  for name in CACHE_METRIC_DIRS if (cache / name).is_dir()})
@@ -3621,6 +3795,9 @@ if __name__ == '__main__':
     parser.add_argument('--mode', choices=['launch', 'e2e'], default='launch')
     parser.add_argument('--jobs', type=int, default=1, help='xcodebuild -jobs (1-4)')
     parser.add_argument('--cache-root', help='Persistent integrity-checked download and compiler cache root')
+    parser.add_argument('--cache-mode', choices=('read', 'write'), default=None,
+                        help='write exports/prunes local caches (trusted seed only); read never does. '
+                             'Default: read for e2e, write for launch')
     parser.add_argument('--sim-image-cache', help='Directory for pre-migrated shut-down simulator container cache')
     parser.add_argument('--save-sim-image', action='store_true',
                         help='Snapshot and save pre-migrated simulator container on cold miss (seed job only)')

@@ -408,14 +408,21 @@ class Children:
             del self.processes[name]
         return (self.output / (name + '.log')).read_text(errors='replace')
 
-    def versions(self, binary):
+    def start_versions(self, binary):
         commands = [('java-version', ['java', '-version']), ('maestro-version', [str(binary), '--version'])]
         running = []
         for name, command in commands:
             started = time.monotonic()
             running.append((name, self.start(name, command), started))
+        return running
+
+    def finish_versions(self, running):
+        # Each probe keeps its own 60-second budget from its start, even when overlapped with other work.
         return tuple(self.finish_command(name, process, started, timeout=max(0, started + 60 - time.monotonic()))
                      for name, process, started in running)
+
+    def versions(self, binary):
+        return self.finish_versions(self.start_versions(binary))
 
     def maestro_timeout_diagnostic(self, process):
         report = {'schema': 'form.maestro-timeout/v1', 'state': 'unavailable'}
@@ -545,6 +552,116 @@ def redact_token(output, token):
                 path.write_bytes(data.replace(token.encode(), b'[REDACTED-E2E-CONTROL-TOKEN]'))
 
 
+MAESTRO_COMMANDS_MAX_FILES = 64
+MAESTRO_COMMANDS_MAX_FILE_BYTES = 16 * 1024 * 1024
+MAESTRO_COMMANDS_MAX_RECORDS = 50000
+MAESTRO_COMMANDS_MAX_TYPES = 64
+# Composite commands report the sum of their nested commands, which Maestro records separately.
+MAESTRO_AGGREGATE_COMMANDS = frozenset({'runFlowCommand', 'repeatCommand', 'retryCommand'})
+MAESTRO_COMMAND_TYPE_RE = re.compile(r'[a-z][A-Za-z0-9]{0,63}')
+
+
+def _maestro_command_type(record):
+    """Return only the schema field naming the command; never its arguments."""
+    command = record.get('command') if isinstance(record, dict) else None
+    if not isinstance(command, dict):
+        return None
+    # MaestroCommand serializes one populated object-valued field per record.
+    present = [key for key, value in command.items() if isinstance(value, dict)]
+    if len(present) != 1 or not isinstance(present[0], str) or not MAESTRO_COMMAND_TYPE_RE.fullmatch(present[0]):
+        return None
+    return present[0]
+
+
+def _maestro_command_duration(record):
+    metadata = record.get('metadata') if isinstance(record, dict) else None
+    duration = metadata.get('duration') if isinstance(metadata, dict) else None
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)):
+        return None
+    if duration != duration or duration < 0 or duration > 24 * 3600 * 1000:
+        return None
+    return float(duration)
+
+
+def _percentile(sorted_values, percent):
+    # Nearest-rank percentile in integer arithmetic: deterministic and always an observed value.
+    rank = -(-len(sorted_values) * percent // 100)
+    return sorted_values[max(0, rank - 1)]
+
+
+def summarize_maestro_commands(debug_root):
+    """Aggregate Maestro debug command durations by command type only.
+
+    Best effort: malformed, oversized or missing files are counted, never raised.
+    The result carries command type names and numbers only, so selectors, text,
+    inputs, URLs and the control token cannot reach the manifest or summary.
+    """
+    report = {'schema': 'form.maestro-command-timings/v1', 'state': 'unavailable', 'files': 0,
+              'skipped_files': 0, 'commands': 0, 'aggregate_commands_excluded': 0,
+              'unrecognized_records': 0, 'by_type': {}}
+    root = Path(debug_root)
+    if root.is_symlink() or not root.is_dir():
+        return report
+    candidates = sorted(path for path in root.rglob('commands*.json')
+                        if path.name == 'commands.json' or re.fullmatch(r'commands-\(.*\)\.json', path.name))
+    durations = {}
+    records_seen = 0
+    for path in candidates[:MAESTRO_COMMANDS_MAX_FILES]:
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > MAESTRO_COMMANDS_MAX_FILE_BYTES:
+                report['skipped_files'] += 1
+                continue
+            records = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+            report['skipped_files'] += 1
+            continue
+        if not isinstance(records, list):
+            report['skipped_files'] += 1
+            continue
+        report['files'] += 1
+        for record in records:
+            if records_seen >= MAESTRO_COMMANDS_MAX_RECORDS:
+                break
+            records_seen += 1
+            kind, duration = _maestro_command_type(record), _maestro_command_duration(record)
+            if kind is None or duration is None:
+                report['unrecognized_records'] += 1
+                continue
+            if kind in MAESTRO_AGGREGATE_COMMANDS:
+                report['aggregate_commands_excluded'] += 1
+                continue
+            if kind not in durations and len(durations) >= MAESTRO_COMMANDS_MAX_TYPES:
+                kind = 'otherCommand'
+            durations.setdefault(kind, []).append(duration)
+    report['skipped_files'] += max(0, len(candidates) - MAESTRO_COMMANDS_MAX_FILES)
+    for kind, values in durations.items():
+        values.sort()
+        report['by_type'][kind] = {'count': len(values), 'total_ms': round(sum(values), 1),
+                                   'max_ms': round(values[-1], 1), 'p95_ms': round(_percentile(values, 95), 1)}
+    report['commands'] = sum(len(values) for values in durations.values())
+    if report['files']:
+        report['state'] = 'complete' if not report['skipped_files'] else 'partial'
+    return report
+
+
+def maestro_timing_table(timings, limit=15):
+    rows = sorted((timings or {}).get('by_type', {}).items(), key=lambda item: (-item[1]['total_ms'], item[0]))
+    if not rows:
+        return ''
+    lines = ['| Maestro command | Count | Total ms | p95 ms | Max ms |', '| --- | ---: | ---: | ---: | ---: |']
+    for kind, stats in rows[:limit]:
+        lines.append(f"| `{kind}` | {stats['count']} | {stats['total_ms']} | {stats['p95_ms']} | {stats['max_ms']} |")
+    return '\n'.join(lines) + '\n'
+
+
+def maestro_child_env(env, scratch):
+    """Environment for every Maestro/Java child; the control token is added only for journeys."""
+    return dict(env, MAESTRO_CLI_NO_ANALYTICS='1',
+                MAESTRO_DISABLE_UPDATE_CHECK='true', MAESTRO_API_URL='http://127.0.0.1:9',
+                XDG_STATE_HOME=str(scratch / 'maestro-state'),
+                JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=' + str(scratch) + ' -XX:TieredStopAtLevel=1')
+
+
 def _is_fresh_ci_simulator(manifest, device):
     boot_seconds = manifest.get('simulator_boot_seconds')
     return (
@@ -555,7 +672,8 @@ def _is_fresh_ci_simulator(manifest, device):
     )
 
 
-def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=None, maestro_binary=None):
+def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=None, maestro_binary=None,
+            maestro_versions=None):
     contract_path = tree / 'apps/form/e2e/journeys.json'
     contract = load_contract(contract_path)
     is_fresh_simulator = (
@@ -565,10 +683,7 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
     )
     manifest['fresh_simulator'] = is_fresh_simulator
     token = secrets.token_urlsafe(32)
-    child_env = dict(env, E2E_CONTROL_TOKEN=token, MAESTRO_CLI_NO_ANALYTICS='1',
-                     MAESTRO_DISABLE_UPDATE_CHECK='true', MAESTRO_API_URL='http://127.0.0.1:9',
-                     XDG_STATE_HOME=str(scratch / 'maestro-state'),
-                     JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=' + str(scratch) + ' -XX:TieredStopAtLevel=1')
+    child_env = dict(maestro_child_env(env, scratch), E2E_CONTROL_TOKEN=token)
     children = Children(tree / 'services/api', child_env, output)
     manifest['startup_seconds'] = children.durations
     manifest.update(journeys_contract_sha256=sha256(contract_path), maestro_version=MAESTRO_VERSION,
@@ -587,8 +702,15 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
 
         binary = maestro_binary or install_maestro(
             scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'), cache_write=False)
-        manifest['host_settle'] = settle_host(device=device)
-        java, version = children.versions(binary)
+        if maestro_versions is None:
+            # Standalone callers: JVM start-up for the version probes overlaps the host settle window.
+            running = children.start_versions(binary)
+            manifest['host_settle'] = settle_host(device=device)
+            java, version = children.finish_versions(running)
+        else:
+            # The driver already ran these probes while the simulator booted; validate them the same way.
+            manifest['host_settle'] = settle_host(device=device)
+            java, version = maestro_versions
         match = re.search(r'version "(\d+)', java)
         if not match or int(match.group(1)) < 17:
             raise RuntimeError('Java 17 or newer is required')
@@ -650,6 +772,12 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
                 manifest['video_validation'] = {'state': state, 'reason': str(exc)}
                 finalization_errors.append('video evidence ' + state)
             try:
+                # Parse before redaction rewrites files; only type names and numbers are kept.
+                manifest['maestro_command_timings'] = summarize_maestro_commands(output / 'maestro-debug')
+            except Exception as exc:
+                manifest['maestro_command_timings'] = {'schema': 'form.maestro-command-timings/v1',
+                                                       'state': 'unavailable', 'error': type(exc).__name__}
+            try:
                 redact_token(output, token)
             except Exception as exc:
                 finalization_errors.append('evidence redaction: ' + str(exc))
@@ -657,6 +785,14 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
                 manifest.setdefault('evidence_errors', []).extend(finalization_errors)
                 if not pending_error:
                     raise RuntimeError('; '.join(finalization_errors))
+
+
+def _timing_summary_section(timings):
+    try:
+        table = maestro_timing_table(timings)
+    except Exception:
+        return ''
+    return '\nMaestro command timings (by command type):\n\n' + table if table else ''
 
 
 def write_evidence_manifest(output, manifest):
@@ -667,7 +803,8 @@ def write_evidence_manifest(output, manifest):
                        + 'Journey results: ' + str(len(manifest.get('journeys_passed', []))) + '/' + str(len(FLOW_NAMES)) + '\n\n'
                        + 'Video validation: ' + manifest.get('video_validation', {}).get('state', 'unavailable') + '\n\n'
                        + 'Backend root removed: ' + str(manifest.get('backend_root_removed', 'unavailable')) + '\n\n'
-                       + 'Cleanup errors: ' + str(len(manifest.get('cleanup_errors', []))) + '\n')
+                       + 'Cleanup errors: ' + str(len(manifest.get('cleanup_errors', []))) + '\n'
+                       + _timing_summary_section(manifest.get('maestro_command_timings')))
     manifest['evidence_sha256'] = {str(path.relative_to(output)): sha256(path)
                                  for path in sorted(output.rglob('*'))
                                  if path.is_file() and path != output / 'manifest.json'}

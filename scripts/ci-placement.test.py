@@ -873,7 +873,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         self.assertIn("    cache-mode: read\n", E2E)
         self.assertNotIn("uses: actions/cache@", E2E)
         self.assertNotIn("uses: actions/cache/save@", E2E)
-        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 5)
+        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 4)
         keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
         expected_maestro_key = f"lift-maestro-v1-{e2e.MAESTRO_VERSION}-{e2e.MAESTRO_SHA256[:16]}"
         self.assertEqual(keys, [
@@ -881,20 +881,28 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             "lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-"
             "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}",
             "lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}",
-            "lift-ios-simimg-v2-${{ steps.cache_keys.outputs.sim_image }}",
             expected_maestro_key,
         ])
         for key in keys:
             self.assertIn(key, SIMULATOR)
         for path in ("~/.lift-ios-cache/react-native", "~/.lift-ios-cache/expo-modules-jsi",
                      "~/.lift-ios-cache/metro-cache", "~/.lift-ios-cache/prebuilt-pods",
-                     "~/.lift-ios-cache/sim-image", "~/.lift-maestro-cache"):
+                     "~/.lift-maestro-cache"):
             self.assertIn(path, E2E)
             self.assertIn(path, SIMULATOR)
         self.assertNotIn("cocoapods-repos", E2E)
         self.assertNotIn("cocoapods-repos", SIMULATOR)
-        self.assertNotIn("--save-sim-image", E2E)
-        # Only downloads and compiler CAS use prefix restore-keys; prebuilt-pods, sim-image and Maestro are exact-key.
+        # simimg-v2 is disabled in both workflows; the driver keeps its flags for a one-line revert.
+        for workflow in (E2E, SIMULATOR):
+            self.assertNotIn("lift-ios-simimg", workflow)
+            self.assertNotIn("~/.lift-ios-cache/sim-image", workflow)
+            self.assertNotIn("--sim-image-cache", workflow)
+            self.assertNotIn("--save-sim-image", workflow)
+            self.assertNotIn("steps.sim_image.", workflow)
+        # The E2E consumer explicitly asks the driver not to export any local cache.
+        self.assertIn(" --cache-mode read ", E2E)
+        self.assertNotIn("--cache-mode write", E2E)
+        # Only downloads and compiler CAS use prefix restore-keys; prebuilt-pods and Maestro are exact-key.
         self.assertEqual(
             re.findall(r"^            (lift-ios-[^\n]+)$", E2E, re.M),
             ["lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
@@ -955,58 +963,49 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             root = Path(folder) / ".lift-ios-cache"
             maestro_root = Path(folder) / ".lift-maestro-cache"
             env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
-                   "TOOLCHAIN": "known", "SIM_IMAGE_KEY": "0123456789abcdef",
-                   "GITHUB_OUTPUT": "/dev/null"}
+                   "TOOLCHAIN": "known", "GITHUB_OUTPUT": "/dev/null"}
 
-            def check(cache_enabled, maestro_enabled, sim_enabled=True, **changes):
+            def check(cache_enabled, maestro_enabled, **changes):
                 lines = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                                 env={**env, **changes}, text=True).splitlines()
                 expected_maestro = f"MAESTRO_DIR={maestro_root}" if maestro_enabled else "MAESTRO_DIR="
                 expected_cmd = ["source/apps/form/scripts/ci-ios-simulator.py", "--mode", "e2e",
                                 "--source", "source", "--output", "evidence", "--scratch-parent", folder,
-                                "--sha", env["SOURCE_SHA"], "--jobs", "2"]
+                                "--sha", env["SOURCE_SHA"], "--jobs", "2", "--cache-mode", "read"]
                 if cache_enabled:
                     expected_cmd.extend(["--cache-root", str(root)])
-                if sim_enabled:
-                    expected_cmd.extend(["--sim-image-cache", str(root / "sim-image")])
                 self.assertEqual(lines, [expected_maestro, *expected_cmd])
 
             # Read-only Maestro consumer only exports LIFT_MAESTRO_CACHE_DIR on a verified hit.
-            check(True, False, True)
-            check(False, False, True, TOOLCHAIN="")
-            check(True, False, False, SIM_IMAGE_KEY="")
+            check(True, False)
+            check(False, False, TOOLCHAIN="")
             (root / "xcode-cas").mkdir(parents=True)
-            check(False, False, True, COMPILER_MATCHED="")
-            check(False, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
+            check(False, False, COMPILER_MATCHED="")
+            check(False, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
             (root / "metro-cache").mkdir()
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
+            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
             (root / "prebuilt-pods").mkdir()
-            check(False, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev", PREBUILT_PODS_MATCHED="")
-            check(False, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+            check(False, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev", PREBUILT_PODS_MATCHED="")
+            check(False, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
             (root / "expo-modules-jsi").mkdir()
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            # A leftover sim-image directory no longer affects cache usability or driver flags.
             (root / "sim-image").mkdir()
-            check(True, False, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef", SIM_IMAGE_MATCHED="")
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef")
+            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
             maestro_root.mkdir()
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+            check(True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef", MAESTRO_MATCHED="")
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef", MAESTRO_MATCHED="")
-            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef",
                   MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
             for name in ("npm", "cocoapods", "react-native", "expo-template"):
                 (root / name).mkdir()
-            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+            check(True, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
                   DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef",
                   MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
 
 

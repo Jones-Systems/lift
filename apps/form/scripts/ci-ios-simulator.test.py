@@ -12,6 +12,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -332,9 +334,10 @@ with ci.owned_scratch(parent, {}) as scratch:
     def test_launch_default_and_e2e_each_build_once_with_distinct_api_and_archive(self):
         from types import SimpleNamespace
         import tarfile
-        for mode, verify_failure in [('launch', False), ('e2e', False), ('e2e', True)]:
-            with self.subTest(mode=mode, verify_failure=verify_failure):
-                case = mode + ('-verify-failure' if verify_failure else '')
+        for mode, verify_failure, boot_failure in [('launch', False, False), ('e2e', False, False),
+                                                   ('e2e', True, False), ('e2e', False, True)]:
+            with self.subTest(mode=mode, verify_failure=verify_failure, boot_failure=boot_failure):
+                case = mode + ('-verify-failure' if verify_failure else '') + ('-boot-failure' if boot_failure else '')
                 source = self.parent / (case + '-source')
                 app = source / 'apps/form'
                 (app / 'ios').mkdir(parents=True)
@@ -362,7 +365,7 @@ with ci.owned_scratch(parent, {}) as scratch:
                     if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
                     if command[:3] == ['xcrun', 'simctl', 'create']: return 'owned-device'
                     if command[:3] == ['xcrun', 'simctl', 'launch']: return 'com.jonessystems.form.private: 123'
-                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
+                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice FormMovementVision FormGoogleSignIn'
                     return 'version'
                 def native(command, **kwargs):
                     if command[:2] == ['git', 'archive']:
@@ -377,10 +380,27 @@ with ci.owned_scratch(parent, {}) as scratch:
                     calls.append(['install-maestro'])
                     self.assertIs(kwargs['cache_write'], False)
                     return Path('/owned/maestro')
+                version_probes = {}
+                def versions(children, binary):
+                    self.assertEqual(binary, Path('/owned/maestro'))
+                    self.assertIn('-XX:TieredStopAtLevel=1', children.env['JAVA_TOOL_OPTIONS'])
+                    self.assertNotIn('E2E_CONTROL_TOKEN', children.env)
+                    calls.append(['maestro-versions'])
+                    if not boot_failure:
+                        return 'openjdk version "17.0.1"', '2.11.0\n'
+                    # A real owned probe that only cancellation can end while the simulator fails to boot.
+                    process = children.start('maestro-version', [sys.executable, '-c', 'import time; time.sleep(60)'])
+                    version_probes['process'] = process
+                    version_probes['started'].set()
+                    return children.finish_command('maestro-version', process, time.monotonic(), 60)
+                version_probes['started'] = threading.Event()
                 def run(command, *, cwd, env, log, **kwargs):
                     self.assertEqual(env['EXPO_PUBLIC_FORM_API_URL'],
                                      'http://127.0.0.1:47621' if mode == 'e2e' else 'http://127.0.0.1:9')
                     calls.append(command)
+                    if boot_failure and command[:3] == ['xcrun', 'simctl', 'boot']:
+                        self.assertTrue(version_probes['started'].wait(10))
+                        raise subprocess.CalledProcessError(1, command)
                     if command[0] == '/usr/bin/derq':
                         fake_derq(command)
                     if command[:2] == ['node', '-e']:
@@ -438,16 +458,32 @@ with ci.owned_scratch(parent, {}) as scratch:
                      patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch') as launch, \
                      patch.object(ci, 'write_simulator_disabled_jobs') as write_disabled, \
                      patch.object(ci, 'react_native_cache_dir', return_value=self.parent / 'rn-cache'), \
-                     patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
+                     patch.object(ci, 'verify_simulator_disabled_jobs', return_value=85), \
                      patch.object(ci.e2e, 'install_maestro', side_effect=install_maestro), \
+                     patch.object(ci.e2e.Children, 'versions', new=versions), \
                      patch.object(ci.e2e, 'execute') as journeys, redirect_stdout(io.StringIO()):
-                    if verify_failure:
+                    if verify_failure or boot_failure:
                         with self.assertRaises(subprocess.CalledProcessError) as error:
                             ci.build(args)
                         self.assertEqual(error.exception.returncode, 1)
                     else:
                         ci.build(args)
                 manifest = json.loads((output / 'manifest.json').read_text())
+                if boot_failure:
+                    # The overlapped Maestro probe is cancelled and its owned process group reaped.
+                    self.assertEqual(manifest['status'], 'failed')
+                    self.assertEqual(manifest['stage'], 'simulator')
+                    self.assertEqual(manifest['maestro_precheck']['state'], 'cancelled')
+                    self.assertIsNotNone(version_probes['process'].poll())
+                    journeys.assert_not_called()
+                    self.assertTrue(manifest['simulator_removed'])
+                    self.assertTrue(manifest['scratch_removed'])
+                    breakdown = manifest['simulator_boot_breakdown_seconds']
+                    self.assertIsInstance(breakdown['boot'], float)
+                    self.assertIsNone(breakdown['bootstatus'])
+                    self.assertIsNone(breakdown['total'])
+                    self.assertIsNotNone(manifest['simulator_boot_load_average']['end'])
+                    continue
                 if verify_failure:
                     self.assertEqual(manifest['status'], 'failed')
                     self.assertFalse(manifest['signing_verified'])
@@ -475,9 +511,17 @@ with ci.owned_scratch(parent, {}) as scratch:
                     self.assertLess(calls.index(signing[-1]), hash_index)
                     self.assertLess(hash_index, zip_index)
                     self.assertLess(zip_index, install_index)
-                    boot_index = next(i for i, c in enumerate(calls) if c[:3] == ['xcrun', 'simctl', 'boot'])
-                    self.assertLess(calls.index(['install-maestro']), boot_index)
+                    # Maestro install and version probes start only after compilation and packaging,
+                    # overlap simulator boot, and are handed to the journeys instead of re-probed.
+                    self.assertLess(zip_index, calls.index(['install-maestro']))
+                    self.assertLess(calls.index(['install-maestro']), calls.index(['maestro-versions']))
                     self.assertEqual(journeys.call_args.kwargs['maestro_binary'], Path('/owned/maestro'))
+                    self.assertEqual(journeys.call_args.kwargs['maestro_versions'],
+                                     ('openjdk version "17.0.1"', '2.11.0\n'))
+                    self.assertEqual(manifest['maestro_precheck']['state'], 'complete')
+                    self.assertEqual(manifest['maestro_precheck']['overlapped_with'], 'simulator')
+                    self.assertIn('maestro-precheck', manifest['stage_seconds'])
+                    self.assertNotIn('maestro-install', manifest['stage_seconds'])
                     self.assertEqual(manifest['cache']['metro_cache'], 'disabled')
                     self.assertFalse((args.cache_root / 'metro-cache').exists())
                     self.assertNotIn('metro_cache_saved_files', manifest['cache'])
@@ -857,7 +901,7 @@ class CacheTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
 
-    def launch(self, case, *, cache=None, jobs=None):
+    def launch(self, case, *, cache=None, jobs=None, cache_mode=None, capture_override=None):
         from types import SimpleNamespace
         import tarfile
         source = self.parent / (case + '-source')
@@ -873,15 +917,21 @@ class CacheTests(unittest.TestCase):
             args.cache_root = str(cache)
         if jobs is not None:
             args.jobs = jobs
+        if cache_mode is not None:
+            args.cache_mode = cache_mode
         seen = {'downloads': 0}
         def capture(command, **kwargs):
+            if capture_override is not None:
+                overridden = capture_override(command)
+                if overridden is not None:
+                    return overridden
             if command[:2] == ['git', 'rev-parse']: return args.sha
             if command[:2] == ['git', 'status']: return ''
             if command == ['uname', '-m']: return 'arm64'
             if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
             if command[:3] == ['xcrun', 'simctl', 'create']: return 'owned-device'
             if command[:3] == ['xcrun', 'simctl', 'launch']: return 'com.jonessystems.form.private: 123'
-            if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
+            if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice FormMovementVision FormGoogleSignIn'
             return 'version'
         def native(command, **kwargs):
             if command[:2] == ['git', 'archive']:
@@ -941,7 +991,7 @@ class CacheTests(unittest.TestCase):
              patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
              patch.object(ci, 'sha256', side_effect=digest), patch.object(ci, 'owned_scratch', side_effect=scratch), \
              patch.object(ci, 'write_simulator_disabled_jobs'), \
-             patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
+             patch.object(ci, 'verify_simulator_disabled_jobs', return_value=85), \
              patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
              patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch'), \
              patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md'))}), \
@@ -978,6 +1028,90 @@ class CacheTests(unittest.TestCase):
         self.assertNotIn('simulator_boot_overlap_seconds', manifest)
         self.assertEqual(seen['simctl_boot'], ci.simulator_boot_command('owned-device'))
         self.assertNotIn('_stage_started', manifest)
+        self.assertEqual(manifest['cache_mode'], 'write')
+        # Split monotonic boot telemetry; restore never ran on this cold path.
+        breakdown = manifest['simulator_boot_breakdown_seconds']
+        self.assertEqual(list(breakdown), list(ci.SIMULATOR_BOOT_PHASES))
+        self.assertIsNone(breakdown['restore'])
+        for phase in ('create', 'disabled_jobs_write', 'boot', 'bootstatus', 'verify_disabled_jobs',
+                      'install', 'total'):
+            self.assertIsInstance(breakdown[phase], float, phase)
+            self.assertGreaterEqual(breakdown[phase], 0)
+        # Each phase is rounded to milliseconds, so allow that rounding when comparing sums.
+        self.assertGreaterEqual(breakdown['total'] + 0.003, breakdown['boot'] + breakdown['install'])
+        load = manifest['simulator_boot_load_average']
+        self.assertEqual(set(load), {'start', 'end'})
+        for sample in load.values():
+            self.assertTrue(sample is None or (len(sample) == 3 and all(isinstance(v, float) for v in sample)))
+
+    def test_read_cache_mode_exports_prunes_and_scans_nothing(self):
+        cache = self.parent / 'read-cache'
+        stale = cache / 'metro-cache' / 'stale-ns'
+        stale.mkdir(parents=True)
+        (stale / 'old').write_bytes(b'stale')
+        scanned = []
+        real_directory_mb = ci.directory_mb
+        def directory_mb(path):
+            scanned.append(Path(path).name)
+            return real_directory_mb(path)
+        with patch.object(ci, 'directory_mb', side_effect=directory_mb), \
+             patch.object(ci, 'save_expo_modules_jsi_cache') as save_jsi, \
+             patch.object(ci, 'save_prebuilt_pods_cache') as save_pods, \
+             patch.object(ci, 'sync_react_native_tarballs', return_value=0) as sync_rn, \
+             patch.object(ci, '_prune_stale_metro_namespaces') as prune:
+            manifest, seen = self.launch('read-mode', cache=cache, jobs=2, cache_mode='read')
+        self.assertEqual(manifest['status'], 'passed')
+        self.assertEqual(manifest['cache_mode'], 'read')
+        save_jsi.assert_not_called()
+        save_pods.assert_not_called()
+        prune.assert_not_called()
+        # Tarballs may be restored from the cache, never synced back into it.
+        self.assertEqual(len(sync_rn.call_args_list), 1)
+        self.assertEqual(Path(sync_rn.call_args.args[0]), cache.resolve() / 'react-native')
+        self.assertNotIn('react_native_tarballs_saved', manifest['cache'])
+        self.assertNotIn('metro_cache_saved_files', manifest['cache'])
+        self.assertFalse(any(key.endswith('_final_mb') for key in manifest['cache']))
+        # Only the restore-time measurement runs; there is no post-build du -sk walk.
+        self.assertEqual(sorted(scanned), sorted(ci.CACHE_METRIC_DIRS))
+        self.assertFalse(any((cache / 'expo-template').iterdir()))
+        self.assertTrue((stale / 'old').is_file())
+        self.assertEqual(list((cache / 'metro-cache').iterdir()), [stale])
+
+    def test_write_cache_mode_still_exports_and_scans(self):
+        cache = self.parent / 'write-cache'
+        with patch.object(ci, 'save_expo_modules_jsi_cache') as save_jsi, \
+             patch.object(ci, 'save_prebuilt_pods_cache') as save_pods:
+            manifest, _ = self.launch('write-mode', cache=cache, jobs=2, cache_mode='write')
+        self.assertEqual(manifest['cache_mode'], 'write')
+        save_jsi.assert_called_once()
+        save_pods.assert_called_once()
+        self.assertIn('react_native_tarballs_saved', manifest['cache'])
+        for name in ci.CACHE_METRIC_DIRS:
+            self.assertIn(name.replace('-', '_') + '_final_mb', manifest['cache'])
+        self.assertTrue((cache / 'expo-template' / Path(ci.TEMPLATE_URL).name).is_file())
+
+    def test_toolchain_probe_failure_propagates_from_parallel_identity_checks(self):
+        def failing_pod(command):
+            if command == ['pod', '--version']:
+                raise subprocess.CalledProcessError(7, command)
+            return None
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.launch('probe-failure', capture_override=failing_pod)
+        self.assertEqual(error.exception.returncode, 7)
+        manifest = json.loads((self.parent / 'probe-failure-evidence/manifest.json').read_text())
+        self.assertEqual(manifest['status'], 'failed')
+        self.assertEqual(manifest['stage'], 'identity')
+        self.assertNotIn('simulator_udid', manifest)
+
+    def test_missing_local_native_module_in_autolinking_fails_before_prebuild(self):
+        def without_google(command):
+            if 'resolve' in command:
+                return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice FormMovementVision'
+            return None
+        with self.assertRaisesRegex(RuntimeError, 'missing local native module in autolinking: FormGoogleSignIn'):
+            self.launch('autolinking-gap', capture_override=without_google)
+        self.assertIn('FormMovementVision', ci.LOCAL_NATIVE_MODULES)
+        self.assertIn('FormGoogleSignIn', ci.LOCAL_NATIVE_MODULES)
 
     def test_cache_root_shares_only_verified_inputs_and_compiler_results(self):
         cache = self.parent / 'cache'
@@ -1093,7 +1227,7 @@ class CacheTests(unittest.TestCase):
                     if command[:3] == ['xcrun', 'simctl', 'launch']:
                         order.append('simctl-launch')
                         return 'com.jonessystems.form.private: 123'
-                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
+                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice FormMovementVision FormGoogleSignIn'
                     return 'version'
 
                 def native(command, **kwargs):
@@ -1143,7 +1277,7 @@ class CacheTests(unittest.TestCase):
                      patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
                      patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
                      patch.object(ci, 'write_simulator_disabled_jobs', side_effect=lambda d: order.append('write-disabled-plist')), \
-                     patch.object(ci, 'verify_simulator_disabled_jobs', side_effect=lambda d, **kw: (order.append('verify-disabled'), 84)[1]), \
+                     patch.object(ci, 'verify_simulator_disabled_jobs', side_effect=lambda d, **kw: (order.append('verify-disabled'), 85)[1]), \
                      patch.object(ci, 'check_launch'), redirect_stdout(io.StringIO()):
                     if fail_at:
                         with self.assertRaises(subprocess.CalledProcessError):
@@ -1173,8 +1307,11 @@ class CacheTests(unittest.TestCase):
 
     def test_slim_simulator_disabled_jobs_keep_core_daemons_enabled(self):
         jobs = ci.SLIM_SIMULATOR_DISABLED_JOBS
-        self.assertEqual(len(jobs), 84)
+        self.assertEqual(len(jobs), 85)
         self.assertEqual(len(set(jobs)), len(jobs))
+        # The Apple Push Service courier retry storm is disabled; nsurlsessiond stays enabled below.
+        self.assertIn('com.apple.apsd', jobs)
+        self.assertEqual(jobs[-1], 'com.apple.apsd')
         self.assertNotIn('com.apple.sleepd', jobs)
         self.assertNotIn('com.apple.nanoregistryd', jobs)
         self.assertNotIn('com.apple.assistantd', jobs)
@@ -1459,7 +1596,8 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(plist_path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(plist_path.parent.stat().st_mode & 0o777, 0o700)
         parsed = plistlib.loads(plist_path.read_bytes())
-        self.assertEqual(len(parsed), 84)
+        self.assertEqual(len(parsed), 85)
+        self.assertIs(parsed['com.apple.apsd'], True)
         self.assertTrue(all(value is True for value in parsed.values()))
         self.assertNotIn('com.apple.sleepd', parsed)
         self.assertNotIn('com.apple.nanoregistryd', parsed)
@@ -1472,25 +1610,28 @@ class CacheTests(unittest.TestCase):
         merged = plistlib.loads(plist_path.read_bytes())
         self.assertEqual(merged['com.apple.existing.custom'], False)
         self.assertEqual(merged['com.apple.other'], True)
-        self.assertEqual(len(merged), 86)
+        self.assertEqual(len(merged), 87)
 
         # verify_simulator_disabled_jobs confirms launchctl print-disabled system output.
         out_dir = self.parent / 'disabled-verify-out'
         out_dir.mkdir()
         verify_manifest = {}
         fake_out = 'disabled services = {\n\t"com.apple.searchd" => disabled\n\t"com.apple.triald" => true\n\t"com.apple.other" => enabled\n}\n'
-        with patch.object(ci.subprocess, 'run',
-                          return_value=subprocess.CompletedProcess(['xcrun'], 0, fake_out, '')):
+        with patch.object(ci, 'run_owned_probe',
+                          return_value=subprocess.CompletedProcess(['xcrun'], 0, fake_out, '')) as probe:
             verified = ci.verify_simulator_disabled_jobs(
                 udid, cwd=self.parent, env={}, output=out_dir, manifest=verify_manifest)
         self.assertEqual(verified, 2)
         self.assertEqual(verify_manifest['simulator_disabled_jobs_verified'], 2)
-        with patch.object(ci.subprocess, 'run',
+        self.assertEqual(probe.call_args.args[0],
+                         ['xcrun', 'simctl', 'spawn', udid, 'launchctl', 'print-disabled', 'system'])
+        self.assertEqual(probe.call_args.kwargs['timeout'], 30)
+        with patch.object(ci, 'run_owned_probe',
                           return_value=subprocess.CompletedProcess(['xcrun'], 0, 'disabled services = {}\n', '')):
             with self.assertRaisesRegex(RuntimeError, 'did not confirm'):
                 ci.verify_simulator_disabled_jobs(
                     udid, cwd=self.parent, env={}, output=out_dir, manifest={})
-        with patch.object(ci.subprocess, 'run',
+        with patch.object(ci, 'run_owned_probe',
                           return_value=subprocess.CompletedProcess(['xcrun'], 1, '', 'spawn error')):
             with self.assertRaisesRegex(RuntimeError, 'print-disabled system failed'):
                 ci.verify_simulator_disabled_jobs(
@@ -2238,7 +2379,7 @@ exports.project = path => {
                     if command[:3] == ['xcrun', 'simctl', 'launch']:
                         events.append(('launch', command[3]))
                         return 'com.jonessystems.form.private: 123'
-                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
+                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice FormMovementVision FormGoogleSignIn'
                     return 'version'
 
                 def native(command, **kwargs):
@@ -2304,7 +2445,7 @@ exports.project = path => {
                      patch.object(ci.urllib.request, 'urlretrieve', side_effect=lambda u, p: Path(p).write_bytes(b'pinned template')), \
                      patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
                      patch.object(ci, 'write_simulator_disabled_jobs', side_effect=lambda d: events.append(('disabled', d))), \
-                     patch.object(ci, 'verify_simulator_disabled_jobs', side_effect=lambda d, **kw: (events.append(('verify-disabled', d)), 84)[1]), \
+                     patch.object(ci, 'verify_simulator_disabled_jobs', side_effect=lambda d, **kw: (events.append(('verify-disabled', d)), 85)[1]), \
                      patch.object(ci, 'restore_simulator_image', side_effect=fake_restore), \
                      patch.object(ci, 'save_simulator_image', side_effect=fake_save), \
                      patch.object(ci, 'check_launch', side_effect=fake_check_launch), redirect_stdout(io.StringIO()):
@@ -2320,6 +2461,11 @@ exports.project = path => {
                     self.assertEqual(manifest['cache']['sim_image_cache'], 'saved')
                     self.assertEqual(manifest['cache']['sim_image_seed_proof'], 'restored')
                     self.assertTrue(manifest['cache']['sim_image_seed_source_removed'])
+                    breakdown = manifest['simulator_boot_breakdown_seconds']
+                    self.assertIsInstance(breakdown['restore'], float)
+                    self.assertIsInstance(breakdown['install'], float)
+                    self.assertIsInstance(breakdown['seed_source_attempt']['verify_disabled_jobs'], float)
+                    self.assertIsNone(breakdown['seed_source_attempt']['install'])
                     self.assertEqual(manifest['simulator_udid'], udids[1])
                     self.assertEqual(events, [
                         ('create', udids[0]), ('restore', udids[0]),
@@ -2340,6 +2486,8 @@ exports.project = path => {
                     self.assertEqual(created, [udids[0]])
                 elif scenario == 'warm-hit':
                     self.assertEqual(manifest['cache']['sim_image_cache'], 'hit')
+                    self.assertNotIn('warm_attempt', manifest['simulator_boot_breakdown_seconds'])
+                    self.assertIsInstance(manifest['simulator_boot_breakdown_seconds']['restore'], float)
                     self.assertEqual(timeouts_seen, [
                         ('boot', udids[0], ci.SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS),
                         ('bootstatus', udids[0], ci.SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS),
@@ -2351,6 +2499,17 @@ exports.project = path => {
                     self.assertIn('timed out', manifest['cache']['sim_image_fallback_reason'])
                     self.assertEqual(manifest['simulator_udid'], udids[1])
                     self.assertEqual(created, [udids[0], udids[1]])
+                    # The fallback's own phases are reported beside the failed warm attempt's.
+                    breakdown = manifest['simulator_boot_breakdown_seconds']
+                    warm = breakdown['warm_attempt']
+                    self.assertIsInstance(warm['restore'], float)
+                    self.assertIsInstance(warm['boot'], float)
+                    self.assertIsNone(warm['bootstatus'])
+                    self.assertIsNone(warm['install'])
+                    self.assertIsInstance(warm['total'], float)
+                    self.assertIsNone(breakdown['restore'])
+                    for phase in ('create', 'boot', 'bootstatus', 'verify_disabled_jobs', 'install', 'total'):
+                        self.assertIsInstance(breakdown[phase], float, phase)
                     self.assertEqual(events, [
                         ('create', udids[0]), ('restore', udids[0]), ('disabled', udids[0]),
                         ('boot', udids[0]), ('delete', udids[0]),
@@ -2490,6 +2649,262 @@ exports.project = path => {
         self.assertEqual(du.call_args.args[0], ['du', '-sk', str(self.parent)])
         with patch.object(ci.subprocess, 'check_output', side_effect=OSError):
             self.assertEqual(ci.directory_mb(self.parent), 1.0)
+
+
+class FakeGroupLeader:
+    """A Popen stand-in whose leader exits while its group is being signalled."""
+
+    pid = 424242
+
+    def __init__(self, timeouts):
+        self.timeouts = timeouts
+        self.waits = 0
+        self.exited = False
+        self.returncode = None
+
+    def wait(self, timeout=None):
+        self.waits += 1
+        if self.exited:
+            self.returncode = -signal.SIGKILL
+            return self.returncode
+        if self.waits <= self.timeouts:
+            raise subprocess.TimeoutExpired('owned', timeout)
+        self.returncode = -signal.SIGKILL
+        return self.returncode
+
+    def communicate(self, timeout=None):
+        self.wait(timeout)
+        return '', ''
+
+    def poll(self):
+        if self.exited:
+            self.returncode = -signal.SIGKILL
+        return self.returncode
+
+
+class ProcessGroupReapingTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='form-ci-reap-', dir=Path(__file__).parent)
+        self.addCleanup(self.temp.cleanup)
+        self.parent = Path(self.temp.name)
+
+    def darwin_killpg(self, leader, calls, *, exits_on):
+        def killpg(pid, signum):
+            calls.append((pid, signum))
+            if signum == exits_on:
+                # Darwin answers EPERM, not ESRCH, once only exited members of the group remain.
+                leader.exited = True
+                raise PermissionError(1, 'Operation not permitted')
+        return killpg
+
+    def test_run_timeout_treats_darwin_eperm_after_exit_as_reaped(self):
+        leader, calls = FakeGroupLeader(timeouts=2), []
+        log = self.parent / 'eperm.log'
+        with patch.object(ci.subprocess, 'Popen', return_value=leader), \
+             patch.object(ci.os, 'killpg', side_effect=self.darwin_killpg(leader, calls, exits_on=signal.SIGKILL)):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                ci.run(['owned'], cwd=self.parent, env={}, log=log, timeout=0.01)
+        self.assertEqual(calls, [(leader.pid, signal.SIGTERM), (leader.pid, signal.SIGKILL)])
+        self.assertEqual(leader.waits, 3, 'the exited leader must still be reaped')
+        self.assertNotIn('Child cleanup error', log.read_text())
+        self.assertEqual(ci._ACTIVE_PROCESSES, {})
+
+    def test_run_reports_eperm_while_the_leader_is_still_alive(self):
+        leader, calls = FakeGroupLeader(timeouts=99), []
+        def killpg(pid, signum):
+            calls.append((pid, signum))
+            raise PermissionError(1, 'Operation not permitted')
+        log = self.parent / 'eperm-alive.log'
+        with patch.object(ci.subprocess, 'Popen', return_value=leader), \
+             patch.object(ci.os, 'killpg', side_effect=killpg):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                ci.run(['owned'], cwd=self.parent, env={}, log=log, timeout=0.01)
+        self.assertEqual(calls, [(leader.pid, signal.SIGTERM)])
+        self.assertIn('Child cleanup error', log.read_text())
+
+    def test_terminate_thread_process_tolerates_darwin_eperm(self):
+        for exits_on, expected in ((signal.SIGTERM, [signal.SIGTERM]),
+                                   (signal.SIGKILL, [signal.SIGTERM, signal.SIGKILL])):
+            with self.subTest(exits_on=exits_on):
+                leader, calls = FakeGroupLeader(timeouts=1), []
+                tid = -1000 - exits_on
+                ci._ACTIVE_PROCESSES[tid] = leader
+                self.addCleanup(ci._ACTIVE_PROCESSES.pop, tid, None)
+                with patch.object(ci.os, 'killpg', side_effect=self.darwin_killpg(leader, calls, exits_on=exits_on)):
+                    ci.terminate_thread_process(tid)
+                self.assertEqual([signum for _, signum in calls], expected)
+
+    def test_owned_probe_returns_output_and_status(self):
+        result = ci.run_owned_probe([sys.executable, '-c', 'import sys; print("out"); print("err", file=sys.stderr); sys.exit(3)'],
+                                    cwd=self.parent, env=os.environ.copy(), timeout=30)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (3, 'out\n', 'err\n'))
+
+    def test_owned_probe_timeout_reaps_the_whole_group(self):
+        marker = self.parent / 'grandchild.pid'
+        script = ('import subprocess, sys, time\n'
+                  'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])\n'
+                  'open(sys.argv[1], "w").write(str(child.pid))\n'
+                  'time.sleep(60)\n')
+        started = time.monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            ci.run_owned_probe([sys.executable, '-c', script, str(marker)], cwd=self.parent,
+                               env=os.environ.copy(), timeout=8)
+        self.assertLess(time.monotonic() - started, 30)
+        grandchild = int(marker.read_text())
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                os.kill(grandchild, 0)
+            except ProcessLookupError:
+                break
+            state = subprocess.run(['ps', '-o', 'stat=', '-p', str(grandchild)],
+                                   capture_output=True, text=True).stdout.strip()
+            if not state or state.startswith('Z'):
+                break
+            time.sleep(0.05)
+        else:
+            self.fail('timed-out probe left its grandchild running')
+
+    def test_verify_disabled_jobs_timeout_reaps_group_despite_darwin_eperm(self):
+        leader, calls = FakeGroupLeader(timeouts=1), []
+        with patch.object(ci.subprocess, 'Popen', return_value=leader) as popen, \
+             patch.object(ci.os, 'killpg', side_effect=self.darwin_killpg(leader, calls, exits_on=signal.SIGKILL)):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                ci.verify_simulator_disabled_jobs('owned-device', cwd=self.parent, env={},
+                                                  output=self.parent, manifest={})
+        self.assertTrue(popen.call_args.kwargs['start_new_session'])
+        self.assertEqual(popen.call_args.kwargs['stdout'], subprocess.PIPE)
+        self.assertEqual(calls, [(leader.pid, signal.SIGKILL)])
+        self.assertEqual(leader.waits, 2, 'the probe leader must be reaped after the group kill')
+
+
+class ToolchainProbeTests(unittest.TestCase):
+    def test_parallel_captures_run_concurrently_and_keep_order(self):
+        barrier = threading.Barrier(4, timeout=10)
+        def capture(command, *, cwd, env):
+            barrier.wait()
+            return command[0] + '-out'
+        with patch.object(ci, 'capture', side_effect=capture):
+            self.assertEqual(ci.parallel_captures([['a'], ['b'], ['c'], ['d']], cwd='/', env={}),
+                             ['a-out', 'b-out', 'c-out', 'd-out'])
+        self.assertEqual(ci.parallel_captures([], cwd='/', env={}), [])
+
+    def test_parallel_captures_wait_for_all_and_raise_first_failure_in_order(self):
+        finished = []
+        def capture(command, *, cwd, env):
+            if command == ['slow']:
+                time.sleep(0.2)
+                finished.append('slow')
+                return 'slow'
+            if command == ['first']:
+                raise subprocess.CalledProcessError(2, command)
+            raise OSError('second failure')
+        with patch.object(ci, 'capture', side_effect=capture):
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                ci.parallel_captures([['slow'], ['first'], ['second']], cwd='/', env={})
+        self.assertEqual(error.exception.returncode, 2)
+        self.assertEqual(finished, ['slow'], 'no probe may outlive the call')
+
+    def test_shared_digest_probes_compilers_in_parallel_and_fails_closed(self):
+        temp = tempfile.TemporaryDirectory(prefix='form-ci-probe-', dir=Path(__file__).parent)
+        self.addCleanup(temp.cleanup)
+        app = Path(temp.name)
+        (app / 'ios/Pods/Pods.xcodeproj').mkdir(parents=True)
+        (app / 'ios/Pods/Pods.xcodeproj/project.pbxproj').write_text('// fixture')
+        (app / 'ios/Podfile.lock').write_text('locked')
+        parsed = type('Parsed', (), {'project_fingerprint': 'fixture-project'})()
+        barrier = threading.Barrier(2, timeout=10)
+        probed = []
+        def capture(command, *, cwd, env):
+            probed.append(command)
+            barrier.wait()
+            return {'clang': 'Apple clang 17', 'swiftc': 'Apple Swift 6.3'}[command[1]]
+        with patch.object(ci, 'capture', side_effect=capture):
+            digest = ci.compute_prebuilt_pod_shared_digest(app=app, env={}, xcode_version='Xcode 27.0',
+                                                           sdk_version='27.0', parsed=parsed)
+        self.assertRegex(digest, r'^[0-9a-f]{64}$')
+        self.assertEqual(sorted(probed), [['xcrun', 'clang', '--version'], ['xcrun', 'swiftc', '--version']])
+        def failing(command, *, cwd, env):
+            if command[1] == 'swiftc':
+                raise subprocess.CalledProcessError(1, command)
+            return 'Apple clang 17'
+        with patch.object(ci, 'capture', side_effect=failing):
+            self.assertIsNone(ci.compute_prebuilt_pod_shared_digest(
+                app=app, env={}, xcode_version='Xcode 27.0', sdk_version='27.0', parsed=parsed))
+
+
+class MaestroPrecheckTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='form-ci-precheck-', dir=Path(__file__).parent)
+        self.addCleanup(self.temp.cleanup)
+        self.parent = Path(self.temp.name)
+        self.output = self.parent / 'evidence'
+        self.output.mkdir()
+
+    def precheck(self):
+        return ci.MaestroPrecheck(scratch=self.parent, output=self.output, cwd=self.parent,
+                                  env=dict(os.environ, LIFT_MAESTRO_CACHE_DIR=str(self.parent / 'maestro-cache')))
+
+    def test_precheck_installs_read_only_and_returns_versions(self):
+        precheck = self.precheck()
+        self.assertNotIn('E2E_CONTROL_TOKEN', precheck.children.env)
+        self.assertIn('-Djava.io.tmpdir=' + str(self.parent), precheck.children.env['JAVA_TOOL_OPTIONS'])
+        with patch.object(ci.e2e, 'install_maestro', return_value=Path('/owned/maestro')) as install, \
+             patch.object(ci.e2e.Children, 'versions', return_value=('openjdk version "17.0.1"', '2.11.0\n')):
+            self.assertEqual(precheck.start().result(),
+                             (Path('/owned/maestro'), ('openjdk version "17.0.1"', '2.11.0\n')))
+        install.assert_called_once_with(self.parent, cache_dir=str(self.parent / 'maestro-cache'), cache_write=False)
+        summary = precheck.summary()
+        self.assertEqual(summary['state'], 'complete')
+        self.assertIsInstance(summary['seconds'], float)
+
+    def test_precheck_failure_surfaces_at_result(self):
+        precheck = self.precheck()
+        with patch.object(ci.e2e, 'install_maestro', side_effect=ValueError('Maestro ZIP checksum mismatch')), \
+             patch.object(ci.e2e.Children, 'versions') as versions:
+            precheck.start()
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                precheck.result()
+        versions.assert_not_called()
+        self.assertEqual(precheck.summary()['state'], 'failed')
+
+    def test_cancel_reaps_a_running_version_probe_promptly(self):
+        started = threading.Event()
+        probes = {}
+        def versions(children, binary):
+            process = children.start('maestro-version', [sys.executable, '-c', 'import time; time.sleep(60)'])
+            probes['process'] = process
+            started.set()
+            return children.finish_command('maestro-version', process, time.monotonic(), 60)
+        precheck = self.precheck()
+        with patch.object(ci.e2e, 'install_maestro', return_value=Path('/owned/maestro')), \
+             patch.object(ci.e2e.Children, 'versions', new=versions):
+            precheck.start()
+            self.assertTrue(started.wait(10))
+            began = time.monotonic()
+            precheck.cancel()
+            self.assertLess(time.monotonic() - began, 10)
+        self.assertFalse(precheck.thread.is_alive())
+        self.assertIsNotNone(probes['process'].poll())
+        self.assertEqual(precheck.children.processes, {})
+        self.assertEqual(precheck.summary()['state'], 'cancelled')
+        with self.assertRaises(RuntimeError):
+            precheck.result()
+
+    def test_cancel_before_versions_skips_probes(self):
+        release = threading.Event()
+        def install(*args, **kwargs):
+            release.wait(10)
+            return Path('/owned/maestro')
+        precheck = self.precheck()
+        with patch.object(ci.e2e, 'install_maestro', side_effect=install), \
+             patch.object(ci.e2e.Children, 'versions') as versions:
+            precheck.start()
+            precheck.cancelled.set()
+            release.set()
+            precheck.cancel()
+        versions.assert_not_called()
+        self.assertEqual(precheck.summary()['state'], 'cancelled')
 
 
 if __name__ == '__main__':
