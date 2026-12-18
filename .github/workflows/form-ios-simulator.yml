@@ -13,9 +13,11 @@ on:
   push:
     branches: [build/lift]
     paths:
+      - 'apps/form/package.json'
       - 'apps/form/package-lock.json'
       - 'apps/form/app.json'
       - 'apps/form/app.config.ts'
+      - 'apps/form/scripts/ship-config.cjs'
       - 'apps/form/modules/**'
       - '!apps/form/modules/**/*.md'
       - 'apps/form/scripts/ci-ios-simulator.py'
@@ -77,10 +79,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
         run: python3 tooling/scripts/native-impact.py --shadow --tooling tooling
 
+  # Starts without waiting for native-shadow so Mac allocation overlaps the Linux
+  # prediction. The condition is the exact complement of native-shadow's seed
+  # output (which gates the seed job), so the two builds never both run.
   simulator:
     name: Unsigned simulator app and launch evidence
-    needs: native-shadow
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && needs.native-shadow.outputs.seed != 'true' }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && !((github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.source_sha == '' || inputs.source_sha == github.sha))) && github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' && github.ref == 'refs/heads/build/lift') }}
     runs-on: xcode-27
     cache-mode: read
     timeout-minutes: 60
@@ -101,10 +105,22 @@ jobs:
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: ${{ github.sha != env.SOURCE_SHA }}
         with:
           ref: ${{ env.SOURCE_SHA }}
           path: source
           persist-credentials: false
+      # Push and tip dispatch build the commit already checked out as tooling.
+      # Clone it copy-on-write into a real directory, never a symlink:
+      # hashFiles() and the identity helper both refuse links.
+      - name: Clone tooling checkout as exact source
+        if: ${{ github.sha == env.SOURCE_SHA }}
+        shell: bash
+        run: |
+          rm -rf source
+          cp -cR tooling source
+          [[ -d source && ! -L source ]] || exit 2
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Record native inputs (shadow only)
         id: native_identity
         env:
@@ -116,9 +132,11 @@ jobs:
       # A PR merge-ref save is invisible to sibling PRs. Read keys from
       # build/lift (with toolchain-scoped prefix fallback) and let only a
       # verified default-branch push or tip dispatch populate missing keys.
+      # The seed job still needs a full input digest. Read-only jobs also
+      # accept a stale-base merge ref whose other provenance checks all passed.
       - name: Cache key inputs
         id: cache_keys
-        if: ${{ steps.native_identity.outputs.input_digest != '' && (github.job == 'seed' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'build/lift')) }}
+        if: ${{ (github.job == 'seed' && steps.native_identity.outputs.input_digest != '') || (github.job != 'seed' && steps.native_identity.outputs.read_cache_eligible == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'build/lift'))) }}
         env:
           LOCK: ${{ hashFiles('source/apps/form/package-lock.json') }}
           APP_JSON: ${{ hashFiles('source/apps/form/app.json') }}
@@ -292,14 +310,12 @@ jobs:
       - name: Pair shadow prediction with build outcome
         if: always()
         env:
-          WOULD_SKIP: ${{ needs.native-shadow.outputs.would_skip }}
           BUILD_OUTCOME: ${{ steps.native_build.outcome }}
         shell: bash
         run: |
-          case "$WOULD_SKIP" in true|false|unknown) ;; *) WOULD_SKIP=unavailable ;; esac
           case "$BUILD_OUTCOME" in success|failure|cancelled|skipped) ;; *) BUILD_OUTCOME=unknown ;; esac
           js="$(python3 -c 'import json,re,sys; v=json.load(open(sys.argv[1])).get("embedded_js_sha256",""); print(v if re.fullmatch("[0-9a-f]{64}", v or "") else "none")' evidence/manifest.json 2>/dev/null || echo none)"
-          printf 'shadow would_skip=%s build=%s embedded_js_sha256=%s; prediction only, build always runs\n' "$WOULD_SKIP" "$BUILD_OUTCOME" "$js" >> "$GITHUB_STEP_SUMMARY"
+          printf 'build=%s embedded_js_sha256=%s; shadow prediction runs in parallel job "Native impact shadow (prediction only)", prediction only, build always runs\n' "$BUILD_OUTCOME" "$js" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain app and diagnostic evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

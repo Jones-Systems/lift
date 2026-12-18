@@ -85,13 +85,15 @@ class PlacementTests(unittest.TestCase):
                 self.assertFalse(self._matches_github_paths(source, patterns), source)
         self.assertIn("    branches: [build/lift]\n", simulator_push)
         push_patterns = re.findall(r"      - '([^']+)'", simulator_push)
-        for source in ("apps/form/package-lock.json", "apps/form/app.json", "apps/form/app.config.ts",
+        for source in ("apps/form/package.json", "apps/form/package-lock.json", "apps/form/app.json",
+                       "apps/form/app.config.ts", "apps/form/scripts/ship-config.cjs",
                        "apps/form/modules/FormHealth/index.ts", "apps/form/scripts/ci-ios-simulator.py",
                        ".github/workflows/form-ios-simulator.yml"):
             with self.subTest(push_source=source):
                 self.assertTrue(self._matches_github_paths(source, push_patterns), source)
         for source in ("apps/form/src/app.tsx", "apps/form/modules/form-speech/README.md",
-                       "apps/form/modules/README.md", "services/api/src/server.ts", "README.md"):
+                       "apps/form/modules/README.md", "apps/form/scripts/ios_e2e.py",
+                       "apps/form/scripts/ship-config.test.cjs", "services/api/src/server.ts", "README.md"):
             with self.subTest(push_excluded=source):
                 self.assertFalse(self._matches_github_paths(source, push_patterns), source)
 

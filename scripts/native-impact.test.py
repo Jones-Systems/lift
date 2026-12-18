@@ -109,6 +109,15 @@ class Fixture(unittest.TestCase):
         sha = self.commit_merge(self.tooling, self.base, self.env["SOURCE_SHA"])
         self.env.update(GITHUB_SHA=sha, GITHUB_WORKFLOW_SHA=sha)
 
+    def merge_with_parents(self, *parents):
+        """Make the checked-out merge ref a commit with exactly these parents."""
+        git(self.tooling, "add", "--all")
+        tree = git(self.tooling, "write-tree")
+        sha = git(self.tooling, "commit-tree", tree,
+                  *(arg for parent in parents for arg in ("-p", parent)), data="fixture merge\n")
+        git(self.tooling, "update-ref", "HEAD", sha)
+        self.env.update(GITHUB_SHA=sha, GITHUB_WORKFLOW_SHA=sha)
+
     def source_changed(self):
         sha = self.commit(self.source)
         self.env["SOURCE_SHA"] = sha
@@ -202,9 +211,10 @@ class IdentityTests(Fixture):
                 env = {**self.env, key: value}
                 result = impact.observe(self.source, self.tooling, env, self.event)
                 self.assert_full(result)
-                self.assertEqual(result["input_digest"], "")
+                self.assertEqual((result["input_digest"], result["read_cache_eligible"]), ("", "false"))
         for event in ({}, None, {"number": 42}, {**self.event, "action": "closed"}):
-            self.assertEqual(impact.observe(self.source, self.tooling, self.env, event)["input_digest"], "")
+            result = impact.observe(self.source, self.tooling, self.env, event)
+            self.assertEqual((result["input_digest"], result["read_cache_eligible"]), ("", "false"))
         self.event["pull_request"]["base"]["sha"] = "e" * 40
         self.assertEqual(self.observe()["reason"], "merge-parent-mismatch")
 
@@ -214,10 +224,11 @@ class IdentityTests(Fixture):
         self.event = {"inputs": {"source_sha": self.env["SOURCE_SHA"]}}
         self.assert_full(self.observe())
         self.assertTrue(self.observe()["input_digest"])
+        self.assertEqual(self.observe()["read_cache_eligible"], "true")
         self.event = {"inputs": {}}
-        self.assertEqual(self.observe()["input_digest"], "")
+        self.assertEqual((self.observe()["input_digest"], self.observe()["read_cache_eligible"]), ("", "false"))
         self.event = {"inputs": []}
-        self.assertEqual(self.observe()["input_digest"], "")
+        self.assertEqual((self.observe()["input_digest"], self.observe()["read_cache_eligible"]), ("", "false"))
 
     def test_push_to_default_branch_computes_provenance_and_rejects_other_refs(self):
         sha = self.env["GITHUB_SHA"]
@@ -228,6 +239,7 @@ class IdentityTests(Fixture):
         result = impact.observe(self.tooling, self.tooling, env, event, self.tooling / impact.HELPER)
         self.assert_full(result)
         self.assertRegex(result["input_digest"], r"^[0-9a-f]{64}$")
+        self.assertEqual(result["read_cache_eligible"], "true")
         self.assertEqual(result["record"]["provenance"]["event"], "push")
         for src_repo, bad_env, bad_event in (
                 (self.tooling,
@@ -238,6 +250,7 @@ class IdentityTests(Fixture):
                 (self.source, {**env, "SOURCE_SHA": self.head}, event)):
             failed = impact.observe(src_repo, self.tooling, bad_env, bad_event, self.tooling / impact.HELPER)
             self.assertEqual(failed["input_digest"], "")
+            self.assertEqual(failed["read_cache_eligible"], "false")
             self.assertEqual(failed["reason"], "push-ref-mismatch")
 
     def test_missing_path_wrong_type_and_modes(self):
@@ -327,7 +340,7 @@ class IdentityTests(Fixture):
         with contextlib.redirect_stdout(io.StringIO()):
             impact.emit(self.observe(), self.env)
         outputs = Path(self.env["GITHUB_OUTPUT"]).read_text()
-        self.assertRegex(outputs, r"\Ainput_digest=[0-9a-f]{64}\nrecord_digest=[0-9a-f]{64}\nmode=full\nidentity_status=unknown\nreuse=unknown\n\Z")
+        self.assertRegex(outputs, r"\Ainput_digest=[0-9a-f]{64}\nrecord_digest=[0-9a-f]{64}\nmode=full\nidentity_status=unknown\nreuse=unknown\nread_cache_eligible=true\n\Z")
         summary = Path(self.env["GITHUB_STEP_SUMMARY"]).read_text()
         self.assertNotIn("do not execute", summary)
         self.assertLess(len(summary), 8192)
@@ -335,6 +348,136 @@ class IdentityTests(Fixture):
         with contextlib.redirect_stdout(io.StringIO()) as captured:
             impact.emit(self.observe(), {})
         self.assertNotIn("INJECTED", captured.getvalue())
+
+    def test_unavailable_and_stale_base_outputs_are_empty_digests_with_explicit_eligibility(self):
+        self.env["GITHUB_OUTPUT"] = str(self.parent / "outputs")
+        outputs = Path(self.env["GITHUB_OUTPUT"])
+        tail = "mode=full\nidentity_status=unknown\nreuse=unknown\n"
+        self.event["pull_request"]["base"]["sha"] = "e" * 40
+        with contextlib.redirect_stdout(io.StringIO()):
+            impact.emit(self.observe(), self.env)
+        self.assertEqual(outputs.read_text(), "input_digest=\nrecord_digest=\n" + tail + "read_cache_eligible=true\n")
+        outputs.unlink()
+        self.env["GITHUB_REPOSITORY"] = "other/repo"
+        with contextlib.redirect_stdout(io.StringIO()):
+            impact.emit(self.observe(), self.env)
+        self.assertEqual(outputs.read_text(), "input_digest=\nrecord_digest=\n" + tail + "read_cache_eligible=false\n")
+
+    def test_stale_base_merge_ref_may_read_caches_but_gets_no_identity(self):
+        full = self.observe()
+        self.assertEqual(full["read_cache_eligible"], "true")
+        self.assertTrue(full["input_digest"] and full["record_digest"])
+        # The event's base moved on after GitHub built the merge ref.
+        for base_sha in ("e" * 40, self.initial_merge):
+            with self.subTest(base_sha=base_sha):
+                self.event["pull_request"]["base"]["sha"] = base_sha
+                stale = self.observe()
+                self.assert_full(stale)
+                self.assertEqual((stale["input_digest"], stale["record_digest"], stale["reason"],
+                                  stale["read_cache_eligible"]),
+                                 ("", "", "merge-parent-mismatch", "true"))
+                self.assertNotIn("record", stale)
+        # An older first parent under the same exact head is stale in the same way.
+        self.event["pull_request"]["base"]["sha"] = self.base
+        self.merge_with_parents(self.initial_merge, self.head)
+        stale = self.observe()
+        self.assertEqual((stale["input_digest"], stale["reason"], stale["read_cache_eligible"]),
+                         ("", "merge-parent-mismatch", "true"))
+
+    def test_only_two_parents_with_the_exact_head_second_can_be_stale(self):
+        for name, parents, base_sha in (
+                ("wrong second parent", (self.base, self.initial_merge), "e" * 40),
+                ("wrong second parent, matching base", (self.base, self.initial_merge), self.base),
+                ("swapped parents", (self.head, self.base), "e" * 40),
+                ("one parent", (self.base,), "e" * 40),
+                ("head as only parent", (self.head,), "e" * 40),
+                ("three parents", (self.base, self.head, self.initial_merge), "e" * 40)):
+            with self.subTest(name=name):
+                self.event["pull_request"]["base"]["sha"] = base_sha
+                self.merge_with_parents(*parents)
+                result = self.observe()
+                self.assertEqual((result["input_digest"], result["record_digest"], result["reason"],
+                                  result["read_cache_eligible"]),
+                                 ("", "", "merge-parent-mismatch", "false"))
+
+    def test_a_stale_base_never_excuses_another_provenance_failure(self):
+        for name, change in (
+                ("fork head", lambda: self.event["pull_request"]["head"]["repo"].update(full_name="fork/lift")),
+                ("fork base", lambda: self.event["pull_request"]["base"]["repo"].update(full_name="fork/lift")),
+                ("other repository", lambda: self.env.update(GITHUB_REPOSITORY="other/repo")),
+                ("wrong workflow sha", lambda: self.env.update(GITHUB_WORKFLOW_SHA=self.base)),
+                ("wrong workflow ref", lambda: self.env.update(GITHUB_WORKFLOW_REF="other/workflow@ref")),
+                ("wrong merge ref", lambda: self.env.update(GITHUB_REF="refs/pull/43/merge")),
+                ("wrong event head", lambda: self.event["pull_request"]["head"].update(sha="b" * 40)),
+                ("wrong source sha", lambda: self.env.update(SOURCE_SHA="f" * 40)),
+                ("wrong tooling sha", lambda: self.env.update(GITHUB_SHA=self.base)),
+                ("closed action", lambda: self.event.update(action="closed")),
+                ("not a pull request", lambda: self.env.update(GITHUB_EVENT_NAME="push"))):
+            with self.subTest(name=name):
+                saved_env, saved_event = dict(self.env), copy.deepcopy(self.event)
+                self.event["pull_request"]["base"]["sha"] = "e" * 40
+                change()
+                result = self.observe()
+                self.assertEqual((result["input_digest"], result["read_cache_eligible"]), ("", "false"))
+                self.assertNotEqual(result["reason"], "merge-parent-mismatch")
+                self.env, self.event = saved_env, saved_event
+
+    def test_a_stale_base_still_needs_clean_checkouts_and_the_exact_helper(self):
+        self.event["pull_request"]["base"]["sha"] = "e" * 40
+        self.assertEqual(self.observe()["read_cache_eligible"], "true")
+        for name, repo, path in (("dirty source", self.source, "apps/form/index.ts"),
+                                 ("dirty tooling workflow", self.tooling, impact.WORKFLOW),
+                                 ("dirty tooling helper", self.tooling, impact.HELPER)):
+            with self.subTest(name=name):
+                with (repo / path).open("a") as stream:
+                    stream.write("\n# dirty\n")
+                result = self.observe()
+                self.assertEqual((result["reason"], result["read_cache_eligible"]), ("checkout-not-clean", "false"))
+                git(repo, "checkout", "--", path)
+                self.assertEqual(self.observe()["read_cache_eligible"], "true")
+        with self.subTest(name="untracked source file"):
+            (self.source / "untracked.txt").write_text("extra\n")
+            result = self.observe()
+            self.assertEqual((result["reason"], result["read_cache_eligible"]), ("checkout-not-clean", "false"))
+            (self.source / "untracked.txt").unlink()
+        with self.subTest(name="wrong executing helper"):
+            result = impact.observe(self.source, self.tooling, self.env, self.event, __file__)
+            self.assertEqual((result["reason"], result["read_cache_eligible"]),
+                             ("helper-location-mismatch", "false"))
+
+    def test_a_stale_base_still_needs_exact_tooling_bytes(self):
+        # Git can consider CRLF checkout bytes clean while they differ from the committed blob.
+        self.write(self.tooling, ".gitattributes", "apps/form/scripts/driver.py text eol=crlf\n")
+        self.merge()
+        driver = self.tooling / "apps/form/scripts/driver.py"
+        driver.write_bytes(driver.read_bytes().replace(b"\n", b"\r\n"))
+        git(self.tooling, "add", "apps/form/scripts/driver.py")
+        self.assertEqual(git(self.tooling, "status", "--porcelain"), "")
+        for base_sha in (self.base, "e" * 40):
+            with self.subTest(base_sha=base_sha):
+                self.event["pull_request"]["base"]["sha"] = base_sha
+                result = self.observe()
+                self.assertEqual((result["reason"], result["input_digest"], result["read_cache_eligible"]),
+                                 ("tooling-driver-mismatch", "", "false"))
+
+    def test_a_stale_base_still_needs_every_input_object(self):
+        self.event["pull_request"]["base"]["sha"] = "e" * 40
+        workflow = self.tooling / impact.WORKFLOW
+        workflow.unlink()
+        self.merge()
+        result = self.observe()
+        self.assertEqual((result["reason"], result["read_cache_eligible"]), ("missing-or-unsupported-input", "false"))
+        workflow.write_text(WORKFLOW)
+        self.merge()
+        self.assertEqual(self.observe()["read_cache_eligible"], "true")
+        link = self.source / "apps/form/escape"
+        link.symlink_to("/must-not-read-this")
+        self.source_changed()
+        result = self.observe()
+        self.assertEqual((result["reason"], result["read_cache_eligible"]), ("unsupported-tree-entry", "false"))
+        link.unlink()
+        self.source_changed()
+        self.assertEqual(self.observe()["read_cache_eligible"], "true")
 
     def test_workflow_cli_reads_objects_and_emits_provenance(self):
         event = self.parent / "event.json"
@@ -501,13 +644,16 @@ class WorkflowTests(unittest.TestCase):
 
     def evaluate(self, expression, values):
         # The supported subset is deliberately closed; unknown syntax fails tests.
-        token = r"!cancelled\(\)|success\(\)|[A-Za-z_][A-Za-z0-9_.-]*|'[^']*'|==|!=|&&|\|\||[()]"
+        # Negation is limited to `!(`: a bare `!x == y` would bind differently here.
+        token = r"!cancelled\(\)|success\(\)|[A-Za-z_][A-Za-z0-9_.-]*|'[^']*'|==|!=|&&|\|\||!(?=\()|[()]"
         tokens = re.findall(token, expression)
         self.assertEqual("".join(tokens), re.sub(r"\s+", "", expression))
         mapped = []
         for item in tokens:
             if item in ("&&", "||"):
                 mapped.append({"&&": "and", "||": "or"}[item])
+            elif item == "!":
+                mapped.append("not")
             elif item in ("==", "!=", "(", ")") or item.startswith("'"):
                 mapped.append(item)
             else:
@@ -577,13 +723,89 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("fetch-depth: 2", shadow)
         self.assertIn("persist-credentials: false", shadow)
         self.assertIn("python3 tooling/scripts/native-impact.py --shadow --tooling tooling", shadow)
-        simulator = WORKFLOW.split("\n  simulator:\n", 1)[1]
-        self.assertIn("    needs: native-shadow\n", simulator)
+        simulator, seed = WORKFLOW.split("\n  simulator:\n", 1)[1].split("\n  seed:\n", 1)
+        # Mac allocation overlaps the Linux prediction; only the cache-writing seed job waits for it.
+        self.assertNotIn("needs", re.findall(r"^    ([a-z-]+):", simulator, re.M))
+        self.assertNotIn("needs.", simulator)
+        self.assertIn("    needs: native-shadow\n", seed)
         guard = re.search(r"^    if: (.+)$", simulator, re.M).group(1)
         self.assertTrue(guard.startswith("${{ !cancelled() && ("), guard)
         self.assertNotIn("would_skip", guard)
-        uses = [line for line in simulator.splitlines() if "outputs.would_skip" in line]
-        self.assertEqual(uses, ["          WOULD_SKIP: ${{ needs.native-shadow.outputs.would_skip }}"])
+        self.assertNotIn("outputs.would_skip", simulator + seed)
+
+    def test_pairing_summary_needs_no_shadow_job_output(self):
+        script = self.step_shell("Pair shadow prediction with build outcome")
+        self.assertNotIn("would_skip", script)
+        self.assertIn("Native impact shadow (prediction only)", script)
+        with tempfile.TemporaryDirectory(prefix="native-pair-", dir=ROOT / "scripts") as folder:
+            summary = Path(folder) / "summary"
+            js = "ab" * 32
+            manifest = Path(folder) / "evidence/manifest.json"
+            manifest.parent.mkdir()
+
+            def line(outcome, digest):
+                return (f"build={outcome} embedded_js_sha256={digest}; shadow prediction runs in parallel job "
+                        '"Native impact shadow (prediction only)", prediction only, build always runs')
+
+            for outcome, written, expected_outcome, expected_digest in (
+                    ("success", None, "success", "none"),
+                    ("failure", json.dumps({"embedded_js_sha256": js}), "failure", js),
+                    ("cancelled", json.dumps({"embedded_js_sha256": "not-a-digest"}), "cancelled", "none"),
+                    ("", None, "unknown", "none"),
+                    ("other", None, "unknown", "none")):
+                with self.subTest(outcome=outcome):
+                    summary.write_text("")
+                    manifest.unlink(missing_ok=True)
+                    if written is not None:
+                        manifest.write_text(written)
+                    subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], cwd=folder, check=True,
+                                   env={"PATH": os.environ["PATH"], "BUILD_OUTCOME": outcome,
+                                        "GITHUB_STEP_SUMMARY": str(summary)})
+                    self.assertEqual(summary.read_text().splitlines(), [line(expected_outcome, expected_digest)])
+
+    def test_source_is_checked_out_or_cloned_as_a_real_directory_never_linked(self):
+        simulator = WORKFLOW.split("\n  simulator:\n", 1)[1].split("\n  seed:\n", 1)[0]
+        steps = simulator.split("\n      - ")
+        checkout = next(step for step in steps if step.startswith("uses: actions/checkout@") and "path: source" in step)
+        clone = next(step for step in steps if step.startswith("name: Clone tooling checkout as exact source"))
+        checkout_guard = re.search(r"if: \$\{\{ (.+) \}\}", checkout)[1]
+        clone_guard = re.search(r"if: \$\{\{ (.+) \}\}", clone)[1]
+        for sha, source_sha in (("a" * 40, "a" * 40), ("a" * 40, "b" * 40)):
+            values = {"github.sha": sha, "env.SOURCE_SHA": source_sha}
+            self.assertEqual(self.evaluate(clone_guard, values), sha == source_sha)
+            self.assertNotEqual(self.evaluate(checkout_guard, values), self.evaluate(clone_guard, values))
+        self.assertLess(simulator.index("path: source"), simulator.index("name: Clone tooling checkout as exact source"))
+        self.assertLess(simulator.index("name: Clone tooling checkout as exact source"), simulator.index("id: native_identity"))
+        self.assertIn("ref: ${{ env.SOURCE_SHA }}", checkout)
+        self.assertIn("persist-credentials: false", checkout)
+        self.assertIn("\n          cp -cR tooling source\n", clone)
+        self.assertNotIn("ln ", clone)
+        self.assertIn('test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"', clone)
+        # `cp -c` needs APFS; run the same script with a portable copy to prove the resulting layout.
+        script = 'cp() { shift; command cp -R "$@"; }\n' + self.step_shell("Clone tooling checkout as exact source")
+        with tempfile.TemporaryDirectory(prefix="native-clone-", dir=ROOT / "scripts") as folder:
+            tooling = Path(folder) / "tooling"
+            tooling.mkdir()
+            git(tooling, "init", "--quiet", "--template=", "--initial-branch=fixture")
+            git(tooling, "config", "user.email", "fixture@example.invalid")
+            git(tooling, "config", "user.name", "Native fixture")
+            (tooling / "file.txt").write_text("exact\n")
+            git(tooling, "add", "--all")
+            git(tooling, "commit", "--quiet", "-m", "fixture", "--no-gpg-sign")
+            sha = git(tooling, "rev-parse", "HEAD")
+            env = {"PATH": os.environ["PATH"], "SOURCE_SHA": sha}
+            stale = Path(folder) / "source"
+            stale.mkdir()
+            (stale / "leftover.txt").write_text("replaced\n")
+            subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], cwd=folder, env=env, check=True)
+            source = Path(folder) / "source"
+            self.assertTrue(source.is_dir() and not source.is_symlink())
+            self.assertFalse((source / "leftover.txt").exists())
+            self.assertEqual((source / "file.txt").read_text(), "exact\n")
+            self.assertEqual(git(source, "rev-parse", "HEAD"), sha)
+            failed = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], cwd=folder,
+                                    env={**env, "SOURCE_SHA": "b" * 40}, capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
 
     def test_caches_never_restore_build_products(self):
         paths = re.findall(r"~/\.lift-ios-cache/[a-z-]+", WORKFLOW)
@@ -624,14 +846,17 @@ class WorkflowTests(unittest.TestCase):
         push_block = WORKFLOW.split("\n  push:\n", 1)[1].split("\n  pull_request:\n", 1)[0]
         self.assertIn("    branches: [build/lift]\n", push_block)
         self.assertEqual(re.findall(r"      - '([^']+)'", push_block), [
+            "apps/form/package.json",
             "apps/form/package-lock.json",
             "apps/form/app.json",
             "apps/form/app.config.ts",
+            "apps/form/scripts/ship-config.cjs",
             "apps/form/modules/**",
             "!apps/form/modules/**/*.md",
             "apps/form/scripts/ci-ios-simulator.py",
             ".github/workflows/form-ios-simulator.yml",
         ])
+        self.assertNotIn("ios_e2e.py", push_block)
         repo = "Jones-Systems/lift"
         defaults = {"github.event_name": "workflow_dispatch", "github.repository": repo,
                     "github.event.repository.default_branch": "build/lift",
@@ -658,6 +883,32 @@ class WorkflowTests(unittest.TestCase):
                 jobs = [name for name, job in (("simulator", consumer), ("seed", producer))
                         if self.evaluate(re.search(r"^    if: \$\{\{ (.+) \}\}", job, re.M)[1], values)]
                 self.assertEqual(jobs, [expected] if active and expected else [], changes)
+        # The simulator no longer waits on native-shadow, so its inlined condition must be the exact
+        # complement of that job's seed output: never both builds, and exactly one wherever shadow runs.
+        shadow_if = re.search(r"^    if: (.+)$", WORKFLOW.split("\n  native-shadow:\n", 1)[1], re.M)[1]
+        simulator_if = re.search(r"^    if: \$\{\{ (.+) \}\}", consumer, re.M)[1]
+        seed_if = re.search(r"^    if: \$\{\{ (.+) \}\}", producer, re.M)[1]
+        self.assertNotIn("needs", simulator_if)
+        seen = set()
+        for event in ("push", "workflow_dispatch", "pull_request"):
+            for ref in ("refs/heads/build/lift", "refs/heads/work/topic", "refs/pull/1/merge"):
+                for repository in (repo, "other/lift"):
+                    for default_branch in ("build/lift", "main"):
+                        for source_sha in ("", "a" * 40, "b" * 40):
+                            for head_repo in (repo, "fork/lift"):
+                                values = {**defaults, "github.event_name": event, "github.ref": ref,
+                                          "github.repository": repository, "inputs.source_sha": source_sha,
+                                          "github.event.repository.default_branch": default_branch,
+                                          "github.event.pull_request.head.repo.full_name": head_repo,
+                                          "!cancelled()": True}
+                                shadow_runs = self.evaluate(shadow_if, values)
+                                values["needs.native-shadow.outputs.seed"] = (
+                                    str(self.evaluate(self.expression("seed"), values)).lower() if shadow_runs else "")
+                                builds = (self.evaluate(simulator_if, values), self.evaluate(seed_if, values))
+                                self.assertLessEqual(sum(map(bool, builds)), 1, values)
+                                self.assertEqual(any(builds), bool(shadow_runs), values)
+                                seen.add(builds)
+        self.assertEqual(seen, {(True, False), (False, True), (False, False)})
 
     def test_exact_cache_keys_and_success_only_publication(self):
         self.assertNotIn("uses: actions/cache@", WORKFLOW)
@@ -702,16 +953,29 @@ class WorkflowTests(unittest.TestCase):
     def test_cache_inputs_require_provenance_and_complete_toolchain(self):
         step = WORKFLOW.split("        id: cache_keys\n", 1)[1]
         guard = re.search(r"if: \$\{\{ (.+) \}\}", step)[1]
-        for job, event, base, digest, expected in (
-                ("seed", "workflow_dispatch", "", "a" * 64, True),
-                ("seed", "push", "", "a" * 64, True),
-                ("simulator", "workflow_dispatch", "", "a" * 64, True),
-                ("simulator", "push", "", "a" * 64, False),
-                ("simulator", "pull_request", "build/lift", "a" * 64, True),
-                ("simulator", "pull_request", "feature", "a" * 64, False),
-                ("simulator", "pull_request", "build/lift", "", False)):
-            self.assertEqual(self.evaluate(guard, {"github.job": job, "github.event_name": event,
-                "github.base_ref": base, "steps.native_identity.outputs.input_digest": digest}), expected)
+        # Seed publishes caches, so it still needs a full input digest. Read-only jobs only need the
+        # read gate, which also accepts a stale-base merge ref that has no digest.
+        for job, event, base, digest, eligible, expected in (
+                ("seed", "workflow_dispatch", "", "a" * 64, "true", True),
+                ("seed", "push", "", "a" * 64, "true", True),
+                ("seed", "push", "", "", "true", False),
+                ("seed", "workflow_dispatch", "", "", "true", False),
+                ("seed", "push", "", "", "false", False),
+                ("simulator", "workflow_dispatch", "", "a" * 64, "true", True),
+                ("simulator", "workflow_dispatch", "", "", "true", True),
+                ("simulator", "push", "", "a" * 64, "true", False),
+                ("simulator", "pull_request", "build/lift", "a" * 64, "true", True),
+                ("simulator", "pull_request", "build/lift", "", "true", True),
+                ("simulator", "pull_request", "feature", "a" * 64, "true", False),
+                ("simulator", "pull_request", "feature", "", "true", False),
+                ("simulator", "pull_request", "build/lift", "", "false", False),
+                ("simulator", "pull_request", "build/lift", "", "", False),
+                ("simulator", "pull_request", "build/lift", "a" * 64, "false", False),
+                ("simulator", "workflow_dispatch", "", "", "false", False)):
+            with self.subTest(job=job, event=event, base=base, digest=bool(digest), eligible=eligible):
+                self.assertEqual(self.evaluate(guard, {"github.job": job, "github.event_name": event,
+                    "github.base_ref": base, "steps.native_identity.outputs.input_digest": digest,
+                    "steps.native_identity.outputs.read_cache_eligible": eligible}), expected)
         script = """
           xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
           xcrun() { echo 27.0; }
