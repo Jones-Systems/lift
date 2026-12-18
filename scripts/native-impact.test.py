@@ -673,7 +673,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_exact_cache_keys_and_success_only_publication(self):
         self.assertNotIn("uses: actions/cache@", WORKFLOW)
-        self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 8)
+        # Eight seed lookups/restores plus the consumers' exact-key launch native shell restore.
+        self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 9)
         self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 8)
         self.assertEqual(WORKFLOW.count("restore-keys:"), 3)
         self.assertIn("hashFiles('source/apps/form/package-lock.json')", WORKFLOW)
@@ -708,7 +709,8 @@ class WorkflowTests(unittest.TestCase):
                 ("shell_e2e", "shell_e2e_lookup", {enabled: "true", "steps.shell_prepare.outputs.e2e_ready": "true"})):
             self.assertIn(f"path: &{cache}_path", WORKFLOW)
             self.assertIn(f"key: &{cache}_key ", WORKFLOW)
-            save = next(step for step in WORKFLOW.split("\n      - ") if f"key: *{cache}_key" in step)
+            save = next(step for step in WORKFLOW.split("\n      - ")
+                        if f"key: *{cache}_key" in step and "uses: actions/cache/save@" in step)
             self.assertIn(f"path: *{cache}_path", save)
             self.assertNotIn("restore-keys:", save)
             self.assertLess(WORKFLOW.index("actions/upload-artifact@"), WORKFLOW.index(save))
@@ -777,11 +779,15 @@ class WorkflowTests(unittest.TestCase):
         for forbidden in ("metro-cache", "metro_cache", "metro_key", "METRO_CFG", "lift-ios-metro",
                           "actions/cache/save@", "lift-ios-xcas-v5", "--save-shell-dir", "--save-e2e-shell-dir"):
             self.assertNotIn(forbidden, e2e, forbidden)
-        # Its only lookup-only step is the exact E2E native shell locator, which decides the live proof.
-        lookups = [step for step in e2e.split("\n      - ") if "lookup-only:" in step]
-        self.assertEqual(len(lookups), 1)
-        self.assertIn("id: shell_e2e_lookup\n", lookups[0])
-        self.assertEqual(e2e.count("lookup-only:"), 1)
+        # E2E never looks a cache up without downloading it: its native shell is an exact-key read-only
+        # restore whose hit selects the verified fast path and whose miss decides the live proof.
+        self.assertNotIn("lookup-only:", e2e)
+        shell = e2e.split("      - name: Restore verified E2E native shell\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("id: shell_e2e_cache\n", shell)
+        self.assertIn("key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}\n", shell)
+        self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", shell)
+        self.assertNotIn("restore-keys:", shell)
+        self.assertNotIn("shell_e2e_lookup", e2e)
         self.assertIn("    cache-mode: read\n", e2e)
         self.assertIn(" --cache-mode read ", e2e)
         self.assertIn("lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-", e2e)
@@ -948,18 +954,43 @@ class WorkflowTests(unittest.TestCase):
         lookup = WORKFLOW.split("      - name: Check verified launch native shell\n", 1)[1].split("\n      - ", 1)[0]
         self.assertIn("path: &shell_launch_path ~/.lift-ios-cache/shell-launch\n", lookup)
         self.assertNotIn("restore-keys:", lookup)
+        # The seed only looks its exact key up (it always builds in full and publishes a miss).
+        self.assertIn("          lookup-only: true", lookup.splitlines())
+        self.assertIn("if: ${{ github.job == 'seed' && steps.cache_keys.outputs.shell_key != '' }}\n", lookup)
+        # Consumers download exactly that key: no lookup-only, no restore-keys prefix, never in seed.
+        restore = WORKFLOW.split("      - name: Restore verified launch native shell\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("id: shell_launch_restore\n", restore)
+        self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", restore)
+        self.assertIn("path: *shell_launch_path\n", restore)
+        self.assertIn("key: *shell_launch_key", restore)
+        self.assertNotIn("lookup-only:", restore)
+        self.assertNotIn("restore-keys:", restore)
+        restore_guard = re.search(r"if: \$\{\{ (.+) \}\}", restore)[1]
+        for job, shell_key, expected in (("simulator", "0123456789abcdef", True), ("seed", "0123456789abcdef", False),
+                                         ("simulator", "", False)):
+            self.assertEqual(self.evaluate(restore_guard, {"github.job": job,
+                                                           "steps.cache_keys.outputs.shell_key": shell_key}), expected)
         build = WORKFLOW.split("      - name: Build and launch exact source\n", 1)[1].split("\n      - ", 1)[0]
         prove = re.search(r"PROVE_SHELL: \$\{\{ (.+) \}\}", build)[1]
         seed = re.search(r"SHELL_SEED: \$\{\{ (.+) \}\}", build)[1]
-        # A skipped lookup (stacked PRs, unkeyed runs) is a miss, so the proof still runs there.
-        for hit, expected in (("true", False), ("false", True), ("", True)):
-            self.assertEqual(self.evaluate(prove, {"steps.shell_launch_lookup.outputs.cache-hit": hit}), expected)
+        reuse = re.search(r"SHELL_REUSE: \$\{\{ (.+) \}\}", build)[1]
+        self.assertIn("SHELL_RESTORE_HIT: ${{ steps.shell_launch_restore.outputs.cache-hit }}\n", build)
+        # A skipped lookup or restore (stacked PRs, unkeyed runs) is a miss, so the proof still runs there.
+        for lookup_hit, restore_hit, expected in (("true", "", False), ("", "true", False), ("false", "", True),
+                                                  ("", "false", True), ("", "", True)):
+            self.assertEqual(self.evaluate(prove, {"steps.shell_launch_lookup.outputs.cache-hit": lookup_hit,
+                                                   "steps.shell_launch_restore.outputs.cache-hit": restore_hit}),
+                             expected, (lookup_hit, restore_hit))
         values = {"github.job": "seed", "steps.cache_keys.outputs.enabled": "true",
                   "steps.cache_keys.outputs.shell_key": "0123456789abcdef"}
         self.assertTrue(self.evaluate(seed, values))
+        self.assertFalse(self.evaluate(reuse, values))
+        self.assertTrue(self.evaluate(reuse, {**values, "github.job": "simulator"}))
         for name, value in (("github.job", "simulator"), ("steps.cache_keys.outputs.enabled", ""),
                             ("steps.cache_keys.outputs.shell_key", "")):
             self.assertFalse(self.evaluate(seed, {**values, name: value}), name)
+            if name != "github.job":
+                self.assertFalse(self.evaluate(reuse, {**values, "github.job": "simulator", name: value}), name)
         prepare = WORKFLOW.split("      - name: Check verified native shell staging\n", 1)[1].split("\n      - ", 1)[0]
         guard = re.search(r"if: \$\{\{ (.+) \}\}", prepare)[1]
         values = {"success()": True, **values}
@@ -1032,7 +1063,10 @@ class WorkflowTests(unittest.TestCase):
                     expected.extend(["--cache-root", str(root)])
                 expected.extend(shell)
                 self.assertEqual(command.splitlines(), expected)
-                self.assertNotIn("--use-shell", command)
+                # Only a read-only consumer with a keyed, enabled shell ever hands one to the driver.
+                if "--use-shell" in command:
+                    self.assertNotEqual(values["JOB_NAME"], "seed")
+                    self.assertEqual(values.get("SHELL_REUSE"), "true")
                 self.assertNotIn("--sim-image-cache", command)
                 self.assertNotIn("--save-sim-image", command)
             check(True)
@@ -1087,6 +1121,49 @@ class WorkflowTests(unittest.TestCase):
                   DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev")
             check(False, COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods,
                   DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev", TOOLCHAIN="")
+            # Consumers hand the exact-key shell to the driver (which verifies it and falls back on any
+            # mismatch). The seed never reuses one, and the shell directory never affects other caches.
+            usable = dict(COMPILER_MATCHED=compiler, METRO_MATCHED=metro, PREBUILT_PODS_MATCHED=pods,
+                          DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev")
+            shell_dir = root / "shell-launch"
+            use = ["--use-shell", "--shell-cache", str(shell_dir)]
+            check(True, use, SHELL_REUSE="true", SHELL_RESTORE_HIT="true", **usable)
+            check(True, prove + use, SHELL_REUSE="true", PROVE_SHELL="true", **usable)
+            check(False, prove + use, SHELL_REUSE="true", PROVE_SHELL="true", TOOLCHAIN="")
+            check(True, SHELL_REUSE="false", SHELL_RESTORE_HIT="true", **usable)
+            check(True, JOB_NAME="seed", SHELL_REUSE="true", SHELL_RESTORE_HIT="true", **usable)
+            # A restored shell survives; a miss's partial extraction is cleared before the driver runs.
+            shell_dir.mkdir()
+            (shell_dir / "shell.tar.gz").write_bytes(b"restored")
+            check(True, use, SHELL_REUSE="true", SHELL_RESTORE_HIT="true", **usable)
+            self.assertTrue((shell_dir / "shell.tar.gz").is_file())
+            check(True, SHELL_REUSE="false", **usable)
+            self.assertTrue((shell_dir / "shell.tar.gz").is_file())
+            check(True, prove + use, SHELL_REUSE="true", PROVE_SHELL="true", SHELL_RESTORE_HIT="false", **usable)
+            self.assertFalse(os.path.lexists(shell_dir))
+            # A symlinked or non-directory shell path is removed without following it, even on a hit.
+            real = Path(folder) / "real-shell"
+            real.mkdir()
+            (real / "keep").write_text("outside")
+            shell_dir.symlink_to(real)
+            check(True, use, SHELL_REUSE="true", SHELL_RESTORE_HIT="true", **usable)
+            self.assertFalse(os.path.lexists(shell_dir))
+            self.assertTrue((real / "keep").is_file())
+            shell_dir.write_text("not a directory")
+            check(True, use, SHELL_REUSE="true", SHELL_RESTORE_HIT="true", **usable)
+            self.assertFalse(os.path.lexists(shell_dir))
+            # Seed jobs never delete or reuse the shell directory they may stage into.
+            shell_dir.mkdir()
+            check(True, JOB_NAME="seed", SHELL_REUSE="true", **usable)
+            self.assertTrue(shell_dir.is_dir())
+            # A symlinked cache root disables both the cache root and shell reuse.
+            shutil.rmtree(shell_dir)
+            moved = Path(folder) / "real-root"
+            root.rename(moved)
+            root.symlink_to(moved)
+            check(False, SHELL_REUSE="true", SHELL_RESTORE_HIT="true", **usable)
+            root.unlink()
+            moved.rename(root)
 
     def test_restore_does_not_imply_compiler_hits_or_double_count_diagnostics(self):
         script = self.step_shell("Report archive restores and compiler reuse")

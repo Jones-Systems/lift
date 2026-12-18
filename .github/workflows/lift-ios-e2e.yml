@@ -71,8 +71,10 @@ jobs:
           python3 source/apps/form/scripts/ci-ios-simulator.test.py
           python3 source/apps/form/scripts/ios_e2e.test.py
       # Share read-only verified download and Xcode CAS caches seeded by
-      # form-ios-simulator.yml on build/lift; Form.app is always rebuilt from
-      # scratch with E2E API origin and simulator entitlements.
+      # form-ios-simulator.yml on build/lift. Complete app bundles are never restored: Form.app is
+      # rebuilt in scratch with the E2E API origin and simulator entitlements, either in full or on an
+      # exact-key, two-layer-verified E2E native shell whose JS bundle and assets are always compiled
+      # fresh (--reset-cache) and whose simulator signing is re-verified on every build.
       - name: Cache key inputs
         id: cache_keys
         if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'build/lift') }}
@@ -141,7 +143,7 @@ jobs:
             shell_key="$(printf '%s\n' "$toolchain" "$raw_driver" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$PKG_JSON" "$SHELL_MODULES" "$SHELL_PLUGINS" "$SHELL_ASSETS" "$FINGERPRINT_SCRIPT" | shasum -a 256 | cut -c1-16)"
             [[ "$shell_key" =~ ^[0-9a-f]{16}$ ]] || shell_key=''
           fi
-          printf 'toolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\napi_toolchain=%s\napi_deps=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$api_toolchain" "$api_deps" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
+          printf 'enabled=true\ntoolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\napi_toolchain=%s\napi_deps=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$api_toolchain" "$api_deps" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
           if [[ -n "$shell_key" ]]; then
             printf 'shell_key=%s\n' "$shell_key" >> "$GITHUB_OUTPUT"
           fi
@@ -196,16 +198,16 @@ jobs:
         with:
           path: ~/.lift-maestro-cache
           key: lift-maestro-v1-2.11.0-5384593cb4e7a106
-      # Exact-key, lookup-only E2E native shell locator (no restore-keys, never saved here). E2E still
-      # builds Form.app from scratch; a miss proves this build's shell by live recomposition in scratch.
-      - name: Check verified E2E native shell
-        id: shell_e2e_lookup
+      # Strictly read-only, exact-key E2E native shell (no restore-keys, never saved here). The driver
+      # re-verifies it, bundles JS fresh while the simulator boots and falls back to pod install +
+      # xcodebuild on any mismatch; a miss proves this build's shell by live recomposition in scratch.
+      - name: Restore verified E2E native shell
+        id: shell_e2e_cache
         if: steps.cache_keys.outputs.shell_key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.lift-ios-cache/shell-e2e
           key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}
-          lookup-only: true
       - name: Build once and run native journeys
         id: native_build
         timeout-minutes: 75
@@ -216,7 +218,9 @@ jobs:
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
           API_DEPS_MATCHED: ${{ steps.api_deps.outputs.cache-matched-key }}
           MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
-          PROVE_SHELL: ${{ steps.shell_e2e_lookup.outputs.cache-hit != 'true' }}
+          PROVE_SHELL: ${{ steps.shell_e2e_cache.outputs.cache-hit != 'true' }}
+          SHELL_REUSE: ${{ steps.cache_keys.outputs.enabled == 'true' && steps.cache_keys.outputs.shell_key != '' }}
+          SHELL_HIT: ${{ steps.shell_e2e_cache.outputs.cache-hit }}
         shell: bash
         run: |
           root="$HOME/.lift-ios-cache"
@@ -250,6 +254,15 @@ jobs:
           shell_args=()
           if [[ "$PROVE_SHELL" == "true" ]]; then
             shell_args+=(--prove-shell-on-miss)
+          fi
+          # The exact-key shell goes to the driver for verification and fallback. A miss, symlink or
+          # partial extraction is cleared first; the shell directory never affects the other caches.
+          if [[ "$SHELL_REUSE" == "true" && ! -L "$root" && ( ! -e "$root" || -d "$root" ) ]]; then
+            shell_dir="$root/shell-e2e"
+            if [[ "$SHELL_HIT" != "true" || -L "$shell_dir" || ( -e "$shell_dir" && ! -d "$shell_dir" ) ]]; then
+              rm -rf -- "$shell_dir"
+            fi
+            shell_args+=(--use-shell --shell-cache "$shell_dir")
           fi
           python3 source/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 --cache-mode read "${cache_args[@]}" "${shell_args[@]}"
       - name: Report archive restores and compiler reuse

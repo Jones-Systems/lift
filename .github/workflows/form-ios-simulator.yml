@@ -218,8 +218,8 @@ jobs:
           restore-keys: |
             lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-
       # Xcode compilation caching is content-addressed: a cached result is used
-      # only for an identical compile, otherwise it compiles cold. App products
-      # are always rebuilt from scratch and never restored.
+      # only for an identical compile, otherwise it compiles cold. Complete app
+      # bundles are never restored (see the verified native shell steps below).
       - name: Restore content-addressed compiler cache
         id: compiler
         if: steps.cache_keys.outputs.toolchain != ''
@@ -269,16 +269,27 @@ jobs:
           path: &api_deps_path ~/.lift-ios-cache/api-npm
           key: &api_deps_key lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_deps }}
           lookup-only: true
-      # Native shell locators: exact key, lookup-only, no restore-keys. No job restores a shell for
-      # execution yet; a launch-shell miss runs the driver's live round-trip proof inside scratch.
+      # Verified native shells: exact key only, never restore-keys. Built products and complete app
+      # bundles are still never restored; only a mode-separated, JS/asset-stripped, two-layer-verified
+      # native shell may be restored on eligible consumer runs. The seed only looks its keys up (it
+      # always builds in full and publishes misses); consumers download the exact launch shell, and
+      # the driver re-verifies it (Layer 2), compiles main.jsbundle and assets/ fresh from SOURCE_SHA
+      # and falls back to pod install + xcodebuild on any mismatch. A miss proves inside scratch.
       - name: Check verified launch native shell
         id: shell_launch_lookup
-        if: steps.cache_keys.outputs.shell_key != ''
+        if: ${{ github.job == 'seed' && steps.cache_keys.outputs.shell_key != '' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: &shell_launch_path ~/.lift-ios-cache/shell-launch
           key: &shell_launch_key lift-ios-shell-v1-launch-${{ steps.cache_keys.outputs.shell_key }}
           lookup-only: true
+      - name: Restore verified launch native shell
+        id: shell_launch_restore
+        if: ${{ github.job != 'seed' && steps.cache_keys.outputs.shell_key != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *shell_launch_path
+          key: *shell_launch_key
       - name: Check verified E2E native shell
         id: shell_e2e_lookup
         if: ${{ github.job == 'seed' && steps.cache_keys.outputs.shell_key != '' }}
@@ -297,9 +308,11 @@ jobs:
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
           METRO_MATCHED: ${{ steps.metro_cache.outputs.cache-matched-key }}
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
-          PROVE_SHELL: ${{ steps.shell_launch_lookup.outputs.cache-hit != 'true' }}
+          PROVE_SHELL: ${{ steps.shell_launch_lookup.outputs.cache-hit != 'true' && steps.shell_launch_restore.outputs.cache-hit != 'true' }}
           SHELL_SEED: ${{ github.job == 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.cache_keys.outputs.shell_key != '' }}
+          SHELL_REUSE: ${{ github.job != 'seed' && steps.cache_keys.outputs.enabled == 'true' && steps.cache_keys.outputs.shell_key != '' }}
           SHELL_LAUNCH_HIT: ${{ steps.shell_launch_lookup.outputs.cache-hit }}
+          SHELL_RESTORE_HIT: ${{ steps.shell_launch_restore.outputs.cache-hit }}
           SHELL_E2E_HIT: ${{ steps.shell_e2e_lookup.outputs.cache-hit }}
         shell: bash
         run: |
@@ -331,6 +344,16 @@ jobs:
           shell_args=()
           if [[ "$PROVE_SHELL" == "true" ]]; then
             shell_args+=(--prove-shell-on-miss)
+          fi
+          # Read-only consumers hand the exact-key shell to the driver, which verifies it and falls back
+          # to the full build on any mismatch. A miss, symlink or partial extraction is cleared first; the
+          # shell directory never affects the other caches.
+          if [[ "$JOB_NAME" != "seed" && "$SHELL_REUSE" == "true" && ! -L "$root" && ( ! -e "$root" || -d "$root" ) ]]; then
+            shell_dir="$root/shell-launch"
+            if [[ "$SHELL_RESTORE_HIT" != "true" || -L "$shell_dir" || ( -e "$shell_dir" && ! -d "$shell_dir" ) ]]; then
+              rm -rf -- "$shell_dir"
+            fi
+            shell_args+=(--use-shell --shell-cache "$shell_dir")
           fi
           if [[ "$JOB_NAME" == "seed" && "$SHELL_SEED" == "true" ]]; then
             if [[ "$SHELL_LAUNCH_HIT" != "true" ]]; then

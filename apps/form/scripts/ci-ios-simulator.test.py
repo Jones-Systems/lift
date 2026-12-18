@@ -2,6 +2,7 @@
 
 import importlib.util
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
 import os
@@ -2877,7 +2878,7 @@ def pbx_string(value):
 
 
 class NativeShellTests(unittest.TestCase):
-    """Verified Native Shell packing, Layer 2 fingerprint and live round-trip proof (reuse stays off)."""
+    """Verified Native Shell packing, Layer 2 fingerprint and live round-trip proof."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='form-ci-shell-', dir=Path(__file__).parent)
@@ -3318,6 +3319,47 @@ class NativeShellTests(unittest.TestCase):
         config.write_text('{"extra":{"apiBaseUrl":"http://127.0.0.1:47621","other":"http://127.0.0.1:90"}}')
         self.assertEqual(ci.check_e2e_app_config(built, required=True), ci.sha256(config))
 
+    def test_produce_records_the_bundle_environment_and_proves_with_that_record(self):
+        app, built, hermesc, build_settings, output = self.proof_fixture()
+        original = ci.native_shell_tree_entries(built)
+        env = {'PATH': os.environ['PATH'], 'PROOF_BUNDLE': 'hermes-bytecode', 'PODS_ROOT': build_settings['PODS_ROOT']}
+        settings_command = ['xcodebuild', '-workspace', 'Form.xcworkspace', '-showBuildSettings', '-json']
+        commands = []
+
+        def capture(command, **kwargs):
+            commands.append(command)
+            return json.dumps([{'target': 'Form', 'buildSettings': build_settings}])
+
+        published = self.root / 'cache/shell-launch'
+        with patch.object(ci, 'capture', side_effect=capture), redirect_stdout(io.StringIO()):
+            receipt = ci.produce_native_shell(
+                built=built, app=app, work_dir=self.root / 'produce', env=env, settings_command=settings_command,
+                mode='launch', api_url=LAUNCH_ORIGIN, layer2_sha256='a' * 64, hermesc_sha256=ci.sha256(hermesc),
+                pod_lock_sha256='b' * 64, output=output, save_dir=published)
+        # One settings query: the proof replays exactly the record a consumer will replay.
+        self.assertEqual(commands, [settings_command])
+        self.assertEqual((receipt['status'], receipt['saved']), ('passed', True))
+        metadata = ci.read_native_shell(published)
+        recorded = metadata['script_settings']
+        for key in ('SKIP_BUNDLING', 'PODS_ROOT', 'not-an-env-name'):
+            self.assertNotIn(key, recorded)
+        self.assertEqual(recorded['HERMES_CLI_PATH'], str(hermesc))
+        self.assertEqual(recorded['CONFIGURATION_BUILD_DIR'], build_settings['CONFIGURATION_BUILD_DIR'])
+        pbxproj = app / 'ios/Form.xcodeproj/project.pbxproj'
+        shell, script = ci.native_shell_bundle_phase(pbxproj.read_text())
+        self.assertEqual(metadata['bundle_phase_sha256'], ci.native_shell_bundle_phase_sha256(shell, script))
+        self.assertEqual(metadata['jsbundle_format'], 'source')
+        self.assertEqual(ci.native_shell_tree_entries(built), original)
+        # A different bundle phase is refused before the product is touched.
+        pbxproj.write_text(pbxproj.read_text().replace('mkdir -p', 'mkdir  -p'))
+        with patch.object(ci, 'capture', side_effect=AssertionError('recorded settings are replayed')), \
+                redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, 'bundle phase differs'):
+            ci.prove_native_shell_roundtrip(
+                built=built, shell_dir=published, work_dir=self.root / 'reprove', app=app, env=env,
+                settings_command=settings_command, mode='launch', layer2_sha256='a' * 64,
+                hermesc_sha256=ci.sha256(hermesc), output=output)
+        self.assertEqual(ci.native_shell_tree_entries(built), original)
+
     def test_staging_and_clearing_never_follow_links(self):
         app = write_form_app(self.root / 'products')
         shell = self.root / 'shell'
@@ -3348,6 +3390,514 @@ class NativeShellTests(unittest.TestCase):
             ci.stage_native_shell(broken, published)
         self.assertEqual(ci.read_native_shell(published), ci.read_native_shell(shell))
         self.assertEqual(sorted(path.name for path in (self.root / 'cache').iterdir()), ['shell-launch'])
+
+
+E2E_ORIGIN = 'http://127.0.0.1:47621'
+REUSE_APP_CONFIG = b'{"name":"Form","slug":"form-private","extra":{}}'
+REUSE_SCRIPT = 'source "$PODS_ROOT/../.xcode.env.local"\nexec react-native-xcode.sh\n'
+FRESH_BUNDLE = ci.HERMES_BYTECODE_MAGIC + b' fresh bytecode'
+SEED_BUNDLE = ci.HERMES_BYTECODE_MAGIC + b' seed bytecode'
+REUSE_HERMESC = b'hermesc fixture'
+
+
+def reuse_pbxproj(script=REUSE_SCRIPT):
+    return ('/* Begin PBXShellScriptBuildPhase section */\n'
+            '\t\t00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */ = {\n'
+            '\t\t\tisa = PBXShellScriptBuildPhase;\n'
+            '\t\t\tname = "Bundle React Native code and images";\n'
+            '\t\t\tshellPath = /bin/sh;\n'
+            '\t\t\tshellScript = "' + pbx_string(script) + '";\n'
+            '\t\t};\n'
+            '/* End PBXShellScriptBuildPhase section */\n')
+
+
+class NativeShellReuseTests(unittest.TestCase):
+    """Read-only consumers reuse a shell only after re-proving it; anything else builds in full."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='form-ci-reuse-', dir=Path(__file__).parent)
+        self.addCleanup(self.temp.cleanup)
+        self.parent = Path(self.temp.name).resolve()
+
+    def scratch_paths(self):
+        scratch = self.parent / 'form-ios-build'
+        return scratch / 'source/apps/form', scratch / 'DerivedData/Build/Products/Release-iphonesimulator'
+
+    def shell_settings(self, **overrides):
+        app, products = self.scratch_paths()
+        settings = {'CONFIGURATION': 'Release', 'PLATFORM_NAME': 'iphonesimulator',
+                    'UNLOCALIZED_RESOURCES_FOLDER_PATH': 'Form.app', 'CONFIGURATION_BUILD_DIR': str(products),
+                    'PODS_ROOT': str(app / 'ios/Pods'), 'PROJECT_DIR': str(app / 'ios'),
+                    'HERMES_CLI_PATH': str(app / ci.NATIVE_SHELL_HERMESC), 'USE_HERMES': 'true'}
+        settings.update(overrides)
+        return {key: value for key, value in settings.items() if value is not None}
+
+    def seed_shell(self, case, cache, *, mode, executable=None, settings=None, phase_script=REUSE_SCRIPT,
+                   app_config=REUSE_APP_CONFIG):
+        """Pack a shell exactly as the seed would for this consumer's scratch paths."""
+        product = write_form_app(self.parent / (case + '-product'), bundle=SEED_BUNDLE)
+        xml = plistlib.dumps(EXPECTED_ENTITLEMENTS)
+        if executable is None:
+            executable = macho_fixture(xml, NATIVE_DER) if mode == 'e2e' else macho_fixture()
+        (product / 'Form').write_bytes(executable)
+        (product / ci.NATIVE_SHELL_EXCONSTANTS).write_bytes(app_config)
+        origin = E2E_ORIGIN if mode == 'e2e' else LAUNCH_ORIGIN
+        layer2 = ci.compute_native_shell_layer2_digest({'base_sha256': 'c' * 64}, mode=mode, api_url=origin,
+                                                       expected_der=NATIVE_DER if mode == 'e2e' else None)
+        work = self.parent / (case + '-pack')
+        work.mkdir()
+        shell = cache / ('shell-' + mode)
+        return shell, ci.pack_native_shell(
+            product, shell, mode=mode, api_url=origin, layer2_sha256=layer2,
+            pod_lock_sha256='b' * 64, work_dir=work, script_settings=settings or self.shell_settings(),
+            bundle_phase_sha256=ci.native_shell_bundle_phase_sha256('/bin/sh', phase_script))
+
+    def rewrite_archive(self, case, shell, mutate):
+        """Re-pack the archive from a mutated tree with consistent digests but the original entry manifest."""
+        tree = self.parent / (case + '-tamper') / 'Form.app'
+        tree.parent.mkdir()
+        ci.extract_native_shell(shell, tree)
+        mutate(tree)
+        tar = shell / ci.NATIVE_SHELL_TAR
+        tar.unlink()
+        ci._write_native_shell_tar(tree, ci.native_shell_tree_entries(tree), tar)
+        digest = hashlib.sha256(tar.read_bytes()).hexdigest()
+        self.edit_metadata(shell, tar_sha256=digest)
+        (shell / ci.NATIVE_SHELL_SHA).write_text(digest + '\n')
+
+    @staticmethod
+    def edit_metadata(shell, **fields):
+        path = shell / ci.NATIVE_SHELL_META
+        metadata = json.loads(path.read_text())
+        metadata.update(fields)
+        path.write_text(json.dumps(metadata))
+
+    def consume(self, case, *, mode='launch', shell_mode=None, tamper=None, base_sha256='c' * 64,
+                app_config=REUSE_APP_CONFIG, fresh_config=None, slice_ok=True, codesign_failures=0, executable=None,
+                settings=None, overlap=False, bundle_hook=None, boot_hook=None, extra=None, expect=None):
+        from types import SimpleNamespace
+        shell_mode = shell_mode or mode
+        source = self.parent / (case + '-source')
+        app = source / 'apps/form'
+        (app / 'ios/Form.xcodeproj').mkdir(parents=True)
+        (app / 'ios/Form.xcodeproj/project.pbxproj').write_text(reuse_pbxproj())
+        (app / 'ios/Podfile.lock').write_text('locked')
+        (app / 'package-lock.json').write_text('{}')
+        (app / 'package.json').write_text('{}')
+        (app / ci.NATIVE_SHELL_HERMESC).parent.mkdir(parents=True)
+        (app / ci.NATIVE_SHELL_HERMESC).write_bytes(REUSE_HERMESC)
+        (app / ci.NATIVE_SHELL_APP_CONFIG_SCRIPT).parent.mkdir(parents=True)
+        (app / ci.NATIVE_SHELL_APP_CONFIG_SCRIPT).write_text("require('./build/getAppConfig');\n")
+        (app / 'e2e').mkdir()
+        (app / 'e2e/journeys.json').write_text((Path(__file__).parents[1] / 'e2e/journeys.json').read_text())
+        (source / 'services/api').mkdir(parents=True)
+        (source / 'services/api/package-lock.json').write_text('{}')
+        cache = self.parent / (case + '-cache')
+        template = cache / 'expo-template' / Path(ci.TEMPLATE_URL).name
+        template.parent.mkdir(parents=True)
+        template.write_bytes(b'pinned template')
+        fresh_config = app_config if fresh_config is None else fresh_config
+        shell, metadata = self.seed_shell(case, cache, mode=shell_mode, executable=executable, settings=settings,
+                                          app_config=app_config)
+        if tamper is not None:
+            tamper(shell)
+        output = self.parent / (case + '-evidence')
+        args = SimpleNamespace(source=str(source), output=str(output), scratch_parent=str(self.parent),
+                               sha='f' * 40, mode=mode, jobs=2, cache_root=str(cache), cache_mode='read',
+                               use_shell=True, shell_cache=str(shell))
+        for name, value in (extra or {}).items():
+            setattr(args, name, value)
+        scratch_app, products = self.scratch_paths()
+        derived = products.parents[2]
+        commands, seen = [], {'shell_metadata': metadata}
+        sync = {'bundle': threading.Event(), 'boot': threading.Event()}
+        failures = {'codesign': codesign_failures}
+
+        def capture(command, **kwargs):
+            if command[:2] == ['git', 'rev-parse']: return args.sha
+            if command[:2] == ['git', 'status']: return ''
+            if command == ['uname', '-m']: return 'arm64'
+            if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
+            if command[:3] == ['xcrun', 'simctl', 'create']: return 'reuse-device'
+            if command[:3] == ['xcrun', 'simctl', 'launch']: return 'com.jonessystems.form.private: 123'
+            if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice FormMovementVision FormGoogleSignIn'
+            return 'version'
+
+        def native(command, **kwargs):
+            if command[:2] == ['git', 'archive']:
+                with tarfile.open(command[4], 'w') as archive:
+                    archive.add(source / 'apps', arcname='apps')
+                    archive.add(source / 'services', arcname='services')
+            if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
+                return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
+            return subprocess.CompletedProcess(command, 0, '', '')
+
+        def run(command, *, cwd, env, log, **kwargs):
+            command = [str(part) for part in command]
+            commands.append(command)
+            if command[0] == '/usr/bin/derq':
+                fake_derq(command)
+            elif command[0] == 'node' and command[1].endswith('getAppConfig.js'):
+                Path(command[3], 'app.config').write_bytes(fresh_config)
+            elif command[0] == '/bin/sh' and command[1].endswith('bundle-react-native-code-and-images.sh'):
+                seen['bundle_env'] = {key: env.get(key) for key in (
+                    'EXPO_PUBLIC_FORM_API_URL', 'TMPDIR', 'HERMES_CLI_PATH', 'SKIP_BUNDLING', 'USE_HERMES')}
+                seen['bundle_cwd'] = Path(cwd)
+                seen['pods_root_is_empty_dir'] = Path(env['PODS_ROOT']).is_dir() and not any(Path(env['PODS_ROOT']).iterdir())
+                seen['xcode_env_local'] = (Path(env['PODS_ROOT']).parent / '.xcode.env.local').read_text()
+                if overlap:
+                    sync['bundle'].set()
+                    seen['bundle_saw_boot'] = sync['boot'].wait(10)
+                dest = Path(env['CONFIGURATION_BUILD_DIR']) / env['UNLOCALIZED_RESOURCES_FOLDER_PATH']
+                (dest / 'main.jsbundle').write_bytes(FRESH_BUNDLE)
+                (dest / 'assets/node_modules/icons').mkdir(parents=True)
+                (dest / 'assets/node_modules/icons/back.png').write_bytes(b'fresh png')
+                if bundle_hook is not None:
+                    bundle_hook(dest, command)
+            elif command[0] == 'xcodebuild':
+                seen['derived_absent_before_xcodebuild'] = not os.path.lexists(derived)
+                built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
+                built.mkdir(parents=True)
+                (built / 'main.jsbundle').write_text('bundle')
+                (built / 'Form').write_bytes(macho_fixture(plistlib.dumps(EXPECTED_ENTITLEMENTS), NATIVE_DER)
+                                             if mode == 'e2e' else b'executable')
+                (built / 'Info.plist').write_bytes(plistlib.dumps(APP_INFO))
+            elif command[0] == 'codesign' and '--verify' in command and failures['codesign']:
+                failures['codesign'] -= 1
+                raise subprocess.CalledProcessError(1, command)
+            elif command[:3] == ['xcrun', 'simctl', 'boot']:
+                if overlap:
+                    sync['boot'].set()
+                    seen['boot_saw_bundle'] = sync['bundle'].wait(10)
+                if boot_hook is not None:
+                    boot_hook(command)
+            elif command[0] == 'ditto':
+                Path(command[-1]).write_text('archive fixture')
+            return 0
+
+        actual_hash = ci.sha256
+
+        def digest(path):
+            data = path.read_bytes() if path.is_file() else b''
+            return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
+
+        def base(**kwargs):
+            return {'base_sha256': base_sha256, 'hermesc_sha256': hashlib.sha256(REUSE_HERMESC).hexdigest()}
+
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            for name, kwargs in (
+                    ('capture', {'side_effect': capture}), ('run', {'side_effect': run}),
+                    ('sha256', {'side_effect': digest}), ('native_shell_layer2_base', {'side_effect': base}),
+                    ('_verify_arm64_simulator_slice', {'side_effect': lambda *a, **k: slice_ok}),
+                    ('write_simulator_disabled_jobs', {}), ('verify_simulator_disabled_jobs', {'return_value': 85}),
+                    ('react_native_cache_dir', {'return_value': self.parent / (case + '-rn-cache')}),
+                    ('sync_react_native_tarballs', {'return_value': 0}), ('check_launch', {}),
+                    ('patch_expo_modules_jsi_script', {'return_value': False}),
+                    ('restore_expo_modules_jsi_cache', {}),
+                    ('restore_prebuilt_pods_cache', {'return_value': ({}, set())})):
+                seen[name] = stack.enter_context(patch.object(ci, name, **kwargs))
+            stack.enter_context(patch.object(ci.subprocess, 'run', side_effect=native))
+            stack.enter_context(patch.object(ci.sys, 'platform', 'darwin'))
+            stack.enter_context(patch.object(ci.time, 'sleep'))
+            seen['journeys'] = stack.enter_context(patch.object(ci.e2e, 'execute'))
+            stack.enter_context(patch.object(ci.e2e, 'install_maestro', return_value=Path('/owned/maestro')))
+            stack.enter_context(patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md'))}))
+            stack.enter_context(redirect_stdout(io.StringIO()))
+            if expect is not None:
+                with self.assertRaises(expect) as raised:
+                    ci.build(args)
+                seen['error'] = raised.exception
+            else:
+                ci.build(args)
+        seen['commands'] = commands
+        self.assertFalse(os.path.lexists(self.parent / 'form-ios-build'), 'scratch must be removed')
+        return json.loads((output / 'manifest.json').read_text()), seen
+
+    def assert_hit(self, manifest, seen, *, mode):
+        commands = seen['commands']
+        self.assertEqual(manifest['status'], 'passed')
+        shell = manifest['native_shell']
+        self.assertEqual(shell['status'], 'hit', shell.get('detail'))
+        self.assertIs(shell['reuse'], True)
+        self.assertIs(shell['parallel_boot'], True)
+        metadata = seen['shell_metadata']
+        for key in ('layer2_sha256', 'tar_sha256', 'pod_lock_sha256'):
+            self.assertEqual(shell[key], metadata[key], key)
+        self.assertEqual(shell['shell_executable_sha256'], metadata['executable_sha256'])
+        self.assertEqual(shell['bundle']['state'], 'complete')
+        self.assertIsInstance(shell['bundle_seconds'], float)
+        # Native provenance is reused; the JS bundle and assets are this run's own.
+        fresh = hashlib.sha256(FRESH_BUNDLE).hexdigest()
+        self.assertEqual(manifest['embedded_js_sha256'], fresh)
+        self.assertEqual(shell['fresh_bundle'], {'main_jsbundle_sha256': fresh, 'jsbundle_format': 'hermes-bytecode',
+                                                 'stripped_path_count': 5})
+        self.assertEqual(manifest['executable_sha256'], metadata['executable_sha256'])
+        self.assertFalse(any(command[0] in ('pod', 'xcodebuild') for command in commands))
+        seen['patch_expo_modules_jsi_script'].assert_not_called()
+        seen['restore_prebuilt_pods_cache'].assert_not_called()
+        self.assertEqual(sum(command[0] == '/bin/sh' for command in commands), 1)
+        self.assertTrue(seen['pods_root_is_empty_dir'])
+        self.assertIn('export NODE_BINARY=', seen['xcode_env_local'])
+        self.assertEqual(seen['bundle_cwd'], self.scratch_paths()[0] / 'ios')
+        self.assertEqual(seen['bundle_env']['EXPO_PUBLIC_FORM_API_URL'], E2E_ORIGIN if mode == 'e2e' else LAUNCH_ORIGIN)
+        self.assertTrue(seen['bundle_env']['TMPDIR'].endswith('native-shell-reuse/tmp'))
+        self.assertIsNone(seen['bundle_env']['SKIP_BUNDLING'])
+        self.assertEqual(seen['bundle_env']['HERMES_CLI_PATH'], str(self.scratch_paths()[0] / ci.NATIVE_SHELL_HERMESC))
+        boot = [i for i, command in enumerate(commands) if command[:3] == ['xcrun', 'simctl', 'boot']]
+        install = [i for i, command in enumerate(commands) if command[:3] == ['xcrun', 'simctl', 'install']]
+        self.assertEqual(len(boot), 1)
+        self.assertEqual(len(install), 1)
+        self.assertLess(boot[0], install[0])
+        self.assertTrue(seen['boot_saw_bundle'] and seen['bundle_saw_boot'], 'bundling must overlap simulator boot')
+        stages = manifest['stage_seconds']
+        for stage in ('native-shell-restore', 'native-shell-prepare', 'simulator', 'package'):
+            self.assertIn(stage, stages)
+        for stage in ('pods', 'build', 'signing'):
+            self.assertNotIn(stage, stages)
+        zipped = 'Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip'
+        self.assertTrue((self.parent / (seen['case'] + '-evidence') / zipped).is_file())
+        self.assertNotIn('pod_lock_sha256', manifest)
+
+    def test_launch_shell_hit_bundles_fresh_js_while_the_simulator_boots(self):
+        manifest, seen = self.consume('launch-hit', overlap=True)
+        seen['case'] = 'launch-hit'
+        self.assert_hit(manifest, seen, mode='launch')
+        commands = seen['commands']
+        verify = [c for c in commands if c[0] == 'codesign']
+        self.assertEqual(verify, [['codesign', '--verify', '--strict', '--ignore-resources',
+                                   str(self.scratch_paths()[1] / 'Form.app/Form')]])
+        self.assertFalse(any(c[0] == '/usr/bin/derq' for c in commands))
+        self.assertEqual(manifest['signing'], 'disabled')
+        seen['check_launch'].assert_called_once()
+        seen['journeys'].assert_not_called()
+        # The fresh app.config resolver ran against this source with the launch origin.
+        [config] = [c for c in commands if c[0] == 'node' and c[1].endswith('getAppConfig.js')]
+        self.assertEqual(config[2], str(self.scratch_paths()[0]))
+
+    def test_e2e_shell_hit_reverifies_entitlements_and_runs_every_journey(self):
+        manifest, seen = self.consume('e2e-hit', mode='e2e', overlap=True)
+        seen['case'] = 'e2e-hit'
+        self.assert_hit(manifest, seen, mode='e2e')
+        commands = seen['commands']
+        # The DER is encoded once for Layer 2; the link step never runs because nothing is linked.
+        self.assertEqual(sum(c[0] == '/usr/bin/derq' for c in commands), 1)
+        self.assertFalse(any(c[:2] == ['node', '-e'] for c in commands))
+        self.assertTrue(manifest['signing_verified'])
+        self.assertTrue(manifest['simulator_der_matches_input'])
+        output = self.parent / 'e2e-hit-evidence'
+        for name in ('diagnostic-Form-executable.bin', 'diagnostic-Form-Info.plist'):
+            self.assertTrue((output / name).is_file(), name)
+        self.assertTrue(any(c[0] == 'codesign' and '--verify' in c for c in commands))
+        self.assertNotIn('node-metro-shim', seen['xcode_env_local'])
+        seen['journeys'].assert_called_once()
+        self.assertEqual(manifest['maestro_precheck']['state'], 'complete')
+        self.assertTrue(manifest['authenticated_acceptance'])
+
+    def assert_fallback(self, manifest, seen, reason, *, mode='launch'):
+        commands = seen['commands']
+        self.assertEqual(manifest['status'], 'passed')
+        shell = manifest['native_shell']
+        self.assertEqual((shell['reuse'], shell['status'], shell['reason']), (True, 'fallback', reason),
+                         shell.get('detail'))
+        self.assertLessEqual(len(shell['detail']), 300)
+        self.assertIn('restore_seconds', shell)
+        self.assertIn('native-shell-restore', manifest['stage_seconds'])
+        # The exact full path: pod install, ExpoModulesJSI and xcodebuild in a clean DerivedData.
+        self.assertTrue(any(c[:2] == ['pod', 'install'] for c in commands))
+        self.assertEqual(sum(c[0] == 'xcodebuild' for c in commands), 1)
+        self.assertTrue(seen['derived_absent_before_xcodebuild'])
+        seen['patch_expo_modules_jsi_script'].assert_called_once()
+        self.assertFalse(any(c[0] == '/bin/sh' for c in commands), 'no fresh bundling on a rejected shell')
+        self.assertEqual(manifest['embedded_js_sha256'], hashlib.sha256(b'bundle').hexdigest())
+        self.assertEqual(manifest['pod_lock_sha256'], hashlib.sha256(b'locked').hexdigest())
+        for key in ('layer2_sha256', 'tar_sha256', 'fresh_bundle', 'bundle'):
+            self.assertNotIn(key, shell)
+        if mode == 'e2e':
+            # The early-encoded DER is linked as-is; derq never runs twice.
+            self.assertEqual(sum(c[0] == '/usr/bin/derq' for c in commands), 1)
+            self.assertEqual(sum(c[:2] == ['node', '-e'] for c in commands), 1)
+            self.assertTrue(manifest['signing_verified'])
+            seen['journeys'].assert_called_once()
+
+    def test_every_tampered_or_mismatched_shell_falls_back_to_the_full_build(self):
+        def archive(mutate):
+            return lambda case: lambda shell: self.rewrite_archive(case, shell, mutate)
+
+        def metadata(**fields):
+            return lambda case: lambda shell: self.edit_metadata(shell, **fields)
+
+        def append(name, data=b'x'):
+            def tamper(shell):
+                with (shell / name).open('ab') as stream:
+                    stream.write(data)
+            return lambda case: tamper
+
+        def remove(name):
+            return lambda case: lambda shell: (shell / name).unlink()
+
+        def extra_file(tree):
+            (tree / 'Extra.dylib').write_bytes(b'unexpected')
+
+        def stray_bundle(tree):
+            (tree / 'main.jsbundle').write_bytes(b'stale bytecode')
+
+        def missing_file(tree):
+            (tree / 'Frameworks/Lib.framework/Lib').unlink()
+
+        def modified_file(tree):
+            (tree / 'Frameworks/Lib.framework/Lib').write_bytes(b'patched library')
+
+        xml = plistlib.dumps(EXPECTED_ENTITLEMENTS)
+        cases = (
+            ('layer2', {'base_sha256': 'e' * 64}, 'layer2-mismatch'),
+            ('tar-bytes', {'tamper': append(ci.NATIVE_SHELL_TAR)}, 'tar-sha256-mismatch'),
+            ('sha-file', {'tamper': append(ci.NATIVE_SHELL_SHA, b'0')}, 'tar-sha256-mismatch'),
+            ('incomplete', {'tamper': remove(ci.NATIVE_SHELL_SHA)}, 'shell-files-incomplete'),
+            ('extra-member', {'tamper': archive(extra_file)}, 'archive-rejected'),
+            ('missing-member', {'tamper': archive(missing_file)}, 'archive-rejected'),
+            ('stray-bundle', {'tamper': archive(stray_bundle)}, 'archive-rejected'),
+            ('modified-member', {'tamper': archive(modified_file)}, 'entries-mismatch'),
+            ('mode-swap', {'shell_mode': 'e2e'}, 'mode-mismatch'),
+            ('schema', {'tamper': metadata(schema='lift-ios-shell/v0')}, 'schema-mismatch'),
+            ('origin', {'tamper': metadata(api_url=E2E_ORIGIN)}, 'api-origin-mismatch'),
+            ('no-settings', {'tamper': metadata(script_settings=None)}, 'metadata-incomplete'),
+            ('phase', {'tamper': metadata(bundle_phase_sha256='0' * 64)}, 'bundle-phase-mismatch'),
+            ('hermesc', {'settings': self.shell_settings(HERMES_CLI_PATH=None)}, 'hermesc-mismatch'),
+            ('build-dir', {'settings': self.shell_settings(CONFIGURATION_BUILD_DIR='/elsewhere')}, 'script-settings'),
+            ('info-plist', {'tamper': metadata(info_plist_sha256='0' * 64)}, 'info-plist-mismatch'),
+            ('exconstants', {'tamper': metadata(exconstants_sha256='0' * 64)}, 'exconstants-mismatch'),
+            ('stale-config', {'fresh_config': b'{"name":"Form","extra":{"buildSha":"abcdef1"}}'}, 'exconstants-stale'),
+            ('foreign-origin', {'app_config': b'{"extra":{"apiBaseUrl":"http://127.0.0.1:8080"}}'},
+             'exconstants-origin'),
+            ('slice', {'slice_ok': False}, 'arm64-slice'),
+            ('launch-entitlements', {'executable': macho_fixture(xml, NATIVE_DER)}, 'launch-entitlements'),
+            ('launch-codesign', {'codesign_failures': 1}, 'codesign'),
+        )
+        for name, options, reason in cases:
+            with self.subTest(case=name):
+                case = 'fallback-' + name
+                options = dict(options)
+                if 'tamper' in options:
+                    options['tamper'] = options['tamper'](case)
+                manifest, seen = self.consume(case, **options)
+                self.assert_fallback(manifest, seen, reason)
+                if name == 'stray-bundle':
+                    self.assertIn('bundle-owned', manifest['native_shell']['detail'])
+
+    def test_e2e_shell_mismatches_fall_back_and_relink_the_same_entitlements(self):
+        xml = plistlib.dumps(EXPECTED_ENTITLEMENTS)
+        cases = (
+            ('mode-swap', {'shell_mode': 'launch'}, 'mode-mismatch'),
+            ('der', {'executable': macho_fixture(xml, NATIVE_DER[:-1] + b'\x00')}, 'e2e-signing'),
+            ('codesign', {'codesign_failures': 1}, 'e2e-signing'),
+            ('stale-config', {'fresh_config': b'{"extra":{"apiBaseUrl":"http://127.0.0.1:47621"}}'},
+             'exconstants-stale'),
+            ('launch-origin-config', {'app_config': b'{"extra":{"note":"http://127.0.0.1:9"}}'},
+             'exconstants-origin'),
+        )
+        for name, options, reason in cases:
+            with self.subTest(case=name):
+                manifest, seen = self.consume('e2e-fallback-' + name, mode='e2e', **options)
+                self.assert_fallback(manifest, seen, reason, mode='e2e')
+
+    def test_missing_shell_cache_falls_back_and_reuse_is_refused_for_writers(self):
+        manifest, seen = self.consume('no-cache-arg', extra={'shell_cache': None})
+        self.assert_fallback(manifest, seen, 'shell-cache-missing')
+        manifest, seen = self.consume('absent-dir', tamper=lambda shell: shutil.rmtree(shell))
+        self.assert_fallback(manifest, seen, 'shell-cache-missing')
+        manifest, seen = self.consume('writer', extra={'cache_mode': 'write'}, expect=ValueError)
+        self.assertIn('read-only cache consumers', str(seen['error']))
+        self.assertFalse(any(c[0] in ('pod', 'xcodebuild', '/bin/sh') for c in seen['commands']))
+
+    def test_fresh_bundle_failures_fail_the_run_and_release_the_simulator(self):
+        def failing(dest, command):
+            raise subprocess.CalledProcessError(2, command)
+
+        def native_change(dest, command):
+            with (dest / 'Info.plist').open('ab') as stream:
+                stream.write(b' ')
+
+        def no_bundle(dest, command):
+            (dest / 'main.jsbundle').unlink()
+
+        def source_bundle(dest, command):
+            (dest / 'main.jsbundle').write_bytes(b'var plain = "javascript";')
+
+        for name, hook, message in (('script-exit', failing, 'returned non-zero'),
+                                    ('native-change', native_change, 'changed native shell entries: Info.plist'),
+                                    ('no-bundle', no_bundle, 'no embedded JS bundle'),
+                                    ('format', source_bundle, 'format source differs')):
+            with self.subTest(case=name):
+                manifest, seen = self.consume('bundle-' + name, bundle_hook=hook, expect=ci.NativeShellBundleError)
+                self.assertIn(message, str(seen['error']))
+                self.assertEqual(manifest['status'], 'failed')
+                self.assertEqual(manifest['stage'], 'simulator')
+                self.assertNotIn('status', manifest['native_shell'])
+                self.assertEqual(manifest['native_shell']['bundle']['state'],
+                                 'failed' if name == 'script-exit' else 'complete')
+                self.assertTrue(manifest['simulator_removed'])
+                self.assertFalse(any(c[:3] == ['xcrun', 'simctl', 'install'] for c in seen['commands']))
+                self.assertFalse(any(c[0] in ('pod', 'xcodebuild') for c in seen['commands']))
+
+    def test_boot_failure_cancels_in_flight_bundling(self):
+        release = threading.Event()
+        started = threading.Event()
+
+        def blocking(dest, command):
+            started.set()
+            release.wait(10)
+
+        def boot(command):
+            self.assertTrue(started.wait(10))
+            raise subprocess.CalledProcessError(1, command)
+
+        with patch.object(ci, 'terminate_thread_process', side_effect=lambda _id: release.set()) as terminate:
+            manifest, seen = self.consume('boot-cancel', bundle_hook=blocking, boot_hook=boot,
+                                          expect=subprocess.CalledProcessError)
+        terminate.assert_called()
+        self.assertEqual(manifest['status'], 'failed')
+        self.assertEqual(manifest['native_shell']['bundle']['state'], 'cancelled')
+        self.assertTrue(manifest['simulator_removed'])
+        self.assertFalse(any(c[:3] == ['xcrun', 'simctl', 'install'] for c in seen['commands']))
+        self.assertNotIn('embedded_js_sha256', manifest)
+
+    def test_restore_rejects_dirty_scratch_and_cleans_partial_products(self):
+        cache = self.parent / 'direct-cache'
+        cache.mkdir()
+        shell, _ = self.seed_shell('direct', cache, mode='launch')
+        derived = self.parent / 'direct-derived'
+        derived.mkdir()
+        kwargs = dict(shell_cache=shell, derived=derived, app=self.parent, env={}, mode='launch',
+                      api_url=LAUNCH_ORIGIN, layer2_sha256='0' * 64, hermesc_sha256='0' * 64,
+                      expected_der=None, work_dir=self.parent / 'direct-work', output=self.parent)
+        with self.assertRaises(ci.NativeShellMismatch) as error:
+            ci.restore_verified_native_shell(**kwargs)
+        self.assertEqual(error.exception.reason, 'scratch-not-clean')
+        self.assertTrue(derived.is_dir(), 'a dirty DerivedData the restore did not create is left alone')
+        derived.rmdir()
+        with self.assertRaises(ci.NativeShellMismatch) as error:
+            ci.restore_verified_native_shell(**kwargs)
+        self.assertEqual(error.exception.reason, 'layer2-mismatch')
+        self.assertFalse(os.path.lexists(derived))
+        self.assertFalse(os.path.lexists(self.parent / 'direct-work'))
+        with self.assertRaisesRegex(ValueError, 'expected DER'):
+            ci.restore_verified_native_shell(**{**kwargs, 'mode': 'e2e'})
+        # The fail-closed reason type never collides with simulator fallback handlers.
+        self.assertFalse(issubclass(ci.NativeShellMismatch, (RuntimeError, OSError, ValueError, subprocess.SubprocessError)))
+        self.assertFalse(issubclass(ci.NativeShellBundleError, (RuntimeError, OSError, ValueError, subprocess.SubprocessError)))
+
+    def test_launch_entitlement_section_reader(self):
+        executable = self.parent / 'Form'
+        executable.write_bytes(macho_fixture())
+        self.assertEqual(ci.macho_entitlement_section_names(executable), set())
+        executable.write_bytes(macho_fixture(plistlib.dumps(EXPECTED_ENTITLEMENTS), NATIVE_DER))
+        self.assertEqual(ci.macho_entitlement_section_names(executable), {'__entitlements', '__ents_der'})
+        executable.write_bytes(macho_fixture(b'x', None, segment=b'__DATA'))
+        self.assertEqual(ci.macho_entitlement_section_names(executable), set())
+        executable.write_bytes(b'\xcf\xfa\xed\xfe short')
+        with self.assertRaises(RuntimeError):
+            ci.macho_entitlement_section_names(executable)
 
 
 class FakeGroupLeader:

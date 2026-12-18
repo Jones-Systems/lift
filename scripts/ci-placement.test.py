@@ -1035,7 +1035,9 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         # Only the launch simulator keys Metro; E2E never computes or restores it.
         self.assertRegex(sim_map["metro_key"], r"^[0-9a-f]{16}$")
         self.assertNotIn("metro_key", e2e_map)
+        # Both workflows publish 'enabled', which gates read-only native shell reuse.
         self.assertEqual(sim_map["enabled"], "true")
+        self.assertEqual(e2e_map["enabled"], "true")
         # A runner image rollout alone changes none of the shared cache keys in either workflow.
         for shell, base in ((script, e2e_map), (sim_script, sim_map)):
             rolled = outputs(shell, ImageVersion="20261201.0001.1")
@@ -1082,8 +1084,8 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                 if prove:
                     expected_cmd.append("--prove-shell-on-miss")
                 self.assertEqual(lines, [expected_maestro, *expected_cmd])
-                # E2E only ever proves inside scratch: it never publishes or reuses a native shell.
-                for forbidden in ("--save-shell-dir", "--save-e2e-shell-dir", "--use-shell"):
+                # E2E proves only inside scratch and reuses only read-only: it never publishes a native shell.
+                for forbidden in ("--save-shell-dir", "--save-e2e-shell-dir"):
                     self.assertNotIn(forbidden, lines)
 
             compiler = "lift-ios-xcas-v6-known-prev"
@@ -1118,6 +1120,62 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                 (root / name).mkdir()
             check(True, True, COMPILER_MATCHED=compiler, PREBUILT_PODS_MATCHED=pods,
                   DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev", MAESTRO_MATCHED=maestro)
+
+    def test_e2e_hands_only_an_exact_restored_shell_to_the_driver_and_clears_partial_ones(self):
+        import os
+        import tempfile
+
+        script = """python3() { printf '%s\\n' "$@"; }\n""" + self.step_shell("Build once and run native journeys")
+        step = E2E.split("      - name: Build once and run native journeys\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("PROVE_SHELL: ${{ steps.shell_e2e_cache.outputs.cache-hit != 'true' }}\n", step)
+        self.assertIn("SHELL_REUSE: ${{ steps.cache_keys.outputs.enabled == 'true' && "
+                      "steps.cache_keys.outputs.shell_key != '' }}\n", step)
+        self.assertIn("SHELL_HIT: ${{ steps.shell_e2e_cache.outputs.cache-hit }}\n", step)
+        with tempfile.TemporaryDirectory(prefix="e2e-shell-", dir=Path(__file__).parent) as folder:
+            root = Path(folder) / ".lift-ios-cache"
+            shell_dir = root / "shell-e2e"
+            compiler_dir = root / "xcode-cas"
+            env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
+                   "TOOLCHAIN": "known", "GITHUB_OUTPUT": "/dev/null"}
+            use = ["--use-shell", "--shell-cache", str(shell_dir)]
+
+            def run(**changes):
+                lines = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                                                env={**env, **changes}, text=True).splitlines()
+                tail = lines[lines.index("read") + 1:]
+                return [arg for arg in tail if arg not in ("--cache-root", str(root))]
+
+            # Reuse needs an enabled, keyed run; a hit keeps the restored shell for the driver to verify.
+            self.assertEqual(run(), [])
+            self.assertEqual(run(SHELL_REUSE="false", SHELL_HIT="true"), [])
+            self.assertEqual(run(SHELL_REUSE="true", SHELL_HIT="true"), use)
+            self.assertEqual(run(SHELL_REUSE="true", PROVE_SHELL="true"), ["--prove-shell-on-miss", *use])
+            shell_dir.mkdir(parents=True)
+            (shell_dir / "shell.tar.gz").write_bytes(b"restored")
+            compiler_dir.mkdir()
+            self.assertEqual(run(SHELL_REUSE="true", SHELL_HIT="true"), use)
+            self.assertTrue((shell_dir / "shell.tar.gz").is_file())
+            # A miss leaves no partial extraction behind, and never touches the other caches.
+            self.assertEqual(run(SHELL_REUSE="true", SHELL_HIT="false", PROVE_SHELL="true"),
+                             ["--prove-shell-on-miss", *use])
+            self.assertFalse(os.path.lexists(shell_dir))
+            self.assertTrue(compiler_dir.is_dir())
+            # A symlinked or non-directory shell path is removed without following it, even on a hit.
+            real = Path(folder) / "real-shell"
+            real.mkdir()
+            (real / "keep").write_text("outside")
+            shell_dir.symlink_to(real)
+            self.assertEqual(run(SHELL_REUSE="true", SHELL_HIT="true"), use)
+            self.assertFalse(os.path.lexists(shell_dir))
+            self.assertTrue((real / "keep").is_file())
+            shell_dir.write_text("not a directory")
+            self.assertEqual(run(SHELL_REUSE="true", SHELL_HIT="true"), use)
+            self.assertFalse(os.path.lexists(shell_dir))
+            # A symlinked cache root disables shell reuse along with the cache root.
+            moved = Path(folder) / "real-root"
+            root.rename(moved)
+            root.symlink_to(moved)
+            self.assertEqual(run(SHELL_REUSE="true", SHELL_HIT="true"), [])
 
     def test_e2e_api_npm_cache_is_optional_and_only_a_verified_directory_survives(self):
         import tempfile
@@ -1197,37 +1255,58 @@ class TierOneSimulatorCacheContractTests(unittest.TestCase):
         for lookup in (seed, api_seed):
             self.assertIn("          lookup-only: true", lookup.splitlines())
             self.assertIn("github.job == 'seed'", lookup)
-        # Two seed-only publication lookups plus two exact native shell locators; E2E only locates its shell.
+        # Two seed-only publication lookups plus the seed's two exact native shell locators; E2E never
+        # looks up without downloading (its native shell is an exact-key read-only restore).
         self.assertEqual(SIMULATOR.count("lookup-only: true"), 4)
-        self.assertEqual(E2E.count("lookup-only:"), 1)
+        self.assertEqual(E2E.count("lookup-only:"), 0)
         self.assertNotIn("lookup-only:", consumer)
         self.assertNotIn("lookup-only:", api_consumer)
         # The API lookup is exact-key so a prefix hit can never suppress publishing a new lockfile's tarballs.
         self.assertNotIn("restore-keys:", api_seed)
         self.assertIn("restore-keys:", api_consumer)
 
-    def test_native_shell_locators_are_exact_lookup_only_and_seed_only_published(self):
+    def test_native_shells_are_exact_key_seed_published_and_reused_only_by_read_only_consumers(self):
         def step(workflow, name):
             return workflow.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
 
         sim_launch = step(SIMULATOR, "Check verified launch native shell")
         sim_e2e = step(SIMULATOR, "Check verified E2E native shell")
-        e2e_lookup = step(E2E, "Check verified E2E native shell")
-        for lookup, key in ((sim_launch, "lift-ios-shell-v1-launch-"), (sim_e2e, "lift-ios-shell-v1-e2e-"),
-                            (e2e_lookup, "lift-ios-shell-v1-e2e-")):
+        sim_restore = step(SIMULATOR, "Restore verified launch native shell")
+        e2e_restore = step(E2E, "Restore verified E2E native shell")
+        # The seed only looks its exact keys up; it always builds in full and publishes misses.
+        for lookup, key in ((sim_launch, "lift-ios-shell-v1-launch-"), (sim_e2e, "lift-ios-shell-v1-e2e-")):
             self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", lookup)
             self.assertIn("          lookup-only: true", lookup.splitlines())
             self.assertIn(key + "${{ steps.cache_keys.outputs.shell_key }}\n", lookup)
             self.assertNotIn("restore-keys:", lookup)
-        self.assertIn("if: steps.cache_keys.outputs.shell_key != ''\n", sim_launch)
-        self.assertIn("if: ${{ github.job == 'seed' && steps.cache_keys.outputs.shell_key != '' }}\n", sim_e2e)
-        self.assertIn("if: steps.cache_keys.outputs.shell_key != ''\n", e2e_lookup)
+            self.assertIn("if: ${{ github.job == 'seed' && steps.cache_keys.outputs.shell_key != '' }}\n", lookup)
+        # Consumers download exactly one key: no lookup-only, no restore-keys prefix, never in seed.
+        for restore in (sim_restore, e2e_restore):
+            self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", restore)
+            self.assertNotIn("lookup-only:", restore)
+            self.assertNotIn("restore-keys:", restore)
+        self.assertIn("id: shell_launch_restore\n", sim_restore)
+        self.assertIn("if: ${{ github.job != 'seed' && steps.cache_keys.outputs.shell_key != '' }}\n", sim_restore)
+        self.assertIn("path: *shell_launch_path\n", sim_restore)
+        self.assertIn("key: *shell_launch_key", sim_restore)
+        self.assertIn("id: shell_e2e_cache\n", e2e_restore)
+        self.assertIn("if: steps.cache_keys.outputs.shell_key != ''\n", e2e_restore)
+        self.assertIn("path: ~/.lift-ios-cache/shell-e2e\n", e2e_restore)
+        self.assertIn("key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}\n", e2e_restore)
         for workflow in (SIMULATOR, E2E):
             # Exact key only: no shell key ever appears as a restore-keys prefix.
             self.assertEqual(re.findall(r"^            (lift-ios-shell-[^\n]+)$", workflow, re.M), [])
-            # Reuse stays off: nothing restores a shell for execution or passes it to the driver.
-            self.assertNotIn("--use-shell", workflow)
+            self.assertEqual(workflow.count("restore-keys:"), 3)
+            # The shell directory is never part of the cache root's readiness contract.
             self.assertNotIn("cache_dir_ready shell", workflow)
+            # Reuse is read-only, keyed and enabled; the driver verifies and falls back on any mismatch.
+            self.assertEqual(workflow.count("--use-shell --shell-cache"), 1)
+            self.assertIn('rm -rf -- "$shell_dir"\n', workflow)
+        self.assertIn("SHELL_REUSE: ${{ github.job != 'seed' && steps.cache_keys.outputs.enabled == 'true' && "
+                      "steps.cache_keys.outputs.shell_key != '' }}\n", SIMULATOR)
+        self.assertIn('if [[ "$JOB_NAME" != "seed" && "$SHELL_REUSE" == "true" ', SIMULATOR)
+        self.assertIn("PROVE_SHELL: ${{ steps.shell_launch_lookup.outputs.cache-hit != 'true' && "
+                      "steps.shell_launch_restore.outputs.cache-hit != 'true' }}\n", SIMULATOR)
         self.assertEqual(E2E.count("lift-ios-shell-v1-"), 1)
         self.assertNotIn("~/.lift-ios-cache/shell-launch", E2E)
         # Only seed's exact-key misses with complete staged shells are saved, after the build succeeded.
@@ -1241,9 +1320,11 @@ class TierOneSimulatorCacheContractTests(unittest.TestCase):
                           f"steps.shell_prepare.outputs.{kind}_ready == 'true' }}}}", save)
             self.assertLess(SIMULATOR.index("id: native_build"), SIMULATOR.index(save))
         driver = (ROOT / "apps/form/scripts/ci-ios-simulator.py").read_text()
-        for flag in ("'--prove-shell-on-miss'", "'--save-shell-dir'", "'--save-e2e-shell-dir'"):
+        for flag in ("'--prove-shell-on-miss'", "'--save-shell-dir'", "'--save-e2e-shell-dir'",
+                     "'--use-shell'", "'--shell-cache'"):
             self.assertIn(flag, driver)
-        self.assertNotIn("--use-shell", driver)
+        # The driver refuses reuse outside the read-only cache mode.
+        self.assertIn("if use_shell and cache_mode != 'read':", driver)
 
     def test_pinned_driver_keeps_existing_compiler_and_pod_cache_keys(self):
         import hashlib
