@@ -1011,9 +1011,142 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
 
 
 class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
+    CACHE_PIN = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+    SEED_GUARD_TAIL = ("github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' "
+                       "&& github.ref == 'refs/heads/build/lift'")
+
+    @staticmethod
+    def public_jobs():
+        jobs = PUBLIC.split("\njobs:\n", 1)[1]
+        assert jobs.count("\n  public-checks:\n") == 1 and jobs.count("\n  public-checks-seed:\n") == 1
+        check_job, seed_job = jobs.split("\n  public-checks-seed:\n", 1)
+        return check_job, "\n" + seed_job
+
+    def test_pull_requests_restore_public_caches_read_only_and_only_trunk_seed_saves(self):
+        check_job, seed_job = self.public_jobs()
+        # The required status check name exists exactly once; the seed job is distinct.
+        self.assertEqual(PUBLIC.count("name: Public app, API and portable checks"), 1)
+        self.assertIn("\n    name: Public app, API and portable checks\n", check_job)
+        self.assertEqual(PUBLIC.count("name: Seed public check caches"), 1)
+        self.assertIn("\n    name: Seed public check caches\n", seed_job)
+        self.assertEqual(PUBLIC.count("cache-mode:"), 2)
+        self.assertIn("\n    cache-mode: read\n", check_job)
+        self.assertIn("\n    cache-mode: write\n", seed_job)
+        # One shared environment and step list; the seed job defines no steps of its own.
+        self.assertIn("\n    env: &public_env\n", check_job)
+        self.assertIn("\n    steps: &public_steps\n", check_job)
+        self.assertTrue(seed_job.endswith("\n    env: *public_env\n    steps: *public_steps\n"))
+        self.assertNotIn("\n      - ", seed_job)
+        # Restore/save split only: no combined cache action and no setup-node npm cache.
+        self.assertNotIn("actions/cache@", PUBLIC)
+        self.assertNotIn("cache: npm", PUBLIC)
+        self.assertNotIn("cache-dependency-path", PUBLIC)
+        self.assertEqual(PUBLIC.count("actions/cache/"), 4)
+        self.assertEqual(PUBLIC.count(f"uses: actions/cache/restore@{self.CACHE_PIN}\n"), 2)
+        self.assertEqual(PUBLIC.count(f"uses: actions/cache/save@{self.CACHE_PIN}\n"), 2)
+        steps = check_job.split("    steps: &public_steps\n", 1)[1].split("\n      - ")
+        saves = [step for step in steps if "uses: actions/cache/save@" in step]
+        self.assertEqual(len(saves), 2)
+        for step in saves:
+            self.assertRegex(step, r"\n        if: \$\{\{ success\(\) && github\.job == 'public-checks-seed' && "
+                                   r"steps\.[a-z_]+\.outputs\.cache-hit != 'true' \}\}\n")
+        npm_save = next(step for step in saves if "key: *npm_cache_key" in step)
+        jest_save = next(step for step in saves if "key: *jest_cache_key" in step)
+        self.assertIn("steps.npm_cache.outputs.cache-hit != 'true'", npm_save)
+        self.assertIn("path: *npm_cache_path", npm_save)
+        self.assertIn("steps.jest_cache.outputs.cache-hit != 'true'", jest_save)
+        self.assertIn("path: *jest_cache_path", jest_save)
+        run = next(i for i, step in enumerate(steps) if "python3 -B scripts/run-public-checks.py" in step)
+        restores = [i for i, step in enumerate(steps) if "uses: actions/cache/restore@" in step]
+        self.assertEqual(len(restores), 2)
+        self.assertLess(max(restores), run)
+        self.assertGreater(min(i for i, step in enumerate(steps) if "uses: actions/cache/save@" in step), run)
+        # Keys and paths: npm is keyed by both lockfiles with a prefix fallback; Jest is unchanged.
+        self.assertIn("path: &npm_cache_path ~/.npm\n", PUBLIC)
+        self.assertIn("key: &npm_cache_key npm-checks-v1-${{ runner.os }}-node24-"
+                      "${{ hashFiles('services/api/package-lock.json', 'apps/form/package-lock.json') }}\n", PUBLIC)
+        self.assertIn("          restore-keys: |\n            npm-checks-v1-${{ runner.os }}-node24-\n", PUBLIC)
+        self.assertIn("path: &jest_cache_path ~/.lift-jest-cache\n", PUBLIC)
+        self.assertIn('npm_cache="$orig_home/.npm"\n', PUBLIC)
+        self.assertIn('jest_cache="$orig_home/.lift-jest-cache"\n', PUBLIC)
+        # Tier 0 public boundary: read-only token, no secrets, no privileged PR trigger.
+        self.assertIn("permissions:\n  contents: read\n", PUBLIC)
+        self.assertNotIn("secrets.", PUBLIC)
+        self.assertNotIn("pull_request_target", PUBLIC)
+
+    def test_tier_zero_boundary_precedes_dependency_setup_in_both_jobs(self):
+        check_job, seed_job = self.public_jobs()
+        # The seed job aliases the one step list, so this order is the order of both jobs.
+        self.assertIn("\n    steps: *public_steps\n", seed_job)
+        steps = check_job.split("    steps: &public_steps\n", 1)[1].split("\n      - ")
+
+        def index(marker):
+            matches = [i for i, step in enumerate(steps) if marker in step]
+            self.assertEqual(len(matches), 1, marker)
+            return matches[0]
+
+        checkout = index("uses: actions/checkout@")
+        identity = index('test "$(git rev-parse HEAD)" = "$SOURCE_SHA"')
+        boundary = index("python3 -B scripts/public-boundary.py\n")
+        setup_node = index("uses: actions/setup-node@")
+        placement = index("run: python3 -B scripts/ci-placement.test.py")
+        npm_restore = index("id: npm_cache\n        uses: actions/cache/restore@")
+        jest_restore = index("id: jest_cache\n        uses: actions/cache/restore@")
+        run = index("python3 -B scripts/run-public-checks.py")
+        upload = index("uses: actions/upload-artifact@")
+        self.assertEqual(boundary, identity + 1)
+        self.assertEqual([checkout, identity, boundary], sorted([checkout, identity, boundary]))
+        self.assertIn("python3 -B scripts/public-boundary.test.py", steps[boundary])
+        self.assertLess(boundary, setup_node)
+        self.assertLess(setup_node, placement)
+        self.assertLess(placement, npm_restore)
+        self.assertLess(npm_restore, jest_restore)
+        self.assertLess(jest_restore, run)
+        self.assertLess(run, upload)
+        self.assertIn("if: always()", steps[upload])
+
+    def test_public_and_seed_guards_partition_the_original_event_guard(self):
+        check_job, seed_job = self.public_jobs()
+        guards = [re.search(r"^    if: \$\{\{ (.+) \}\}$", job, re.MULTILINE).group(1) for job in (check_job, seed_job)]
+        public_guard, seed_guard = guards
+        self.assertEqual(seed_guard, f"(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && {self.SEED_GUARD_TAIL}")
+        # Exact complement of the seed guard, intersected with the original same-repository guard.
+        self.assertEqual(public_guard, f"!({seed_guard}) && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' "
+                                       "|| github.event.pull_request.head.repo.full_name == github.repository)")
+        trunk, other, home = "refs/heads/build/lift", "refs/heads/work/example", "Jones-Systems/lift"
+        cases = []
+        # (label, event, ref, repository, default branch, PR head repository, public job runs, seed job runs)
+        for label, event, ref, repository, default_branch, head_repo, public, seed in [
+            ("same-repository PR", "pull_request", "refs/pull/7/merge", home, "build/lift", home, True, False),
+            ("fork PR", "pull_request", "refs/pull/7/merge", home, "build/lift", "fork/lift", False, False),
+            ("push to build/lift", "push", trunk, home, "build/lift", "", False, True),
+            # The trigger only admits build/lift pushes; the guards still partition every other push.
+            ("push to another branch", "push", other, home, "build/lift", "", True, False),
+            ("dispatch on build/lift", "workflow_dispatch", trunk, home, "build/lift", "", False, True),
+            ("dispatch on another branch", "workflow_dispatch", other, home, "build/lift", "", True, False),
+            ("push to build/lift in a fork", "push", trunk, "fork/lift", "build/lift", "", True, False),
+            ("push to build/lift with another default branch", "push", trunk, home, "main", "", True, False),
+        ]:
+            github = {"event_name": event, "ref": ref, "repository": repository,
+                      "event": {"repository": {"default_branch": default_branch},
+                                "pull_request": {"head": {"repo": {"full_name": head_repo}}}}}
+            cases.append({"label": label, "github": github, "expected": [public, seed]})
+        script = r"""
+const fs = require('node:fs');
+const vm = require('node:vm');
+const {guards, cases} = JSON.parse(fs.readFileSync(0, 'utf8'));
+process.stdout.write(JSON.stringify(cases.map(({github}) => guards.map(guard => vm.runInNewContext(guard, {github})))));
+"""
+        result = subprocess.run(["node", "-e", script], input=json.dumps({"guards": guards, "cases": cases}),
+                                text=True, capture_output=True, check=True, timeout=10)
+        for case, actual in zip(cases, json.loads(result.stdout), strict=True):
+            with self.subTest(case=case["label"]):
+                self.assertEqual(actual, case["expected"])
+                self.assertFalse(all(actual), "public and seed jobs must be mutually exclusive")
+
     def test_public_checks_and_breadth_use_distinct_jest_cache_prefixes_and_guarded_tmpfs(self):
         breadth = (ROOT / ".github/workflows/public-breadth.yml").read_text()
-        self.assertIn("key: jest-checks-v1-${{ runner.os }}-node24-", PUBLIC)
+        self.assertIn("key: &jest_cache_key jest-checks-v1-${{ runner.os }}-node24-", PUBLIC)
         self.assertIn("jest-checks-v1-${{ runner.os }}-node24-\n", PUBLIC)
         self.assertNotIn("key: jest-v1-", PUBLIC)
         self.assertIn("key: jest-breadth-v1-${{ runner.os }}-node24-", breadth)
