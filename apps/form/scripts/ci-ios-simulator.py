@@ -973,7 +973,7 @@ PREBUILT_POD_HASH_SCHEMA = 'v2'
 # base driver. The alias applies only to this exact driver; later edits use
 # their own digest. Normalize the expected hash itself to avoid self-reference.
 PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
-PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'd269e0012bd1f51aba85c52d9e6b0d52911b5b1df14b97a75263a8b6e51c6b1f'
+PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'a591d0623d8a527315ae213ae55c8e5646ccf9bbe969e11cc966116cfbce12a6'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -3303,18 +3303,17 @@ def install_simulator_app(device, built, *, cwd, env, output, breakdown):
 
 
 class MaestroPrecheck:
-    """Install Maestro and run its Java/Maestro version probes while the simulator boots.
+    """Install Maestro (light ZIP verify + unzip) while the simulator boots.
 
-    It starts only after xcodebuild has finished, so it never contends with
-    compilation for RAM. Every child belongs to its own session; cancel() reaps
-    them so a boot failure or interrupt cannot leave a JVM behind.
+    The JVM version probes deliberately do NOT run here: on the 3-vCPU runner a cold
+    simulator boot drives the load average past 100 and the JVM start-up then times out.
+    e2e.execute runs them after boot, overlapped with the host settle window.
     """
 
     def __init__(self, *, scratch, output, cwd, env):
         self.scratch = scratch
         self.cache_dir = env.get('LIFT_MAESTRO_CACHE_DIR')
-        self.children = e2e.Children(cwd, e2e.maestro_child_env(env, scratch), output)
-        self.binary = self.versions = self.error = self.seconds = None
+        self.binary = self.error = self.seconds = None
         self.state = 'pending'
         self.cancelled = threading.Event()
         self.thread = threading.Thread(target=self._work, name='maestro-precheck', daemon=True)
@@ -3323,23 +3322,14 @@ class MaestroPrecheck:
         started = time.monotonic()
         self.state = 'running'
         try:
-            binary = e2e.install_maestro(self.scratch, cache_dir=self.cache_dir, cache_write=False)
+            self.binary = e2e.install_maestro(self.scratch, cache_dir=self.cache_dir, cache_write=False)
             if self.cancelled.is_set():
                 raise RuntimeError('Maestro precheck cancelled')
-            self.versions = self.children.versions(binary)
-            self.binary = binary
             self.state = 'complete'
         except BaseException as exc:
             self.error = exc
             self.state = 'cancelled' if self.cancelled.is_set() else 'failed'
         finally:
-            # signal.signal is main-thread only, so stop owned probes directly instead of Children.cleanup.
-            for name in list(self.children.processes):
-                try:
-                    self.children.stop(name, signal.SIGTERM, 0.2 if self.cancelled.is_set() else 2)
-                except Exception:
-                    pass
-                self.children.processes.pop(name, None)
             self.seconds = round(time.monotonic() - started, 3)
 
     def start(self):
@@ -3350,23 +3340,17 @@ class MaestroPrecheck:
         self.thread.join()
         if self.error is not None:
             raise self.error
-        return self.binary, self.versions
+        return self.binary
 
     def cancel(self):
         self.cancelled.set()
         terminate_thread_process(self.thread.ident)
         deadline = time.monotonic() + (1 if CANCELLED else 15)
         while self.thread.is_alive() and time.monotonic() < deadline:
-            for process in list(self.children.processes.values()):
-                try:
-                    e2e.signal_group(process, signal.SIGKILL)
-                except OSError:
-                    pass
             self.thread.join(timeout=0.2)
 
     def summary(self):
-        return {'state': self.state, 'seconds': self.seconds, 'overlapped_with': 'simulator',
-                'startup_seconds': dict(self.children.durations)}
+        return {'state': self.state, 'seconds': self.seconds, 'overlapped_with': 'simulator'}
 
 
 def build(args):
@@ -3599,9 +3583,9 @@ def build(args):
             run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
                 cwd=app, env=env, log=output / 'package.log')
             manifest['archive_sha256'] = sha256(zipped)
-            maestro_binary = maestro_versions = None
-            # Compilation has finished and released RAM/CPUs, so the Maestro install and
-            # its JVM version probes overlap simulator boot instead of following it.
+            maestro_binary = None
+            # Compilation has finished and released RAM/CPUs, so the light Maestro install
+            # overlaps simulator boot; JVM version probes run later, in e2e.execute.
             precheck = MaestroPrecheck(scratch=scratch, output=output, cwd=tree / 'services/api',
                                        env=env).start() if mode == 'e2e' else None
             try:
@@ -3739,7 +3723,7 @@ def build(args):
                 if precheck is not None:
                     # Usually already finished; this stage records only the residual wait.
                     enter_stage(manifest, 'maestro-precheck')
-                    maestro_binary, maestro_versions = precheck.result()
+                    maestro_binary = precheck.result()
             except BaseException:
                 if precheck is not None:
                     precheck.cancel()
@@ -3754,7 +3738,7 @@ def build(args):
                 enter_stage(manifest, 'journeys')
                 e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env,
                             manifest=manifest, maestro_binary=maestro_binary,
-                            maestro_versions=maestro_versions)
+                            maestro_versions=None)
                 enter_stage(manifest, 'complete')
                 manifest.update(status='passed', authenticated_acceptance=True)
             else:

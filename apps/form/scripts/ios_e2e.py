@@ -417,8 +417,8 @@ class Children:
         return running
 
     def finish_versions(self, running):
-        # Each probe keeps its own 60-second budget from its start, even when overlapped with other work.
-        return tuple(self.finish_command(name, process, started, timeout=max(0, started + 60 - time.monotonic()))
+        # Each probe keeps its own 120-second budget from its start, so a cold JVM never flakes under CPU contention.
+        return tuple(self.finish_command(name, process, started, timeout=max(0, started + 120 - time.monotonic()))
                      for name, process, started in running)
 
     def versions(self, binary):

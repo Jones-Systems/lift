@@ -1431,7 +1431,8 @@ class StartupOptimizationTests(unittest.TestCase):
         def finish(name, process, started, timeout):
             self.assertEqual(launched, [('java-version', java_command), ('maestro-version', maestro_command)])
             self.assertGreater(timeout, 0)
-            self.assertLessEqual(timeout, 60)
+            self.assertLessEqual(timeout, 120)
+            self.assertGreater(timeout, 60)
             return {java: 'openjdk version "17.0.1"', maestro: '2.11.0\n'}[process]
 
         with patch.object(children, 'start', side_effect=start), \

@@ -382,21 +382,13 @@ with ci.owned_scratch(parent, {}) as scratch:
                 def install_maestro(*args, **kwargs):
                     calls.append(['install-maestro'])
                     self.assertIs(kwargs['cache_write'], False)
+                    if boot_failure:
+                        version_probes['started'].set()
+                        version_probes['release'].wait(10)
                     return Path('/owned/maestro')
                 version_probes = {}
-                def versions(children, binary):
-                    self.assertEqual(binary, Path('/owned/maestro'))
-                    self.assertIn('-XX:TieredStopAtLevel=1', children.env['JAVA_TOOL_OPTIONS'])
-                    self.assertNotIn('E2E_CONTROL_TOKEN', children.env)
-                    calls.append(['maestro-versions'])
-                    if not boot_failure:
-                        return 'openjdk version "17.0.1"', '2.11.0\n'
-                    # A real owned probe that only cancellation can end while the simulator fails to boot.
-                    process = children.start('maestro-version', [sys.executable, '-c', 'import time; time.sleep(60)'])
-                    version_probes['process'] = process
-                    version_probes['started'].set()
-                    return children.finish_command('maestro-version', process, time.monotonic(), 60)
                 version_probes['started'] = threading.Event()
+                version_probes['release'] = threading.Event()
                 def run(command, *, cwd, env, log, **kwargs):
                     self.assertEqual(env['EXPO_PUBLIC_FORM_API_URL'],
                                      'http://127.0.0.1:47621' if mode == 'e2e' else 'http://127.0.0.1:9')
@@ -465,7 +457,8 @@ with ci.owned_scratch(parent, {}) as scratch:
                      patch.object(ci, 'react_native_cache_dir', return_value=self.parent / 'rn-cache'), \
                      patch.object(ci, 'verify_simulator_disabled_jobs', return_value=85), \
                      patch.object(ci.e2e, 'install_maestro', side_effect=install_maestro), \
-                     patch.object(ci.e2e.Children, 'versions', new=versions), \
+                     patch.object(ci, 'terminate_thread_process',
+                                  side_effect=lambda _id: version_probes['release'].set()), \
                      patch.object(ci.e2e, 'execute') as journeys, redirect_stdout(io.StringIO()):
                     if verify_failure or boot_failure:
                         with self.assertRaises(subprocess.CalledProcessError) as error:
@@ -495,7 +488,7 @@ with ci.owned_scratch(parent, {}) as scratch:
                     self.assertEqual(manifest['status'], 'failed')
                     self.assertEqual(manifest['stage'], 'simulator')
                     self.assertEqual(manifest['maestro_precheck']['state'], 'cancelled')
-                    self.assertIsNotNone(version_probes['process'].poll())
+                    version_probes['release'].set()
                     journeys.assert_not_called()
                     self.assertTrue(manifest['simulator_removed'])
                     self.assertTrue(manifest['scratch_removed'])
@@ -535,10 +528,9 @@ with ci.owned_scratch(parent, {}) as scratch:
                     # Maestro install and version probes start only after compilation and packaging,
                     # overlap simulator boot, and are handed to the journeys instead of re-probed.
                     self.assertLess(zip_index, calls.index(['install-maestro']))
-                    self.assertLess(calls.index(['install-maestro']), calls.index(['maestro-versions']))
+                    self.assertNotIn(['maestro-versions'], calls)
                     self.assertEqual(journeys.call_args.kwargs['maestro_binary'], Path('/owned/maestro'))
-                    self.assertEqual(journeys.call_args.kwargs['maestro_versions'],
-                                     ('openjdk version "17.0.1"', '2.11.0\n'))
+                    self.assertIsNone(journeys.call_args.kwargs['maestro_versions'])
                     self.assertEqual(manifest['maestro_precheck']['state'], 'complete')
                     self.assertEqual(manifest['maestro_precheck']['overlapped_with'], 'simulator')
                     self.assertIn('maestro-precheck', manifest['stage_seconds'])
@@ -2920,66 +2912,43 @@ class MaestroPrecheckTests(unittest.TestCase):
         return ci.MaestroPrecheck(scratch=self.parent, output=self.output, cwd=self.parent,
                                   env=dict(os.environ, LIFT_MAESTRO_CACHE_DIR=str(self.parent / 'maestro-cache')))
 
-    def test_precheck_installs_read_only_and_returns_versions(self):
+    def test_precheck_installs_read_only_and_runs_no_version_probes(self):
         precheck = self.precheck()
-        self.assertNotIn('E2E_CONTROL_TOKEN', precheck.children.env)
-        self.assertIn('-Djava.io.tmpdir=' + str(self.parent), precheck.children.env['JAVA_TOOL_OPTIONS'])
+        self.assertFalse(hasattr(precheck, 'children'), 'JVM probes must not run during simulator boot')
         with patch.object(ci.e2e, 'install_maestro', return_value=Path('/owned/maestro')) as install, \
-             patch.object(ci.e2e.Children, 'versions', return_value=('openjdk version "17.0.1"', '2.11.0\n')):
-            self.assertEqual(precheck.start().result(),
-                             (Path('/owned/maestro'), ('openjdk version "17.0.1"', '2.11.0\n')))
+             patch.object(ci.e2e.Children, 'versions') as versions, \
+             patch.object(ci.e2e.Children, 'start_versions') as start_versions:
+            self.assertEqual(precheck.start().result(), Path('/owned/maestro'))
         install.assert_called_once_with(self.parent, cache_dir=str(self.parent / 'maestro-cache'), cache_write=False)
+        versions.assert_not_called()
+        start_versions.assert_not_called()
         summary = precheck.summary()
         self.assertEqual(summary['state'], 'complete')
+        self.assertEqual(summary['overlapped_with'], 'simulator')
         self.assertIsInstance(summary['seconds'], float)
 
     def test_precheck_failure_surfaces_at_result(self):
         precheck = self.precheck()
-        with patch.object(ci.e2e, 'install_maestro', side_effect=ValueError('Maestro ZIP checksum mismatch')), \
-             patch.object(ci.e2e.Children, 'versions') as versions:
+        with patch.object(ci.e2e, 'install_maestro', side_effect=ValueError('Maestro ZIP checksum mismatch')):
             precheck.start()
             with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                 precheck.result()
-        versions.assert_not_called()
         self.assertEqual(precheck.summary()['state'], 'failed')
 
-    def test_cancel_reaps_a_running_version_probe_promptly(self):
-        started = threading.Event()
-        probes = {}
-        def versions(children, binary):
-            process = children.start('maestro-version', [sys.executable, '-c', 'import time; time.sleep(60)'])
-            probes['process'] = process
-            started.set()
-            return children.finish_command('maestro-version', process, time.monotonic(), 60)
-        precheck = self.precheck()
-        with patch.object(ci.e2e, 'install_maestro', return_value=Path('/owned/maestro')), \
-             patch.object(ci.e2e.Children, 'versions', new=versions):
-            precheck.start()
-            self.assertTrue(started.wait(10))
-            began = time.monotonic()
-            precheck.cancel()
-            self.assertLess(time.monotonic() - began, 10)
-        self.assertFalse(precheck.thread.is_alive())
-        self.assertIsNotNone(probes['process'].poll())
-        self.assertEqual(precheck.children.processes, {})
-        self.assertEqual(precheck.summary()['state'], 'cancelled')
-        with self.assertRaises(RuntimeError):
-            precheck.result()
-
-    def test_cancel_before_versions_skips_probes(self):
+    def test_cancel_marks_an_in_flight_install_cancelled(self):
         release = threading.Event()
         def install(*args, **kwargs):
             release.wait(10)
             return Path('/owned/maestro')
         precheck = self.precheck()
         with patch.object(ci.e2e, 'install_maestro', side_effect=install), \
-             patch.object(ci.e2e.Children, 'versions') as versions:
+             patch.object(ci, 'terminate_thread_process', side_effect=lambda _id: release.set()):
             precheck.start()
-            precheck.cancelled.set()
-            release.set()
             precheck.cancel()
-        versions.assert_not_called()
+        self.assertFalse(precheck.thread.is_alive())
         self.assertEqual(precheck.summary()['state'], 'cancelled')
+        with self.assertRaises(RuntimeError):
+            precheck.result()
 
 
 if __name__ == '__main__':
