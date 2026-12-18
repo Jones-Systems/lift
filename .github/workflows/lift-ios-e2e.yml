@@ -105,19 +105,25 @@ jobs:
           for value in "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods"; do
             [[ -n "$value" ]] || exit 0
           done
-          toolchain="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
+          # $ImageVersion churns with every runner image rollout but is not a cache input
+          # (the Xcode, SDK, Node and CocoaPods versions are); it stays in the driver manifest only.
+          toolchain="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
           sim_driver="${SIM_DRIVER:-source/apps/form/scripts/ci-ios-simulator.py}"
           if compatible_driver="$(python3 -B "$sim_driver" --cache-key-driver "$DRIVER" 2>/dev/null)" &&
              [[ "$compatible_driver" =~ ^[0-9a-f]{64}$ ]]; then
             DRIVER="$compatible_driver"
           fi
-          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$pods" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$DRIVER" | shasum -a 256 | cut -c1-16)"
+          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$DRIVER" | shasum -a 256 | cut -c1-16)"
           [[ "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          # E2E API dependency tarballs depend only on the OS, Node/npm and the API lockfile.
+          api_toolchain="$(printf '%s\n' "$ImageOS" "$node" | shasum -a 256 | cut -c1-16)"
+          [[ "$api_toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          api_deps="${api_toolchain}-${API_LOCK}"
           sim_spec="$(python3 -B -c 'import ast, pathlib, sys; t = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")); v = {n.targets[0].id: ast.literal_eval(n.value) for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("SIMULATOR_RUNTIME", "SIMULATOR_DEVICE_TYPE", "SLIM_SIMULATOR_DISABLED_JOBS")}; assert len(v) == 3; print("\n".join([v["SIMULATOR_RUNTIME"], v["SIMULATOR_DEVICE_TYPE"], *v["SLIM_SIMULATOR_DISABLED_JOBS"]]))' "$sim_driver")" || exit 0
           sim_image="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$sim_spec" | shasum -a 256 | cut -c1-16)"
           [[ "$sim_image" =~ ^[0-9a-f]{16}$ ]] || exit 0
-          printf 'toolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
+          printf 'toolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\napi_toolchain=%s\napi_deps=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$api_toolchain" "$api_deps" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
       - name: Restore verified download caches
         id: downloads
         if: steps.cache_keys.outputs.toolchain != ''
@@ -136,12 +142,10 @@ jobs:
         if: steps.cache_keys.outputs.toolchain != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: |
-            ~/.lift-ios-cache/xcode-cas
-            ~/.lift-ios-cache/metro-cache
-          key: lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
+          path: ~/.lift-ios-cache/xcode-cas
+          key: lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
           restore-keys: |
-            lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-
+            lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-
       # Exact-key prebuilt pod static archives and ExpoModulesJSI slice (no restore-keys fallback).
       - name: Restore verified prebuilt pod archives
         id: prebuilt_pods
@@ -152,6 +156,17 @@ jobs:
             ~/.lift-ios-cache/prebuilt-pods
             ~/.lift-ios-cache/expo-modules-jsi
           key: lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}
+      # Strictly read-only API npm tarball cache seeded by form-ios-simulator.yml's trusted seed job.
+      # Optional: a miss only leaves the API install on the shared npm cache.
+      - name: Restore verified E2E API npm cache
+        id: api_deps
+        if: steps.cache_keys.outputs.api_deps != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.lift-ios-cache/api-npm
+          key: lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_deps }}
+          restore-keys: |
+            lift-ios-api-deps-v1-${{ steps.cache_keys.outputs.api_toolchain }}-
       # Strictly read-only Maestro CLI cache seeded by form-ios-simulator.yml's trusted seed job.
       - name: Restore verified Maestro CLI cache
         id: maestro_cache
@@ -168,6 +183,7 @@ jobs:
           DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
+          API_DEPS_MATCHED: ${{ steps.api_deps.outputs.cache-matched-key }}
           MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
         shell: bash
         run: |
@@ -183,11 +199,15 @@ jobs:
              cache_dir_ready react-native "$DOWNLOAD_MATCHED" &&
              cache_dir_ready expo-template "$DOWNLOAD_MATCHED" &&
              cache_dir_ready xcode-cas "$COMPILER_MATCHED" &&
-             cache_dir_ready metro-cache "$COMPILER_MATCHED" &&
              cache_dir_ready prebuilt-pods "$PREBUILT_PODS_MATCHED" &&
              cache_dir_ready expo-modules-jsi "$PREBUILT_PODS_MATCHED"; then
             cache_args=(--cache-root "$root")
             echo 'cache_usable=true' >> "$GITHUB_OUTPUT"
+          fi
+          # The API npm cache is optional: it never disables the cache root, but a miss, symlink or
+          # partial extraction must not feed npm, so clear it and let the driver fall back to cache/npm.
+          if [[ ! -L "$root" && -d "$root" ]] && ! cache_dir_ready api-npm "$API_DEPS_MATCHED"; then
+            rm -rf -- "$root/api-npm"
           fi
           maestro_root="$HOME/.lift-maestro-cache"
           if [[ -n "$TOOLCHAIN" && -n "$MAESTRO_MATCHED" && ! -L "$maestro_root" && -d "$maestro_root" ]]; then
@@ -204,6 +224,8 @@ jobs:
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
           PREBUILT_PODS_HIT: ${{ steps.prebuilt_pods.outputs.cache-hit }}
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
+          API_DEPS_HIT: ${{ steps.api_deps.outputs.cache-hit }}
+          API_DEPS_MATCHED: ${{ steps.api_deps.outputs.cache-matched-key }}
           MAESTRO_HIT: ${{ steps.maestro_cache.outputs.cache-hit }}
           MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
           CACHE_USABLE: ${{ steps.native_build.outputs.cache_usable }}
@@ -211,9 +233,10 @@ jobs:
         shell: bash
         run: |
           {
-            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) prebuilt_pods=%s (matched=%s) maestro=%s (matched=%s) cache_root_enabled=%s maestro_cache_enabled=%s\n' \
+            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) prebuilt_pods=%s (matched=%s) api_deps=%s (matched=%s) maestro=%s (matched=%s) cache_root_enabled=%s maestro_cache_enabled=%s\n' \
               "${DOWNLOAD_HIT:-false}" "${DOWNLOAD_MATCHED:-none}" "${COMPILER_HIT:-false}" "${COMPILER_MATCHED:-none}" \
-              "${PREBUILT_PODS_HIT:-false}" "${PREBUILT_PODS_MATCHED:-none}" "${MAESTRO_HIT:-false}" "${MAESTRO_MATCHED:-none}" \
+              "${PREBUILT_PODS_HIT:-false}" "${PREBUILT_PODS_MATCHED:-none}" "${API_DEPS_HIT:-false}" "${API_DEPS_MATCHED:-none}" \
+              "${MAESTRO_HIT:-false}" "${MAESTRO_MATCHED:-none}" \
               "${CACHE_USABLE:-false}" "${MAESTRO_CACHE_USABLE:-false}"
             # Xcode can print both an LLVM CAS diagnostic and a bare hit/miss for one key.
             if [[ -f evidence/xcodebuild.log ]]; then

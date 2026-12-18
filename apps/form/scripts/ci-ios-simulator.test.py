@@ -357,7 +357,10 @@ with ci.owned_scratch(parent, {}) as scratch:
                     template = args.cache_root / 'expo-template' / Path(ci.TEMPLATE_URL).name
                     template.parent.mkdir(parents=True)
                     template.write_bytes(b'template fixture')
-                calls, inputs = [], {}
+                    if not (verify_failure or boot_failure):
+                        # A restored read-only API npm cache backs the API install only.
+                        (args.cache_root / 'api-npm').mkdir()
+                calls, inputs, npm_installs = [], {}, {}
                 def capture(command, **kwargs):
                     if command[:2] == ['git', 'rev-parse']: return args.sha
                     if command[:2] == ['git', 'status']: return ''
@@ -398,6 +401,8 @@ with ci.owned_scratch(parent, {}) as scratch:
                     self.assertEqual(env['EXPO_PUBLIC_FORM_API_URL'],
                                      'http://127.0.0.1:47621' if mode == 'e2e' else 'http://127.0.0.1:9')
                     calls.append(command)
+                    if command[:2] == ['npm', 'ci']:
+                        npm_installs[cwd.name] = (command, env['npm_config_cache'])
                     if boot_failure and command[:3] == ['xcrun', 'simctl', 'boot']:
                         self.assertTrue(version_probes['started'].wait(10))
                         raise subprocess.CalledProcessError(1, command)
@@ -469,6 +474,22 @@ with ci.owned_scratch(parent, {}) as scratch:
                     else:
                         ci.build(args)
                 manifest = json.loads((output / 'manifest.json').read_text())
+                if mode == 'e2e':
+                    # The API install uses a restored api-npm cache when present, otherwise the shared
+                    # npm cache; the app install always keeps the shared one and both stay offline-first.
+                    shared_npm = str(args.cache_root.resolve() / 'npm')
+                    dedicated = not (verify_failure or boot_failure)
+                    expected_api = str(args.cache_root.resolve() / 'api-npm') if dedicated else shared_npm
+                    self.assertEqual(sorted(npm_installs), ['api', 'form'])
+                    self.assertEqual(npm_installs['api'][1], expected_api)
+                    self.assertEqual(npm_installs['form'][1], shared_npm)
+                    for command, _ in npm_installs.values():
+                        self.assertIn('--prefer-offline', command)
+                    self.assertEqual(manifest['cache']['api_npm_cache'], 'api-npm' if dedicated else 'npm')
+                    self.assertEqual('api_npm_restored_mb' in manifest['cache'], dedicated)
+                else:
+                    self.assertEqual(sorted(npm_installs), ['form'])
+                    self.assertNotIn('api_npm_cache', manifest.get('cache', {}))
                 if boot_failure:
                     # The overlapped Maestro probe is cancelled and its owned process group reaped.
                     self.assertEqual(manifest['status'], 'failed')
@@ -2548,6 +2569,60 @@ exports.project = path => {
         self.assertEqual(seed.read_bytes(), marker)
         args = ['cli.js', 'export:embed', '--reset-cache']
         self.assertEqual(subprocess.check_output([node, *args], text=True).splitlines(), args)
+
+    def test_e2e_metro_stays_disabled_when_api_npm_cache_is_restored(self):
+        api_url = 'http://127.0.0.1:47621'
+        cache = self.parent / 'cache'
+        (cache / 'api-npm').mkdir(parents=True)
+        (cache / 'api-npm' / 'index').write_text('api tarballs only')
+        scratch = self.parent / 'scratch'
+        scratch.mkdir()
+        manifest = {'api_url': api_url}
+        node, source = ci.prepare_metro_cache(
+            app=self.parent, scratch=scratch, cache=cache, mode='e2e', cache_mode='read',
+            manifest=manifest, env={'EXPO_PUBLIC_FORM_API_URL': api_url}, real_node='/usr/bin/node')
+        self.assertEqual((node, source), ('/usr/bin/node', None))
+        self.assertEqual(manifest['cache']['metro_cache'], 'disabled')
+        self.assertNotIn('metro_cache_namespace', manifest['cache'])
+        self.assertFalse((cache / 'metro-cache').exists())
+        self.assertFalse((scratch / 'metro-cache').exists())
+        self.assertFalse((scratch / 'bin').exists())
+
+    def test_api_install_uses_restored_api_npm_cache_else_shared_npm_cache(self):
+        cache = self.parent / 'api-cache'
+        (cache / 'npm').mkdir(parents=True)
+        base = {'npm_config_cache': str(cache / 'npm'), 'CI': '1',
+                'EXPO_PUBLIC_FORM_API_URL': 'http://127.0.0.1:47621'}
+        pristine = dict(base)
+        # No dedicated cache restored: keep the shared npm cache the app install already warms.
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'npm'), 'npm'))
+        # A restored api-npm directory takes over only the API install.
+        (cache / 'api-npm').mkdir()
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'api-npm'), 'api-npm'))
+        self.assertEqual({k: v for k, v in env.items() if k != 'npm_config_cache'},
+                         {k: v for k, v in base.items() if k != 'npm_config_cache'})
+        self.assertIsNot(env, base)
+        self.assertEqual(base, pristine)
+        # A symlink or plain file at api-npm is never trusted as a cache directory.
+        (cache / 'api-npm').rmdir()
+        target = self.parent / 'elsewhere'
+        target.mkdir()
+        os.symlink(target, cache / 'api-npm')
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'npm'), 'npm'))
+        (cache / 'api-npm').unlink()
+        (cache / 'api-npm').write_text('not a directory')
+        env, source = ci.api_install_env(base, cache)
+        self.assertEqual((env['npm_config_cache'], source), (str(cache / 'npm'), 'npm'))
+        # Without a cache root the scratch npm cache already in the environment is kept.
+        scratch_env = {**base, 'npm_config_cache': str(self.parent / 'scratch/npm-cache')}
+        env, source = ci.api_install_env(scratch_env, None)
+        self.assertEqual((env, source), (scratch_env, 'scratch'))
+        self.assertIsNot(env, scratch_env)
+        # The api-npm directory is cache-only: the driver never creates or exports it.
+        self.assertNotIn('api-npm', ci.CACHE_DIRS)
 
     def test_failed_metro_copy_with_cleanup_denied_leaves_active_path_clean(self):
         cache = self.parent / 'cache'

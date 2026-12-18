@@ -973,7 +973,7 @@ PREBUILT_POD_HASH_SCHEMA = 'v2'
 # base driver. The alias applies only to this exact driver; later edits use
 # their own digest. Normalize the expected hash itself to avoid self-reference.
 PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
-PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'aae6654107a4884d92f7b0f3a93e7f49c7efd96805d1954dd73ebb2374f102af'
+PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'd269e0012bd1f51aba85c52d9e6b0d52911b5b1df14b97a75263a8b6e51c6b1f'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -3232,6 +3232,25 @@ def write_node_metro_shim(*, scratch, real_node):
     return shim
 
 
+def api_install_env(env, cache):
+    """Environment for the E2E API ``npm ci`` and which npm cache backs it.
+
+    E2E restores the API tarballs into a dedicated read-only ``api-npm`` cache so the API and app
+    installs do not contend on one cache directory. A missing, symlinked or non-directory
+    ``api-npm`` falls back to the shared ``npm`` cache, and without a cache root the scratch cache
+    already present in ``env`` is kept. The caller's environment is never mutated.
+    """
+    api_env = env.copy()
+    if cache is None:
+        return api_env, 'scratch'
+    api_npm = cache / 'api-npm'
+    if api_npm.is_dir() and not api_npm.is_symlink():
+        api_env['npm_config_cache'] = str(api_npm)
+        return api_env, 'api-npm'
+    api_env['npm_config_cache'] = str(cache / 'npm')
+    return api_env, 'npm'
+
+
 SIMULATOR_BOOT_PHASES = ('create', 'restore', 'disabled_jobs_write', 'boot', 'bootstatus',
                          'verify_disabled_jobs', 'install', 'total')
 
@@ -3442,10 +3461,15 @@ def build(args):
                 manifest['api_package_lock_sha256'] = sha256(tree / 'services/api/package-lock.json')
                 enter_stage(manifest, 'install')
                 api_error = []
+                api_env, api_npm_cache = api_install_env(env, cache)
+                if cache:
+                    manifest['cache']['api_npm_cache'] = api_npm_cache
+                    if api_npm_cache == 'api-npm':
+                        manifest['cache']['api_npm_restored_mb'] = directory_mb(cache / 'api-npm')
 
                 def install_api():
                     try:
-                        run(npm_ci, cwd=tree / 'services/api', env=env.copy(), log=output / 'api-install.log')
+                        run(npm_ci, cwd=tree / 'services/api', env=api_env, log=output / 'api-install.log')
                     except BaseException as exc:
                         api_error.append(exc)
 
