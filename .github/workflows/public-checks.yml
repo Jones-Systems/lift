@@ -18,19 +18,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests and non-trunk runs only restore caches. A PR merge-ref save is
+  # invisible to sibling PRs and spends repository cache quota, so only the
+  # verified build/lift job below may publish missing keys. The two jobs are
+  # mutually exclusive and share one environment and one step list.
   public-checks:
     name: Public app, API and portable checks
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: ${{ !((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' && github.ref == 'refs/heads/build/lift') && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 25
-    env:
+    env: &public_env
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
       EXPO_NO_DOTENV: '1'
       EXPO_PUBLIC_FORM_API_URL: http://127.0.0.1:9
       PYTHONDONTWRITEBYTECODE: '1'
-    steps:
+    steps: &public_steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.SOURCE_SHA }}
@@ -47,24 +52,29 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: |
-            services/api/package-lock.json
-            apps/form/package-lock.json
       - name: Check CI placement contract
         run: python3 -B scripts/ci-placement.test.py
-      - name: Cache Jest transform output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - name: Restore npm package cache
+        id: npm_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ~/.lift-jest-cache
-          key: jest-checks-v1-${{ runner.os }}-node24-${{ hashFiles('apps/form/package-lock.json', 'apps/form/jest.config.cjs', 'apps/form/tests/renderer/setup.ts', 'apps/form/tests/renderer/resolver.cjs', 'apps/form/babel.config.*') }}
+          path: &npm_cache_path ~/.npm
+          key: &npm_cache_key npm-checks-v1-${{ runner.os }}-node24-${{ hashFiles('services/api/package-lock.json', 'apps/form/package-lock.json') }}
+          restore-keys: |
+            npm-checks-v1-${{ runner.os }}-node24-
+      - name: Restore Jest transform output
+        id: jest_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &jest_cache_path ~/.lift-jest-cache
+          key: &jest_cache_key jest-checks-v1-${{ runner.os }}-node24-${{ hashFiles('apps/form/package-lock.json', 'apps/form/jest.config.cjs', 'apps/form/tests/renderer/setup.ts', 'apps/form/tests/renderer/resolver.cjs', 'apps/form/babel.config.*') }}
           restore-keys: |
             jest-checks-v1-${{ runner.os }}-node24-
       - name: Run named public groups with locked dependencies
         shell: bash
         run: |
           orig_home="$HOME"
-          npm_cache="$(npm config get cache)"
+          npm_cache="$orig_home/.npm"
           jest_cache="$orig_home/.lift-jest-cache"
           ci_tmp=""
           ram_home=""
@@ -114,3 +124,24 @@ jobs:
           path: public-check-evidence/
           retention-days: 1
           if-no-files-found: error
+      - name: Seed npm package cache
+        if: ${{ success() && github.job == 'public-checks-seed' && steps.npm_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *npm_cache_path
+          key: *npm_cache_key
+      - name: Seed Jest transform output
+        if: ${{ success() && github.job == 'public-checks-seed' && steps.jest_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *jest_cache_path
+          key: *jest_cache_key
+
+  public-checks-seed:
+    name: Seed public check caches
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' && github.ref == 'refs/heads/build/lift' }}
+    runs-on: ubuntu-latest
+    cache-mode: write
+    timeout-minutes: 25
+    env: *public_env
+    steps: *public_steps
