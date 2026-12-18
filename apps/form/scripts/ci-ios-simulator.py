@@ -603,7 +603,7 @@ def write_step_summary(manifest):
         return
     fields = {key: manifest.get(key) for key in ('status', 'stage', 'xcodebuild_jobs', 'stage_seconds',
                                                  'build_telemetry', 'cache', 'host')}
-    for key in ('native_shell_proof', 'native_shell_e2e_proof'):
+    for key in ('native_shell', 'native_shell_proof', 'native_shell_e2e_proof'):
         if key in manifest:
             fields[key] = manifest[key]
     try:
@@ -647,8 +647,18 @@ fs.writeFileSync(process.argv[1], project.writeSync());
 
 
 def prepare_e2e_entitlements(*, app, scratch, env, output, manifest):
-    xml = scratch / 'e2e-simulator-entitlements.plist'
-    der = scratch / 'e2e-simulator-entitlements.der'
+    expected_der = encode_e2e_entitlements(app=app, scratch=scratch, env=env, output=output)
+    link_e2e_entitlements(app=app, scratch=scratch, env=env, output=output, manifest=manifest)
+    return expected_der
+
+
+def _e2e_entitlement_paths(scratch):
+    return scratch / 'e2e-simulator-entitlements.plist', scratch / 'e2e-simulator-entitlements.der'
+
+
+def encode_e2e_entitlements(*, app, scratch, env, output):
+    """Encode this invocation's E2E entitlements with derq; the project itself is not changed."""
+    xml, der = _e2e_entitlement_paths(scratch)
     xml.write_bytes(plistlib.dumps(E2E_ENTITLEMENTS))
     xml_input = xml.read_bytes()
     if plistlib.loads(xml_input) != E2E_ENTITLEMENTS:
@@ -664,6 +674,15 @@ def prepare_e2e_entitlements(*, app, scratch, env, output, manifest):
     expected_der = der.read_bytes()
     for path in (xml, der):
         shutil.copyfile(path, output / ('simulator-entitlements-input' + path.suffix))
+    # Carry this invocation's encoder output through compilation, not an artifact path.
+    return expected_der
+
+
+def link_e2e_entitlements(*, app, scratch, env, output, manifest):
+    """Embed the encoded entitlements into the Form Release link (Mach-O sections, never a signature)."""
+    xml, der = _e2e_entitlement_paths(scratch)
+    if not xml.is_file() or not der.is_file():
+        raise RuntimeError('E2E entitlements must be encoded before linking')
     flags = []
     for section, path in [('__entitlements', xml), ('__ents_der', der)]:
         for argument in ('-sectcreate', '__TEXT', section, str(path)):
@@ -671,8 +690,6 @@ def prepare_e2e_entitlements(*, app, scratch, env, output, manifest):
     run(['node', '-e', E2E_LINK_SCRIPT, str(app / 'ios/Form.xcodeproj/project.pbxproj'), json.dumps(flags)],
         cwd=app, env=env, log=output / 'simulator-entitlements-link.log', timeout=30)
     manifest['simulator_entitlements_link_flags'] = flags
-    # Carry this invocation's encoder output through compilation, not an artifact path.
-    return expected_der
 
 
 def simulator_macho_evidence(executable):
@@ -978,7 +995,7 @@ PREBUILT_POD_HASH_SCHEMA = 'v2'
 # base driver. The alias applies only to this exact driver; later edits use
 # their own digest. Normalize the expected hash itself to avoid self-reference.
 PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
-PREBUILT_COMPATIBILITY_REVISION_SHA256 = 'df183039f0818e935e4da025fd79095c0b1b521c4277c1bfe89b6a3bc2004e1e'
+PREBUILT_COMPATIBILITY_REVISION_SHA256 = '865b8bc8b3434c88cbc374bd9302bf3238605f79a7f10a581fa49f99b0dcde07'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -3258,8 +3275,11 @@ def api_install_env(env, cache):
 
 # Verified Native Shell: Form.app minus the JS bundle and assets that
 # react-native-xcode.sh writes. Layer 1 is the workflow's exact cache key;
-# Layer 2 is the deep fingerprint below. This revision only seeds shells and
-# proves them by a live round trip; no consumer restores one for execution.
+# Layer 2 is the deep fingerprint below. The trusted seed packs, proves and
+# publishes shells; a read-only consumer may reuse one only after
+# restore_verified_native_shell re-proves every condition, and then always
+# compiles main.jsbundle and assets/ fresh from this source. Any mismatch falls
+# back to the full pod install + xcodebuild path in the same invocation.
 NATIVE_SHELL_SCHEMA = 'lift-ios-shell/v1'
 NATIVE_SHELL_TAR = 'shell.tar.gz'
 NATIVE_SHELL_SHA = 'shell.sha256'
@@ -3279,6 +3299,12 @@ NATIVE_SHELL_BUNDLE_SCRIPTS = (
 )
 NATIVE_SHELL_BUNDLE_TIMEOUT_SECONDS = 1200
 NATIVE_SHELL_MAX_METADATA_BYTES = 64 * 1024 * 1024
+NATIVE_SHELL_EXCONSTANTS = 'EXConstants.bundle/app.config'
+# expo-constants' own resolver, run by its pod's script phase to write EXConstants.bundle/app.config.
+NATIVE_SHELL_APP_CONFIG_SCRIPT = 'node_modules/expo-constants/scripts/getAppConfig.js'
+NATIVE_SHELL_APP_CONFIG_TIMEOUT_SECONDS = 120
+NATIVE_SHELL_MAX_APP_CONFIG_BYTES = 4 * 1024 * 1024
+HERMES_BYTECODE_MAGIC = bytes.fromhex('c61fbc03c103191f')
 LAUNCH_API_ORIGIN_RE = re.compile(rb'http://127\.0\.0\.1:9(?![0-9])')
 
 
@@ -3564,14 +3590,24 @@ def stage_native_shell(source_dir, dest_dir):
         raise
 
 
-def pack_native_shell(app_bundle, dest_dir, *, mode, api_url, layer2_sha256, pod_lock_sha256, work_dir):
-    """Strip only bundle-phase outputs from a copy of Form.app and stage a deterministic shell."""
+def pack_native_shell(app_bundle, dest_dir, *, mode, api_url, layer2_sha256, pod_lock_sha256, work_dir,
+                      script_settings=None, bundle_phase_sha256=None):
+    """Strip only bundle-phase outputs from a copy of Form.app and stage a deterministic shell.
+
+    script_settings and bundle_phase_sha256 record the exact bundle-phase environment and script the
+    seed's proof recomposes with, so a consumer can rerun that phase without pod install or xcodebuild.
+    """
     app_bundle = Path(app_bundle)
     if mode not in ('launch', 'e2e') or not isinstance(api_url, str) or not api_url:
         raise ValueError('native shell needs a launch/e2e mode and API origin')
     for name, value in (('layer2_sha256', layer2_sha256), ('pod_lock_sha256', pod_lock_sha256)):
         if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value):
             raise ValueError('invalid native shell ' + name)
+    if script_settings is not None:
+        _validate_native_shell_settings(script_settings)
+    if bundle_phase_sha256 is not None and (not isinstance(bundle_phase_sha256, str) or
+                                            not re.fullmatch('[0-9a-f]{64}', bundle_phase_sha256)):
+        raise ValueError('invalid native shell bundle_phase_sha256')
     staging = Path(tempfile.mkdtemp(prefix='native-shell-pack-', dir=work_dir))
     try:
         original = native_shell_tree_entries(app_bundle)
@@ -3601,7 +3637,7 @@ def pack_native_shell(app_bundle, dest_dir, *, mode, api_url, layer2_sha256, pod
         packed.mkdir()
         _write_native_shell_tar(copy, entries, packed / NATIVE_SHELL_TAR)
         tar_sha256 = sha256(packed / NATIVE_SHELL_TAR)
-        app_config = index.get('EXConstants.bundle/app.config')
+        app_config = index.get(NATIVE_SHELL_EXCONSTANTS)
         metadata = {
             'schema': NATIVE_SHELL_SCHEMA, 'mode': mode, 'api_url': api_url,
             'layer2_sha256': layer2_sha256, 'tar_sha256': tar_sha256, 'pod_lock_sha256': pod_lock_sha256,
@@ -3612,6 +3648,12 @@ def pack_native_shell(app_bundle, dest_dir, *, mode, api_url, layer2_sha256, pod
             if app_config['type'] != 'file':
                 raise RuntimeError('EXConstants app.config is not a regular file')
             metadata['exconstants_sha256'] = app_config['sha256']
+        if 'main.jsbundle' in stripped_paths:
+            metadata['jsbundle_format'] = native_shell_bundle_format(app_bundle / 'main.jsbundle')
+        if script_settings is not None:
+            metadata['script_settings'] = dict(script_settings)
+        if bundle_phase_sha256 is not None:
+            metadata['bundle_phase_sha256'] = bundle_phase_sha256
         (packed / NATIVE_SHELL_SHA).write_text(tar_sha256 + '\n', encoding='utf-8')
         (packed / NATIVE_SHELL_META).write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n',
                                                 encoding='utf-8')
@@ -3622,6 +3664,10 @@ def pack_native_shell(app_bundle, dest_dir, *, mode, api_url, layer2_sha256, pod
         raise
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+class NativeShellEntryMismatch(RuntimeError):
+    """An extracted shell whose tree differs from its recorded entry manifest."""
 
 
 def extract_native_shell(shell_dir, dest_app):
@@ -3640,6 +3686,8 @@ def extract_native_shell(shell_dir, dest_app):
                 raise RuntimeError('unsupported native shell archive entry (hardlink or special): ' + member.name)
             if member.issym():
                 _native_shell_link_target(member.name, member.linkname)
+            if _native_shell_stripped(member.name):
+                raise RuntimeError('bundle-owned path in native shell archive: ' + member.name)
         if [member.name for member in members] != [entry['path'] for entry in expected]:
             raise RuntimeError('native shell archive members differ from its manifest')
         dest_app.mkdir(mode=0o755)
@@ -3647,7 +3695,7 @@ def extract_native_shell(shell_dir, dest_app):
         archive.extractall(dest_app, members=members, filter='fully_trusted')
     mismatch = native_shell_entry_diff(expected, native_shell_tree_entries(dest_app))
     if mismatch:
-        raise RuntimeError('extracted native shell differs from its manifest: ' + ', '.join(mismatch[:20]))
+        raise NativeShellEntryMismatch('extracted native shell differs from its manifest: ' + ', '.join(mismatch[:20]))
     return metadata
 
 
@@ -3686,20 +3734,49 @@ def native_shell_bundle_phase(pbxproj_text):
     return shell.group(1), _pbxproj_quoted_value(phases[0], 'shellScript')
 
 
-def native_shell_script_environment(settings_command, *, app, env, products, tmp):
-    """Xcode's script-phase environment: this run's environment plus the Form target build settings."""
+def _validate_native_shell_settings(settings):
+    if not isinstance(settings, dict):
+        raise RuntimeError('native shell build settings must be an object')
+    for key, value in settings.items():
+        if not isinstance(key, str) or not re.fullmatch('[A-Za-z_][A-Za-z0-9_]*', key):
+            raise RuntimeError('invalid native shell build setting name: ' + repr(key))
+        if not isinstance(value, str) or '\0' in value:
+            raise RuntimeError('unexpected build setting value from xcodebuild: ' + key)
+    return settings
+
+
+def native_shell_build_settings(settings_command, *, app, env):
+    """The Form target's script-exportable build settings from xcodebuild -showBuildSettings -json."""
     settings = [item for item in json.loads(capture(settings_command, cwd=app, env=env))
                 if isinstance(item, dict) and item.get('target') == 'Form']
     if len(settings) != 1 or not isinstance(settings[0].get('buildSettings'), dict):
         raise RuntimeError('expected exactly one Form target in xcodebuild -showBuildSettings')
-    script_env = dict(env)
+    exported = {}
     for key, value in settings[0]['buildSettings'].items():
         # Xcode can only export identifier-named settings to a script phase.
         if not isinstance(key, str) or not re.fullmatch('[A-Za-z_][A-Za-z0-9_]*', key):
             continue
         if not isinstance(value, str) or '\0' in value:
             raise RuntimeError('unexpected build setting value from xcodebuild: ' + key)
-        script_env[key] = value
+        exported[key] = value
+    return exported
+
+
+def native_shell_recorded_settings(settings, env):
+    """The settings Xcode adds to or changes in this environment; plain environment passthrough is omitted."""
+    return {key: value for key, value in settings.items() if key != 'SKIP_BUNDLING' and env.get(key) != value}
+
+
+def native_shell_script_environment(settings_command, *, app, env, products, tmp):
+    """Xcode's script-phase environment: this run's environment plus the Form target build settings."""
+    return native_shell_settings_environment(native_shell_build_settings(settings_command, app=app, env=env),
+                                             env=env, products=products, tmp=tmp)
+
+
+def native_shell_settings_environment(settings, *, env, products, tmp):
+    """Rebuild the bundle phase environment from exported (or recorded) Form target build settings."""
+    script_env = dict(env)
+    script_env.update(_validate_native_shell_settings(settings))
     for key, expected in (('CONFIGURATION', 'Release'), ('PLATFORM_NAME', 'iphonesimulator'),
                           ('UNLOCALIZED_RESOURCES_FOLDER_PATH', 'Form.app')):
         if script_env.get(key) != expected:
@@ -3713,6 +3790,17 @@ def native_shell_script_environment(settings_command, *, app, env, products, tmp
     # Metro's transform cache follows TMPDIR; keep every recompose write inside scratch.
     script_env.update(TMPDIR=str(tmp), TMP=str(tmp), TEMP=str(tmp))
     return script_env
+
+
+def native_shell_bundle_phase_sha256(shell, script):
+    return _canonical_sha256({'shell': shell, 'script': script})
+
+
+def native_shell_bundle_format(path):
+    """'hermes-bytecode' when a bundle starts with the Hermes bytecode magic, otherwise 'source'."""
+    with _open_regular_nofollow(Path(path)) as (stream, _):
+        head = stream.read(len(HERMES_BYTECODE_MAGIC))
+    return 'hermes-bytecode' if head == HERMES_BYTECODE_MAGIC else 'source'
 
 
 def native_shell_effective_hermesc_sha256(script_env):
@@ -3742,13 +3830,22 @@ def prove_native_shell_roundtrip(*, built, shell_dir, work_dir, app, env, settin
     work_dir.mkdir(parents=True)
     tmp = work_dir / 'tmp'
     tmp.mkdir()
-    script_env = native_shell_script_environment(settings_command, app=app, env=env,
-                                                 products=built.parent, tmp=tmp)
+    # A shell that records its bundle phase environment is proven with exactly that record,
+    # which is what a consumer replays.
+    if 'script_settings' in metadata:
+        script_env = native_shell_settings_environment(metadata['script_settings'], env=env,
+                                                       products=built.parent, tmp=tmp)
+    else:
+        script_env = native_shell_script_environment(settings_command, app=app, env=env,
+                                                     products=built.parent, tmp=tmp)
     effective_hermesc = native_shell_effective_hermesc_sha256(script_env)
     if effective_hermesc != hermesc_sha256:
         raise RuntimeError('the bundle phase hermesc differs from the Layer 2 hermesc')
     shell, script = native_shell_bundle_phase(
         (Path(app) / 'ios/Form.xcodeproj/project.pbxproj').read_text(encoding='utf-8'))
+    phase_sha256 = native_shell_bundle_phase_sha256(shell, script)
+    if metadata.get('bundle_phase_sha256', phase_sha256) != phase_sha256:
+        raise RuntimeError('the bundle phase differs from the one recorded in the native shell')
     script_file = work_dir / 'bundle-react-native-code-and-images.sh'
     script_file.write_text(script, encoding='utf-8')
     original_entries = native_shell_tree_entries(built)
@@ -3801,8 +3898,12 @@ def produce_native_shell(*, built, app, work_dir, env, settings_command, mode, a
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True)
     shell_dir = work_dir / 'shell'
+    settings = native_shell_build_settings(settings_command, app=app, env=env)
+    phase = native_shell_bundle_phase((Path(app) / 'ios/Form.xcodeproj/project.pbxproj').read_text(encoding='utf-8'))
     pack_native_shell(built, shell_dir, mode=mode, api_url=api_url, layer2_sha256=layer2_sha256,
-                      pod_lock_sha256=pod_lock_sha256, work_dir=work_dir)
+                      pod_lock_sha256=pod_lock_sha256, work_dir=work_dir,
+                      script_settings=native_shell_recorded_settings(settings, env),
+                      bundle_phase_sha256=native_shell_bundle_phase_sha256(*phase))
     receipt = prove_native_shell_roundtrip(
         built=built, shell_dir=shell_dir, work_dir=work_dir / 'proof', app=app, env=env,
         settings_command=settings_command, mode=mode, layer2_sha256=layer2_sha256,
@@ -3880,6 +3981,246 @@ def seed_incremental_e2e_native_shell(*, tree, app, scratch, env, built, xcode_t
     return receipt
 
 
+class NativeShellMismatch(Exception):
+    """A cached native shell that must not be reused; the build falls back to pod install + xcodebuild.
+
+    Deliberately not a RuntimeError, so no simulator fallback handler can absorb it.
+    """
+
+    def __init__(self, reason, detail=''):
+        super().__init__(reason + (': ' + str(detail) if detail else ''))
+        self.reason = reason
+
+
+class NativeShellBundleError(Exception):
+    """The fresh bundle phase on a reused shell failed or changed native entries; the run fails."""
+
+
+@contextmanager
+def _native_shell_check(reason):
+    """Turn any failed reuse check into a short fallback reason; cancellation still propagates."""
+    try:
+        yield
+    except NativeShellMismatch:
+        raise
+    except Exception as exc:
+        raise NativeShellMismatch(reason, exc) from exc
+
+
+def macho_entitlement_section_names(executable):
+    """__TEXT entitlement section names of a thin arm64 Mach-O, from a bounded load-command read."""
+    with _open_regular_nofollow(Path(executable)) as (stream, st):
+        header = stream.read(32)
+        if len(header) != 32:
+            raise RuntimeError('truncated Mach-O header')
+        magic, cputype, _, _, count, length = struct.unpack_from('<6I', header)
+        if ((magic, cputype) != (0xfeedfacf, MACHO_CPU_TYPE_ARM64) or not 0 < count <= 4096 or
+                not 0 < length <= 1024 * 1024 or 32 + length > st.st_size):
+            raise RuntimeError('expected a thin arm64 Mach-O executable')
+        commands = stream.read(length)
+    names, cursor = set(), 0
+    for _ in range(count):
+        if cursor + 8 > length:
+            raise RuntimeError('truncated Mach-O command')
+        kind, size = struct.unpack_from('<II', commands, cursor)
+        if size < 8 or cursor + size > length:
+            raise RuntimeError('invalid Mach-O command size')
+        if kind == 0x19:  # LC_SEGMENT_64
+            if size < 72:
+                raise RuntimeError('truncated Mach-O segment')
+            nsects = struct.unpack_from('<I', commands, cursor + 64)[0]
+            if 72 + nsects * 80 != size:
+                raise RuntimeError('invalid Mach-O section count')
+            for index in range(nsects):
+                name, segment = (value.rstrip(b'\0') for value in
+                                 struct.unpack_from('<16s16s', commands, cursor + 72 + index * 80))
+                if segment == b'__TEXT' and name in (b'__entitlements', b'__ents_der'):
+                    names.add(name.decode())
+        cursor += size
+    return names
+
+
+def resolve_native_shell_app_config(*, app, env, work_dir, output):
+    """The app.config bytes expo-constants' own resolver writes for this source and environment."""
+    script = Path(app) / NATIVE_SHELL_APP_CONFIG_SCRIPT
+    if not script.is_file():
+        raise RuntimeError('missing expo-constants app config resolver: ' + NATIVE_SHELL_APP_CONFIG_SCRIPT)
+    destination = Path(work_dir) / 'app-config'
+    destination.mkdir()
+    run(['node', str(script), str(app), str(destination)], cwd=app, env=env,
+        log=output / 'native-shell-app-config.log', timeout=NATIVE_SHELL_APP_CONFIG_TIMEOUT_SECONDS)
+    with _open_regular_nofollow(destination / 'app.config') as (stream, _):
+        data = stream.read(NATIVE_SHELL_MAX_APP_CONFIG_BYTES + 1)
+    if len(data) > NATIVE_SHELL_MAX_APP_CONFIG_BYTES:
+        raise RuntimeError('oversized resolved app.config')
+    return data
+
+
+def check_native_shell_app_config(data, *, mode, api_url):
+    """A reusable app.config is a JSON object with no API origin other than this mode's own."""
+    config = json.loads(data.decode('utf-8'))
+    extra = config.get('extra', {}) if isinstance(config, dict) else None
+    if not isinstance(extra, dict):
+        raise RuntimeError('app.config is not a JSON object with an object extra')
+    if 'apiBaseUrl' in extra and extra['apiBaseUrl'] != api_url:
+        raise RuntimeError('app.config carries another API origin')
+    if mode == 'e2e' and LAUNCH_API_ORIGIN_RE.search(data):
+        raise RuntimeError('E2E app.config carries the launch API origin')
+
+
+def _remove_owned_path(path):
+    if path.is_symlink() or (os.path.lexists(path) and not path.is_dir()):
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def restore_verified_native_shell(*, shell_cache, derived, app, env, mode, api_url, layer2_sha256,
+                                  hermesc_sha256, expected_der, work_dir, output):
+    """Re-prove every reuse condition, then leave the shell extracted at the product path.
+
+    Raises NativeShellMismatch with a short reason on any failed check, after removing the partial
+    product, DerivedData and work directory so the full pod install + xcodebuild path starts clean.
+    """
+    derived, work_dir = Path(derived), Path(work_dir)
+    if mode not in ('launch', 'e2e') or (mode == 'e2e') != (expected_der is not None):
+        raise ValueError('E2E native shell reuse requires the expected DER and launch reuse forbids it')
+    if os.path.lexists(derived) or os.path.lexists(work_dir):
+        raise NativeShellMismatch('scratch-not-clean', 'DerivedData or the reuse work directory exists')
+    try:
+        return _restore_verified_native_shell(
+            shell_cache=shell_cache, built=derived / 'Build/Products/Release-iphonesimulator/Form.app',
+            app=Path(app), env=env, mode=mode, api_url=api_url, layer2_sha256=layer2_sha256,
+            hermesc_sha256=hermesc_sha256, expected_der=expected_der, work_dir=work_dir, output=output)
+    except BaseException:
+        for path in (derived, work_dir):
+            try:
+                _remove_owned_path(path)
+            except OSError as exc:
+                print('native shell reuse cleanup failed for ' + str(path) + ': ' + str(exc), flush=True)
+        raise
+
+
+def _restore_verified_native_shell(*, shell_cache, built, app, env, mode, api_url, layer2_sha256,
+                                   hermesc_sha256, expected_der, work_dir, output):
+    with _native_shell_check('shell-cache-missing'):
+        shell_cache = Path(shell_cache) if shell_cache else None
+        if shell_cache is None or shell_cache.is_symlink() or not shell_cache.is_dir():
+            raise RuntimeError('no restored native shell directory: ' + str(shell_cache))
+    with _native_shell_check('shell-files-incomplete'):
+        for name in NATIVE_SHELL_FILES:
+            st = os.lstat(shell_cache / name)
+            if not stat.S_ISREG(st.st_mode) or not st.st_size:
+                raise RuntimeError('not a non-empty regular file: ' + name)
+    with _native_shell_check('metadata-invalid'):
+        with _open_regular_nofollow(shell_cache / NATIVE_SHELL_META) as (stream, st):
+            if st.st_size > NATIVE_SHELL_MAX_METADATA_BYTES:
+                raise RuntimeError('oversized native shell metadata')
+            metadata = json.loads(stream.read().decode('utf-8'))
+        if not isinstance(metadata, dict):
+            raise RuntimeError('native shell metadata is not an object')
+    for reason, key, expected in (('schema-mismatch', 'schema', NATIVE_SHELL_SCHEMA), ('mode-mismatch', 'mode', mode),
+                                  ('api-origin-mismatch', 'api_url', api_url),
+                                  ('layer2-mismatch', 'layer2_sha256', layer2_sha256)):
+        if metadata.get(key) != expected:
+            raise NativeShellMismatch(reason, key + ' ' + repr(metadata.get(key))[:80] + ' != ' + repr(expected))
+    with _native_shell_check('tar-sha256-mismatch'):
+        with _open_regular_nofollow(shell_cache / NATIVE_SHELL_SHA) as (stream, _):
+            recorded = stream.read(1024).decode('utf-8').strip()
+        actual = _native_shell_file_sha256(shell_cache / NATIVE_SHELL_TAR, required=True)
+        if not recorded == metadata.get('tar_sha256') == actual:
+            raise RuntimeError('shell.sha256, metadata tar_sha256 and the archive digest disagree')
+    with _native_shell_check('metadata-invalid'):
+        metadata = read_native_shell(shell_cache)
+    with _native_shell_check('metadata-incomplete'):
+        settings = _validate_native_shell_settings(metadata.get('script_settings'))
+        for key in ('bundle_phase_sha256', 'exconstants_sha256', 'info_plist_sha256', 'executable_sha256'):
+            if not isinstance(metadata.get(key), str) or not re.fullmatch('[0-9a-f]{64}', metadata[key]):
+                raise RuntimeError('native shell metadata lacks ' + key)
+        if metadata.get('jsbundle_format') not in ('hermes-bytecode', 'source'):
+            raise RuntimeError('native shell metadata lacks its JS bundle format')
+    with _native_shell_check('bundle-phase-mismatch'):
+        shell, script = native_shell_bundle_phase((app / 'ios/Form.xcodeproj/project.pbxproj').read_text(encoding='utf-8'))
+        if native_shell_bundle_phase_sha256(shell, script) != metadata['bundle_phase_sha256']:
+            raise RuntimeError('this source\'s bundle phase differs from the shell\'s')
+    with _native_shell_check('script-settings'):
+        work_dir.mkdir(parents=True)
+        (work_dir / 'tmp').mkdir()
+        script_env = native_shell_settings_environment(settings, env=env, products=built.parent, tmp=work_dir / 'tmp')
+        if (Path(script_env['PROJECT_DIR']).resolve() != (app / 'ios').resolve() or
+                Path(script_env['PODS_ROOT']).resolve() != (app / 'ios/Pods').resolve()):
+            raise RuntimeError('recorded PROJECT_DIR or PODS_ROOT is not this source\'s ios/ project')
+    with _native_shell_check('hermesc-mismatch'):
+        if native_shell_effective_hermesc_sha256(script_env) != hermesc_sha256:
+            raise RuntimeError('the bundle phase hermesc differs from the Layer 2 hermesc')
+    built.parent.mkdir(parents=True)
+    try:
+        extract_native_shell(shell_cache, built)
+    except Exception as exc:
+        reason = 'entries-mismatch' if isinstance(exc, NativeShellEntryMismatch) else 'archive-rejected'
+        raise NativeShellMismatch(reason, exc) from exc
+    with _native_shell_check('info-plist-mismatch'):
+        info_bytes = (built / 'Info.plist').read_bytes()
+        if hashlib.sha256(info_bytes).hexdigest() != metadata['info_plist_sha256']:
+            raise RuntimeError('Info.plist differs from the shell metadata')
+        info = plistlib.loads(info_bytes)
+        if (info.get('CFBundleIdentifier') != E2E_ENTITLEMENTS['application-identifier'] or
+                info.get('CFBundleExecutable') != 'Form' or info.get('CFBundleSupportedPlatforms') != ['iPhoneSimulator']):
+            raise RuntimeError('Info.plist is not the Form simulator app')
+    with _native_shell_check('exconstants-mismatch'):
+        with _open_regular_nofollow(built / NATIVE_SHELL_EXCONSTANTS) as (stream, _):
+            shell_config = stream.read(NATIVE_SHELL_MAX_APP_CONFIG_BYTES + 1)
+        if hashlib.sha256(shell_config).hexdigest() != metadata['exconstants_sha256']:
+            raise RuntimeError('EXConstants app.config differs from the shell metadata')
+    with _native_shell_check('exconstants-stale'):
+        fresh_config = resolve_native_shell_app_config(app=app, env=env, work_dir=work_dir, output=output)
+        if fresh_config != shell_config:
+            raise RuntimeError('the shell app.config differs from the freshly resolved Expo config')
+    with _native_shell_check('exconstants-origin'):
+        check_native_shell_app_config(fresh_config, mode=mode, api_url=api_url)
+    with _native_shell_check('arm64-slice'):
+        if not _verify_arm64_simulator_slice(built / 'Form', cwd=app, env=env):
+            raise RuntimeError('Form is not an arm64 iOS Simulator executable')
+    signing = {}
+    if mode == 'e2e':
+        with _native_shell_check('e2e-signing'):
+            verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=env, output=output, manifest=signing)
+    else:
+        with _native_shell_check('launch-entitlements'):
+            if macho_entitlement_section_names(built / 'Form'):
+                raise RuntimeError('launch shell carries E2E entitlement sections')
+        with _native_shell_check('codesign'):
+            run(['codesign', '--verify', '--strict', '--ignore-resources', str(built / 'Form')],
+                cwd=app, env=env, log=output / 'native-shell-signing-verification.log', timeout=30)
+    script_file = work_dir / 'bundle-react-native-code-and-images.sh'
+    script_file.write_text(script, encoding='utf-8')
+    return {'metadata': metadata, 'built': built, 'shell': shell, 'script_file': script_file,
+            'script_env': script_env, 'signing': signing, 'exconstants_sha256': metadata['exconstants_sha256']}
+
+
+def complete_native_shell_bundle(restored, bundler):
+    """Wait for the fresh bundle and prove it changed only bundle-owned paths of the verified shell."""
+    try:
+        bundler.result()
+        built = restored['built']
+        after = native_shell_tree_entries(built)
+        outside = [path for path in native_shell_entry_diff(restored['metadata']['entries'], after)
+                   if not _native_shell_stripped(path)]
+        if outside:
+            raise RuntimeError('bundle phase changed native shell entries: ' + ', '.join(outside[:20]))
+        bundle = {entry['path']: entry for entry in after}.get('main.jsbundle')
+        if not bundle or bundle['type'] != 'file' or not bundle['size']:
+            raise RuntimeError('the fresh bundle phase produced no embedded JS bundle')
+        bundle_format = native_shell_bundle_format(built / 'main.jsbundle')
+        if bundle_format != restored['metadata']['jsbundle_format']:
+            raise RuntimeError('fresh JS bundle format ' + bundle_format + ' differs from the shell\'s ' +
+                               restored['metadata']['jsbundle_format'])
+    except Exception as exc:
+        raise NativeShellBundleError(str(exc)) from exc
+    return {'main_jsbundle_sha256': bundle['sha256'], 'jsbundle_format': bundle_format,
+            'stripped_path_count': sum(1 for entry in after if _native_shell_stripped(entry['path']))}
+
+
 SIMULATOR_BOOT_PHASES = ('create', 'restore', 'disabled_jobs_write', 'boot', 'bootstatus',
                          'verify_disabled_jobs', 'install', 'total')
 
@@ -3931,29 +4272,27 @@ def install_simulator_app(device, built, *, cwd, env, output, breakdown):
             log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
 
 
-class MaestroPrecheck:
-    """Install Maestro (light ZIP verify + unzip) while the simulator boots.
+class OverlappedWork:
+    """One worker thread overlapped with simulator boot; cancel() also stops its owned subprocess group."""
 
-    The JVM version probes deliberately do NOT run here: on the 3-vCPU runner a cold
-    simulator boot drives the load average past 100 and the JVM start-up then times out.
-    e2e.execute runs them after boot, overlapped with the host settle window.
-    """
+    label = 'overlapped work'
 
-    def __init__(self, *, scratch, output, cwd, env):
-        self.scratch = scratch
-        self.cache_dir = env.get('LIFT_MAESTRO_CACHE_DIR')
-        self.binary = self.error = self.seconds = None
+    def __init__(self, name):
+        self.value = self.error = self.seconds = None
         self.state = 'pending'
         self.cancelled = threading.Event()
-        self.thread = threading.Thread(target=self._work, name='maestro-precheck', daemon=True)
+        self.thread = threading.Thread(target=self._work, name=name, daemon=True)
+
+    def _body(self):
+        raise NotImplementedError
 
     def _work(self):
         started = time.monotonic()
         self.state = 'running'
         try:
-            self.binary = e2e.install_maestro(self.scratch, cache_dir=self.cache_dir, cache_write=False)
+            self.value = self._body()
             if self.cancelled.is_set():
-                raise RuntimeError('Maestro precheck cancelled')
+                raise RuntimeError(self.label + ' cancelled')
             self.state = 'complete'
         except BaseException as exc:
             self.error = exc
@@ -3969,7 +4308,7 @@ class MaestroPrecheck:
         self.thread.join()
         if self.error is not None:
             raise self.error
-        return self.binary
+        return self.value
 
     def cancel(self):
         self.cancelled.set()
@@ -3980,6 +4319,44 @@ class MaestroPrecheck:
 
     def summary(self):
         return {'state': self.state, 'seconds': self.seconds, 'overlapped_with': 'simulator'}
+
+
+class MaestroPrecheck(OverlappedWork):
+    """Install Maestro (light ZIP verify + unzip) while the simulator boots.
+
+    The JVM version probes deliberately do NOT run here: on the 3-vCPU runner a cold
+    simulator boot drives the load average past 100 and the JVM start-up then times out.
+    e2e.execute runs them after boot, overlapped with the host settle window.
+    """
+
+    label = 'Maestro precheck'
+
+    def __init__(self, *, scratch, output, cwd, env):
+        self.scratch = scratch
+        self.cache_dir = env.get('LIFT_MAESTRO_CACHE_DIR')
+        super().__init__('maestro-precheck')
+
+    def _body(self):
+        return e2e.install_maestro(self.scratch, cache_dir=self.cache_dir, cache_write=False)
+
+
+class NativeShellBundler(OverlappedWork):
+    """Run the app target's real bundle phase into a verified shell while the simulator boots.
+
+    react-native-xcode.sh compiles main.jsbundle and assets/ fresh from this source; launch keeps
+    the warm Metro shim when allowed and E2E keeps --reset-cache. xcodebuild never runs here.
+    """
+
+    label = 'native shell bundling'
+
+    def __init__(self, *, restored, app, output, mode):
+        self.restored, self.app, self.output, self.mode = restored, Path(app), output, mode
+        super().__init__('native-shell-bundle')
+
+    def _body(self):
+        return run([self.restored['shell'], str(self.restored['script_file'])], cwd=self.app / 'ios',
+                   env=self.restored['script_env'], log=self.output / ('native-shell-' + self.mode + '-bundle.log'),
+                   timeout=NATIVE_SHELL_BUNDLE_TIMEOUT_SECONDS)
 
 
 def build(args):
@@ -4000,7 +4377,11 @@ def build(args):
         Path(value).absolute() if value else None
         for value in (getattr(args, 'save_shell_dir', None), getattr(args, 'save_e2e_shell_dir', None)))
     proves_build_shell = prove_shell or save_shell_dir is not None
-    shell_enabled = proves_build_shell or save_e2e_shell_dir is not None
+    # Read-only consumers may reuse a verified shell; any mismatch falls back to the full build.
+    use_shell = bool(getattr(args, 'use_shell', False))
+    shell_cache = getattr(args, 'shell_cache', None)
+    shell_cache = Path(shell_cache).absolute() if shell_cache else None
+    shell_enabled = proves_build_shell or save_e2e_shell_dir is not None or use_shell
     source = Path(args.source).resolve()
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -4025,9 +4406,11 @@ def build(args):
         if shell_enabled:
             manifest['native_shell'] = {'schema': NATIVE_SHELL_SCHEMA, 'prove_on_miss': prove_shell,
                                         'save_launch': save_shell_dir is not None,
-                                        'save_e2e': save_e2e_shell_dir is not None, 'reuse': False}
+                                        'save_e2e': save_e2e_shell_dir is not None, 'reuse': use_shell}
         if (save_shell_dir is not None or save_e2e_shell_dir is not None) and cache_mode != 'write':
             raise ValueError('native shell seeding requires the trusted write cache mode')
+        if use_shell and cache_mode != 'read':
+            raise ValueError('native shell reuse is only for read-only cache consumers')
         if save_e2e_shell_dir is not None and mode != 'launch':
             raise ValueError('the incremental E2E native shell is seeded only from a launch build')
         if not re.fullmatch('[0-9a-f]{40}', args.sha):
@@ -4134,127 +4517,190 @@ def build(args):
             native_shell_base = None
             if shell_enabled:
                 # Layer 2 hashes the generated ios/ tree before pod install rewrites it.
-                native_shell_base = native_shell_layer2_base(
-                    app=app, env=env, autolinking=autolinking,
-                    toolchain={'xcode': manifest['xcode'], 'sdk': manifest['sdk'],
-                               'node': manifest['node'], 'pods': manifest['cocoapods']})
-                manifest['native_shell_layer2_inputs'] = native_shell_base
-            enter_stage(manifest, 'pods')
-            if cache:
-                rn_cache = react_native_cache_dir()
-                manifest['cache']['react_native_tarballs_restored'] = sync_react_native_tarballs(
-                    cache / 'react-native', rn_cache)
-            run(['pod', 'install'], cwd=app / 'ios', env=env, log=output / 'pods.log')
-            if cache and cache_mode == 'write':
-                manifest['cache']['react_native_tarballs_saved'] = sync_react_native_tarballs(
-                    rn_cache, cache / 'react-native')
-            manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs)
-            prebuilt_pod_hashes, prebuilt_hit_pods = {}, set()
-            if cache:
-                restore_expo_modules_jsi_cache(app=app, cache=cache, env=env, output=output, manifest=manifest)
-                prebuilt_pod_hashes, prebuilt_hit_pods = restore_prebuilt_pods_cache(
-                    app=app, cache=cache, env=env, xcode_version=manifest['xcode'],
-                    sdk=manifest['sdk'], output=output, manifest=manifest)
-            node_binary, metro_cache_dir = prepare_metro_cache(
-                app=app, scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
-                manifest=manifest, env=env, real_node=shutil.which('node'))
-            (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(node_binary) + '\n')
-            manifest['pod_lock_sha256'] = sha256(app / 'ios/Podfile.lock')
-            if mode == 'e2e':
-                enter_stage(manifest, 'simulator-entitlements')
-                expected_der = prepare_e2e_entitlements(app=app, scratch=scratch, env=env, output=output, manifest=manifest)
-            enter_stage(manifest, 'build')
-            derived = scratch / 'DerivedData'
-            # Products are always rebuilt in this run's DerivedData. Only the
-            # content-addressed compiler cache is shared, and a miss compiles cold.
-            caching = [
-                'COMPILATION_CACHE_ENABLE_CACHING=YES',
-                'COMPILATION_CACHE_CAS_PATH=' + str(cache / 'xcode-cas'),
-                'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES',
-                'SWIFT_ENABLE_COMPILE_CACHE=YES',
-                'CLANG_ENABLE_COMPILE_CACHE=YES',
-                'SWIFT_ENABLE_EXPLICIT_MODULES=YES',
-                'SWIFT_COMPILATION_MODE=wholemodule',
-            ] if cache else []
-            manifest['compilation_cache'] = bool(caching)
-            # Shared by the build, its -showBuildSettings for shell proofs and the E2E shell relink.
-            xcode_target = ['-workspace', str(app / 'ios/Form.xcworkspace'),
-                            '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
-                            '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived)]
-            xcode_overrides = ['ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
-                               'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
-                               'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
-                               'COMPILER_INDEX_STORE_ENABLE=NO', *caching]
-            telemetry = MemoryMonitor()
-            build_log = output / 'xcodebuild.log'
-            try:
-                with telemetry:
-                    run(['xcodebuild', *xcode_target, '-jobs', str(jobs), '-showBuildTimingSummary',
-                         *xcode_overrides, 'build'],
-                        cwd=app, env=env, log=build_log)
-                telemetry_result = {'returncode': 0}
-            except subprocess.CalledProcessError as exc:
-                telemetry_result = {'returncode': exc.returncode}
-                raise
-            except BaseException as exc:
-                telemetry_result = {'error': type(exc).__name__}
-                raise
-            finally:
-                result = {**telemetry.summary(), **telemetry_result, 'jobs': jobs}
                 try:
-                    text = build_log.read_text(errors='replace') if build_log.exists() else ''
-                    result['cache_hit_remarks'] = len(re.findall(r'cache hit', text, re.IGNORECASE))
-                    result['cache_miss_remarks'] = len(re.findall(r'cache miss', text, re.IGNORECASE))
-                    result['memory_kill_signals'] = len(re.findall(r'Killed: 9|signal 9|out of memory|No space left', text, re.IGNORECASE))
-                except OSError:
-                    pass
-                manifest['build_telemetry'] = result
-                (output / 'xcodebuild-telemetry.json').write_text(
-                    json.dumps({'summary': result, 'samples': telemetry.samples[:2000]}, indent=1) + '\n')
-                print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
-            if cache and cache_mode == 'write':
-                save_expo_modules_jsi_cache(app=app, cache=cache, env=env)
-                save_prebuilt_pods_cache(
-                    derived=derived, cache=cache, pod_hashes=prebuilt_pod_hashes,
-                    hit_pods=prebuilt_hit_pods, cwd=app, env=env, output=output, manifest=manifest)
-            if cache_mode == 'write' and metro_cache_dir is not None:
-                manifest['cache']['metro_cache_saved_files'] = copy_regular_tree(
-                    scratch / 'metro-cache', metro_cache_dir)
-                _prune_stale_metro_namespaces(metro_cache_dir.parent, keep_namespace=metro_cache_dir.name)
+                    native_shell_base = native_shell_layer2_base(
+                        app=app, env=env, autolinking=autolinking,
+                        toolchain={'xcode': manifest['xcode'], 'sdk': manifest['sdk'],
+                                   'node': manifest['node'], 'pods': manifest['cocoapods']})
+                except Exception as exc:
+                    # Proofs and seeds fail closed; a reuse-only consumer just builds in full.
+                    if proves_build_shell or save_e2e_shell_dir is not None:
+                        raise
+                    manifest['native_shell'].update(status='fallback', reason='layer2-unavailable',
+                                                    detail=str(exc)[:300])
+                else:
+                    manifest['native_shell_layer2_inputs'] = native_shell_base
+            derived = scratch / 'DerivedData'
             built = derived / 'Build/Products/Release-iphonesimulator/Form.app'
-            bundle = built / 'main.jsbundle'
-            if not bundle.is_file() or not bundle.stat().st_size:
-                raise RuntimeError('Release app is missing its embedded JS bundle')
-            if mode == 'e2e':
-                enter_stage(manifest, 'signing')
-                verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=env,
-                                   output=output, manifest=manifest)
-            manifest['embedded_js_sha256'] = sha256(bundle)
-            manifest['executable_sha256'] = sha256(built / 'Form')
-            if proves_build_shell:
-                enter_stage(manifest, 'native-shell')
-                shell_der = expected_der if mode == 'e2e' else None
-                manifest['native_shell_proof'] = produce_native_shell(
-                    built=built, app=app, work_dir=scratch / 'native-shell' / mode, env=env,
-                    settings_command=['xcodebuild', *xcode_target, *xcode_overrides, '-showBuildSettings', '-json'],
-                    mode=mode, api_url=manifest['api_url'],
-                    layer2_sha256=compute_native_shell_layer2_digest(
-                        native_shell_base, mode=mode, api_url=manifest['api_url'], expected_der=shell_der),
-                    hermesc_sha256=native_shell_base['hermesc_sha256'],
-                    pod_lock_sha256=manifest['pod_lock_sha256'], output=output, expected_der=shell_der,
-                    save_dir=save_shell_dir)
-            enter_stage(manifest, 'package')
-            zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
-            run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
-                cwd=app, env=env, log=output / 'package.log')
-            manifest['archive_sha256'] = sha256(zipped)
-            maestro_binary = None
+            expected_der = restored = None
+            if use_shell and native_shell_base is not None:
+                enter_stage(manifest, 'native-shell-restore')
+                restore_started = time.monotonic()
+                if mode == 'e2e':
+                    # Encode only: the full build links these exact bytes later if reuse falls back.
+                    expected_der = encode_e2e_entitlements(app=app, scratch=scratch, env=env, output=output)
+                try:
+                    restored = restore_verified_native_shell(
+                        shell_cache=shell_cache, derived=derived, app=app, env=env, mode=mode,
+                        api_url=manifest['api_url'],
+                        layer2_sha256=compute_native_shell_layer2_digest(
+                            native_shell_base, mode=mode, api_url=manifest['api_url'], expected_der=expected_der),
+                        hermesc_sha256=native_shell_base['hermesc_sha256'], expected_der=expected_der,
+                        work_dir=scratch / 'native-shell-reuse', output=output)
+                except NativeShellMismatch as miss:
+                    manifest['native_shell'].update(status='fallback', reason=miss.reason, detail=str(miss)[:300])
+                    print('Native shell reuse falls back to pod install + xcodebuild: ' + str(miss), flush=True)
+                manifest['native_shell']['restore_seconds'] = round(time.monotonic() - restore_started, 1)
+
+            def package_app():
+                enter_stage(manifest, 'package')
+                zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
+                run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
+                    cwd=app, env=env, log=output / 'package.log')
+                manifest['archive_sha256'] = sha256(zipped)
+
+            if restored is None:
+                enter_stage(manifest, 'pods')
+                if cache:
+                    rn_cache = react_native_cache_dir()
+                    manifest['cache']['react_native_tarballs_restored'] = sync_react_native_tarballs(
+                        cache / 'react-native', rn_cache)
+                run(['pod', 'install'], cwd=app / 'ios', env=env, log=output / 'pods.log')
+                if cache and cache_mode == 'write':
+                    manifest['cache']['react_native_tarballs_saved'] = sync_react_native_tarballs(
+                        rn_cache, cache / 'react-native')
+                manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs)
+                prebuilt_pod_hashes, prebuilt_hit_pods = {}, set()
+                if cache:
+                    restore_expo_modules_jsi_cache(app=app, cache=cache, env=env, output=output, manifest=manifest)
+                    prebuilt_pod_hashes, prebuilt_hit_pods = restore_prebuilt_pods_cache(
+                        app=app, cache=cache, env=env, xcode_version=manifest['xcode'],
+                        sdk=manifest['sdk'], output=output, manifest=manifest)
+                node_binary, metro_cache_dir = prepare_metro_cache(
+                    app=app, scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
+                    manifest=manifest, env=env, real_node=shutil.which('node'))
+                (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(node_binary) + '\n')
+                manifest['pod_lock_sha256'] = sha256(app / 'ios/Podfile.lock')
+                if mode == 'e2e':
+                    enter_stage(manifest, 'simulator-entitlements')
+                    if expected_der is None:
+                        expected_der = prepare_e2e_entitlements(app=app, scratch=scratch, env=env, output=output,
+                                                                manifest=manifest)
+                    else:
+                        # Encoded for the shell's Layer 2 before a fallback; link the same encoder output.
+                        link_e2e_entitlements(app=app, scratch=scratch, env=env, output=output, manifest=manifest)
+                enter_stage(manifest, 'build')
+                # Products are always rebuilt in this run's DerivedData. Only the
+                # content-addressed compiler cache is shared, and a miss compiles cold.
+                caching = [
+                    'COMPILATION_CACHE_ENABLE_CACHING=YES',
+                    'COMPILATION_CACHE_CAS_PATH=' + str(cache / 'xcode-cas'),
+                    'COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES',
+                    'SWIFT_ENABLE_COMPILE_CACHE=YES',
+                    'CLANG_ENABLE_COMPILE_CACHE=YES',
+                    'SWIFT_ENABLE_EXPLICIT_MODULES=YES',
+                    'SWIFT_COMPILATION_MODE=wholemodule',
+                ] if cache else []
+                manifest['compilation_cache'] = bool(caching)
+                # Shared by the build, its -showBuildSettings for shell proofs and the E2E shell relink.
+                xcode_target = ['-workspace', str(app / 'ios/Form.xcworkspace'),
+                                '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
+                                '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived)]
+                xcode_overrides = ['ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
+                                   'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
+                                   'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
+                                   'COMPILER_INDEX_STORE_ENABLE=NO', *caching]
+                telemetry = MemoryMonitor()
+                build_log = output / 'xcodebuild.log'
+                try:
+                    with telemetry:
+                        run(['xcodebuild', *xcode_target, '-jobs', str(jobs), '-showBuildTimingSummary',
+                             *xcode_overrides, 'build'],
+                            cwd=app, env=env, log=build_log)
+                    telemetry_result = {'returncode': 0}
+                except subprocess.CalledProcessError as exc:
+                    telemetry_result = {'returncode': exc.returncode}
+                    raise
+                except BaseException as exc:
+                    telemetry_result = {'error': type(exc).__name__}
+                    raise
+                finally:
+                    result = {**telemetry.summary(), **telemetry_result, 'jobs': jobs}
+                    try:
+                        text = build_log.read_text(errors='replace') if build_log.exists() else ''
+                        result['cache_hit_remarks'] = len(re.findall(r'cache hit', text, re.IGNORECASE))
+                        result['cache_miss_remarks'] = len(re.findall(r'cache miss', text, re.IGNORECASE))
+                        result['memory_kill_signals'] = len(re.findall(r'Killed: 9|signal 9|out of memory|No space left', text, re.IGNORECASE))
+                    except OSError:
+                        pass
+                    manifest['build_telemetry'] = result
+                    (output / 'xcodebuild-telemetry.json').write_text(
+                        json.dumps({'summary': result, 'samples': telemetry.samples[:2000]}, indent=1) + '\n')
+                    print('xcodebuild telemetry: ' + json.dumps(result, sort_keys=True), flush=True)
+                if cache and cache_mode == 'write':
+                    save_expo_modules_jsi_cache(app=app, cache=cache, env=env)
+                    save_prebuilt_pods_cache(
+                        derived=derived, cache=cache, pod_hashes=prebuilt_pod_hashes,
+                        hit_pods=prebuilt_hit_pods, cwd=app, env=env, output=output, manifest=manifest)
+                if cache_mode == 'write' and metro_cache_dir is not None:
+                    manifest['cache']['metro_cache_saved_files'] = copy_regular_tree(
+                        scratch / 'metro-cache', metro_cache_dir)
+                    _prune_stale_metro_namespaces(metro_cache_dir.parent, keep_namespace=metro_cache_dir.name)
+                bundle = built / 'main.jsbundle'
+                if not bundle.is_file() or not bundle.stat().st_size:
+                    raise RuntimeError('Release app is missing its embedded JS bundle')
+                if mode == 'e2e':
+                    enter_stage(manifest, 'signing')
+                    verify_e2e_simulator(built, expected_der=expected_der, cwd=app, env=env,
+                                       output=output, manifest=manifest)
+                manifest['embedded_js_sha256'] = sha256(bundle)
+                manifest['executable_sha256'] = sha256(built / 'Form')
+                if proves_build_shell:
+                    enter_stage(manifest, 'native-shell')
+                    shell_der = expected_der if mode == 'e2e' else None
+                    manifest['native_shell_proof'] = produce_native_shell(
+                        built=built, app=app, work_dir=scratch / 'native-shell' / mode, env=env,
+                        settings_command=['xcodebuild', *xcode_target, *xcode_overrides, '-showBuildSettings', '-json'],
+                        mode=mode, api_url=manifest['api_url'],
+                        layer2_sha256=compute_native_shell_layer2_digest(
+                            native_shell_base, mode=mode, api_url=manifest['api_url'], expected_der=shell_der),
+                        hermesc_sha256=native_shell_base['hermesc_sha256'],
+                        pod_lock_sha256=manifest['pod_lock_sha256'], output=output, expected_der=shell_der,
+                        save_dir=save_shell_dir)
+                package_app()
+            else:
+                # Verified shell: no pod install, ExpoModulesJSI or xcodebuild. Only the bundle phase runs,
+                # overlapped with simulator boot, with this run's Metro policy and API origin.
+                enter_stage(manifest, 'native-shell-prepare')
+                node_binary, _ = prepare_metro_cache(
+                    app=app, scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
+                    manifest=manifest, env=env, real_node=shutil.which('node'))
+                (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(node_binary) + '\n')
+                # Pods are not installed: an empty PODS_ROOT lets the phase source $PODS_ROOT/../.xcode.env*
+                # exactly as under Xcode.
+                Path(restored['script_env']['PODS_ROOT']).mkdir(exist_ok=True)
+                manifest.update(restored['signing'])
+            maestro_binary = bundler = None
+            fresh_bundle = {}
+
+            def install_app(target, phases):
+                # A reused shell is installed only after its fresh bundle is proven.
+                if bundler is not None and not fresh_bundle:
+                    wait_started = time.monotonic()
+                    fresh_bundle.update(complete_native_shell_bundle(restored, bundler))
+                    manifest['native_shell']['bundle_wait_seconds'] = round(time.monotonic() - wait_started, 1)
+                install_simulator_app(target, built, cwd=app, env=env, output=output, breakdown=phases)
+
             # Compilation has finished and released RAM/CPUs, so the light Maestro install
             # overlaps simulator boot; JVM version probes run later, in e2e.execute.
             precheck = MaestroPrecheck(scratch=scratch, output=output, cwd=tree / 'services/api',
                                        env=env).start() if mode == 'e2e' else None
             try:
-                # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
+                if restored is not None:
+                    # xcodebuild never ran, so fresh JS/asset compilation overlaps the simulator boot.
+                    bundler = NativeShellBundler(restored=restored, app=app, output=output, mode=mode).start()
+                # The full build boots strictly after xcodebuild released RAM/CPUs; a verified shell
+                # never compiles natively, so only its bundle phase overlaps the boot.
                 enter_stage(manifest, 'simulator')
                 boot_started = attempt_started = time.monotonic()
                 breakdown = new_boot_breakdown()
@@ -4285,7 +4731,7 @@ def build(args):
                                             boot_timeout=SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS,
                                             bootstatus_timeout=SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS)
                         manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
-                        install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                        install_app(device, breakdown)
                     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as warm_exc:
                         breakdown['total'] = round(time.monotonic() - attempt_started, 3)
                         print('sim-image warm pre-acceptance failed, falling back to clean cold slim-boot: ' +
@@ -4319,7 +4765,7 @@ def build(args):
                                             boot_timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS,
                                             bootstatus_timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
                         manifest['simulator_boot_seconds'] = round(time.monotonic() - fallback_boot_started, 1)
-                        install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                        install_app(device, breakdown)
                 elif sim_image_cache is not None and save_sim_image:
                     # Seed proof: cold boot UDID A -> verify disabled jobs -> shutdown -> save image ->
                     # positively delete UDID A -> create fresh UDID B -> restore image into B -> boot B
@@ -4375,14 +4821,14 @@ def build(args):
                     manifest['cache']['sim_image_cache'] = 'saved'
                     manifest['cache']['sim_image_seed_proof'] = 'restored'
                     manifest['simulator_boot_seconds'] = round(time.monotonic() - proof_boot_started, 1)
-                    install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                    install_app(device, breakdown)
                 else:
                     boot_slim_simulator(device, cwd=app, env=env, output=output, manifest=manifest,
                                         breakdown=breakdown,
                                         boot_timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS,
                                         bootstatus_timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
                     manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
-                    install_simulator_app(device, built, cwd=app, env=env, output=output, breakdown=breakdown)
+                    install_app(device, breakdown)
                 breakdown['total'] = round(time.monotonic() - attempt_started, 3)
                 boot_load['end'] = load_average_sample()
                 if precheck is not None:
@@ -4390,15 +4836,30 @@ def build(args):
                     enter_stage(manifest, 'maestro-precheck')
                     maestro_binary = precheck.result()
             except BaseException:
+                if bundler is not None:
+                    bundler.cancel()
                 if precheck is not None:
                     precheck.cancel()
                 raise
             finally:
+                if bundler is not None:
+                    manifest['native_shell']['bundle'] = bundler.summary()
                 if precheck is not None:
                     manifest['maestro_precheck'] = precheck.summary()
                 load = manifest.get('simulator_boot_load_average')
                 if load is not None and load['end'] is None:
                     load['end'] = load_average_sample()
+            if restored is not None:
+                metadata = restored['metadata']
+                manifest['embedded_js_sha256'] = sha256(built / 'main.jsbundle')
+                manifest['executable_sha256'] = sha256(built / 'Form')
+                # Reused native provenance stays separate from the JS/assets compiled in this run.
+                manifest['native_shell'].update(
+                    status='hit', layer2_sha256=metadata['layer2_sha256'], tar_sha256=metadata['tar_sha256'],
+                    pod_lock_sha256=metadata['pod_lock_sha256'], shell_executable_sha256=metadata['executable_sha256'],
+                    exconstants_sha256=restored['exconstants_sha256'], fresh_bundle=fresh_bundle,
+                    bundle_seconds=bundler.seconds, parallel_boot=True)
+                package_app()
             if mode == 'e2e':
                 enter_stage(manifest, 'journeys')
                 e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env,
@@ -4495,6 +4956,11 @@ if __name__ == '__main__':
     parser.add_argument('--save-e2e-shell-dir',
                         help='Relink the launch build for E2E and publish its proven native shell here '
                              '(trusted seed only)')
+    parser.add_argument('--shell-cache',
+                        help='Restored native shell directory for --use-shell (read-only consumers only)')
+    parser.add_argument('--use-shell', action='store_true',
+                        help='Reuse a fully re-verified native shell and compile only JS/assets; '
+                             'any mismatch falls back to pod install + xcodebuild')
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     build(parser.parse_args())

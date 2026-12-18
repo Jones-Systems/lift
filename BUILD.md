@@ -88,8 +88,13 @@ versions but never the runner image version (`$ImageVersion`), so an image
 rollout without a toolchain change keeps every cache; `$ImageVersion` is
 recorded only in the driver manifest as `runner_image_version`. Both workflows
 compute identical `toolchain`, `prebuilt_pods` and `api_deps` keys for the same
-inputs. Built
-`DerivedData` and `Form.app` products are never restored from cache. The
+inputs. DerivedData and complete Form.app bundles are still never restored from
+cache; only a mode-separated, JS/asset-stripped, two-layer-verified native shell
+(`lift-ios-shell-v1-{launch,e2e}-*`, exact-key, zero `restore-keys:`) may be
+restored on eligible consumer runs, with `main.jsbundle` and `assets/` always
+freshly compiled from exact `SOURCE_SHA` via `react-native-xcode.sh`
+(`--reset-cache` in E2E) and `verify_e2e_simulator` re-run on every E2E build;
+any mismatch falls back automatically to full `pod install` + `xcodebuild`. The
 pre-migrated simulator container cache (`lift-ios-simimg-v2-*`) is disabled in
 both workflows: neither restores nor seeds it, and every run cold-boots a fresh
 slim simulator. The driver keeps `--sim-image-cache` and `--save-sim-image`
@@ -126,9 +131,9 @@ slim-boot fallback on pre-acceptance warm-hit failures), guards
 per-UDID temp state dirs, and overlaps owned scratch and simulator cleanup on
 every exit path.
 
-Verified Native Shells are seeded and proven but **never reused**: every
-consumer still runs the full `pod install` and `xcodebuild`, and no built
-product is restored for execution. A shell is `Form.app` with only the outputs
+Verified Native Shells are seeded and proven by the trusted `seed` job and
+reused only by read-only consumers after full re-verification; no complete
+built product is ever restored for execution. A shell is `Form.app` with only the outputs
 of the "Bundle React Native code and images" phase removed (`main.jsbundle`,
 `main.jsbundle.map` and `assets/`), packed as a deterministic PAX tar (sorted
 entries, uid/gid 0, empty owner names, mtime 0, regular files only, relative
@@ -136,7 +141,8 @@ in-tree symlinks only) inside a gzip with mtime 0 and no file name, next to
 `shell.sha256` and a `metadata.json` entry manifest (path, type, mode, size and
 SHA-256 or symlink target). Two layers identify a shell. Layer 1 is the
 exact-key-only cache locator `lift-ios-shell-v1-{launch,e2e}-<shell_key>`,
-checked with `lookup-only: true` and no `restore-keys:`; `shell_key` hashes the
+never with `restore-keys:`: the `seed` job only checks it with `lookup-only: true`,
+while consumers download that exact key; `shell_key` hashes the
 toolchain, the raw driver digest, the app lockfile, `package.json`, `app.json`,
 the app config, `modules/**`, `plugins/**`, `assets/**` and
 `scripts/native-fingerprint.mjs`, and is simply omitted (leaving every other
@@ -152,7 +158,8 @@ builds run `--prove-shell-on-miss`: the driver packs the shell inside owned
 scratch, moves the built `Form.app` aside, extracts the shell at the same
 product path, replays the real bundle phase script from the generated
 `project.pbxproj` with the Form target's `xcodebuild -showBuildSettings`
-environment, requires that the phase writes nothing but stripped paths and that
+environment as recorded in the shell's `metadata.json` (identifier settings
+only, with the canonical phase-script digest), requires that the phase writes nothing but stripped paths and that
 the recomposed app equals the `xcodebuild` product byte for byte, then restores
 and re-verifies the original product. Only the trusted `seed` job publishes
 proven shells, from `--save-shell-dir` (launch) and `--save-e2e-shell-dir`
@@ -161,6 +168,34 @@ the stale launch `EXConstants` `app.config` removed and E2E signing
 re-verified, proven against that relink with only the JS bundle allowed to
 differ). Any failure clears both staging directories, and the save steps
 publish only complete staging whose archive matches `shell.sha256`.
+
+Eligible consumers (the `simulator` job and E2E, when `cache_keys` is enabled
+and produced a `shell_key`) restore the exact launch or E2E shell into
+`~/.lift-ios-cache/shell-{launch,e2e}`, clear a miss, symlink or partial
+extraction there without affecting any other cache, and pass
+`--use-shell --shell-cache <dir>` (still with `--prove-shell-on-miss` on a
+miss). The driver accepts reuse only with `--cache-mode read` and re-verifies
+the shell before using it: the recomputed Layer 2 digest, schema, mode and API
+origin; `shell.sha256` against the archive and metadata; the recorded bundle
+phase script and build settings (including the absolute `ios/` and `Pods`
+paths) against this run's generated project; the `hermesc` digest; a safe
+extraction with no bundle-owned members that matches the entry manifest;
+`Info.plist` identity; a freshly resolved `EXConstants` `app.config` (via
+`expo-constants`' `getAppConfig.js`) byte-identical to the shell's, with an
+API origin matching the mode; an `arm64` slice; and signing
+(`verify_e2e_simulator` for E2E, absent entitlements plus
+`codesign --verify --strict` for launch). Any mismatch records
+`native_shell.status=fallback` with its reason and runs the full
+`pod install` + `xcodebuild` path. On a verified hit the driver skips
+`pod install`, the ExpoModulesJSI patch and `xcodebuild`, and runs the real
+`react-native-xcode.sh` bundle phase with the recorded environment in parallel
+with simulator create, boot, `bootstatus` and verification (and, in E2E, the
+Maestro precheck). The install waits for that bundle; a bundling failure, a
+change to any non-bundle entry, or a missing or wrong-format `main.jsbundle`
+cancels the overlapped work and fails the run, and a boot failure cancels
+bundling. The manifest records `native_shell.status=hit` with the Layer 2,
+archive, executable, `EXConstants` and fresh-bundle digests and timings before
+packaging, install and `check_launch` or the journeys run.
 
 ## 3-Lane + Asynchronous Trunk-Sync
 
@@ -284,9 +319,13 @@ cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v6-*`,
 exact-key `lift-maestro-v1-*` caches seeded exclusively by
 `form-ios-simulator.yml`'s `seed` job, builds with `--jobs 2 --cache-mode read`,
 and re-verifies the cached Maestro archive against its pinned SHA-256 via
-`LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch. It looks
-up (never restores) the exact-key `lift-ios-shell-v1-e2e-*` locator and, on a
-miss, passes `--prove-shell-on-miss` so the E2E build proves its own native
+`LIFT_MAESTRO_CACHE_DIR`; a complete `Form.app` is never restored. It restores
+the exact-key `lift-ios-shell-v1-e2e-*` shell read-only (`shell_e2e_cache`, zero
+`restore-keys:`, never saved) and passes `--use-shell --shell-cache` so a
+verified hit skips `pod install` and `xcodebuild` and only compiles the JS bundle and assets fresh
+with `--reset-cache` while the simulator boots, re-running
+`verify_e2e_simulator`; a mismatch falls back to the full build, and a miss
+also passes `--prove-shell-on-miss` so the E2E build proves its own native
 shell round trip inside scratch. After
 `xcodebuild` finishes, the Maestro install and its Java/Maestro version probes
 run in the background while the simulator boots, and are cancelled and reaped
