@@ -884,7 +884,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         self.assertNotIn("uses: actions/cache@", E2E)
         self.assertNotIn("uses: actions/cache/save@", E2E)
         self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 6)
-        keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
+        keys = [k for k in re.findall(r"^          key: (?:&[a-z0-9_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
         expected_maestro_key = f"lift-maestro-v1-{e2e.MAESTRO_VERSION}-{e2e.MAESTRO_SHA256[:16]}"
         self.assertEqual(keys, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
@@ -938,7 +938,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         for workflow in (E2E, SIMULATOR):
             compiler = workflow.split("      - name: Restore content-addressed compiler cache\n", 1)[1].split("\n      - ", 1)[0]
             self.assertRegex(compiler, r"(?m)^          path: (?:&compiler_path )?~/\.lift-ios-cache/xcode-cas$")
-            self.assertEqual(re.findall(r"~/\.lift-ios-cache/[a-z-]+", compiler), ["~/.lift-ios-cache/xcode-cas"])
+            self.assertEqual(re.findall(r"~/\.lift-ios-cache/[a-z0-9-]+", compiler), ["~/.lift-ios-cache/xcode-cas"])
             self.assertNotIn("lift-ios-xcas-v5", workflow)
             self.assertEqual(workflow.count("lift-ios-xcas-v6-"), 2)
         # The launch-only Metro cache lives only in the simulator workflow and is saved only by seed.
@@ -1199,7 +1199,7 @@ class TierOneSimulatorCacheContractTests(unittest.TestCase):
             self.assertIn("github.job == 'seed'", lookup)
         # Two seed-only publication lookups plus two exact native shell locators; E2E only locates its shell.
         self.assertEqual(SIMULATOR.count("lookup-only: true"), 4)
-        self.assertEqual(E2E.count("lookup-only"), 1)
+        self.assertEqual(E2E.count("lookup-only:"), 1)
         self.assertNotIn("lookup-only:", consumer)
         self.assertNotIn("lookup-only:", api_consumer)
         # The API lookup is exact-key so a prefix hit can never suppress publishing a new lockfile's tarballs.

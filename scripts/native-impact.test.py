@@ -586,7 +586,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(uses, ["          WOULD_SKIP: ${{ needs.native-shadow.outputs.would_skip }}"])
 
     def test_caches_never_restore_build_products(self):
-        paths = re.findall(r"~/\.lift-ios-cache/[a-z-]+", WORKFLOW)
+        paths = re.findall(r"~/\.lift-ios-cache/[a-z0-9-]+", WORKFLOW)
         self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/api-npm", "~/.lift-ios-cache/cocoapods",
                                              "~/.lift-ios-cache/expo-modules-jsi",
                                              "~/.lift-ios-cache/expo-template", "~/.lift-ios-cache/metro-cache",
@@ -595,7 +595,7 @@ class WorkflowTests(unittest.TestCase):
                                              "~/.lift-ios-cache/shell-launch", "~/.lift-ios-cache/xcode-cas"])
         self.assertNotIn("DerivedData", WORKFLOW)
         self.assertNotIn("Build/Products", WORKFLOW)
-        for key in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", WORKFLOW, re.M):
+        for key in re.findall(r"^          key: (?:&[a-z0-9_]+ )?(.+)$", WORKFLOW, re.M):
             if not key.startswith("*"):
                 if key.startswith("lift-ios-pods-v1-"):
                     self.assertIn("steps.cache_keys.outputs.prebuilt_pods", key)
@@ -679,7 +679,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("hashFiles('source/apps/form/package-lock.json')", WORKFLOW)
         self.assertIn("hashFiles('source/apps/form/app.json')", WORKFLOW)
         self.assertIn("hashFiles('tooling/apps/form/scripts/ci-ios-simulator.py')", WORKFLOW)
-        keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", WORKFLOW, re.M) if not k.startswith("*")]
+        keys = [k for k in re.findall(r"^          key: (?:&[a-z0-9_]+ )?(.+)$", WORKFLOW, re.M) if not k.startswith("*")]
         self.assertEqual(keys, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
             "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-"
@@ -778,10 +778,10 @@ class WorkflowTests(unittest.TestCase):
                           "actions/cache/save@", "lift-ios-xcas-v5", "--save-shell-dir", "--save-e2e-shell-dir"):
             self.assertNotIn(forbidden, e2e, forbidden)
         # Its only lookup-only step is the exact E2E native shell locator, which decides the live proof.
-        lookups = [step for step in e2e.split("\n      - ") if "lookup-only" in step]
+        lookups = [step for step in e2e.split("\n      - ") if "lookup-only:" in step]
         self.assertEqual(len(lookups), 1)
         self.assertIn("id: shell_e2e_lookup\n", lookups[0])
-        self.assertEqual(e2e.count("lookup-only"), 1)
+        self.assertEqual(e2e.count("lookup-only:"), 1)
         self.assertIn("    cache-mode: read\n", e2e)
         self.assertIn(" --cache-mode read ", e2e)
         self.assertIn("lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-", e2e)
