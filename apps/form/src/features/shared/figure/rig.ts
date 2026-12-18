@@ -18,11 +18,11 @@ export type JointAngles = Readonly<Record<Joint, number>>;
 
 /**
  * Anatomical limits in degrees (inclusive). Positive is flexion (forward); pelvis is whole-body forward
- * tilt from upright; ankle positive is dorsiflexion (shin over toes). Generous adult ranges for exercise
- * demonstration, not clinical norms.
+ * tilt from upright, so -90 is lying on the back (a floor press) and 90 is face down; ankle positive is
+ * dorsiflexion (shin over toes). Generous adult ranges for exercise demonstration, not clinical norms.
  */
 export const JOINT_LIMITS: Readonly<Record<Joint, readonly [number, number]>> = {
-  pelvis: [-30, 100],
+  pelvis: [-95, 100],
   spine: [-25, 45],
   neck: [-45, 50],
   shoulderNear: [-60, 180],

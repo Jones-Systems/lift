@@ -1,0 +1,16 @@
+{
+  "id": "romanian-deadlift",
+  "version": 1,
+  "movement": "hinge",
+  "label": "Romanian deadlift",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearAnkle","at":[118,220]},
+  "planted": ["nearToe","nearHeel","farToe","farHeel"],
+  "stillKey": "bottom",
+  "lag": {"neck":0.08,"shoulderFar":0.04},
+  "keys": [
+    {"id":"top","holdMs":300,"toNextMs":1100,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":2,"elbowNear":0,"wristNear":0,"shoulderFar":-2,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":6,"ankleNear":6,"hipFar":0,"kneeFar":6,"ankleFar":6}},
+    {"id":"lowering","holdMs":0,"toNextMs":800,"ease":"out","angles":{"pelvis":38,"spine":0,"neck":-10,"shoulderNear":38,"elbowNear":0,"wristNear":0,"shoulderFar":36,"elbowFar":0,"wristFar":0,"hipNear":46,"kneeNear":14,"ankleNear":6,"hipFar":46,"kneeFar":14,"ankleFar":6}},
+    {"id":"bottom","holdMs":250,"toNextMs":1000,"ease":"inOut","angles":{"pelvis":70,"spine":2,"neck":-24,"shoulderNear":72,"elbowNear":0,"wristNear":0,"shoulderFar":70,"elbowFar":0,"wristFar":0,"hipNear":82,"kneeNear":18,"ankleNear":6,"hipFar":82,"kneeFar":18,"ankleFar":6}}
+  ]
+}

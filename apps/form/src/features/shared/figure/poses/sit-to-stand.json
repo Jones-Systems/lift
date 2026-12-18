@@ -1,0 +1,16 @@
+{
+  "id": "sit-to-stand",
+  "version": 1,
+  "movement": "squat",
+  "label": "Sit to stand",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearAnkle","at":[118,220]},
+  "planted": ["nearToe","nearHeel","farToe","farHeel"],
+  "stillKey": "lean",
+  "lag": {"neck":0.08,"shoulderFar":0.06},
+  "keys": [
+    {"id":"seated","holdMs":500,"toNextMs":600,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":2,"shoulderNear":20,"elbowNear":20,"wristNear":0,"shoulderFar":16,"elbowFar":22,"wristFar":0,"hipNear":90,"kneeNear":90,"ankleNear":0,"hipFar":90,"kneeFar":90,"ankleFar":0}},
+    {"id":"lean","holdMs":100,"toNextMs":800,"ease":"out","angles":{"pelvis":36,"spine":2,"neck":-14,"shoulderNear":84,"elbowNear":4,"wristNear":0,"shoulderFar":80,"elbowFar":6,"wristFar":0,"hipNear":124,"kneeNear":92,"ankleNear":4,"hipFar":124,"kneeFar":92,"ankleFar":4}},
+    {"id":"stand","holdMs":600,"toNextMs":1700,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":4,"elbowNear":0,"wristNear":0,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}}
+  ]
+}
