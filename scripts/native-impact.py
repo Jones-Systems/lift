@@ -159,7 +159,14 @@ def checked_out_blob(repo, revision, path, executing=None):
     return verify_checked_out_blob(repo, result, data, executing)
 
 
-def provenance(source, tooling, env, event):
+def provenance(source, tooling, env, event, tolerate_stale_base=False):
+    """Verify where the checkouts came from.
+
+    With tolerate_stale_base, a pull-request merge ref built on an older base
+    than the event reports (its first parent is not the event's base SHA) is
+    returned with stale_base=True instead of failing, provided its second
+    parent is still the exact head. Every other check is unchanged.
+    """
     if not isinstance(event, dict):
         raise Unknown("invalid-provenance")
     source_sha = env.get("SOURCE_SHA", "")
@@ -177,6 +184,7 @@ def provenance(source, tooling, env, event):
     base_sha = "none"
     base_ref = "none"
     action = "none"
+    stale_base = False
     if event_name == "pull_request":
         pr = event["pull_request"]
         number = event["number"]
@@ -195,7 +203,10 @@ def provenance(source, tooling, env, event):
         parents = [line[7:].decode("ascii") for line in headers.splitlines()
                    if line.startswith(b"parent ")]
         if parents != [base_sha, source_sha]:
-            raise Unknown("merge-parent-mismatch")
+            if not (tolerate_stale_base and len(parents) == 2 and
+                    SHA.fullmatch(parents[0]) and parents[1] == source_sha):
+                raise Unknown("merge-parent-mismatch")
+            stale_base = True
     elif event_name == "workflow_dispatch":
         inputs = event.get("inputs", {})
         if not isinstance(inputs, dict):
@@ -209,10 +220,13 @@ def provenance(source, tooling, env, event):
             raise Unknown("push-ref-mismatch")
     else:
         raise Unknown("unsupported-event")
-    return {"repository": "Jones-Systems/lift", "source_sha": source_sha,
-            "tooling_sha": tooling_sha, "workflow_sha": workflow_sha,
-            "workflow_path": WORKFLOW, "ref": ref, "event": event_name,
-            "action": action, "base_sha": base_sha, "base_ref": base_ref}
+    origin = {"repository": "Jones-Systems/lift", "source_sha": source_sha,
+              "tooling_sha": tooling_sha, "workflow_sha": workflow_sha,
+              "workflow_path": WORKFLOW, "ref": ref, "event": event_name,
+              "action": action, "base_sha": base_sha, "base_ref": base_ref}
+    if stale_base:
+        origin["stale_base"] = True  # Never present in a hashed record; see observe().
+    return origin
 
 
 def fingerprint(value, domain=DOMAIN):
@@ -221,40 +235,60 @@ def fingerprint(value, domain=DOMAIN):
     return hashlib.sha256(domain + encoded).hexdigest()
 
 
+def verify_inputs(source, tooling, env, event, executing=None, tolerate_stale_base=False):
+    """Verify provenance and every checked-out input; return (origin, inputs)."""
+    origin = provenance(source, tooling, env, event, tolerate_stale_base)
+    head, merge = origin["source_sha"], origin["tooling_sha"]
+    source_entries = ls_tree_map(source, head, ["apps/form", ".gitattributes"])
+    tooling_entries = ls_tree_map(tooling, merge, ["apps/form/scripts", WORKFLOW, HELPER, TEST])
+    tooling_trees = {}
+    driver_entry = resolve_entry(tooling, tooling_entries, "apps/form/scripts", "tree",
+                                 validated_trees=tooling_trees)
+    workflow_entry = resolve_entry(tooling, tooling_entries, WORKFLOW, "blob")
+    helper_entry = resolve_entry(tooling, tooling_entries, HELPER, "blob")
+    test_entry = resolve_entry(tooling, tooling_entries, TEST, "blob")
+    driver_blobs = tooling_trees[driver_entry["oid"]]
+    blobs = cat_blobs(tooling, [
+        workflow_entry["oid"], helper_entry["oid"], test_entry["oid"],
+        *(oid for _, _, oid in driver_blobs),
+    ])
+    inputs = {
+        "head_app": resolve_entry(source, source_entries, "apps/form", "tree"),
+        "head_attributes": resolve_entry(source, source_entries, ".gitattributes", "blob", optional=True),
+        "tooling_driver": driver_entry,
+        "tooling_workflow": verify_checked_out_blob(tooling, workflow_entry, blobs[workflow_entry["oid"]]),
+        "tooling_helper": verify_checked_out_blob(tooling, helper_entry, blobs[helper_entry["oid"]], executing),
+        "tooling_self_test": verify_checked_out_blob(tooling, test_entry, blobs[test_entry["oid"]]),
+    }
+    driver_root = Path(tooling) / "apps/form/scripts"
+    for rel, mode, oid in driver_blobs:
+        path = driver_root / rel
+        if (path.is_symlink() or not path.is_file() or
+                bool(path.stat().st_mode & 0o111) != (mode == b"100755") or
+                path.read_bytes() != blobs[oid]):
+            raise Unknown("tooling-driver-mismatch")
+    return origin, inputs
+
+
 def observe(source, tooling, env, event, executing=None):
+    """Record native inputs and decide whether content-addressed caches may be read.
+
+    read_cache_eligible is "true" only when every provenance and checkout check
+    passed. A pull-request merge ref built on a base older than the event's base
+    SHA still passes when its second parent is the exact head: that mismatch alone
+    leaves the digests empty (reason merge-parent-mismatch) but does not stop a
+    read-only restore, whose keys derive from the verified checkouts. It never
+    authorizes reuse or any cache write.
+    """
     result = {"schema": SCHEMA, "mode": "full", "identity_status": "unknown",
-              "reuse": "unknown", "input_digest": "", "record_digest": ""}
+              "reuse": "unknown", "input_digest": "", "record_digest": "",
+              "read_cache_eligible": "false"}
     try:
-        origin = provenance(source, tooling, env, event)
-        head, merge = origin["source_sha"], origin["tooling_sha"]
-        source_entries = ls_tree_map(source, head, ["apps/form", ".gitattributes"])
-        tooling_entries = ls_tree_map(tooling, merge, ["apps/form/scripts", WORKFLOW, HELPER, TEST])
-        tooling_trees = {}
-        driver_entry = resolve_entry(tooling, tooling_entries, "apps/form/scripts", "tree",
-                                     validated_trees=tooling_trees)
-        workflow_entry = resolve_entry(tooling, tooling_entries, WORKFLOW, "blob")
-        helper_entry = resolve_entry(tooling, tooling_entries, HELPER, "blob")
-        test_entry = resolve_entry(tooling, tooling_entries, TEST, "blob")
-        driver_blobs = tooling_trees[driver_entry["oid"]]
-        blobs = cat_blobs(tooling, [
-            workflow_entry["oid"], helper_entry["oid"], test_entry["oid"],
-            *(oid for _, _, oid in driver_blobs),
-        ])
-        inputs = {
-            "head_app": resolve_entry(source, source_entries, "apps/form", "tree"),
-            "head_attributes": resolve_entry(source, source_entries, ".gitattributes", "blob", optional=True),
-            "tooling_driver": driver_entry,
-            "tooling_workflow": verify_checked_out_blob(tooling, workflow_entry, blobs[workflow_entry["oid"]]),
-            "tooling_helper": verify_checked_out_blob(tooling, helper_entry, blobs[helper_entry["oid"]], executing),
-            "tooling_self_test": verify_checked_out_blob(tooling, test_entry, blobs[test_entry["oid"]]),
-        }
-        driver_root = Path(tooling) / "apps/form/scripts"
-        for rel, mode, oid in driver_blobs:
-            path = driver_root / rel
-            if (path.is_symlink() or not path.is_file() or
-                    bool(path.stat().st_mode & 0o111) != (mode == b"100755") or
-                    path.read_bytes() != blobs[oid]):
-                raise Unknown("tooling-driver-mismatch")
+        origin, inputs = verify_inputs(source, tooling, env, event, executing,
+                                       tolerate_stale_base=True)
+        if origin.get("stale_base"):
+            result.update(reason="merge-parent-mismatch", read_cache_eligible="true")
+            return result
         # This is intentionally not a static JS dependency parser. Install hooks,
         # config, computed imports and Metro resolution need a future closure proof.
         # Even a well-formed fingerprint is never a reusable native identity here.
@@ -263,7 +297,7 @@ def observe(source, tooling, env, event, executing=None):
         record = {**payload, "provenance": origin}
         result.update(input_digest=fingerprint(payload), record=record,
                       record_digest=fingerprint(record, RECORD_DOMAIN),
-                      reason="dependency-closure-unverified")
+                      reason="dependency-closure-unverified", read_cache_eligible="true")
     except (Unknown, KeyError, TypeError, ValueError, UnicodeError, OSError) as exc:
         result["reason"] = str(exc) if isinstance(exc, Unknown) else "invalid-provenance"
     return result
@@ -510,7 +544,8 @@ def emit(result, env):
     # Only fixed enums, bounded reason codes and hex enter Actions output syntax.
     if env.get("GITHUB_OUTPUT"):
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            for key in ("input_digest", "record_digest", "mode", "identity_status", "reuse"):
+            for key in ("input_digest", "record_digest", "mode", "identity_status", "reuse",
+                        "read_cache_eligible"):
                 output.write(f"{key}={result[key]}\n")
     encoded = json.dumps(result, sort_keys=True, ensure_ascii=True)
     if env.get("GITHUB_STEP_SUMMARY"):

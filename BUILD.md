@@ -70,8 +70,9 @@ are read-only on PR, manual dispatch and E2E runs (with toolchain-scoped
 `restore-keys:` for `lift-ios-pods-v1-*`, `lift-ios-simimg-v2-*`, or
 `lift-maestro-v1-*`) and are seeded only by
 verified `build/lift` builds — automatically on `push` to `build/lift` for
-cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
-`apps/form/app.config.ts`, `apps/form/modules/**`,
+cache-key paths (`apps/form/package.json`, `apps/form/package-lock.json`,
+`apps/form/app.json`, `apps/form/app.config.ts`,
+`apps/form/scripts/ship-config.cjs`, `apps/form/modules/**`,
 `apps/form/scripts/ci-ios-simulator.py`,
 `.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Built
 `DerivedData` and `Form.app` products are never restored from cache. The driver
@@ -126,7 +127,11 @@ not persisted by checkout. No private secrets or signing accounts are required.
 
 The Linux `native-shadow` job runs the portable stdlib self-tests
 (`scripts/native-impact.test.py` and `apps/form/scripts/ci-ios-simulator.test.py`)
-before macOS allocation. On macOS, the post-checkout identity step records a
+in parallel with the PR `simulator` job's macOS allocation, and it still precedes
+the `build/lift` `seed` job. A PR merge ref built on an older base than the event
+reports keeps its read-only cache restores when every other provenance and
+checkout check passes; it gets no fingerprint and never writes caches. On macOS,
+the post-checkout identity step records a
 versioned SHA-256 fingerprint of the head's app tree and root attributes, the
 checked-out tooling's driver tree, workflow, helper and self-test. A separately
 domain-separated record digest binds these inputs to explicit source/tooling/
