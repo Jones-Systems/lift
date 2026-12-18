@@ -1292,7 +1292,7 @@ class TierOneSimulatorCacheContractTests(unittest.TestCase):
         self.assertIn("id: shell_e2e_cache\n", e2e_restore)
         self.assertIn("if: steps.cache_keys.outputs.shell_key != ''\n", e2e_restore)
         self.assertIn("path: ~/.lift-ios-cache/shell-e2e\n", e2e_restore)
-        self.assertIn("key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}\n", e2e_restore)
+        self.assertIn("          key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}", e2e_restore.splitlines())
         for workflow in (SIMULATOR, E2E):
             # Exact key only: no shell key ever appears as a restore-keys prefix.
             self.assertEqual(re.findall(r"^            (lift-ios-shell-[^\n]+)$", workflow, re.M), [])

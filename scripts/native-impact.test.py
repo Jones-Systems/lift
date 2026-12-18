@@ -784,7 +784,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("lookup-only:", e2e)
         shell = e2e.split("      - name: Restore verified E2E native shell\n", 1)[1].split("\n      - ", 1)[0]
         self.assertIn("id: shell_e2e_cache\n", shell)
-        self.assertIn("key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}\n", shell)
+        self.assertIn("          key: lift-ios-shell-v1-e2e-${{ steps.cache_keys.outputs.shell_key }}", shell.splitlines())
         self.assertIn("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", shell)
         self.assertNotIn("restore-keys:", shell)
         self.assertNotIn("shell_e2e_lookup", e2e)
