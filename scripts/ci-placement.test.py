@@ -941,7 +941,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         self.assertIn("uses: actions/cache/restore@", metro[0])
         self.assertIn("key: &metro_cache_key lift-ios-metro-v1-${{ steps.cache_keys.outputs.toolchain }}-"
                       "${{ steps.cache_keys.outputs.metro_key }}\n", metro[0])
-        self.assertTrue(metro[0].endswith("            lift-ios-metro-v1-${{ steps.cache_keys.outputs.toolchain }}-"))
+        self.assertIn("          restore-keys: |\n            lift-ios-metro-v1-${{ steps.cache_keys.outputs.toolchain }}-\n", metro[0])
         metro_save = [step for step in SIMULATOR.split("\n      - ") if "key: *metro_cache_key" in step]
         self.assertEqual(len(metro_save), 1)
         self.assertIn("uses: actions/cache/save@", metro_save[0])
