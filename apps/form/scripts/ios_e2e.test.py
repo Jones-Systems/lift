@@ -658,7 +658,13 @@ finally:
                             images.mkdir(parents=True)
                             (images / (flow + '.png')).write_bytes(png_bytes())
                     def versions(self, binary):
-                        return self.command('java-version', []), self.command('maestro-version', [])
+                        raise AssertionError('standalone execute must overlap version probes with settle')
+                    def start_versions(self, binary):
+                        owner.assertEqual(binary, Path('/owned/maestro'))
+                        events.append('versions-start')
+                        return [('java-version', None, 0), ('maestro-version', None, 0)]
+                    def finish_versions(self, running):
+                        return tuple(self.command(name, []) for name, _, _ in running)
                     def start(self, name, command):
                         events.append(name)
                         if name == 'backend':
@@ -698,12 +704,15 @@ finally:
                                         env={'LIFT_MAESTRO_CACHE_DIR': '/tmp/maestro-cache'}, manifest=manifest)
                 install_mock.assert_called_once_with(scratch, cache_dir='/tmp/maestro-cache', cache_write=False)
                 self.assertLess(events.index('backend'), events.index(('settle', 'owned-device')))
+                # Version probes start before the settle window and are collected after it.
+                self.assertLess(events.index('versions-start'), events.index(('settle', 'owned-device')))
                 self.assertLess(events.index(('settle', 'owned-device')), events.index('java-version'))
                 self.assertLess(events.index('backend-ready'), events.index('recorder'))
                 self.assertLess(events.index('recorder-ready'), events.index('maestro'))
                 self.assertEqual(events[-2:], ['recorder-finalize', 'backend-stop'])
                 self.assertEqual(manifest['startup_seconds'], {'java-version': 0.5})
-                self.assertEqual(events[:3], ['backend', ('settle', 'owned-device'), 'java-version'])
+                self.assertEqual(events[:5], ['backend', 'versions-start', ('settle', 'owned-device'),
+                                              'java-version', 'maestro-version'])
                 self.assertEqual(manifest['host_settle'], {'settled': True})
                 self.assertFalse(manifest['fresh_simulator'])
                 self.assertIn('load_at_finish', manifest)
@@ -717,6 +726,214 @@ finally:
                     self.assertNotIn('assert-final', events)
                     self.assertEqual(manifest['video_validation']['state'], 'valid')
                     self.assertNotIn('journeys_passed', manifest)
+
+    def write_commands(self, path, records):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(records))
+
+    @staticmethod
+    def command_record(kind, duration, **arguments):
+        return {'command': {kind: arguments or {'optional': False}},
+                'metadata': {'status': 'COMPLETED', 'timestamp': 1, 'duration': duration,
+                             'evaluatedCommand': {kind: arguments}}}
+
+    def test_maestro_command_timings_keep_only_command_types_and_numbers(self):
+        debug = self.root / 'maestro-debug'
+        secret = 'private-control-token-value'
+        selector = 'Sign in with synthetic account'
+        records = [self.command_record('tapOnElement', ms, selector={'text': selector}) for ms in range(1, 21)]
+        records += [
+            self.command_record('inputTextCommand', 50, text=secret + ' fixture@synthetic.invalid'),
+            self.command_record('openLinkCommand', 30, link='http://127.0.0.1:47622/reset?token=' + secret),
+            # Composite parents repeat their children's time and are excluded, not double counted.
+            self.command_record('runFlowCommand', 5000, sourceDescription='helpers/' + secret + '.yaml'),
+            self.command_record('repeatCommand', 4000),
+            self.command_record('retryCommand', 3000),
+            # Malformed shapes are counted, never surfaced.
+            {'command': {'tapOnElement': {}, 'inputTextCommand': {}}, 'metadata': {'duration': 5}},
+            {'command': {'tap ' + secret: {}}, 'metadata': {'duration': 5}},
+            {'command': {secret: {}}, 'metadata': {'duration': 5}},
+            {'command': {'tapOnElement': {}}, 'metadata': {'duration': True}},
+            {'command': {'tapOnElement': {}}, 'metadata': {'duration': -1}},
+            {'command': {'tapOnElement': {}}, 'metadata': {'duration': float('nan')}},
+            {'command': {'tapOnElement': {}}, 'metadata': {}},
+            {'command': 'tapOnElement', 'metadata': {'duration': 5}},
+            'not-a-record', None,
+        ]
+        (debug).mkdir()
+        (debug / 'commands-(01-account-first-plan).json').write_text(json.dumps(records, allow_nan=True))
+        # Per-flow nested layout is accepted as well as the flattened layout.
+        self.write_commands(debug / '03-workout-log' / 'commands.json',
+                            [self.command_record('assertConditionCommand', 10.25, condition={'visible': selector})])
+        (debug / 'commands-(bad).json').write_text('{not json ' + secret)
+        (debug / 'commands-(object).json').write_text(json.dumps({'command': secret}))
+        outside = self.root / 'outside.json'
+        outside.write_text(json.dumps([self.command_record('tapOnElement', 999)]))
+        (debug / 'commands-(link).json').symlink_to(outside)
+        (debug / 'unrelated.json').write_text(json.dumps([self.command_record('tapOnElement', 999)]))
+
+        timings = e2e.summarize_maestro_commands(debug)
+        self.assertEqual(timings['state'], 'partial')
+        self.assertEqual(timings['files'], 2)
+        self.assertEqual(timings['skipped_files'], 3)
+        self.assertEqual(timings['aggregate_commands_excluded'], 3)
+        self.assertEqual(timings['unrecognized_records'], 10)
+        self.assertEqual(timings['commands'], 23)
+        self.assertEqual(timings['by_type'], {
+            'tapOnElement': {'count': 20, 'total_ms': 210.0, 'max_ms': 20.0, 'p95_ms': 19.0},
+            'inputTextCommand': {'count': 1, 'total_ms': 50.0, 'max_ms': 50.0, 'p95_ms': 50.0},
+            'openLinkCommand': {'count': 1, 'total_ms': 30.0, 'max_ms': 30.0, 'p95_ms': 30.0},
+            'assertConditionCommand': {'count': 1, 'total_ms': 10.2, 'max_ms': 10.2, 'p95_ms': 10.2},
+        })
+        serialized = json.dumps(timings)
+        for private in (secret, selector, 'synthetic.invalid', '127.0.0.1', 'helpers/', 'token='):
+            self.assertNotIn(private, serialized)
+        table = e2e.maestro_timing_table(timings)
+        self.assertEqual(table.splitlines()[2], '| `tapOnElement` | 20 | 210.0 | 19.0 | 20.0 |')
+        self.assertNotIn(secret, table)
+
+        # Missing, non-directory and symlinked roots are unavailable rather than errors.
+        self.assertEqual(e2e.summarize_maestro_commands(self.root / 'missing')['state'], 'unavailable')
+        self.assertEqual(e2e.summarize_maestro_commands(outside)['state'], 'unavailable')
+        (self.root / 'debug-link').symlink_to(debug)
+        self.assertEqual(e2e.summarize_maestro_commands(self.root / 'debug-link')['state'], 'unavailable')
+        self.assertEqual(e2e.maestro_timing_table({'by_type': {}}), '')
+        self.assertEqual(e2e.maestro_timing_table(None), '')
+
+    def test_maestro_command_timings_are_bounded(self):
+        debug = self.root / 'bounded-debug'
+        self.write_commands(debug / 'commands-(big).json', [self.command_record('tapOnElement', 1)] * 10)
+        self.write_commands(debug / 'commands-(small).json', [self.command_record('tapOnElement', 1)])
+        with patch.object(e2e, 'MAESTRO_COMMANDS_MAX_FILE_BYTES', 200):
+            timings = e2e.summarize_maestro_commands(debug)
+        self.assertEqual((timings['files'], timings['skipped_files'], timings['commands']), (1, 1, 1))
+        with patch.object(e2e, 'MAESTRO_COMMANDS_MAX_FILES', 1):
+            timings = e2e.summarize_maestro_commands(debug)
+        self.assertEqual((timings['files'], timings['skipped_files'], timings['state']), (1, 1, 'partial'))
+        with patch.object(e2e, 'MAESTRO_COMMANDS_MAX_RECORDS', 4):
+            timings = e2e.summarize_maestro_commands(debug)
+        self.assertEqual(timings['commands'], 4)
+        many = [self.command_record('command' + str(index), 1) for index in range(5)]
+        self.write_commands(debug / 'commands-(many).json', many)
+        with patch.object(e2e, 'MAESTRO_COMMANDS_MAX_TYPES', 2):
+            timings = e2e.summarize_maestro_commands(debug)
+        self.assertEqual(len(timings['by_type']), 3)
+        # tapOnElement and command0 fill the bound; command1-command4 share one overflow bucket.
+        self.assertEqual(sorted(timings['by_type']), ['command0', 'otherCommand', 'tapOnElement'])
+        self.assertEqual(timings['by_type']['otherCommand']['count'], 4)
+
+    def test_summary_appends_sanitized_command_timing_table(self):
+        manifest = {'status': 'passed', 'source_sha': '1' * 40, 'mode': 'e2e',
+                    'maestro_command_timings': {'by_type': {
+                        'inputTextCommand': {'count': 2, 'total_ms': 80.0, 'max_ms': 50.0, 'p95_ms': 50.0},
+                        'tapOnElement': {'count': 3, 'total_ms': 300.0, 'max_ms': 200.0, 'p95_ms': 200.0}}}}
+        with patch.dict(os.environ, {}, clear=True):
+            e2e.write_evidence_manifest(self.root, manifest)
+        summary = (self.root / 'summary.md').read_text()
+        self.assertIn('Maestro command timings (by command type):', summary)
+        self.assertLess(summary.index('`tapOnElement`'), summary.index('`inputTextCommand`'))
+        # A malformed timing report never breaks evidence finalization.
+        broken = self.root / 'broken'
+        broken.mkdir()
+        manifest = {'status': 'passed', 'source_sha': '1' * 40, 'maestro_command_timings': {'by_type': {'x': {}}}}
+        with patch.dict(os.environ, {}, clear=True):
+            e2e.write_evidence_manifest(broken, manifest)
+        self.assertNotIn('Maestro command timings', (broken / 'summary.md').read_text())
+
+    def test_execute_uses_precomputed_versions_and_records_sanitized_timings(self):
+        import io
+        import shutil
+        contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
+        tree = self.root / 'precomputed-source'
+        (tree / 'apps/form/e2e').mkdir(parents=True)
+        (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'services/api').mkdir(parents=True)
+        token = 'fixed-ephemeral-control-token'
+        owner = self
+        for case in ('passed', 'timings-error', 'old-java', 'wrong-maestro'):
+            with self.subTest(case=case):
+                scratch = self.root / (case + '-scratch')
+                output = self.root / (case + '-output')
+                scratch.mkdir(); output.mkdir()
+                events = []
+
+                class FakeChildren:
+                    def __init__(self, cwd, env, out):
+                        owner.assertIn('-XX:TieredStopAtLevel=1', env['JAVA_TOOL_OPTIONS'])
+                        owner.assertEqual(env['E2E_CONTROL_TOKEN'], token)
+                        self.env = env
+                        self.durations = {}
+                    def versions(self, binary):
+                        raise AssertionError('precomputed versions must not be probed again')
+                    def start_versions(self, binary):
+                        raise AssertionError('precomputed versions must not be probed again')
+                    def start(self, name, command):
+                        events.append(name)
+                        if name == 'backend':
+                            (scratch / 'backend-data').mkdir()
+                            (scratch / 'backend-ready.json').write_text(json.dumps({
+                                'origin': contract['api_origin'], 'control_url': 'http://127.0.0.1:47622'}))
+                        else:
+                            (output / 'recorder.log').write_text('Recording started')
+                    def wait_ready(self, name, predicate, timeout):
+                        owner.assertTrue(predicate())
+                    def command(self, name, command, timeout=60):
+                        events.append(name)
+                        (output / 'junit.xml').write_text(owner.report())
+                        for flow in e2e.FLOW_NAMES:
+                            images = output / 'maestro-debug' / flow / 'takeScreenshot'
+                            images.mkdir(parents=True)
+                            (images / (flow + '.png')).write_bytes(png_bytes())
+                        owner.write_commands(output / 'maestro-debug' / 'commands-(06-settings).json', [
+                            owner.command_record('inputTextCommand', 40, text=token),
+                            owner.command_record('runFlowCommand', 900, sourceDescription=token)])
+                    def cleanup(self, manifest, error):
+                        if (scratch / 'backend-data').exists():
+                            shutil.rmtree(scratch / 'backend-data')
+                        (output / 'journeys.mp4').write_bytes(atom(b'ftyp', b'isom') + atom(b'mdat', b'data') + atom(b'moov', b'meta'))
+
+                class Response(io.BytesIO):
+                    status = 200
+                versions = {'passed': ('openjdk version "17.0.1"', '2.11.0\n'),
+                            'timings-error': ('openjdk version "21.0.2"', 'noise\n2.11.0\n'),
+                            'old-java': ('openjdk version "11.0.2"', '2.11.0\n'),
+                            'wrong-maestro': ('openjdk version "17.0.1"', '2.10.0\n')}[case]
+                manifest = {}
+                timings_patch = (patch.object(e2e, 'summarize_maestro_commands', side_effect=RecursionError('boom'))
+                                 if case == 'timings-error' else patch.object(e2e, 'MAESTRO_COMMANDS_MAX_FILES', 64))
+                with patch.object(e2e, 'Children', FakeChildren), \
+                     patch.object(e2e.secrets, 'token_urlsafe', return_value=token), \
+                     patch.object(e2e, 'settle_host', side_effect=lambda device=None: events.append('settle') or {'settled': True}), \
+                     patch.object(e2e, 'install_maestro') as install_mock, timings_patch, \
+                     patch.object(e2e.urllib.request, 'urlopen', return_value=Response(b'{"accepted":true}')):
+                    run = lambda: e2e.execute(tree=tree, scratch=scratch, output=output, device='owned-device',
+                                              env={}, manifest=manifest, maestro_binary=Path('/owned/maestro'),
+                                              maestro_versions=versions)
+                    if case in ('old-java', 'wrong-maestro'):
+                        with self.assertRaisesRegex(RuntimeError, 'Java 17' if case == 'old-java' else 'Maestro version'):
+                            run()
+                        self.assertNotIn('maestro', events)
+                        continue
+                    run()
+                install_mock.assert_not_called()
+                self.assertEqual(events[:2], ['backend', 'settle'])
+                self.assertEqual(manifest['java'], versions[0])
+                self.assertEqual(manifest['maestro_reported_version'], e2e.MAESTRO_VERSION)
+                self.assertEqual(manifest['journeys_passed'], e2e.FLOW_NAMES)
+                timings = manifest['maestro_command_timings']
+                if case == 'timings-error':
+                    self.assertEqual(timings['state'], 'unavailable')
+                    self.assertEqual(timings['error'], 'RecursionError')
+                else:
+                    self.assertEqual(timings['state'], 'complete')
+                    self.assertEqual(timings['by_type'], {'inputTextCommand': {
+                        'count': 1, 'total_ms': 40.0, 'max_ms': 40.0, 'p95_ms': 40.0}})
+                    self.assertEqual(timings['aggregate_commands_excluded'], 1)
+                self.assertNotIn(token, json.dumps(manifest))
+                # Redaction still runs after the timing parse.
+                commands = (output / 'maestro-debug' / 'commands-(06-settings).json').read_text()
+                self.assertNotIn(token, commands)
+                self.assertIn('[REDACTED-E2E-CONTROL-TOKEN]', commands)
 
     def test_execute_cleans_up_on_install_error_without_starting_host_settle(self):
         import shutil
@@ -740,6 +957,8 @@ finally:
                     (scratch / 'backend-ready.json').write_text(json.dumps({
                         'origin': contract['api_origin'], 'control_url': 'http://127.0.0.1:47622'}))
             def versions(self, binary):
+                raise AssertionError('unexpected version check after failed install')
+            def start_versions(self, binary):
                 raise AssertionError('unexpected version check after failed install')
             def cleanup(self, manifest, error):
                 cleaned.append(type(error).__name__)
@@ -808,8 +1027,10 @@ finally:
                             images = output / 'maestro-debug' / flow / 'takeScreenshot'
                             images.mkdir(parents=True)
                             (images / (flow + '.png')).write_bytes(png_bytes())
-                    def versions(self, binary):
-                        return self.command('java-version', []), self.command('maestro-version', [])
+                    def start_versions(self, binary):
+                        return [('java-version', None, 0), ('maestro-version', None, 0)]
+                    def finish_versions(self, running):
+                        return tuple(self.command(name, []) for name, _, _ in running)
                     def cleanup(self, manifest, error):
                         shutil.rmtree(scratch / 'backend-data')
                         (output / 'journeys.mp4').write_bytes(atom(b'ftyp', b'isom') + atom(b'mdat', b'data') + atom(b'moov', b'meta'))

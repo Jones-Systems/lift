@@ -590,15 +590,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sorted(set(paths)), ["~/.lift-ios-cache/cocoapods", "~/.lift-ios-cache/expo-modules-jsi",
                                              "~/.lift-ios-cache/expo-template", "~/.lift-ios-cache/metro-cache",
                                              "~/.lift-ios-cache/npm", "~/.lift-ios-cache/prebuilt-pods",
-                                             "~/.lift-ios-cache/react-native", "~/.lift-ios-cache/sim-image",
-                                             "~/.lift-ios-cache/xcode-cas"])
+                                             "~/.lift-ios-cache/react-native", "~/.lift-ios-cache/xcode-cas"])
         self.assertNotIn("DerivedData", WORKFLOW)
         self.assertNotIn("Build/Products", WORKFLOW)
         for key in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", WORKFLOW, re.M):
             if not key.startswith("*"):
-                if key.startswith("lift-ios-simimg-v2-"):
-                    self.assertIn("steps.cache_keys.outputs.sim_image", key)
-                elif key.startswith("lift-ios-pods-v1-"):
+                if key.startswith("lift-ios-pods-v1-"):
                     self.assertIn("steps.cache_keys.outputs.prebuilt_pods", key)
                 elif key.startswith("lift-maestro-v1-"):
                     self.assertRegex(key, r"^lift-maestro-v1-[0-9.]+-[0-9a-f]{16}$")
@@ -661,8 +658,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_exact_cache_keys_and_success_only_publication(self):
         self.assertNotIn("uses: actions/cache@", WORKFLOW)
-        self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 5)
-        self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 5)
+        self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 4)
+        self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 4)
         self.assertEqual(WORKFLOW.count("restore-keys:"), 2)
         self.assertIn("hashFiles('source/apps/form/package-lock.json')", WORKFLOW)
         self.assertIn("hashFiles('source/apps/form/app.json')", WORKFLOW)
@@ -673,7 +670,6 @@ class WorkflowTests(unittest.TestCase):
             "lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-"
             "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}",
             "lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}",
-            "lift-ios-simimg-v2-${{ steps.cache_keys.outputs.sim_image }}",
             "lift-maestro-v1-2.11.0-5384593cb4e7a106"])
         restore_prefixes = re.findall(r"^            (lift-ios-[^\n]+)$", WORKFLOW, re.M)
         self.assertEqual(restore_prefixes, [
@@ -682,7 +678,6 @@ class WorkflowTests(unittest.TestCase):
         for cache, usable_key in (("downloads", "steps.native_build.outputs.cache_usable"),
                                   ("compiler", "steps.native_build.outputs.cache_usable"),
                                   ("prebuilt_pods", "steps.native_build.outputs.cache_usable"),
-                                  ("sim_image", "steps.native_build.outputs.sim_image_usable"),
                                   ("maestro_cache", "steps.maestro_prepare.outputs.maestro_ready")):
             self.assertIn(f"path: &{cache}_path", WORKFLOW)
             self.assertIn(f"key: &{cache}_key ", WORKFLOW)
@@ -737,65 +732,72 @@ class WorkflowTests(unittest.TestCase):
         for field in ("LOCK", "DRIVER", "APP_JSON", "APP_CONFIG", "MODULES_NATIVE", "ImageOS", "ImageVersion"):
             self.assertEqual(key(**{field: ""}), "")
 
+    def test_simimg_v2_is_disabled_in_workflow_but_driver_flags_remain(self):
+        # simimg-v2 restore/seed is off by default; the driver keeps the flags for a one-line revert.
+        self.assertNotIn("lift-ios-simimg", WORKFLOW)
+        self.assertNotIn("~/.lift-ios-cache/sim-image", WORKFLOW)
+        self.assertNotIn("--sim-image-cache", WORKFLOW)
+        self.assertNotIn("--save-sim-image", WORKFLOW)
+        self.assertNotIn("sim_image_usable", WORKFLOW)
+        self.assertNotIn("steps.sim_image.", WORKFLOW)
+        driver = (ROOT / "apps/form/scripts/ci-ios-simulator.py").read_text()
+        for retained in ("'--sim-image-cache'", "'--save-sim-image'", "def save_simulator_image(",
+                         "def restore_simulator_image("):
+            self.assertIn(retained, driver)
+
     def test_cold_and_partial_restores_still_build_exact_source_once(self):
         script = """python3() { printf '%s\\n' "$@"; }\n""" + self.step_shell("Build and launch exact source")
         with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
             root = Path(folder) / ".lift-ios-cache"
             env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
-                   "TOOLCHAIN": "known", "SIM_IMAGE_KEY": "0123456789abcdef",
-                   "JOB_NAME": "simulator", "GITHUB_OUTPUT": "/dev/null"}
-            def check(enabled, sim_enabled=True, save_sim=False, **changes):
+                   "TOOLCHAIN": "known", "JOB_NAME": "simulator", "GITHUB_OUTPUT": "/dev/null"}
+            def check(enabled, **changes):
+                values = {**env, **changes}
                 command = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
-                                                  env={**env, **changes}, text=True)
+                                                  env=values, text=True)
+                # Only the trusted seed job may export local caches; all other jobs only read them.
+                cache_mode = "write" if values["JOB_NAME"] == "seed" else "read"
                 expected = ["tooling/apps/form/scripts/ci-ios-simulator.py", "--source", "source",
                             "--output", "evidence", "--scratch-parent", folder, "--sha", env["SOURCE_SHA"],
-                            "--jobs", "2"]
+                            "--jobs", "2", "--cache-mode", cache_mode]
                 if enabled:
                     expected.extend(["--cache-root", str(root)])
-                if sim_enabled:
-                    expected.extend(["--sim-image-cache", str(root / "sim-image")])
-                    if save_sim:
-                        expected.append("--save-sim-image")
                 self.assertEqual(command.splitlines(), expected)
-            check(True, True, False)
-            check(True, True, True, JOB_NAME="seed")
-            check(False, True, False, TOOLCHAIN="")
-            check(True, False, False, SIM_IMAGE_KEY="")
+                self.assertNotIn("--sim-image-cache", command)
+                self.assertNotIn("--save-sim-image", command)
+            check(True)
+            check(True, JOB_NAME="seed")
+            check(False, TOOLCHAIN="")
+            check(False, TOOLCHAIN="", JOB_NAME="seed")
             (root / "xcode-cas").mkdir(parents=True)
-            check(False, True, False, COMPILER_MATCHED="")
-            check(False, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
+            check(False, COMPILER_MATCHED="")
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
             (root / "metro-cache").mkdir()
-            check(True, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
             (root / "prebuilt-pods").mkdir()
-            check(False, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev", PREBUILT_PODS_MATCHED="")
-            check(False, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev", PREBUILT_PODS_MATCHED="")
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
             (root / "expo-modules-jsi").mkdir()
-            check(True, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            # A leftover sim-image directory no longer affects cache usability or driver flags.
             (root / "sim-image").mkdir()
-            check(True, False, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef", SIM_IMAGE_MATCHED="")
-            check(True, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef")
-            check(True, True, True, JOB_NAME="seed", COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef")
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            check(True, JOB_NAME="seed", COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
             (root / "npm").mkdir()
-            check(False, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef")
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
             for name in ("cocoapods", "react-native", "expo-template"):
                 (root / name).mkdir()
-            check(True, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+            check(True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef")
-            check(False, True, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
+                  DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev")
+            check(False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
                   PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef", TOOLCHAIN="")
+                  DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev", TOOLCHAIN="")
 
     def test_restore_does_not_imply_compiler_hits_or_double_count_diagnostics(self):
         script = self.step_shell("Report archive restores and compiler reuse")

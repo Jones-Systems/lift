@@ -60,21 +60,26 @@ the hash-pinned `expo-template`; `lift-ios-xcas-v5-*` for content-addressed
 Swift/Clang compilation CAS and config-namespaced `metro-cache`;
 exact-key `lift-ios-pods-v1-*` with no `restore-keys:` fallback for immutable
 atomic-generation `prebuilt-pods/<Pod>/<build-hash>/` `strip -S` archives and
-full-manifest + `arm64`-verified `expo-modules-jsi`; exact-key
-`lift-ios-simimg-v2-*` for a pre-migrated shut-down simulator data container
-with zero installed apps, zero `Library/Keychains`/`Library/TCC` state, and
-zero source-UDID/host-path references; plus exact-key `lift-maestro-v1-*`
-seeded only by `form-ios-simulator.yml`'s `seed` job)
+full-manifest + `arm64`-verified `expo-modules-jsi`; plus exact-key
+`lift-maestro-v1-*` seeded only by `form-ios-simulator.yml`'s `seed` job)
 are read-only on PR, manual dispatch and E2E runs (with toolchain-scoped
 `restore-keys:` fallback only for download and compiler CAS caches, and no
-`restore-keys:` for `lift-ios-pods-v1-*`, `lift-ios-simimg-v2-*`, or
-`lift-maestro-v1-*`) and are seeded only by
+`restore-keys:` for `lift-ios-pods-v1-*` or `lift-maestro-v1-*`) and are
+seeded only by
 verified `build/lift` builds — automatically on `push` to `build/lift` for
 cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
 `apps/form/app.config.ts`, `apps/form/modules/**`,
 `apps/form/scripts/ci-ios-simulator.py`,
 `.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Built
-`DerivedData` and `Form.app` products are never restored from cache. The driver
+`DerivedData` and `Form.app` products are never restored from cache. The
+pre-migrated simulator container cache (`lift-ios-simimg-v2-*`) is disabled in
+both workflows: neither restores nor seeds it, and every run cold-boots a fresh
+slim simulator. The driver keeps `--sim-image-cache` and `--save-sim-image`
+with their tests, so re-enabling it is a one-commit workflow revert. Workflows
+pass `--cache-mode write` only from the trusted `seed` job and
+`--cache-mode read` everywhere else; a read run never exports, syncs or prunes
+the local `react-native`, `expo-template`, `expo-modules-jsi`, `prebuilt-pods`
+or `metro-cache` caches and skips the post-build `du -sk` size scan. The driver
 sets `EXPO_PRECOMPILED_FLAVOR=release` before `pod install`, runs `xcodebuild`
 with `-jobs 2`, `-showBuildTimingSummary`,
 `COMPILER_INDEX_STORE_ENABLE=NO`, Swift/Clang CAS (`SWIFT_ENABLE_COMPILE_CACHE`,
@@ -85,12 +90,17 @@ with `-jobs 2`, `-showBuildTimingSummary`,
 single-arch `arm64` `dwarf` `-jobs 2`, reparses and validates patched
 `Pods.xcodeproj/project.pbxproj` before atomic replacement, enables warm
 config-namespaced Metro transforms only in default `launch` mode when no extra
-`EXPO_PUBLIC_*` variables are set, merges and atomically writes the 84-job slim
-`disabled.plist` inside a `0o700`
+`EXPO_PUBLIC_*` variables are set, merges and atomically writes the 85-job slim
+`disabled.plist` (including `com.apple.apsd`, whose push-courier retry storm
+competes with boot) inside a `0o700`
 `/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>` directory before
 booting a slim simulator (`--disabledJob=...` retained as defense-in-depth)
 strictly sequentially after `xcodebuild` finishes, verifies disabled jobs via
-`launchctl print-disabled system`, proves new simulator-image seeds on a fresh
+`launchctl print-disabled system` in an owned process group that is reaped on
+timeout (Darwin `EPERM` from an exited group counts as reaped), records
+`simulator_boot_breakdown_seconds` (create, restore, disabled-jobs write, boot,
+bootstatus, verification, install and total, keeping a failed warm attempt's
+timings) with start/end load averages, proves new simulator-image seeds on a fresh
 second UDID after deleting the source UDID (with one bounded consumer cold
 slim-boot fallback on pre-acceptance warm-hit failures), guards
 `simctl bootstatus -b` with one bounded retry on the `SimDeviceSet`
@@ -215,12 +225,16 @@ app dependencies) and runs the TypeScript fixture directly; it does not build
 private research projections. On trusted `build/lift` and `build/lift`-targeted
 PR runs, the workflow operates strictly read-only (`cache-mode: read`, zero
 cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v5-*`, exact-key
-`lift-ios-pods-v1-*` (verified `prebuilt-pods` and `expo-modules-jsi`),
-exact-key `lift-ios-simimg-v2-*`, and exact-key `lift-maestro-v1-*` caches
-seeded exclusively by `form-ios-simulator.yml`'s `seed` job, builds with
-`--jobs 2`, and
-re-verifies the cached Maestro archive against its pinned SHA-256 via
-`LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch.
+`lift-ios-pods-v1-*` (verified `prebuilt-pods` and `expo-modules-jsi`) and
+exact-key `lift-maestro-v1-*` caches seeded exclusively by
+`form-ios-simulator.yml`'s `seed` job, builds with `--jobs 2 --cache-mode read`,
+and re-verifies the cached Maestro archive against its pinned SHA-256 via
+`LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch. After
+`xcodebuild` finishes, the Maestro install and its Java/Maestro version probes
+run in the background while the simulator boots, and are cancelled and reaped
+if boot fails. The evidence manifest and `summary.md` add per-command-type
+Maestro timings (count, total, p95 and max milliseconds) parsed from the debug
+`commands` JSON; only command type names and numbers are kept.
 
 E2E keeps `--reset-cache` so every bundle uses the synthetic API origin.
 It never imports or publishes Metro transforms. Only ordinary launch builds
