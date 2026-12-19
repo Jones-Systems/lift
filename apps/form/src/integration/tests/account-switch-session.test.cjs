@@ -4,8 +4,10 @@ const fs = require('node:fs'), path = require('node:path'), ts = require('typesc
 const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
 const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
-// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
-const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
+// The shell's FoundationProvider root, and the flow-dock reporter it wraps the phase in, are transparent here: these
+// suites inspect the phase content itself. Dock reporters deeper in the tree (the home dock) stay visible.
+const shellRoot = (children) => (children && children.type === 'DockReporterProvider' ? children.props.children : children);
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? shellRoot(props.children) : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
 // The shell's schedule and layer modules are mocked at their module boundary, like the other UI leaves.
 const shellMocks = names => ({

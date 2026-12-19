@@ -273,6 +273,8 @@ const FORBIDDEN_IMPORT = /(?:features\/shared\/(?:motion|inline|icons|illustrati
 const ALLOWED_IMPORT = new Set([
   'react', 'react-native', '../api/domain', '../features/shared/ui', '../features/shared/tokens', '../variants/a/theme',
   './capabilities', './copy', './session', './entry', './BodyParts', './BodyFlow', './bodyMotion',
+  // Guided photos and the saved Body Scan: the harness loads these for real too (settings-mode-http stays green with them).
+  '../api/bodyScans', './GuidedPhotoSession', './qualifiedCapture', './ScanResult', './scanStore', './scan/proportions',
 ]);
 
 test('Body source files import only what the integration harness can load', () => {

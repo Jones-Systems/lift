@@ -59,8 +59,10 @@ function hookDispatcher() {
   }
   return { react, component };
 }
-// The shell's FoundationProvider root is transparent here: these suites inspect the phase content it wraps.
-const jsx = (type, props, key) => (type === 'FoundationProvider' ? props.children : { type, props, key });
+// The shell's FoundationProvider root, and the flow-dock reporter it wraps the phase in, are transparent here: these
+// suites inspect the phase content itself. Dock reporters deeper in the tree (the home dock) stay visible.
+const shellRoot = (children) => (children && children.type === 'DockReporterProvider' ? children.props.children : children);
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? shellRoot(props.children) : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
 const tokens = new Proxy({}, { get: () => tokens });
 const noop = () => {};
