@@ -6,6 +6,8 @@ import { fixtures as F } from './generatedfixtures';
 import { t, s, useMargin } from './theme';
 import { type Action, type State, type MovementId, type Entry, confirmedCount, movements, setsFor, recordedMinutes, setText } from './model';
 export type PageProps={state:State;act:(action:Action)=>void};
+/** Word joiner: after a hyphen it keeps "35-minute" whole on a narrow line instead of breaking it at the hyphen. Invisible, and not read aloud. */
+const WJ='\u2060';
 function PageNotice({state,act,page=state.screen}:PageProps&{page?:State['screen']}) {
  const notice=state.notices[page];
  return notice?<Notice text={notice.text} undo={notice.undo?()=>act({type:'undo-notice',page}):undefined} testID={`c-${page}-${notice.undo==='skip'?'skip-undo':'undo'}`}/>:null;
@@ -48,7 +50,7 @@ export function Workout({state,act}:PageProps) {
    <Content><Button label="Start over" kind="text" testID="c-workout-reset" onPress={()=>act({type:'reset-open'})}/></Content>
  </>;
  return <>
-   <Header screen="workout" date={`Movement ${state.movementIndex+1} of ${list.length} · ${F.sessions[state.variant].minutes}-minute session`} title={m.name} lead={m.loadKg?`${setsFor(state,m)} sets of ${m.repsTarget} at ${m.loadLabel}.`:`${setsFor(state,m)} sets of ${m.repsTarget}, body weight.`}/>
+   <Header screen="workout" date={`Movement ${state.movementIndex+1} of ${list.length} · ${F.sessions[state.variant].minutes}-${WJ}minute session`} title={m.name} lead={m.loadKg?`${setsFor(state,m)} sets of ${m.repsTarget} at ${m.loadLabel}.`:`${setsFor(state,m)} sets of ${m.repsTarget}, body weight.`}/>
    <Section heading="Your sets">{Array.from({length:setsFor(state,m)},(_,i)=><SetRow key={`${m.id}-${i}`} testID={`c-workout-set-${i+1}`} movement={m} index={i+1} value={values[i]} active={i===values.length} fresh={state.feedback>0&&state.lastAction==='confirm'&&i===values.length-1}>{i===values.length&&<ActiveSet movement={m} value={state.draftSet} onChange={(field,delta)=>act({type:'adjust',field,delta})}/>}</SetRow>)}</Section>
    <Section><Note testID="c-workout-note">{m.id==='goblet-squat'?'Last Monday: 10 reps at 10 kg. Try 12 kg if the last rep stays smooth.':m.id==='box-squat'?'Easy on the knee: touch the bench lightly, then stand. Stop if it gets sharper.':`Last Monday: ${m.last.reps} × ${m.last.loadLabel}.`}</Note></Section>
    <Section heading="How to move">{m.cues.map((cue,i)=><MarginRow cue key={cue} word="" value={i+1} gutterState="muted" testID={`c-workout-cue-${i+1}`}><Txt>{cue}</Txt></MarginRow>)}</Section>

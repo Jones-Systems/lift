@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, StyleSheet, type TextStyle } from 'react-native';
 import VariantApp from '../../src/variants/b';
-import { Chart, NumericEntry, Segment, SetRow, StatusLabel, WeekRow } from '../../src/variants/b/components';
+import { Chart, NumericEntry, OutlineAction, Segment, SetRow, StatusLabel, WeekRow } from '../../src/variants/b/components';
 import { HomeChrome, StatusChrome } from '../../src/variants/b/chrome';
 import { ACTIVE_DATE, initialState, reducer, weeklySummary, type Action, type State } from '../../src/variants/b/model';
 import { tokens } from '../../src/variants/b/generatedtokens';
@@ -81,6 +81,13 @@ describe('Club Circuit at accessibility text sizes', () => {
   test('a long status label wraps inside its label instead of overflowing the row', async () => {
     await render(<EnvProvider value={AX2}><StatusLabel tone="recorded" icon="check" text="Partial workout, 2 sets recorded" id="label" /></EnvProvider>);
     const text = within(screen.getByTestId('label')).getByText('Partial workout, 2 sets recorded');
+    expect(flat(text.props.style).flexShrink).toBe(1);
+  });
+
+  test('a suggested question longer than the line wraps inside its outline instead of running past the screen edge', async () => {
+    await render(<EnvProvider value={AX2}><OutlineAction label="Why these exercises?" id="prompt" /></EnvProvider>);
+    expect(flat(screen.getByTestId('prompt').props.style).maxWidth).toBe('100%');
+    const text = within(screen.getByTestId('prompt')).getByText('Why these exercises?');
     expect(flat(text.props.style).flexShrink).toBe(1);
   });
 });

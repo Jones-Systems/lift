@@ -42,6 +42,12 @@ export function selectionHaptic() {
  * this share it scrolls with the content instead, after the last answer, so nothing is ever unreachable behind it.
  */
 const FOOTER_MAX_SHARE = 0.5;
+/**
+ * The room a page keeps after its last answer for the pinned footer that covers it: one button and the footer's own
+ * padding. A footer measured taller (the home-indicator inset, a label wrapped at accessibility sizes, a second
+ * action) takes its measured height instead, so the last answer always scrolls clear of it and never shrinks below this.
+ */
+const FOOTER_RESERVE = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
 
 export function Screen({ nav, children, footer, testID, sticky, footerInset = 'safe-area', onScroll, scrollToTopKey, topInsetColor }: {
   nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string;
@@ -62,6 +68,7 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
   const [footerHeight, setFooterHeight] = useState(0);
   // The footer keeps its measured height in either place, so the choice settles and never flips back and forth.
   const footerInline = !!footer && pageHeight > 0 && footerHeight > pageHeight * FOOTER_MAX_SHARE;
+  const reserve = footer ? Math.max(FOOTER_RESERVE, footerHeight + L.frame.scrollBottomGap) : FOOTER_RESERVE;
   const footerNode = footer ? (
     <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
       style={[footerInline ? s.footerInline : s.footer, { paddingBottom: (footerInset === 'none' ? 0 : insets.bottom) + L.footer.paddingBottom }]}>
@@ -84,7 +91,7 @@ export function Screen({ nav, children, footer, testID, sticky, footerInset = 's
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {hasSticky ? sticky : null}
         {children}
-        {footerInline ? footerNode : <View style={s.scrollPad} />}
+        {footerInline ? footerNode : <View style={reserve > FOOTER_RESERVE ? [s.scrollPad, { height: reserve }] : s.scrollPad} />}
       </ScrollView>
       {scrollToTopKey === undefined ? null : <ScrollToTopOnChange scroller={scroller} changeKey={scrollToTopKey} />}
       {topInsetColor ? <View pointerEvents="none" style={[s.topInset, { height: insets.top, backgroundColor: topInsetColor }]} /> : null}
@@ -785,7 +792,7 @@ const s = StyleSheet.create({
   fill: { flex: 1, backgroundColor: t.color.canvas },
   page: { flexGrow: 1 },
   navSpacer: { minHeight: L.frame.navHeight },
-  scrollPad: { height: L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom },
+  scrollPad: { height: FOOTER_RESERVE },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.color.canvas,
     ...surfaceStyle('footer'),

@@ -111,6 +111,33 @@ describe('accessibility text on a small phone (320 x 568 at AX2)', () => {
     await fireEvent(wrapper(), 'layout', layout(320, 330));
     expect(scrolls()).toBe(true);
   });
+
+  test('a pinned footer taller than one button keeps the last answer scrollable clear of it', async () => {
+    type JsonNode = { type: string; props: { style?: unknown }; children: (JsonNode | string)[] | null };
+    const nodes = (node: JsonNode | string): JsonNode[] => (typeof node === 'string' ? [] : [node, ...(node.children ?? []).flatMap(nodes)]);
+    // The page's scroll content ends with the reserve the pinned footer covers.
+    const reserve = () => {
+      const scroller = nodes(screen.toJSON() as JsonNode).find(node => node.type === 'RCTScrollView')!;
+      const content = (scroller.children![0] as JsonNode).children!;
+      return (StyleSheet.flatten(((content[content.length - 1]) as JsonNode).props.style as object) as { height: number }).height;
+    };
+    const oneButton = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
+    const footer = <Text testID="page-commit">Review report</Text>;
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <Screen testID="page" footer={footer}><Text>Show my reports</Text></Screen>
+      </SafeAreaProvider>,
+    );
+    expect(reserve()).toBe(oneButton);
+    await fireEvent(screen.getByTestId('page'), 'layout', { ...layout(320, 568), persist: () => undefined });
+    // A wrapped label over the home-indicator inset: still pinned (under half the page), and the page ends past it.
+    await fireEvent(screen.getByTestId('page-commit').parent!, 'layout', layout(320, 181));
+    expect(insideScroller(screen.getByTestId('page-commit') as unknown as HostNode)).toBe(false);
+    expect(reserve()).toBe(181 + L.frame.scrollBottomGap);
+    // A footer shorter than one button never shrinks the reserve.
+    await fireEvent(screen.getByTestId('page-commit').parent!, 'layout', layout(320, 40));
+    expect(reserve()).toBe(oneButton);
+  });
 });
 
 describe('a heading never breaks a word (320 x 568 at AX2)', () => {

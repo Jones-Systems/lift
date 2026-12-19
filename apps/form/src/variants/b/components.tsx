@@ -358,7 +358,7 @@ export function OutlineAction({ label, onPress, id, icon, full }: { label: strin
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => [s.outline, { borderWidth: activeWidth(env) }, full && s.fullWidth, pressed && s.pressed]}>
       {icon ? <Icon name={icon} size={L.icon.inline} /> : null}
-      <Txt type="control" style={s.centerText}>{label}</Txt>
+      <Txt type="control" style={[s.centerText, s.shrink]}>{label}</Txt>
     </Pressable>
   );
 }
@@ -810,8 +810,10 @@ const s = StyleSheet.create({
     borderRadius: t.radius.control, borderCurve: 'continuous',
   },
   link: { flexDirection: 'row', alignItems: 'center', gap: t.space.xs, minHeight: L.secondaryAction.minHeight, padding: t.space.none },
+  // Never wider than its row: at accessibility sizes a label longer than the line wraps inside the outline instead of
+  // running past the screen edge.
   outline: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.sm, minHeight: L.secondaryAction.minHeight,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.sm, minHeight: L.secondaryAction.minHeight, maxWidth: '100%',
     paddingVertical: L.secondaryAction.paddingVertical, paddingHorizontal: L.secondaryAction.paddingHorizontal,
     borderColor: C.border.active, borderRadius: t.radius.control, borderCurve: 'continuous', backgroundColor: C.surface.paper,
   },
