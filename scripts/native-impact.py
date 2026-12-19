@@ -15,6 +15,8 @@ SCHEMA = "lift-native-inputs/v1"
 DOMAIN = b"lift-native-inputs/v1\0launch\0"
 RECORD_DOMAIN = b"lift-native-record/v1\0launch\0"
 WORKFLOW = ".github/workflows/form-ios-simulator.yml"
+E2E_WORKFLOW = ".github/workflows/lift-ios-e2e.yml"
+IOS_NODE_VERSION = "24.24.0"
 HELPER = "scripts/native-impact.py"
 TEST = "scripts/native-impact.test.py"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -159,7 +161,7 @@ def checked_out_blob(repo, revision, path, executing=None):
     return verify_checked_out_blob(repo, result, data, executing)
 
 
-def provenance(source, tooling, env, event):
+def provenance(source, tooling, env, event, workflow):
     if not isinstance(event, dict):
         raise Unknown("invalid-provenance")
     source_sha = env.get("SOURCE_SHA", "")
@@ -171,12 +173,13 @@ def provenance(source, tooling, env, event):
     workflow_sha = env.get("GITHUB_WORKFLOW_SHA", "")
     ref = env.get("GITHUB_REF", "")
     if (workflow_sha != tooling_sha or env.get("GITHUB_WORKFLOW_REF") !=
-            "Jones-Systems/lift/" + WORKFLOW + "@" + ref):
+            "Jones-Systems/lift/" + workflow + "@" + ref):
         raise Unknown("workflow-ref-mismatch")
     event_name = env.get("GITHUB_EVENT_NAME", "")
     base_sha = "none"
     base_ref = "none"
     action = "none"
+    stale_base = False
     if event_name == "pull_request":
         pr = event["pull_request"]
         number = event["number"]
@@ -184,7 +187,8 @@ def provenance(source, tooling, env, event):
         base_sha, base_ref = pr["base"]["sha"], pr["base"]["ref"]
         if (type(number) is not int or number <= 0 or
                 ref != f"refs/pull/{number}/merge" or
-                action not in ("opened", "synchronize", "reopened", "edited") or
+                (action not in ("opened", "synchronize", "reopened") and
+                 not (workflow == E2E_WORKFLOW and action == "labeled")) or
                 pr["head"]["sha"] != source_sha or
                 pr["head"]["repo"]["full_name"] != "Jones-Systems/lift" or
                 pr["base"]["repo"]["full_name"] != "Jones-Systems/lift" or
@@ -194,8 +198,9 @@ def provenance(source, tooling, env, event):
         headers = git(tooling, "cat-file", "commit", tooling_sha).split(b"\n\n", 1)[0]
         parents = [line[7:].decode("ascii") for line in headers.splitlines()
                    if line.startswith(b"parent ")]
-        if parents != [base_sha, source_sha]:
+        if len(parents) != 2 or not SHA.fullmatch(parents[0]) or parents[1] != source_sha:
             raise Unknown("merge-parent-mismatch")
+        stale_base = parents[0] != base_sha
     elif event_name == "workflow_dispatch":
         inputs = event.get("inputs", {})
         if not isinstance(inputs, dict):
@@ -203,7 +208,12 @@ def provenance(source, tooling, env, event):
         requested = inputs.get("source_sha", "") or tooling_sha
         if requested != source_sha or not re.fullmatch(r"refs/heads/[A-Za-z0-9_./-]{1,200}", ref):
             raise Unknown("dispatch-ref-mismatch")
-    elif event_name == "push":
+    elif event_name == "schedule":
+        if (source_sha != tooling_sha or ref != "refs/heads/build/lift" or
+                not isinstance(event.get("repository"), dict) or
+                event["repository"].get("default_branch") != "build/lift"):
+            raise Unknown("schedule-ref-mismatch")
+    elif event_name == "push" and workflow == WORKFLOW:
         if (source_sha != tooling_sha or ref != "refs/heads/build/lift" or
                 event.get("ref") != ref or event.get("after") != source_sha):
             raise Unknown("push-ref-mismatch")
@@ -211,8 +221,8 @@ def provenance(source, tooling, env, event):
         raise Unknown("unsupported-event")
     return {"repository": "Jones-Systems/lift", "source_sha": source_sha,
             "tooling_sha": tooling_sha, "workflow_sha": workflow_sha,
-            "workflow_path": WORKFLOW, "ref": ref, "event": event_name,
-            "action": action, "base_sha": base_sha, "base_ref": base_ref}
+            "workflow_path": workflow, "ref": ref, "event": event_name,
+            "action": action, "base_sha": base_sha, "base_ref": base_ref}, stale_base
 
 
 def fingerprint(value, domain=DOMAIN):
@@ -221,18 +231,19 @@ def fingerprint(value, domain=DOMAIN):
     return hashlib.sha256(domain + encoded).hexdigest()
 
 
-def observe(source, tooling, env, event, executing=None):
+def observe(source, tooling, env, event, executing=None, *, workflow=WORKFLOW):
     result = {"schema": SCHEMA, "mode": "full", "identity_status": "unknown",
-              "reuse": "unknown", "input_digest": "", "record_digest": ""}
+              "reuse": "unknown", "input_digest": "", "record_digest": "",
+              "read_cache_eligible": "false"}
     try:
-        origin = provenance(source, tooling, env, event)
+        origin, stale_base = provenance(source, tooling, env, event, workflow)
         head, merge = origin["source_sha"], origin["tooling_sha"]
         source_entries = ls_tree_map(source, head, ["apps/form", ".gitattributes"])
-        tooling_entries = ls_tree_map(tooling, merge, ["apps/form/scripts", WORKFLOW, HELPER, TEST])
+        tooling_entries = ls_tree_map(tooling, merge, ["apps/form/scripts", workflow, HELPER, TEST])
         tooling_trees = {}
         driver_entry = resolve_entry(tooling, tooling_entries, "apps/form/scripts", "tree",
                                      validated_trees=tooling_trees)
-        workflow_entry = resolve_entry(tooling, tooling_entries, WORKFLOW, "blob")
+        workflow_entry = resolve_entry(tooling, tooling_entries, workflow, "blob")
         helper_entry = resolve_entry(tooling, tooling_entries, HELPER, "blob")
         test_entry = resolve_entry(tooling, tooling_entries, TEST, "blob")
         driver_blobs = tooling_trees[driver_entry["oid"]]
@@ -255,6 +266,15 @@ def observe(source, tooling, env, event, executing=None):
                     bool(path.stat().st_mode & 0o111) != (mode == b"100755") or
                     path.read_bytes() != blobs[oid]):
                 raise Unknown("tooling-driver-mismatch")
+        # A different first parent invalidates the launch receipt, but the
+        # verified second parent and clean checkouts still bind read-only keys.
+        # E2E executes its own head driver and never issues a launch receipt.
+        if workflow == E2E_WORKFLOW:
+            checked_out_blob(source, head, "apps/form/scripts/ci-ios-simulator.py")
+        if stale_base or workflow == E2E_WORKFLOW:
+            result.update(read_cache_eligible="true",
+                          reason="merge-parent-mismatch" if stale_base else "e2e-read-only")
+            return result
         # This is intentionally not a static JS dependency parser. Install hooks,
         # config, computed imports and Metro resolution need a future closure proof.
         # Even a well-formed fingerprint is never a reusable native identity here.
@@ -263,7 +283,7 @@ def observe(source, tooling, env, event, executing=None):
         record = {**payload, "provenance": origin}
         result.update(input_digest=fingerprint(payload), record=record,
                       record_digest=fingerprint(record, RECORD_DOMAIN),
-                      reason="dependency-closure-unverified")
+                      reason="dependency-closure-unverified", read_cache_eligible="true")
     except (Unknown, KeyError, TypeError, ValueError, UnicodeError, OSError) as exc:
         result["reason"] = str(exc) if isinstance(exc, Unknown) else "invalid-provenance"
     return result
@@ -510,7 +530,9 @@ def emit(result, env):
     # Only fixed enums, bounded reason codes and hex enter Actions output syntax.
     if env.get("GITHUB_OUTPUT"):
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            for key in ("input_digest", "record_digest", "mode", "identity_status", "reuse"):
+            output.write(f"node_version={IOS_NODE_VERSION}\n")
+            for key in ("input_digest", "record_digest", "mode", "identity_status", "reuse",
+                        "read_cache_eligible"):
                 output.write(f"{key}={result[key]}\n")
     encoded = json.dumps(result, sort_keys=True, ensure_ascii=True)
     if env.get("GITHUB_STEP_SUMMARY"):
@@ -524,6 +546,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--tooling", type=Path, required=True)
+    parser.add_argument("--e2e", action="store_true", help="Verify the read-only E2E workflow")
     parser.add_argument("--shadow", action="store_true",
                         help="Compare PR base and head native inputs; never authorizes reuse")
     args = parser.parse_args()
@@ -537,7 +560,8 @@ def main():
     if args.shadow:
         emit_shadow(shadow(args.tooling, os.environ, event), os.environ)
         return
-    emit(observe(args.source, args.tooling, os.environ, event, __file__), os.environ)
+    emit(observe(args.source, args.tooling, os.environ, event, __file__,
+                 workflow=E2E_WORKFLOW if args.e2e else WORKFLOW), os.environ)
 
 
 if __name__ == "__main__":

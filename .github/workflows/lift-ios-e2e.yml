@@ -53,9 +53,16 @@ jobs:
           ref: ${{ env.SOURCE_SHA }}
           path: source
           persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: tooling
+          persist-credentials: false
+      - name: Verify E2E cache provenance
+        id: native_identity
+        run: python3 -B tooling/scripts/native-impact.py --source source --tooling tooling --e2e
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '24'
+          node-version: ${{ steps.native_identity.outputs.node_version }}
       - name: Select runner Java 17
         shell: bash
         run: |
@@ -70,22 +77,27 @@ jobs:
         run: |
           python3 source/apps/form/scripts/ci-ios-simulator.test.py
           python3 source/apps/form/scripts/ios_e2e.test.py
-      # Share read-only verified download and Xcode CAS caches seeded by
-      # form-ios-simulator.yml on build/lift; Form.app is always rebuilt from
-      # scratch with E2E API origin and simulator entitlements.
+      # Always report the key decision, including a cold build on unknown provenance.
       - name: Cache key inputs
         id: cache_keys
-        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'build/lift') }}
         env:
+          CACHE_ALLOWED: ${{ steps.native_identity.outputs.read_cache_eligible == 'true' }}
+          NODE_VERSION: ${{ steps.native_identity.outputs.node_version }}
+          PACKAGE: ${{ hashFiles('source/apps/form/package.json') }}
           LOCK: ${{ hashFiles('source/apps/form/package-lock.json') }}
           APP_JSON: ${{ hashFiles('source/apps/form/app.json') }}
           APP_CONFIG: ${{ hashFiles('source/apps/form/app.config.ts', 'source/apps/form/scripts/ship-config.cjs') }}
           MODULES_NATIVE: ${{ hashFiles('source/apps/form/modules/**/*.podspec', 'source/apps/form/modules/**/app.plugin.*', 'source/apps/form/modules/**/expo-module.config.json') }}
-          DRIVER: ${{ hashFiles('source/apps/form/scripts/ci-ios-simulator.py') }}
-          API_LOCK: ${{ hashFiles('source/services/api/package-lock.json') }}
         shell: bash
         run: |
-          [[ "$LOCK" =~ ^[0-9a-f]{64}$ && "$DRIVER" =~ ^[0-9a-f]{64}$ && "$API_LOCK" =~ ^[0-9a-f]{64}$ && "$APP_JSON" =~ ^[0-9a-f]{64}$ && "$APP_CONFIG" =~ ^[0-9a-f]{64}$ && "$MODULES_NATIVE" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          echo "Runner image: $ImageOS ${ImageVersion:-unknown}" >&2
+          if [[ "$CACHE_ALLOWED" != true ]]; then
+            echo "Cache disabled: unverified provenance" >&2
+            exit 0
+          fi
+          for digest in "$LOCK" "$PACKAGE" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE"; do
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          done
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           xcodebuild -version > "$tmp/xcode" & p_xcode=$!
@@ -102,22 +114,17 @@ jobs:
           sdk="$(<"$tmp/sdk")"
           node="$(<"$tmp/node")"
           pods="$(<"$tmp/pods")"
-          for value in "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods"; do
+          [[ "$node" == "v$NODE_VERSION" && "$node" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          for value in "$ImageOS" "$xcode" "$sdk" "$pods"; do
             [[ -n "$value" ]] || exit 0
           done
-          toolchain="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
-          [[ "$toolchain" =~ ^[0-9a-f]{16}$ ]] || exit 0
           sim_driver="${SIM_DRIVER:-source/apps/form/scripts/ci-ios-simulator.py}"
-          if compatible_driver="$(python3 -B "$sim_driver" --cache-key-driver "$DRIVER" 2>/dev/null)" &&
-             [[ "$compatible_driver" =~ ^[0-9a-f]{64}$ ]]; then
-            DRIVER="$compatible_driver"
-          fi
-          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$pods" "$LOCK" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$DRIVER" | shasum -a 256 | cut -c1-16)"
-          [[ "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
-          sim_spec="$(python3 -B -c 'import ast, pathlib, sys; t = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")); v = {n.targets[0].id: ast.literal_eval(n.value) for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("SIMULATOR_RUNTIME", "SIMULATOR_DEVICE_TYPE", "SLIM_SIMULATOR_DISABLED_JOBS")}; assert len(v) == 3; print("\n".join([v["SIMULATOR_RUNTIME"], v["SIMULATOR_DEVICE_TYPE"], *v["SLIM_SIMULATOR_DISABLED_JOBS"]]))' "$sim_driver")" || exit 0
-          sim_image="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$xcode" "$sdk" "$sim_spec" | shasum -a 256 | cut -c1-16)"
-          [[ "$sim_image" =~ ^[0-9a-f]{16}$ ]] || exit 0
-          printf 'toolchain=%s\nlock=%s\ndriver=%s\napi_lock=%s\nprebuilt_pods=%s\nsim_image=%s\n' "$toolchain" "$LOCK" "$DRIVER" "$API_LOCK" "$prebuilt_pods" "$sim_image" >> "$GITHUB_OUTPUT"
+          epoch="$(python3 -B "$sim_driver" --cache-epoch)" || exit 0
+          [[ "$epoch" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          toolchain="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
+          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$PACKAGE" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$epoch" | shasum -a 256 | cut -c1-16)"
+          [[ "$toolchain" =~ ^[0-9a-f]{16}$ && "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
+          printf 'toolchain=%s\nlock=%s\nnode=%s\nprebuilt_pods=%s\n' "$toolchain" "$LOCK" "$NODE_VERSION" "$prebuilt_pods" >> "$GITHUB_OUTPUT"
       - name: Restore verified download caches
         id: downloads
         if: steps.cache_keys.outputs.toolchain != ''
@@ -136,31 +143,19 @@ jobs:
         if: steps.cache_keys.outputs.toolchain != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: |
-            ~/.lift-ios-cache/xcode-cas
-            ~/.lift-ios-cache/metro-cache
-          key: lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}
+          path: ~/.lift-ios-cache/xcode-cas
+          key: lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}
           restore-keys: |
-            lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-
-      # Exact-key prebuilt pod static archives and ExpoModulesJSI slice (no restore-keys fallback).
+            lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-
       - name: Restore verified prebuilt pod archives
         id: prebuilt_pods
-        if: steps.cache_keys.outputs.prebuilt_pods != ''
+        if: steps.cache_keys.outputs.toolchain != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.lift-ios-cache/prebuilt-pods
             ~/.lift-ios-cache/expo-modules-jsi
           key: lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}
-      # Read-only pre-migrated shut-down simulator container seeded by form-ios-simulator.yml.
-      - name: Restore pre-migrated simulator container
-        id: sim_image
-        if: steps.cache_keys.outputs.sim_image != ''
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ~/.lift-ios-cache/sim-image
-          key: lift-ios-simimg-v2-${{ steps.cache_keys.outputs.sim_image }}
-      # Strictly read-only Maestro CLI cache seeded by form-ios-simulator.yml's trusted seed job.
       - name: Restore verified Maestro CLI cache
         id: maestro_cache
         if: steps.cache_keys.outputs.toolchain != ''
@@ -173,17 +168,14 @@ jobs:
         timeout-minutes: 75
         env:
           TOOLCHAIN: ${{ steps.cache_keys.outputs.toolchain }}
-          SIM_IMAGE_KEY: ${{ steps.cache_keys.outputs.sim_image }}
           DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
           COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
           PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
-          SIM_IMAGE_MATCHED: ${{ steps.sim_image.outputs.cache-matched-key }}
           MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
         shell: bash
         run: |
           root="$HOME/.lift-ios-cache"
           cache_args=()
-          sim_image_args=()
           # A partial extraction can leave files even when the action reported a miss.
           cache_dir_ready() {
             local dir="$root/$1"
@@ -194,60 +186,27 @@ jobs:
              cache_dir_ready react-native "$DOWNLOAD_MATCHED" &&
              cache_dir_ready expo-template "$DOWNLOAD_MATCHED" &&
              cache_dir_ready xcode-cas "$COMPILER_MATCHED" &&
-             cache_dir_ready metro-cache "$COMPILER_MATCHED" &&
              cache_dir_ready prebuilt-pods "$PREBUILT_PODS_MATCHED" &&
              cache_dir_ready expo-modules-jsi "$PREBUILT_PODS_MATCHED"; then
             cache_args=(--cache-root "$root")
             echo 'cache_usable=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ -n "$SIM_IMAGE_KEY" && ! -L "$root" && ( ! -e "$root" || -d "$root" ) ]] &&
-             cache_dir_ready sim-image "$SIM_IMAGE_MATCHED"; then
-            sim_image_args=(--sim-image-cache "$root/sim-image")
-            echo 'sim_image_usable=true' >> "$GITHUB_OUTPUT"
-          fi
           maestro_root="$HOME/.lift-maestro-cache"
           if [[ -n "$TOOLCHAIN" && -n "$MAESTRO_MATCHED" && ! -L "$maestro_root" && -d "$maestro_root" ]]; then
             export LIFT_MAESTRO_CACHE_DIR="$maestro_root"
-            echo 'maestro_cache_usable=true' >> "$GITHUB_OUTPUT"
           fi
-          python3 source/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 "${cache_args[@]}" "${sim_image_args[@]}"
+          python3 source/apps/form/scripts/ci-ios-simulator.py --mode e2e --source source --output evidence --scratch-parent "$GITHUB_WORKSPACE" --sha "$SOURCE_SHA" --jobs 2 "${cache_args[@]}"
       - name: Report archive restores and compiler reuse
         if: always()
         env:
-          DOWNLOAD_HIT: ${{ steps.downloads.outputs.cache-hit }}
-          DOWNLOAD_MATCHED: ${{ steps.downloads.outputs.cache-matched-key }}
-          COMPILER_HIT: ${{ steps.compiler.outputs.cache-hit }}
-          COMPILER_MATCHED: ${{ steps.compiler.outputs.cache-matched-key }}
-          PREBUILT_PODS_HIT: ${{ steps.prebuilt_pods.outputs.cache-hit }}
-          PREBUILT_PODS_MATCHED: ${{ steps.prebuilt_pods.outputs.cache-matched-key }}
-          SIM_IMAGE_HIT: ${{ steps.sim_image.outputs.cache-hit }}
-          SIM_IMAGE_MATCHED: ${{ steps.sim_image.outputs.cache-matched-key }}
-          MAESTRO_HIT: ${{ steps.maestro_cache.outputs.cache-hit }}
-          MAESTRO_MATCHED: ${{ steps.maestro_cache.outputs.cache-matched-key }}
+          DOWNLOADS: ${{ steps.downloads.outcome != 'success' && 'n/a' || steps.downloads.outputs.cache-hit == 'true' && 'hit' || steps.downloads.outputs.cache-matched-key && 'prefix' || 'miss' }}
+          COMPILER: ${{ steps.compiler.outcome != 'success' && 'n/a' || steps.compiler.outputs.cache-hit == 'true' && 'hit' || steps.compiler.outputs.cache-matched-key && 'prefix' || 'miss' }}
+          PREBUILT_PODS: ${{ steps.prebuilt_pods.outcome != 'success' && 'n/a' || steps.prebuilt_pods.outputs.cache-hit == 'true' && 'hit' || steps.prebuilt_pods.outputs.cache-matched-key && 'prefix' || 'miss' }}
+          MAESTRO: ${{ steps.maestro_cache.outcome != 'success' && 'n/a' || steps.maestro_cache.outputs.cache-hit == 'true' && 'hit' || steps.maestro_cache.outputs.cache-matched-key && 'prefix' || 'miss' }}
           CACHE_USABLE: ${{ steps.native_build.outputs.cache_usable }}
-          SIM_IMAGE_USABLE: ${{ steps.native_build.outputs.sim_image_usable }}
-          MAESTRO_CACHE_USABLE: ${{ steps.native_build.outputs.maestro_cache_usable }}
         shell: bash
         run: |
-          {
-            printf 'Archive restores — downloads=%s (matched=%s) compiler=%s (matched=%s) prebuilt_pods=%s (matched=%s) sim_image=%s (matched=%s) maestro=%s (matched=%s) cache_root_enabled=%s sim_image_enabled=%s maestro_cache_enabled=%s\n' \
-              "${DOWNLOAD_HIT:-false}" "${DOWNLOAD_MATCHED:-none}" "${COMPILER_HIT:-false}" "${COMPILER_MATCHED:-none}" \
-              "${PREBUILT_PODS_HIT:-false}" "${PREBUILT_PODS_MATCHED:-none}" \
-              "${SIM_IMAGE_HIT:-false}" "${SIM_IMAGE_MATCHED:-none}" "${MAESTRO_HIT:-false}" "${MAESTRO_MATCHED:-none}" \
-              "${CACHE_USABLE:-false}" "${SIM_IMAGE_USABLE:-false}" "${MAESTRO_CACHE_USABLE:-false}"
-            # Xcode can print both an LLVM CAS diagnostic and a bare hit/miss for one key.
-            if [[ -f evidence/xcodebuild.log ]]; then
-              awk '/^note: replayed cache hit: / { sub(/replayed /, "") }
-                   /^note: cache (hit|miss): llvmcas:\/\/[0-9a-f]+( |$)/ && length($4) == 74 {
-                     if (!seen[$3,$4]++) count[$3]++
-                   }
-                   END {
-                     if (count["hit:"] + count["miss:"])
-                       printf "Distinct compiler CAS keys — hits=%d misses=%d\n", count["hit:"], count["miss:"]
-                     else print "Distinct compiler CAS keys unavailable"
-                   }' evidence/xcodebuild.log
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B tooling/apps/form/scripts/ci-ios-simulator.py --cache-summary | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Retain app and same-run journey evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
