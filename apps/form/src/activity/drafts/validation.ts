@@ -133,6 +133,9 @@ export function sanitizeActivityDate(value: unknown): ActivityDate {
   return { localDate: date.localDate, timeZone: date.timeZone, calendar: 'iso8601', capturedAt: date.capturedAt, referenceLocalDate: date.referenceLocalDate, confirmed: true,
     source: enumeration(date.source, ['selected', 'spokenExplicit', 'spokenRelative', 'captureDefault'] as const, 'date.source') };
 }
+function metricIssuePath(path: string): string {
+  return path.replace(/\.(\d+)(?=\.|$)/g, '[$1]');
+}
 // Exact shape validation precedes serialization/dispatch. Semantic no-save origin is enforced by root's trusted data flow.
 export function sanitizeActivityWrite(value: unknown): ActivityWrite {
   const object = strictObject(value, ['date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues'], ['date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues']);
@@ -140,12 +143,12 @@ export function sanitizeActivityWrite(value: unknown): ActivityWrite {
   const items = sanitizeActivityItems(object.items);
   const acknowledgedIssues = array(object.acknowledgedIssues, 0, 100, 'acknowledgedIssues').map((raw, index) => {
     const issue = strictObject(raw, ['fieldPath', 'code'], ['fieldPath', 'code'], `acknowledgedIssues.${index}`);
-    const fieldPath = boundedText(issue.fieldPath, 1, 120, `acknowledgedIssues.${index}.fieldPath`);
-    if (fieldPath && !/^items\.\d+(?:\.(?:durationSeconds|distance|pace|speed|splits|splitCoverage)(?:\.\d+)?)?$/.test(fieldPath)) fail('acknowledgedIssues', 'invalid_issue_path');
+    const fieldPath = metricIssuePath(boundedText(issue.fieldPath, 1, 120, `acknowledgedIssues.${index}.fieldPath`));
+    if (fieldPath.length > 120 || !/^items\[\d+\](?:\.(?:durationSeconds|distance|pace|speed|splits|splitCoverage)(?:\[\d+\])?)?$/.test(fieldPath)) fail('acknowledgedIssues', 'invalid_issue_path');
     return { fieldPath, code: enumeration(issue.code, ['approximateMetrics', 'possibleDuplicate'] as const, 'acknowledgedIssues') };
   });
   for (const [index, item] of items.entries()) for (const conflict of metricConflicts(item)) {
-    const fieldPath = `items.${index}${conflict.fieldPath ? `.${conflict.fieldPath}` : ''}`;
+    const fieldPath = metricIssuePath(`items.${index}${conflict.fieldPath ? `.${conflict.fieldPath}` : ''}`);
     if (!acknowledgedIssues.some(issue => issue.code === 'approximateMetrics' && issue.fieldPath === fieldPath)) fail(fieldPath, 'metric_conflict');
   }
   return { date: sanitizeActivityDate(object.date), kind: enumeration(object.kind, ['workout', 'exerciseSnack'] as const, 'kind'), items, performedConfirmed: true,
