@@ -18,6 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Single job keeps the required check name active (never skipped) on PRs and
+  # build/lift pushes. PRs only restore caches; only verified build/lift push or
+  # workflow_dispatch runs publish missing keys.
   public-checks:
     name: Public app, API and portable checks
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
@@ -47,24 +50,29 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: |
-            services/api/package-lock.json
-            apps/form/package-lock.json
       - name: Check CI placement contract
         run: python3 -B scripts/ci-placement.test.py
-      - name: Cache Jest transform output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - name: Restore npm package cache
+        id: npm_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ~/.lift-jest-cache
-          key: jest-checks-v1-${{ runner.os }}-node24-${{ hashFiles('apps/form/package-lock.json', 'apps/form/jest.config.cjs', 'apps/form/tests/renderer/setup.ts', 'apps/form/tests/renderer/resolver.cjs', 'apps/form/babel.config.*') }}
+          path: &npm_cache_path ~/.npm
+          key: &npm_cache_key npm-public-v1-${{ runner.os }}-node24-${{ hashFiles('services/api/package-lock.json', 'apps/form/package-lock.json') }}
+          restore-keys: |
+            npm-public-v1-${{ runner.os }}-node24-
+      - name: Restore Jest transform output
+        id: jest_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &jest_cache_path ~/.lift-jest-cache
+          key: &jest_cache_key jest-checks-v1-${{ runner.os }}-node24-${{ hashFiles('apps/form/package-lock.json', 'apps/form/jest.config.cjs', 'apps/form/tests/renderer/setup.ts', 'apps/form/tests/renderer/resolver.cjs', 'apps/form/babel.config.*') }}
           restore-keys: |
             jest-checks-v1-${{ runner.os }}-node24-
       - name: Run named public groups with locked dependencies
         shell: bash
         run: |
           orig_home="$HOME"
-          npm_cache="$(npm config get cache)"
+          npm_cache="$orig_home/.npm"
           jest_cache="$orig_home/.lift-jest-cache"
           ci_tmp=""
           ram_home=""
@@ -114,3 +122,15 @@ jobs:
           path: public-check-evidence/
           retention-days: 1
           if-no-files-found: error
+      - name: Save npm package cache
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' && github.ref == 'refs/heads/build/lift' && steps.npm_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *npm_cache_path
+          key: *npm_cache_key
+      - name: Save Jest transform output
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' && github.ref == 'refs/heads/build/lift' && steps.jest_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *jest_cache_path
+          key: *jest_cache_key
