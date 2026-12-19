@@ -3,9 +3,9 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { icons, type IconName } from './generatedicons';
-import { activeWidth, dividerColor, t, Txt, tones, useEnv, type TextTone, type TypeRole } from './theme';
+import { activeWidth, dividerColor, t, TABULAR_NUMS, Txt, tones, useEnv, type TextTone, type TypeRole } from './theme';
 import { useCapture } from './capture';
 import type { DayInfo, StatusText, Tone, Week } from './model';
 
@@ -13,6 +13,8 @@ const C = t.color;
 const L = t.layout;
 const easeOut = Easing.bezier(...t.motion.easing.out);
 const linear = Easing.bezier(...t.motion.easing.linear);
+const ON = t.motion.opacity.visible;
+const OFF = t.motion.opacity.hidden;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
 /** View that registers its a11y id for capture and focus. */
@@ -66,14 +68,23 @@ export function TabBar({ current, onSelect, bottomInset, id = 'b.tabbar', tabIds
   );
 }
 function Tab({ tab, selected, onSelect, id }: { tab: (typeof TABS)[number]; selected: boolean; onSelect?: (tab: TabId) => void; id?: string }) {
+  const env = useEnv();
   const capture = useCapture(id);
   const color = selected ? C.text.primary : C.text.secondary;
+  // Selection choreography: the outgoing underline draws in toward its centre while the incoming one
+  // draws out from its centre, over motion.duration.state; Reduce Motion swaps them immediately.
+  const mark = useSharedValue<number>(selected ? ON : OFF);
+  useEffect(() => {
+    const to = selected ? ON : OFF;
+    mark.value = env.reduceMotion ? to : withTiming(to, { duration: t.motion.duration.state, easing: easeOut });
+  }, [selected, env.reduceMotion, mark]);
+  const markStyle = useAnimatedStyle(() => ({ opacity: mark.value, transform: [{ scaleX: mark.value }] }));
   return (
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="tab" accessibilityLabel={tab.label}
-      accessibilityState={{ selected }} onPress={() => onSelect?.(tab.id)} style={s.tab}>
+      accessibilityState={{ selected }} onPress={() => onSelect?.(tab.id)} style={({ pressed }) => [s.tab, pressed && s.tabPressed]}>
       <Icon name={tab.id} size={L.tabBar.iconSize} color={color} />
       <Txt type="tab" tone={selected ? 'primary' : 'secondary'} {...hidden}>{tab.label}</Txt>
-      <View style={[s.tabMark, { backgroundColor: selected ? C.text.primary : C.overlay.transparent }]} />
+      <Animated.View testID={id ? `${id}.mark` : undefined} style={[s.tabMark, markStyle]} {...hidden} />
     </Pressable>
   );
 }
@@ -103,17 +114,65 @@ const LABEL_SURFACE: Record<Tone, string> = {
   plain: C.overlay.transparent, current: C.surface.paper, recorded: C.status.recordedSurface,
   attention: C.status.attentionSurface, error: C.status.errorSurface,
 };
-export function StatusLabel({ tone = 'plain', text, icon, id }: StatusText & { id?: string }) {
+/** Length of a path made only of move and line commands, relative or absolute: the check's two strokes. */
+function polylineLength(d: string) {
+  let x = 0, y = 0, length = 0, relative = false, started = false;
+  for (const [, command, px, py] of d.matchAll(/([MmLl])|(-?\d*\.?\d+)[\s,]*(-?\d*\.?\d+)/g)) {
+    if (command) { relative = command === command.toLowerCase(); continue; }
+    const nx = (relative ? x : 0) + Number(px), ny = (relative ? y : 0) + Number(py);
+    if (started) length += Math.hypot(nx - x, ny - y);
+    x = nx; y = ny; started = true;
+  }
+  return length;
+}
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const CHECK = icons.check;
+const CHECK_LENGTH = polylineLength(CHECK.d);
+// The gap outlasts the stroke by its own width, so the round cap of the undrawn stroke stays off the page.
+const CHECK_DASH = CHECK_LENGTH + t.stroke.icon;
+
+/**
+ * The recorded check, drawn along its stroke over motion.duration.state: short leg first, then the long one, the way
+ * a check is written. `delay` holds the draw back until something else has landed (a row filing into the ledger).
+ */
+function DrawnCheck({ size, color, delay = t.motion.duration.instant }: { size: number; color: string; delay?: number }) {
+  const progress = useSharedValue<number>(OFF);
+  useEffect(() => {
+    const draw = withTiming(ON, { duration: t.motion.duration.state, easing: easeOut });
+    progress.value = delay > t.motion.duration.instant ? withDelay(delay, draw) : draw;
+  }, [delay, progress]);
+  const animatedProps = useAnimatedProps(() => ({ strokeDashoffset: (ON - progress.value) * CHECK_DASH }));
+  return (
+    <Svg width={size} height={size} viewBox={CHECK.viewBox} fill="none" pointerEvents="none" {...hidden}>
+      <AnimatedPath d={CHECK.d} stroke={color} strokeWidth={t.stroke.icon} strokeLinecap={CHECK.strokeLinecap} strokeLinejoin={CHECK.strokeLinejoin}
+        fill="none" strokeDasharray={[CHECK_LENGTH, CHECK_DASH]} animatedProps={animatedProps} />
+    </Svg>
+  );
+}
+
+/**
+ * A check that arrives while its label is on screen (a set just recorded, a station just completed) is drawn; one
+ * that was already there when the label appeared rests, so returning to a page never replays it. `fresh` draws the
+ * check of a label that mounts with it (the row a finished session files into), after `drawDelay`. Reduce Motion:
+ * the check is simply there, on the same frame as the words.
+ */
+export function StatusLabel({ tone = 'plain', text, icon, id, fresh, drawDelay }: StatusText & { id?: string; fresh?: boolean; drawDelay?: number }) {
   const env = useEnv();
   const current = tone === 'current';
+  const [shown, setShown] = useState(icon);
+  const [arrived, setArrived] = useState(!!fresh && icon === 'check');
+  if (shown !== icon) { setShown(icon); setArrived(icon === 'check'); }
+  const color = tones[LABEL_TONE[tone]];
   return (
     <Box id={id} style={[s.label, {
       backgroundColor: LABEL_SURFACE[tone],
       borderColor: current ? C.border.active : C.overlay.transparent,
       borderWidth: current ? activeWidth(env) : t.stroke.control,
     }, tone === 'plain' && s.labelPlain]}>
-      {icon ? <Icon name={icon} size={L.statusLabel.iconSize} color={tones[LABEL_TONE[tone]]} /> : null}
-      <Txt type="support" tone={LABEL_TONE[tone]}>{text}</Txt>
+      {!icon ? null : icon === 'check' && arrived && !env.reduceMotion
+        ? <DrawnCheck size={L.statusLabel.iconSize} color={color} delay={drawDelay} />
+        : <Icon name={icon} size={L.statusLabel.iconSize} color={color} />}
+      <Txt type="support" tone={LABEL_TONE[tone]} style={s.shrink}>{text}</Txt>
     </Box>
   );
 }
@@ -153,7 +212,7 @@ export function SessionBoard(o: BoardProps) {
       <View style={s.boardBody}>
         <View style={s.boardTop}>
           <Txt type="support" tone="secondary">{o.label}</Txt>
-          {o.minutes ? <Txt type="sectionTitle" accessibilityLabel={`${o.minutes} minutes`}>{o.minutes} min</Txt> : null}
+          {o.minutes ? <Txt type="sectionTitle" tabular accessibilityLabel={`${o.minutes} minutes`}>{o.minutes} min</Txt> : null}
         </View>
         <Txt type={o.titleType ?? 'display'} accessibilityRole={o.kind === 'error' ? 'alert' : 'header'}>{o.title}</Txt>
         {o.counts?.length ? <Counts items={o.counts} /> : null}
@@ -217,9 +276,14 @@ export function TrainingRow(o: TrainingRowProps) {
 }
 
 // ---------- CMP-08 week schedule row ----------
-export function WeekRow({ info, id, selected, selectable, onPress }: { info: DayInfo; id?: string; selected?: boolean; selectable?: boolean; onPress?: () => void }) {
+// A session that Finish just recorded files into the ledger (`filing`): its row arrives with the filing motion the
+// workout summary used, and the Recorded check is drawn once the row has landed. Reduce Motion: a short crossfade
+// with no travel, and the check is there from the start. Recorded rows always carry the animated wrapper, so the
+// row is not remounted (and focus is not lost) when the filing is over.
+export function WeekRow({ info, id, selected, selectable, onPress, filing }: { info: DayInfo; id?: string; selected?: boolean; selectable?: boolean; onPress?: () => void; filing?: boolean }) {
   const env = useEnv();
   const capture = useCapture(id);
+  const filed = useFiling(!!filing);
   const rest = info.kind === 'rest';
   const spoken = `${info.longDate}, ${rest ? 'rest day' : `${info.title}${info.fact ? ', ' + info.fact : ''}, ${info.status.text}`}${selected ? ', selected' : ''}`;
   const style = [s.row, s.rowWeek, rest && s.rowCompact, env.stacked && s.wrap, { borderBottomColor: dividerColor(env) },
@@ -243,19 +307,17 @@ export function WeekRow({ info, id, selected, selectable, onPress }: { info: Day
         {info.fact ? <Txt type="support" tone="secondary">{info.fact}</Txt> : null}
       </View>
       <View style={[s.rowTrail, env.stacked && s.rowTrailStacked]} {...hidden}>
-        <StatusLabel {...info.status} />
+        <StatusLabel {...info.status} fresh={filing} drawDelay={filing ? t.motion.duration.filing : undefined} />
         {onPress ? <Icon name="chevron-right" size={L.icon.inline} color={C.text.secondary} /> : null}
       </View>
     </>
   );
-  if (onPress) {
-    return (
-      <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="button" accessibilityLabel={spoken}
-        accessibilityState={selectable ? { selected: !!selected } : undefined} onPress={onPress}
-        style={({ pressed }) => [style, pressed && !selected && s.pressed]}>{content}</Pressable>
-    );
-  }
-  return <View ref={capture.ref} onLayout={capture.onLayout} testID={id} accessible accessibilityLabel={spoken} style={style}>{content}</View>;
+  const row = onPress ? (
+    <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="button" accessibilityLabel={spoken}
+      accessibilityState={selectable ? { selected: !!selected } : undefined} onPress={onPress}
+      style={({ pressed }) => [style, pressed && !selected && s.pressed]}>{content}</Pressable>
+  ) : <View ref={capture.ref} onLayout={capture.onLayout} testID={id} accessible accessibilityLabel={spoken} style={style}>{content}</View>;
+  return info.kind === 'recorded' ? <Animated.View testID={id ? `${id}.filing` : undefined} style={filed}>{row}</Animated.View> : row;
 }
 
 // ---------- CMP-06 primary button ----------
@@ -296,7 +358,7 @@ export function OutlineAction({ label, onPress, id, icon, full }: { label: strin
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => [s.outline, { borderWidth: activeWidth(env) }, full && s.fullWidth, pressed && s.pressed]}>
       {icon ? <Icon name={icon} size={L.icon.inline} /> : null}
-      <Txt type="control" style={s.centerText}>{label}</Txt>
+      <Txt type="control" style={[s.centerText, s.shrink]}>{label}</Txt>
     </Pressable>
   );
 }
@@ -319,22 +381,22 @@ export function Segment<V extends string>({ label, id, items, selected, onSelect
 }) {
   const env = useEnv();
   return (
-    <Box id={id} accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segment, { borderColor: dividerColor(env) }]}>
+    <Box id={id} accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segment, env.stacked && s.segmentStacked, { borderColor: dividerColor(env) }]}>
       {items.map((item) => {
         const on = item.value === selected;
         return (
-          <SegmentItem key={item.value} id={item.id} label={item.label} on={on} onPress={() => onSelect?.(item.value)} />
+          <SegmentItem key={item.value} id={item.id} label={item.label} on={on} stacked={env.stacked} onPress={() => onSelect?.(item.value)} />
         );
       })}
     </Box>
   );
 }
-function SegmentItem({ id, label, on, onPress }: { id?: string; label: string; on: boolean; onPress: () => void }) {
+function SegmentItem({ id, label, on, stacked, onPress }: { id?: string; label: string; on: boolean; stacked: boolean; onPress: () => void }) {
   const capture = useCapture(id);
   return (
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="radio" accessibilityLabel={label}
       accessibilityState={{ checked: on }} onPress={onPress}
-      style={[s.segmentItem, on && s.segmentItemOn]}>
+      style={({ pressed }) => [s.segmentItem, stacked && s.segmentItemStacked, on && s.segmentItemOn, pressed && !on && s.segmentItemPressed]}>
       <Txt type="control" style={s.centerText}>{label}</Txt>
     </Pressable>
   );
@@ -372,7 +434,7 @@ export function NumericEntry(o: EntryProps) {
               style={[s.entryInput, { fontFamily: env.webLarge ? t.dynamicType.accessibilityLarge.number.fontFamily : t.type.number.fontFamily,
                 fontSize: env.webLarge ? t.dynamicType.accessibilityLarge.number.fontSize : t.type.number.fontSize,
                 lineHeight: env.webLarge ? t.dynamicType.accessibilityLarge.number.lineHeight : t.type.number.lineHeight,
-                letterSpacing: t.type.number.letterSpacing, color: C.text.primary }]}
+                letterSpacing: t.type.number.letterSpacing, fontVariant: TABULAR_NUMS, color: C.text.primary }]}
             />
             <Txt type="support" tone="secondary" {...hidden}>{o.unit}</Txt>
             {ring ? <View pointerEvents="none" style={[s.entryRing, { borderColor: ring }]} /> : null}
@@ -397,7 +459,7 @@ export function SetRow({ ordinal, title, valuesType = 'rowTitle', valuesTone = '
   const env = useEnv();
   return (
     <Box id={id} accessible accessibilityLabel={ariaLabel} style={[s.set, { borderBottomColor: dividerColor(env) }, current && s.setCurrent, env.stacked && s.wrap]}>
-      <Txt type="sectionTitle" style={s.setOrdinal} {...hidden}>{ordinal}</Txt>
+      <Txt type="sectionTitle" tabular style={s.setOrdinal} {...hidden}>{ordinal}</Txt>
       <View style={s.setMain} {...hidden}><Txt type={valuesType} tone={valuesTone}>{title}</Txt></View>
       <View style={[s.setStatus, env.stacked && s.setStatusStacked]} {...hidden}><StatusLabel {...status} /></View>
     </Box>
@@ -462,8 +524,8 @@ export function Compare({ id, before, after, rows }: { id?: string; before: stri
       {rows.map((r) => (
         <View key={r.label} style={rowStyle} accessible accessibilityLabel={`${r.label}: ${before.toLowerCase()} ${r.from}, ${after.toLowerCase()} ${r.to}`}>
           <Txt type="body" style={s.compareLabel}>{r.label}</Txt>
-          <Txt type="body" tone="secondary" style={value}>{r.from}</Txt>
-          <Txt type="bodyStrong" style={value}>{r.to}</Txt>
+          <Txt type="body" tone="secondary" tabular style={value}>{r.from}</Txt>
+          <Txt type="bodyStrong" tabular style={value}>{r.to}</Txt>
         </View>
       ))}
     </Box>
@@ -527,12 +589,12 @@ export function Chart({ weeks, metric, selected, max, unit, onSelect, id = 'b.pr
       ))}
       {env.stacked ? (
         <View style={s.chartScaleStacked} {...hidden}>
-          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary">0</Txt><Txt type="caption" tone="secondary">{max} {unit}</Txt></View>
+          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary" tabular>0</Txt><Txt type="caption" tone="secondary" tabular>{max} {unit}</Txt></View>
         </View>
       ) : (
         <View style={s.chartScale} {...hidden}>
           <View style={s.chartLabel} />
-          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary">0</Txt><Txt type="caption" tone="secondary">{max} {unit}</Txt></View>
+          <View style={s.chartScaleTrack}><Txt type="caption" tone="secondary" tabular>0</Txt><Txt type="caption" tone="secondary" tabular>{max} {unit}</Txt></View>
           <View style={s.chartValue} />
         </View>
       )}
@@ -551,7 +613,7 @@ function ChartRow({ week, value, max, unit, selected, id, onPress }: {
   }, [pct, env.reduceMotion, width]);
   const bar = useAnimatedStyle(() => ({ width: `${width.value}%` as `${number}%` }));
   const label = <Txt type="bodyStrong" style={env.stacked ? s.grow : s.chartLabel}>{week.label}</Txt>;
-  const valueText = <Txt type="bodyStrong" style={[s.chartValueText, !env.stacked && s.chartValue]}>{value}</Txt>;
+  const valueText = <Txt type="bodyStrong" tabular style={[s.chartValueText, !env.stacked && s.chartValue]}>{value}</Txt>;
   const track = (
     <View style={[s.chartTrack, env.stacked && s.chartTrackStacked]}>
       {value > 0 ? <Animated.View style={[s.chartBar, bar]} /> : null}
@@ -560,7 +622,7 @@ function ChartRow({ week, value, max, unit, selected, id, onPress }: {
   return (
     <Pressable ref={capture.ref} onLayout={capture.onLayout} testID={id} accessibilityRole="button"
       accessibilityLabel={`Week of ${week.label}, ${value} ${unit}${selected ? ', selected' : ''}`} accessibilityState={{ selected }}
-      onPress={onPress} style={[s.chartRow, env.stacked && s.chartRowStacked, selected && s.rowSelected]}>
+      onPress={onPress} style={({ pressed }) => [s.chartRow, env.stacked && s.chartRowStacked, selected && s.rowSelected, pressed && !selected && s.pressed]}>
       {selected ? <View style={s.selectionRule} /> : null}
       {env.stacked ? <><View style={s.chartStackHead} {...hidden}>{label}{valueText}</View><View style={s.fullWidth} {...hidden}>{track}</View></>
         : <View style={s.chartInline} {...hidden}>{label}{track}{valueText}</View>}
@@ -603,23 +665,33 @@ export function useFadeIn() {
   return useAnimatedStyle(() => ({ opacity: opacity.value }));
 }
 
-// ---------- CMP-19 session summary ----------
-export function Summary({ title, count, countLabel, note, filing }: { title: string; count: number; countLabel: string; note?: string; filing?: boolean }) {
+/**
+ * The filing motion: a record settles into place from motion.travel.filing above, fading in over
+ * motion.duration.filing. The workout summary files this way, and so does the session's row in the week ledger.
+ * Without `animate` the record is simply at rest.
+ */
+export function useFiling(animate: boolean) {
   const env = useEnv();
-  const animate = !!filing;
-  const opacity = useSharedValue(animate ? t.motion.opacity.hidden : t.motion.opacity.visible);
-  const travel = useSharedValue(animate && !env.reduceMotion ? -t.motion.travel.filing : t.motion.travel.reduced);
+  const opacity = useSharedValue<number>(animate ? t.motion.opacity.hidden : t.motion.opacity.visible);
+  const travel = useSharedValue<number>(animate && !env.reduceMotion ? -t.motion.travel.filing : t.motion.travel.reduced);
   useEffect(() => {
     if (!animate) return;
     if (env.reduceMotion) {
-      // R22: Reduce Motion keeps a 120 ms linear crossfade with no travel.
+      // R22: Reduce Motion keeps a 120 ms linear crossfade with no travel; assigning the rest value
+      // also stops a travel already in flight when Reduce Motion turns on mid-filing.
+      travel.value = t.motion.travel.reduced;
       opacity.value = withTiming(t.motion.opacity.visible, { duration: t.motion.duration.reduced, easing: linear });
     } else {
       opacity.value = withTiming(t.motion.opacity.visible, { duration: t.motion.duration.filing, easing: easeOut });
       travel.value = withTiming(t.motion.travel.reduced, { duration: t.motion.duration.filing, easing: easeOut });
     }
   }, [animate, env.reduceMotion, opacity, travel]);
-  const style = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: travel.value }] }));
+  return useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: travel.value }] }));
+}
+
+// ---------- CMP-19 session summary ----------
+export function Summary({ title, count, countLabel, note, filing }: { title: string; count: number; countLabel: string; note?: string; filing?: boolean }) {
+  const style = useFiling(!!filing);
   return (
     <Animated.View style={style}>
       <Box id="b.workout.summary" style={s.summary} accessibilityLabel={title}>
@@ -671,7 +743,11 @@ const s = StyleSheet.create({
     backgroundColor: C.surface.paper, borderTopWidth: t.stroke.divider,
   },
   tab: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: L.tabBar.contentHeight, alignItems: 'center', justifyContent: 'flex-start', gap: L.tabBar.iconLabelGap },
-  tabMark: { width: L.tabBar.selectionWidth, height: L.tabBar.selectionHeight, marginTop: L.tabBar.selectionGap, borderRadius: t.radius.none },
+  tabPressed: { backgroundColor: C.surface.subtle, borderRadius: t.radius.control, borderCurve: 'continuous' },
+  tabMark: {
+    width: L.tabBar.selectionWidth, height: L.tabBar.selectionHeight, marginTop: L.tabBar.selectionGap, borderRadius: t.radius.none,
+    backgroundColor: C.text.primary,
+  },
 
   dock: {
     minHeight: L.dock.minHeight, paddingVertical: L.dock.verticalPadding, paddingHorizontal: L.dock.horizontalPadding,
@@ -734,8 +810,10 @@ const s = StyleSheet.create({
     borderRadius: t.radius.control, borderCurve: 'continuous',
   },
   link: { flexDirection: 'row', alignItems: 'center', gap: t.space.xs, minHeight: L.secondaryAction.minHeight, padding: t.space.none },
+  // Never wider than its row: at accessibility sizes a label longer than the line wraps inside the outline instead of
+  // running past the screen edge.
   outline: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.sm, minHeight: L.secondaryAction.minHeight,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.sm, minHeight: L.secondaryAction.minHeight, maxWidth: '100%',
     paddingVertical: L.secondaryAction.paddingVertical, paddingHorizontal: L.secondaryAction.paddingHorizontal,
     borderColor: C.border.active, borderRadius: t.radius.control, borderCurve: 'continuous', backgroundColor: C.surface.paper,
   },
@@ -753,6 +831,9 @@ const s = StyleSheet.create({
     borderRadius: L.segment.innerRadius, borderCurve: 'continuous', borderWidth: t.stroke.control, borderColor: C.overlay.transparent,
   },
   segmentItemOn: { backgroundColor: C.surface.paper, borderColor: C.border.control },
+  segmentItemPressed: { backgroundColor: C.surface.field },
+  segmentStacked: { flexDirection: 'column' },
+  segmentItemStacked: { flexBasis: 'auto', width: '100%' },
 
   entryRow: { flexDirection: 'row', alignItems: 'center', gap: L.entry.labelColumnGap },
   entryRowStacked: { flexDirection: 'column', alignItems: 'stretch' },

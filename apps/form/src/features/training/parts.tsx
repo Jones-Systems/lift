@@ -1,14 +1,16 @@
 // settings-training v2 components ST-01 SetLogRow, ST-02 TargetTable, ST-03 ExerciseStatRow, plus real-data forms of the
 // Open Mat HistoryRow and WeeklyChart (the Open Mat originals are bound to showcase fixtures). Values come from tokens only.
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import type { PerformedSet, PlanItem, Preferences, WorkoutSession } from '../../api/domain';
 import { tabular, useTextScale } from '../../variants/a/theme';
 import { Icon } from '../shared/icons';
+import { useHighlight } from '../shared/motionFeedback';
 import { L, t } from '../shared/tokens';
 import { MetaLine, PlainAction, Txt } from '../shared/ui';
 import { TC } from './copy';
-import { formatNumber, loadLabel, plural, repsRange, weekLabel, type CommandState } from './model';
+import { formatNumber, loadLabel, plural, repsRange, sessionDate, weekLabel, type CommandState } from './model';
 
 type LoadUnit = Preferences['loadUnit'];
 
@@ -20,6 +22,22 @@ export function rowStatus(set: PerformedSet | null, command: CommandState | null
   if (set?.status === 'voided') return 'voided';
   if (set?.status === 'draft') return 'draft';
   return 'saved';
+}
+
+/**
+ * Success wash on a row whose set was just acknowledged. `seq` is the beat's sequence for this row, or null when
+ * the row is not the highlighted one. It plays once per new `seq`, also for a row that mounts with it (the saved
+ * row replaces the queued one at the moment of acknowledgment), and never when `seq` goes back to null.
+ */
+export function RowHighlight({ seq, children }: { seq: number | null; children: ReactNode }) {
+  const { style, highlight } = useHighlight();
+  const played = useRef<number | null>(null);
+  useEffect(() => {
+    if (seq === null || played.current === seq) return;
+    played.current = seq;
+    highlight('success');
+  }, [seq, highlight]);
+  return <Animated.View style={[s.washRow, style]}>{children}</Animated.View>;
 }
 
 /* ---------------- ST-01 SetLogRow ---------------- */
@@ -77,9 +95,11 @@ function State({ icon, tone, text }: { icon: 'loader-circle' | 'triangle-alert' 
 
 export type TargetRow = { n: number; set: PerformedSet | null; status: RowStatus; current: boolean; reps?: number; weightKg?: number };
 
-export function TargetTable({ target, rows, unit, onPress, onRetry }: {
+export function TargetTable({ target, rows, unit, onPress, onRetry, highlight }: {
   target: PlanItem; rows: readonly TargetRow[]; unit: LoadUnit;
   onPress?: (row: TargetRow) => void; onRetry?: (row: TargetRow) => void;
+  /** The row for set `n` gets a success wash when `seq` is new (the set was just acknowledged). */
+  highlight?: { n: number; seq: number } | null;
 }) {
   const { large } = useTextScale();
   const targetText = `${repsRange(target.repMin, target.repMax).replace(' reps', '')} × ${loadLabel(target.targetKg, unit)}`;
@@ -118,20 +138,27 @@ export function TargetTable({ target, rows, unit, onPress, onRetry }: {
           </>
         );
         const style = [s.tRow, row.current && s.tCurrent, large && s.tRowLarge];
+        const seq = highlight && highlight.n === row.n ? highlight.seq : null;
         if (row.status === 'unknown' && onRetry) {
           return (
-            <View key={row.n} style={style} accessible accessibilityLabel={label}>
-              {content}
-              <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
-            </View>
+            <RowHighlight key={row.n} seq={seq}>
+              <View style={style} accessible accessibilityLabel={label}>
+                {content}
+                <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
+              </View>
+            </RowHighlight>
           );
         }
-        if (!onPress || !row.set || row.status === 'voided') return <View key={row.n} style={style} accessible accessibilityLabel={label}>{content}</View>;
+        if (!onPress || !row.set || row.status === 'voided') {
+          return <RowHighlight key={row.n} seq={seq}><View style={style} accessible accessibilityLabel={label}>{content}</View></RowHighlight>;
+        }
         return (
-          <Pressable key={row.n} accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
-            style={({ pressed }) => [...style, pressed && s.pressed]}>
-            {content}
-          </Pressable>
+          <RowHighlight key={row.n} seq={seq}>
+            <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
+              style={({ pressed }) => [...style, pressed && s.pressed]}>
+              {content}
+            </Pressable>
+          </RowHighlight>
         );
       })}
     </View>
@@ -157,15 +184,21 @@ export function ExerciseStatRow({ name, sets, reps, volumeKg, bestKg, unit, last
 
 /* ---------------- HistoryRow (real data) ---------------- */
 
+/**
+ * One workout in a history list, date first: the day it was done is the row's title, in tabular figures so a column of
+ * dates lines up, and what was done (`meta`: the plan, the sets, and in Advanced the movements and load) sits under
+ * it. A history is scanned by when, so the date leads on screen and in the row's spoken label.
+ */
 export function SessionRow({ session, meta, onPress, last }: {
   session: WorkoutSession; meta: readonly string[]; onPress: () => void; last?: boolean;
 }) {
+  const date = sessionDate(session.startedAt);
   return (
     <Pressable testID={`a-history-${session.id}`} accessibilityRole="button" onPress={onPress}
-      accessibilityLabel={`${session.planSnapshot.name}, ${meta.join(', ')}`}
+      accessibilityLabel={`${date}, ${meta.join(', ')}`}
       style={({ pressed }) => [s.hrow, last && s.last, pressed && s.pressed]}>
       <View style={s.hText}>
-        <Txt role="bodyStrong">{session.planSnapshot.name}</Txt>
+        <Txt role="bodyStrong" style={tabular} testID={`a-history-date-${session.id}`}>{date}</Txt>
         <MetaLine items={meta} />
       </View>
       <View style={s.chev}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>
@@ -175,20 +208,30 @@ export function SessionRow({ session, meta, onPress, last }: {
 
 /* ---------------- WeeklyChart (real data, Advanced) ---------------- */
 
-export function WeekBars({ weeks }: { weeks: readonly { start: Date; count: number }[] }) {
+/**
+ * Workouts finished per week. `compact` is for twelve columns: a value only above a bar that has one, a date under the
+ * first, fifth, ninth and last column only, and columns that share the width instead of each holding a touch target.
+ */
+export function WeekBars({ weeks, density = 'regular' }: { weeks: readonly { start: Date; count: number }[]; density?: 'regular' | 'compact' }) {
   const { large } = useTextScale();
+  const compact = density === 'compact';
   const summary = `Workouts finished per week. ${weeks.map((w) => `Week of ${weekLabel(w.start)}: ${w.count}`).join(', ')}.`;
+  const labelled = (i: number) => !compact || i === 0 || i === 4 || i === 8 || i === weeks.length - 1;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={[s.chart, large && s.chartAuto]}>
-      {weeks.map((w) => (
-        <View key={w.start.toISOString()} style={s.col}>
-          <Txt role="bodyStrong" style={[tabular, s.chartValue]}>{String(w.count)}</Txt>
+    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={[s.chart, compact && s.chartCompact, large && s.chartAuto]}>
+      {weeks.map((w, i) => (
+        <View key={w.start.toISOString()} style={[s.col, compact && s.colCompact]}>
+          {compact && w.count === 0
+            ? <Txt role="caption" style={[tabular, s.chartValue, s.hiddenValue]}>0</Txt>
+            : <Txt role={compact ? 'caption' : 'bodyStrong'} style={[tabular, s.chartValue]}>{String(w.count)}</Txt>}
           <View style={s.barWrap}>
-            <View style={s.barStack}>
+            <View style={[s.barStack, compact && s.barStackCompact]}>
               {Array.from({ length: w.count }, (_, k) => <View key={k} style={s.unit} />)}
             </View>
           </View>
-          <Txt role="caption" tone="secondary" style={s.chartLabel}>{weekLabel(w.start)}</Txt>
+          {labelled(i)
+            ? <Txt role="caption" tone="secondary" style={s.chartLabel}>{weekLabel(w.start)}</Txt>
+            : <Txt role="caption" style={[s.chartLabel, s.hiddenValue]}>{weekLabel(w.start)}</Txt>}
         </View>
       ))}
     </View>
@@ -197,6 +240,7 @@ export function WeekBars({ weeks }: { weeks: readonly { start: Date; count: numb
 
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  washRow: { borderRadius: t.radius.small },
   pressed: { backgroundColor: t.color.selection },
   struck: { textDecorationLine: 'line-through' },
   last: { borderBottomWidth: 0 },
@@ -226,6 +270,10 @@ const s = StyleSheet.create({
   chev: { width: L.historyRow.chevronTarget, height: L.historyRow.chevronTarget, alignItems: 'center', justifyContent: 'center' },
   chart: { height: L.chart.height, flexDirection: 'row', alignItems: 'flex-end', gap: L.chart.columnGap },
   chartAuto: { height: 'auto' },
+  chartCompact: { gap: t.space.s4 },
+  colCompact: { minWidth: t.space.s0 },
+  hiddenValue: { opacity: 0 },
+  barStackCompact: { width: '100%', maxWidth: L.chart.barWidth },
   col: { flex: 1, alignItems: 'center', minWidth: L.chart.minTargetWidth },
   chartValue: { marginBottom: L.chart.valueGap },
   barWrap: {

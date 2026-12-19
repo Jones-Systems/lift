@@ -6,6 +6,7 @@ import type { FormResources } from '../../../src/api/resources';
 import { MC } from '../../../src/features/movement/copy';
 import { reviewFromInput } from '../../../src/features/movement/review';
 import { ready } from '../../../src/features/training/model';
+import { IDLE } from '../../../src/features/training/ResumeFeedback';
 import { SessionDetailScreen, StatsScreen } from '../../../src/features/training/screens';
 import type { useWorkout } from '../../../src/features/training/useWorkout';
 import { WorkoutScreen } from '../../../src/features/training/WorkoutScreen';
@@ -53,7 +54,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   const { store } = fakeStore([existing]);
   const fake = fakeNative();
   await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
-    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} presented beat={null} movement={ports({ fake, assessments: store })} />);
   await act(async () => {});
   expect(store.listMovementAssessments).toHaveBeenCalledWith({ workoutSessionId: 'session-1', limit: 200 });
   const badge = screen.getByTestId('a-form-check-badge-a-1');
@@ -86,7 +87,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
 
 test('Workout without Form Check seams shows no entry and makes no request', async () => {
   await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
-    stats={null} onLeave={() => {}} onOpenCues={() => {}} />);
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} presented beat={null} />);
   expect(screen.queryByTestId('a-form-check')).toBeNull();
   expect(screen.queryByText(MC.entry)).toBeNull();
 });
@@ -94,7 +95,7 @@ test('Workout without Form Check seams shows no entry and makes no request', asy
 test('Session Detail: completed sessions offer Check form per movement with saved-check badges', async () => {
   const { store } = fakeStore([savedFor('a-1', 'set-2')]);
   await render(<SessionDetailScreen appMode="advanced" session={ready(session('completed'))} exercises={exercises} loadUnit="kg" backLabel="Progress"
-    onBack={() => {}} onResume={() => {}} onRetry={() => {}} movement={ports({ fake: null, assessments: store })} />);
+    resume={IDLE} onBack={() => {}} onResume={() => {}} onGoToWorkout={() => {}} onRetry={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
   expect(screen.getByTestId('a-session-form-check-occ-1-start')).toBeTruthy();
   expect(within(screen.getByTestId('a-session-form-check-occ-1-badge-a-1')).getByText(/^Set 2 · Form \d+ · 5 reps$/)).toBeTruthy();
@@ -105,6 +106,9 @@ test('Session Detail: completed sessions offer Check form per movement with save
 const stats: Stats = { completedSessions: 3, confirmedSets: 24, repetitions: 120, volumeKg: 12000, byExercise: [],
   units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: false };
 const history = ready({ items: [] as WorkoutSession[], nextBefore: null });
+/** The Progress root's range and per-region retry seams, held at All time. */
+const progressProps = { range: 'all' as const, rangePages: 0, more: { state: 'idle' as const, error: null }, onRange: () => {},
+  onRetryStats: () => {}, onRetryHistory: () => {}, onLoadMore: () => {}, onOpenMovement: () => {} };
 const trend = (latest: number | null, baseline: number | null, delta: number | null, status = 'trend', assessment: string | null = 'improving') =>
   ({ status, sampleCount: 3, latest, baseline, deltaFromBaseline: delta, recentDelta: delta,
     direction: delta === null ? null : delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat', assessment });
@@ -133,7 +137,7 @@ const capabilities = decodeMovementCapabilities({
 test('Progress: Movement capabilities show scores, the comparable trend, the protocol notice, faults, and recent checks to open or delete', async () => {
   const { store } = fakeStore([savedFor('a-1', 'set-1')], capabilities);
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
-    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
+    {...progressProps} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
   expect(screen.getByText(MC.capabilitiesTitle)).toBeTruthy();
   expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
@@ -156,14 +160,14 @@ test('Progress: a baseline still building and an empty history both explain them
     key === 'overallScore' && value && typeof value === 'object' && 'status' in value ? trend(80, null, null, 'insufficient_history', null) : value));
   const first = fakeStore([], building);
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
-    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: first.store })} />);
+    {...progressProps} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: first.store })} />);
   await act(async () => {});
   expect(screen.getByTestId('movement-capability-squat-delta').props.children).toBe(MC.baselineBuilding);
   await cleanup();
 
   const empty = fakeStore([], emptyCapabilities());
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
-    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: empty.store })} />);
+    {...progressProps} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: empty.store })} />);
   await act(async () => {});
   expect(screen.getByText(MC.emptyTitle)).toBeTruthy();
   expect(screen.getByText(MC.emptyBody)).toBeTruthy();
@@ -176,7 +180,7 @@ test('Progress: a failed load offers a retry', async () => {
   const { store } = fakeStore();
   store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
-    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
+    {...progressProps} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
   expect(screen.getByText(MC.capabilitiesFailed)).toBeTruthy();
   await fireEvent.press(screen.getByText(MC.tryAgain));

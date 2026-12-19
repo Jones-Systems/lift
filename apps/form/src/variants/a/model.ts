@@ -327,3 +327,123 @@ export function reducer(prev: State, action: Action): State {
       return s;
   }
 }
+
+/* ---------------- interaction discipline: haptics and scroll continuity ---------------- */
+
+/** The two haptic intents this demo uses (shared `haptic()` names); everything else is silent. */
+export type HapticCue = 'light' | 'selection';
+
+/**
+ * The one optional haptic for a transition, decided from the transition alone so it lands on the same frame as the
+ * visual change: a light impact when a set is confirmed, the 20-minute option is applied or a workout is saved, and
+ * a selection tick when the selected day or week changes. Steppers, rest expiry, Undo, sheets, tab switches and
+ * no-op transitions stay silent; a haptic is never the only signal of a change.
+ */
+export function hapticFor(prev: State, next: State, action: Action): HapticCue | null {
+  if (next === prev) return null;
+  switch (action.type) {
+    case 'confirm-set':
+      return next.confirmed.length > prev.confirmed.length ? 'light' : null;
+    case 'apply-short':
+      return next.plan === 'short' && prev.plan !== 'short' ? 'light' : null;
+    case 'save':
+      return next.history.length > prev.history.length ? 'light' : null;
+    case 'select-day':
+    case 'today-day':
+      return next.selectedDay !== prev.selectedDay ? 'selection' : null;
+    case 'select-week':
+      return next.selectedWeek !== prev.selectedWeek ? 'selection' : null;
+    default:
+      return null;
+  }
+}
+
+/** Where the visible root's scroll view lands after a transition. */
+export type ScrollIntent = 'keep' | 'restore' | 'top';
+
+/**
+ * Scroll continuity: each tab root keeps its own offset across switches (`restore`) and in-place changes leave the
+ * offset alone (`keep`). Re-selecting the current tab returns it to the top (the iOS tab convention), and arriving
+ * on a root that has just received a notice starts at the top so the notice is in view.
+ */
+export function scrollIntent(prev: State, next: State, action: Action): ScrollIntent {
+  if (action.type === 'tab' && action.to === prev.tab) return 'top';
+  if (next.tab === prev.tab) return 'keep';
+  if (next.notice && next.notice.tab === next.tab && next.notice !== prev.notice) return 'top';
+  return 'restore';
+}
+
+/* ---------------- D4 polish specimens (design-system showcase only) ---------------- */
+// Fictional values derived from the fixtures above. Product routes never read these.
+
+/** Kilograms gained per step of the fictional drilldown series, and how many workouts share each step. */
+const TREND_STEP_KG = 1;
+const WORKOUTS_PER_TREND_STEP = 2;
+
+export type TrendPoint = { id: string; day: string; kg: number };
+
+/**
+ * Progress drilldown preview: the heaviest set of one movement in each recorded workout, oldest first. The series
+ * is fictional and climbs one step every second workout to the movement's fixture load.
+ */
+export function drilldownPreview(move: Move = MOVES[0], history: readonly HistoryRecord[] = fixtures.history) {
+  const oldestFirst = [...history].reverse();
+  const last = oldestFirst.length - 1;
+  const points: TrendPoint[] = oldestFirst.map((record, i) => ({
+    id: record.id,
+    day: record.day,
+    kg: Math.max(KG_RANGE[0], move.kg - Math.floor((last - i) / WORKOUTS_PER_TREND_STEP) * TREND_STEP_KG),
+  }));
+  const floor: number = KG_RANGE[0];
+  const best = points.reduce((max, point) => Math.max(max, point.kg), floor);
+  const first = points.length ? points[0].kg : floor;
+  return { move, points, best, change: best - first, since: oldestFirst.length ? oldestFirst[0].day : null };
+}
+
+export type PickerFilter = 'all' | 'plan' | 'demo';
+export type PickerBadge = 'current' | 'in-plan' | 'demo';
+export type PickerRow = { move: Move; badges: PickerBadge[] };
+
+/** Movements with a demo in the picker specimen (fictional). */
+const DEMO_MOVES: readonly string[] = ['squat', 'hinge'];
+
+/**
+ * Movement picker specimen for "Swap {current}" on the 20-minute plan: every movement with at most two short badges
+ * (Current or In this plan, then Demo), filtered by the chosen chip.
+ */
+export function pickerRows(filter: PickerFilter, currentId: string = MOVES[0].id): PickerRow[] {
+  const inPlan = new Set(planMoves('short').map((m) => m.id));
+  return MOVES
+    .map((move): PickerRow => {
+      const badges: PickerBadge[] = [];
+      if (move.id === currentId) badges.push('current');
+      else if (inPlan.has(move.id)) badges.push('in-plan');
+      if (DEMO_MOVES.includes(move.id)) badges.push('demo');
+      return { move, badges };
+    })
+    .filter((row) => filter === 'all'
+      || (filter === 'plan' && (inPlan.has(row.move.id) || row.move.id === currentId))
+      || (filter === 'demo' && row.badges.includes('demo')));
+}
+
+/** Moves one item of an ordered list (plan reorder specimen). Out-of-range moves return the same list. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): readonly T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
+/** Body results specimen: lengths a person reported (fictional), in centimetres. */
+export const BODY_SAMPLE = [
+  { id: 'height', label: 'Height', cm: 170 },
+  { id: 'arm-span', label: 'Arm span', cm: 172.5 },
+] as const;
+const RATIO_DECIMALS = 2;
+
+/** Arm span ÷ height from the sample, printed to two decimals; no unit and no judgement. */
+export function bodySampleRatio(): string {
+  const [height, span] = BODY_SAMPLE;
+  return (span.cm / height.cm).toFixed(RATIO_DECIMALS);
+}

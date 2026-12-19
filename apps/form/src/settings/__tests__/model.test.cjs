@@ -270,3 +270,55 @@ test('missing session action members remain absent-safe and optional routes use 
   m.events().onOpenSystemSettings(); m.events().onRow('community.featureRequests');
   assert.deepEqual(calls, [['account'], ['plans']]);
 });
+
+test('with the shell edit port every edit row opens its sheet and never the account screen; Cues opens the movement list', () => {
+  const targets = { 'profile.name': 'name', 'profile.age': 'age', 'profile.body': 'body', 'profile.background': 'experience',
+    'profile.goals': 'goals', 'profile.injuries': 'workAround', 'training.schedule': 'schedule', 'training.equipment': 'equipment',
+    'training.coach': 'coach' };
+  const edits = [], cues = [];
+  const { c, calls } = ctx({ openEdit: target => edits.push(target), openCuesIndex: () => cues.push('cues') });
+  const m = model.createSettingsController(c);
+  for (const row of Object.keys(targets)) m.events().onRow(row);
+  m.events().onRow('training.cues');
+  assert.deepEqual(edits, Object.values(targets), 'Nine rows, nine sheets, in order');
+  assert.equal(Object.keys(targets).length, 9);
+  assert.deepEqual(cues, ['cues']); assert.deepEqual(calls, [], 'Neither the account screen nor any other route opens');
+});
+
+test('without the shell edit port the edit rows fall back to the account screen and Cues is absent-safe', () => {
+  const { c, calls } = ctx();
+  const m = model.createSettingsController(c);
+  m.events().onRow('training.schedule'); m.events().onRow('training.equipment'); m.events().onRow('training.cues');
+  assert.deepEqual(calls, [['account'], ['account']]);
+});
+
+test('unit busy state belongs only to the field whose write is in flight', async () => {
+  const d = deferred(); const { c } = ctx({ savePreferences: () => d.promise });
+  const m = model.createSettingsController(c); const flight = m.savePreferences({ loadUnit: 'lb' });
+  assert.equal(model.preferenceSaving(m.snapshot(), 'loadUnit'), true);
+  assert.equal(model.preferenceSaving(m.snapshot(), 'heightUnit'), false);
+  assert.equal(m.snapshot().busy, true, 'every other control is still held while one write is in flight');
+  d.resolve({ status: 'unknown', retry: async () => ({ status: 'saved', value: { ...prefs(), revision: 5, loadUnit: 'lb' } }) }); await flight;
+  assert.equal(model.preferenceSaving(m.snapshot(), 'loadUnit'), false, 'an unconfirmed write is not shown as saving');
+  assert.equal(m.snapshot().command.status, 'unknown');
+  assert.equal(model.preferenceSaving({ preferenceWrite: null }, 'loadUnit'), false);
+});
+
+test('reminder preview reports the saved account value and never claims delivery', () => {
+  assert.deepEqual(model.reminderPreview({ reminders: { value: true } }), { value: 'On', detail: 'Saved as an account preference' });
+  assert.deepEqual(model.reminderPreview({ reminders: { value: false } }), { value: 'Off', detail: 'Saved as an account preference' });
+  assert.equal(model.reminderPreview({ reminders: { value: null } }).value, 'Not available yet');
+  for (const value of [true, false, null]) assert.doesNotMatch(JSON.stringify(model.reminderPreview({ reminders: { value } })), /deliver|notif/i);
+});
+
+test('session copy names the affected devices for every command and is frozen', () => {
+  assert.ok(Object.isFrozen(model.SESSION_COPY));
+  assert.deepEqual(Object.keys(model.SESSION_COPY).sort(), ['revokeAllSessions', 'revokeOtherSessions', 'signOut']);
+  assert.match(model.SESSION_COPY.signOut.detail, /stay in your account/);
+  assert.match(model.SESSION_COPY.revokeOtherSessions.detail, /stay signed in here/);
+  assert.match(model.SESSION_COPY.revokeAllSessions.detail, /including this iPhone/);
+  for (const copy of Object.values(model.SESSION_COPY)) {
+    assert.ok(copy.title.endsWith('?')); assert.notEqual(copy.unknown, copy.failed);
+  }
+  assert.match(model.SESSION_LIMITS, /Apple or Google/);
+});

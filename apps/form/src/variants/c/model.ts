@@ -1,5 +1,6 @@
 import { fixtures as F } from './generatedfixtures';
 import type { ScreenId } from '../../types';
+import { craft } from './crafttokens';
 export type MovementId=keyof typeof F.movements;
 export type Movement=(typeof F.movements)[MovementId];
 export type SetValue={reps:number;loadKg:number};
@@ -87,7 +88,7 @@ export function reducer(s:State,a:Action):State {
   const entries:Entry[]=[...s.entries,{speaker:'you',time,text:chip.you},{speaker:'coach',time,text:chip.coach,...(chip.draft?{draft:chip.draft}:{})}];
   return {...s,entries,used:[...s.used,a.id],drafts:chip.draft&&s.drafts[chip.draft]!=='applied'?{...s.drafts,[chip.draft]:'draft'}:s.drafts};
  }
- case 'compose':return {...s,compose:a.text.slice(0,500)};
+ case 'compose':return {...s,compose:a.text.slice(0,craft.coach.composeMaxLength)};
  case 'send':{
   const text=s.compose.trim();if(!text)return s;
   const time=F.coach.followUpTimes[Math.min(s.entries.length/2,F.coach.followUpTimes.length-1)];

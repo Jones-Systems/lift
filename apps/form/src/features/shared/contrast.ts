@@ -1,5 +1,5 @@
-// WCAG 2.x contrast helpers for token checks. Colours are #rgb, #rrggbb or #rrggbbaa; a translucent
-// foreground or background is composited over `base` (default white) before measuring.
+// WCAG 2.x contrast helpers and a perceptual colour difference for token checks. Colours are #rgb, #rrggbb
+// or #rrggbbaa; a translucent foreground or background is composited over `base` (default white) before measuring.
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -40,4 +40,30 @@ export function contrastRatio(text: string, background: string, base = '#ffffff'
 /** WCAG AA: 4.5:1 for body text, 3:1 for large text (≥24 px, or ≥18.66 px bold) and essential graphics. */
 export function meetsAA(text: string, background: string, opts: { large?: boolean; base?: string } = {}): boolean {
   return contrastRatio(text, background, opts.base) >= (opts.large ? 3 : 4.5);
+}
+
+/** CIE L*a*b* (D65) of an opaque colour, or of a translucent one composited over `base`. */
+function lab(color: string, base: string): [number, number, number] {
+  const { r, g, b } = over(parseColor(color), parseColor(base));
+  const linear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const [lr, lg, lb] = [linear(r), linear(g), linear(b)];
+  const x = (0.4124 * lr + 0.3576 * lg + 0.1805 * lb) / 0.95047;
+  const y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+  const z = (0.0193 * lr + 0.1192 * lg + 0.9505 * lb) / 1.08883;
+  const f = (v: number) => (v > 216 / 24389 ? Math.cbrt(v) : (24389 / 27 * v + 16) / 116);
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+
+/**
+ * Perceptual difference (CIE76 ΔE*ab) between two colours; translucent layers composite over `base`.
+ * About 2.3 is the smallest visible step; semantic roles that must read as different things (success,
+ * warning, error, ink) need far more than that, so the token tests hold them apart by a wide margin.
+ */
+export function colorDifference(a: string, b: string, base = '#ffffff'): number {
+  const [l1, a1, b1] = lab(a, base);
+  const [l2, a2, b2] = lab(b, base);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
 }

@@ -1,4 +1,5 @@
-// Pure toast queue logic: timing defaults, dedupe by key, the visible window and the swipe decision.
+// Pure toast queue logic: timing defaults, dedupe by key, the visible window, the swipe decision and the drag and
+// keyboard geometry.
 // No React Native imports so it can be unit-tested directly; toast.tsx owns rendering and motion.
 import type { IconName } from './icons';
 import type { HapticIntent } from './motion';
@@ -6,7 +7,13 @@ import type { HapticIntent } from './motion';
 export type ToastTone = 'info' | 'success' | 'warning' | 'error';
 export type ToastDismissReason = 'timeout' | 'swipe' | 'close' | 'action' | 'replaced' | 'overflow' | 'programmatic';
 
-export type ToastAction = { label: string; onPress: () => void; icon?: IconName };
+export type ToastAction = {
+  label: string;
+  onPress: () => void;
+  icon?: IconName;
+  /** Extra VoiceOver context for the action button, e.g. what Undo restores. */
+  accessibilityHint?: string;
+};
 
 /** Newest toasts are on top; older transient ones are dropped (or persistent ones queued) past this count. */
 export const TOAST_MAX_VISIBLE = 3;
@@ -191,4 +198,61 @@ export function resolveSwipe(edge: SwipeEdge, dx: number, dy: number, vx: number
   if (x && (!y || Math.abs(dx) >= Math.abs(dy))) return { axis: 'x', sign: (dx !== 0 ? Math.sign(dx) : Math.sign(vx)) < 0 ? -1 : 1 };
   if (y) return { axis: 'y', sign: toEdge };
   return null;
+}
+
+/* ---------------- gesture and keyboard geometry ---------------- */
+
+/** Rubber band for a pull the gesture cannot commit (away from the stack edge): iOS scroll-view coefficient and reach. */
+export const TOAST_RUBBER = { coefficient: 0.55, reach: 48 } as const;
+
+/**
+ * Resisted offset for a pull: it follows the finger at first and gives less the further it goes, never past
+ * `reach`. Sign follows the input; non-finite input gives 0.
+ */
+export function rubberBand(offset: number, reach: number = TOAST_RUBBER.reach, coefficient: number = TOAST_RUBBER.coefficient): number {
+  if (!Number.isFinite(offset) || offset === 0 || !(reach > 0)) return 0;
+  const magnitude = Math.abs(offset);
+  return Math.sign(offset) * (1 - 1 / ((magnitude * coefficient) / reach + 1)) * reach;
+}
+
+/** Vertical drag of a card: free toward the edge the stack hangs from, rubber-banded away from it. */
+export function toastDragY(edge: SwipeEdge, dy: number): number {
+  if (!Number.isFinite(dy)) return 0;
+  const toEdge = edge === 'top' ? -1 : 1;
+  return dy * toEdge >= 0 ? dy : rubberBand(dy);
+}
+
+/**
+ * Exit duration for a committed swipe so the card leaves at the speed it was thrown: the remaining distance over
+ * the release speed, bounded to [min, max]. A slow release gets the normal exit (`max`).
+ */
+export function swipeExitDuration(remaining: number, velocity: number, min: number, max: number): number {
+  const speed = Math.abs(velocity);
+  if (!Number.isFinite(remaining) || !Number.isFinite(speed) || speed < TOAST_SWIPE.velocity) return max;
+  return Math.round(Math.min(max, Math.max(min, (Math.abs(remaining) / speed) * 1000)));
+}
+
+/** A soft-keyboard frame as React Native reports it (`endCoordinates`), in window points. */
+export type KeyboardFrame = { screenY: number; height: number };
+
+/**
+ * How far up from the window's bottom edge the keyboard covers, in points. Prefers the frame's top edge
+ * (`screenY`), which also places floating and accessory-only keyboards correctly, and falls back to its height.
+ * A missing or zero-height frame covers nothing.
+ */
+export function keyboardOverlap(frame: KeyboardFrame | null | undefined, windowHeight: number): number {
+  if (!frame || !(frame.height > 0)) return 0;
+  if (Number.isFinite(frame.screenY) && frame.screenY > 0 && windowHeight > 0) {
+    return Math.min(windowHeight, Math.max(0, windowHeight - frame.screenY));
+  }
+  return frame.height;
+}
+
+/**
+ * Upward lift for the toast stack so it rides above the keyboard: only a bottom stack moves, and only by the part
+ * of the keyboard that rises past the space the stack already clears (safe area plus bottom chrome).
+ */
+export function toastKeyboardLift(edge: SwipeEdge, overlap: number, bottomClearance: number): number {
+  if (edge !== 'bottom' || !(overlap > 0)) return 0;
+  return Math.max(0, overlap - Math.max(0, Number.isFinite(bottomClearance) ? bottomClearance : 0));
 }

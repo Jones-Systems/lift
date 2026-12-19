@@ -41,6 +41,14 @@ test('build info distinguishes disabled configuration from an unreachable servic
     extra: { buildSha: 'abcdef012345', slotId: 'exp-02', experimentKey: 'strength' } })).toBe('1.2.3 (123) · abcdef0 · exp-02 · strength');
 });
 
+test('build info appends the numbered variant and its optional name to the existing stamp', () => {
+  const config = { name: 'Form', slug: 'form', version: '1.2.3', ios: { buildNumber: '123' } };
+  expect(buildStamp({ ...config, extra: { buildSha: 'abcdef012345', slotId: 'exp-01',
+    formVariant: '01', formVariantName: 'Quiet Editorial' } }))
+    .toBe('1.2.3 (123) · abcdef0 · exp-01 · variant 01 (Quiet Editorial)');
+  expect(buildStamp({ ...config, extra: { formVariant: '10' } })).toBe('1.2.3 (123) · variant 10');
+});
+
 function account(id: string): Account {
   return { accountId: id, appAccountToken: `synthetic-${id}`,
     onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null },

@@ -59,7 +59,10 @@ function hookDispatcher() {
   }
   return { react, component };
 }
-const jsx = (type, props, key) => ({ type, props, key });
+// The shell's FoundationProvider root, and the flow-dock reporter it wraps the phase in, are transparent here: these
+// suites inspect the phase content itself. Dock reporters deeper in the tree (the home dock) stay visible.
+const shellRoot = (children) => (children && children.type === 'DockReporterProvider' ? children.props.children : children);
+const jsx = (type, props, key) => (type === 'FoundationProvider' ? shellRoot(props.children) : { type, props, key });
 const names = new Proxy({}, { get: (_, name) => name });
 const tokens = new Proxy({}, { get: () => tokens });
 const noop = () => {};
@@ -131,8 +134,12 @@ async function fixture(accountClosure) {
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
     'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
     'account-lifecycle/AccountLifecycleScreen.tsx': names, 'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
-    'features/cues/CuesScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
+    'features/cues/CuesScreen.tsx': names, 'features/movements/MovementLibraryScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
+    'features/account/EditSheets.tsx': names, 'features/schedule/toasts.ts': names,
+    'features/schedule/controller.ts': { createScheduleController: () => ({ refresh: async () => {}, dispose() {} }) },
+    'features/shared/shellChrome.tsx': { HomeCoveredProvider: 'HomeCoveredProvider', DockReporterProvider: 'DockReporterProvider', FocusReturnProvider: 'FocusReturnProvider', createFocusReturn: () => ({ mark() {}, restore: () => false }), useFocusReturn: () => ({ mark() {}, restore: () => false }), ReturnAnchor: 'ReturnAnchor', toastBottomOffset: () => 0 },
+    'features/shell/ShellLayers.tsx': { HomeLayer: 'HomeLayer', RouteLayer: 'RouteLayer', RETAINED_ROUTES: new Set(['settings', 'account', 'plans', 'cues-index']), routeIdentity: () => '', defaultBack: top => (top.name === 'home' ? 'Today' : top.name) },
     'features/shared/tokens.ts': { t: tokens, L: tokens },
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
     'account-lifecycle/native.ts': { async nativeReceiptCustody(id, baseURL) {

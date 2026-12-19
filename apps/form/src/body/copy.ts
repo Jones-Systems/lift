@@ -57,10 +57,37 @@ export const BODY_COPY = {
     added: 'Added this session',
     add: 'Add measurement',
     save: 'Update measurement',
+    // Add versus update: the commit button names the entry it will change, so editing never looks like adding.
+    // String() because session.test.cjs's claims scan calls every copy function with a synthetic array.
+    update: (label: string) => `Update ${String(label).toLowerCase()}`,
+    replace: (label: string) => `Replace ${String(label).toLowerCase()}`,
+    editSubtitle: (label: string, value: string) =>
+      `You’re changing ${String(label).toLowerCase()}, ${value}. Updating replaces this entry for this session.`,
+    replaceNote: (label: string, value: string) =>
+      `You already added ${String(label).toLowerCase()}, ${value}. Adding this one replaces it.`,
+    editingRow: 'Editing now',
+    editHint: 'Tap an entry to change or remove it.',
+    change: 'Change',
+    changeA11y: 'Choose a different measurement',
+    valuePlaceholder: (unit: string) => `Length in ${unit}`,
     remove: 'Remove this measurement',
+    // One summary for a rejected commit, led by the highest answer on the page that needs attention.
+    attention: (count: number, first: string) => (Number(count) > 1 ? `${count} answers need attention. ${first}` : String(first)),
+    removed: (label: string, value: string) => `Removed ${String(label).toLowerCase()}, ${value}.`,
+    undo: 'Undo',
+    undoA11y: (label: string) => `Undo removing ${String(label).toLowerCase()}`,
+    announceRestored: (label: string, value: string) => `Restored ${label}, ${value}.`,
     review: (n: number) => `Review ${n === 1 ? '1 measurement' : `${n} measurements`}`,
     skip: 'Skip for now',
     helper: 'Easier with someone helping.',
+    echo: (text: string) => `= ${text}`,
+    echoA11y: (text: string) => `Same as ${text}`,
+    spoken: { cm: 'centimetres', mm: 'millimetres' },
+    // `added` is the existing "Added this session" heading, so the announcements take their own keys.
+    announceAdded: (label: string, value: string) => `Added ${label}, ${value}.`,
+    announceUpdated: (label: string, value: string) => `Updated ${label}, ${value}.`,
+    ratioProgress: (n: number) => (n === 1 ? '1 ratio ready to review.' : `${n} ratios ready to review.`),
+    fixAbove: (n: number) => (n === 1 ? '1 answer above needs attention.' : `${n} answers above need attention.`),
   },
   results: {
     title: 'Your measurements',
@@ -73,6 +100,8 @@ export const BODY_COPY = {
     ephemeral: 'These screens don’t save or upload your entries, and clear them when you leave. Form hasn’t yet checked what your phone itself may keep.',
     done: 'Done — clear and close',
     addAnother: 'Add another',
+    // String() because session.test.cjs's claims scan calls every copy function with a synthetic array.
+    add: (label: string) => `Add ${String(label).toLowerCase()}`,
   },
   choices: {
     title: 'Body data choices',
@@ -96,6 +125,9 @@ export const BODY_COPY = {
   covered: 'Hidden while Form isn’t in front.',
   cleared: 'Form cleared your entries from these screens when it went to the background.',
   close: 'Close',
+  step: (n: number) => `Step ${n} of 4`,
+  pill: 'This session only',
+  pillSheetTitle: 'This session only',
 } as const;
 
 export const UNAVAILABLE_COPY: Record<UnavailableReason, string> = {

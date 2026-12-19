@@ -885,7 +885,9 @@ class JourneyContractTests(unittest.TestCase):
         self.assertNotIn('assertNotVisible: "170.0 cm"', session_only)
         self.assertEqual(session_only.count("assertNotVisible: '.*170\\.0 cm.*'"), 3)
         settings = (REPO / 'apps/form/src/settings/SettingsScreen.tsx').read_text()
-        self.assertIn('<AccountRow label="Name" value={profile.name} testID="a-row-name" onPress=', settings)
+        # The row is a ValueRow (it washes when its value changes) that renders the same merged AccountRow.
+        self.assertIn('<ValueRow label="Name" value={profile.name} testID="a-row-name" onPress=', settings)
+        self.assertIn('<AccountRow {...row} value={value} onPress=', settings)
         self.assertIn("label: 'Standing height'", (REPO / 'apps/form/src/body/session.ts').read_text())
         row = (REPO / 'apps/form/src/features/shared/ui.tsx').read_text()
         self.assertRegex(row, r'\{label\}</Txt>\s*\{detail \?[^\n]*\n[^\n]*\n\s*\{value \?')
@@ -971,7 +973,11 @@ class JourneyContractTests(unittest.TestCase):
             'inputText: "170"', "tapOn: 'Who measured\\?'", 'notVisible: "Delete"', 'id: body-measure-commit')]
         self.assertEqual(steps, sorted(steps))
         self.assertIn("measuredBy: 'Who measured?'", (REPO / 'apps/form/src/body/copy.ts').read_text())
-        self.assertIn('keyboardType="decimal-pad"', (REPO / 'apps/form/src/body/BodyFlow.tsx').read_text())
+        body_src = (
+            (REPO / 'apps/form/src/body/BodyFlow.tsx').read_text()
+            + (REPO / 'apps/form/src/body/BodyParts.tsx').read_text()
+        )
+        self.assertIn('keyboardType="decimal-pad"', body_src)
         tail = text.split('- tapOn:\n    id: body-by-self\n', 1)[1]
         self.assertNotIn('scrollUntilVisible:', tail, 'The last rows cannot reach the screen centre')
         before, after = tail.split('- tapOn:\n    id: body-measure-commit\n')
@@ -986,19 +992,38 @@ class JourneyContractTests(unittest.TestCase):
     def test_today_rows_below_the_plan_are_reached_only_after_the_plan_loads(self):
         # Run 39677396386 attempt 2 tapped a-entry-body before the plan loaded and hit Start.
         settled = (REPO / 'apps/form/e2e/maestro/helpers/today-settled.yaml').read_text()
-        self.assertIn('      id: a-today-primary\n      text: "Start"\n', settled)
+        # Today's primary action is weekday dependent (Start workout, Resume, Do it today, Set your week), so the wait is for
+        # the loaded card itself, never for the text of its action.
+        self.assertIn('    visible:\n      id: a-today-card\n', settled)
+        self.assertNotIn('text:', settled)
         reached = 0
         for path in sorted((REPO / 'apps/form/e2e/maestro').glob('0*.yaml')):
             lines = path.read_text().splitlines()
             for index, line in enumerate(lines):
-                if line in ('      id: a-entry-body', '      id: a-today-primary') and lines[index - 2] == '- scrollUntilVisible:':
+                if line in ('      id: a-entry-body', '      id: a-today-card') and lines[index - 2] == '- scrollUntilVisible:':
                     reached += 1
                     with self.subTest(flow=path.name, line=index + 1):
                         self.assertEqual(lines[index - 3], '- runFlow: helpers/today-settled.yaml')
+                # The workout flow reaches Today's primary action through this helper, so the same wait must precede the call.
+                if line == '- runFlow: helpers/open-workout-start.yaml':
+                    reached += 1
+                    with self.subTest(flow=path.name, line=index + 1, helper='open-workout-start'):
+                        self.assertEqual(lines[index - 1], '- runFlow: helpers/today-settled.yaml')
         self.assertEqual(reached, 5)
-        today = (REPO / 'apps/form/src/features/training/screens.tsx').read_text()
-        self.assertIn('<PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />', today)
-        self.assertIn('<PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary"', today)
+        opener = (REPO / 'apps/form/e2e/maestro/helpers/open-workout-start.yaml').read_text()
+        # A scheduled Start goes straight into the workout, so the plain start screen is reached through the Workout tab,
+        # which exists on every weekday. The tab bar is not registered for capture, so it is addressed by its label.
+        self.assertRegex(opener, r'- tapOn:\n    text: "Workout"\n')
+        self.assertNotIn('a-today-primary', opener)
+        self.assertRegex(opener, r'- extendedWaitUntil:\n    visible:\n      id: screen-workout-start\n')
+        card = (REPO / 'apps/form/src/features/training/TodayCard.tsx').read_text()
+        copy = (REPO / 'apps/form/src/features/training/hubCopy.ts').read_text()
+        self.assertIn("startWorkout: 'Start workout'", copy)
+        self.assertIn('captureId="a-today-primary"', card)
+        self.assertIn('<Panel testID="a-today-card"', card)
+        self.assertIn('<Panel testID="a-today-loading"', card, 'The skeleton must not carry the settled-card ID')
+        tabs = (REPO / 'apps/form/src/variants/a/frame.tsx').read_text()
+        self.assertIn("{ id: 'workout', label: 'Workout'", tabs)
 
     def test_flow_selectors_have_current_source_declarations(self):
         source_root = REPO / 'apps/form/src'
@@ -1033,9 +1058,19 @@ class JourneyContractTests(unittest.TestCase):
                 elif selector.endswith('-input'):
                     self.assertTrue('`${testID}-input`' in source, 'TextAnswer input ID drift')
                     self.assertTrue('"' + selector.removesuffix('-input') + '"' in source, 'missing input wrapper ' + selector)
+                elif selector.endswith('-field-error'):
+                    # TextAnswer derives its message ID from the field's testID; a rejected password names the password field.
+                    self.assertTrue('`${testID}-error`' in source, 'TextAnswer error ID drift')
+                    self.assertTrue('"' + selector.removesuffix('-error') + '"' in source, 'missing field wrapper ' + selector)
                 elif selector.startswith('body-check-'):
                     self.assertTrue('`body-check-${id}`' in source, 'body checklist renderer drift')
                     self.assertTrue(selector.removeprefix('body-check-') in body_model, 'body checklist key drift: ' + selector)
+                elif selector.startswith('a-edit-') and selector.endswith(('-sheet', '-close', '-save')):
+                    # The edit sheets derive these from one helper keyed by target.
+                    suffix = selector.rsplit('-', 1)[1]
+                    target = selector.removeprefix('a-edit-').rsplit('-', 1)[0]
+                    self.assertIn('`a-edit-${target}-' + suffix + '`', source, 'edit sheet ID renderer drift')
+                    self.assertIn("sheetIds('" + target + "')", source, 'unknown edit sheet ' + selector)
                 elif selector == 'screen-(today|sign-in)':
                     self.assertTrue('screen-today' in source, 'today screen missing')
                     self.assertTrue('screen-sign-in' in source, 'sign-in screen missing')
@@ -1084,7 +1119,9 @@ class JourneyContractTests(unittest.TestCase):
             if path.name != '01-account-first-plan.yaml':
                 with self.subTest(keychain_preserved=path.name):
                     self.assertNotIn('clearKeychain', path.read_text())
-        self.assertRegex(onboarding, r'(?m)^- extendedWaitUntil:\n    visible:\n      id: a-email-error\n    timeout: 30000$')
+        # V3 sign-in attaches the invalid-credentials error to the password field, so the flow waits for that field's
+        # error with the same 30 s budget (scrolling up to it, since the keyboard may have moved the form).
+        self.assertRegex(onboarding, r'(?m)^- scrollUntilVisible:\n    element:\n      id: a-password-field-error\n    direction: UP\n    timeout: 30000\n')
         self.assertRegex(onboarding, r'(?m)^- extendedWaitUntil:\n    visible:\n      id: a-ready-plan\n    timeout: 30000$')
 
         session_only = (maestro_root / '07-body-session-only.yaml').read_text()

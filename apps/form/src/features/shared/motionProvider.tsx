@@ -2,7 +2,7 @@
 // system event always wins over the initial query) and seeded with Reanimated's launch-time reading,
 // so the first frame already knows the setting on native. An unresolved reading uses the static
 // equivalent, matching resolvePresentationPolicy. Screens call useReduceMotion(); never the OS directly.
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import { observeSystemMotion } from '../../integration/systemMotion';
@@ -60,4 +60,23 @@ export function useMotionState(): MotionState {
 /** True when the OS Reduce Motion setting is on (or not yet known). Instant or opacity-only changes then. */
 export function useReduceMotion(): boolean {
   return useMotionState().reduceMotion;
+}
+
+/**
+ * Live Reduce Motion plus the shared mid-flight rule every animated primitive follows (FlowStep's pattern):
+ * when Reduce Motion turns on after mount, `settle` runs in the layout phase of that same commit so any
+ * travel already in flight lands on its final state at once (cancel, then write the rest values) instead of
+ * finishing its path. Mount never settles, and turning Reduce Motion off never replays anything.
+ */
+export function useReduceMotionSettle(settle: () => void): boolean {
+  const reduce = useReduceMotion();
+  const latest = useRef(settle);
+  latest.current = settle;
+  const previous = useRef(reduce);
+  useLayoutEffect(() => {
+    const was = previous.current;
+    previous.current = reduce;
+    if (reduce && !was) latest.current();
+  }, [reduce]);
+  return reduce;
 }

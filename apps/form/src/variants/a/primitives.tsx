@@ -1,31 +1,111 @@
 // Open Mat primitives: text roles, CMP-A02 PageHeader, CMP-A04 PrimaryAction,
 // CMP-A05 PlainAction, CMP-A12 Notice, CMP-A15 PromptChoice and the metadata line.
 // Every visual value comes from the generated tokens (./tokens.ts via ./theme).
-import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
-import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import {
+  AccessibilityInfo, Pressable, StyleSheet, Text, useWindowDimensions, View,
+  type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle,
+} from 'react-native';
+import Reanimated, {
+  cancelAnimation, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming,
+} from 'react-native-reanimated';
+import { SurfaceWash } from '../../features/shared/light';
+import { motionDuration, motionEasing, motionScale, springConfig, timingConfig } from '../../features/shared/motion';
+import { useReduceMotion } from '../../features/shared/motionProvider';
+import { actionText, controlState, light, variantTheme, type ActionColors } from '../../features/shared/tokens';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
-import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
+import { DISPLAY_ROLES, L, maxMultiplier, t, useEssentialOutline, useTextScale, useTypeStyle, type ColorRole, type TypeRole } from './theme';
 
 /* ---------------- text ---------------- */
 
 export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string };
 
-/** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
+/**
+ * One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type.
+ * Under a gallery's `TextScaleOverride` the size is scaled here instead and native scaling is off; with no
+ * override the props are exactly what they always were.
+ */
 export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
   const ref = useCapture(captureId);
+  const { style: typeStyle, noNativeScaling } = useTypeStyle(role);
+  const scaling = { maxFontSizeMultiplier: maxMultiplier(role), ...(noNativeScaling ? { allowFontScaling: false } : {}) };
+  // A heading keeps its longest word whole at enlarged text (see WholeWordHeading); every other text is the plain Text.
+  if (DISPLAY_ROLES.includes(role) && typeof rest.children === 'string') {
+    return <WholeWordHeading {...scaling} {...rest} text={rest.children} textRef={ref} testID={rest.testID ?? captureId} style={[typeStyle, tones[tone], style]} />;
+  }
+  return <Text ref={ref} testID={captureId} {...scaling} {...rest} style={[typeStyle, tones[tone], style]} />;
+}
+
+/** The smallest a heading shrinks to before its longest word is allowed to break, as a share of its size. */
+const WORD_FIT_MIN_SCALE = 0.5;
+/** The narrowest line a page heading is set on: the smallest supported phone, 320 pt wide, less its gutters. */
+const NARROWEST_LINE = 320 - 2 * L.frame.gutter;
+/** A ceiling on one character's advance in a heading face, in ems of its size. Real words run nearer 0.6. */
+const CHARACTER_EM_CEILING = 0.9;
+
+/** Whether a word of `text`, set at `size`, could be wider than the narrowest line. A bound from its length, not a measurement. */
+const couldOutgrowLine = (text: string, size: number) =>
+  Math.max(0, ...text.trim().split(/\s+/).map((word) => word.length)) * size * CHARACTER_EM_CEILING > NARROWEST_LINE;
+type WordFit = { key: string; line: number; widest: number };
+
+/**
+ * A heading that never breaks a word. At enlarged text sizes a display-role heading can be set so large that one
+ * word ("measurement" on a 320 pt phone) is wider than its line, and the word then breaks wherever the line ends. So
+ * above standard text a hidden twin sets every word on its own line at the heading's full size, which gives the widest
+ * word's width; when that is wider than the heading's line, the heading is drawn at the size at which the word fits.
+ * Lines still wrap between words as before; only the type size gives way, and never below half.
+ *
+ * At standard text this is exactly the Text it always was, and so is a heading of short words at any size: when no
+ * word could be wider than the narrowest page line even at a generous width per character, there is nothing to
+ * measure. (That bound assumes a full-width heading; one set in a column narrower than a 320 pt phone's content is
+ * outside it.) The twin sits in a zero-size clipped box, so it adds no scrollable width, and it is hidden from
+ * assistive technology. Within one window width and one heading the measured line only grows: a heading that has
+ * shrunk (and, in a content-sized row, reports a narrower box) cannot talk itself smaller.
+ */
+function WholeWordHeading({ text, textRef, style, onLayout, ...rest }: Omit<TextProps, 'children' | 'style'> & {
+  text: string; textRef: ReturnType<typeof useCapture>; style: StyleProp<TextStyle>;
+}) {
+  // Any enlarged text, not only the Large layouts: a display role reaches its ×1.5 cap well before those begin.
+  const { fontScale } = useTextScale();
+  const { width } = useWindowDimensions();
+  const key = `${width}|${text}`;
+  const [measured, setMeasured] = useState<WordFit>({ key, line: 0, widest: 0 });
+  const flat = StyleSheet.flatten(style) ?? {};
+  // Under a gallery's override the style is already scaled; otherwise the system scales it, up to the role's cap.
+  const systemScale = rest.allowFontScaling === false ? 1 : Math.min(fontScale, rest.maxFontSizeMultiplier ?? fontScale);
+  if (!(fontScale > 1) || !couldOutgrowLine(text, (flat.fontSize ?? 0) * systemScale)) {
+    return <Text ref={textRef} {...rest} onLayout={onLayout} style={style}>{text}</Text>;
+  }
+  const fit = measured.key === key ? measured : { key, line: 0, widest: 0 };
+  const record = (part: 'line' | 'widest', value: number) => setMeasured((previous) => {
+    const base = previous.key === key ? previous : { key, line: 0, widest: 0 };
+    const next = part === 'line' ? Math.max(base.line, value) : value;
+    return base === previous && base[part] === next ? previous : { ...base, [part]: next };
+  });
+  // Only a word wider than the line gives way: a heading sized by its own words has a line exactly as wide as its
+  // widest word, and stays as it is. Layout widths come back rounded while glyphs are not, so a word that does give
+  // way is fitted to the line less a small slack.
+  const room = fit.line - t.space.s2;
+  const scale = fit.line > 0 && fit.widest > fit.line ? Math.max(WORD_FIT_MIN_SCALE, room / fit.widest) : 1;
+  const fitted = scale < 1 ? { fontSize: (flat.fontSize ?? 0) * scale, lineHeight: (flat.lineHeight ?? 0) * scale } : null;
   return (
-    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
-      style={[typeStyles[role], tones[tone], style]} />
+    <>
+      <Text ref={textRef} {...rest} style={[style, fitted]}
+        onLayout={(event: LayoutChangeEvent) => { record('line', event.nativeEvent.layout.width); onLayout?.(event); }}>{text}</Text>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={s.wordProbe}>
+        <Text maxFontSizeMultiplier={rest.maxFontSizeMultiplier} allowFontScaling={rest.allowFontScaling} style={[style, s.wordProbeText]}
+          onLayout={(event: LayoutChangeEvent) => record('widest', event.nativeEvent.layout.width)}>{text.trim().split(/\s+/).join('\n')}</Text>
+      </View>
+    </>
   );
 }
 
 const tones = StyleSheet.create(
   Object.fromEntries((Object.keys(t.color) as (keyof typeof t.color)[])
     .filter((key) => typeof t.color[key] === 'string')
-    .map((key) => [key, { color: t.color[key] as string }])) as Record<ColorRole, TextStyle>,
+    .map((key) => [key, { color: key === 'action' ? actionText : t.color[key] as string }])) as Record<ColorRole, TextStyle>,
 );
 
 /* ---------------- spacing helpers (token margins only) ---------------- */
@@ -72,22 +152,52 @@ export type PrimaryProps = {
   forced?: 'pressed' | 'focused';
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  colors?: ActionColors;
 };
 
-/** Filled action-green button, min 56, radius 28. Pressed is instant; it returns over motion.press. */
-export function PrimaryAction({ label, captureId, onPress, disabled, loading, icon, forced, accessibilityLabel, style }: PrimaryProps) {
+/**
+ * Filled action-green button, min 56, radius 28. The pressed colour is instant and returns over motion.press; the
+ * button also presses in to motionScale.button (no scale under Reduce Motion) and its glow tightens to the theme's
+ * pressed glow. Loading shows a turning spinner (still under Reduce Motion) and blocks presses.
+ */
+export function PrimaryAction({ label, captureId, onPress, disabled, loading, icon, forced, accessibilityLabel, style, colors }: PrimaryProps) {
   const ref = useCapture(captureId);
+  const reduce = useReduceMotion();
   const pressed = useSharedValue<number>(forced === 'pressed' ? 1 : 0);
+  const squeeze = useSharedValue<number>(forced === 'pressed' && !reduce ? motionScale.button : 1);
+  const [held, setHeld] = useState(forced === 'pressed');
+  // The scale is only part of the style while a press (or its release spring) is live, so a resting button renders
+  // exactly the tree it always has; the release spring hands the scale back once it has settled on 1.
+  const [scaling, setScaling] = useState(forced === 'pressed' && !reduce);
   const [focused, setFocused] = useState(forced === 'focused');
   const inactive = !!disabled || !!loading;
   const outline = useEssentialOutline();
+  const base = colors?.fill ?? t.color.action;
+  const down = colors?.pressed ?? t.color.actionPressed;
+  const border = colors?.border ?? variantTheme?.color.actionBorder;
   const fill = useAnimatedStyle(() => {
     if (inactive) return {};
-    const color = interpolateColor(pressed.value, [0, 1], [t.color.action, t.color.actionPressed]);
-    return { backgroundColor: color, borderColor: color };
+    const color = interpolateColor(pressed.value, [0, 1], [base, down]);
+    const colours = { backgroundColor: color, borderColor: border ?? color };
+    return scaling ? { ...colours, transform: [{ scale: squeeze.value }] } : colours;
   });
-  const iconName: IconName | undefined = loading ? 'loader-circle' : icon;
-  const fg = inactive ? t.color.secondary : t.color.onAction;
+  const wash = useAnimatedStyle(() => ({ opacity: 1 - pressed.value }));
+  const fg = inactive ? t.color.secondary : colors?.ink ?? t.color.onAction;
+  const pressIn = () => {
+    if (forced) return;
+    pressed.value = 1;
+    if (!reduce) {
+      setScaling(true);
+      squeeze.value = withTiming(motionScale.button, timingConfig(motionDuration.press, reduce));
+    }
+    setHeld(true);
+  };
+  const pressOut = () => {
+    if (forced) return;
+    pressed.value = withTiming(0, { duration: t.motion.press });
+    squeeze.value = withSpring(1, springConfig('instant', reduce), (finished) => { if (finished) runOnJS(setScaling)(false); });
+    setHeld(false);
+  };
   return (
     <Pressable
       ref={ref}
@@ -97,18 +207,45 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
       accessibilityState={{ disabled: inactive, busy: !!loading }}
       disabled={inactive}
       onPress={inactive ? undefined : onPress}
-      onPressIn={() => { if (!forced) pressed.value = 1; }}
-      onPressOut={() => { if (!forced) pressed.value = withTiming(0, { duration: t.motion.press }); }}
+      onPressIn={pressIn}
+      onPressOut={pressOut}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(forced === 'focused')}
       style={[s.primaryHost, style]}
     >
-      <Reanimated.View style={[s.primary, inactive && s.primaryDisabled, inactive && outline, fill]}>
-        {iconName ? <Icon name={iconName} size={L.icon.standard} color={fg} /> : null}
+      <Reanimated.View style={[s.primary, inactive ? s.primaryDisabled : !!variantTheme && (held ? s.variantActionPressed : s.variantAction),
+        inactive && outline, fill]}>
+        {variantTheme && !inactive && !colors ? (
+          <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}>
+            <SurfaceWash gradient={light.gradient.action} radius={Math.max(0, t.radius.button - variantTheme.native.buttonBorderWidth)} />
+          </Reanimated.View>
+        ) : null}
+        {loading ? <Spinner color={fg} /> : icon ? <Icon name={icon} size={L.icon.standard} color={fg} /> : null}
         <Txt role="button" style={[s.primaryLabel, { color: fg }]}>{label}</Txt>
       </Reanimated.View>
       {focused ? <View pointerEvents="none" style={s.focusRing} /> : null}
     </Pressable>
+  );
+}
+
+/** The loading glyph, turning at the shared busy pace; it holds still under Reduce Motion. Decorative: the button reports busy. */
+function Spinner({ color }: { color: string }) {
+  const reduce = useReduceMotion();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) {
+      cancelAnimation(turn);
+      turn.value = 0;
+      return undefined;
+    }
+    turn.value = withRepeat(withTiming(360, timingConfig(controlState.spinMs, false, motionEasing.linear)), -1, false);
+    return () => cancelAnimation(turn);
+  }, [reduce, turn]);
+  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
+  return (
+    <Reanimated.View style={spin} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon name="loader-circle" size={L.icon.standard} color={color} />
+    </Reanimated.View>
   );
 }
 
@@ -128,12 +265,13 @@ export type PlainProps = {
   forcedPressed?: boolean;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  onDark?: string;
 };
 
 /** Action-green text action, min 44, optional 16 pt chevron; pressed fills selection. */
-export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style }: PlainProps) {
+export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style, onDark }: PlainProps) {
   const ref = useCapture(captureId);
-  const color = disabled ? t.color.secondary : tone === 'ink' ? t.color.ink : t.color.action;
+  const color = onDark ?? (disabled ? t.color.secondary : tone === 'ink' ? t.color.ink : actionText);
   return (
     <Pressable
       ref={ref}
@@ -147,7 +285,7 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
         s.plain,
         placement === 'trailing' && s.plainTrailing,
         placement === 'centered' && s.plainCentered,
-        (pressed || forcedPressed) && !disabled && s.plainPressed,
+        (pressed || forcedPressed) && !disabled && (onDark ? s.plainPressedOnDark : s.plainPressed),
         style,
       ]}
     >
@@ -161,12 +299,12 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
 /* ---------------- metadata line ---------------- */
 
 /** Spaced metadata items (16 column gap); stacks at large text. */
-export function MetaLine({ items, captureId, style }: { items: readonly string[]; captureId?: string; style?: StyleProp<ViewStyle> }) {
+export function MetaLine({ items, captureId, style, color }: { items: readonly string[]; captureId?: string; style?: StyleProp<ViewStyle>; color?: string }) {
   const { large } = useTextScale();
   const ref = useCapture(captureId);
   return (
     <View ref={ref} testID={captureId} style={[s.meta, large && s.metaLarge, style]}>
-      {items.map((item) => <Txt key={item} role="meta" tone="secondary">{item}</Txt>)}
+      {items.map((item) => <Txt key={item} role="meta" tone="secondary" style={color ? { color } : undefined}>{item}</Txt>)}
     </View>
   );
 }
@@ -215,10 +353,64 @@ export function PromptChoice({ label, captureId, onPress, selected, forcedPresse
   const ref = useCapture(captureId);
   const outline = useEssentialOutline();
   return (
-    <Pressable ref={ref} testID={captureId} accessibilityRole="button" accessibilityState={{ selected: !!selected }} onPress={onPress}
-      style={({ pressed }) => [s.prompt, outline, (pressed || forcedPressed) && s.promptPressed, selected && s.promptSelected]}>
+    <PressCard ref={ref} testID={captureId} accessibilityRole="button" accessibilityState={{ selected: !!selected }} onPress={onPress}
+      style={[s.prompt, outline, forcedPressed && s.promptPressed, selected && s.promptSelected]} pressedStyle={s.promptPressed}>
       <Txt role="bodyStrong">{label}</Txt>
-    </Pressable>
+    </PressCard>
+  );
+}
+
+/* ---------------- tactile press for cards and rows ---------------- */
+
+const AnimatedPressable = Reanimated.createAnimatedComponent(Pressable);
+
+export type PressCardProps = Omit<PressableProps, 'style' | 'children'> & {
+  /** `card` sinks to motionScale.card; `row` (full-width list rows) to the shallower motionScale.row. */
+  kind?: 'card' | 'row';
+  style?: StyleProp<ViewStyle>;
+  /** Added while the finger is down (the pressed colour). */
+  pressedStyle?: StyleProp<ViewStyle>;
+  children?: ReactNode;
+  ref?: Ref<View>;
+};
+
+/**
+ * A pressable card or row that gives under the finger: it sinks to its press scale over motionDuration.press and
+ * comes back on the `press` spring, so a tap reads as pushing a surface rather than switching a colour. As with
+ * PrimaryAction, the scale is in the style only while a press or its release is live: a resting card renders the
+ * tree it always has. Reduce Motion: nothing scales (and a press in flight settles at once); `pressedStyle` alone
+ * carries the press.
+ */
+export function PressCard({ kind = 'card', style, pressedStyle, children, onPressIn, onPressOut, disabled, ref, ...rest }: PressCardProps) {
+  const reduce = useReduceMotion();
+  const squeeze = useSharedValue<number>(1);
+  const [down, setDown] = useState(false);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!reduce) return;
+    cancelAnimation(squeeze);
+    squeeze.value = 1;
+    setLive(false);
+  }, [reduce, squeeze]);
+  const animated = useAnimatedStyle(() => (live ? { transform: [{ scale: squeeze.value }] } : {}));
+  return (
+    <AnimatedPressable ref={ref} {...rest} disabled={disabled}
+      onPressIn={(event) => {
+        setDown(true);
+        if (!reduce) {
+          setLive(true);
+          squeeze.value = withTiming(motionScale[kind], timingConfig(motionDuration.press, false));
+        }
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        setDown(false);
+        if (!reduce) squeeze.value = withSpring(1, springConfig('press', false), (finished) => { if (finished) runOnJS(setLive)(false); });
+        onPressOut?.(event);
+      }}
+      style={[style, down && !disabled && pressedStyle, animated]}>
+      {children}
+    </AnimatedPressable>
   );
 }
 
@@ -227,6 +419,9 @@ export function PromptChoice({ label, captureId, onPress, selected, forcedPresse
 const ring = L.button.focusOffset + L.button.focusWidth;
 
 const s = StyleSheet.create({
+  /** Zero-size and clipped: the twin inside is measured at its natural width but adds no overflow to the page. */
+  wordProbe: { position: 'absolute', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden', opacity: t.opacity.hidden, pointerEvents: 'none' },
+  wordProbeText: { position: 'absolute', top: 0, left: 0, marginTop: 0 },
   gutter: { paddingHorizontal: L.frame.gutter },
   nav: {
     minHeight: L.frame.navHeight, paddingHorizontal: L.frame.gutter, flexDirection: 'row', alignItems: 'center',
@@ -238,14 +433,16 @@ const s = StyleSheet.create({
   primary: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: L.button.iconGap,
     minHeight: L.button.minHeight, paddingVertical: L.button.paddingY, paddingHorizontal: L.button.paddingX,
-    borderRadius: t.radius.button, borderCurve: 'continuous', borderWidth: t.stroke.control,
+    borderRadius: t.radius.button, borderCurve: 'continuous', borderWidth: variantTheme?.native.buttonBorderWidth ?? t.stroke.control,
     backgroundColor: t.color.action, borderColor: t.color.action,
   },
+  variantAction: variantTheme ? { boxShadow: light.glow.action } : {},
+  variantActionPressed: variantTheme ? { boxShadow: light.glow.actionPressed } : {},
   primaryDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.controlBorder },
   primaryLabel: { textAlign: 'center', flexShrink: 1 },
   focusRing: {
     position: 'absolute', top: -ring, right: -ring, bottom: -ring, left: -ring,
-    borderWidth: L.button.focusWidth, borderColor: t.color.ink, borderRadius: t.radius.button + ring, borderCurve: 'continuous',
+    borderWidth: L.button.focusWidth, borderColor: light.color.focus, borderRadius: t.radius.button + ring, borderCurve: 'continuous',
   },
   plain: {
     flexDirection: 'row', alignItems: 'center', gap: L.plainAction.iconGap, minHeight: L.plainAction.minHeight,
@@ -255,6 +452,7 @@ const s = StyleSheet.create({
   plainTrailing: { alignSelf: 'auto', paddingLeft: L.plainAction.paddingX, paddingRight: t.space.s0 },
   plainCentered: { alignSelf: 'center', paddingLeft: L.plainAction.paddingX },
   plainPressed: { backgroundColor: t.color.selection },
+  plainPressedOnDark: { transform: [{ scale: 0.98 }] },
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: t.space.s16 },
   metaLarge: { flexDirection: 'column' },
   notice: {

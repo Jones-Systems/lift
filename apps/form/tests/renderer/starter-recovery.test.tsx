@@ -122,7 +122,9 @@ test.each([
   const f = await mount(() => failure(status, code), { skip: code === 'first_plan_blocked' });
   expect(await screen.findByText(reason)).toBeTruthy();
   expect(screen.getByText(/No plan was created/)).toBeTruthy();
-  expect(screen.getByText('Your answers are saved.')).toBeTruthy();
+  // The v3 ready title carries the saved state; it never claims a plan.
+  expect(screen.getByText('Your answers are saved, Sam.')).toBeTruthy();
+  expect(screen.queryByText(/Your first plan is ready/)).toBeNull();
   expect(screen.queryByText('Synthetic server detail')).toBeNull();
   expect(screen.queryByTestId('a-ready-plan')).toBeNull();
   expect(screen.queryByText('Try again')).toBeNull();
