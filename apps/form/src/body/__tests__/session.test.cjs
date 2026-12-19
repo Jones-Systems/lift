@@ -206,10 +206,11 @@ test('back from the entry page closes; choices opened from Settings closes direc
 
 /* ---------------- capabilities and consent ---------------- */
 
-test('capabilities are unsupported/unconfigured and Settings privacy summary stays unavailable', () => {
+test('capabilities are unsupported/unconfigured except in-memory Body Scan, and Settings privacy summary stays unavailable', () => {
   const c = caps.BODY_CAPABILITIES;
-  assert.equal(c.cameraCapture.status, 'unsupported');
-  assert.equal(c.automaticEstimates.status, 'unsupported');
+  // Body Scan runs only through the native in-memory module and stays unverified on any real device.
+  assert.deepEqual(c.cameraCapture, { status: 'implemented_unverified', reason: 'requires_native_camera' });
+  assert.deepEqual(c.automaticEstimates, { status: 'implemented_unverified', reason: 'requires_native_camera' });
   assert.equal(c.anatomicalAssessment.status, 'unsupported');
   assert.equal(c.externalProcessing.status, 'unsupported');
   assert.equal(c.improvementContribution.status, 'unsupported');
@@ -217,7 +218,7 @@ test('capabilities are unsupported/unconfigured and Settings privacy summary sta
   assert.equal(c.retainedPhotos.status, 'unconfigured');
   assert.equal(Object.isFrozen(c) && Object.isFrozen(c.cameraCapture), true);
   for (const [id, capability] of Object.entries(c)) {
-    if (id !== 'manualSession') assert.equal(caps.isUsable(capability), false, id);
+    assert.equal(caps.isUsable(capability), ['manualSession', 'cameraCapture', 'automaticEstimates'].includes(id), id);
   }
   const summary = caps.bodyPrivacySummary();
   assert.equal(summary.status, 'ready');

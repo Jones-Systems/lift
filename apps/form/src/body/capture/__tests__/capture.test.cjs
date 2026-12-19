@@ -15,8 +15,8 @@ function load(file) {
   });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
-    if (!/^\.\/(native|types|adapter|choices|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
-    return load(name.slice(2));
+    if (!/^(\.\/(native|types|adapter|choices|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports);
   return mod.exports;
@@ -47,14 +47,15 @@ function fixture(overrides = {}) {
   return { adapter, calls, controller, context, port, stale: () => { current = false; } };
 }
 
-test('default binding refuses acquire and every immutable qualification flag stays false', async () => {
+test('default binding refuses acquire and the immutable qualification flags stay fixed', async () => {
   const f = fixture();
   const adapter = new FormPhotoCaptureAdapter(f.context);
   assert.deepEqual(await adapter.availability(), { ready: false, reason: 'native_module_missing' });
   await assert.rejects(adapter.acquire(choice), { code: 'native_module_missing' });
   assert.equal(adapter.getState().lease, null);
   assert.equal(Object.isFrozen(PHOTO_CAPTURE_QUALIFICATION), true);
-  assert.equal(Object.values(PHOTO_CAPTURE_QUALIFICATION).every(value => value === false), true);
+  // Source enablement only. Operating-system cache, vendor, backup and erasure behavior stay unproved.
+  assert.deepEqual(PHOTO_CAPTURE_QUALIFICATION, { deviceCapture: true, onDeviceAnalysis: true, nativeMemory: true, noSave: true, cacheBehavior: false, vendorBehavior: false, backupBehavior: false, deletion: false });
   assert.equal(Object.isFrozen(createPhotoCapturePort(null)), true);
 });
 

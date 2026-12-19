@@ -1,13 +1,21 @@
+import type { ScanResult } from '../scan/bodyScan';
+
+// Source-level enablement: the native module captures in-memory leased stills and runs Vision on device, and its
+// source calls no file-write, Photos-library, upload or logging API. Operating-system cache, vendor and backup
+// behavior and forensic erasure cannot be proved from source and stay false; they never gate enablement.
 export const PHOTO_CAPTURE_QUALIFICATION = Object.freeze({
-  deviceCapture: false,
-  onDeviceAnalysis: false,
-  nativeMemory: false,
+  deviceCapture: true,
+  onDeviceAnalysis: true,
+  nativeMemory: true,
+  noSave: true,
   cacheBehavior: false,
   vendorBehavior: false,
   backupBehavior: false,
   deletion: false,
-  noSave: false,
 } as const);
+/** The flags that must all hold before guided capture or analysis may run. */
+export const PHOTO_CAPTURE_ENABLEMENT = ['deviceCapture', 'onDeviceAnalysis', 'nativeMemory', 'noSave'] as const;
+export const photoCaptureEnabled = (): boolean => PHOTO_CAPTURE_ENABLEMENT.every(flag => PHOTO_CAPTURE_QUALIFICATION[flag]);
 
 export type CaptureFence = Readonly<{ accountId: string; generation: number }>;
 export type CaptureLease = Readonly<CaptureFence & { leaseId: string; requestId?: string; operationId?: string }>;
@@ -40,25 +48,8 @@ export type PhotoAnalysisConsent = Readonly<{
   frontFrameId: string;
   sideFrameId: string;
 }>;
-export type PhotoAnalysisResult = Readonly<{
-  status: 'estimated';
-  source: 'vision' | 'synthetic';
-  basis: 'projected_2d';
-  qualified: false;
-  confidence: 'medium' | 'high';
-  minimumConfidence: number;
-  ratios: Readonly<{
-    shoulderWidthToHipWidth: number;
-    upperArmToForearm: number;
-    wristSpanToNoseAnkle: number;
-    torsoToLeg: number;
-  }>;
-} | {
-  status: 'unable_to_assess';
-  view: CaptureView | 'pair';
-  reason: 'no_person' | 'multiple_people' | 'uncertain_person' | 'missing_landmarks' | 'low_confidence'
-    | 'poor_framing' | 'misaligned' | 'inconsistent_pair';
-}>;
+// Calibrated projected-ratio ranges, or an abstention with one actionable retake instruction.
+export type PhotoAnalysisResult = ScanResult;
 export type CaptureScope = Readonly<CaptureFence & { shellSessionGeneration: string; choices: CaptureChoice }>;
 export type CapturePermission = Readonly<{ status: 'unavailable';
   reason: 'native_capture_unqualified' | 'native_module_missing' | 'configuration_missing' | 'native_capture_unavailable' }

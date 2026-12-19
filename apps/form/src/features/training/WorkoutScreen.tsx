@@ -17,6 +17,10 @@ import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stat
 import type { FormResources } from '../../api/resources';
 import { SetChips } from '../../variants/a/components';
 import { useTextScale } from '../../variants/a/theme';
+import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { mapExerciseKind } from '../movement/exerciseMapping';
+import type { MovementPorts } from '../movement/ports';
+import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { Icon } from '../shared/icons';
 import { ContinuityTarget } from '../shared/motionContinuity';
 import { Entrance } from '../shared/motionPrimitives';
@@ -59,7 +63,7 @@ const HEADING_SCROLL_SLACK = 24;
 /** What Screen's own bottom pad already covers: one primary button inside the footer's padding. */
 const footerReserve = L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, presented, beat, restTiming, continuityId, onDockHeight }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, presented, beat, restTiming, continuityId, onDockHeight, movement = null }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
@@ -77,6 +81,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   continuityId?: string;
   /** Reports the height of the bottom dock (including its padding) so the shell can lift toasts above it. */
   onDockHeight?: (height: number) => void;
+  /** Form Check seams; absent means no Check form entry is shown. */
+  movement?: MovementPorts | null;
 }) {
   const { session, commands, notice, complete } = workout;
   const advanced = appMode === 'advanced';
@@ -102,6 +108,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const [restOrigin, setRestOrigin] = useState<RestOrigin | null>(null);
   const cues = useCues(resources, occurrence?.exerciseId ?? null);
   const voidAvailable = typeof resources.voidSet === 'function';
+  const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
   const active = session.status === 'active';
 
   const restOverrides = useRef<Record<string, number>>({});
@@ -173,6 +180,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
 
   const performed = setsOf(session, occurrence.id);
   const confirmed = performed.filter((s) => s.status === 'confirmed');
+  const lastConfirmedSet = confirmed.at(-1);
   const queuedAdds = commands.filter((c) => c.payload.kind === 'add' && c.payload.set.occurrenceId === occurrence.id);
   const target = occurrence.target;
   const doneCount = confirmed.length;
@@ -400,6 +408,14 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         ) : (
           <Section tight>{loggedRows}</Section>
         )}
+        {movement ? (
+          <Section tight>
+            <FormCheckEntry key={occurrence.id} ports={movement} assessments={formChecks} testID="a-form-check"
+              sets={confirmed.map((x) => ({ id: x.id, setNumber: x.setNumber }))}
+              target={{ exerciseKind: mapExerciseKind(exercise?.name, occurrence.exerciseId), exerciseLabel: exerciseName,
+                workoutSessionId: session.id, exerciseOccurrenceId: occurrence.id, setId: lastConfirmedSet?.id, setRevision: lastConfirmedSet?.revision }} />
+          </Section>
+        ) : null}
         <Section tight>
           <Txt role="meta" tone="secondary">{TC.confirmedOnly}</Txt>
           <PlainAction label={`See all ${occurrences.length} movements`} captureId="a-all-movements" onPress={() => setListOpen(true)} />

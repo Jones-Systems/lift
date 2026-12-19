@@ -15,8 +15,8 @@ function load(file) {
   });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
-    if (!/^\.\/(native|types|adapter|choices|lifecycle|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
-    return load(name.slice(2));
+    if (!/^(\.\/(native|types|adapter|choices|lifecycle|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports);
   return mod.exports;
@@ -201,5 +201,6 @@ test('default lifecycle stays unavailable and qualification flags never change',
   const f = fixture(); const lifecycle = createPhotoCaptureLifecycle(f.context);
   assert.deepEqual(await lifecycle.availability(), { ready: false, reason: 'native_module_missing' });
   await assert.rejects(lifecycle.acquire(source()), { code: 'native_module_missing' });
-  assert.equal(Object.values(PHOTO_CAPTURE_QUALIFICATION).every(flag => flag === false), true);
+  assert.deepEqual(PHOTO_CAPTURE_QUALIFICATION, { deviceCapture: true, onDeviceAnalysis: true, nativeMemory: true, noSave: true, cacheBehavior: false, vendorBehavior: false, backupBehavior: false, deletion: false });
+  assert.equal(Object.isFrozen(PHOTO_CAPTURE_QUALIFICATION), true);
 });

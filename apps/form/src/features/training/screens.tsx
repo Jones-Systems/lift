@@ -7,6 +7,11 @@ import { Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEven
 import type { AppMode, Exercise, History, Plan, Preferences, Schedule, ScheduleDay, Stats, WorkoutSession } from '../../api/domain';
 import { tabular, useTextScale } from '../../variants/a/theme';
 import { EmptyBlock, LoadingSkeleton, SessionSummary } from '../../variants/a/components';
+import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
+import { mapExerciseKind } from '../movement/exerciseMapping';
+import type { MovementPorts } from '../movement/ports';
+import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { deviceCivilToday, formatDay, type CivilDate } from '../schedule/dates';
 import { compactWeek, dayPreview, resolveToday, weekProgress, weekStrip, withFirstPlan } from '../schedule/today';
 import { L, t, variantTheme } from '../shared/tokens';
@@ -191,7 +196,7 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
 type MoreState = { state: 'idle' | 'loading'; error: ServerError | null };
 
 export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, range, rangePages, more, now, onRange, onRetryStats, onRetryHistory,
-  onLoadMore, onOpenHistory, onOpenSession, onOpenMovement, onStartWorkout }: {
+  onLoadMore, onOpenHistory, onOpenSession, onOpenMovement, onStartWorkout, movement = null }: {
   appMode: AppMode; stats: Remote<Stats>; history: Remote<History>; active: WorkoutSession | null;
   exercises: Record<string, Exercise>; loadUnit: LoadUnit;
   /** The chosen range, and how many distinct older pages have been requested for it (the cap is the model's). */
@@ -202,6 +207,8 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
   /** Each retries only its own region: one failure never hides or reloads the other. */
   onRetryStats: () => void; onRetryHistory: () => void; onLoadMore: () => void;
   onOpenHistory: () => void; onOpenSession: (id: string) => void; onOpenMovement: (exerciseId: string) => void; onStartWorkout: () => void;
+  /** Form Check seams; absent means no Movement capabilities section. */
+  movement?: MovementPorts | null;
 }) {
   const { large } = useTextScale();
   const advanced = appMode === 'advanced';
@@ -295,6 +302,7 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
           </Section>
         </HeldRegion>
       ) : null}
+      {movement ? <Section><MovementCapabilitiesSection ports={movement} /></Section> : null}
       {/* Recent workouts */}
       {!wholeEmpty ? (
         <Section>
@@ -549,13 +557,17 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, range, rangePage
 
 /* ---------------- Session detail (read-only) ---------------- */
 
-export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, resume, onBack, onResume, onGoToWorkout, onRetry, onOpenMovement }: {
+export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, resume, onBack, onResume, onGoToWorkout, onRetry, onOpenMovement, movement = null }: {
   appMode: AppMode; session: Remote<WorkoutSession>; exercises: Record<string, Exercise>; loadUnit: LoadUnit; backLabel: string;
   resume: ResumeState; onBack: () => void; onResume: (session: WorkoutSession) => void; onGoToWorkout: () => void; onRetry: () => void;
   /** Absent (a seeded or source-shaped session): no movement opens a progress page. */
   onOpenMovement?: (exerciseId: string) => void;
+  /** Form Check seams; absent means no Check form entries are shown. */
+  movement?: MovementPorts | null;
 }) {
   const nav = <Nav back={backLabel} onBack={onBack} />;
+  const formChecks = useSessionAssessments(movement?.assessments ?? null,
+    movement && session.status === 'ready' ? session.value.id : null);
   if (session.status !== 'ready') {
     return (
       <Screen testID="screen-session" nav={nav}>
@@ -593,10 +605,21 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
             const sets = setsOf(x, o.id);
             const confirmed = sets.filter((y) => y.status === 'confirmed').length;
             const name = exercises[o.exerciseId]?.name ?? 'Movement';
+            const confirmedSets = sets.filter((y) => y.status === 'confirmed');
+            const lastSet = confirmedSets.at(-1);
+            const formCheck = movement ? (
+              <FormCheckEntry ports={movement} assessments={formChecks} testID={`a-session-form-check-${o.id}`}
+                sets={confirmedSets.map((y) => ({ id: y.id, setNumber: y.setNumber }))}
+                target={{ exerciseKind: mapExerciseKind(exercises[o.exerciseId]?.name, o.exerciseId), exerciseLabel: name,
+                  workoutSessionId: x.id, exerciseOccurrenceId: o.id, setId: lastSet?.id, setRevision: lastSet?.revision }} />
+            ) : null;
             if (appMode !== 'advanced') {
               return (
-                <AccountRow key={o.id} label={name} value={plural(confirmed, 'set logged', 'sets logged')} last={i === list.length - 1}
-                  testID={`a-session-movement-${o.exerciseId}`} {...(onOpenMovement ? { onPress: () => onOpenMovement(o.exerciseId) } : null)} />
+                <View key={o.id}>
+                  <AccountRow label={name} value={plural(confirmed, 'set logged', 'sets logged')} last={i === list.length - 1}
+                    testID={`a-session-movement-${o.exerciseId}`} {...(onOpenMovement ? { onPress: () => onOpenMovement(o.exerciseId) } : null)} />
+                  {formCheck}
+                </View>
               );
             }
             return (
@@ -610,6 +633,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
                 </View>
                 <TargetTable target={o.target} unit={loadUnit}
                   rows={sets.map((set) => ({ n: set.setNumber, set, status: rowStatus(set, null, false), current: false }))} />
+                {formCheck}
               </View>
             );
           })}

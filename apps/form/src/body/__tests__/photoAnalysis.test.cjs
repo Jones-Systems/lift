@@ -7,7 +7,7 @@ const { transpileCached } = require('../../integration/tests/fixtures/transpile-
 
 const modules = new Map();
 function load(name) {
-  if (!/^\.\/(adapter|analysis|choices|lifecycle|native|types)$/.test(name)) throw new Error('Unexpected dependency');
+  if (!/^(\.\/(adapter|analysis|choices|lifecycle|native|types)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error('Unexpected dependency');
   if (modules.has(name)) return modules.get(name);
   const filename = join(__dirname, '../capture', name + '.ts');
   const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
@@ -20,27 +20,9 @@ function load(name) {
 }
 const { createPhotoCaptureLifecycle } = load('./lifecycle');
 
-// Stick figure in frame-height units. Project into each image independently, with optional mirroring.
-function observation(view, frameId, aspectRatio, scale = 1, mirror = 1) {
-  const point = (x, y) => ({ x: 0.5 + x * scale * mirror / aspectRatio, y: 0.5 + (y - 0.5) * scale, confidence: 0.95 });
-  const joints = { nose: point(0, 0.1) };
-  for (const [side, sign] of [['left', 1], ['right', -1]]) {
-    const leg = (view === 'front' ? 0.06 : 0.01) * sign;
-    joints[side + 'Shoulder'] = point((view === 'front' ? 0.09 : 0.01) * sign, 0.2);
-    joints[side + 'Hip'] = point(leg, 0.5);
-    joints[side + 'Knee'] = point(leg, 0.7);
-    joints[side + 'Ankle'] = point(leg, 0.9);
-    if (view === 'front') {
-      joints[side + 'Elbow'] = point(0.21 * sign, 0.2);
-      joints[side + 'Wrist'] = point(0.31 * sign, 0.2);
-    }
-  }
-  return { view, frameId, poseCount: 1, personCount: 1, personAligned: true, aspectRatio, confidence: 0.9, joints };
-}
-function pair(decision) {
-  return { leaseId: decision.leaseId, operationId: decision.operationId,
-    front: observation('front', decision.frontFrameId, 0.75), side: observation('side', decision.sideFrameId, 1.5) };
-}
+const scan = require('./scanFixture.cjs');
+const pair = (decision, options) => scan.pair(decision, options);
+const observation = (view, frameId, options) => scan.observation(view, frameId, options);
 const fence = { accountId: 'synthetic', generation: 1 };
 const session = { choice: 'session_only', consentVersion: null };
 const source = { ...fence, choices: { photos: session, derived: session } };
@@ -73,66 +55,65 @@ async function fixture({ port = {}, context = {}, choices = source, oneView = fa
   return { lifecycle, lease, decision, calls, cancellations, current };
 }
 
-test('projected ratios survive aspect changes, scale and mirror, without returning handles, landmarks or lengths', async () => {
-  for (const [aspect, scale, mirror] of [[0.75, 1, 1], [1.6, 0.75, -1]]) {
-    const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) => ({
-      ...pair(consent), front: observation('front', consent.frontFrameId, aspect, scale, mirror),
-      side: observation('side', consent.sideFrameId, 0.7, scale),
-    }) } });
+test('projected ranges survive aspect changes and mirroring, without returning handles, landmarks or lengths', async () => {
+  for (const variant of [{ mirror: true }, { capture: { widthPx: 1600, heightPx: 1200 } }]) {
+    const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) => pair(consent, { front: variant, side: variant }) } });
     const result = await lifecycle.analyze(decision);
-    const { ratios, ...rest } = result;
-    assert.deepEqual(rest, { status: 'estimated', source: 'synthetic', qualified: false, basis: 'projected_2d',
-      minimumConfidence: 0.9, confidence: 'high' });
-    const expected = { shoulderWidthToHipWidth: 0.18 / 0.12, upperArmToForearm: 0.12 / 0.1,
-      wristSpanToNoseAnkle: 0.62 / 0.8, torsoToLeg: 0.3 / 0.4 };
-    assert.deepEqual(Object.keys(ratios).sort(), Object.keys(expected).sort());
-    for (const [name, value] of Object.entries(expected)) assert.ok(Math.abs(ratios[name] - value) < 1e-9, name);
-    assert.ok(Object.isFrozen(result) && Object.isFrozen(ratios));
+    const { ranges, capture, ...rest } = result;
+    assert.deepEqual(rest, { status: 'estimated', source: 'synthetic', basis: 'projected_2d',
+      minimumConfidence: 0.95, confidence: 'high', disagreement: 0, femurToTibiaRatio: 1 });
+    const expected = { shoulderToHip: 0.2 / 0.14, upperArmToForearm: 1, armSpanToHeight: 0.6 / 0.7, torsoToLeg: 0.6 };
+    assert.deepEqual(Object.keys(ranges).sort(), Object.keys(expected).sort());
+    for (const [name, value] of Object.entries(expected)) {
+      assert.ok(Math.abs(ranges[name].value - value) < 1e-9, name);
+      // Displayed endpoints contain the widened range; exact hundredths snap without floating-point widening.
+      assert.ok(ranges[name].display.low <= ranges[name].low + 1e-9 && ranges[name].high <= ranges[name].display.high + 1e-9, name);
+    }
+    assert.equal(capture.motion, 'measured');
+    assert.equal(/frame|lease|joint|nose|Px"/.test(JSON.stringify(ranges)), false);
+    assert.ok(Object.isFrozen(result) && Object.isFrozen(ranges));
     assert.equal(lifecycle.getState().analysis, result);
     await lifecycle.close('unmount');
     assert.equal(lifecycle.getState().analysis, null);
   }
 });
 
-test('the weaker view controls confidence and both views contribute to the projected ratio', async () => {
-  const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) => {
-    const value = pair(consent);
-    value.side.joints.leftKnee.confidence = 0.5;
-    value.side.joints.leftHip.y = value.side.joints.rightHip.y = 0.51;
-    return value;
-  } } });
+test('the weaker view controls confidence and both views contribute to the torso ÷ leg midpoint', async () => {
+  const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) =>
+    pair(consent, { sideScore: 0.85, sideTorso: scan.sideTorsoFor(0.62) }) } });
   const result = await lifecycle.analyze(decision);
   assert.equal(result.confidence, 'medium');
-  assert.equal(result.minimumConfidence, 0.5);
-  assert.ok(Math.abs(result.ratios.torsoToLeg - (0.75 + 0.31 / 0.39) / 2) < 1e-9);
+  assert.equal(result.minimumConfidence, 0.85);
+  assert.ok(Math.abs(result.ranges.torsoToLeg.value - 0.61) < 1e-9);
+  assert.ok(Math.abs(result.disagreement - 0.02) < 1e-9);
   await lifecycle.close('cancel');
 });
 
-test('quality failures withhold all numbers, identify the affected view and allow a retake', async () => {
+test('quality failures withhold all numbers, name the view, give retake guidance and allow a retake', async () => {
   const counts = (poseCount, personCount) => value => {
-    const { view, frameId } = value.side;
-    value.side = { view, frameId, poseCount, personCount };
+    const { view, frameId, capture } = value.side;
+    value.side = { view, frameId, poseCount, personCount, capture };
   };
   for (const [view, reason, change] of [
     ['side', 'no_person', counts(0, 0)], ['side', 'multiple_people', counts(1, 2)],
     ['side', 'multiple_people', counts(2, 1)], ['side', 'uncertain_person', counts(1, 0)],
     ['front', 'uncertain_person', v => { v.front.personAligned = false; }],
     ['front', 'missing_landmarks', v => { delete v.front.joints.leftElbow; }],
-    ['side', 'low_confidence', v => { v.side.joints.leftAnkle.confidence = 0.49; }],
-    ['front', 'low_confidence', v => { v.front.confidence = 0.35; }],
-    ['front', 'poor_framing', v => { v.front.joints.leftWrist.x = 0.99; }],
-    ['side', 'poor_framing', v => { v.side = observation('side', v.side.frameId, 1, 0.45); }],
-    ['side', 'misaligned', v => { v.side.joints.leftShoulder.x += 0.1; }],
-    ['front', 'misaligned', v => { v.front.joints.leftWrist.y = 0.6; }],
-    ['front', 'misaligned', v => { v.front.joints.leftHip = v.front.joints.rightHip; }],
-    ['side', 'misaligned', v => { v.side.joints.leftKnee.y = 0.5; }],
-    ['pair', 'inconsistent_pair', v => { v.side = observation('side', v.side.frameId, 1, 0.8); }],
-    ['pair', 'inconsistent_pair', v => { for (const point of Object.values(v.side.joints)) point.x += 0.07; }],
+    ['side', 'low_confidence', v => { v.side.joints.rightAnkle.confidence = 0.79; }],
+    ['front', 'out_of_frame', v => { v.front.joints.leftWrist.x = 0.99; }],
+    ['side', 'not_level', v => { v.side.capture.rollDeg = 4; }],
+    ['side', 'capture_geometry', v => { v.side.capture.zoomFactor = 2; }],
+    ['front', 'arms_position', v => { v.front.joints.leftWrist.y = 0.6; }],
+    ['pair', 'views_disagree', v => { v.side = observation('side', v.side.frameId, { torso: scan.sideTorsoFor(0.64) }); }],
   ]) {
     const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) => {
       const value = pair(consent); change(value); return value;
     } } });
-    assert.deepEqual(await lifecycle.analyze(decision), { status: 'unable_to_assess', view, reason });
+    const result = await lifecycle.analyze(decision);
+    assert.equal(result.status, 'unable_to_assess');
+    assert.deepEqual({ view: result.view, reason: result.reason }, { view, reason });
+    assert.ok(result.guidance.length > 10);
+    assert.equal('ranges' in result, false);
     assert.equal(lifecycle.getState().phase, 'active');
     await lifecycle.close('cancel');
   }
@@ -140,7 +121,6 @@ test('quality failures withhold all numbers, identify the affected view and allo
 
 test('capability, session-only choices, both frames and separate current consent are required before dispatch', async () => {
   for (const [options, code] of [
-    [{ port: { synthetic: undefined } }, 'analysis_unqualified'],
     [{ port: { isAnalysisCurrent: undefined } }, 'analysis_unavailable'],
     [{ oneView: true }, 'pair_required'],
     [{ context: { isAnalysisConsentCurrent: undefined } }, 'analysis_consent_required'],
@@ -153,6 +133,10 @@ test('capability, session-only choices, both frames and separate current consent
     assert.deepEqual(f.calls, []);
     await f.lifecycle.close('cancel');
   }
+  // Source enablement admits a real (non-synthetic) port; its result is labelled as personal Vision output.
+  const real = await fixture({ port: { synthetic: undefined } });
+  assert.equal((await real.lifecycle.analyze(real.decision)).source, 'vision');
+  await real.lifecycle.close('cancel');
   const f = await fixture();
   for (const decision of [null, {}, { ...f.decision, decision: 'decline' }, { ...f.decision, purpose: 'manual_entry' },
     { ...f.decision, operationId: 'old' },

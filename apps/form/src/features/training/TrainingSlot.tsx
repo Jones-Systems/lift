@@ -11,6 +11,7 @@ import type { ScreenId } from '../../types';
 import type { HomeSlotContext } from '../contract';
 import type { CivilDate } from '../schedule/dates';
 import { resolveToday, restoreReceipt } from '../schedule/today';
+import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { MovementDetailSheet } from '../movements/MovementDetail';
 import { RescheduleSheet } from '../schedule/RescheduleSheet';
 import type { AcknowledgedChange } from '../schedule/controller';
@@ -132,6 +133,8 @@ function TrainingHome(ctx: TrainingProps) {
   const canPresent = () => isCurrent() && !!ctx.renderSourceTraining && presentation.current.epoch === presentationEpoch;
 
   const exercises = useMemo(() => Object.fromEntries(ctx.exercises.map((e) => [e.id, e])) as Record<string, Exercise>, [ctx.exercises]);
+  // Form Check stays bound to this account session: a late answer from another sign-in is refused.
+  const movement = useMemo<MovementPorts>(() => movementPortsFor(resources, isCurrent), [resources, isCurrent]);
   // A workout Ready already started (D5): peek only, never consume during render. Home presents it on its first frame
   // exactly as `displaySession` would, so no Today frame shows before the workout. Nothing here starts anything.
   const [seeded] = useState<StoredWorkoutSession | null>(() => {
@@ -533,7 +536,8 @@ function TrainingHome(ctx: TrainingProps) {
       progressScreen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={back}
         resume={resumeState} onBack={popProgress} onResume={(x) => void resume(x)} onGoToWorkout={goToWorkout}
         onRetry={() => { popProgress(); openDetail(id, back); }}
-        onOpenMovement={legacySession.status === 'ready' ? (exerciseId) => openMovement(exerciseId, legacySession.value.planSnapshot.name) : undefined} />;
+        onOpenMovement={legacySession.status === 'ready' ? (exerciseId) => openMovement(exerciseId, legacySession.value.planSnapshot.name) : undefined}
+        movement={movement} />;
     } else if (route.name === 'movement') {
       const exercise = exercises[route.exerciseId] ?? null, name = exercise?.name ?? 'Movement';
       progressScreen = <MovementProgressScreen appMode={appMode} exerciseId={route.exerciseId} exerciseName={name} backLabel={route.back}
@@ -547,7 +551,7 @@ function TrainingHome(ctx: TrainingProps) {
         onRetryStats={() => void loadStats()} onRetryHistory={() => void loadHistory()}
         onOpenHistory={() => setProgress((r) => [...r, { name: 'history' }])}
         onOpenSession={(id) => openDetail(id, 'Progress')} onOpenMovement={(exerciseId) => openMovement(exerciseId, 'Progress')}
-        onStartWorkout={() => setTab('workout')} />;
+        onStartWorkout={() => setTab('workout')} movement={movement} />;
     }
     screen = <ShellStack routeKey={progressKey} depth={progress.length} resetKey={ctx.sessionGeneration}>{progressScreen}</ShellStack>;
   }
@@ -598,7 +602,8 @@ function TrainingHome(ctx: TrainingProps) {
           : !isSourceSession(openSession) ? <ActiveWorkout key={openSession.id} ctx={ctx} initial={openSession} exercises={exercises} loadUnit={loadUnit}
               stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={refreshAll}
               onLeave={leave} onCompleted={completedLegacy} presented={presented} continuityId={`today-workout:${openSession.planId}`}
-              onDockHeight={height => setDockHeights(d => (d.workout === height ? d : { ...d, workout: height }))} /> : null}
+              onDockHeight={height => setDockHeights(d => (d.workout === height ? d : { ...d, workout: height }))}
+              movement={movement} /> : null}
       </View>
     </TabTransition> : null}
     {coach}

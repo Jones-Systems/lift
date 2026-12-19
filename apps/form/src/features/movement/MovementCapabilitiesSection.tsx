@@ -1,0 +1,154 @@
+// Progress → Movement capabilities. Per lift: the latest 0–100 scores, the change against a baseline taken only
+// within the current capture protocol, recurring and resolved faults, and recent form checks to open or delete.
+// Checks captured under an older protocol are counted and named, never compared.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import type {
+  MovementAssessmentRecord, MovementCapabilities, MovementCohort, MovementExerciseCapability,
+} from '../../api/movementAssessments';
+import { EmptyBlock } from '../../variants/a/components';
+import { L, t } from '../shared/tokens';
+import { Notice, Panel, PlainAction, Spinner, Txt } from '../shared/ui';
+import { sessionDate } from '../training/model';
+import { MC } from './copy';
+import { exerciseKindLabel } from './exerciseMapping';
+import { CapabilityStrip } from './MovementReviewView';
+import { MovementCaptureFlow, SavedAssessmentModal } from './MovementCaptureFlow';
+import type { MovementPorts } from './ports';
+import { badgeText } from './review';
+
+type Loaded = { capabilities: MovementCapabilities; recent: readonly MovementAssessmentRecord[] };
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: Loaded };
+
+const RECENT_PER_LIFT = 3;
+
+function Delta({ cohort, testID }: { cohort: MovementCohort; testID: string }) {
+  const trend = cohort.metrics.overallScore;
+  if (trend.status !== 'trend' || trend.deltaFromBaseline === null) {
+    return <Txt role="meta" tone="secondary" testID={testID}>{MC.baselineBuilding}</Txt>;
+  }
+  const tone = trend.assessment === 'improving' ? 'success' : trend.assessment === 'declining' ? 'warning' : 'secondary';
+  return <Txt role="bodyStrong" tone={tone} testID={testID}>{MC.vsBaseline(trend.deltaFromBaseline)}</Txt>;
+}
+
+function CapabilityCard({ exercise, recent, onOpen }: {
+  exercise: MovementExerciseCapability; recent: readonly MovementAssessmentRecord[]; onOpen: (record: MovementAssessmentRecord) => void;
+}) {
+  const cohort = exercise.cohorts.find(c => c.isCurrent) ?? exercise.cohorts[0]!;
+  const latest = recent.find(r => r.id === cohort.latestAssessmentId) ?? null;
+  const metric = (id: 'overallScore' | 'depthConsistency' | 'tempoControl' | 'barPathEfficiency') => {
+    const value = cohort.metrics[id].latest;
+    return value === null ? null : Math.round(value);
+  };
+  const scores = {
+    overall: metric('overallScore'), depth: metric('depthConsistency'), tempo: metric('tempoControl'), barPath: metric('barPathEfficiency'),
+    rom: latest?.capability.romScore ?? null,
+  };
+  const id = `movement-capability-${exercise.exerciseKind}`;
+  const { recurring, resolved } = cohort.faults;
+  return (
+    <Panel testID={id} style={s.card}>
+      <View style={s.cardHead}>
+        <Txt role="bodyStrong" style={s.flex}>{exerciseKindLabel(exercise.exerciseKind)}</Txt>
+        <Txt role="meta" tone="secondary">{MC.checksCount(exercise.assessmentCount)}</Txt>
+      </View>
+      <View style={s.overall}>
+        <Txt role="value" testID={`${id}-overall`}>{scores.overall === null ? '—' : String(scores.overall)}</Txt>
+        <Delta cohort={cohort} testID={`${id}-delta`} />
+      </View>
+      <CapabilityStrip scores={scores} testID={`${id}-scores`} />
+      {exercise.comparability.status === 'protocol_changed' ? (
+        <Notice kind="info" text={MC.protocolChanged(exercise.comparability.excludedAssessmentCount)} captureId={`${id}-protocol`} />
+      ) : null}
+      {recurring.length ? (
+        <View style={s.faults} testID={`${id}-recurring`}>
+          <Txt role="caption" tone="secondary">{MC.recurring}</Txt>
+          {recurring.slice(0, 3).map(f => <Txt key={f.code} role="meta">{`${f.title} · ${f.occurrences}×`}</Txt>)}
+        </View>
+      ) : null}
+      {resolved.length ? (
+        <View style={s.faults} testID={`${id}-resolved`}>
+          <Txt role="caption" tone="secondary">{MC.resolved}</Txt>
+          {resolved.slice(0, 3).map(f => <Txt key={f.code} role="meta">{f.title}</Txt>)}
+        </View>
+      ) : null}
+      {recent.length ? (
+        <View style={s.faults}>
+          <Txt role="caption" tone="secondary">{MC.recent}</Txt>
+          {recent.slice(0, RECENT_PER_LIFT).map(record => (
+            <Pressable key={record.id} testID={`movement-recent-${record.id}`} accessibilityRole="button"
+              accessibilityLabel={`${sessionDate(record.createdAt)}, ${badgeText(record)}`} onPress={() => onOpen(record)}
+              style={({ pressed }) => [s.recent, pressed && s.pressed]}>
+              <Txt role="meta" style={s.flex}>{sessionDate(record.createdAt)}</Txt>
+              <Txt role="meta" tone="action">{badgeText(record)}</Txt>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </Panel>
+  );
+}
+
+export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts }) {
+  const store = ports.assessments;
+  const [state, setState] = useState<State>({ status: 'loading' });
+  const [open, setOpen] = useState<MovementAssessmentRecord | null>(null);
+  const [checking, setChecking] = useState(false);
+  const version = useRef(0);
+  const load = useCallback(() => {
+    if (!store) return;
+    const v = ++version.current;
+    setState(prev => (prev.status === 'ready' ? prev : { status: 'loading' }));
+    Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: 50 })])
+      .then(([capabilities, recent]) => { if (v === version.current) setState({ status: 'ready', value: { capabilities, recent } }); })
+      .catch(() => { if (v === version.current) setState({ status: 'error' }); });
+  }, [store]);
+  useEffect(() => { load(); return () => { version.current += 1; }; }, [load]);
+  if (!store) return null;
+
+  let body;
+  if (state.status === 'loading') {
+    body = <View style={s.row}><Spinner /><Txt role="meta" tone="secondary">{MC.capabilitiesLoading}</Txt></View>;
+  } else if (state.status === 'error') {
+    body = <Notice kind="error" text={MC.capabilitiesFailed} captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
+  } else if (!state.value.capabilities.exercises.length) {
+    body = (
+      <EmptyBlock title={MC.emptyTitle} body={MC.emptyBody} action={MC.emptyAction} onAction={() => setChecking(true)} art={false}
+        captureId="movement-capabilities-empty" actionId="movement-capabilities-start" />
+    );
+  } else {
+    const { capabilities, recent } = state.value;
+    const newest = [...recent].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    body = (
+      <>
+        {capabilities.exercises.map(exercise => (
+          <CapabilityCard key={exercise.exerciseKind} exercise={exercise} onOpen={setOpen}
+            recent={newest.filter(r => r.exerciseKind === exercise.exerciseKind)} />
+        ))}
+        {capabilities.window.truncated ? <Txt role="meta" tone="secondary">{MC.windowTruncated}</Txt> : null}
+        <PlainAction label={MC.emptyAction} captureId="movement-capabilities-start" onPress={() => setChecking(true)} />
+      </>
+    );
+  }
+  return (
+    <View style={s.section} testID="movement-capabilities">
+      <Txt role="sectionTitle" accessibilityRole="header">{MC.capabilitiesTitle}</Txt>
+      {body}
+      <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={() => load()} />
+      <MovementCaptureFlow visible={checking} target={{ exerciseKind: null }} ports={ports}
+        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} />
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  section: { gap: t.space.s16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
+  card: { gap: t.space.s12 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
+  overall: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.s12, flexWrap: 'wrap' },
+  faults: { gap: t.space.s4 },
+  recent: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.frame.minimumTarget },
+  pressed: { backgroundColor: t.color.selection },
+  flex: { flex: 1, minWidth: 0 },
+});

@@ -119,7 +119,7 @@ function fixture(startWorkout, accountId = 'account-1', extra = {}) {
     useHomeCovered: () => shell.covered, useDockReporter: () => height => { calls.dock.push(height); },
     useSchedule: () => scheduleSnapshot, useReceiptAfterDismiss: () => ({ hold: () => undefined, release: () => undefined }),
     showScheduleReceipt: () => undefined, showScheduleOutcome: () => undefined, showScheduleUnknown: () => undefined,
-    landingFor: () => null, ScheduleLandingProvider: 'ScheduleLandingProvider' });
+    landingFor: () => null, ScheduleLandingProvider: 'ScheduleLandingProvider', movementPortsFor: () => null });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
   const bar = () => find(read(), node => node.type === 'TabBar');

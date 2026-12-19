@@ -74,6 +74,7 @@ function loader(react, key, appState) {
       if (specifier === '../movements/MovementDetail') return { MovementDetailSheet: 'MovementDetailSheet' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
       if (specifier === './ActiveWorkout') return { ActiveWorkout: 'ActiveWorkout' };
+      if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
       if (!specifier.startsWith('.')) return unexpected(specifier);
       const target = path.resolve(path.dirname(filename), specifier);
