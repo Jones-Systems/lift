@@ -192,14 +192,43 @@ fa=skin.face_adjacency; Af=coo_matrix((np.ones(2*len(fa)),(np.r_[fa[:,0],fa[:,1]
 for _ in range(8): sc=(sc+Af@sc)/(1+np.asarray(Af.sum(1)).ravel())
 good=np.flatnonzero(sc>.5); fk=np.zeros(len(fc),bool); fk[good]=1; e2=fa[fk[fa].all(1)]; cc=trimesh.graph.connected_components(e2,nodes=good); big=max(cc,key=len); print("skin faces",len(fc),"outer",len(big))
 s2=trimesh.Trimesh(skin.vertices,skin.faces[big],process=False); s2.remove_unreferenced_vertices(); v,f=np.array(s2.vertices),np.array(s2.faces)
+def rims(f):
+    """Every open edge loop, in fan order. Where two loops touch at a vertex they come back as two loops."""
+    ed=np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]; key=set(map(tuple,ed)); nx={}
+    for a,b in sorted(key):
+        if (b,a) not in key: nx.setdefault(b,[]).append(a)
+    out=[]
+    for s in sorted(nx):
+        path=[s]
+        while path and nx.get(path[-1]):
+            c=nx[path[-1]].pop()
+            if c in path: i=path.index(c); out.append(path[i:]); path=path[:i+1]
+            else: path.append(c)
+    return [l for l in out if len(l)>2]
+# The scan stands with its arms against its ribs, and the two are fused from the elbow to the armpit. Cut them apart
+# along the front and back creases, then give the inside of the arm and the ribs a surface of their own.
+def arms(v,f):
+    y0=v[:,1].min(); y=v[:,1]-y0; nv=[v];nf=[f];k=len(v)
+    for sg in(1,-1):
+        x=v[:,0]*sg; side=x>.150+.18*(v[:,2]-.025)+.15*(y-1.24); g=nf[0]; m=side[g].sum(1); drop=(m>0)&(m<3)&(y[g].max(1)<1.29)&(y[g].min(1)>1.10)&(x[g].min(1)>.09)&(x[g].max(1)<.23); nf[0]=g[~drop]
+        near=lambda l:np.all((x[l]>.09)&(x[l]<.24)&(y[l]>1.1)&(y[l]<1.33)); L=[l for l in rims(nf[0]) if near(l)]; l=max(L,key=len); sd=side[l]; turn=[i for i in range(len(l)) if sd[i]!=sd[i-1]]
+        print("armpit",sg,"cut",int(drop.sum()),"rims",[len(q) for q in L],"turns",len(turn)); assert len(turn)==2,"the armpit cut did not leave one clean rim"
+        i,j=turn; runs=[l[i:j],l[j:]+l[:i]]
+        for r in runs:
+            q=v[r]; n=len(r); c=q.mean(0); ring=[np.array(r)]
+            for t in(.35,.7): nv.append(q+(c-q)*t); ring.append(np.arange(k,k+n)); k+=n
+            nv.append(c[None]); mid=k; k+=1; e=np.arange(n); w=(e+1)%n
+            for a,b in zip(ring,ring[1:]): nf+= [np.c_[a[e],a[w],b[e]],np.c_[a[w],b[w],b[e]]]
+            nf.append(np.c_[ring[-1][e],ring[-1][w],np.full(n,mid)])
+        # The strip that joins the two at the top of the armpit.
+        a0,a1,b0,b1=runs[0][0],runs[0][-1],runs[1][0],runs[1][-1]; nf.append(np.array([[a1,b0,b1],[a1,b1,a0]]))
+    return np.concatenate(nv),np.concatenate(nf)
+v,f=arms(v,f)
 # Close the openings (eyes, nostrils, mouth) so the head reads as one sculpted form.
 def close(v,f):
-    ed=np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]; key=set(map(tuple,ed)); nx={b:a for a,b in key if (b,a) not in key}; nv=[v];nf=[f];k=len(v);done=set();n=0
-    for s in list(nx):
-        if s in done: continue
-        loop=[s];done.add(s);c=nx[s]
-        while c!=s and c in nx and c not in done: loop.append(c);done.add(c);c=nx[c]
-        if c!=s or len(loop)<3 or len(loop)>90: continue
+    nv=[v];nf=[f];k=len(v);n=0
+    for loop in rims(f):
+        if len(loop)>90: continue
         nv.append(v[loop].mean(0)[None]); nf.append(np.array([[loop[i],loop[(i+1)%len(loop)],k] for i in range(len(loop))])); k+=1;n+=1
     print("closed openings",n); return np.concatenate(nv),np.concatenate(nf)
 ed=np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]; key=set(map(tuple,ed)); rim=np.array(sorted({a for a,b in key if (b,a) not in key}))
@@ -240,6 +269,18 @@ for S in "LR":
 d=np.where(far,d,9.); nr=d.argmin(1)
 w=1/(d+.012)**4*al[nr]*far; w/=w.sum(1,keepdims=True)
 for _ in range(48): w=.5*w+.5*(A@w)
+# Raising an arm folds the armpit, and a deep squat folds the belly, further than any other skin. Weights change
+# more gradually there.
+yy=v[:,1]-v[:,1].min(); fold=np.max([np.exp(-(((v[:,0]*sg-.165)/.055)**2+((yy-1.29)/.06)**2+((v[:,2]-.06)/.09)**2)) for sg in(1,-1)],0)[:,None]
+belly=np.exp(-((v[:,0]/.15)**4+((yy-.985)/.075)**4))[:,None]*np.clip((v[:,2]-.06)/.05,0,1)[:,None]
+for _ in range(160): w+=.5*np.maximum(fold,belly)*(A@w-w)
+# Only four bones fit per vertex. Here that cut would fall differently on neighbours and crinkle the fold, so the
+# small shares of far bones are handed to the nearest big one first.
+k=np.clip(fold*3,0,1)
+for S in "LR":
+    for q in [s for s in segs if s[-1]==S and s[:4] in("ulna","hand") or s=="rad"+S]: w[:,[si["hum"+S]]]+=k*w[:,[si[q]]]; w[:,[si[q]]]*=1-k
+    w[:,[si["scap"+S]]]+=k*w[:,[si["clav"+S]]]; w[:,[si["clav"+S]]]*=1-k
+for q in ("L1","L2","L3","L4","L5","pelvis"): w[:,[si["thorax"]]]+=k*w[:,[si[q]]]; w[:,[si[q]]]*=1-k
 mask=np.zeros(len(v)); ex=[s for s in segs if s=="head" or s[:4] in("hand","foot") or s[:3] in("toe","thA","thB","thC") or (len(s)==3 and s[0] in "imrl" and s[1] in "123")]
 mask=w[:,[si[s] for s in ex]].sum(1)
 push("skin","skin","skin","",v,f,full_w(w,segs,np.clip((v[:,1]-(J["humL"][1]-.045))/.05,0,1)),np.zeros_like(v),mask)

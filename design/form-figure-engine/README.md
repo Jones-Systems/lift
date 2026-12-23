@@ -1,9 +1,19 @@
 # 3D figure study
 
 An interactive viewer for the engine in
-`apps/form/src/features/shared/figure3d/`, with seven looks drawn from the same
-body and the same motion: Écorché, Glass, Sculpture, Kinematic lab, Engraving,
-Contour and Sequence. It is a WebGL2 page for choosing a direction, not app code.
+`apps/form/src/features/shared/figure3d/`, with seven friendly looks drawn from
+the same body and the same motion: Soft sculpture, Clay, Vinyl toy, Balloon,
+Artist mannequin, Felt and Coach. It is a WebGL2 page for choosing a direction,
+not app code.
+
+- `view/forms.ts` reshapes the anatomical skin when the page loads: smoothing,
+  thickness, head shape, pinched or ball joints. The skeleton, grips and footing
+  stay the same, so a look cannot change how an exercise moves, and a new look
+  adds no model file.
+- Main muscles use one colour and helping muscles another. Deep back muscles
+  colour the skin above them.
+- An earlier round of technical looks (exposed muscle, glass, engraving and
+  others) is in this branch's first commit.
 
 ## Run the viewer
 

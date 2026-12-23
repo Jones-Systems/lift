@@ -8,7 +8,7 @@ const q = new URLSearchParams(location.search), num = (k: string, d: string) => 
 (async () => {
   try {
     const bin = await (await fetch('anatomy.bin?' + (header as any).adler)).arrayBuffer(), asset = readAsset(header as any, bin), body = createBody(header as any);
-    const canvas = document.querySelector('canvas')!, looks = (q.get('look') ?? 'ecorche').split(','), exs = (q.get('ex') ?? 'back-squat').split(','), ds = num('d', '0,1'), yaws = num('yaw', '0,90'), W = +(q.get('w') ?? 300), H = +(q.get('h') ?? 420), zoom = +(q.get('zoom') ?? 1), pitch = +(q.get('pitch') ?? 4);
+    const canvas = document.querySelector('canvas')!, looks = (q.get('look') ?? 'soft').split(','), exs = (q.get('ex') ?? 'back-squat').split(','), ds = num('d', '0,1'), yaws = num('yaw', '0,90'), W = +(q.get('w') ?? 300), H = +(q.get('h') ?? 420), zoom = +(q.get('zoom') ?? 1), pitch = +(q.get('pitch') ?? 4);
     const cells: { look: string; ex: string; d: number; yaw: number }[] = []; for (const look of looks) for (const ex of exs) for (const d of ds) for (const yaw of yaws) cells.push({ look, ex, d, yaw });
     const cols = +(q.get('cols') ?? ds.length * yaws.length), out = document.createElement('canvas'); out.width = cols * W; out.height = Math.ceil(cells.length / cols) * H; const cx = out.getContext('2d')!;
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';

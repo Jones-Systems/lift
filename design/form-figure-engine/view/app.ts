@@ -1,5 +1,5 @@
 import { createBody } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise, type Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { MotionPlayer } from '../../../apps/form/src/features/shared/figure3d/player';
-import { readAsset, type Header } from './asset'; import { LOOKS, type Look } from './looks'; import { labMarks } from './lab'; import { FormRenderer, rgb, type View } from './renderer';
+import { readAsset, type Header } from './asset'; import { LOOKS, type Look } from './looks'; import { FormRenderer, rgb, type View } from './renderer';
 import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
 const EXERCISES = EXERCISE_FILES as Record<string, Exercise>;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -28,7 +28,7 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
 
   const chips = $('exercises'), looks = $('looks');
   chips.innerHTML = ORDER.map((id) => `<button data-id="${id}">${EXERCISES[id].name}</button>`).join('');
-  looks.innerHTML = LOOKS.map((l) => `<button data-id="${l.id}"><i style="background:linear-gradient(135deg,${l.bg[0]} 50%,${l.primary} 50%)"></i>${l.name}</button>`).join('');
+  looks.innerHTML = LOOKS.map((l) => `<button data-id="${l.id}"><i style="background:linear-gradient(135deg,${l.primary} 50%,${l.secondary} 50%)"></i>${l.name}</button>`).join('');
   const mark = (box: HTMLElement, id: string) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
 
   const setExercise = (id: string, instant = false) => {
@@ -36,7 +36,7 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
     current = id; const t = player.frame.track!, e = t.exercise; renderer.setTrack(t, instant); mark(chips, id); dirty = true;
     $('name').textContent = e.name; $('note').textContent = '';
     const list = (m: string[]) => m.map((k) => MUSCLE[k] ?? k).join(', ');
-    $('main').textContent = list(e.muscles.primary); $('help').textContent = list(e.muscles.secondary) || 'None'; $('hold').textContent = list(e.muscles.stabilizer);
+    $('main').textContent = list(e.muscles.primary); $('help').textContent = list(e.muscles.secondary) || 'None'; $('help').parentElement!.hidden = !e.muscles.secondary.length; $('hold').textContent = list(e.muscles.stabilizer);
     $('cues').innerHTML = ''; for (const c of e.cues) { const li = document.createElement('li'); li.textContent = c; $('cues').append(li); }
     const T = e.tempo, seg: [string, number][] = [[PHASE.start, T.start], [T.first === 'lower' ? 'Lower' : 'Lift', T.out], ['Hold', T.end], [T.first === 'lower' ? 'Lift' : 'Lower', T.back]];
     $('phases').innerHTML = seg.map(([n, s]) => `<span style="flex:${s} 0 0">${s >= 0.8 ? `${n} ${s} s` : ''}</span>`).join('');
@@ -79,7 +79,7 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
   renderer.onLost = () => { $('note').textContent = 'Restoring the 3D view'; }; renderer.onRestored = () => { $('note').textContent = ''; dirty = true; };
   document.addEventListener('visibilitychange', () => { if (document.hidden) player.suspend(); });
   let seen = true; new IntersectionObserver((e) => { seen = e[0].isIntersecting; if (!seen) player.suspend(); }).observe(canvas); new ResizeObserver(() => { dirty = true; }).observe(canvas);
-  const tags = $('tags'); let last = 0, slow = 0, fast = 0; const stats = { frames: 0, worst: 0 };
+  let last = 0, slow = 0, fast = 0; const stats = { frames: 0, worst: 0 };
   const tick = (now: number) => {
     requestAnimationFrame(tick); if (!seen || !renderer.ready) return;
     const dt = Math.min(100, last ? now - last : 16); last = now;
@@ -89,11 +89,12 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
     if (!draw && !dirty) return; dirty = false;
     // Sharpness gives way before smoothness: a device that cannot keep up draws fewer pixels, not fewer frames.
     if (dt > 24) { slow += 1; fast = 0; } else { fast += 1; slow = Math.max(0, slow - 0.25); } if (slow > 14 && renderer.scale > 1) { renderer.scale = Math.max(1, renderer.scale - 0.25); slow = 0; } else if (fast > 900 && renderer.scale < maxScale) { renderer.scale = Math.min(maxScale, renderer.scale + 0.25); fast = 0; }
-    const vs = views(), f = player.frame, labels: string[] = [];
-    renderer.render(f, vs, look.overlay === 'lab' && f.blend === 1 ? (v) => { const m = labMarks(body, f.track!, f.row, v.yaw, look.ink, look.primary), at = renderer.projector(v); for (const l of m.labels) { const [x, y] = at(l.at); labels.push(`<b style="transform:translate(${Math.min(v.x + v.w - 92, Math.max(v.x + 4, x)).toFixed(1)}px,${(y - 12).toFixed(1)}px)">${l.text}</b>`); } return m.lines; } : undefined);
-    tags.innerHTML = labels.join('');
+    const vs = views(), f = player.frame;
+    renderer.render(f, vs);
     if (!held) scrub.value = String(Math.round(f.t * 1000)); scrub.style.setProperty('--at', `${f.t * 100}%`); $('phase').textContent = PHASE[f.phase]; stats.frames += 1; stats.worst = Math.max(stats.worst, dt);
   };
   setExercise(current, true); setLook(location.hash.slice(1)); setMode('pair'); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
+  // Shape the other forms one at a time while nothing else is happening, so changing look is instant.
+  const later = LOOKS.slice(), warm = () => { const l = later.shift(); if (l) { renderer.prepare(l); setTimeout(warm, 120); } }; setTimeout(warm, 900);
   $('wait').remove(); (window as any).form = { player, renderer, setExercise, setLook, setMode, stats, exercises: EXERCISES }; requestAnimationFrame(tick); document.title = document.title;
 })().catch((e) => { $('wait').textContent = e instanceof Error ? e.message : 'The figure could not load'; });

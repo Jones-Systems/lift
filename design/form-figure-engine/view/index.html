@@ -1,19 +1,18 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Form figure engine</title>
-<meta name="claude:search" content="Interactive 3D anatomy figure that performs twelve strength exercises. Watch the front and side at once, turn the body with a drag, scrub and slow the rep, and switch between seven visual styles. Like an exercise anatomy viewer or muscle atlas.">
+<meta name="claude:search" content="Interactive 3D anatomy figure that performs twelve strength exercises. Watch the front and side at once, turn the body with a drag, scrub and slow the rep, and switch between seven friendly figure styles that colour the main and helping muscles.">
 <meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#cfcac3;--top:#e9e6e1;--ink:#231f1c;--dim:#6f6861;--hot:#c3211c;--warm:#d98a5b;--on:#fff}
+:root{--bg:#cfcac3;--top:#e9e6e1;--ink:#231f1c;--dim:#6f6861;--hot:#f0603f;--warm:#4c9be0;--on:#fff}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Instrument Sans',system-ui,sans-serif;overflow-x:clip}
 #stage{position:relative;height:min(66svh,680px);min-height:380px;background:linear-gradient(var(--top),var(--bg))}
 #figure{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;outline-offset:-3px}
 h1{position:absolute;left:max(16px,calc(50% - 604px));top:12px;margin:0;font-size:clamp(26px,5vw,40px);line-height:1.05;font-weight:600;letter-spacing:-.02em;pointer-events:none}
-#phase,#wait,#tags,#sides{position:absolute;pointer-events:none}
+#phase,#wait,#sides{position:absolute;pointer-events:none}
 #phase{right:max(16px,calc(50% - 604px));top:18px;font-weight:600;color:var(--hot)}
 #wait{inset:0;display:grid;place-items:center;text-align:center;padding:16px}
 #sides{left:0;right:0;bottom:8px;display:flex;color:var(--dim);font-size:14px}#sides span{flex:1;text-align:center}[data-mode=turn] #sides{display:none}
-#tags{inset:0;overflow:hidden}#tags b{position:absolute;left:0;top:0;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--hot);background:color-mix(in srgb,var(--top) 82%,transparent);padding:0 5px;border-radius:4px;white-space:nowrap}
 main{max-width:1240px;margin:auto;padding:10px 16px 48px;display:grid;gap:14px}
 button{font:inherit;font-weight:500;color:inherit;background:none;border:0;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;white-space:nowrap}
 button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:focus-visible,input:focus-visible,#figure:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
@@ -23,17 +22,19 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:focus-vis
 .time{position:relative}#phases{display:flex;gap:2px;font-size:14px;color:var(--dim)}#phases span{border-top:4px solid color-mix(in srgb,var(--ink) 22%,transparent);padding-top:5px;overflow:hidden;white-space:nowrap}
 #scrub{position:absolute;inset:-20px 0 auto;width:100%;height:44px;margin:0;appearance:none;background:none;cursor:pointer}#scrub::-webkit-slider-thumb{appearance:none;width:6px;height:26px;border-radius:3px;background:var(--hot)}#scrub::-moz-range-thumb{width:6px;height:26px;border:0;border-radius:3px;background:var(--hot)}
 #line{margin:0;color:var(--dim)}h2{font-size:16px;font-weight:600;margin:0}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px 32px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
+#key{display:flex;flex-wrap:wrap;gap:4px 24px}#key p{margin:0}#key [hidden]{display:none}#key i{display:inline-block;width:16px;height:16px;border-radius:5px;margin-right:8px;vertical-align:-2px;background:var(--hot)}#key p+p i{background:var(--warm)}
 dl{margin:0;display:grid;gap:8px}dt{font-size:14px;color:var(--dim)}dd{margin:0;font-weight:500}ul{margin:0;padding-left:18px}#note:empty{display:none}#note{margin:0;font-weight:600;color:var(--hot)}small{font-size:13px;color:var(--dim);line-height:1.45}small a{color:inherit}
 @media(max-width:560px){#modes{margin-left:0;width:100%}#modes button{flex:1}#angles{flex-wrap:nowrap}#angles button{padding:0 9px;flex:1}}
 </style></head><body>
-<div id="stage" data-mode="pair"><canvas id="figure" tabindex="0" aria-label="3D figure. Drag or use the arrow keys to turn it."></canvas><h1 id="name">Back squat</h1><div id="phase"></div><div id="tags"></div><div id="sides"><span>Front</span><span>Side</span></div><div id="wait">Loading the figure</div></div>
+<div id="stage" data-mode="pair"><canvas id="figure" tabindex="0" aria-label="3D figure. Drag or use the arrow keys to turn it."></canvas><h1 id="name">Back squat</h1><div id="phase"></div><div id="sides"><span>Front</span><span>Side</span></div><div id="wait">Loading the figure</div></div>
 <main>
+<div id="key"><p><i></i><b>Main</b> <span id="main"></span></p><p><i></i><b>Helping</b> <span id="help"></span></p></div>
 <div class="time"><div id="phases"></div><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in the rep"></div>
 <div class="row"><button id="play">Pause</button><div class="row" id="speeds"><button data-id="0.5">½×</button><button data-id="1">1×</button><button data-id="2">2×</button></div><div class="row" id="modes"><button data-id="pair">Front + side</button><button data-id="turn">One view</button></div></div>
 <div class="row" id="angles"><button data-to="0,0.06">Front</button><button data-to="1.5708,0.06">Side</button><button data-to="3.1416,0.06">Back</button><button data-to="0.62,0.1">Angled</button><button data-to="0.4,1.2">Above</button></div>
 <p id="note" role="status"></p>
 <div class="scroll" id="looks" aria-label="Look"></div><p id="line"></p>
 <div class="scroll" id="exercises" aria-label="Exercise"></div>
-<div class="facts"><dl><div><dt>Main muscles</dt><dd id="main"></dd></div><div><dt>Helping</dt><dd id="help"></dd></div><div><dt>Holding you steady</dt><dd id="hold"></dd></div></dl><div><h2>Cues</h2><ul id="cues"></ul></div><div><h2>One body, many exercises</h2>This exercise is a <span id="size"></span> file of numbers. The body loads once.</div></div>
-<small>BodyParts3D, © The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC Attribution 4.0 International</a>. Simplified, posed and shaded for Form. The lats and abs were drawn by Form because the source has none. Highlighting shows which muscles work, not measured activity.</small>
+<div class="facts"><dl><div><dt>Holding you steady</dt><dd id="hold"></dd></div></dl><div><h2>Cues</h2><ul id="cues"></ul></div><div><h2>One body, many exercises</h2>This exercise is a <span id="size"></span> file of numbers. The body loads once.</div></div>
+<small>BodyParts3D, © The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC Attribution 4.0 International</a>. Simplified, posed and shaded for Form. The lats and abs were drawn by Form because the source has none. Colours show which muscles work and help, not measured activity. Deep muscles are coloured on the skin nearest to them.</small>
 </main><script src="app.js"></script></body></html>
