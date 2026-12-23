@@ -212,7 +212,7 @@ test('elapsed source and legacy duration uses only actual timestamps and never t
 });
 
 test('mixed completed counts retain week boundaries, loaded-page scope and active exclusion', () => {
-  const now = new Date(2026, 10, 11, 12), currentStart = m.weekStart(now).getTime(), previousStart = currentStart - m.WEEK_MS;
+  const now = new Date(2026, 10, 11, 12), currentStart = m.weekStart(now).getTime(), previousStart = new Date(2026, 10, 2).getTime();
   const at = ms => new Date(ms).toISOString();
   const done = (value, finish) => completed(value, at(finish - 600000), at(finish));
   const history = codec.decodeHistory({ items: [
@@ -227,6 +227,30 @@ test('mixed completed counts retain week boundaries, loaded-page scope and activ
   ]);
   assert.deepEqual(m.completedPerWeek(history.items, now, 0), []);
   assert.deepEqual(history, before);
+});
+
+test('weekly counts use local Monday midnight across both New York DST transitions', () => {
+  const previousTZ = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    for (const [start, next] of [
+      ['2026-03-02T00:00:00-05:00', '2026-03-09T00:00:00-04:00'],
+      ['2026-10-26T00:00:00-04:00', '2026-11-02T00:00:00-05:00'],
+    ]) {
+      const monday = Date.parse(start), nextMonday = Date.parse(next);
+      const sessions = [monday - 1, monday, nextMonday - 1, nextMonday].map(ms => ({
+        status: 'completed', completedAt: new Date(ms).toISOString(),
+      }));
+      const transitionWeek = { start: new Date(start), count: 2 };
+      assert.deepEqual(m.completedPerWeek(sessions, new Date(nextMonday - 1), 1), [transitionWeek]);
+      assert.deepEqual(m.completedPerWeek(sessions, new Date(next), 2), [
+        transitionWeek, { start: new Date(next), count: 1 },
+      ]);
+    }
+  } finally {
+    if (previousTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTZ;
+  }
 });
 
 test('mixed history coverage preserves strict oldest-start boundary and complete-page semantics', () => {

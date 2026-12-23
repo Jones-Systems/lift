@@ -173,6 +173,30 @@ test('mile lb pace and speed conversions preserve original report and roundtrip 
   assert.deepEqual(result.candidate.items[0].distance, { value: 5, unit: 'mi' });
   assert.ok(result.issues.some(issue => issue.code === 'metricConflict'));
 });
+test('reviewed running conflicts use API item and split paths on create and correction', () => {
+  const draft = parse('I ran 56 minutes 6 mph 5 miles complete incremental splits 20 minutes 6 mph 5 miles');
+  const acknowledge = result => result.issues.reduce((current, issue) => d.resolveDraftIssue(current, issue.id,
+    { kind: 'acknowledged', code: 'approximateMetrics' }), confirm(result));
+  const created = d.draftToActivityWrite(acknowledge(draft));
+  const expected = ['items[0]', 'items[0].splits[0]', 'items[0].splits'].map(fieldPath => ({ fieldPath, code: 'approximateMetrics' }));
+  assert.deepEqual(created.acknowledgedIssues, expected);
+
+  const saved = entry(created);
+  saved.items[0].snapshot = run;
+  const correction = d.draftFromEntry('account-generation-1', saved);
+  assert.throws(() => d.draftToActivityWrite(confirm(correction)), d.ActivityValidationError);
+  assert.deepEqual(d.draftToActivityWrite(acknowledge(correction)).acknowledgedIssues, expected);
+
+  for (const [original, fieldPath] of [['items[0]', 'items[1]'], ['items[0].splits[0]', 'items[0].splits[1]']]) {
+    const acknowledgedIssues = expected.map(issue => issue.fieldPath === original ? { ...issue, fieldPath } : issue);
+    assert.throws(() => d.sanitizeActivityWrite({ ...created, acknowledgedIssues }),
+      error => error.problems[0].code === 'metric_conflict' && error.problems[0].fieldPath === original);
+  }
+  for (const fieldPath of ['items[-1]', 'items[0].splits[x]', 'items.' + '0'.repeat(114)]) {
+    const acknowledgedIssues = [...expected, { fieldPath, code: 'approximateMetrics' }];
+    assert.throws(() => d.sanitizeActivityWrite({ ...created, acknowledgedIssues }), d.ActivityValidationError);
+  }
+});
 test('incremental partial and complete splits are inspectable and contradictions need review', () => {
   const partial = parse('I ran 56 minutes partial incremental splits 20 minutes, 10 minutes');
   assert.equal(partial.candidate.items[0].splits.length, 2); assert.equal(partial.candidate.items[0].splitCoverage, 'partial');

@@ -305,14 +305,10 @@ export function keptCues(prefs: CuePreferences): string[] {
 
 /* ---------------- weeks (Advanced; derived from loaded history pages only) ---------------- */
 
-export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** Monday 00:00 local of the week containing `date`. */
-export function weekStart(date: Date): Date {
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const offset = (d.getDay() + 6) % 7;
-  d.setDate(d.getDate() - offset);
-  return d;
+/** Monday 00:00 local, offset by calendar weeks so DST changes preserve midnight. */
+export function weekStart(date: Date, weekOffset = 0): Date {
+  const daysSinceMonday = (date.getDay() + 6) % 7;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysSinceMonday + weekOffset * 7);
 }
 
 /** Completed sessions in loaded pages per week, oldest first; historyCovers checks whether the requested range is covered. */
@@ -320,12 +316,16 @@ export function completedPerWeek(sessions: readonly WorkoutSession[], now: Date,
 export function completedPerWeek(sessions: readonly StoredWorkoutSession[], now: Date, weeks: number): { start: Date; count: number }[];
 export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number): { start: Date; count: number }[];
 export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number) {
-  const thisWeek = weekStart(now).getTime();
   return Array.from({ length: weeks }, (_, i) => {
-    const start = thisWeek - (weeks - 1 - i) * WEEK_MS;
-    const count = sessions.filter((s) => s.status === 'completed' && s.completedAt
-      && Date.parse(s.completedAt) >= start && Date.parse(s.completedAt) < start + WEEK_MS).length;
-    return { start: new Date(start), count };
+    const offset = i - (weeks - 1);
+    const start = weekStart(now, offset);
+    const end = weekStart(now, offset + 1).getTime();
+    const count = sessions.filter((s) => {
+      if (s.status !== 'completed' || !s.completedAt) return false;
+      const completedAt = Date.parse(s.completedAt);
+      return completedAt >= start.getTime() && completedAt < end;
+    }).length;
+    return { start, count };
   });
 }
 

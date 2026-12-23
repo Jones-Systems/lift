@@ -16,7 +16,7 @@ import {
 import { TC, trainingErrorCopy } from './copy';
 import {
   completedPerWeek, historyCovers, loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
-  setsOf, startedTime, weekStart, WEEK_MS, type PendingCommand, type Remote, type ServerError,
+  setsOf, startedTime, weekStart, type PendingCommand, type Remote, type ServerError,
 } from './model';
 import { ExerciseStatRow, rowStatus, SessionRow, TargetTable, WeekBars } from './parts';
 
@@ -173,9 +173,10 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
   if (stats.status === 'error') return <Screen testID="screen-stats" nav={nav}><Section><ErrorNotice remote={stats} onRetry={onRefresh} /></Section></Screen>;
   const value = stats.value;
   const empty = value.completedSessions === 0 && value.confirmedSets === 0;
-  const since = new Date(weekStart(new Date()).getTime() - 3 * WEEK_MS);
+  const now = new Date();
+  const since = weekStart(now, -3);
   const weeks = advanced && history.status === 'ready' && historyCovers(history.value, since)
-    ? completedPerWeek(history.value.items, new Date(), 4) : null;
+    ? completedPerWeek(history.value.items, now, 4) : null;
   return (
     <Screen testID="screen-stats" nav={nav}>
       <Gutter><Title text="Look what adds up." testID="a-progress-heading" /></Gutter>

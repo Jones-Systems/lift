@@ -28,13 +28,14 @@ test('preserves every qualifier, source locator, coverage omission, and conflict
   assert.equal('evidenceScore' in result, false);
 });
 
-test('AND whole Unicode tokens cross record fields without stemming or diacritic folding', () => {
+test('whole Unicode tokens cross record fields without diacritic folding; only inflected topic words also match', () => {
   const { projection, binding } = syntheticFixture([syntheticRecord('SYN-S1', { applicability: 'Synthetic Δύναμη 東京 adults.' })]);
   const retriever = createGroundingRetriever(projection, binding);
   for (const query of ['STRENGTH uncertain', 'CAFÉ 42', 'δύναμη 東京', 'unknown adults', 'running running']) {
     assert.equal(retriever.retrieve({ query }).status, 'observations', query);
   }
-  for (const query of ['strength absentword', 'run', 'cafe', 'strengths', 'synthetic-observations', 'SYN-S999']) {
+  assert.equal(retriever.retrieve({ query: 'synthetic-observations' }).status, 'observations');
+  for (const query of ['strength absentword', 'run', 'cafe', 'strengths', 'synthetic-absentwords', 'SYN-S999']) {
     assert.equal(retriever.retrieve({ query }).status, 'gap', query);
   }
 });
