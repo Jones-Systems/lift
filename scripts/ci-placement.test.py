@@ -1011,12 +1011,156 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
 
 
 class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
+    CACHE_PIN = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+    NPM_KEY = ("npm-public-v1-${{ runner.os }}-node24-"
+               "${{ hashFiles('services/api/package-lock.json', 'apps/form/package-lock.json') }}")
+    NPM_PREFIX = "npm-public-v1-${{ runner.os }}-node24-"
+    TRUSTED_TRUNK = ("github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' "
+                     "&& github.ref == 'refs/heads/build/lift'")
+
+    def test_public_checks_keeps_single_required_job_and_tier_zero_order(self):
+        jobs_block = PUBLIC.split("\njobs:\n", 1)[1]
+        job_ids = re.findall(r"^  ([a-z0-9][a-z0-9_-]*):\s*$", jobs_block, re.M)
+        self.assertEqual(job_ids, ["public-checks"])
+        self.assertEqual(PUBLIC.count("name: Public app, API and portable checks"), 1)
+        self.assertNotIn("cache-mode:", PUBLIC)
+        job_guard = re.search(r"^    if: (.+)$", jobs_block, re.M).group(1)
+        home, trunk = "Jones-Systems/lift", "refs/heads/build/lift"
+        cases = [
+            ("same-repo PR", {"event_name": "pull_request", "repository": home, "ref": "refs/pull/7/merge",
+                              "event": {"pull_request": {"head": {"repo": {"full_name": home}}}}}, True),
+            ("fork PR", {"event_name": "pull_request", "repository": home, "ref": "refs/pull/7/merge",
+                         "event": {"pull_request": {"head": {"repo": {"full_name": "fork/lift"}}}}}, False),
+            ("push to build/lift", {"event_name": "push", "repository": home, "ref": trunk,
+                                    "event": {"pull_request": {}}}, True),
+            ("workflow_dispatch", {"event_name": "workflow_dispatch", "repository": home, "ref": trunk,
+                                   "event": {"pull_request": {}}}, True),
+        ]
+        script = (
+            "const fs = require('node:fs'), vm = require('node:vm');"
+            "const {guard, cases} = JSON.parse(fs.readFileSync(0, 'utf8'));"
+            "process.stdout.write(JSON.stringify(cases.map(({github}) => Boolean(vm.runInNewContext(guard, {github})))));"
+        )
+        out = subprocess.check_output(["node", "-e", script],
+                                      input=json.dumps({"guard": job_guard, "cases": [{"github": g} for _, g, _ in cases]}),
+                                      text=True, timeout=10)
+        for (label, _, expected), actual in zip(cases, json.loads(out), strict=True):
+            with self.subTest(case=label):
+                self.assertEqual(actual, expected)
+        # Tier 0 ordering: checkout -> exact source -> public boundary -> setup-node -> placement -> restores -> run -> upload -> saves.
+        steps = jobs_block.split("\n    steps:\n", 1)[1].split("\n      - ")
+
+        def step_index(marker):
+            matches = [i for i, step in enumerate(steps) if marker in step]
+            self.assertEqual(len(matches), 1, marker)
+            return matches[0]
+
+        checkout = step_index("uses: actions/checkout@")
+        identity = step_index('test "$(git rev-parse HEAD)" = "$SOURCE_SHA"')
+        boundary = step_index("python3 -B scripts/public-boundary.py\n")
+        setup_node = step_index("uses: actions/setup-node@")
+        placement = step_index("run: python3 -B scripts/ci-placement.test.py")
+        npm_restore = step_index("id: npm_cache\n        uses: actions/cache/restore@")
+        jest_restore = step_index("id: jest_cache\n        uses: actions/cache/restore@")
+        run_step = step_index("python3 -B scripts/run-public-checks.py")
+        upload = step_index("uses: actions/upload-artifact@")
+        saves = [i for i, step in enumerate(steps) if "uses: actions/cache/save@" in step]
+        self.assertEqual(boundary, identity + 1)
+        self.assertIn("python3 -B scripts/public-boundary.test.py", steps[boundary])
+        self.assertEqual(len(saves), 2)
+        self.assertEqual([checkout, identity, boundary, setup_node, placement, npm_restore, jest_restore, run_step, upload, *saves],
+                         sorted([checkout, identity, boundary, setup_node, placement, npm_restore, jest_restore, run_step, upload, *saves]))
+        self.assertIn("if: always()", steps[upload])
+        self.assertIn("permissions:\n  contents: read\n", PUBLIC)
+        self.assertNotIn("secrets.", PUBLIC)
+        self.assertNotIn("pull_request_target", PUBLIC)
+
+    def test_public_checks_and_breadth_align_npm_cache_and_save_only_on_trusted_trunk(self):
+        breadth = (ROOT / ".github/workflows/public-breadth.yml").read_text()
+        workflows = [
+            ("public-checks", PUBLIC, 'npm_cache="$orig_home/.npm"\n', 'jest_cache="$orig_home/.lift-jest-cache"\n', False),
+            ("public-breadth", breadth, 'npm_cache="$HOME/.npm"\n', 'jest_cache="$HOME/.lift-jest-cache"\n', True),
+        ]
+        home, trunk, other, sha = "Jones-Systems/lift", "refs/heads/build/lift", "refs/heads/work/example", "a" * 40
+        eval_script = (
+            "const fs = require('node:fs'), vm = require('node:vm');"
+            "const {expr, cases} = JSON.parse(fs.readFileSync(0, 'utf8'));"
+            "const js = expr.replaceAll('.cache-hit', \"['cache-hit']\");"
+            "process.stdout.write(JSON.stringify(cases.map(c => Boolean(vm.runInNewContext(js, "
+            "{github: c.github, inputs: c.inputs, steps: c.steps, success: () => c.ok})))));"
+        )
+        for name, workflow, npm_var, jest_var, has_source_sha_input in workflows:
+            with self.subTest(workflow=name):
+                self.assertNotIn("actions/cache@", workflow)
+                self.assertNotIn("cache: npm", workflow)
+                self.assertNotIn("cache-dependency-path", workflow)
+                self.assertNotIn("npm config get cache", workflow)
+                self.assertEqual(workflow.count(f"uses: actions/cache/restore@{self.CACHE_PIN}\n"), 2)
+                self.assertEqual(workflow.count(f"uses: actions/cache/save@{self.CACHE_PIN}\n"), 2)
+                self.assertIn("path: &npm_cache_path ~/.npm\n", workflow)
+                self.assertIn(f"key: &npm_cache_key {self.NPM_KEY}\n", workflow)
+                self.assertIn(f"          restore-keys: |\n            {self.NPM_PREFIX}\n", workflow)
+                self.assertIn("path: &jest_cache_path ~/.lift-jest-cache\n", workflow)
+                self.assertIn(npm_var, workflow)
+                self.assertIn(jest_var, workflow)
+                steps = workflow.split("\n    steps:\n", 1)[1].split("\n      - ")
+                restores = [i for i, step in enumerate(steps) if "uses: actions/cache/restore@" in step]
+                saves_idx = [i for i, step in enumerate(steps) if "uses: actions/cache/save@" in step]
+                run_idx = next(i for i, step in enumerate(steps) if "python3 -B scripts/run-public-" in step)
+                self.assertEqual(len(restores), 2)
+                self.assertEqual(len(saves_idx), 2)
+                self.assertLess(max(restores), run_idx)
+                self.assertGreater(min(saves_idx), run_idx)
+                saves = [steps[i] for i in saves_idx]
+                for step, step_id, key_alias, path_alias in zip(
+                    saves, ("npm_cache", "jest_cache"), ("*npm_cache_key", "*jest_cache_key"),
+                    ("*npm_cache_path", "*jest_cache_path"), strict=True
+                ):
+                    lines = step.splitlines()
+                    self.assertIn(f"          key: {key_alias}", lines)
+                    self.assertIn(f"          path: {path_alias}", lines)
+                    expr = re.search(r"^        if: \$\{\{ (.+) \}\}$", step, re.M).group(1)
+                    self.assertIn(self.TRUSTED_TRUNK, expr)
+                    cases = [
+                        ("PR miss", "pull_request", "refs/pull/7/merge", home, "build/lift", "", True, "false", False),
+                        ("PR with trunk ref", "pull_request", trunk, home, "build/lift", "", True, "false", False),
+                        ("push build/lift miss", "push", trunk, home, "build/lift", "", True, "false", True),
+                        ("push build/lift hit", "push", trunk, home, "build/lift", "", True, "true", False),
+                        ("push build/lift failure", "push", trunk, home, "build/lift", "", False, "false", False),
+                        ("push other branch", "push", other, home, "build/lift", "", True, "false", False),
+                        ("dispatch build/lift tip", "workflow_dispatch", trunk, home, "build/lift", "", True, "false", True),
+                        ("dispatch build/lift matching sha", "workflow_dispatch", trunk, home, "build/lift", sha, True, "false", True),
+                        ("dispatch other branch", "workflow_dispatch", other, home, "build/lift", "", True, "false", False),
+                        ("schedule build/lift miss", "schedule", trunk, home, "build/lift", "", True, "false", name == "public-breadth"),
+                        ("schedule build/lift hit", "schedule", trunk, home, "build/lift", "", True, "true", False),
+                        ("schedule failure", "schedule", trunk, home, "build/lift", "", False, "false", False),
+                        ("schedule other branch", "schedule", other, home, "build/lift", "", True, "false", False),
+                        ("schedule fork", "schedule", trunk, "fork/lift", "build/lift", "", True, "false", False),
+                        ("schedule other default", "schedule", trunk, home, "main", "", True, "false", False),
+                        ("fork push", "push", trunk, "fork/lift", "build/lift", "", True, "false", False),
+                        ("non-build/lift default", "push", trunk, home, "main", "", True, "false", False),
+                    ]
+                    if has_source_sha_input:
+                        cases.append(("dispatch foreign source_sha", "workflow_dispatch", trunk, home, "build/lift", "b" * 40, True, "false", False))
+                    payload = {"expr": expr, "cases": [
+                        {"github": {"event_name": ev, "ref": ref, "repository": repo, "sha": sha,
+                                    "event": {"repository": {"default_branch": default_br}}},
+                         "inputs": {"source_sha": src_sha},
+                         "steps": {step_id: {"outputs": {"cache-hit": hit}}},
+                         "ok": ok}
+                        for _, ev, ref, repo, default_br, src_sha, ok, hit, _ in cases
+                    ]}
+                    out = subprocess.check_output(["node", "-e", eval_script], input=json.dumps(payload), text=True, timeout=10)
+                    for (label, *_, expected), actual in zip(cases, json.loads(out), strict=True):
+                        with self.subTest(save=step_id, case=label):
+                            self.assertEqual(actual, expected)
+
     def test_public_checks_and_breadth_use_distinct_jest_cache_prefixes_and_guarded_tmpfs(self):
         breadth = (ROOT / ".github/workflows/public-breadth.yml").read_text()
-        self.assertIn("key: jest-checks-v1-${{ runner.os }}-node24-", PUBLIC)
+        self.assertIn("key: &jest_cache_key jest-checks-v1-${{ runner.os }}-node24-", PUBLIC)
         self.assertIn("jest-checks-v1-${{ runner.os }}-node24-\n", PUBLIC)
         self.assertNotIn("key: jest-v1-", PUBLIC)
-        self.assertIn("key: jest-breadth-v1-${{ runner.os }}-node24-", breadth)
+        self.assertIn("key: &jest_cache_key jest-breadth-v1-${{ runner.os }}-node24-", breadth)
         self.assertIn("jest-breadth-v1-${{ runner.os }}-node24-\n", breadth)
         self.assertNotIn("key: jest-v1-", breadth)
         for name, workflow in (("public-checks", PUBLIC), ("public-breadth", breadth)):
