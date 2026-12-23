@@ -1123,6 +1123,7 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
                     self.assertIn(self.TRUSTED_TRUNK, expr)
                     cases = [
                         ("PR miss", "pull_request", "refs/pull/7/merge", home, "build/lift", "", True, "false", False),
+                        ("PR with trunk ref", "pull_request", trunk, home, "build/lift", "", True, "false", False),
                         ("push build/lift miss", "push", trunk, home, "build/lift", "", True, "false", True),
                         ("push build/lift hit", "push", trunk, home, "build/lift", "", True, "true", False),
                         ("push build/lift failure", "push", trunk, home, "build/lift", "", False, "false", False),
@@ -1130,7 +1131,12 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
                         ("dispatch build/lift tip", "workflow_dispatch", trunk, home, "build/lift", "", True, "false", True),
                         ("dispatch build/lift matching sha", "workflow_dispatch", trunk, home, "build/lift", sha, True, "false", True),
                         ("dispatch other branch", "workflow_dispatch", other, home, "build/lift", "", True, "false", False),
-                        ("schedule build/lift", "schedule", trunk, home, "build/lift", "", True, "false", False),
+                        ("schedule build/lift miss", "schedule", trunk, home, "build/lift", "", True, "false", name == "public-breadth"),
+                        ("schedule build/lift hit", "schedule", trunk, home, "build/lift", "", True, "true", False),
+                        ("schedule failure", "schedule", trunk, home, "build/lift", "", False, "false", False),
+                        ("schedule other branch", "schedule", other, home, "build/lift", "", True, "false", False),
+                        ("schedule fork", "schedule", trunk, "fork/lift", "build/lift", "", True, "false", False),
+                        ("schedule other default", "schedule", trunk, home, "main", "", True, "false", False),
                         ("fork push", "push", trunk, "fork/lift", "build/lift", "", True, "false", False),
                         ("non-build/lift default", "push", trunk, home, "main", "", True, "false", False),
                     ]
