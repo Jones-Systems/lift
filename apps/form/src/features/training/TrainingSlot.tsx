@@ -17,6 +17,7 @@ import {
   activeFrom, commandStateFrom, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
+import { pendingSetStore } from './pendingSets';
 import { useWorkout, useSourceWorkout } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
 import { WorkoutScreen } from './WorkoutScreen';
@@ -400,7 +401,8 @@ function ActiveSourceWorkout({ ctx, resources, initial, feedback, isCurrent, onU
   feedback: TrainingFeedbackControls;
   onUnauthenticated: () => void; onChanged: () => void; onLeave: () => void; onCompleted: (session: SourceWorkoutSession) => void;
 }) {
-  const workout = useSourceWorkout({ resources, initial, isCurrent, onUnauthenticated, onCompleted, onChanged, restTiming: foregroundRestTiming });
+  const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
+  const workout = useSourceWorkout({ resources, initial, isCurrent, onUnauthenticated, onCompleted, onChanged, pending, restTiming: foregroundRestTiming });
   const owner = useRef({ resources, sessionId: initial.id, expired: false });
   if (owner.current.resources !== resources || owner.current.sessionId !== initial.id) owner.current.expired = true;
   const presentation = useRef({ renderer: ctx.renderSourceTraining, epoch: 0 });
@@ -413,9 +415,9 @@ function ActiveSourceWorkout({ ctx, resources, initial, feedback, isCurrent, onU
   const canPresent = () => alive.current && !owner.current.expired && isCurrent()
     && !!ctx.renderSourceTraining && presentation.current.epoch === epoch;
   const guarded: ReturnType<typeof useSourceWorkout> = { ...workout,
-    logSet: set => { if (canPresent()) { unresolved.current = true; workout.logSet(set); } },
-    editSet: (set, changes) => { if (canPresent()) { unresolved.current = true; workout.editSet(set, changes); } },
-    voidSet: set => { if (canPresent()) { unresolved.current = true; workout.voidSet(set); } },
+    logSet: set => { if (!canPresent()) return false; unresolved.current = true; return workout.logSet(set); },
+    editSet: (set, changes) => { if (!canPresent()) return false; unresolved.current = true; return workout.editSet(set, changes); },
+    voidSet: set => { if (!canPresent()) return false; unresolved.current = true; return workout.voidSet(set); },
     retryCommand: key => { if (canPresent()) { unresolved.current = true; workout.retryCommand(key); } },
     reconcile: async () => { if (canPresent()) await workout.reconcile(); },
     finish: async () => { if (canPresent()) { unresolved.current = true; await workout.finish(); } },
@@ -439,7 +441,8 @@ function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthentic
   onUnauthenticated: () => void; onChanged: () => void; onLeave: () => void; onCompleted: (session: WorkoutSession) => void;
   movement: MovementPorts;
 }) {
-  const workout = useWorkout({ resources: ctx.resources, initial, onUnauthenticated, onCompleted, onChanged });
+  const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
+  const workout = useWorkout({ resources: ctx.resources, initial, onUnauthenticated, onCompleted, onChanged, pending });
   // Leaving cannot discard a queued command or an unresolved completion key.
   const unresolved = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}

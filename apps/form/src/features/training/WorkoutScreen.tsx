@@ -57,6 +57,10 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const voidAvailable = typeof resources.voidSet === 'function';
   const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
   const active = session.status === 'active';
+  // The queue refuses set writes until a finish settles, so entry is held here instead of being accepted and lost.
+  const finishState = complete?.state.status;
+  const finishUnresolved = finishState === 'pending' || finishState === 'unknown';
+  const writable = active && !finishUnresolved;
 
   if (!occurrence) {
     return (
@@ -84,11 +88,11 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
 
   const logSet = () => {
     const queued = commands.flatMap((c) => (c.payload.kind === 'add' ? [c.payload.set] : []));
-    workout.logSet({
+    const accepted = workout.logSet({
       occurrenceId: occurrence.id, setNumber: nextSetNumber(session, occurrence.id, queued),
       reps: current.reps, weightKg: current.weightKg, status: 'confirmed',
     });
-    setDraft(null);
+    if (accepted) setDraft(null);
   };
   const focus = (id: string) => { setFocusId(id); setDraft(null); setListOpen(false); };
 
@@ -96,7 +100,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     if (!active) return null;
     if (reachedTarget && next) return { label: `Next: ${exercises[next.exerciseId]?.name ?? 'Movement'}`, onPress: () => focus(next.id) };
     if (reachedTarget) return { label: 'Finish workout', onPress: () => setFinishOpen(true) };
-    return { label: TC.confirm, onPress: logSet };
+    return { label: TC.confirm, onPress: logSet, disabled: finishUnresolved };
   })();
 
   const stepReps = (d: -1 | 1) => setDraft({ ...current, reps: Math.min(100, Math.max(0, current.reps + d)) });
@@ -110,7 +114,11 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const required = exercise?.requiredConstraints ?? [];
   const cueTexts = cues.status === 'ready' ? keptCues(cues.value) : [];
 
-  const fields = (
+  const fields = finishUnresolved ? (
+    <Txt role="bodyStrong" testID="a-workout-held">
+      {TC.notLogged(`${plural(current.reps, 'rep', 'reps')} · ${loadLabel(current.weightKg, loadUnit)}`)}
+    </Txt>
+  ) : (
     <Fields>
       <StepperField label="Reps" value={String(current.reps)} testID="a-workout-reps" onStep={stepReps} />
       <StepperField label={`Weight, ${loadUnit}`} value={formatNumber(displayLoad(current.weightKg, loadUnit))}
@@ -125,9 +133,9 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         <SetLogRow key={set.id} n={set.setNumber} reps={set.reps} weightKg={set.weightKg} unit={loadUnit}
           testID={`a-setlog-${set.setNumber}`}
           status={rowStatus(set, command?.state ?? null, command?.payload.kind === 'void')}
-          onPress={active && set.status !== 'voided' && !command ? () => setEditing(set) : undefined}
+          onPress={writable && set.status !== 'voided' && !command ? () => setEditing(set) : undefined}
           onRetry={command ? () => workout.retryCommand(command.key) : undefined}
-          onConfirm={active && set.status === 'draft' && !command
+          onConfirm={writable && set.status === 'draft' && !command
             ? () => workout.editSet(set, { reps: set.reps, weightKg: set.weightKg, status: 'confirmed' }) : undefined} />
       );
     }),
@@ -187,7 +195,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
           ) : null}
           {advanced
             ? <TargetTable target={target} rows={tableRows} unit={loadUnit}
-              onPress={active ? (row) => row.set && !commandFor(row.set.id) && setEditing(row.set) : undefined}
+              onPress={writable ? (row) => row.set && !commandFor(row.set.id) && setEditing(row.set) : undefined}
               onRetry={(row) => {
                 const c = row.set ? commandFor(row.set.id) : queuedAdds.find((q) => q.payload.kind === 'add' && q.payload.set.setNumber === row.n);
                 if (c) workout.retryCommand(c.key);
@@ -208,10 +216,22 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
             <PlainAction label="Check what saved" chevron={null} onPress={() => void workout.reconcile()} />
           </Section>
         ) : null}
+        {finishState === 'unknown' ? (
+          <Section tight>
+            <Notice kind="warning" text={TC.finishUnknown} announce={!finishOpen}
+              action={{ label: TC.tryAgain, captureId: 'a-finish-retry', onPress: () => void workout.finish() }} />
+            <PlainAction label="Check what saved" captureId="a-finish-check" chevron={null} onPress={() => void workout.reconcile()} />
+          </Section>
+        ) : null}
+        {finishState === 'pending' ? (
+          <Section tight>
+            <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>{TC.finishPending}</Txt></View>
+          </Section>
+        ) : null}
         {primary ? (
           <Section tight>
-            <PrimaryAction label={primary.label} captureId="a-workout-primary" onPress={primary.onPress} />
-            {reachedTarget ? <PlainAction label="Log another set" captureId="a-log-another" chevron={null} onPress={logSet} /> : null}
+            <PrimaryAction label={primary.label} captureId="a-workout-primary" onPress={primary.onPress} disabled={primary.disabled} />
+            {reachedTarget ? <PlainAction label="Log another set" captureId="a-log-another" chevron={null} disabled={finishUnresolved} onPress={logSet} /> : null}
           </Section>
         ) : null}
         {advanced ? (
@@ -262,8 +282,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
       </Sheet>
 
       <EditSetSheet set={editing} unit={loadUnit} voidAvailable={voidAvailable && active} onClose={() => setEditing(null)}
-        onSave={(set, changes) => { workout.editSet(set, changes); setEditing(null); }}
-        onRemove={(set) => { workout.voidSet(set); setEditing(null); }} />
+        onSave={workout.editSet} onRemove={workout.voidSet} />
 
       <FinishSheet visible={finishOpen} session={session} commands={commands} complete={complete}
         onClose={() => { setFinishOpen(false); workout.resetFinish(); }} onFinish={() => void workout.finish()} />
@@ -297,8 +316,9 @@ function useCues(resources: FormResources, exerciseId: string | null): Remote<Cu
 
 function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
   set: PerformedSet | null; unit: LoadUnit; voidAvailable: boolean; onClose: () => void;
-  onSave: (set: PerformedSet, changes: { reps: number; weightKg: number; status: 'draft' | 'confirmed' }) => void;
-  onRemove: (set: PerformedSet) => void;
+  /** Both return false when the change was not taken; the sheet then stays open with the entry intact. */
+  onSave: (set: PerformedSet, changes: { reps: number; weightKg: number; status: 'draft' | 'confirmed' }) => boolean;
+  onRemove: (set: PerformedSet) => boolean;
 }) {
   const [reps, setReps] = useState<number | null>(null);
   const [kg, setKg] = useState<number | null>(null);
@@ -312,7 +332,7 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
       <Sheet visible title={`Set ${set.setNumber}`} onClose={close} testID="a-remove-sheet"
         actions={(
           <>
-            <PrimaryAction label={TC.removePrimary} captureId="a-set-remove-confirm" onPress={() => { onRemove(set); close(); }} />
+            <PrimaryAction label={TC.removePrimary} captureId="a-set-remove-confirm" onPress={() => { if (onRemove(set)) close(); }} />
             <PlainAction label={TC.removeCancel} chevron={null} placement="centered" onPress={() => setConfirmRemove(false)} />
           </>
         )}>
@@ -327,7 +347,7 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
           {/* A draft set logged elsewhere is confirmed here ("Not confirmed" → Confirm); both modes log confirmed sets. */}
           <PrimaryAction label={set.status === 'draft' ? TC.confirm : 'Save changes'} captureId="a-set-save"
             disabled={set.status !== 'draft' && reps === null && kg === null}
-            onPress={() => { onSave(set, { reps: r, weightKg: w, status: 'confirmed' }); close(); }} />
+            onPress={() => { if (onSave(set, { reps: r, weightKg: w, status: 'confirmed' })) close(); }} />
           {voidAvailable ? (
             <PlainAction label={TC.removePrimary} captureId="a-set-remove" tone="ink" chevron={null} placement="centered" onPress={() => setConfirmRemove(true)} />
           ) : null}

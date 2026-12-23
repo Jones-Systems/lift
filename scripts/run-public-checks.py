@@ -26,7 +26,7 @@ RATCHET_TEST = "scripts/static-ratchet.test.py"
 RATCHET_BASELINE = "scripts/static-ratchet-baseline.json"
 SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
-GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision")
+GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic")
 BASELINE_HEALTH = (
     "tests/wearables/app.test.mjs", "tests/wearables/ingestion.test.mjs",
     "tests/wearables/providers.test.mjs", "tests/wearables/suggestions.test.mjs",
@@ -50,6 +50,7 @@ APP_TESTS = {
     "form208": ("src/voice-coaching/standard/tests/wire-codec.test.cjs",),
 }
 API_TESTS = {
+    "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),
     "plan-revision": ("tests/planning/plan-revision-port.test.ts", "tests/backend.test.ts"),
     "lifecycle-wire-v2": ("tests/lifecycle-wire-v2.test.ts",),
     "lifecycle-runtime": (
@@ -198,7 +199,7 @@ def selection(root, requested):
     if chosen - set(GROUP_IDS):
         raise ValueError("Unknown public check group")
     # Interop, native E2E smoke tests and board workers load fresh emitted API JavaScript.
-    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision"}:
+    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic"}:
         chosen.add("api-compile")
     groups = [group for group in GROUP_IDS if group in chosen]
     health = sorted(str(path.relative_to(root / API)) for directory in
@@ -259,7 +260,9 @@ def selection(root, requested):
                 emitted = ["dist/" + source.removesuffix(".ts") + ".js" for source in sources]
                 if group == "native-e2e-backend":
                     sources = (*sources, "tests/e2e/native-backend.ts", SOURCE_HOOK, SOURCE_RESOLVER)
-                isolation = ["--test-isolation=none"] if group == "plan-revision" else []
+                if group == "grounding-synthetic":
+                    sources = (*sources, "tests/grounding/fixture.ts")
+                isolation = ["--test-isolation=none"] if group in ("plan-revision", "grounding-synthetic") else []
                 add(group, API, ["node", "--test", *isolation, "--test-concurrency=1", *emitted], sources)
             if group in APP_TESTS:
                 sources = APP_TESTS[group]
@@ -356,7 +359,7 @@ def command_priority(index, command):
         return (4, index)
     if group == "native-e2e-app" and command.get("runner") == "jest":
         return (5, index)
-    if group in ("plan-revision", "native-e2e-app", "native-e2e-backend"):
+    if group in ("plan-revision", "grounding-synthetic", "native-e2e-app", "native-e2e-backend"):
         return (6, index)
     if group == "runner-contract":
         return (7, index)

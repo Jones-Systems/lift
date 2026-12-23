@@ -93,6 +93,25 @@ class PublicChecksTests(unittest.TestCase):
                 checks.selection(self.root, ["plan-revision"])
             path.write_bytes((ROOT / relative).read_bytes())
 
+    def test_grounding_synthetic_compiles_first_and_requires_its_fixture(self):
+        contract = checks.selection(ROOT, ["grounding-synthetic"])
+        self.assertEqual(contract["groups"], ["api-compile", "grounding-synthetic"])
+        command = contract["commands"][1]
+        self.assertEqual(command["argv"], ["node", "--test", "--test-isolation=none", "--test-concurrency=1",
+                                          "dist/tests/grounding/ranked-matching.test.js"])
+        sources = ["services/api/tests/grounding/ranked-matching.test.ts", "services/api/tests/grounding/fixture.ts"]
+        self.assertEqual(command["test_sources"], sources)
+        self.assertEqual(checks.selection(ROOT, [])["commands"].count(command), 1)
+        for source in ["services/api/tsconfig.json", *sources]:
+            path = self.root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((ROOT / source).read_bytes())
+        for source in sources:
+            (self.root / source).unlink()
+            with self.assertRaises(FileNotFoundError):
+                checks.selection(self.root, ["grounding-synthetic"])
+            (self.root / source).write_bytes((ROOT / source).read_bytes())
+
     def test_lifecycle_runtime_compiles_first_and_requires_candidate_coverage(self):
         contract = checks.selection(ROOT, ["lifecycle-runtime"])
         self.assertEqual(contract["groups"], ["api-compile", "lifecycle-runtime"])
@@ -791,7 +810,7 @@ raise SystemExit(status)
                 self.assertEqual(deps[index], frozenset({app_install}))
             elif group in ("form208", "native-e2e-app", "lifecycle-wire-v2") and cwd == checks.APP and cmd["runner"] != "jest":
                 self.assertEqual(deps[index], frozenset({app_install, api_compile}), (group, cmd["argv"]))
-            elif group in ("lifecycle-runtime", "plan-revision", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
+            elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
                 self.assertEqual(deps[index], frozenset({api_compile}), (group, cwd))
 
     def test_dag_runs_parallel_installs_and_zero_dep_checks_bounded_by_workers(self):
