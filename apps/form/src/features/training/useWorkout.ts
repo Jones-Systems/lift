@@ -5,6 +5,7 @@
 //   it was first sent with) are resent, or the session is reloaded to reconcile. Nothing is shown as saved until the
 //   server says so; removal is never optimistic.
 // - Completion excludes set writes until its result settles. An active readback cannot disprove an unknown completion.
+// - Unsettled commands are stored before they are sent, so a reopened workout resends them with the same key and body.
 // - A definite 409 stale_revision on a first attempt means nothing applied: reload, then resend once with the fresh
 //   revision under a new key (the server fingerprints key + body, so the old key cannot carry a new revision).
 import { useEffect, useReducer, useRef } from 'react';
@@ -18,6 +19,7 @@ import {
   type SetChanges, type SetDraft, type SourceSetChanges, type SourceSetDraft,
 } from './model';
 import { TC, trainingErrorCopy } from './copy';
+import type { PendingSetStore } from './pendingSets';
 import { createSourceRest, type RestTiming } from './source-rest';
 
 type AddPayload<D> = { kind: 'add'; set: D };
@@ -30,19 +32,29 @@ export type SetCommand<T extends SavedSet = PerformedSet, D extends SetDraft = L
   sentSet: T | null;
   /** True after any unknown result: a later 409 may then mean the earlier attempt applied. */
   wasUnknown: boolean;
+  /** The server answered a resend with a lasting rejection. Still unresolved here, but storing it would block every later visit. */
+  refused?: boolean;
 };
+
+/** What a restart needs to resend a command unchanged. */
+export type StoredSetCommand<T extends SavedSet = SavedSet, D extends SetDraft = SetDraft, C extends SetChanges = SetChanges> =
+  Omit<SetCommand<T, D, C>, 'state' | 'refused'>;
 
 export type WorkoutNotice = { kind: 'info' | 'warning' | 'error'; text: string; retryKey?: string } | null;
 
 export type CompleteCommand = PendingCommand<{ expectedRevision: number }>;
 
 const idle: CommandState = { status: 'idle' };
+/** Repeating the same request cannot change these answers, unlike a rate limit or an outage. */
+const LASTING_REJECTIONS = new Set([400, 404, 409, 410, 413, 422]);
 
 type WorkoutOptions<S, R> = {
   resources: R; initial: S; onUnauthenticated: () => void;
   /** Confirmed completion of the original session only. */
   onCompleted: (session: S) => void;
   onChanged: () => void;
+  /** Device copy of this account's unsettled commands for this workout; the first value is kept. Absent: memory only. */
+  pending?: PendingSetStore | null;
 };
 type QueueSession<T extends SavedSet> = Omit<WorkoutSession, 'sets' | 'occurrences' | 'planSnapshot'> & {
   sets: T[]; occurrences: WorkoutSession['occurrences'] | SourceWorkoutSession['occurrences'];
@@ -105,9 +117,9 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
   if (!timerCurrent()) rest.current.dispose();
   const timer = rest.current;
   return { ...workout, rest: timer.snapshot(), execution: sourceExecution(workout.session),
-    logSet: (set: SourceSetDraft) => { if (current()) workout.logSet(set); },
-    editSet: (set: SourcePerformedSet, changes: SourceSetChanges) => { if (current()) workout.editSet(set, changes); },
-    voidSet: (set: SourcePerformedSet) => { if (current()) workout.voidSet(set); },
+    logSet: (set: SourceSetDraft) => current() && workout.logSet(set),
+    editSet: (set: SourcePerformedSet, changes: SourceSetChanges) => current() && workout.editSet(set, changes),
+    voidSet: (set: SourcePerformedSet) => current() && workout.voidSet(set),
     retryCommand: (key: string) => { if (current()) workout.retryCommand(key); },
     reconcile: async () => { if (current()) await workout.reconcile(); },
     resetFinish: () => { if (current()) workout.resetFinish(); },
@@ -121,7 +133,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
 }
 
 function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extends SetDraft, C extends SetChanges>(
-  { resources, initial, onUnauthenticated, onCompleted, onChanged }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
+  { resources, initial, onUnauthenticated, onCompleted, onChanged, pending }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
   resourceOwner: object,
 ) {
   const [, render] = useReducer((n: number) => n + 1, 0);
@@ -140,18 +152,32 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const reloading = useRef<{ state: 'idle' | 'refreshing'; error: ServerError | null }>({ state: 'idle', error: null });
   const flight = useRef(false);
   const completionFlight = useRef(false);
+  const store = useRef(pending ?? null);
+  const restoring = useRef(!!store.current);
 
-  const canWriteSets = () => isCurrent() && session.current.status === 'active' && !completionFlight.current
+  const canWriteSets = () => isCurrent() && session.current.status === 'active' && !restoring.current && !completionFlight.current
     && complete.current?.state.status !== 'pending' && complete.current?.state.status !== 'unknown';
 
   const commit = () => { if (isCurrent()) render(); };
   const setSession = (next: S) => { session.current = next; commit(); };
   const setNotice = (next: WorkoutNotice) => { notice.current = next; commit(); };
-  const update = (key: string, patch: Partial<SetCommand<T, D, C>>) => {
-    commands.current = commands.current.map((c) => (c.key === key ? { ...c, ...patch } : c));
-    commit();
+  /** A failed device write leaves the queue working from memory, as it does without a store. */
+  const persist = async () => {
+    await store.current?.save(commands.current.filter((c) => !c.refused).map((c) => {
+      const p = c.payload;
+      return {
+        key: c.key, payload: p, sentRevision: c.sentRevision,
+        // An unsent change keeps the set it was made against: another device's change still conflicts after a restart.
+        sentSet: c.sentSet ?? (p.kind === 'add' ? null : session.current.sets.find((s) => s.id === p.setId) ?? null),
+        // A request that was under way when the app closed has an unknown result.
+        wasUnknown: c.wasUnknown || (c.state.status === 'pending' && c.sentRevision !== null),
+      };
+    })).catch(() => undefined);
   };
-  const drop = (key: string) => { commands.current = commands.current.filter((c) => c.key !== key); commit(); };
+  const setCommands = (next: SetCommand<T, D, C>[]) => { commands.current = next; void persist(); commit(); };
+  const update = (key: string, patch: Partial<SetCommand<T, D, C>>) =>
+    setCommands(commands.current.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  const drop = (key: string) => setCommands(commands.current.filter((c) => c.key !== key));
 
   const applySet = (set: T, sessionRevision: number) => {
     const current = session.current;
@@ -159,7 +185,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     setSession({
       ...current,
       revision: Math.max(current.revision, sessionRevision),
-      sets: exists ? current.sets.map((s) => (s.id === set.id ? set : s)) : [...current.sets, set],
+      // A replayed receipt can be older than the session already read; that session's version of the set stands.
+      sets: !exists ? [...current.sets, set] : sessionRevision <= current.revision ? current.sets
+        : current.sets.map((s) => (s.id === set.id ? set : s)),
     });
     cb.current.onChanged();
   };
@@ -175,7 +203,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       reloading.current = { state: 'idle', error: null };
       const wasCompleted = session.current.status === 'completed';
       if (fresh.status === 'completed') {
-        commands.current = [];
+        setCommands([]);
         complete.current = null;
       }
       setSession(fresh);
@@ -218,6 +246,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       if (p.kind === 'add') {
         const revision = command.sentRevision ?? current.revision;
         update(command.key, { sentRevision: revision });
+        if (store.current) { await persist(); if (!isCurrent()) return; }
         const result = await resources.addSet({ ...current, revision }, p.set, command.key);
         if (!isCurrent()) return;
         drop(command.key);
@@ -228,6 +257,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         const captured = freezeSavedSet(base);
         const revision = command.sentRevision ?? current.revision;
         update(command.key, { sentSet: captured, sentRevision: revision });
+        if (store.current) { await persist(); if (!isCurrent()) return; }
         const result = p.kind === 'edit'
           ? await resources.editSet(current.id, captured, p.changes, command.key)
           : await resources.voidSet(current.id, captured, command.key);
@@ -246,8 +276,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const settleError = async (command: SetCommand<T, D, C>, error: ServerError) => {
     const p = command.payload;
     const n = p.kind === 'add' ? p.set.setNumber : session.current.sets.find((s) => s.id === p.setId)?.setNumber ?? 0;
+    // The sign-in ended, not the command: the device copy stays for this account's next visit.
+    if (error.status === 401 || error.code === 'session_changed') store.current = null;
     if (error.status === 401) { drop(command.key); cb.current.onUnauthenticated(); return; }
     if (error.effectUnknown || command.wasUnknown) {
+      let refused = !error.effectUnknown && LASTING_REJECTIONS.has(error.status);
       // A later rejection does not settle the original unknown write or release its queued successors.
       if (command.wasUnknown && !error.effectUnknown
         && ['session_completed', 'stale_revision', 'set_voided', 'set_number_exists'].includes(error.code)) {
@@ -256,8 +289,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         if (fresh && appliedIn(fresh, command)) {
           drop(command.key); cb.current.onChanged(); setNotice(null); return;
         }
+        refused = fresh !== null;
       }
-      update(command.key, { state: { status: 'unknown', error: { ...error, effectUnknown: true } }, wasUnknown: true });
+      update(command.key, { state: { status: 'unknown', error: { ...error, effectUnknown: true } }, wasUnknown: true, refused });
       setNotice({ kind: 'warning', text: p.kind === 'void' ? TC.removeUnknown(n) : TC.setUnknown(n), retryKey: command.key });
       return;
     }
@@ -279,9 +313,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       // Definitely not applied: requeue the same intent with the fresh revision and a new key.
       const fresh = await reload();
       if (!fresh) { update(command.key, { state: { status: 'failed', error } }); setNotice({ kind: 'error', text: trainingErrorCopy(error, true) }); return; }
-      commands.current = commands.current.map((c) => (c.key === command.key
-        ? { ...c, key: commandKey(), state: idle, sentRevision: null, sentSet: null } : c));
-      commit();
+      setCommands(commands.current.map((c) => (c.key === command.key
+        ? { ...c, key: commandKey(), state: idle, sentRevision: null, sentSet: null } : c)));
       return;
     }
     if (error.code === 'stale_revision' || error.code === 'set_voided') {
@@ -304,11 +337,13 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     void pump();
   };
 
-  const enqueue = (payload: SetCommand<T, D, C>['payload']) => {
-    if (!canWriteSets()) return;
-    commands.current = [...commands.current, { key: commandKey(), payload: Object.freeze(payload), state: idle, sentRevision: null, sentSet: null, wasUnknown: false }];
+  /** False when the queue cannot take the command; the caller then keeps what was entered. */
+  const enqueue = (payload: SetCommand<T, D, C>['payload']): boolean => {
+    if (!canWriteSets()) return false;
+    setCommands([...commands.current, { key: commandKey(), payload: Object.freeze(payload), state: idle, sentRevision: null, sentSet: null, wasUnknown: false }]);
     setNotice(null);
     void pump();
+    return true;
   };
 
   const logSet = (set: D) => enqueue({ kind: 'add', set: freezeSetDraft(set) });
@@ -330,7 +365,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /** Reload and clear unknown commands whose effect is now visible. */
   const reconcile = async () => {
-    if (!isCurrent() || flight.current || completionFlight.current || reloading.current.state === 'refreshing') return;
+    if (!isCurrent() || restoring.current || flight.current || completionFlight.current || reloading.current.state === 'refreshing') return;
     const fresh = await reload();
     if (!fresh) return;
     for (const command of commands.current) {
@@ -346,7 +381,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const finish = async () => {
     if (!isCurrent() || session.current.status !== 'active' || completionFlight.current || flight.current
       || reloading.current.state === 'refreshing') return;
-    if (commands.current.length) return; // sets must settle first; the sheet explains this
+    if (restoring.current || commands.current.length) return; // sets must settle first; the sheet explains this
     const current = session.current;
     const command = complete.current?.state.status === 'unknown' ? complete.current
       : { key: commandKey(), payload: { expectedRevision: current.revision }, state: idle };
@@ -386,6 +421,19 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       complete.current = null; commit();
     }
   };
+
+  /* ---------------- reopen ---------------- */
+
+  /** Commands left by an earlier visit go first, with their original keys and bodies. */
+  useEffect(() => {
+    if (!store.current) return;
+    void (store.current.load() as Promise<StoredSetCommand<T, D, C>[]>).then((saved) => {
+      if (!isCurrent() || !restoring.current || !saved.length) return;
+      // The session was just read, so a command it already shows as applied is settled, exactly as in `reconcile`.
+      setCommands(saved.map((c) => ({ ...c, state: idle })).filter((c) => !(c.wasUnknown && appliedIn(session.current, c))));
+    }, () => { store.current = null; }) // unreadable now, so it is not overwritten either
+      .then(() => { restoring.current = false; commit(); void pump(); });
+  }, []);
 
   return {
     session: session.current,

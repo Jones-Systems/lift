@@ -351,7 +351,8 @@
         "apps/form/tests/renderer/pose/thresholds.test.tsx",
         "apps/form/tests/renderer/runtime-auth.test.tsx",
         "apps/form/tests/renderer/starter-recovery.test.tsx",
-        "apps/form/tests/renderer/toast.test.tsx"
+        "apps/form/tests/renderer/toast.test.tsx",
+        "apps/form/tests/renderer/workout-recovery.test.tsx"
       ]
     },
     {
