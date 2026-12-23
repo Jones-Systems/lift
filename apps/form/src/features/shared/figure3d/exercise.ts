@@ -1,0 +1,145 @@
+// The exercise file format. An exercise is numbers only: how the body is supported, what the hands do, a few
+// joint channels across the rep, and timing. Adding one never needs new code, art or video.
+// parseExercise is the only way in: every file is checked before the engine will touch it.
+
+/** A value across the rep. A number holds; [a, b] goes start to end; [[depth, value], ...] adds points between. */
+export type Channel = number | [number, number] | [number, number][];
+/**
+ * Where the hands are. `hang` and `lockout` are straight arms below and above the shoulders, `back` is the
+ * high-bar shelf, `chest` is a point on the front of the trunk ([metres up from T12/L1, metres off the skin]).
+ */
+export type Anchor = 'hang' | 'lockout' | 'back' | { chest: [number, number] };
+export type Hands =
+  | { mode: 'bar'; grip: number; underhand?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
+  | { mode: 'floor'; grip: number }
+  | { mode: 'fixedBar'; grip: number; underhand?: boolean }
+  | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
+  | { mode: 'sides' };
+export type Root =
+  /** On the feet. Height comes from the knee channel; `over` sets what stays above the midfoot. */
+  | { mode: 'stand'; over: 'load' | 'balance' | number }
+  /** Straight body pivoting on the toes. Pitch comes from the elbow channel. */
+  | { mode: 'plank' }
+  /** Hanging from a fixed bar. Height comes from the elbow channel. */
+  | { mode: 'hang' }
+  /** Face up on a bench, feet on the floor. The bench sets the pelvis angle; `lumbar` sets the arch. */
+  | { mode: 'bench'; height: number };
+export type Exercise = {
+  id: string; version: 2; name: string; group: string;
+  root: Root; hands: Hands; load: { kind: 'barbell' | 'dumbbells' | 'none'; share: number };
+  /** Seconds. `first` is the direction the rep opens with; `start` and `end` are the pauses. */
+  tempo: { first: 'lower' | 'lift'; start: number; out: number; end: number; back: number };
+  /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths. */
+  feet: { width: number; toeOut: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel } };
+  pose: Partial<Record<PoseChannel, Channel>>;
+  /** Elbow direction in the trunk frame [out, up, forward], at the start and end. */
+  elbows?: [[number, number, number], [number, number, number]];
+  muscles: { primary: string[]; secondary: string[]; stabilizer: string[] };
+  cues: string[];
+  targets: Record<string, { range: [number, number]; /** An estimate is our own figure and has no source to point to. */ basis: 'measured' | 'coaching' | 'estimate'; source?: number }>;
+  sources: { title: string; url: string; kind: string }[];
+};
+/** Allowed range of each joint channel, in degrees. Wide adult limits, not clinical norms. */
+export const POSE_LIMITS = {
+  knee: [0, 150], elbow: [0, 150], pelvis: [-100, 100], lumbar: [-35, 60], neck: [-60, 60], retract: [-25, 30],
+  elevate: [-10, 30], wrist: [-20, 75], hip: [-25, 135], abduction: [-20, 60], ankle: [-50, 35],
+} as const;
+export type PoseChannel = keyof typeof POSE_LIMITS;
+export const MUSCLES = ['abs', 'adductors', 'biceps', 'calves', 'cuff', 'deltFront', 'deltRear', 'deltSide', 'erectors', 'forearm', 'gluteMax', 'gluteMed', 'hams', 'hipflex', 'lats', 'neck', 'obliques', 'pecs', 'quads', 'rhomboids', 'serratus', 'shin', 'trapLower', 'trapMid', 'trapUpper', 'triceps'] as const;
+
+/** Reads a channel at depth 0..1. Three or more points use a monotone cubic, which never overshoots them. */
+export function read(c: Channel | undefined, d: number, fallback = 0): number {
+  if (c === undefined) return fallback;
+  if (typeof c === 'number') return c;
+  if (typeof c[0] === 'number') { const [a, b] = c as [number, number]; return a + (b - a) * d; }
+  const p = c as [number, number][];
+  if (d <= p[0][0]) return p[0][1];
+  const n = p.length - 1;
+  if (d >= p[n][0]) return p[n][1];
+  let i = 0;
+  while (d > p[i + 1][0]) i += 1;
+  const slope = (j: number) => (p[j + 1][1] - p[j][1]) / (p[j + 1][0] - p[j][0]);
+  const tangent = (j: number) => {
+    if (j === 0) return slope(0);
+    if (j === n) return slope(n - 1);
+    const a = slope(j - 1), b = slope(j);
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  };
+  const h = p[i + 1][0] - p[i][0], t = (d - p[i][0]) / h, t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * p[i][1] + (t3 - 2 * t2 + t) * h * tangent(i) + (3 * t2 - 2 * t3) * p[i + 1][1] + (t3 - t2) * h * tangent(i + 1);
+}
+
+export type Parsed = { ok: true; exercise: Exercise } | { ok: false; errors: string[] };
+/** Checks an untrusted file. Returns every problem at once, in words an exercise author can act on. */
+export function parseExercise(raw: unknown): Parsed {
+  const errors: string[] = [];
+  const obj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const num = (v: unknown, lo: number, hi: number, at: string) => { if (typeof v !== 'number' || !Number.isFinite(v)) errors.push(`${at} must be a number`); else if (v < lo || v > hi) errors.push(`${at} is ${v}; allowed ${lo} to ${hi}`); };
+  const text = (v: unknown, at: string, max = 160) => { if (typeof v !== 'string' || !v.trim() || v.length > max) errors.push(`${at} must be text up to ${max} characters`); };
+  const pick = (v: unknown, options: readonly string[], at: string) => { if (!options.includes(v as string)) errors.push(`${at} must be one of ${options.join(', ')}`); };
+  const channel = (v: unknown, lo: number, hi: number, at: string) => {
+    if (typeof v === 'number') return num(v, lo, hi, at);
+    if (!Array.isArray(v) || v.length < 2 || v.length > 12) return void errors.push(`${at} must be a number, [start, end] or up to 12 [depth, value] points`);
+    if (v.every((x) => typeof x === 'number')) { if (v.length !== 2) errors.push(`${at} needs exactly [start, end]`); v.forEach((x, i) => num(x, lo, hi, `${at}[${i}]`)); return; }
+    let last = -1;
+    v.forEach((p, i) => {
+      if (!Array.isArray(p) || p.length !== 2) return void errors.push(`${at}[${i}] must be [depth, value]`);
+      num(p[0], 0, 1, `${at}[${i}] depth`); num(p[1], lo, hi, `${at}[${i}] value`);
+      if (p[0] <= last) errors.push(`${at} depths must increase`);
+      last = p[0];
+    });
+  };
+  if (!obj(raw)) return { ok: false, errors: ['The file is not an exercise object'] };
+  const e = raw;
+  if (typeof e.id !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(e.id)) errors.push('id must be lowercase words joined by hyphens');
+  if (e.version !== 2) errors.push('version must be 2');
+  text(e.name, 'name', 60); text(e.group, 'group', 40);
+  if (!obj(e.root)) errors.push('root is missing');
+  else {
+    pick(e.root.mode, ['stand', 'plank', 'hang', 'bench'], 'root.mode');
+    if (e.root.mode === 'stand' && e.root.over !== 'load' && e.root.over !== 'balance') num(e.root.over, -0.6, 0.6, 'root.over');
+    if (e.root.mode === 'bench') num(e.root.height, 0.2, 0.7, 'root.height');
+  }
+  if (!obj(e.hands)) errors.push('hands is missing');
+  else {
+    const h = e.hands;
+    pick(h.mode, ['bar', 'floor', 'fixedBar', 'free', 'sides'], 'hands.mode');
+    if (['bar', 'floor', 'fixedBar'].includes(h.mode)) num(h.grip, 0.5, 2.6, 'hands.grip');
+    if (h.mode === 'bar') {
+      for (const end of ['from', 'to']) {
+        if (obj(h[end])) { const c = h[end].chest; if (!Array.isArray(c) || c.length !== 2) errors.push(`hands.${end}.chest must be [up, out]`); else { num(c[0], -0.25, 0.4, `hands.${end}.chest[0]`); num(c[1], -0.05, 0.4, `hands.${end}.chest[1]`); } }
+        else pick(h[end], ['hang', 'lockout', 'back'], `hands.${end}`);
+      }
+      if (h.bow !== undefined) num(h.bow, -0.2, 0.2, 'hands.bow');
+      if (h.late !== undefined) num(h.late, 0, 0.9, 'hands.late');
+      if ((h.from === 'back') !== (h.to === 'back')) errors.push('a bar on the back must stay there for the whole rep');
+    }
+    if (h.mode === 'free') { channel(h.elevation, 0, 175, 'hands.elevation'); channel(h.plane, -60, 130, 'hands.plane'); channel(h.bend, 0, 150, 'hands.bend'); channel(h.pronation, 0, 175, 'hands.pronation'); if (h.rotation !== undefined) channel(h.rotation, -90, 100, 'hands.rotation'); }
+    if (obj(e.root)) {
+      if ((e.root.mode === 'plank') !== (h.mode === 'floor')) errors.push('a plank needs hands on the floor, and hands on the floor need a plank');
+      if ((e.root.mode === 'hang') !== (h.mode === 'fixedBar')) errors.push('hanging needs a fixed bar, and a fixed bar needs hanging');
+      if (e.root.mode === 'stand' && e.root.over === 'load' && !(h.mode === 'bar')) errors.push('root.over "load" needs a bar');
+    }
+  }
+  if (!obj(e.load)) errors.push('load is missing'); else { pick(e.load.kind, ['barbell', 'dumbbells', 'none'], 'load.kind'); num(e.load.share, 0, 4, 'load.share'); }
+  if (!obj(e.tempo)) errors.push('tempo is missing');
+  else { pick(e.tempo.first, ['lower', 'lift'], 'tempo.first'); num(e.tempo.start, 0, 20, 'tempo.start'); num(e.tempo.out, 0.25, 20, 'tempo.out'); num(e.tempo.end, 0, 20, 'tempo.end'); num(e.tempo.back, 0.25, 20, 'tempo.back'); }
+  if (!obj(e.feet)) errors.push('feet is missing');
+  else {
+    num(e.feet.width, 0.2, 3.2, 'feet.width'); num(e.feet.toeOut, -15, 50, 'feet.toeOut');
+    if (e.feet.heel !== undefined) channel(e.feet.heel, 0, 70, 'feet.heel');
+    if (e.feet.rear !== undefined) { if (!obj(e.feet.rear)) errors.push('feet.rear must be an object'); else { channel(e.feet.rear.back, 0, 1.3, 'feet.rear.back'); num(e.feet.rear.lift, 0, 0.3, 'feet.rear.lift'); channel(e.feet.rear.heel, 0, 75, 'feet.rear.heel'); } }
+  }
+  if (!obj(e.pose)) errors.push('pose is missing');
+  else {
+    for (const [k, v] of Object.entries(e.pose)) { const lim = (POSE_LIMITS as Record<string, readonly [number, number]>)[k]; if (!lim) errors.push(`pose.${k} is not a channel`); else channel(v, lim[0], lim[1], `pose.${k}`); }
+    if (obj(e.root)) { const need = e.root.mode === 'stand' ? 'knee' : e.root.mode === 'plank' || e.root.mode === 'hang' ? 'elbow' : null; if (need && e.pose[need] === undefined) errors.push(`root "${e.root.mode}" needs pose.${need}`); }
+  }
+  if (e.elbows !== undefined) { if (!Array.isArray(e.elbows) || e.elbows.length !== 2 || !e.elbows.every((v: unknown) => Array.isArray(v) && v.length === 3)) errors.push('elbows must be two [out, up, forward] directions'); else e.elbows.forEach((v: number[], i: number) => { v.forEach((x, j) => num(x, -2, 2, `elbows[${i}][${j}]`)); if (Math.hypot(...v) < 0.2) errors.push(`elbows[${i}] has no direction`); }); }
+  if (!obj(e.muscles)) errors.push('muscles is missing');
+  else { const seen = new Set<string>(); for (const role of ['primary', 'secondary', 'stabilizer']) { const list = e.muscles[role]; if (!Array.isArray(list)) { errors.push(`muscles.${role} must be a list`); continue; } for (const m of list) { if (!(MUSCLES as readonly string[]).includes(m)) errors.push(`muscles.${role}: unknown muscle "${m}"`); if (seen.has(m)) errors.push(`${m} is listed twice in muscles`); seen.add(m); } } if (Array.isArray(e.muscles.primary) && !e.muscles.primary.length) errors.push('muscles.primary is empty'); }
+  if (!Array.isArray(e.cues) || !e.cues.length || e.cues.length > 5) errors.push('cues needs 1 to 5 lines'); else e.cues.forEach((c: unknown, i: number) => text(c, `cues[${i}]`, 120));
+  if (!Array.isArray(e.sources)) errors.push('sources must be a list'); else e.sources.forEach((s: any, i: number) => { if (!obj(s) || typeof s.url !== 'string' || !/^https:\/\//.test(s.url)) errors.push(`sources[${i}] needs an https url`); });
+  if (!obj(e.targets)) errors.push('targets is missing'); else for (const [k, t] of Object.entries(e.targets)) { if (!obj(t) || !Array.isArray(t.range) || t.range.length !== 2 || !(t.range[0] < t.range[1])) errors.push(`targets.${k} needs a [low, high] range`); else { pick(t.basis, ['measured', 'coaching', 'estimate'], `targets.${k}.basis`); if (t.basis !== 'estimate' && Array.isArray(e.sources) && !e.sources[t.source]) errors.push(`targets.${k} points to a missing source`); } }
+  return errors.length ? { ok: false, errors } : { ok: true, exercise: e as unknown as Exercise };
+}

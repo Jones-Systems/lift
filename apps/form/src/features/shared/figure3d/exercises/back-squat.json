@@ -1,0 +1,131 @@
+{
+  "id": "back-squat",
+  "version": 2,
+  "name": "Back squat",
+  "group": "Squat",
+  "root": {
+    "mode": "stand",
+    "over": "load"
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.75,
+    "from": "back",
+    "to": "back"
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.8
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.15,
+    "back": 1.5
+  },
+  "feet": {
+    "width": 1.55,
+    "toeOut": 20
+  },
+  "pose": {
+    "knee": [
+      4,
+      120
+    ],
+    "pelvis": [
+      3,
+      23
+    ],
+    "lumbar": [
+      -1,
+      20
+    ],
+    "neck": [
+      0,
+      -22
+    ],
+    "retract": 14,
+    "wrist": 22
+  },
+  "elbows": [
+    [
+      0.35,
+      -1,
+      -0.42
+    ],
+    [
+      0.35,
+      -1,
+      -0.42
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "quads",
+      "gluteMax"
+    ],
+    "secondary": [
+      "adductors",
+      "erectors"
+    ],
+    "stabilizer": [
+      "hams",
+      "calves",
+      "gluteMed",
+      "abs",
+      "obliques"
+    ]
+  },
+  "cues": [
+    "Bar stays over the middle of the foot",
+    "Knees travel in line with the toes",
+    "Whole foot stays flat"
+  ],
+  "targets": {
+    "hip": {
+      "range": [
+        104,
+        120
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "knee": {
+      "range": [
+        119,
+        130
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "trunk": {
+      "range": [
+        40,
+        50
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "ankle": {
+      "range": [
+        14,
+        32
+      ],
+      "basis": "estimate",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Larsen et al. 2021, squat stance width at 3RM",
+      "url": "https://doi.org/10.3389/fspor.2021.719013",
+      "kind": "measured"
+    },
+    {
+      "title": "Bengtsson et al., lumbar motion in the back squat",
+      "url": "https://doi.org/10.26603/001c.83942",
+      "kind": "measured"
+    }
+  ]
+}

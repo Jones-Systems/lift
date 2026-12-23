@@ -1,0 +1,134 @@
+{
+  "id": "romanian-deadlift",
+  "version": 2,
+  "name": "Romanian deadlift",
+  "group": "Hinge",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.12,
+    "from": "hang",
+    "to": "hang"
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.8
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.4,
+    "back": 2
+  },
+  "feet": {
+    "width": 1,
+    "toeOut": 7
+  },
+  "pose": {
+    "knee": [
+      [
+        0,
+        5
+      ],
+      [
+        0.35,
+        17
+      ],
+      [
+        1,
+        24
+      ]
+    ],
+    "pelvis": [
+      2,
+      63
+    ],
+    "lumbar": [
+      0,
+      4
+    ],
+    "neck": [
+      0,
+      -10
+    ],
+    "retract": 5
+  },
+  "muscles": {
+    "primary": [
+      "hams",
+      "gluteMax"
+    ],
+    "secondary": [
+      "erectors",
+      "adductors"
+    ],
+    "stabilizer": [
+      "lats",
+      "trapMid",
+      "trapUpper",
+      "forearm",
+      "quads",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Push the hips back and keep the shins still",
+    "Bar skims the thighs",
+    "Spine keeps one shape from top to bottom"
+  ],
+  "targets": {
+    "hip": {
+      "range": [
+        64,
+        96
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "knee": {
+      "range": [
+        15,
+        34
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "trunk": {
+      "range": [
+        55,
+        75
+      ],
+      "basis": "estimate",
+      "source": 1
+    },
+    "ankle": {
+      "range": [
+        -8,
+        8
+      ],
+      "basis": "estimate",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Lee et al. 2018, Romanian and conventional deadlift",
+      "url": "https://doi.org/10.1016/j.jesf.2018.08.001",
+      "kind": "measured"
+    },
+    {
+      "title": "NSCA, Romanian deadlift (RDL)",
+      "url": "https://www.nsca.com/education/articles/kinetic-select/romanian-deadlift-rdl",
+      "kind": "coaching"
+    },
+    {
+      "title": "Coratella et al. 2022, deadlift variations",
+      "url": "https://doi.org/10.3390/ijerph19031903",
+      "kind": "coaching"
+    }
+  ]
+}

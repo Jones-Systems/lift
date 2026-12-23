@@ -1,0 +1,103 @@
+{
+  "id": "deadlift",
+  "version": 2,
+  "name": "Deadlift",
+  "group": "Hinge",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.12,
+    "from": "hang",
+    "to": "hang"
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.8
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.6,
+    "out": 1.6,
+    "end": 0.4,
+    "back": 1.8
+  },
+  "feet": {
+    "width": 1.05,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": [
+      [
+        0,
+        80
+      ],
+      [
+        0.45,
+        32
+      ],
+      [
+        1,
+        4
+      ]
+    ],
+    "pelvis": [
+      [
+        0,
+        65
+      ],
+      [
+        0.45,
+        52
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "lumbar": [
+      7,
+      0
+    ],
+    "neck": [
+      -18,
+      0
+    ],
+    "retract": 5
+  },
+  "muscles": {
+    "primary": [
+      "gluteMax",
+      "hams",
+      "erectors"
+    ],
+    "secondary": [
+      "quads",
+      "adductors"
+    ],
+    "stabilizer": [
+      "lats",
+      "trapMid",
+      "trapUpper",
+      "forearm",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Bar stays against the legs",
+    "Push the floor away before the hips rise",
+    "Finish tall without leaning back"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        0,
+        12
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

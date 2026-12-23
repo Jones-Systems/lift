@@ -1,0 +1,95 @@
+{
+  "id": "bench-press",
+  "version": 2,
+  "name": "Bench press",
+  "group": "Press",
+  "root": {
+    "mode": "bench",
+    "height": 0.43
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 2.1,
+    "from": "lockout",
+    "to": {
+      "chest": [
+        0.13,
+        0
+      ]
+    }
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.8
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 1.8,
+    "end": 0.2,
+    "back": 1.4
+  },
+  "feet": {
+    "width": 2.5,
+    "toeOut": 18
+  },
+  "pose": {
+    "lumbar": -10,
+    "neck": 6,
+    "retract": 20,
+    "wrist": [
+      8,
+      14
+    ]
+  },
+  "elbows": [
+    [
+      1,
+      -0.5,
+      -0.15
+    ],
+    [
+      1,
+      -0.72,
+      -0.5
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "pecs",
+      "triceps"
+    ],
+    "secondary": [
+      "deltFront"
+    ],
+    "stabilizer": [
+      "lats",
+      "serratus",
+      "forearm",
+      "gluteMax",
+      "quads"
+    ]
+  },
+  "cues": [
+    "Shoulder blades stay pinned to the bench",
+    "Bar meets the lower chest",
+    "Forearms stay vertical under the bar"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        80,
+        120
+      ],
+      "basis": "estimate"
+    },
+    "shoulder": {
+      "range": [
+        40,
+        80
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

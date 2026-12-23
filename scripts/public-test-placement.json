@@ -269,6 +269,7 @@
         "apps/form/src/features/onboarding/__tests__/flow.test.cjs",
         "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs",
         "apps/form/src/features/plans/__tests__/plan-write.test.cjs",
+        "apps/form/src/features/shared/figure3d/tests/engine.test.cjs",
         "apps/form/src/features/training/__tests__/source-model.test.cjs",
         "apps/form/src/features/training/__tests__/source-rest.test.cjs",
         "apps/form/src/features/training/__tests__/source-training-mount.test.cjs",

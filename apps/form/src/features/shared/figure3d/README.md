@@ -1,0 +1,45 @@
+# 3D figure engine
+
+One body, many exercises. The app loads one anatomical model
+(`assets/figure/`, 4.4 MB) and each exercise is a JSON file of about 1–3 KB with
+movement patterns, contacts and timing. No video or images are generated.
+
+```text
+exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number of views
+                     refuses bad     solves the       one clock,      each draws the
+                     files           whole rep once   one pose        same pose
+```
+
+| File | Owns |
+| --- | --- |
+| `body.ts` | Joint centres and skin outline measured from the model |
+| `exercise.ts` | The file format, its limits and its validation |
+| `motion.ts`, `solve.ts` | Turning a file into poses. Feet, hands and bar are fixed contacts; joint angles follow from them |
+| `track.ts` | The solved rep, about 30 poses a second, blended between |
+| `player.ts` | The only clock: play, pause, seek, speed, crossfade, suspend |
+| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, sudden turns, target angles |
+
+## Rules that keep it stable
+
+- Views never own time. They read `player.frame`, so front and side cannot drift apart.
+- Call `advance` once per display frame, then draw every view from that frame.
+- A frame longer than 100 ms is treated as a stall: the rep pauses rather than jumps.
+- Call `suspend` when the screen is hidden.
+- A bad exercise file is refused and the current one keeps playing.
+- The engine has no imports outside this folder. A test enforces that.
+
+## Add an exercise
+
+Add `exercises/<id>.json`, list it in `exercises/index.ts`, and run
+`node --test src/features/shared/figure3d/tests/engine.test.cjs` from
+`apps/form`. The tests audit every file in the catalog.
+
+A target with basis `estimate` is Form's own estimate, not a published range.
+Bench press, pull-up, biceps curl, lateral raise, calf raise and deadlift use
+estimates today. A passing audit shows that a movement is geometrically
+possible and matches its stated targets. It is not a clinical or coaching review.
+
+## Status
+
+No app screen uses this yet. The only renderer is the WebGL2 study in
+`design/form-figure-engine/`. The native renderer is still to be built.

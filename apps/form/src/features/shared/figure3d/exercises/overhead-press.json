@@ -1,0 +1,186 @@
+{
+  "id": "overhead-press",
+  "version": 2,
+  "name": "Overhead press",
+  "group": "Press",
+  "root": {
+    "mode": "stand",
+    "over": 0
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.3,
+    "bow": 0.03,
+    "late": 0.22,
+    "from": {
+      "chest": [
+        0.262,
+        0.015
+      ]
+    },
+    "to": "lockout"
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.45
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.35,
+    "out": 1.5,
+    "end": 0.5,
+    "back": 2
+  },
+  "feet": {
+    "width": 1.15,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": [
+      3,
+      2
+    ],
+    "pelvis": [
+      [
+        0,
+        0
+      ],
+      [
+        0.45,
+        -1.5
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "lumbar": [
+      [
+        0,
+        -3
+      ],
+      [
+        0.45,
+        -6
+      ],
+      [
+        1,
+        -3
+      ]
+    ],
+    "neck": [
+      [
+        0,
+        -2
+      ],
+      [
+        0.4,
+        -10
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "retract": [
+      4,
+      6
+    ],
+    "elevate": [
+      2,
+      6
+    ],
+    "wrist": [
+      26,
+      10
+    ]
+  },
+  "elbows": [
+    [
+      0.4,
+      -1,
+      0.8
+    ],
+    [
+      1,
+      -0.2,
+      0.15
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "deltFront",
+      "deltSide",
+      "triceps"
+    ],
+    "secondary": [
+      "trapUpper",
+      "trapLower",
+      "serratus"
+    ],
+    "stabilizer": [
+      "abs",
+      "obliques",
+      "erectors",
+      "gluteMax",
+      "quads",
+      "pecs"
+    ]
+  },
+  "cues": [
+    "Bar travels straight up, close to the face",
+    "Finish with the bar over the middle of the foot",
+    "Ribs stay down, legs stay still"
+  ],
+  "targets": {
+    "shoulder": {
+      "range": [
+        155,
+        178
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "elbow": {
+      "range": [
+        0,
+        8
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "scapula": {
+      "range": [
+        38,
+        60
+      ],
+      "basis": "measured",
+      "source": 1
+    },
+    "trunk": {
+      "range": [
+        -6,
+        4
+      ],
+      "basis": "coaching",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Kroell and Mike 2017, standing barbell overhead press",
+      "url": "https://doi.org/10.1519/SSC.0000000000000324",
+      "kind": "coaching"
+    },
+    {
+      "title": "Ichihashi et al. 2014, scapula in shoulder exercises",
+      "url": "https://doi.org/10.1016/j.jse.2013.11.014",
+      "kind": "measured"
+    },
+    {
+      "title": "Saeterbakken and Fimland 2013, overhead press EMG",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23096062/",
+      "kind": "measured"
+    }
+  ]
+}

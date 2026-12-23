@@ -1,0 +1,132 @@
+{
+  "id": "bent-over-row",
+  "version": 2,
+  "name": "Bent-over row",
+  "group": "Pull",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.5,
+    "from": "hang",
+    "to": {
+      "chest": [
+        -0.005,
+        0
+      ]
+    }
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.6
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.35,
+    "out": 1.1,
+    "end": 0.3,
+    "back": 1.5
+  },
+  "feet": {
+    "width": 1.05,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": 22,
+    "pelvis": 56,
+    "lumbar": 5,
+    "neck": -14,
+    "retract": [
+      -8,
+      20
+    ],
+    "wrist": [
+      0,
+      8
+    ]
+  },
+  "elbows": [
+    [
+      0.62,
+      0.05,
+      -1.3
+    ],
+    [
+      0.62,
+      0.05,
+      -1.3
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "lats",
+      "trapMid",
+      "rhomboids"
+    ],
+    "secondary": [
+      "deltRear",
+      "biceps",
+      "trapLower"
+    ],
+    "stabilizer": [
+      "erectors",
+      "hams",
+      "gluteMax",
+      "forearm",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Torso angle does not change",
+    "Pull the bar to the lower ribs",
+    "Lead with the elbows, then squeeze the shoulder blades"
+  ],
+  "targets": {
+    "trunk": {
+      "range": [
+        55,
+        67
+      ],
+      "basis": "measured",
+      "source": 1
+    },
+    "elbow": {
+      "range": [
+        80,
+        118
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "hip": {
+      "range": [
+        62,
+        86
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "knee": {
+      "range": [
+        15,
+        26
+      ],
+      "basis": "estimate",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Fenwick et al. 2009, rowing exercises",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/19197209/",
+      "kind": "measured"
+    },
+    {
+      "title": "Bent-over row trunk angle experiment",
+      "url": "https://doi.org/10.32171/jscicoachingtraining.8.1_23",
+      "kind": "measured"
+    }
+  ]
+}

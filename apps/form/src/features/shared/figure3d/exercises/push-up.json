@@ -1,0 +1,124 @@
+{
+  "id": "push-up",
+  "version": 2,
+  "name": "Push-up",
+  "group": "Push",
+  "root": {
+    "mode": "plank"
+  },
+  "hands": {
+    "mode": "floor",
+    "grip": 1.4
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.4,
+    "out": 2,
+    "end": 0.15,
+    "back": 1.6
+  },
+  "feet": {
+    "width": 0.75,
+    "toeOut": 2
+  },
+  "pose": {
+    "elbow": [
+      4,
+      103
+    ],
+    "pelvis": -1,
+    "lumbar": -3,
+    "neck": [
+      -6,
+      -8
+    ],
+    "retract": [
+      -12,
+      12
+    ]
+  },
+  "elbows": [
+    [
+      1,
+      -0.86,
+      -0.05
+    ],
+    [
+      1,
+      -0.86,
+      -0.35
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "pecs",
+      "triceps"
+    ],
+    "secondary": [
+      "deltFront",
+      "serratus"
+    ],
+    "stabilizer": [
+      "abs",
+      "obliques",
+      "quads",
+      "gluteMax",
+      "trapLower"
+    ]
+  },
+  "cues": [
+    "Head, hips and heels stay in one line",
+    "Elbows angle back, about 45 degrees from the ribs",
+    "Shoulder blades glide together, then apart"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        95,
+        110
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "shoulder": {
+      "range": [
+        40,
+        62
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "wrist": {
+      "range": [
+        55,
+        95
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "hip": {
+      "range": [
+        -6,
+        8
+      ],
+      "basis": "coaching",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Suprak et al. 2013, scapular kinematics in the push-up",
+      "url": "https://doi.org/10.4085/1062-6050-48.5.08",
+      "kind": "measured"
+    },
+    {
+      "title": "Cogley et al. 2005, push-up hand position EMG",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16095413/",
+      "kind": "measured"
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "id": "reverse-lunge",
+  "version": 2,
+  "name": "Reverse lunge",
+  "group": "Lunge",
+  "root": {
+    "mode": "stand",
+    "over": -0.3
+  },
+  "hands": {
+    "mode": "sides"
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.25
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.4,
+    "out": 1.8,
+    "end": 0.15,
+    "back": 1.6
+  },
+  "feet": {
+    "width": 1,
+    "toeOut": 4,
+    "rear": {
+      "back": [
+        [
+          0,
+          0
+        ],
+        [
+          0.25,
+          0.28
+        ],
+        [
+          0.5,
+          0.56
+        ],
+        [
+          0.8,
+          0.93
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "lift": 0.06,
+      "heel": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          40
+        ],
+        [
+          1,
+          56
+        ]
+      ]
+    }
+  },
+  "pose": {
+    "knee": [
+      [
+        0,
+        4
+      ],
+      [
+        0.3,
+        22
+      ],
+      [
+        1,
+        98
+      ]
+    ],
+    "pelvis": [
+      2,
+      8
+    ],
+    "lumbar": [
+      0,
+      2
+    ],
+    "neck": [
+      0,
+      -6
+    ],
+    "retract": 5
+  },
+  "elbows": [
+    [
+      0.35,
+      0,
+      -1
+    ],
+    [
+      0.35,
+      0,
+      -1
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "quads",
+      "gluteMax"
+    ],
+    "secondary": [
+      "gluteMed",
+      "adductors",
+      "hams"
+    ],
+    "stabilizer": [
+      "calves",
+      "abs",
+      "obliques",
+      "erectors",
+      "forearm"
+    ]
+  },
+  "cues": [
+    "Front foot stays flat",
+    "Drop straight down between both feet",
+    "Front knee tracks over the toes"
+  ],
+  "targets": {
+    "hip": {
+      "range": [
+        75,
+        101
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "knee": {
+      "range": [
+        85,
+        101
+      ],
+      "basis": "measured",
+      "source": 1
+    },
+    "ankle": {
+      "range": [
+        8,
+        25
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "trunk": {
+      "range": [
+        5,
+        20
+      ],
+      "basis": "estimate",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Comfort et al. 2015, lunge and squat joint kinetics",
+      "url": "https://doi.org/10.4085/1062-6050-50.9.05",
+      "kind": "measured"
+    },
+    {
+      "title": "Song et al. 2023, split squat step length",
+      "url": "https://doi.org/10.3389/fbioe.2023.1277493",
+      "kind": "measured"
+    },
+    {
+      "title": "Reverse lunge EMG, 2024",
+      "url": "https://doi.org/10.3390/app142411480",
+      "kind": "measured"
+    }
+  ]
+}

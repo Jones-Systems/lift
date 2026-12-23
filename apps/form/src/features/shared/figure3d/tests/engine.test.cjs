@@ -1,0 +1,220 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync, readdirSync } = require('node:fs');
+const { dirname, join, resolve } = require('node:path');
+const ts = require('typescript');
+const { transpileCached } = require('../../../../integration/tests/fixtures/transpile-cache.cjs');
+
+// Compile the engine in memory. It has no imports outside its own folder, and this loader keeps it that way.
+const root = join(__dirname, '..');
+const modules = new Map();
+function load(file) {
+  if (file.endsWith('.json')) return JSON.parse(readFileSync(file, 'utf8'));
+  if (modules.has(file)) return modules.get(file).exports;
+  const mod = { exports: {} };
+  modules.set(file, mod);
+  const code = transpileCached(ts, file, readFileSync(file, 'utf8'), { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true });
+  new Function('require', 'module', 'exports', code)(name => {
+    const target = resolve(dirname(file), name);
+    assert.ok(name.startsWith('.') && target.startsWith(root), `the engine must stay free of outside imports: ${name}`);
+    return load(target.endsWith('.json') ? target : `${target}.ts`);
+  }, mod, mod.exports);
+  return mod.exports;
+}
+const part = name => load(join(root, `${name}.ts`));
+const { audit } = part('audit');
+const { createBody } = part('body');
+const { parseExercise } = part('exercise');
+const { createClip } = part('motion');
+const { MotionPlayer } = part('player');
+const { compileTrack, sampleTrack, STRIDE } = part('track');
+const files = part('exercises/index').EXERCISE_FILES;
+
+const assets = join(__dirname, '../../../../../assets/figure');
+const header = JSON.parse(readFileSync(join(assets, 'anatomy.json'), 'utf8'));
+const body = createBody(header);
+const ids = Object.keys(files);
+const copy = id => structuredClone(files[id]);
+
+// Largest distance any joint moved between two poses, in millimetres.
+function jump(a, b) {
+  let worst = 0;
+  for (let n = 0; n < body.names.length; n += 1) {
+    const o = n * STRIDE + 4;
+    worst = Math.max(worst, Math.hypot(a[o] - b[o], a[o + 1] - b[o + 1], a[o + 2] - b[o + 2]));
+  }
+  return worst * 1000;
+}
+
+test('the mesh and its index belong together', () => {
+  const mesh = readFileSync(join(assets, 'anatomy.bin'));
+  assert.equal(mesh.length, header.bytes);
+  let a = 1, b = 0;
+  for (const byte of mesh) { a = (a + byte) % 65521; b = (b + a) % 65521; }
+  assert.equal(((b << 16) | a) >>> 0, header.adler);
+  assert.match(header.attribution, /BodyParts3D.*CC Attribution 4\.0/);
+});
+
+test('every exercise file is in the catalog under its own id', () => {
+  const onDisk = readdirSync(join(root, 'exercises')).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).sort();
+  assert.deepEqual([...ids].sort(), onDisk);
+});
+
+for (const id of ids) test(`${id} is physically possible and matches its targets`, () => {
+  const parsed = parseExercise(files[id]);
+  assert.ok(parsed.ok, parsed.ok ? '' : parsed.errors.join(' '));
+  assert.equal(files[id].id, id);
+  const result = audit(body, parsed.exercise);
+  assert.deepEqual(result.findings.filter(f => f.level === 'fail'), []);
+  assert.ok(result.stats.fileBytes < 2048, 'an exercise stays under 2 KB');
+});
+
+test('the audit catches movements a body cannot do', () => {
+  const far = copy('reverse-lunge');
+  far.feet.rear.back = [[0, 0], [0.3, 1.2], [1, 1.2]];
+  assert.ok(audit(body, far).findings.some(f => f.code === 'joint'));
+  const quick = copy('biceps-curl');
+  quick.tempo.back = 0.25; quick.tempo.out = 0.25;
+  assert.ok(audit(body, quick).findings.some(f => f.code === 'snap'));
+});
+
+test('bad files are refused with a reason, and never throw', () => {
+  const bad = [
+    ['version', e => { e.version = 1; }],
+    ['tempo', e => { delete e.tempo; }],
+    ['tempo', e => { e.tempo.out = 0; }],
+    ['knee', e => { e.pose.knee = [0, 400]; }],
+    ['knee', e => { e.pose.knee = NaN; }],
+    ['depths', e => { e.pose.knee = [[0, 1], [0, 2]]; }],
+    ['channel', e => { e.pose.wing = 3; }],
+    ['muscle', e => { e.muscles.primary = ['wings']; }],
+    ['plank', e => { e.root = { mode: 'plank' }; }],
+    ['back', e => { e.hands.to = 'hang'; }],
+    ['https', e => { e.sources[0].url = 'javascript:alert(1)'; }],
+  ];
+  for (const [word, change] of bad) {
+    const file = copy('back-squat');
+    change(file);
+    const parsed = parseExercise(file);
+    assert.equal(parsed.ok, false, word);
+    assert.match(parsed.errors.join(' '), new RegExp(word));
+  }
+  const junk = [null, undefined, 3, 'x', [], {}, { root: null, hands: 4, feet: [], pose: 'a', muscles: 2 }];
+  for (const value of junk) assert.equal(parseExercise(value).ok, false);
+});
+
+test('any file the parser accepts solves to finite numbers', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const shake = (value, key = '') => {
+    if (typeof value === 'number') return key === 'version' || key === 'source' ? value : value * (0.4 + random() * 1.3);
+    if (Array.isArray(value)) return value.map(x => shake(x));
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([k, x]) => [k, k === 'targets' || k === 'sources' ? x : shake(x, k)]));
+  };
+  let solved = 0;
+  for (let i = 0; i < 220; i += 1) {
+    const parsed = parseExercise(shake(files[ids[i % ids.length]]));
+    if (!parsed.ok) continue;
+    const clip = createClip(body, parsed.exercise);
+    for (const t of [0, 0.2, 0.45, 0.8]) {
+      const { bones } = clip.pose(t);
+      for (const n of body.names) assert.ok([...bones[n].r, ...bones[n].p].every(Number.isFinite), `${parsed.exercise.id} ${n}`);
+    }
+    solved += 1;
+  }
+  assert.ok(solved > 40, `only ${solved} variants were valid`);
+});
+
+test('the loop has no seam', () => {
+  for (const id of ids) {
+    const track = compileTrack(body, files[id]), a = new Float32Array(track.row), b = new Float32Array(track.row);
+    sampleTrack(track, 0.99999, a);
+    sampleTrack(track, 0, b);
+    assert.ok(jump(a, b) < 0.5, id);
+  }
+});
+
+function run(player, steps) {
+  let now = 0;
+  player.advance(now);
+  for (const step of steps) player.advance(now += step);
+  return player;
+}
+
+test('uneven frames land in the same place as even ones', () => {
+  const a = new MotionPlayer(body), b = new MotionPlayer(body);
+  a.load(files['back-squat']); b.load(files['back-squat']);
+  run(a, Array(120).fill(10));
+  run(b, Array(20).fill([4, 31, 7, 18]).flat());
+  assert.ok(Math.abs(a.frame.t - b.frame.t) < 1e-6);
+  assert.ok(jump(a.frame.row, b.frame.row) < 0.01);
+});
+
+test('a long stall, a clock that runs backwards and time in the background do not jump the rep', () => {
+  const player = new MotionPlayer(body);
+  player.load(files['back-squat']); player.advance(0); player.advance(16);
+  const before = player.frame.t;
+  player.advance(60000);
+  assert.ok((player.frame.t - before) * player.frame.track.seconds <= 0.101);
+  const held = player.frame.t;
+  player.advance(100); assert.equal(player.frame.t, held);
+  player.advance(NaN); assert.equal(player.frame.t, held);
+  player.suspend(); player.advance(9e6); assert.equal(player.frame.t, held);
+});
+
+test('switching exercises fast never snaps the figure', () => {
+  const player = new MotionPlayer(body, { cache: 12 });
+  player.load(files[ids[0]]); player.advance(0);
+  let now = 0, worst = 0, last = player.frame.row.slice();
+  for (let i = 0; i < 400; i += 1) {
+    if (i % 7 === 0) player.load(files[ids[(i / 7) % ids.length]]);
+    player.advance(now += 16.7);
+    worst = Math.max(worst, jump(last, player.frame.row));
+    last = player.frame.row.slice();
+  }
+  assert.ok(worst < 180, `moved ${worst.toFixed(0)} mm in one frame`);
+});
+
+test('a bad file leaves the current exercise playing', () => {
+  const seen = [], player = new MotionPlayer(body, { onError: id => seen.push(id) });
+  player.load(files['push-up']);
+  const { track } = player.frame;
+  assert.equal(player.load({ id: 'broken' }), false);
+  assert.equal(player.frame.track, track);
+  assert.deepEqual(seen, ['broken']);
+  player.advance(0);
+  assert.equal(player.advance(16), true);
+});
+
+test('pause, seek and speed', () => {
+  const player = new MotionPlayer(body);
+  player.load(files.deadlift); player.seek(0.4);
+  assert.ok(Math.abs(player.frame.t - 0.4) < 1e-9);
+  player.pause(); player.advance(0); assert.equal(player.advance(50), false);
+  player.seek(-0.25); assert.equal(player.frame.t, 0.75);
+  player.seek(NaN); assert.equal(player.frame.t, 0.75);
+  player.play(); player.setSpeed(0); player.advance(100); assert.equal(player.frame.t, 0.75);
+  player.setSpeed(NaN); assert.equal(player.rate, 0);
+  player.setSpeed(99); assert.equal(player.rate, 4);
+});
+
+test('the cache stays bounded and never serves an edited exercise from an old track', () => {
+  const player = new MotionPlayer(body, { cache: 3, crossfadeMs: 0 });
+  for (const file of Object.values(files)) player.load(file);
+  assert.ok(player.cached <= 3);
+  const edited = copy('back-squat');
+  player.load(edited);
+  const first = player.frame.track;
+  edited.pose.knee = [4, 90];
+  player.load(edited);
+  assert.notEqual(player.frame.track, first);
+});
+
+test('every view reads one pose buffer that playing never replaces', () => {
+  const player = new MotionPlayer(body);
+  player.load(files['back-squat']);
+  const { row } = player.frame;
+  run(player, Array(500).fill(16));
+  assert.equal(player.frame.row, row);
+});

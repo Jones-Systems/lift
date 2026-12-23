@@ -1,0 +1,104 @@
+{
+  "id": "pull-up",
+  "version": 2,
+  "name": "Pull-up",
+  "group": "Pull",
+  "root": {
+    "mode": "hang"
+  },
+  "hands": {
+    "mode": "fixedBar",
+    "grip": 1.45
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.5,
+    "out": 1.5,
+    "end": 0.3,
+    "back": 2
+  },
+  "feet": {
+    "width": 0.8,
+    "toeOut": 0
+  },
+  "pose": {
+    "elbow": [
+      10,
+      117
+    ],
+    "pelvis": [
+      -2,
+      -8
+    ],
+    "lumbar": [
+      0,
+      -10
+    ],
+    "neck": [
+      -4,
+      -14
+    ],
+    "retract": [
+      0,
+      16
+    ],
+    "hip": [
+      4,
+      8
+    ],
+    "knee": [
+      8,
+      18
+    ],
+    "ankle": -25,
+    "abduction": 2
+  },
+  "elbows": [
+    [
+      1,
+      -0.4,
+      0.35
+    ],
+    [
+      0.75,
+      -1,
+      -0.1
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "lats",
+      "biceps"
+    ],
+    "secondary": [
+      "trapLower",
+      "rhomboids",
+      "deltRear"
+    ],
+    "stabilizer": [
+      "trapMid",
+      "forearm",
+      "abs",
+      "pecs"
+    ]
+  },
+  "cues": [
+    "Start each rep from straight arms",
+    "Drive the elbows down to the ribs",
+    "Keep the legs quiet"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        105,
+        135
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

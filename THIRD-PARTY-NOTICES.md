@@ -5,6 +5,15 @@ Native font files retain adjacent OFL license files and their
 [manifest](apps/form/assets/fonts/manifest.json). Website font files retain their
 adjacent OFL notices in `apps/form-website/public/`.
 
+The anatomy model in `apps/form/assets/figure/` is adapted from
+[BodyParts3D 4.0](https://lifesciencedb.jp/bp3d/): BodyParts3D, © The Database
+Center for Life Science licensed under
+[CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+Form simplified, re-oriented, trimmed, shaded and added a movable skeleton to
+it. The latissimus dorsi, rectus abdominis and eyes are Form-authored and are
+not part of BodyParts3D. Any screen that shows the model must show the credit
+stored in `anatomy.json`.
+
 Generated icons retain the [Lucide and Feather notices](design/form-onboarding/v1/assets/icons/LUCIDE-LICENSE.txt).
 Dependency licenses remain with their respective packages. Existing licenses
 apply to their covered portions; this snapshot adds no project-wide license.
