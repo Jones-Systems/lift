@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createQuestionRanker } from './ranking.js';
 
 export type AccessLevel = 'abstract' | 'partial' | 'full' | 'official' | 'unknown';
 export interface SourceObservation {
@@ -281,9 +282,10 @@ export function createGroundingRetriever(projection: unknown, binding: SourceBin
   const corpus = freeze(validateProjection(snapshot(projection, 'invalid_projection')));
   const source = freeze(validateBinding(snapshot(binding, 'invalid_binding'), corpus.corpus_input_sha256));
   const topics = new Set(corpus.coverage.units.map(unit => unit.unit_id));
-  const indexed = corpus.records.map(entry => ({ entry, terms: new Set(tokens(
+  const indexed = corpus.records.map(entry => ({ entry, title: entry.record.title, summary: entry.record.summary, terms: new Set(tokens(
     Object.values(entry.record).flatMap(value => Array.isArray(value) ? value : typeof value === 'string' ? [value] : []).join('\n'),
   )) })).sort((a, b) => codeUnitOrder(a.entry.record.id, b.entry.record.id));
+  const rankQuestion = createQuestionRanker(indexed);
   return Object.freeze({
     retrieve(request: GroundingRequest): GroundingResult {
       const input = snapshot(request, 'invalid_request');
@@ -297,9 +299,12 @@ export function createGroundingRetriever(projection: unknown, binding: SourceBin
       requireValue(!('access' in req) || typeof req.access === 'string' && accessLevels.has(req.access), 'unsupported access filter', 'invalid_request');
       const limit = 'limit' in req ? req.limit : 20;
       requireValue(typeof limit === 'number' && Number.isInteger(limit) && limit >= 1 && limit <= 100, 'limit must be an integer between 1 and 100', 'invalid_request');
-      const matches = indexed.filter(({ entry, terms: available }) =>
+      const eligible = ({ entry }: typeof indexed[number]): boolean =>
         (!('topic' in req) || entry.record.topic_ids.includes(req.topic as string)) &&
-        (!('access' in req) || entry.record.access_level === req.access) && terms.every(term => available.has(term)));
+        (!('access' in req) || entry.record.access_level === req.access);
+      // A keyword or record-ID lookup lists every entry holding all its words, in ID order. Anything else is ranked.
+      const exact = indexed.filter(item => eligible(item) && terms.every(term => item.terms.has(term)));
+      const matches = exact.length > 0 ? exact : rankQuestion(req.query, eligible);
       const common: GroundingContext = {
         schema: 'form.observation-grounding/v1', source, clinicalReadiness: 'CL-0', corpusStatus: corpus.corpus_status,
         coverage: corpus.coverage, query: req.query, filters: { topic: req.topic as string ?? null, access: req.access as AccessLevel ?? null },
