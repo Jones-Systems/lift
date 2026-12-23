@@ -36,6 +36,7 @@
         "services/api/tests/direct-provider-transport/concrete-auth.test.mjs",
         "services/api/tests/direct-provider-transport/transport.test.mjs",
         "services/api/tests/e2e/native-backend.test.ts",
+        "services/api/tests/grounding/ranked-matching.test.ts",
         "services/api/tests/integration/account-modules/canonical-writer.test.ts",
         "services/api/tests/integration/account-modules/composition.test.ts",
         "services/api/tests/integration/account-modules/server.test.ts",
