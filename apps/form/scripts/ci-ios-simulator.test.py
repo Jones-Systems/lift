@@ -865,6 +865,7 @@ class CacheTests(unittest.TestCase):
             if command[:2] == ['git', 'status']: return ''
             if command == ['uname', '-m']: return 'arm64'
             if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
+            if command[:2] == ['xcrun', 'lipo']: return 'arm64'
             if command[:3] == ['xcrun', 'simctl', 'create']: return 'owned-device'
             if command[:3] == ['xcrun', 'simctl', 'launch']: return 'com.jonessystems.form.private: 123'
             if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
@@ -887,6 +888,7 @@ class CacheTests(unittest.TestCase):
                 seen['has_cp_repos_dir'] = 'CP_REPOS_DIR' in env
             if command[:2] == ['pod', 'install']:
                 seen['expo_precompiled_flavor'] = env.get('EXPO_PRECOMPILED_FLAVOR')
+                (cwd.parent / 'package.json').write_text('{"scripts":{"ios":"expo run:ios"}}')
             if command[:3] == ['xcrun', 'simctl', 'boot']:
                 seen['simctl_boot'] = command
             if command[0] == 'xcodebuild':
@@ -955,6 +957,7 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(seen['action_output'], '')
         manifest, seen = self.launch('populated', cache=cache, metro_transform=b'transform')
         namespace = manifest['cache']['metro_cache_namespace']
+        self.assertEqual(namespace, ci.compute_metro_cache_namespace(self.parent / 'populated-source/apps/form'))
         self.assertEqual(seen['action_output'], f'metro_export={namespace}\n')
         _, seen = self.launch('read-only', cache=cache, read_only=True, metro_transform=b'another')
         self.assertEqual(seen['action_output'], '')
@@ -966,6 +969,87 @@ class CacheTests(unittest.TestCase):
         (directory / 'link').unlink()
         (root / 'stale').mkdir()
         self.assertFalse(ci.metro_export_ready(directory, 1))
+
+    def test_download_and_compiler_outputs_require_populated_archives(self):
+        cache = self.parent / 'cache'
+        manifest, seen = self.launch('empty', cache=cache)
+        self.assertEqual(seen['action_output'], '')
+        for key in ('downloads_ready', 'compiler_ready', 'prebuilt_pods_ready'):
+            self.assertIs(manifest['cache'][key], False)
+        compiler = cache / 'xcode-cas/data'
+        compiler.touch()
+        (cache / 'xcode-cas/link').symlink_to(cache / 'expo-template' / Path(ci.TEMPLATE_URL).name)
+        (cache / 'npm/_logs').mkdir()
+        (cache / 'npm/_logs/install.log').write_text('not a package')
+        (cache / 'cocoapods/Pods').mkdir()
+        (cache / 'cocoapods/Pods/VERSION').write_text('1.17')
+        (cache / 'react-native/core.tar.gz.sha1').write_text('checksum')
+        _, seen = self.launch('metadata-only', cache=cache)
+        self.assertEqual(seen['action_output'], '')
+        compiler.write_bytes(b'object')
+        (cache / 'xcode-cas/link').unlink()
+        parts = ('npm/_cacache/content-v2/sha512/package', 'cocoapods/Pods/Release/archive',
+                 'react-native/core.tar.gz')
+        for rel in parts:
+            path = cache / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'payload')
+        _, seen = self.launch('full', cache=cache)
+        self.assertEqual(set(seen['action_output'].splitlines()), {'downloads_ready=true', 'compiler_ready=true'})
+        _, seen = self.launch('consumer', cache=cache, read_only=True)
+        self.assertEqual(seen['action_output'], '')
+        for rel in parts:
+            path = cache / rel
+            path.write_bytes(b'')
+            self.assertFalse(ci.downloads_export_ready(cache), rel)
+            path.write_bytes(b'payload')
+        template = cache / 'expo-template' / Path(ci.TEMPLATE_URL).name
+        with patch.object(ci, 'TEMPLATE_SHA256', ci.sha256(template)):
+            self.assertTrue(ci.downloads_export_ready(cache))
+            template.write_bytes(b'tampered')
+            self.assertFalse(ci.downloads_export_ready(cache))
+
+    def test_pod_output_revalidates_all_generations_and_expected_jsi_slice(self):
+        cache = self.parent / 'cache'
+        hashes = {pod: 'a' * 64 for pod in ci.PREBUILT_PODS}
+        derived = self.parent / 'derived'
+        for pod in hashes:
+            archive = derived / 'Build/Products/Release-iphonesimulator' / pod / f'lib{pod}.a'
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(ci.BSD_ARCHIVE_MAGIC + pod.encode())
+        with patch.object(ci, 'run'):
+            self.assertEqual(ci.save_prebuilt_pods_cache(
+                cache=cache, derived=derived, pod_hashes=hashes, hit_pods=set(), cwd=self.parent,
+                env={}, output=self.parent, manifest={}), len(ci.PREBUILT_PODS))
+        jsi_hash = 'b' * 64
+        built = (self.parent / 'node_modules/expo-modules-jsi/apple/Products/ExpoModulesJSI.xcframework'
+                 / ci.EXPO_MODULES_JSI_SLICE_ID)
+        (built / 'ExpoModulesJSI.framework').mkdir(parents=True)
+        (built / '.build-hash').write_text(jsi_hash)
+        (built / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(self._arm64_sim_macho())
+        with patch.object(ci, 'capture', return_value='arm64'):
+            self.assertTrue(ci.save_expo_modules_jsi_cache(app=self.parent, cache=cache))
+        # Counts alone would accept a stale or damaged generation after restore.
+        with patch.object(ci, 'restore_prebuilt_pods_cache', return_value=(hashes, set(hashes))), \
+             patch.object(ci, 'compute_expo_modules_jsi_hash', return_value=jsi_hash) as expected:
+            _, seen = self.launch('complete', cache=cache)
+            self.assertEqual(seen['action_output'], 'prebuilt_pods_ready=true\n')
+            expected.return_value = 'c' * 64
+            _, seen = self.launch('stale-jsi', cache=cache)
+            self.assertEqual(seen['action_output'], '')
+            expected.return_value = jsi_hash
+            archive = cache / 'prebuilt-pods/RNSVG' / hashes['RNSVG'] / 'libRNSVG.a'
+            original = archive.read_bytes()
+            archive.unlink()
+            _, seen = self.launch('missing-pod', cache=cache)
+            self.assertEqual(seen['action_output'], '')
+            archive.write_bytes(original + b'tampered')
+            _, seen = self.launch('corrupt-pod', cache=cache)
+            self.assertEqual(seen['action_output'], '')
+            archive.write_bytes(original)
+            (cache / 'expo-modules-jsi' / ci.EXPO_MODULES_JSI_SLICE_ID / 'slice/.build-hash').write_text('bad')
+            _, seen = self.launch('corrupt-jsi', cache=cache)
+            self.assertEqual(seen['action_output'], '')
 
     def test_default_build_keeps_cold_single_job_behavior(self):
         manifest, seen = self.launch('default')

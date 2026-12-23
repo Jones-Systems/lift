@@ -209,9 +209,10 @@ def provenance(source, tooling, env, event, workflow):
         if requested != source_sha or not re.fullmatch(r"refs/heads/[A-Za-z0-9_./-]{1,200}", ref):
             raise Unknown("dispatch-ref-mismatch")
     elif event_name == "schedule":
+        repository = event.get("repository", {})
         if (source_sha != tooling_sha or ref != "refs/heads/build/lift" or
-                not isinstance(event.get("repository"), dict) or
-                event["repository"].get("default_branch") != "build/lift"):
+                not isinstance(repository, dict) or
+                repository.get("default_branch", "build/lift") != "build/lift"):
             raise Unknown("schedule-ref-mismatch")
     elif event_name == "push" and workflow == WORKFLOW:
         if (source_sha != tooling_sha or ref != "refs/heads/build/lift" or

@@ -20,10 +20,14 @@ on:
       - 'apps/form/app.json'
       - 'apps/form/app.config.*'
       - 'apps/form/babel.config.*'
+      - 'apps/form/.babelrc*'
+      - 'apps/form/tsconfig.json'
       - 'apps/form/metro.config.*'
       - 'apps/form/scripts/ship-config.cjs'
       - 'apps/form/modules/**'
       - '!apps/form/modules/**/*.md'
+      - 'apps/form/plugins/**'
+      - '!apps/form/plugins/**/*.md'
       - 'apps/form/scripts/ci-ios-simulator.py'
       - 'apps/form/scripts/ios_e2e.py'
       - 'scripts/native-impact.py'
@@ -62,7 +66,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       # Only the trusted branch's own code may run with a default-branch cache writer.
-      seed: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.source_sha == '' || inputs.source_sha == github.sha))) && github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' && github.ref == 'refs/heads/build/lift' }}
+      seed: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.source_sha == '' || inputs.source_sha == github.sha))) && github.repository == 'Jones-Systems/lift' && (github.event.repository.default_branch == 'build/lift' || (github.event_name == 'schedule' && !github.event.repository.default_branch)) && github.ref == 'refs/heads/build/lift' }}
     env:
       SOURCE_SHA: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -131,9 +135,6 @@ jobs:
           NODE_VERSION: ${{ steps.native_identity.outputs.node_version }}
           PACKAGE: ${{ hashFiles('source/apps/form/package.json') }}
           LOCK: ${{ hashFiles('source/apps/form/package-lock.json') }}
-          APP_JSON: ${{ hashFiles('source/apps/form/app.json') }}
-          APP_CONFIG: ${{ hashFiles('source/apps/form/app.config.ts', 'source/apps/form/scripts/ship-config.cjs') }}
-          MODULES_NATIVE: ${{ hashFiles('source/apps/form/modules/**/*.podspec', 'source/apps/form/modules/**/app.plugin.*', 'source/apps/form/modules/**/expo-module.config.json') }}
         shell: bash
         run: |
           echo "Runner image: $ImageOS ${ImageVersion:-unknown}" >&2
@@ -141,7 +142,7 @@ jobs:
             echo "Cache disabled: unverified provenance" >&2
             exit 0
           fi
-          for digest in "$LOCK" "$PACKAGE" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE"; do
+          for digest in "$LOCK" "$PACKAGE"; do
             [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 0
           done
           tmp="$(mktemp -d)"
@@ -165,10 +166,10 @@ jobs:
             [[ -n "$value" ]] || exit 0
           done
           sim_driver="${SIM_DRIVER:-tooling/apps/form/scripts/ci-ios-simulator.py}"
-          epoch="$(python3 -B "$sim_driver" --cache-epoch)" || exit 0
-          [[ "$epoch" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          pod_inputs="$(python3 -B "$sim_driver" --pod-input-digest source/apps/form)" || exit 0
+          [[ "$pod_inputs" =~ ^[0-9a-f]{64}$ ]] || exit 0
           toolchain="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
-          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$PACKAGE" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$epoch" | shasum -a 256 | cut -c1-16)"
+          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$PACKAGE" "$pod_inputs" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ && "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
           printf 'toolchain=%s\nlock=%s\nnode=%s\nprebuilt_pods=%s\n' "$toolchain" "$LOCK" "$NODE_VERSION" "$prebuilt_pods" >> "$GITHUB_OUTPUT"
       - name: Resolve launch Metro namespace
@@ -235,7 +236,7 @@ jobs:
           steps.prebuilt_pods_lookup.outputs.cache-hit == 'true' &&
           steps.metro_lookup.outputs.cache-hit == 'true' &&
           steps.maestro_cache.outputs.cache-hit == 'true'
-        run: echo 'Lookup only — downloads=hit compiler=hit prebuilt_pods=hit metro=hit maestro=hit xcodebuild=n/a maestro_journeys=n/a' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'Lookup only — downloads=hit compiler=hit prebuilt_pods=hit metro=hit maestro=hit saves=skipped xcodebuild=n/a maestro_journeys=n/a' >> "$GITHUB_STEP_SUMMARY"
       - name: Restore verified download caches
         id: downloads
         if: steps.cache_keys.outputs.toolchain != '' && steps.warm.outcome != 'success'
@@ -268,8 +269,6 @@ jobs:
         with:
           path: *metro_path
           key: *metro_key
-          restore-keys: |
-            lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}
       - name: Build and launch exact source
         id: native_build
         if: steps.warm.outcome != 'success'
@@ -339,24 +338,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
       - name: Seed verified downloads
-        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.downloads.outputs.cache-hit != 'true' }}
+        id: save_downloads
+        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.native_build.outputs.downloads_ready == 'true' && steps.downloads.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *downloads_path
           key: *downloads_key
       - name: Seed content-addressed compiler cache
-        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.compiler.outputs.cache-hit != 'true' }}
+        id: save_compiler
+        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.native_build.outputs.compiler_ready == 'true' && steps.compiler.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *compiler_path
           key: *compiler_key
       - name: Seed verified prebuilt pod archives
-        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.prebuilt_pods.outputs.cache-hit != 'true' }}
+        id: save_prebuilt_pods
+        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.native_build.outputs.prebuilt_pods_ready == 'true' && steps.prebuilt_pods.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *prebuilt_pods_path
           key: *prebuilt_pods_key
       - name: Seed launch Metro transforms
+        id: save_metro
         if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.metro.outputs.cache-hit != 'true' && steps.metro_key.outputs.namespace != '' && steps.native_build.outputs.metro_export == steps.metro_key.outputs.namespace }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -382,11 +385,16 @@ jobs:
           ' tooling/apps/form/scripts/ios_e2e.py "$maestro_root"
           echo 'maestro_ready=true' >> "$GITHUB_OUTPUT"
       - name: Seed verified Maestro CLI cache
+        id: save_maestro_cache
         if: ${{ success() && github.job == 'seed' && steps.maestro_prepare.outputs.maestro_ready == 'true' && steps.maestro_cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *maestro_cache_path
           key: *maestro_cache_key
+      - name: Report shared cache saves
+        if: always() && github.job == 'seed' && steps.warm.outcome != 'success'
+        run: |
+          echo 'Cache saves — downloads=${{ steps.save_downloads.outcome }} compiler=${{ steps.save_compiler.outcome }} prebuilt_pods=${{ steps.save_prebuilt_pods.outcome }} metro=${{ steps.save_metro.outcome }} maestro=${{ steps.save_maestro_cache.outcome }}' >> "$GITHUB_STEP_SUMMARY"
       - name: native executed ${{ steps.native_identity.outputs.input_digest }}
         if: ${{ success() && steps.native_build.outcome == 'success' && steps.native_identity.outputs.input_digest != '' }}
         env:

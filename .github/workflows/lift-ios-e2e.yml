@@ -85,9 +85,6 @@ jobs:
           NODE_VERSION: ${{ steps.native_identity.outputs.node_version }}
           PACKAGE: ${{ hashFiles('source/apps/form/package.json') }}
           LOCK: ${{ hashFiles('source/apps/form/package-lock.json') }}
-          APP_JSON: ${{ hashFiles('source/apps/form/app.json') }}
-          APP_CONFIG: ${{ hashFiles('source/apps/form/app.config.ts', 'source/apps/form/scripts/ship-config.cjs') }}
-          MODULES_NATIVE: ${{ hashFiles('source/apps/form/modules/**/*.podspec', 'source/apps/form/modules/**/app.plugin.*', 'source/apps/form/modules/**/expo-module.config.json') }}
         shell: bash
         run: |
           echo "Runner image: $ImageOS ${ImageVersion:-unknown}" >&2
@@ -95,7 +92,7 @@ jobs:
             echo "Cache disabled: unverified provenance" >&2
             exit 0
           fi
-          for digest in "$LOCK" "$PACKAGE" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE"; do
+          for digest in "$LOCK" "$PACKAGE"; do
             [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 0
           done
           tmp="$(mktemp -d)"
@@ -119,10 +116,10 @@ jobs:
             [[ -n "$value" ]] || exit 0
           done
           sim_driver="${SIM_DRIVER:-source/apps/form/scripts/ci-ios-simulator.py}"
-          epoch="$(python3 -B "$sim_driver" --cache-epoch)" || exit 0
-          [[ "$epoch" =~ ^[0-9a-f]{64}$ ]] || exit 0
+          pod_inputs="$(python3 -B "$sim_driver" --pod-input-digest source/apps/form)" || exit 0
+          [[ "$pod_inputs" =~ ^[0-9a-f]{64}$ ]] || exit 0
           toolchain="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$node" "$pods" | shasum -a 256 | cut -c1-16)"
-          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$PACKAGE" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$epoch" | shasum -a 256 | cut -c1-16)"
+          prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$PACKAGE" "$pod_inputs" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ && "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
           printf 'toolchain=%s\nlock=%s\nnode=%s\nprebuilt_pods=%s\n' "$toolchain" "$LOCK" "$NODE_VERSION" "$prebuilt_pods" >> "$GITHUB_OUTPUT"
       - name: Restore verified download caches

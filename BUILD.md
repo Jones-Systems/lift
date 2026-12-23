@@ -61,9 +61,10 @@ The `seed` job in `form-ios-simulator.yml` is the only publisher. On
 `build/lift` it runs daily at 04:43 UTC, 100 minutes before nightly E2E,
 on a tip dispatch, and on pushes affecting these inputs.
 
-- App inputs include `package.json`, `package-lock.json`, `app.json`,
-  `app.config.*`, `babel.config.*`, `metro.config.*`, `scripts/ship-config.cjs`
-  and non-Markdown files under `modules/` in `apps/form/`.
+- App inputs include `package.json`, `package-lock.json`, `tsconfig.json`,
+  `app.json`, `app.config.*`, `babel.config.*`, `.babelrc*`, `metro.config.*`,
+  `scripts/ship-config.cjs` and non-Markdown files under `modules/` and
+  `plugins/` in `apps/form/`.
 - Tooling inputs include both iOS Python drivers in `apps/form/scripts/`,
   the simulator workflow and `scripts/native-impact.py`, which supplies
   the shared exact Node version to both workflows.
@@ -74,27 +75,39 @@ a build, upload or execution receipt. A miss triggers a verified build and
 publication of missing entries after the evidence upload. An explicit tip
 SHA always builds. Other dispatches, same-repository PRs and E2E are
 read-only. An unknown source or workflow identity disables restores.
-A writer requires the full verified input digest.
+A writer requires the full verified input digest. Scheduled runs verify the
+repository and `refs/heads/build/lift` even when the payload omits the default
+branch. Pushes and dispatches require an explicit matching default branch.
 
 | Key family | Contents and fallback |
 | --- | --- |
 | `lift-ios-deps-v3` | npm, CocoaPods, React Native Maven tarballs and pinned Expo template. Fallback within one toolchain. |
 | `lift-ios-xcas-v6` | Content-addressed Swift and Clang compiler results only. Fallback within one toolchain. |
-| `lift-ios-metro-v1-<node>-<lock>-<namespace>` | Launch transforms only. Fallback requires the same Node patch and lockfile. The driver imports only the current namespace. |
+| `lift-ios-metro-v1-<node>-<lock>-<namespace>` | Exact key only. Launch transforms for one namespace. |
 | `lift-ios-pods-v1` | Exact key only. Immutable `strip -S` Pod archives and the manifest- and arm64-verified ExpoModulesJSI slice. |
 | `lift-maestro-v1` | Exact pinned Maestro CLI archive, verified again by E2E. |
 
-The launch driver computes the Metro namespace for both the Actions key and
-the transform directory. It hashes the namespace schema, `package-lock.json`,
-`app.json`, `scripts/ship-config.cjs`, and all `app.config.*`, `babel.config.*`
-and `metro.config.*` files. A config change therefore misses the exact key
-even when an older archive matches the prefix. The seed only saves Metro
-when the driver exports files into the expected namespace. Empty exports,
-zero-byte files, links and leftover namespaces prevent publication.
+The launch driver uses the checked-out source for both the Metro key and the
+transform directory. It hashes the namespace schema, `package.json`,
+`package-lock.json`, `tsconfig.json`, `app.json`, `scripts/ship-config.cjs`,
+and all `app.config.*`, `babel.config.*`, `.babelrc*` and `metro.config.*` files.
+The seed only saves Metro when the driver exports files into the expected
+namespace. Empty exports, zero-byte files, links and leftover namespaces
+prevent publication.
+
+The seed checks each archive independently before saving. Downloads require
+npm package content, CocoaPods downloads, a React Native tarball and the
+hash-pinned Expo template. The compiler cache needs a nonempty regular file.
+The Pod archive must pass validation for all six expected generations and
+the matching ExpoModulesJSI simulator slice. The summary shows readiness and
+each save step's outcome, including skipped saves.
 
 Runner image revisions are diagnostic only. The toolchain key tracks the OS,
 Xcode build, simulator SDK, Node and CocoaPods. The Pod key tracks native
 tool versions, dependency and config inputs, and `PREBUILT_PODS_CACHE_EPOCH`.
+Both workflows use the driver's `--pod-input-digest` on the source app. It
+shares the post-install file selection for Expo config, ship config, local
+modules and plugins.
 Change the epoch for incompatible build or archive changes that the post-install
 fingerprints cannot detect. The driver still checks the installed project,
 toolchain, headers, sources and generated inputs before using individual Pods.

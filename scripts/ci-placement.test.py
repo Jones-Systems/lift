@@ -91,13 +91,16 @@ class PlacementTests(unittest.TestCase):
         for source in ("apps/form/package.json", "apps/form/package-lock.json", "apps/form/app.json",
                        "apps/form/app.config.ts", "apps/form/scripts/ship-config.cjs", "scripts/native-impact.py",
                        "apps/form/app.config.js", "apps/form/babel.config.cjs", "apps/form/metro.config.js",
+                       "apps/form/.babelrc", "apps/form/.babelrc.cjs", "apps/form/tsconfig.json",
+                       "apps/form/app.config.cjs", "apps/form/app.config.mjs", "apps/form/plugins/config.js",
+                       "apps/form/plugins/nested/plugin.ts", "apps/form/plugins/nested/descriptor.json",
                        "apps/form/scripts/ios_e2e.py",
                        "apps/form/modules/FormHealth/index.ts", "apps/form/scripts/ci-ios-simulator.py",
                        ".github/workflows/form-ios-simulator.yml"):
             with self.subTest(push_source=source):
                 self.assertTrue(self._matches_github_paths(source, push_patterns), source)
         for source in ("apps/form/src/app.tsx", "apps/form/modules/form-speech/README.md",
-                       "apps/form/modules/README.md", "services/api/src/server.ts", "README.md",
+                       "apps/form/modules/README.md", "apps/form/plugins/README.md", "services/api/src/server.ts", "README.md",
                        "services/api/package-lock.json"):
             with self.subTest(push_excluded=source):
                 self.assertFalse(self._matches_github_paths(source, push_patterns), source)
@@ -943,19 +946,19 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         """ + self.step_shell("Cache key inputs")
         driver = ROOT / "apps/form/scripts/ci-ios-simulator.py"
         env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
-               "LOCK": "1" * 64, "PACKAGE": "2" * 64, "APP_JSON": "4" * 64,
-               "APP_CONFIG": "5" * 64, "MODULES_NATIVE": "6" * 64,
+               "LOCK": "1" * 64, "PACKAGE": "2" * 64,
                "CACHE_ALLOWED": "true", "NODE_VERSION": "24.24.0", "SIM_DRIVER": str(driver)}
 
         def keys(**changes):
             result = subprocess.run(["bash", "-eo", "pipefail", "-c", script], check=True,
-                                    env={**env, **changes}, text=True, capture_output=True)
+                                    cwd=folder, env={**env, **changes}, text=True, capture_output=True)
             return dict(line.split("=", 1) for line in result.stdout.splitlines())
 
-        baseline = keys()
-        self.assertRegex(baseline["prebuilt_pods"], r"^[0-9a-f]{16}$")
-        self.assertEqual(keys(CACHE_ALLOWED="false"), {})
         with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
+            (Path(folder) / "source").symlink_to(ROOT, target_is_directory=True)
+            baseline = keys()
+            self.assertRegex(baseline["prebuilt_pods"], r"^[0-9a-f]{16}$")
+            self.assertEqual(keys(CACHE_ALLOWED="false"), {})
             edited = Path(folder) / driver.name
             (edited.parent / "ios_e2e.py").write_bytes(driver.with_name("ios_e2e.py").read_bytes())
             edited.write_text(driver.read_text() + "\n# unrelated driver change\n")
@@ -1120,7 +1123,13 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
                     self.assertIn(f"          key: {key_alias}", lines)
                     self.assertIn(f"          path: {path_alias}", lines)
                     expr = re.search(r"^        if: \$\{\{ (.+) \}\}$", step, re.M).group(1)
-                    self.assertIn(self.TRUSTED_TRUNK, expr)
+                    if name == "public-breadth":
+                        self.assertIn("github.repository == 'Jones-Systems/lift' && "
+                                      "(github.event.repository.default_branch == 'build/lift' || "
+                                      "(github.event_name == 'schedule' && !github.event.repository.default_branch)) "
+                                      "&& github.ref == 'refs/heads/build/lift'", expr)
+                    else:
+                        self.assertIn(self.TRUSTED_TRUNK, expr)
                     cases = [
                         ("PR miss", "pull_request", "refs/pull/7/merge", home, "build/lift", "", True, "false", False),
                         ("PR with trunk ref", "pull_request", trunk, home, "build/lift", "", True, "false", False),
@@ -1132,6 +1141,10 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
                         ("dispatch build/lift matching sha", "workflow_dispatch", trunk, home, "build/lift", sha, True, "false", True),
                         ("dispatch other branch", "workflow_dispatch", other, home, "build/lift", "", True, "false", False),
                         ("schedule build/lift miss", "schedule", trunk, home, "build/lift", "", True, "false", name == "public-breadth"),
+                        ("schedule missing default", "schedule", trunk, home, None, "", True, "false", name == "public-breadth"),
+                        ("push missing default", "push", trunk, home, None, "", True, "false", False),
+                        ("dispatch missing default", "workflow_dispatch", trunk, home, None, "", True, "false", False),
+                        ("dispatch other default", "workflow_dispatch", trunk, home, "other", "", True, "false", False),
                         ("schedule build/lift hit", "schedule", trunk, home, "build/lift", "", True, "true", False),
                         ("schedule failure", "schedule", trunk, home, "build/lift", "", False, "false", False),
                         ("schedule other branch", "schedule", other, home, "build/lift", "", True, "false", False),
@@ -1144,7 +1157,7 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
                         cases.append(("dispatch foreign source_sha", "workflow_dispatch", trunk, home, "build/lift", "b" * 40, True, "false", False))
                     payload = {"expr": expr, "cases": [
                         {"github": {"event_name": ev, "ref": ref, "repository": repo, "sha": sha,
-                                    "event": {"repository": {"default_branch": default_br}}},
+                                    "event": {"repository": {} if default_br is None else {"default_branch": default_br}}},
                          "inputs": {"source_sha": src_sha},
                          "steps": {step_id: {"outputs": {"cache-hit": hit}}},
                          "ok": ok}

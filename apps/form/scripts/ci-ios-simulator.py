@@ -584,6 +584,35 @@ def cached_template(cache, scratch, manifest, *, cache_write=True):
     return template
 
 
+def _has_cache_data(cache, *parts, pattern='**/*'):
+    try:
+        directory = cache
+        for part in parts:
+            directory = directory / part
+            if directory.is_symlink() or not directory.is_dir():
+                return False
+        for path in directory.glob(pattern):
+            info = path.lstat()
+            if stat.S_ISREG(info.st_mode) and info.st_size > 0:
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def downloads_export_ready(cache):
+    """Logs, version files and checksum sidecars alone are not downloads."""
+    template = cache / 'expo-template' / Path(TEMPLATE_URL).name
+    try:
+        return (not template.parent.is_symlink() and not template.is_symlink() and
+                template.is_file() and sha256(template) == TEMPLATE_SHA256 and
+                _has_cache_data(cache, 'npm', '_cacache', 'content-v2') and
+                any(_has_cache_data(cache, 'cocoapods', 'Pods', kind) for kind in ('Release', 'External')) and
+                _has_cache_data(cache, 'react-native', pattern='*.tar.gz'))
+    except OSError:
+        return False
+
+
 def compiler_reuse(log):
     # Xcode can print both a replay diagnostic and a bare hit for one CAS key.
     seen = {'hit': set(), 'miss': set()}
@@ -1664,6 +1693,42 @@ def _hash_directory_files(digest, base_dir, *, prefix, suffixes=None, skip_dirs=
             digest.update(b'\n')
 
 
+def _hash_pod_config(digest, app_path, *, installed):
+    """Keep the Actions key and installed Pod fingerprints on the same source inputs."""
+    configs = ('app.config.ts', 'app.config.js', 'app.config.cjs', 'app.config.mjs', 'scripts/ship-config.cjs')
+    if not installed:
+        if not (app_path / 'app.json').is_file() or not any((app_path / name).is_file() for name in configs):
+            raise ValueError('missing Pod configuration')
+        descriptors = ('*.podspec', 'app.plugin.*', 'expo-module.config.json')
+        if not any(path.is_file() for pattern in descriptors for path in (app_path / 'modules').rglob(pattern)):
+            raise ValueError('missing local module descriptors')
+    for rel_file in ('app.json', *configs):
+        _hash_optional_file(digest, app_path, rel_file)
+    if installed:
+        # Preserve the v2 byte order for generated inputs.
+        _hash_optional_file(digest, app_path, 'ios/Pods/React-Core-prebuilt/React-VFS.yaml')
+
+    # Local config plugins and local native module descriptors/podspecs.
+    for extra_dir in ('modules', 'plugins'):
+        target_dir = app_path / extra_dir
+        if target_dir.is_dir() and not target_dir.is_symlink():
+            _hash_directory_files(
+                digest, target_dir, prefix=extra_dir,
+                suffixes=frozenset({'.podspec', '.json', '.js', '.cjs', '.mjs', '.ts'}),
+                skip_dirs=('node_modules', '.git', 'build'),
+            )
+        else:
+            digest.update(os.fsencode(f'ABSENT_DIR {extra_dir}\n'))
+
+
+def compute_pod_input_digest(app):
+    if not re.fullmatch('[0-9a-f]{64}', PREBUILT_PODS_CACHE_EPOCH):
+        raise ValueError('invalid Pod cache epoch')
+    digest = hashlib.sha256(os.fsencode(f'DRIVER_SHA256={PREBUILT_PODS_CACHE_EPOCH}\n'))
+    _hash_pod_config(digest, Path(app), installed=False)
+    return digest.hexdigest()
+
+
 def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_version=None,
                                        swiftc_version=None, sdk_version=None, pbxproj_text=None,
                                        parsed=None):
@@ -1724,30 +1789,9 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
         f'{project_fp}\n'
     ))
 
-    for rel_file in (
-        'ios/Podfile',
-        'ios/Podfile.properties.json',
-        'app.json',
-        'app.config.ts',
-        'app.config.js',
-        'app.config.cjs',
-        'app.config.mjs',
-        'scripts/ship-config.cjs',
-        'ios/Pods/React-Core-prebuilt/React-VFS.yaml',
-    ):
+    for rel_file in ('ios/Podfile', 'ios/Podfile.properties.json'):
         _hash_optional_file(digest, app_path, rel_file)
-
-    # Local config plugins and local native module descriptors/podspecs.
-    for extra_dir in ('modules', 'plugins'):
-        target_dir = app_path / extra_dir
-        if target_dir.is_dir() and not target_dir.is_symlink():
-            _hash_directory_files(
-                digest, target_dir, prefix=extra_dir,
-                suffixes=frozenset({'.podspec', '.json', '.js', '.cjs', '.mjs', '.ts'}),
-                skip_dirs=('node_modules', '.git', 'build'),
-            )
-        else:
-            digest.update(os.fsencode(f'ABSENT_DIR {extra_dir}\n'))
+    _hash_pod_config(digest, app_path, installed=True)
 
     # Shared generated ReactCodegen headers + CocoaPods public/private headers & support files.
     headers_dir = app_path / 'ios/Pods/Headers'
@@ -1923,6 +1967,15 @@ def patch_pods_xcodeproj_for_prebuilt(*, app, hit_archives, env, output):
         cwd=app, env=env, log=output / 'prebuilt-pods-patch.log', timeout=30)
 
 
+def _verified_pod_archive(cache, pod_name, expected_hash):
+    root = Path(cache) / 'prebuilt-pods'
+    pod_dir = root / pod_name
+    if (not expected_hash or not re.fullmatch('[0-9a-f]{64}', expected_hash) or
+            root.is_symlink() or not root.is_dir() or pod_dir.is_symlink() or not pod_dir.is_dir()):
+        return None
+    return _validate_prebuilt_pod_generation(pod_dir / expected_hash, pod_name=pod_name, expected_hash=expected_hash)
+
+
 def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None, output, manifest):
     """Verify immutable prebuilt-pod generations independently per pod and patch Pods.xcodeproj for hits."""
     app_path = Path(app)
@@ -1937,7 +1990,6 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
             app=app_path, env=env, xcode_version=xcode_version,
             sdk_version=sdk, parsed=parsed,
         )
-    pods_cache_root = Path(cache) / 'prebuilt-pods'
     pod_hashes = {}
     verified_hits = {}
     for pod_name in PREBUILT_PODS:
@@ -1946,15 +1998,7 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
             sdk_version=sdk, shared_digest=shared_digest, parsed=parsed,
         ) if shared_digest else None
         pod_hashes[pod_name] = expected_hash
-        if not expected_hash or not re.fullmatch('[0-9a-f]{64}', expected_hash):
-            continue
-        if pods_cache_root.is_symlink() or not pods_cache_root.is_dir():
-            continue
-        pod_dir = pods_cache_root / pod_name
-        if pod_dir.is_symlink() or not pod_dir.is_dir():
-            continue
-        gen_dir = pod_dir / expected_hash
-        verified = _validate_prebuilt_pod_generation(gen_dir, pod_name=pod_name, expected_hash=expected_hash)
+        verified = _verified_pod_archive(cache, pod_name, expected_hash)
         if verified is not None:
             verified_hits[pod_name] = verified
 
@@ -2480,6 +2524,7 @@ def _validate_cached_expo_modules_jsi(cached_entry, *, expected_hash, cwd, env):
 def restore_expo_modules_jsi_cache(*, app, cache, env, output, manifest):
     """Restore prebuilt ExpoModulesJSI simulator slice only on full manifest + arm64 + hash match."""
     expected_hash = compute_expo_modules_jsi_hash(app=app, env=env, output=output)
+    manifest.setdefault('cache', {})['expo_modules_jsi_expected_hash'] = expected_hash
     cached_entry = Path(cache) / 'expo-modules-jsi' / EXPO_MODULES_JSI_SLICE_ID
     if expected_hash and re.fullmatch('[0-9a-f]{64}', expected_hash):
         cached_slice = _validate_cached_expo_modules_jsi(
@@ -2564,13 +2609,24 @@ def save_expo_modules_jsi_cache(*, app, cache, env=None):
         return False
 
 
+def prebuilt_pods_export_ready(*, cache, pod_hashes, jsi_hash, app, env):
+    """A save can skip a valid hit or fail. Verify the actual combined archive inputs."""
+    jsi = cache / 'expo-modules-jsi'
+    if not jsi_hash or not re.fullmatch('[0-9a-f]{64}', jsi_hash) or jsi.is_symlink():
+        return False
+    if any(_verified_pod_archive(cache, pod, pod_hashes.get(pod)) is None for pod in PREBUILT_PODS):
+        return False
+    return _validate_cached_expo_modules_jsi(
+        jsi / EXPO_MODULES_JSI_SLICE_ID, expected_hash=jsi_hash, cwd=app, env=env) is not None
+
+
 def compute_metro_cache_namespace(app):
     """Namespace Metro transforms by lockfile + Babel/Metro/Expo config so edits never hit stale entries."""
     app_path = Path(app)
     digest = hashlib.sha256()
     digest.update(os.fsencode(f'METRO_CACHE_NAMESPACE_SCHEMA={METRO_CACHE_NAMESPACE_SCHEMA}\n'))
-    rel_candidates = ['package-lock.json', 'app.json', 'scripts/ship-config.cjs']
-    for pattern in ('babel.config.*', 'metro.config.*', 'app.config.*'):
+    rel_candidates = ['package.json', 'package-lock.json', 'tsconfig.json', 'app.json', 'scripts/ship-config.cjs']
+    for pattern in ('babel.config.*', '.babelrc*', 'metro.config.*', 'app.config.*'):
         rel_candidates.extend(sorted(
             p.relative_to(app_path).as_posix()
             for p in app_path.glob(pattern)
@@ -2875,8 +2931,9 @@ def build(args):
                 prebuilt_pod_hashes, prebuilt_hit_pods = restore_prebuilt_pods_cache(
                     app=app, cache=cache, env=env, xcode_version=manifest['xcode'],
                     sdk=manifest['sdk'], output=output, manifest=manifest)
+            # Expo prebuild can rewrite the scratch app's package.json. Key the same source as Actions.
             node_binary, metro_cache_dir = prepare_metro_cache(
-                app=app, scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
+                app=source / 'apps/form', scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
                 manifest=manifest, env=env, real_node=shutil.which('node'))
             (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(node_binary) + '\n')
             manifest['pod_lock_sha256'] = sha256(app / 'ios/Podfile.lock')
@@ -2936,6 +2993,12 @@ def build(args):
                 save_prebuilt_pods_cache(
                     derived=derived, cache=cache, pod_hashes=prebuilt_pod_hashes,
                     hit_pods=prebuilt_hit_pods, cwd=app, env=env, output=output, manifest=manifest)
+                manifest['cache'].update(
+                    downloads_ready=downloads_export_ready(cache),
+                    compiler_ready=_has_cache_data(cache, 'xcode-cas'),
+                    prebuilt_pods_ready=prebuilt_pods_export_ready(
+                        cache=cache, pod_hashes=prebuilt_pod_hashes, app=app, env=env,
+                        jsi_hash=manifest['cache']['expo_modules_jsi_expected_hash']))
             if cache_mode == 'write' and metro_cache_dir is not None:
                 manifest['cache']['metro_cache_saved_files'] = copy_regular_tree(
                     scratch / 'metro-cache', metro_cache_dir)
@@ -3026,12 +3089,15 @@ def build(args):
         if cleanup_failed:
             raise RuntimeError('simulator cleanup failed; see manifest')
 
-    # Actions archives the whole Metro root. A prefix restore alone is not an export.
     action_output = os.environ.get('GITHUB_OUTPUT')
-    if (action_output and metro_cache_dir is not None and
-            metro_export_ready(metro_cache_dir, manifest['cache']['metro_cache_saved_files'])):
+    if action_output and cache and cache_mode == 'write':
         with open(action_output, 'a', encoding='utf-8') as stream:
-            stream.write(f'metro_export={metro_cache_dir.name}\n')
+            for field in ('downloads_ready', 'compiler_ready', 'prebuilt_pods_ready'):
+                if manifest['cache'][field]:
+                    stream.write(f'{field}=true\n')
+            if (metro_cache_dir is not None and
+                    metro_export_ready(metro_cache_dir, manifest['cache']['metro_cache_saved_files'])):
+                stream.write(f'metro_export={metro_cache_dir.name}\n')
 
 
 if __name__ == '__main__':
@@ -3040,6 +3106,9 @@ if __name__ == '__main__':
         sys.exit(0)
     if sys.argv[1:] == ['--cache-epoch']:
         print(PREBUILT_PODS_CACHE_EPOCH)
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--pod-input-digest':
+        print(compute_pod_input_digest(sys.argv[2]))
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == '--metro-namespace':
         print(compute_metro_cache_namespace(sys.argv[2]))

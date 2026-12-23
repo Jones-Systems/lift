@@ -267,8 +267,10 @@ class IdentityTests(Fixture):
         env = {**self.env, "SOURCE_SHA": self.initial_merge, "GITHUB_EVENT_NAME": "schedule",
                "GITHUB_REF": ref, "GITHUB_WORKFLOW_REF": "Jones-Systems/lift/" + impact.WORKFLOW + "@" + ref}
         event = {"repository": {"default_branch": "build/lift"}}
-        self.assertTrue(impact.observe(self.tooling, self.tooling, env, event)["input_digest"])
-        for bad in ({}, {"repository": None}, {"repository": {"default_branch": "other"}}):
+        for payload in (event, {"repository": {}}, {"schedule": "43 4 * * *"}):
+            self.assertTrue(impact.observe(self.tooling, self.tooling, env, payload)["input_digest"])
+        for bad in ({"repository": None}, {"repository": {"default_branch": "other"}},
+                    {"repository": {"default_branch": ""}}):
             self.assertFalse(impact.observe(self.tooling, self.tooling, env, bad)["input_digest"])
         wrong = impact.observe(self.source, self.tooling, {**env, "SOURCE_SHA": self.head}, event)
         self.assertEqual(wrong["reason"], "schedule-ref-mismatch")
@@ -684,10 +686,14 @@ class WorkflowTests(unittest.TestCase):
             "apps/form/app.json",
             "apps/form/app.config.*",
             "apps/form/babel.config.*",
+            "apps/form/.babelrc*",
+            "apps/form/tsconfig.json",
             "apps/form/metro.config.*",
             "apps/form/scripts/ship-config.cjs",
             "apps/form/modules/**",
             "!apps/form/modules/**/*.md",
+            "apps/form/plugins/**",
+            "!apps/form/plugins/**/*.md",
             "apps/form/scripts/ci-ios-simulator.py",
             "apps/form/scripts/ios_e2e.py",
             "scripts/native-impact.py",
@@ -702,6 +708,11 @@ class WorkflowTests(unittest.TestCase):
                 ({}, "seed"), ({"inputs.source_sha": "a" * 40}, "seed"),
                 ({"github.event_name": "push"}, "seed"),
                 ({"github.event_name": "schedule"}, "seed"),
+                ({"github.event_name": "schedule", "github.event.repository.default_branch": ""}, "seed"),
+                ({"github.event_name": "schedule", "github.event.repository.default_branch": "other"}, None),
+                ({"github.event_name": "schedule", "github.repository": "other/lift"}, None),
+                ({"github.event_name": "push", "github.event.repository.default_branch": ""}, None),
+                ({"github.event.repository.default_branch": ""}, "simulator"),
                 ({"github.event_name": "schedule", "github.ref": "refs/heads/work/topic"}, None),
                 ({"github.event_name": "push", "github.ref": "refs/heads/work/topic"}, None),
                 ({"github.event_name": "push", "github.repository": "other/lift"}, None),
@@ -724,6 +735,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(jobs, [expected] if active and expected else [], changes)
 
     def test_only_a_complete_seed_hit_skips_restore_build_and_upload(self):
+        self.assertIn('saves=skipped', WORKFLOW.split("        id: warm\n", 1)[1].split("\n      - ", 1)[0])
         warm = WORKFLOW.split("        id: warm\n", 1)[1].split("        run:", 1)[0]
         guard = warm.split("if: >-", 1)[1]
         hits = {f"steps.{name}.outputs.cache-hit": "true" for name in (
@@ -747,9 +759,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(WORKFLOW.count("uses: actions/cache/restore@"), 9)
         self.assertEqual(WORKFLOW.count("lookup-only: true"), 5)
         self.assertEqual(WORKFLOW.count("uses: actions/cache/save@"), 5)
-        self.assertEqual(WORKFLOW.count("restore-keys:"), 3)
-        for name in ("package.json", "package-lock.json", "app.json"):
+        self.assertEqual(WORKFLOW.count("restore-keys:"), 2)
+        for name in ("package.json", "package-lock.json"):
             self.assertIn(f"hashFiles('source/apps/form/{name}')", WORKFLOW)
+        self.assertIn('--pod-input-digest source/apps/form', WORKFLOW)
         keys = re.findall(r"^          key: &[a-z_]+ (.+)$", WORKFLOW, re.M)
         self.assertEqual(keys, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
@@ -760,9 +773,10 @@ class WorkflowTests(unittest.TestCase):
         restore_prefixes = re.findall(r"^            (lift-ios-[^\n]+)$", WORKFLOW, re.M)
         self.assertEqual(restore_prefixes, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
-            "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-",
-            "lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}"])
+            "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-"])
         steps = WORKFLOW.split("\n      - ")
+        summary = self.step_shell("Report shared cache saves")
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', summary)
         for cache in ("downloads", "compiler", "prebuilt_pods", "metro", "maestro_cache"):
             usable_key = "steps.native_build.outputs.cache_usable"
             if cache == "maestro_cache":
@@ -771,16 +785,20 @@ class WorkflowTests(unittest.TestCase):
                 restore = next(step for step in steps if f"id: {cache}\n" in step)
                 self.assertIn(f"path: *{cache}_path", restore)
                 self.assertIn(f"key: *{cache}_key", restore)
-                self.assertEqual("restore-keys:" in restore, cache != "prebuilt_pods")
+                self.assertEqual("restore-keys:" in restore, cache in ("downloads", "compiler"))
             self.assertIn(f"path: &{cache}_path", WORKFLOW)
             self.assertIn(f"key: &{cache}_key ", WORKFLOW)
             save = next(step for step in steps if "uses: actions/cache/save@" in step and f"key: *{cache}_key" in step)
             self.assertIn(f"path: *{cache}_path", save)
             self.assertNotIn("restore-keys:", save)
             self.assertLess(WORKFLOW.index("actions/upload-artifact@"), WORKFLOW.index(save))
+            self.assertIn(f"id: save_{cache}\n", save)
+            self.assertIn(f"steps.save_{cache}.outcome", summary)
             guard = re.search(r"if: \$\{\{ (.+) \}\}", save)[1]
             values = {"success()": True, "github.job": "seed", usable_key: "true",
                       f"steps.{cache}.outputs.cache-hit": ""}
+            if cache in ("downloads", "compiler", "prebuilt_pods"):
+                values[f"steps.native_build.outputs.{cache}_ready"] = "true"
             if cache == "metro":
                 expected = "steps.metro_key.outputs.namespace"
                 exported = "steps.native_build.outputs.metro_export"
@@ -793,7 +811,20 @@ class WorkflowTests(unittest.TestCase):
                                (f"steps.{cache}.outputs.cache-hit", "true")):
                 self.assertFalse(self.evaluate(guard, {**values, key: value}))
 
-    def test_cache_inputs_require_provenance_and_complete_toolchain(self):
+    def test_seed_rejects_unready_archives_even_after_successful_build(self):
+        for cache in ("downloads", "compiler", "prebuilt_pods"):
+            save = next(step for step in WORKFLOW.split("\n      - ")
+                        if "uses: actions/cache/save@" in step and f"key: *{cache}_key" in step)
+            guard = re.search(r"if: \$\{\{ (.+) \}\}", save)[1]
+            for ready in ("", "false", "true"):
+                with self.subTest(cache=cache, ready=ready):
+                    self.assertEqual(self.evaluate(guard, {
+                        "success()": True, "github.job": "seed", "steps.native_build.outputs.cache_usable": "true",
+                        f"steps.{cache}.outputs.cache-hit": "false",
+                        f"steps.native_build.outputs.{cache}_ready": ready,
+                    }), ready == "true")
+
+    def test_cache_inputs_require_provenance(self):
         step = WORKFLOW.split("        id: cache_keys\n", 1)[1].split("\n      - ", 1)[0]
         self.assertNotIn("        if:", step)
         guard = self.expression("CACHE_ALLOWED")
@@ -804,6 +835,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(self.evaluate(guard, {"github.job": job,
                 "steps.native_identity.outputs.read_cache_eligible": read,
                 "steps.native_identity.outputs.input_digest": digest}), expected)
+
+    def cache_keys(self, folder, **changes):
         script = """
           xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
           xcrun() { echo 27.0; }
@@ -812,25 +845,66 @@ class WorkflowTests(unittest.TestCase):
         """ + self.step_shell("Cache key inputs")
         env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
                "CACHE_ALLOWED": "true", "NODE_VERSION": impact.IOS_NODE_VERSION,
-               "LOCK": "1" * 64, "PACKAGE": "2" * 64, "APP_JSON": "3" * 64,
-               "APP_CONFIG": "4" * 64, "MODULES_NATIVE": "5" * 64,
+               "LOCK": "1" * 64, "PACKAGE": "2" * 64,
                "SIM_DRIVER": str(ROOT / "apps/form/scripts/ci-ios-simulator.py")}
+        output = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=folder, check=True,
+                                env={**env, **changes}, text=True, capture_output=True)
+        return dict(line.split("=", 1) for line in output.stdout.splitlines())
+
+    def test_pod_key_covers_preinstall_config_and_local_plugins(self):
+        temp = tempfile.TemporaryDirectory(dir=ROOT / "scripts")
+        self.addCleanup(temp.cleanup)
+        app = Path(temp.name) / "source/apps/form"
+        (app / "modules/example").mkdir(parents=True)
+        (app / "plugins/example").mkdir(parents=True)
+        for name in ("app.json", "app.config.ts", "modules/example/example.podspec"):
+            (app / name).write_text("initial")
+
+        # These inputs to the old workflow remain identical across the edits below.
+        def pods():
+            return self.cache_keys(temp.name, APP_JSON="3" * 64, APP_CONFIG="4" * 64,
+                                   MODULES_NATIVE="5" * 64)["prebuilt_pods"]
+
+        baseline = pods()
+        (app / "plugins/example/README.md").write_text("unrelated")
+        self.assertEqual(pods(), baseline)
+        for path in ("app.config.js", "app.config.cjs", "app.config.mjs",
+                     "modules/example/package.json", "modules/example/index.ts", "plugins/example/index.cjs",
+                     "plugins/plugin.js", "plugins/example/plugin.mjs", "plugins/example/plugin.podspec"):
+            with self.subTest(path=path):
+                (app / path).write_text("changed")
+                changed = pods()
+                self.assertNotEqual(changed, baseline, path)
+                baseline = changed
+
+    def test_cache_keys_require_complete_source_and_toolchain(self):
+        temp = tempfile.TemporaryDirectory(dir=ROOT / "scripts")
+        self.addCleanup(temp.cleanup)
+        app = Path(temp.name) / "source/apps/form"
+        (app / "modules/example").mkdir(parents=True)
+        files = ("app.json", "app.config.ts", "modules/example/example.podspec")
+        for name in files:
+            (app / name).write_text("initial")
 
         def key(**changes):
-            output = subprocess.run(["bash", "-eo", "pipefail", "-c", script], check=True,
-                                    env={**env, **changes}, text=True, capture_output=True)
-            return dict(line.split("=", 1) for line in output.stdout.splitlines())
+            return self.cache_keys(temp.name, **changes)
 
         baseline = key()
         self.assertEqual(set(baseline), {"toolchain", "lock", "node", "prebuilt_pods"})
         self.assertEqual(baseline["node"], impact.IOS_NODE_VERSION)
-        self.assertEqual(baseline["lock"], env["LOCK"])
+        self.assertEqual(baseline["lock"], "1" * 64)
         for field in ("toolchain", "prebuilt_pods"):
             self.assertRegex(baseline[field], r"^[0-9a-f]{16}$")
         self.assertEqual(key(ImageVersion="updated"), baseline)
-        for field in ("LOCK", "PACKAGE", "APP_JSON", "APP_CONFIG", "MODULES_NATIVE", "ImageOS"):
+        for field in ("LOCK", "PACKAGE", "ImageOS"):
             self.assertNotEqual(key(**{field: "f" * 64})["prebuilt_pods"], baseline["prebuilt_pods"])
             self.assertEqual(key(**{field: ""}), {})
+        for name in files:
+            (app / name).write_text("changed")
+            self.assertNotEqual(key()["prebuilt_pods"], baseline["prebuilt_pods"], name)
+            (app / name).unlink()
+            self.assertEqual(key(), {}, name)
+            (app / name).write_text("initial")
         self.assertEqual(key(CACHE_ALLOWED="false"), {})
         self.assertEqual(key(NODE_VERSION="24.24.1"), {})
 
@@ -857,6 +931,7 @@ class WorkflowTests(unittest.TestCase):
             (app / "unrelated.ts").write_text("export {};")
             self.assertEqual(namespace(), baseline)
             for name in ("babel.config.cjs", "metro.config.js", "app.config.ts", "app.config.js",
+                         "package.json", "tsconfig.json", ".babelrc", ".babelrc.js", ".babelrc.json",
                          "scripts/ship-config.cjs", "app.json", "package-lock.json"):
                 (app / name).write_text("changed")
                 updated = namespace()
@@ -884,6 +959,12 @@ class WorkflowTests(unittest.TestCase):
             check(True)
             check(True, JOB_NAME="seed")
             check(False, TOOLCHAIN="")
+            missing = subprocess.run(["bash", "-eo", "pipefail", "-c", script],
+                                     env={**env, "JOB_NAME": "seed", "TOOLCHAIN": ""},
+                                     text=True, capture_output=True)
+            self.assertEqual(missing.returncode, 1)
+            self.assertEqual(missing.stdout, "")
+            self.assertIn("Missing verified seed keys", missing.stderr)
             (root / "xcode-cas").mkdir(parents=True)
             check(False)
             matched = {"COMPILER_MATCHED": "lift-ios-xcas-v6-known-prev"}
