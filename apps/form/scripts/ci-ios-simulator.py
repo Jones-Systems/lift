@@ -2622,6 +2622,24 @@ def _metro_regular_files(root):
             yield path
 
 
+def metro_export_ready(directory, saved_files):
+    """Only publish a complete launch namespace that this build populated."""
+    if not saved_files:
+        return False
+    root = directory.parent
+    try:
+        if root.is_symlink() or set(root.iterdir()) != {directory}:
+            return False
+        count = 0
+        for path in _metro_regular_files(directory):
+            if not path.stat().st_size:
+                return False
+            count += 1
+        return count >= saved_files
+    except (OSError, ValueError):
+        return False
+
+
 def copy_metro_tree(source, destination):
     staging = destination.with_name('metro-cache-staging')
     if os.path.lexists(staging) or os.path.lexists(destination):
@@ -3008,6 +3026,13 @@ def build(args):
         if cleanup_failed:
             raise RuntimeError('simulator cleanup failed; see manifest')
 
+    # Actions archives the whole Metro root. A prefix restore alone is not an export.
+    action_output = os.environ.get('GITHUB_OUTPUT')
+    if (action_output and metro_cache_dir is not None and
+            metro_export_ready(metro_cache_dir, manifest['cache']['metro_cache_saved_files'])):
+        with open(action_output, 'a', encoding='utf-8') as stream:
+            stream.write(f'metro_export={metro_cache_dir.name}\n')
+
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--cache-summary']:
@@ -3015,6 +3040,9 @@ if __name__ == '__main__':
         sys.exit(0)
     if sys.argv[1:] == ['--cache-epoch']:
         print(PREBUILT_PODS_CACHE_EPOCH)
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--metro-namespace':
+        print(compute_metro_cache_namespace(sys.argv[2]))
         sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ['source', 'output', 'scratch-parent', 'sha']:

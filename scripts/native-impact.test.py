@@ -682,7 +682,9 @@ class WorkflowTests(unittest.TestCase):
             "apps/form/package.json",
             "apps/form/package-lock.json",
             "apps/form/app.json",
-            "apps/form/app.config.ts",
+            "apps/form/app.config.*",
+            "apps/form/babel.config.*",
+            "apps/form/metro.config.*",
             "apps/form/scripts/ship-config.cjs",
             "apps/form/modules/**",
             "!apps/form/modules/**/*.md",
@@ -753,13 +755,13 @@ class WorkflowTests(unittest.TestCase):
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
             "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
             "lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}",
-            "lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}-${{ steps.metro_key.outputs.namespace }}",
             "lift-maestro-v1-2.11.0-5384593cb4e7a106"])
         restore_prefixes = re.findall(r"^            (lift-ios-[^\n]+)$", WORKFLOW, re.M)
         self.assertEqual(restore_prefixes, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
             "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-",
-            "lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-"])
+            "lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}"])
         steps = WORKFLOW.split("\n      - ")
         for cache in ("downloads", "compiler", "prebuilt_pods", "metro", "maestro_cache"):
             usable_key = "steps.native_build.outputs.cache_usable"
@@ -779,6 +781,12 @@ class WorkflowTests(unittest.TestCase):
             guard = re.search(r"if: \$\{\{ (.+) \}\}", save)[1]
             values = {"success()": True, "github.job": "seed", usable_key: "true",
                       f"steps.{cache}.outputs.cache-hit": ""}
+            if cache == "metro":
+                expected = "steps.metro_key.outputs.namespace"
+                exported = "steps.native_build.outputs.metro_export"
+                values.update({expected: "a" * 16, exported: "a" * 16})
+                for change in ({exported: ""}, {exported: "b" * 16}, {expected: "", exported: ""}):
+                    self.assertFalse(self.evaluate(guard, {**values, **change}), change)
             self.assertTrue(self.evaluate(guard, values))
             for key, value in (("success()", False), ("github.job", "simulator"),
                                (usable_key, ""),
@@ -825,6 +833,35 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(key(**{field: ""}), {})
         self.assertEqual(key(CACHE_ALLOWED="false"), {})
         self.assertEqual(key(NODE_VERSION="24.24.1"), {})
+
+    def test_metro_key_uses_launch_driver_and_exact_source_config(self):
+        self.assertIn("id: metro_key\n        if: steps.cache_keys.outputs.toolchain != ''", WORKFLOW)
+        for step in ("metro_lookup", "metro"):
+            guard = WORKFLOW.split(f"        id: {step}\n", 1)[1].splitlines()[0]
+            self.assertIn("steps.metro_key.outputs.namespace != ''", guard)
+        script = self.step_shell("Resolve launch Metro namespace")
+        with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
+            (Path(folder) / "tooling").symlink_to(ROOT)
+            app = Path(folder) / "source/apps/form"
+            (app / "scripts").mkdir(parents=True)
+            (app / "package-lock.json").write_text("{}")
+            (app / "app.json").write_text("{}")
+
+            def namespace():
+                output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
+                    cwd=folder, text=True, env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout"})
+                self.assertRegex(output, r"^namespace=[0-9a-f]{16}\n$")
+                return output
+
+            baseline = namespace()
+            (app / "unrelated.ts").write_text("export {};")
+            self.assertEqual(namespace(), baseline)
+            for name in ("babel.config.cjs", "metro.config.js", "app.config.ts", "app.config.js",
+                         "scripts/ship-config.cjs", "app.json", "package-lock.json"):
+                (app / name).write_text("changed")
+                updated = namespace()
+                self.assertNotEqual(updated, baseline, name)
+                baseline = updated
 
     def test_cold_and_partial_restores_still_build_exact_source_once(self):
         script = """python3() { printf '%s\\n' "$@"; }\n""" + self.step_shell("Build and launch exact source")

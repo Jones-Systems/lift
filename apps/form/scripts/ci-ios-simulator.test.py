@@ -843,7 +843,7 @@ class CacheTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
 
-    def launch(self, case, *, cache=None, jobs=None, read_only=False):
+    def launch(self, case, *, cache=None, jobs=None, read_only=False, metro_transform=None):
         from types import SimpleNamespace
         import tarfile
         source = self.parent / (case + '-source')
@@ -892,6 +892,10 @@ class CacheTests(unittest.TestCase):
             if command[0] == 'xcodebuild':
                 seen['xcodebuild'] = command
                 seen['xcode_env_local'] = (cwd / 'ios/.xcode.env.local').read_text()
+                if metro_transform is not None:
+                    entry = Path(seen['scratch']) / 'metro-cache/ab/entry'
+                    entry.parent.mkdir(parents=True, exist_ok=True)
+                    entry.write_bytes(metro_transform)
                 built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
                 seen['products_in_scratch'] = Path(seen['scratch']) in built.parents
                 built.mkdir(parents=True)
@@ -922,6 +926,8 @@ class CacheTests(unittest.TestCase):
             data = path.read_bytes() if path.is_file() else b''
             return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
         rn_home = self.parent / (case + '-rn-cache')
+        action_output = self.parent / (case + '-outputs')
+        action_output.touch()
         with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
              patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
              patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
@@ -930,10 +936,36 @@ class CacheTests(unittest.TestCase):
              patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
              patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
              patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch'), \
-             patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md'))}), \
+             patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md')),
+                                     'GITHUB_OUTPUT': str(action_output)}), \
              redirect_stdout(io.StringIO()):
             ci.build(args)
+        seen['action_output'] = action_output.read_text()
         return json.loads((output / 'manifest.json').read_text()), seen
+
+    def test_metro_export_requires_new_nonempty_files_in_only_the_current_namespace(self):
+        cache = self.parent / 'cache'
+        root = cache / 'metro-cache'
+        (root / 'old').mkdir(parents=True)
+        (root / 'old/entry').write_bytes(b'stale')
+        manifest, seen = self.launch('missing', cache=cache)
+        self.assertEqual(seen['action_output'], '')
+        self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+        _, seen = self.launch('empty', cache=cache, metro_transform=b'')
+        self.assertEqual(seen['action_output'], '')
+        manifest, seen = self.launch('populated', cache=cache, metro_transform=b'transform')
+        namespace = manifest['cache']['metro_cache_namespace']
+        self.assertEqual(seen['action_output'], f'metro_export={namespace}\n')
+        _, seen = self.launch('read-only', cache=cache, read_only=True, metro_transform=b'another')
+        self.assertEqual(seen['action_output'], '')
+        directory = root / namespace
+        self.assertFalse(ci.metro_export_ready(directory, 0))
+        self.assertFalse(ci.metro_export_ready(directory, 2))
+        (directory / 'link').symlink_to(directory / 'ab/entry')
+        self.assertFalse(ci.metro_export_ready(directory, 1))
+        (directory / 'link').unlink()
+        (root / 'stale').mkdir()
+        self.assertFalse(ci.metro_export_ready(directory, 1))
 
     def test_default_build_keeps_cold_single_job_behavior(self):
         manifest, seen = self.launch('default')

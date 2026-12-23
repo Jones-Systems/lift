@@ -90,6 +90,7 @@ class PlacementTests(unittest.TestCase):
         push_patterns = re.findall(r"      - '([^']+)'", simulator_push)
         for source in ("apps/form/package.json", "apps/form/package-lock.json", "apps/form/app.json",
                        "apps/form/app.config.ts", "apps/form/scripts/ship-config.cjs", "scripts/native-impact.py",
+                       "apps/form/app.config.js", "apps/form/babel.config.cjs", "apps/form/metro.config.js",
                        "apps/form/scripts/ios_e2e.py",
                        "apps/form/modules/FormHealth/index.ts", "apps/form/scripts/ci-ios-simulator.py",
                        ".github/workflows/form-ios-simulator.yml"):

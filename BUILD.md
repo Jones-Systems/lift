@@ -62,8 +62,8 @@ The `seed` job in `form-ios-simulator.yml` is the only publisher. On
 on a tip dispatch, and on pushes affecting these inputs.
 
 - App inputs include `package.json`, `package-lock.json`, `app.json`,
-  `app.config.ts`, `scripts/ship-config.cjs` and non-Markdown files under
-  `modules/` in `apps/form/`.
+  `app.config.*`, `babel.config.*`, `metro.config.*`, `scripts/ship-config.cjs`
+  and non-Markdown files under `modules/` in `apps/form/`.
 - Tooling inputs include both iOS Python drivers in `apps/form/scripts/`,
   the simulator workflow and `scripts/native-impact.py`, which supplies
   the shared exact Node version to both workflows.
@@ -80,9 +80,17 @@ A writer requires the full verified input digest.
 | --- | --- |
 | `lift-ios-deps-v3` | npm, CocoaPods, React Native Maven tarballs and pinned Expo template. Fallback within one toolchain. |
 | `lift-ios-xcas-v6` | Content-addressed Swift and Clang compiler results only. Fallback within one toolchain. |
-| `lift-ios-metro-v1-<node>-<lock>` | Launch transforms only. Fallback within one Node patch, with the driver still checking the config and lockfile namespace. |
+| `lift-ios-metro-v1-<node>-<lock>-<namespace>` | Launch transforms only. Fallback requires the same Node patch and lockfile. The driver imports only the current namespace. |
 | `lift-ios-pods-v1` | Exact key only. Immutable `strip -S` Pod archives and the manifest- and arm64-verified ExpoModulesJSI slice. |
 | `lift-maestro-v1` | Exact pinned Maestro CLI archive, verified again by E2E. |
+
+The launch driver computes the Metro namespace for both the Actions key and
+the transform directory. It hashes the namespace schema, `package-lock.json`,
+`app.json`, `scripts/ship-config.cjs`, and all `app.config.*`, `babel.config.*`
+and `metro.config.*` files. A config change therefore misses the exact key
+even when an older archive matches the prefix. The seed only saves Metro
+when the driver exports files into the expected namespace. Empty exports,
+zero-byte files, links and leftover namespaces prevent publication.
 
 Runner image revisions are diagnostic only. The toolchain key tracks the OS,
 Xcode build, simulator SDK, Node and CocoaPods. The Pod key tracks native

@@ -18,7 +18,9 @@ on:
       - 'apps/form/package.json'
       - 'apps/form/package-lock.json'
       - 'apps/form/app.json'
-      - 'apps/form/app.config.ts'
+      - 'apps/form/app.config.*'
+      - 'apps/form/babel.config.*'
+      - 'apps/form/metro.config.*'
       - 'apps/form/scripts/ship-config.cjs'
       - 'apps/form/modules/**'
       - '!apps/form/modules/**/*.md'
@@ -169,6 +171,14 @@ jobs:
           prebuilt_pods="$(printf '%s\n' "$ImageOS" "$xcode" "$sdk" "$pods" "$LOCK" "$PACKAGE" "$APP_JSON" "$APP_CONFIG" "$MODULES_NATIVE" "$epoch" | shasum -a 256 | cut -c1-16)"
           [[ "$toolchain" =~ ^[0-9a-f]{16}$ && "$prebuilt_pods" =~ ^[0-9a-f]{16}$ ]] || exit 0
           printf 'toolchain=%s\nlock=%s\nnode=%s\nprebuilt_pods=%s\n' "$toolchain" "$LOCK" "$NODE_VERSION" "$prebuilt_pods" >> "$GITHUB_OUTPUT"
+      - name: Resolve launch Metro namespace
+        id: metro_key
+        if: steps.cache_keys.outputs.toolchain != ''
+        shell: bash
+        run: |
+          namespace="$(python3 -B tooling/apps/form/scripts/ci-ios-simulator.py --metro-namespace source/apps/form)"
+          [[ "$namespace" =~ ^[0-9a-f]{16}$ ]] || exit 2
+          echo "namespace=$namespace" >> "$GITHUB_OUTPUT"
       # Probe the same paths and exact keys as the restores, without downloading archives.
       - name: Check verified download caches
         id: downloads_lookup
@@ -202,11 +212,11 @@ jobs:
           lookup-only: true
       - name: Check launch Metro transforms
         id: metro_lookup
-        if: github.job == 'seed' && steps.cache_keys.outputs.toolchain != ''
+        if: github.job == 'seed' && steps.cache_keys.outputs.toolchain != '' && steps.metro_key.outputs.namespace != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: &metro_path ~/.lift-ios-cache/metro-cache
-          key: &metro_key lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}
+          key: &metro_key lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}-${{ steps.metro_key.outputs.namespace }}
           lookup-only: true
       - name: Check verified Maestro CLI cache
         id: maestro_cache
@@ -253,13 +263,13 @@ jobs:
           key: *prebuilt_pods_key
       - name: Restore launch Metro transforms
         id: metro
-        if: steps.cache_keys.outputs.toolchain != '' && steps.warm.outcome != 'success'
+        if: steps.cache_keys.outputs.toolchain != '' && steps.metro_key.outputs.namespace != '' && steps.warm.outcome != 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *metro_path
           key: *metro_key
           restore-keys: |
-            lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-
+            lift-ios-metro-v1-${{ steps.cache_keys.outputs.node }}-${{ steps.cache_keys.outputs.lock }}
       - name: Build and launch exact source
         id: native_build
         if: steps.warm.outcome != 'success'
@@ -347,7 +357,7 @@ jobs:
           path: *prebuilt_pods_path
           key: *prebuilt_pods_key
       - name: Seed launch Metro transforms
-        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.metro.outputs.cache-hit != 'true' }}
+        if: ${{ success() && github.job == 'seed' && steps.native_build.outputs.cache_usable == 'true' && steps.metro.outputs.cache-hit != 'true' && steps.metro_key.outputs.namespace != '' && steps.native_build.outputs.metro_export == steps.metro_key.outputs.namespace }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *metro_path
