@@ -291,7 +291,7 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
             if (e.nativeEvent.actionName === 'increment') step(1);
             else if (e.nativeEvent.actionName === 'decrement') step(-1);
           }}>
-          <Txt role="value" style={s.fieldValueText} numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
+          <Txt role="value" style={s.fieldValueText} numberOfLines={large ? 2 : 1} adjustsFontSizeToFit>{value}</Txt>
         </View>
         <StepButton icon="plus" label={`Increase ${label}`} disabled={disabled} onPress={() => step(1)} />
       </View>
