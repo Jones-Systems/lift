@@ -1,0 +1,4 @@
+services/api/tests/wearables/app.test.mjs
+services/api/tests/wearables/ingestion.test.mjs
+services/api/tests/wearables/providers.test.mjs
+services/api/tests/wearables/suggestions.test.mjs

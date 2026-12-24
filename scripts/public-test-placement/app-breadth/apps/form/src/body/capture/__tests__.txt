@@ -1,0 +1,3 @@
+apps/form/src/body/capture/__tests__/capture.test.cjs
+apps/form/src/body/capture/__tests__/guidance.test.cjs
+apps/form/src/body/capture/__tests__/lifecycle.test.cjs
