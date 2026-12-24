@@ -1,0 +1,16 @@
+{
+  "id": "curl",
+  "version": 1,
+  "movement": "stand",
+  "label": "Curl",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearAnkle","at":[112,220]},
+  "planted": ["nearToe","nearHeel","farToe","farHeel"],
+  "stillKey": "top",
+  "lag": {"elbowFar":0.12,"wristNear":0.1,"neck":0.1},
+  "keys": [
+    {"id":"down","holdMs":250,"toNextMs":600,"ease":"out","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":2,"elbowNear":6,"wristNear":0,"shoulderFar":-2,"elbowFar":6,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"top","holdMs":300,"toNextMs":650,"ease":"in","angles":{"pelvis":0,"spine":0,"neck":-4,"shoulderNear":12,"elbowNear":140,"wristNear":10,"shoulderFar":8,"elbowFar":138,"wristFar":10,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"lowering","holdMs":0,"toNextMs":600,"ease":"out","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":6,"elbowNear":72,"wristNear":0,"shoulderFar":3,"elbowFar":70,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}}
+  ]
+}

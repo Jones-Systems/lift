@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
+import { FigurePosesGallery } from '../features/shared/figure/FigurePosesGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 
 export type GalleryPage = Readonly<{
@@ -25,6 +26,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
     Component: FigureGallery,
+  },
+  {
+    id: 'figure-poses',
+    title: 'Figure poses',
+    description: 'Every pose file still, looping and driven by a slider, with Reduce Motion on and off.',
+    Component: FigurePosesGallery,
   },
 ];
 

@@ -1,0 +1,16 @@
+{
+  "id": "calf-raise",
+  "version": 1,
+  "movement": "calf",
+  "label": "Calf raise",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearToe","at":[130,226]},
+  "planted": ["nearToe","farToe"],
+  "stillKey": "top",
+  "lag": {"neck":0.1,"shoulderNear":0.08,"shoulderFar":0.12},
+  "keys": [
+    {"id":"flat","holdMs":300,"toNextMs":600,"ease":"out","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":6,"elbowNear":8,"wristNear":0,"shoulderFar":-4,"elbowFar":6,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"top","holdMs":500,"toNextMs":900,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":-4,"shoulderNear":6,"elbowNear":8,"wristNear":0,"shoulderFar":-4,"elbowFar":6,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":-32,"hipFar":0,"kneeFar":0,"ankleFar":-32}},
+    {"id":"lowering","holdMs":0,"toNextMs":500,"ease":"in","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":6,"elbowNear":8,"wristNear":0,"shoulderFar":-4,"elbowFar":6,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":-14,"hipFar":0,"kneeFar":0,"ankleFar":-14}}
+  ]
+}

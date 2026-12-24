@@ -6,18 +6,20 @@
 import { createContext, useContext, useMemo, type ComponentType, type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
-import type { CompiledClip, FigureMovement } from './figure/clip';
-import { clipForMovement } from './figure/exercises';
+import type { CompiledClip } from './figure/clip';
+import { clipForFigure, type FigureKey } from './figure/poses';
 import { PaperRigSvg } from './figure/PaperRigSvg';
 import { useReduceMotion } from './motionProvider';
 
 export type { FigureMovement } from './figure/clip';
 export { figureMovementFor } from './figure/exercises';
+export { poseKeyFor, type FigureKey, type PoseKey } from './figure/poses';
 
 export type FigureState = 'still' | 'demo' | 'celebrate';
 
 export type PoseFigureProps = {
-  movement: FigureMovement;
+  /** A pose key ('goblet-squat', 'wave'), a catalog exercise id, or a movement pattern; anything without a clip stands. */
+  movement: FigureKey;
   /** `still` (default) holds the clip's still pose; `demo` loops the exercise; `celebrate` plays the one finish moment. */
   state?: FigureState;
   /** Width in points; height follows the rig's aspect ratio. */
@@ -41,7 +43,7 @@ export type FigureRendererProps = Omit<PoseFigureProps, 'state' | 'decorative' |
 
 export interface IllustrationRenderer {
   id: string;
-  supports(movement: FigureMovement, state: FigureState): boolean;
+  supports(movement: FigureKey, state: FigureState): boolean;
   Figure: ComponentType<FigureRendererProps>;
 }
 
@@ -67,7 +69,7 @@ export function IllustrationProvider({ renderers, children }: { renderers?: read
 }
 
 /** The renderer that will draw a movement in a state: the first registered one that supports it, else the paper rig. */
-export function useIllustrationRenderer(movement: FigureMovement, state: FigureState): IllustrationRenderer {
+export function useIllustrationRenderer(movement: FigureKey, state: FigureState): IllustrationRenderer {
   const registered = useContext(RendererContext);
   return registered.find((renderer) => renderer.supports(movement, state)) ?? paperRigRenderer;
 }
@@ -77,7 +79,7 @@ export function PaperFigure({ movement, state = 'still', size, progress, paused,
   const reduceMotion = useReduceMotion();
   const effective: FigureState = reduceMotion ? 'still' : state;
   const renderer = useIllustrationRenderer(movement, effective);
-  const clip = clipForMovement(movement);
+  const clip = clipForFigure(movement);
   const labelled = !!label && !decorative;
   const a11y = labelled
     ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label }

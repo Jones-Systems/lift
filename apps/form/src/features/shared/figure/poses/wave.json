@@ -1,0 +1,18 @@
+{
+  "id": "wave",
+  "version": 1,
+  "movement": "stand",
+  "label": "Wave",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearAnkle","at":[112,220]},
+  "planted": ["nearToe","nearHeel","farToe","farHeel"],
+  "stillKey": "in",
+  "lag": {"elbowNear":0.12,"wristNear":0.18,"neck":0.1},
+  "keys": [
+    {"id":"rest","holdMs":400,"toNextMs":500,"ease":"out","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":4,"elbowNear":0,"wristNear":0,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"out","holdMs":0,"toNextMs":280,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":-6,"shoulderNear":128,"elbowNear":28,"wristNear":20,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"in","holdMs":0,"toNextMs":280,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":-6,"shoulderNear":128,"elbowNear":78,"wristNear":-20,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"out-again","holdMs":0,"toNextMs":280,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":-6,"shoulderNear":128,"elbowNear":28,"wristNear":20,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}},
+    {"id":"in-again","holdMs":120,"toNextMs":600,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":-6,"shoulderNear":128,"elbowNear":78,"wristNear":-20,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}}
+  ]
+}

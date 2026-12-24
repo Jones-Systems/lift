@@ -1,0 +1,17 @@
+{
+  "id": "get-up",
+  "version": 1,
+  "movement": "squat",
+  "label": "Get up from the floor",
+  "source": "Hand-authored by Form: angles chosen by hand from a plain description of the movement, then checked against the rig's joint limits and floor contacts. No motion capture, video, image or third-party animation data.",
+  "anchor": {"contact":"nearAnkle","at":[150,220]},
+  "planted": ["nearToe","nearHeel","farToe","farHeel"],
+  "stillKey": "sit",
+  "lag": {"neck":0.1,"shoulderFar":0.08,"elbowNear":0.06},
+  "keys": [
+    {"id":"sit","holdMs":700,"toNextMs":700,"ease":"inOut","angles":{"pelvis":-24,"spine":0,"neck":8,"shoulderNear":50,"elbowNear":30,"wristNear":0,"shoulderFar":46,"elbowFar":34,"wristFar":0,"hipNear":124,"kneeNear":150,"ankleNear":2,"hipFar":124,"kneeFar":150,"ankleFar":2}},
+    {"id":"rock","holdMs":100,"toNextMs":600,"ease":"out","angles":{"pelvis":40,"spine":4,"neck":-16,"shoulderNear":96,"elbowNear":6,"wristNear":0,"shoulderFar":90,"elbowFar":10,"wristFar":0,"hipNear":134,"kneeNear":139,"ankleNear":45,"hipFar":134,"kneeFar":139,"ankleFar":45}},
+    {"id":"rise","holdMs":0,"toNextMs":500,"ease":"out","angles":{"pelvis":26,"spine":2,"neck":-8,"shoulderNear":70,"elbowNear":6,"wristNear":0,"shoulderFar":64,"elbowFar":8,"wristFar":0,"hipNear":70,"kneeNear":60,"ankleNear":16,"hipFar":70,"kneeFar":60,"ankleFar":16}},
+    {"id":"stand","holdMs":700,"toNextMs":2200,"ease":"inOut","angles":{"pelvis":0,"spine":0,"neck":0,"shoulderNear":4,"elbowNear":0,"wristNear":0,"shoulderFar":-3,"elbowFar":0,"wristFar":0,"hipNear":0,"kneeNear":0,"ankleNear":0,"hipFar":0,"kneeFar":0,"ankleFar":0}}
+  ]
+}
