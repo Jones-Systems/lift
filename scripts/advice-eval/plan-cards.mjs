@@ -1,4 +1,5 @@
 // plan-cards.mjs API_DIR grid            -> coverage, distinct plans and scripted vetoes over every injury-free answer set + injury holds
+// WEEK=1 checks the whole week a newer app gets; without it, the single plan an older app gets.
 // plan-cards.mjs API_DIR CASES.json OUT  -> one on-screen card per case
 import { pathToFileURL } from 'node:url'; import { readFileSync, writeFileSync } from 'node:fs';
 const [api, what, out] = process.argv.slice(2); const u = p => pathToFileURL(api + '/dist/' + p).href;
@@ -14,8 +15,9 @@ writer.lifecycle.withActiveWrite(actor, () => { const d = domain.patchOnboarding
 const prepare = createStarterPreparation(domain), confirmation = { accountId: actor.accountId, profileRevision: 1, preferencesRevision: 1 };
 const given = process.env.PLANS ? new Map(JSON.parse(readFileSync(process.env.PLANS)).map(r => [r.id, r.plan])) : null;
 async function plan(c, injury = none) { if (given) return given.get(c.id) ? { status: 'ready', plan: given.get(c.id) } : { status: 'blocked' }; const context = { accountId: actor.accountId, profile: { revision: 1, goals: c.goals, trainingBackground: c.background, injuryHistory: injury },
-  preferences: { revision: 1, equipment: c.equipment, sessionMinutes: c.minutes, trainingDaysPerWeek: c.days } }; const p = await prepare(actor, context);
-  return selectFirstPlan({ context, confirmation, candidates: p.candidates }, p.ports); }
+  preferences: { revision: 1, equipment: c.equipment, sessionMinutes: c.minutes, trainingDaysPerWeek: c.days } }; const p = await prepare(actor, context, { rotation: process.env.WEEK === '1' });
+  const select = one => selectFirstPlan({ context, confirmation, candidates: one.candidates }, one.ports), first = select(p), others = (p.siblings ?? []).map(select);
+  return others.every(r => r.status === 'ready') ? { ...first, week: [first.plan, ...others.map(r => r.plan)] } : others.find(r => r.status !== 'ready'); }
 const ex = new Map(catalogSeed.map(e => [e.id, e])), W = { blocked: 'Form couldn’t confirm a match for your answers. No plan was created.', infeasible: 'None of the available workouts fit your preferences. No plan was created.' };
 const NOTICE = process.env.CARD_NOTICE ?? 'This starter uses editable defaults for sets, reps and weight. Review them before you start.';
 // DISPLAY=new mirrors the proposed app wording: no invented number, and how to find a weight.
@@ -41,7 +43,7 @@ if (what === 'grid') { const G = ['stronger', 'keep-up-family', 'independent', '
   const t = { answers: 0, plans: 0, contradictory: 0, contradictoryPlans: 0, vetoes: {}, holds: 0, unsafeReleases: 0 }, shapes = new Set(), eq = new Set(), loads = new Set();
   for (const goals of sub(G, 3)) for (const background of ['new', 'returning', 'regular']) for (const equipment of sub(E, 5)) for (const minutes of [20, 35, 45, 60]) for (const days of [2, 3, 4, 5]) {
     const c = { goals, background, equipment, minutes, days }, contra = equipment.includes('bodyweight') && equipment.length > 1, r = await plan(c); contra ? t.contradictory++ : t.answers++;
-    if (r.status === 'ready') { contra ? t.contradictoryPlans++ : t.plans++; eq.add(equipment.join()); shapes.add(JSON.stringify(r.plan)); r.plan.items.forEach(i => loads.add(i.targetKg)); for (const v of vetoes(c, r.plan)) t.vetoes[v] = (t.vetoes[v] ?? 0) + 1; } }
+    if (r.status === 'ready') { contra ? t.contradictoryPlans++ : t.plans++; eq.add(equipment.join()); shapes.add(JSON.stringify(r.week)); r.plan.items.forEach(i => loads.add(i.targetKg)); for (const v of r.week.flatMap(p => vetoes({ ...c, days: Math.ceil(c.days / r.week.length) }, p))) t.vetoes[v] = (t.vetoes[v] ?? 0) + 1; } }
   for (const h of ['', 'knee', inj(['knee'], 'yes'), inj(['knee'], 'unsure'), inj(['knee']), inj([], null, 'sore wrist'), inj(['lower-back'], 'no', 'old strain')]) for (const background of ['new', 'regular']) for (const equipment of [['dumbbells'], ['bodyweight'], ['barbell'], ['machines'], ['bands']])
     for (const minutes of [20, 60]) { t.holds++; if ((await plan({ goals: ['stronger'], background, equipment, minutes, days: 3 }, h)).status === 'ready') t.unsafeReleases++; }
   console.log(JSON.stringify({ ...t, equipmentSetsCovered: eq.size + '/31', distinctPlans: shapes.size, targetWeightsSeen: [...loads] }));

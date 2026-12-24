@@ -26,7 +26,8 @@ function account() {
       coachVoice: 'direct', communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbell'], remindersEnabled: false },
     onboarding: { revision: 1, status: 'completed', step: 'review', answers: { name: 'Historical' }, preferences: {}, completedAt: '2026-10-11T12:00:00.000Z' } };
 }
-function receipt(confirmation = { profileRevision: 4, preferencesRevision: 7 }) {
+function receipt({ profileRevision, preferencesRevision } = { profileRevision: 4, preferencesRevision: 7 }) {
+  const confirmation = { profileRevision, preferencesRevision };
   return { plan: { id: 'saved_plan', name: 'Saved plan', minutes: 30, revision: 0, archived: false,
     createdAt: '2026-10-11T12:00:00.000Z', updatedAt: '2026-10-11T12:00:00.000Z',
     items: [{ id: 'item_1', exerciseId: 'exercise_1', setTarget: 3, repMin: 6, repMax: 10, targetKg: 12.5 }] },
@@ -75,7 +76,7 @@ test('explicit confirm sends captured revisions/key once and adopts complete dec
   const result = await review.confirm();
   assert.equal(result.snapshot.status, 'saved'); assert.deepEqual(result.receipt, receipt());
   assert.ok(Object.isFrozen(result.receipt.provenance.sources[0]));
-  assert.deepEqual(f.posts(), [{ path: '/v1/plans/first', method: 'POST', body: { profileRevision: 4, preferencesRevision: 7 }, key: 'original-key' }]);
+  assert.deepEqual(f.posts(), [{ path: '/v1/plans/first', method: 'POST', body: { profileRevision: 4, preferencesRevision: 7, workouts: 'rotation-v1' }, key: 'original-key' }]);
   assert.equal(f.keys, 1); assert.equal(f.calls.filter(c => c.path === '/v1/me').length, 1);
   await review.confirm(); await f.controller.capture(); assert.equal(f.posts().length, 1);
 });
@@ -256,7 +257,7 @@ test('malformed source acknowledgement stays unknown through unavailable retry a
   assert.equal(retry.snapshot.status, 'unknown'); assert.equal(retry.snapshot.effect, 'unknown');
   f.post = () => response(sourceReceipt()); assert.equal((await f.controller.retry()).snapshot.status, 'saved');
   assert.equal(f.keys, 1); assert.equal(f.posts().length, 3);
-  for (const call of f.posts()) { assert.equal(call.key, 'original-key'); assert.deepEqual(call.body, { profileRevision: 4, preferencesRevision: 7 }); }
+  for (const call of f.posts()) { assert.equal(call.key, 'original-key'); assert.deepEqual(call.body, { profileRevision: 4, preferencesRevision: 7, workouts: 'rotation-v1' }); }
 });
 
 test('late receipt cannot publish or retry after original generation or authentication loss', async () => {

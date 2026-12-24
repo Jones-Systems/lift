@@ -17,6 +17,7 @@ const transport = load('transport'), { ApiError, FormTransport } = transport;
 const decoder = load('firstPlan', { './transport': transport, './trainingCodec': load('trainingCodec', { './transport': transport }) });
 const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder });
 const confirmation = () => ({ profileRevision: 4, preferencesRevision: 7 });
+const requested = () => ({ ...confirmation(), workouts: 'rotation-v1' });
 function receipt() {
   return { plan: { id: 'plan_saved', name: 'Saved plan', minutes: 30, revision: 0, archived: false,
     createdAt: '2026-10-11T12:00:00.000Z', updatedAt: '2026-10-11T12:00:00.000Z',
@@ -38,7 +39,7 @@ const unknown = error => error instanceof ApiError && error.code === 'first_plan
 test('first-plan uses exact confirmation and caller key and returns the complete saved receipt without fallback', async () => {
   const f = fixture(), expected = receipt();
   const pending = f.resources.createFirstPlan(confirmation(), 'original-first-plan-key');
-  assert.deepEqual(f.calls, [{ path: '/v1/plans/first', method: 'POST', body: confirmation(), key: 'original-first-plan-key' }]);
+  assert.deepEqual(f.calls, [{ path: '/v1/plans/first', method: 'POST', body: requested(), key: 'original-first-plan-key' }]);
   assert.equal(Object.isFrozen(f.calls[0].body), true);
   f.next.resolve(expected); const result = await pending;
   assert.deepEqual(result, expected); assert.notEqual(result, expected); assert.notEqual(result.plan.items, expected.plan.items);
@@ -82,7 +83,7 @@ test('response revisions must match frozen dispatched confirmation despite calle
     if (mismatch) value.provenance[mismatch] = original[mismatch];
     f.next.resolve(value);
     if (mismatch === null) assert.deepEqual(await pending, receipt()); else await assert.rejects(pending, unknown);
-    assert.deepEqual(f.calls[0].body, confirmation());
+    assert.deepEqual(f.calls[0].body, requested());
   }
 });
 test('original mounted scope and auth context fence both late success and old-account errors', async () => {
@@ -149,7 +150,7 @@ test('stored first-plan command captures original confirmation and same endpoint
   input.profileRevision = 90; input.preferencesRevision = 91; f.next.resolve(sourceReceipt());
   assert.deepEqual(await pending, sourceReceipt());
   assert.equal(f.calls.length, 1); assert.equal(f.calls[0].path, '/v1/plans/first');
-  assert.equal(f.calls[0].method, 'POST'); assert.equal(f.calls[0].key, 'source-original'); assert.deepEqual(f.calls[0].body, confirmation());
+  assert.equal(f.calls[0].method, 'POST'); assert.equal(f.calls[0].key, 'source-original'); assert.deepEqual(f.calls[0].body, requested());
 });
 
 test('malformed stored acknowledgements are unknown including native association optional fields and provenance', async () => {

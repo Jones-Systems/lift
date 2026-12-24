@@ -11,7 +11,7 @@ import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
 import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
-import { COPY, errorCopy, movementWord, START_GUIDE } from '../shared/copy';
+import { COPY, errorCopy, movementWord, startGuide } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import {
   Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
@@ -291,9 +291,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       }
       const starter = receipt.provenance.sources.some(source => source.id === 'form-generic-starter');
       const candidate = receipt.provenance.selectedCandidateId;
-      const guide = candidate.startsWith('starter-bodyweight-') ? START_GUIDE.body
-        : candidate.startsWith('starter-bands-') ? START_GUIDE.band : START_GUIDE.weight;
-      settle(receipt, starter ? { kind: 'info', text: guide } : null);
+      const first = receipt.plan.items[0];
+      const guide = () => startGuide(candidate.startsWith('starter-bodyweight-') ? 'body' : candidate.startsWith('starter-bands-') ? 'band' : 'weight',
+        first?.repMin, first?.repMax);
+      settle(receipt, starter ? { kind: 'info', text: guide() } : null);
     };
     await send();
   };

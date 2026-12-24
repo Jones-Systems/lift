@@ -450,7 +450,7 @@ test('async first plan posts confirmed revisions once and adopts the persisted p
   f.start(); await settle(); f.h.render();
   assert.equal(f.reads(), 1);
   assert.deepEqual(f.calls.map(c => c.path), ['/v1/me/onboarding/complete', '/v1/me', '/v1/plans/first']);
-  assert.deepEqual(f.posts()[0].body, { profileRevision: 4, preferencesRevision: 5 });
+  assert.deepEqual(f.posts()[0].body, { profileRevision: 4, preferencesRevision: 5, workouts: 'rotation-v1' });
   assert.ok(Object.isFrozen(f.posts()[0].body)); assert.ok(f.posts()[0].key);
   assert.ok(f.h.id('screen-onboarding-ready')); f.h.id('a-go-today').props.onPress();
   assert.deepEqual(f.done, [f.plan]); assert.deepEqual(f.delivered, [f.fresh]);

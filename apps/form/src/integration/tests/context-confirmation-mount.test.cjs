@@ -266,7 +266,7 @@ test('pending and unknown save block close and retained Home navigation while re
     f.post = () => json(receipt()); const saved = await controller.retry();
     assert.equal(saved.snapshot.status, 'saved'); assert.ok(Object.isFrozen(saved.receipt));
     assert.equal(f.posts().length, 3); assert.ok(f.posts().every(c => c.key === f.posts()[0].key));
-    assert.ok(f.posts().every(c => JSON.stringify(c.body) === JSON.stringify({ profileRevision: 4, preferencesRevision: 7 })));
+    assert.ok(f.posts().every(c => JSON.stringify(c.body) === JSON.stringify({ profileRevision: 4, preferencesRevision: 7, workouts: 'rotation-v1' })));
     assert.equal(f.captures().length, 1);
   } finally { gate.resolve(json(receipt())); f.dispose(); }
 });

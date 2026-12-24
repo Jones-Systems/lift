@@ -2,7 +2,7 @@
 // Both modes log sets as confirmed. Required-constraint cues and unknown/conflict notices look the same in both modes.
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import type { AppMode, CuePreferences, Exercise, History, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
 import { useTextScale, usePrefs } from '../../variants/a/theme';
@@ -20,7 +20,8 @@ import {
   displayLoad, formatNumber, kgFromDisplay, keptCues, loadLabel, loadStep, nextSetNumber, orderedOccurrences, plannedSets, plural,
   repsRange, sessionTotals, setsOf, toServerError, type Remote,
 } from './model';
-import { loadKind, START_GUIDE, targetLoad } from '../shared/copy';
+import { loadKind, startGuide, targetLoad } from '../shared/copy';
+import { liftRecords, nextLine, nextTarget, stepKg } from './progression';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
 
@@ -28,13 +29,15 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Draft = { occurrenceId: string; reps: number; weightKg: number };
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, movement = null }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, history = null, onLeave, onOpenCues, movement = null }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
   exercises: Record<string, Exercise>;
   loadUnit: LoadUnit;
   stats: Stats | null;
+  /** Loaded finished workouts, newest first; null while unknown, when nothing is said about last time. */
+  history?: History | null;
   onLeave: () => void;
   onOpenCues: (exerciseId: string) => void;
   /** Form Check seams; absent means no Check form entry is shown. */
@@ -79,12 +82,18 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const reachedTarget = doneCount >= target.setTarget;
   const last = confirmed.at(-1);
   // Prefill from the last confirmed set of this occurrence, otherwise the snapshot target.
-  const baseReps = last?.reps ?? target.repMax;
-  const baseKg = last?.weightKg ?? target.targetKg;
+  // With no weight set on the plan, last time's result fills in the weight; the person can always change it.
+  const kind = loadKind(exercise?.loadLabel);
+  const records = history && exercise && active && target.targetKg === 0
+    ? liftRecords(history.items.filter((x) => x.id !== session.id), occurrence.exerciseId) : [];
+  const suggested = records.length ? nextTarget(target, kind, records, Date.now(), stepKg(exercise?.loadLabel, loadUnit)) : null;
+  const suggestion = suggested && nextLine(suggested, kind, target, records.at(-1)!, (kg) => loadLabel(kg, loadUnit));
+  const baseReps = last?.reps ?? suggested?.aim ?? target.repMax;
+  const baseKg = last?.weightKg ?? suggested?.weightKg ?? target.targetKg;
   const current = draft && draft.occurrenceId === occurrence.id ? draft : { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
   const next = occurrences[index + 1];
   // An unset weight must be chosen, or the first set would be saved as 0 kg.
-  const needsWeight = !!exercise && loadKind(exercise.loadLabel) === 'weight' && target.targetKg === 0 && !last && current.weightKg === 0;
+  const needsWeight = !!exercise && kind === 'weight' && target.targetKg === 0 && !last && current.weightKg === 0;
 
   const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
@@ -193,7 +202,9 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
           <Txt role="bodyStrong" testID="a-workout-target">
             {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${targetLoad(target.targetKg, loadUnit, exercise?.loadLabel)}`}
           </Txt>
-          {target.targetKg === 0 && doneCount === 0 ? <Txt role="body" testID="a-workout-start-guide">{START_GUIDE[loadKind(exercise?.loadLabel)]}</Txt> : null}
+          {suggestion ? <Txt role="body" testID="a-workout-next">{suggestion}</Txt> : null}
+          {target.targetKg === 0 && doneCount === 0 && (!suggested || suggested.action === 'find_weight')
+            ? <Txt role="body" testID="a-workout-start-guide">{startGuide(kind, target.repMin, target.repMax)}</Txt> : null}
           {advanced && best && best.maxWeightKg > 0 ? (
             <Txt role="meta" tone="secondary">{`Best confirmed: ${loadLabel(best.maxWeightKg, loadUnit)}`}</Txt>
           ) : null}

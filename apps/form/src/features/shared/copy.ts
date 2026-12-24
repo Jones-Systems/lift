@@ -74,14 +74,16 @@ export function targetLoad(kg: number, unit: 'kg' | 'lb', label: string | undefi
   return { weight: 'choose your weight', band: 'choose your band', body: 'body weight' }[loadKind(label)];
 }
 
-const EFFORT = 'Finish each set with about 2 good reps left, and rest 1 to 2 minutes. When every set reaches 12 reps in two workouts in a row,';
-
 /** How to find a starting weight, how hard to work and when to move on. General fitness defaults, not clinical advice. */
-export const START_GUIDE: Readonly<Record<LoadKind, string>> = {
-  weight: `Find your weight: start light and do 8 reps. If more than 3 further clean reps feel possible, go up a small step. If 1 more would be a struggle, go down. ${EFFORT} use the next weight up and start again at 8. If that goes badly, go back down.`,
-  band: `Find your band: start with a light one and do 8 reps. If more than 3 further clean reps feel possible, use a stronger band or shorten it. If 1 more would be a struggle, go lighter. ${EFFORT} use a stronger band and start again at 8. If that goes badly, go back down.`,
-  body: `${EFFORT} move more slowly or pause at the hardest point. If that goes badly, go back a step.`,
-};
+export function startGuide(kind: LoadKind, low = 8, high = 12): string {
+  const rest = kind === 'weight' && high <= 10 ? '2 to 3 minutes' : '1 to 2 minutes';
+  const effort = `Finish each set with about 2 good reps left, and rest ${rest}. When every set reaches ${high} reps in two workouts in a row,`;
+  if (kind === 'body') return `${effort} move more slowly or pause at the hardest point. If that goes badly, go back a step.`;
+  const [thing, light, up, down] = kind === 'band'
+    ? ['band', 'start with a light one', 'use a stronger band or shorten it', 'go lighter'] : ['weight', 'start light', 'go up a small step', 'go down'];
+  return `Find your ${thing}: ${light} and do ${low} reps. If more than 3 further clean reps feel possible, ${up}. If 1 more would be a struggle, ${down}. `
+    + `${effort} use ${kind === 'band' ? 'a stronger band' : 'the next weight up'} and start again at ${low}. If that goes badly, go back down.`;
+}
 
 export function shortDate(iso: string): string {
   const date = new Date(iso);

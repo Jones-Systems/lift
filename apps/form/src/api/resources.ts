@@ -12,6 +12,9 @@ type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
 type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
 const resource = (id: string) => encodeURIComponent(id);
 
+/** Tells the server this app can take turns between several starter workouts. */
+const starterRequest = (confirmed: FirstPlanConfirmation) => Object.freeze({ ...confirmed, workouts: 'rotation-v1' });
+
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
 export class FormResources {
   constructor(public readonly api: FormApi = formApi, private readonly sessionCurrent?: () => boolean) {}
@@ -67,7 +70,7 @@ export class FormResources {
   createFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<FirstPlanReceipt> => {
     const auth = this.api.captureAuthContext();
     const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', captured, key);
+    const result = await this.request<unknown>('/v1/plans/first', 'POST', starterRequest(captured), key);
     if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeFirstPlanReceipt(result, captured);
@@ -75,7 +78,7 @@ export class FormResources {
   createStoredFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<StoredFirstPlanReceipt> => {
     const auth = this.api.captureAuthContext();
     const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', captured, key);
+    const result = await this.request<unknown>('/v1/plans/first', 'POST', starterRequest(captured), key);
     if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeStoredFirstPlanReceipt(result, captured);

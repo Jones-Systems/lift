@@ -8,7 +8,7 @@ import { selectFirstPlan, selectSourceFirstPlan, type PlanningContext, type Sele
 import { firstPlanConfirmation, type Preferences, type Profile } from '../../schemas.js';
 import { canonical, command } from '../../storage.js';
 import { firstPlanOperation, firstPlanProvenanceLimit, firstPlanProvenanceSchema, firstPlanReceiptSchema,
-  type FirstPlanConfirmation, type FirstPlanPreparationPort, type FirstPlanProvenance, type FirstPlanReceipt, type PreparedFirstPlan, type PreparedSourceFirstPlan } from './contracts.js';
+  type FirstPlanConfirmation, type FirstPlanRequestBody, type FirstPlanPreparationPort, type FirstPlanProvenance, type FirstPlanReceipt, type PreparedFirstPlan, type PreparedSourceFirstPlan } from './contracts.js';
 export type { FirstPlanConfirmation, FirstPlanPreparationPort, FirstPlanProvenance, FirstPlanReceipt, PreparedFirstPlan, PreparedSourceFirstPlan } from './contracts.js';
 
 function freeze<T>(value: T): T {
@@ -65,14 +65,16 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       sessionMinutes: preferences.sessionMinutes, trainingDaysPerWeek: preferences.trainingDaysPerWeek } });
   };
   return Object.freeze({
-    async create(actorInput: AccountContext, input: FirstPlanConfirmation, key: string | undefined): Promise<FirstPlanReceipt> {
+    async create(actorInput: AccountContext, input: FirstPlanRequestBody, key: string | undefined): Promise<FirstPlanReceipt> {
       const actor = Object.freeze({ ...actorInput });
       const parsed = firstPlanConfirmation.safeParse(input);
       if (!parsed.success) throw new DomainError(422, 'invalid_request');
-      const confirmation = Object.freeze(parsed.data);
+      // The receipt key covers the whole request; provenance keeps only the two confirmed revisions.
+      const { workouts, ...revisions } = parsed.data, request = Object.freeze(parsed.data);
+      const confirmation: FirstPlanConfirmation = Object.freeze(revisions);
       const attempt = (prepared?: { value: PreparedFirstPlan | PreparedSourceFirstPlan; captured: PlanningContext }): FirstPlanReceipt => {
         const result = within(actor, () => command(db, actor.accountId, firstPlanOperation, key,
-          confirmation, () => assertActive(db, actor), () => {
+          request, () => assertActive(db, actor), () => {
             if (!prepare) throw new DomainError(501, 'first_plan_unavailable');
             const current = context(actor, confirmation);
             if (!prepared) throw new PreparationRequired(current);
@@ -83,10 +85,13 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
               throw new DomainError(503, 'first_plan_preparation_invalid');
             if ('schema' in source && (source.schema !== 'form.source-first-plan-preparation/v1' || !writer || !afterPlanWrite))
               throw new DomainError(503, 'source_first_plan_writer_required');
+            const siblings = 'schema' in source ? [] : source.siblings ?? [];
+            if (siblings.length > 3 || siblings.some(sibling => sibling.siblings || sibling.candidates.length !== 1))
+              throw new DomainError(503, 'first_plan_preparation_invalid');
             const assertSources = source.assertCurrent;
             const currentSources = () => {
               let returned: unknown;
-              try { returned = assertSources(); }
+              try { siblings.forEach(sibling => sibling.assertCurrent()); returned = assertSources(); }
               catch { throw new DomainError(409, 'first_plan_sources_changed'); }
               if (returned !== null && (typeof returned === 'object' || typeof returned === 'function') &&
                   typeof (returned as { then?: unknown }).then === 'function') {
@@ -107,16 +112,25 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
               selection.status === 'infeasible' ? 'first_plan_infeasible' : 'first_plan_blocked',
               'No qualified plan was saved.', { status: selection.status, gapCodes: gapCodes(selection.gaps.map(gap => gap.code)) });
             const provenance = boundedProvenance(selection.trace, confirmation);
-            const plan = 'schema' in selection.plan ? domain.createSourcePlan(actor.accountId, selection.plan) : domain.createPlan(actor.accountId, selection.plan);
-            currentSources();
-            if (afterPlanWrite) {
+            const written = (plan: SavedPlan) => {
+              if (!afterPlanWrite) return;
               const effect: unknown = afterPlanWrite(actor, plan);
               if (effect !== null && (typeof effect === 'object' || typeof effect === 'function') && typeof (effect as { then?: unknown }).then === 'function') {
                 void Promise.resolve(effect).catch(() => {});
                 throw new DomainError(503, 'synchronous_first_plan_write_hook_required');
               }
               currentSources();
+            };
+            for (const sibling of siblings) {
+              const other = selectFirstPlan({ context: current, confirmation: { accountId: actor.accountId, ...confirmation },
+                candidates: sibling.candidates }, sibling.ports);
+              if (other.status !== 'ready') throw new DomainError(422, 'first_plan_blocked', 'No qualified plan was saved.',
+                { status: other.status, gapCodes: gapCodes(other.gaps.map(gap => gap.code)) });
+              written(domain.createPlan(actor.accountId, other.plan));
             }
+            const plan = 'schema' in selection.plan ? domain.createSourcePlan(actor.accountId, selection.plan) : domain.createPlan(actor.accountId, selection.plan);
+            currentSources();
+            written(plan);
             return { status: 201, body: { plan, provenance } };
           }));
         const receipt = firstPlanReceiptSchema.safeParse(result.body);
@@ -131,7 +145,7 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
         captured = error.context;
       }
       let prepared: PreparedFirstPlan | PreparedSourceFirstPlan;
-      try { prepared = await prepare!(actor, captured); }
+      try { prepared = await prepare!(actor, captured, { rotation: workouts === 'rotation-v1' }); }
       catch {
         assertActive(db, actor);
         context(actor, confirmation);

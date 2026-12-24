@@ -34,6 +34,7 @@ const { ApiError } = load('../../api/transport.ts', unexpected);
 const model = load('model.ts', name => name === '../../api/client' ? { ApiError }
   : name === '../cues/CuesScreen' ? { normalizeCues: unexpected } : unexpected(name));
 const copy = load('copy.ts', unexpected);
+const progression = load('progression.ts', unexpected);
 const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
 const helpers = {};
 for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'legacyHistory', 'legacyStats', 'legacyDetail', 'freezePlan']) {
@@ -91,7 +92,7 @@ function fixture(startWorkout, accountId = 'account-1') {
   resources.sourceTraining = async () => resources;
   const ctx = { resources, appMode: 'basic', account: { accountId, profile: { name: 'Owner' }, preferences: { loadUnit: 'kg' } },
     plans, storedPlans: plans, sessionGeneration: accountId, isCurrentSession: () => true, activePlan: plans[0], exercises: [], reload: async () => { calls.reload++; } };
-  const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
+  const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...progression, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
     ...feedback,
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',

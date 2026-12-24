@@ -143,5 +143,135 @@
    ]
   ],
   "perSide": true
+ },
+ "starter-db-split-squat": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ],
+  "perSide": true
+ },
+ "starter-db-shoulder-press": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ]
+ },
+ "starter-db-wide-row": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ]
+ },
+ "starter-db-side-raise": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ]
+ },
+ "starter-db-curl": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ]
+ },
+ "starter-db-triceps": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ]
+ },
+ "starter-barbell-deadlift": {
+  "anyOf": [
+   [
+    "barbell"
+   ]
+  ]
+ },
+ "starter-leg-extension": {
+  "anyOf": [
+   [
+    "machines"
+   ]
+  ]
+ },
+ "starter-shoulder-press": {
+  "anyOf": [
+   [
+    "machines"
+   ]
+  ]
+ },
+ "starter-pulldown": {
+  "anyOf": [
+   [
+    "machines"
+   ]
+  ]
+ },
+ "starter-band-curl": {
+  "anyOf": [
+   [
+    "bands"
+   ]
+  ]
+ },
+ "starter-band-overhead": {
+  "anyOf": [
+   [
+    "bands"
+   ]
+  ]
+ },
+ "starter-band-pulldown": {
+  "anyOf": [
+   [
+    "bands"
+   ]
+  ]
+ },
+ "starter-split-squat": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ],
+  "perSide": true
+ },
+ "starter-single-leg-bridge": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ],
+  "perSide": true
+ },
+ "starter-pike-push-up": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ]
+ },
+ "starter-dead-bug": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ],
+  "perSide": true
+ },
+ "starter-prone-pull": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ]
  }
 }

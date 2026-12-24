@@ -110,7 +110,7 @@ test('a confirmed starter uses the saved plan and only leaves once on an explici
   expect(f.generator).not.toHaveBeenCalled();
   expect(f.calls.map(call => call.path)).toEqual(['POST /v1/me/onboarding/complete', 'GET /v1/me', 'POST /v1/plans/first']);
   expect(f.calls[0].body).toEqual({ expectedRevision: 6 });
-  expect(f.calls[2].body).toEqual(confirmation);
+  expect(f.calls[2].body).toEqual({ ...confirmation, workouts: 'rotation-v1' });
   expect(f.calls[2].key).toBeTruthy();
   expect(f.calls[2].key).not.toEqual(f.calls[0].key);
 });

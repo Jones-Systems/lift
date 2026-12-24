@@ -7,7 +7,7 @@ import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../src/api/transport';
 import { FoundationProvider } from '../../src/features/shared/foundation';
-import { START_GUIDE, targetLoad } from '../../src/features/shared/copy';
+import { startGuide, targetLoad } from '../../src/features/shared/copy';
 import { TC } from '../../src/features/training/copy';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
@@ -43,7 +43,7 @@ const savedSet = (setNumber: number, reps = 8): PerformedSet =>
 
 type Call = { route: string; key: string | null; body: Record<string, unknown> };
 /** One synthetic server that keeps receipts by key, like the API. `lose` drops the reply before or after the write applies. */
-function server(unset = false) {
+function server(unset = false, earlier: WorkoutSession[] = []) {
   const target = { ...plan.items[0]!, ...(unset && { targetKg: 0 }) };
   let session: WorkoutSession = { id: 'session', revision: 3, planId: plan.id, planRevision: plan.revision, status: 'active',
     planSnapshot: { ...plan, items: [target] }, occurrences: [{ id: 'occ', itemId: 'item', exerciseId: 'row', position: 0, target }],
@@ -65,7 +65,7 @@ function server(unset = false) {
   };
   const fetcher = async (url: unknown, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
-    if (route === 'GET /v1/history') return json({ items: [session], nextBefore: null });
+    if (route === 'GET /v1/history') return json({ items: [session, ...earlier], nextBefore: null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     if (route === 'GET /v1/workout-sessions/session') return json(session);
@@ -195,10 +195,24 @@ test('an unset weight asks the person to find one and says how, until the first 
   expect(targetLoad(10, 'kg', 'Each dumbbell')).toBe('10 kg');
   await openWorkout(server(true));
   expect(screen.getByTestId('a-workout-target')).toHaveTextContent(/choose your weight/);
-  expect(screen.getByTestId('a-workout-start-guide')).toHaveTextContent(START_GUIDE.weight);
+  expect(screen.getByTestId('a-workout-start-guide')).toHaveTextContent(startGuide('weight', 6, 8));
   await press('a-workout-primary');
   expect(screen.getByTestId('a-workout-start-guide')).toBeTruthy(); // 0 kg is not a chosen weight, so nothing was saved
   await fireEvent.press(screen.getByRole('button', { name: 'Increase Weight, kg' }));
   await press('a-workout-primary');
   expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
+});
+
+test('the next workout fills in last time and says so, and the first set can be saved as it stands', async () => {
+  const finished = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  const target = { ...plan.items[0]!, targetKg: 0 };
+  const before: WorkoutSession = { id: 'before', revision: 5, planId: plan.id, planRevision: plan.revision, status: 'completed',
+    planSnapshot: { ...plan, items: [target] }, occurrences: [{ id: 'old', itemId: 'item', exerciseId: 'row', position: 0, target }],
+    sets: [1, 2, 3].map(n => ({ ...savedSet(n, 7), id: `old-${n}`, occurrenceId: 'old', weightKg: 20 })), startedAt: finished, completedAt: finished };
+  const backend = server(true, [before]);
+  await openWorkout(backend);
+  expect(screen.getByTestId('a-workout-next')).toHaveTextContent('Last time: 20 kg for 7, 7, 7 reps. Use 20 kg again and add a rep to any set below 8.');
+  expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
+  await press('a-workout-primary');
+  expect(sets(backend)[0]!.body).toMatchObject({ reps: 8, weightKg: 20 });
 });
