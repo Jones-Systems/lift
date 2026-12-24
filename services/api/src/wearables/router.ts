@@ -5,7 +5,8 @@ import { WearableError, fail, integer, text } from './validation.js';
 export type HealthRequest = { method:string; path:string; query:URLSearchParams; key?:string; body?:unknown };
 // Root resolves authentication and bounds JSON size before dispatch; this is not a mounted server.
 // The checkpoint port is read-only: it lets a phone resume from the position this server has committed.
-export function createHealthRouter(service:WearablesService,checkpoint?:(binding:HealthKitCheckpointBinding)=>HealthKitCheckpoint) {
+export function createHealthRouter(service:WearablesService,checkpoint?:(binding:HealthKitCheckpointBinding)=>HealthKitCheckpoint,
+  exportPage?:(ctx:AccountContext,after:string)=>unknown) {
   return (ctx:AccountContext,request:HealthRequest):{status:number;body:unknown}=>{
     try {
       const {method,path,body}=request;
@@ -14,6 +15,8 @@ export function createHealthRouter(service:WearablesService,checkpoint?:(binding
       if(method==='GET'&&path==='/v1/health/capabilities') result=service.capabilities();
       else if(method==='GET'&&path==='/v1/health/summary') result=service.summary(ctx,text(request.query.get('from')),text(request.query.get('to')));
       else if(method==='GET'&&path==='/v1/health/connections') result={items:service.connections(ctx)};
+      // Carries on from the position an account export's manifest gives when it could not hold every measure.
+      else if(method==='GET'&&path==='/v1/health/export'&&exportPage) result=exportPage(ctx,text(request.query.get('after'),4096));
       else if(method==='GET'&&path==='/v1/health/connections/healthkit/checkpoint'&&checkpoint) {
         const q=(name:string)=>text(request.query.get(name)),connectionId=q('connectionId'),digits=q('generation');
         const generation=integer(/^\d+$/.test(digits)?Number(digits):null);
