@@ -162,7 +162,9 @@ export type BodyPrivacySummary =
   | { status: 'unavailable'; reason: string }
   | { status: 'loading' }
   | { status: 'error'; error: ApiError }
-  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow };
+  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow;
+      /** True only when this build offers Body Scan, whose results a person can save and delete. */
+      bodyScan?: boolean };
 
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
