@@ -9,7 +9,7 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.5,
+    "grip": 1.65,
     "from": "hang",
     "to": {
       "chest": [
@@ -37,7 +37,7 @@
     "knee": 22,
     "pelvis": 56,
     "lumbar": 5,
-    "neck": -14,
+    "neck": -26,
     "retract": [
       -8,
       20

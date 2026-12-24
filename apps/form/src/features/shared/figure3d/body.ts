@@ -13,7 +13,7 @@ export type AnatomyHeader = {
 };
 export const FINGERS = ['i', 'm', 'r', 'l'] as const;
 
-export type Arm = { gh: Vec; elbow: Vec; radHead: Vec; wrist: Vec; elbowAxis: Vec; pronAxis: Vec; hand: Quat; grip: Vec; palm: Vec; /** How each finger lies at rest: sideways spread, then the bend already in its first two joints, in degrees. */ fingers: Record<string, [number, number, number]>; upper: number; humerus: Quat };
+export type Arm = { gh: Vec; elbow: Vec; radHead: Vec; wrist: Vec; elbowAxis: Vec; pronAxis: Vec; hand: Quat; grip: Vec; palm: Vec; /** How each finger lies at rest: for its first bone and then the rest, how far it strays sideways and how far it is already bent, in degrees. */ fingers: Record<string, [number, number][]>; upper: number; humerus: Quat };
 export type Leg = { hip: Vec; knee: Vec; ankle: Vec; toe: Vec; kneeAxis: Vec; thigh: number; shank: number; femur: Quat; tibia: Quat; yaw: number; heel: Vec; mid: Vec };
 export type Body = { names: string[]; parent: number[]; rest: Record<string, Vec>; arm: Record<Side, Arm>; leg: Record<Side, Leg>; mark: Record<string, Vec>; biacromial: number; hipWidth: number; /** Depth of the trunk surface at a rest height. */ front: (y: number) => number; back: (y: number) => number };
 
@@ -49,7 +49,8 @@ export function createBody(header: AnatomyHeader): Body {
     for (const f of FINGERS) {
       const [a, b] = [1, 2].map((i) => { const d = sub(rest[f + (i + 1) + S], rest[f + i + S]); return [dot(d, x), -dot(d, y), dot(d, z)]; }), deg = 180 / Math.PI;
       const bend = (d: number[]) => Math.atan2(d[2], Math.hypot(d[0], d[1])) * deg;
-      fingers[f] = [Math.atan2(a[0], a[1]) * deg, bend(a), bend(b) - bend(a)];
+      const aside = (d: number[]) => Math.atan2(d[0], d[1]) * deg;
+      fingers[f] = [[aside(a), bend(a)], [aside(b), bend(b)], [aside(b), bend(b)]];
     }
     arm[S] = {
       fingers,

@@ -8,7 +8,7 @@
   },
   "hands": {
     "mode": "fixedBar",
-    "grip": 1.45
+    "grip": 1.65
   },
   "load": {
     "kind": "none",
@@ -32,7 +32,7 @@
   "pose": {
     "elbow": [
       10,
-      117
+      110
     ],
     "pelvis": [
       -2,

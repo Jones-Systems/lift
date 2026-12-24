@@ -81,6 +81,9 @@ function solveGirdle(body: Body, bones: Bones, S: Side, elevation: number, s: Sh
   return at(body, bones, 'scap' + S, body.rest['hum' + S]);
 }
 
+/** Share of a forearm's sideways lean that the hand takes up by letting the bar cross the palm at a slant. */
+const DIAGONAL = 0.6;
+
 /** Elbow angle of an arm the engine calls straight. Fully locked would leave the solve no room to correct. */
 const STRAIGHT = 5 * RAD;
 
@@ -102,8 +105,10 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
   for (let i = 0; i < 48; i += 1) {
     const gh = solveGirdle(body, bones, S, elevation, shoulder);
     bones['hum' + S] = { r: bones['scap' + S].r, p: gh };
-    // Hand square to the bar, bent back from the forearm by the wrist extension.
-    const y = hand.flat ?? rotate(turn(across, hand.wristExtension), reject(toward, across));
+    // The bar may lie a little diagonally across the palm, as in any real grip, so the hand turns part of the way to
+    // the forearm and the wrist is spared most of the sideways bend. Then it bends back by the wrist extension.
+    const lean = clamp(DIAGONAL * Math.asin(clamp(dot(toward, across), -1, 1)) / RAD, -14, 14) * RAD;
+    const y = hand.flat ?? add(scale(rotate(turn(across, hand.wristExtension), reject(toward, across)), Math.cos(lean)), scale(across, Math.sin(lean)));
     const handR = mul(frame(y, across), inv(arm.hand));
     const wrist = sub(hand.at, rotate(handR, sub(hold, arm.wrist)));
     // Pronation carries the wrist around the ulna, so the forearm line is measured after it.
@@ -123,7 +128,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
     bones['hand' + S] = { r: handR, p: e.end };
     // Near straight, a hair of reach swings the elbow by many degrees, and a wrist that chased the forearm would
     // feed that swing back in. There the hand and shoulder blade follow the shoulder-to-hold line, which barely moves.
-    const x = clamp((len(sub(hand.at, gh)) / (arm.upper + fore + len(sub(hold, arm.wrist))) - 0.8) / 0.12, 0, 1), taut = x * x * (3 - 2 * x);
+    const x = clamp((len(sub(hand.at, gh)) / (arm.upper + fore + len(sub(hold, arm.wrist))) - 0.94) / 0.055, 0, 1), taut = x * x * (3 - 2 * x);
     const line = unit(mix(unit(sub(elbow, e.end)), unit(sub(gh, hand.at)), taut)), raised = armElevation(bones, S, elbow) * (1 - taut) + armElevation(bones, S, hand.at) * taut;
     const change = len(sub(line, toward)) + Math.abs(raised - elevation) * RAD;
     if (i > 2 && change < 1e-5) break;
@@ -185,19 +190,21 @@ export function curl(body: Body, bones: Bones, S: Side, open: boolean): void {
   const axis = rotate(body.arm[S].hand, X);
   const front = rotate(body.arm[S].hand, Z);
   for (const f of FINGERS) {
-    // Closed fingers lie side by side and wrap the bar; the hand was sculpted relaxed, with its fingers apart.
-    const [spread, first, second] = body.arm[S].fingers[f], joints = open ? [6 - first, 8 - second, 4] : [62 - first, 92 - second, 48];
+    // Closed fingers lie side by side and wrap the bar; the hand was sculpted relaxed, with its fingers apart. Each bone
+    // is set from the hand and not from the bone before it, so the whole finger curls in one plane.
+    const wrap = open ? [6, 14, 18] : [64, 158, 226];
     let parent = 'hand' + S;
-    for (let i = 0; i < 3; i += 1) {
-      const name = f + (i + 1) + S, bend = turn(axis, -joints[i]);
-      bones[name] = { r: mul(bones[parent].r, i || open ? bend : mul(bend, turn(front, -spread))), p: at(body, bones, parent, body.rest[name]) };
+    body.arm[S].fingers[f].forEach(([aside, bent], i) => {
+      const name = f + (i + 1) + S, bend = turn(axis, bent - wrap[i]);
+      bones[name] = { r: mul(bones['hand' + S].r, open ? bend : mul(bend, turn(front, -aside))), p: at(body, bones, parent, body.rest[name]) };
       parent = name;
-    }
+    });
   }
   const palmZ = rotate(body.arm[S].hand, Z), palmY = rotate(body.arm[S].hand, Y);
   const k = S === 'L' ? 1 : -1;
   let parent = 'hand' + S;
-  for (const [name, flex, opp] of (open ? [['thA', 0, 0], ['thB', 6, 0], ['thC', 4, 0]] : [['thA', 24, 46], ['thB', 22, 12], ['thC', 40, 0]]) as [string, number, number][]) {
+  // The thumb goes round the bar the other way and rests over the index and middle fingers.
+  for (const [name, flex, opp] of (open ? [['thA', 0, -24], ['thB', 0, -6], ['thC', 0, 0]] : [['thA', -29, 33], ['thB', 60, 22], ['thC', 65, 0]]) as [string, number, number][]) {
     bones[name + S] = { r: mul(bones[parent].r, mul(turn(palmY, -k * opp), mul(turn(palmZ, -k * flex), turn(axis, -flex * 0.5)))), p: at(body, bones, parent, body.rest[name + S]) };
     parent = name + S;
   }
@@ -239,7 +246,7 @@ export function centreOfMass(body: Body, bones: Bones, load: readonly { at: Vec;
   return scale(sum, 1 / total);
 }
 
-export type Angles = { hip: number; knee: number; ankle: number; hipAbduction: number; shoulder: number; shoulderPlane: number; elbow: number; wrist: number; pronation: number; scapula: number };
+export type Angles = { hip: number; knee: number; ankle: number; hipAbduction: number; shoulder: number; shoulderPlane: number; elbow: number; wrist: number; /** Sideways bend of the wrist, toward the thumb or the little finger. */ deviation: number; pronation: number; scapula: number };
 
 /** Anatomical angles for one side, standing upright = 0, flexion and dorsiflexion positive. */
 export function measure(body: Body, bones: Bones, S: Side): Angles {
@@ -261,7 +268,7 @@ export function measure(body: Body, bones: Bones, S: Side): Angles {
     hipAbduction: Math.asin(clamp(thigh[0] * k, -1, 1)) / RAD,
     shoulder: angle(humerus, [0, -1, 0]), shoulderPlane: Math.atan2(humerus[2], humerus[0] * k) / RAD,
     elbow: angle(sub(bones['ulna' + S].p, bones['hum' + S].p), sub(bones['hand' + S].p, bones['ulna' + S].p)),
-    wrist: angle(f, h), pronation: twist(mul(inv(bones['ulna' + S].r), bones['rad' + S].r), body.arm[S].pronAxis) * k,
+    wrist: angle(f, h), deviation: Math.abs(Math.asin(clamp(dot(f, rotate(bones['hand' + S].r, rotate(body.arm[S].hand, X))), -1, 1))) / RAD, pronation: twist(mul(inv(bones['ulna' + S].r), bones['rad' + S].r), body.arm[S].pronAxis) * k,
     scapula: twist(scap, Z) * k,
   };
 }

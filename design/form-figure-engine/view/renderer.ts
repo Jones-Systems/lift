@@ -20,7 +20,7 @@ const SHADOW = 2048;
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec2 aTint; layout(location=4) in float aFibre;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist;
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4];
 out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead, vFibre; out vec2 vTint; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
@@ -30,11 +30,12 @@ void main(){
   vTint=aTint; vec3 at=aPos; vFibre=aFibre;
   vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
   // Averaging matrices flattens a twisted limb like a sweet wrapper. The forearm turns its palm by up to 160 degrees,
-  // so there the rotations are averaged instead, about the line from elbow to wrist, which keeps it round.
+  // so there the rotations are averaged instead. Its core stays on the straight line from elbow to wrist (uFore): the two
+  // forearm bones turn about different centres, and averaging where they put it would bow the arm outward.
   if(aExtra.z>.5){
     vec3 side=vec3(aPos.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
     if(k>0.){ vec4 a=turn(aJi.x), q=a*aJw.x, b; b=turn(aJi.y); q+=b*aJw.y*(dot(a,b)<0.?-1.:1.); b=turn(aJi.z); q+=b*aJw.z*(dot(a,b)<0.?-1.:1.); b=turn(aJi.w); q+=b*aJw.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
-      vec3 c=E+A*clamp(t,0.,1.); vPos=mix(vPos,vec4(c,1.)*m+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
+      vec3 c=E+A*clamp(t,0.,1.); int s=aPos.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
   vRest=aPos; vAo=aExtra.x; vEdge=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
 }`;
 // vRest is the body standing still, so clothes and face stay put as it moves.
@@ -201,6 +202,8 @@ export class FormRenderer {
   /** Brings colours and framing in line with a frame. `render` does this too; call it first when cameras depend on `fit`. */
   follow(frame: PlayerFrame): void { if (!this.lost && frame.track && frame.track !== this.shown) this.setTrack(frame.track); }
 
+  /** Elbow and wrist centres of both arms in the frame being drawn. */
+  private readonly fore = new Float32Array(12);
   private writePose(row: Float32Array): void {
     // The body was sculpted with its arms a little out and its palms turned in, the middle of what joints do, so skin
     // stretches least. The engine counts from its own rest pose; `bind` is the step between the two.
@@ -212,6 +215,7 @@ export class FormRenderer {
       P.set([x, y, z, w], q + 12);
       for (let r = 0; r < 3; r += 1) { P[q + r * 4] = m[r * 3]; P[q + r * 4 + 1] = m[r * 3 + 1]; P[q + r * 4 + 2] = m[r * 3 + 2]; P[q + r * 4 + 3] = row[o + 4 + r] - (m[r * 3] * c[0] + m[r * 3 + 1] * c[1] + m[r * 3 + 2] * c[2]); }
     }
+    ['ulnaL', 'handL', 'ulnaR', 'handR'].forEach((n, i) => { const o = names.indexOf(n) * STRIDE + 4; this.fore.set([row[o], row[o + 1], row[o + 2]], i * 3); });
     const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, names.length * 4, 1, gl.RGBA, gl.FLOAT, P);
   }
@@ -234,6 +238,13 @@ export class FormRenderer {
   private posed(v: number, out: number[]): void {
     const { base, bones, weights } = this.figure, P = this.palette, x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; out[0] = out[1] = out[2] = 0;
     for (let k = 0; k < 4; k += 1) { const w = weights[v * 4 + k] / 255, q = bones[v * 4 + k] * 16; if (w) for (let r = 0; r < 3; r += 1) out[r] += w * (P[q + r * 4] * x + P[q + r * 4 + 1] * y + P[q + r * 4 + 2] * z + P[q + r * 4 + 3]); }
+    // The forearm's core is held on the line from elbow to wrist, as in the shader.
+    const { names } = this.body, side = x > 0 ? 'L' : 'R', ulna = names.indexOf('ulna' + side), rad = names.indexOf('rad' + side); let own = 0;
+    for (let k = 0; k < 4; k += 1) if (bones[v * 4 + k] === ulna || bones[v * 4 + k] === rad) own += weights[v * 4 + k] / 255;
+    if (own < 0.5) return;
+    const E = this.figure.bind[ulna], H = this.figure.bind[names.indexOf('hand' + side)], A = [H[0] - E[0], H[1] - E[1], H[2] - E[2]], t = Math.min(1, Math.max(0, ((x - E[0]) * A[0] + (y - E[1]) * A[1] + (z - E[2]) * A[2]) / (A[0] ** 2 + A[1] ** 2 + A[2] ** 2)));
+    const f = this.fore, s = x > 0 ? 0 : 6, c = [E[0] + A[0] * t, E[1] + A[1] * t, E[2] + A[2] * t], full = smooth(0, 0.16, t);
+    for (let r = 0; r < 3; r += 1) { let was = 0; for (let k = 0; k < 4; k += 1) { const q = bones[v * 4 + k] * 16; was += weights[v * 4 + k] / 255 * (P[q + r * 4] * c[0] + P[q + r * 4 + 1] * c[1] + P[q + r * 4 + 2] * c[2] + P[q + r * 4 + 3]); } out[r] += full * (f[s + r] + (f[s + 3 + r] - f[s + r]) * t - was); }
   }
   /** A point of the body in canvas pixels, and how squarely it faces the camera: 1 is straight on, below 0 is hidden. */
   project(v: number, view: View): { x: number; y: number; facing: number; depth: number } {
@@ -297,7 +308,7 @@ export class FormRenderer {
   }
   private jointAt(name: string): number[] { return this.figure.bind[this.body.names.indexOf(name)].slice(0, 3); }
   private draw(p: Prog, body: WebGLVertexArrayObject, vp: M4, svp: M4): void {
-    const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.jointAt('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.jointAt('handL'));
+    const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.jointAt('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.jointAt('handL')); gl.uniform3fv(p.u('uFore'), this.fore);
     gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, this.figure.indices.length, gl.UNSIGNED_INT, 0);
   }
   private floor(track: Track, row: Float32Array, vp: M4, svp: M4, look: Look): void {

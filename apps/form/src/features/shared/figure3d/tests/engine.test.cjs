@@ -159,6 +159,23 @@ test('the player hands on every number a view draws from', () => {
   }
 });
 
+test('a loaded wrist stays in line with the forearm, and the thumb closes round the bar', () => {
+  for (const id of ids.filter(i => files[i].hands.mode === 'bar' || files[i].hands.mode === 'fixedBar')) {
+    const clip = createClip(body, files[id]);
+    for (let i = 0; i < 60; i += 1) {
+      const p = clip.pose(i / 60), bar = p.props.bar ?? p.props.fixedBar;
+      for (const S of ['L', 'R']) {
+        assert.ok(p.angles[S].deviation < 10, `${id}: the wrist is bent ${p.angles[S].deviation.toFixed(0)} degrees sideways`);
+        // The thumb's last joint is beside the bar, on the index finger's side of the hand.
+        const t = p.bones['thC' + S].p, near = Math.hypot(t[1] - bar[1], t[2] - bar[2]), x = Math.abs(t[0]);
+        assert.ok(near > 0.02 && near < 0.045, `${id}: the thumb is ${(near * 1000).toFixed(0)} mm from the bar`);
+        const index = Math.abs(p.bones['i1' + S].p[0]), little = Math.abs(p.bones['l1' + S].p[0]);
+        assert.ok(Math.abs(x - index) < Math.abs(x - little), `${id}: the thumb crosses the palm`);
+      }
+    }
+  }
+});
+
 test('the audit catches movements a body cannot do', () => {
   const far = copy('reverse-lunge');
   far.feet.rear.back = [[0, 0], [0.3, 1.2], [1, 1.2]];
@@ -172,8 +189,11 @@ test('the audit catches movements a body cannot do', () => {
   Object.assign(rack.pose, { retract: 14, elevate: 0, wrist: 22 });
   assert.ok(audit(body, rack).findings.some(f => f.code === 'forearm'));
   const press = copy('overhead-press');
-  press.hands.grip = 1.3; press.hands.from = { chest: [0.262, 0.015] }; press.elbows[0] = [0.4, -1, 0.8]; press.pose.wrist = [26, 10];
+  press.hands.grip = 1.3; press.hands.from = { chest: [0.262, 0.015] }; press.elbows[0] = [0, -1, 0.8]; press.pose.wrist = [26, 10];
   assert.ok(audit(body, press).findings.some(f => f.code === 'elbow-in'));
+  // Hands so close that the forearms lean in and the wrists have to make up for it.
+  const narrow = copy('pull-up'); narrow.hands.grip = 0.9;
+  assert.ok(audit(body, narrow).findings.some(f => f.code === 'wrist-side'));
 });
 
 test('bad files are refused with a reason, and never throw', () => {

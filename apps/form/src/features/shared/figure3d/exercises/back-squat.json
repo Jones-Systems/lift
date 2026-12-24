@@ -9,7 +9,7 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.7,
+    "grip": 1.6,
     "from": "back",
     "to": "back"
   },
@@ -47,7 +47,7 @@
     ],
     "neck": [
       -6,
-      -22
+      -30
     ],
     "retract": 24,
     "wrist": 5,
