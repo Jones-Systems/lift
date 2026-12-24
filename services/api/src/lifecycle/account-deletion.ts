@@ -1,14 +1,21 @@
 import { DomainError } from '../errors.js';
 import { hash, type Sqlite } from '../storage.js';
+import { lifecycleTableCoverage } from './coverage.js';
 import { suppressionAuthority } from './guards.js';
 import { issueLocalPurgeAuthority } from './purge-executor.js';
 import type { AccountLifecycle } from './service.js';
+import type { AccountContext, LifecycleAdapter } from './types.js';
 
 // Finishes a confirmed whole-account deletion: scoped local purge, then identity erasure and the completion record in
 // one transaction. Every step is synchronous, makes no network call and can be repeated after an interruption.
 // Only password accounts are offered deletion. Account linking is off, so a password account never has an Apple or
 // Google sign-in to revoke; a request that somehow finds one stays pending instead of claiming a revocation.
-export type AccountDeletionConfiguration = Readonly<{ acceptRequests: boolean }>;
+export type AccountDeletionConfiguration = Readonly<{ acceptRequests: boolean;
+  /** The one ledger this database may be used with. */
+  ledgerId: string;
+  /** Notes the ledger's length beside the database, so an older copy of the ledger is noticed. */
+  witnessLedger: () => void }>;
+export type AccountDeletionOffer = 'offered' | 'passwordRequired' | 'communityHeld' | 'unavailable';
 export type AccountDeletionResult = Readonly<{ requestId: string; complete: boolean; pendingCategories: readonly string[] }>;
 export type AccountDeletionReport = (event: Readonly<{ requestId: string | null; code: string }>) => void;
 type RequestRow = { id: string; account_id: string; phase: string };
@@ -17,11 +24,14 @@ const terminal = new Set(['complete', 'retained', 'not_applicable']);
 const otpTypes = ['email-verification', 'sign-in', 'forget-password'] as const;
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
-// What stays after a completed deletion: the anonymous account ID with its deletion record, module markers that keep
-// the ID closed, and purchase records. Any other row that still names the account stops completion.
+// What stays after a completed deletion: the account ID without a name or email, its deletion record, module markers
+// that keep the ID closed, and purchase records, which stay linked to that ID. Any other row that still names the
+// account stops completion.
 const retainedTables = new Set(['form_accounts', 'account_lifecycle', 'account_deletion_requests', 'usage_suppressions', 'bug_intake_suppression']);
 const purchaseRecords = 'apple_purchase_';
 const community = 'community_';
+export const ledgerBindingTable = 'account_deletion_ledger';
+const classified = new Set(lifecycleTableCoverage.map(row => row.table));
 
 export function tombstoneEmail(authUserId: string): string {
   return `deleted-${hash(`form-deleted-identity-v1:${authUserId}`).slice(0, 40)}@deleted.invalid`;
@@ -45,34 +55,88 @@ function communityMentions(db: Sqlite, accountId: string, authUserId: string): b
     !!db.prepare(`SELECT 1 FROM ${quote(table)} WHERE ${columns(db, table)
       .map(name => `instr(${quote(name)},@accountId)>0 OR instr(${quote(name)},@authUserId)>0`).join(' OR ')} LIMIT 1`).get({ accountId, authUserId }));
 }
+/** Columns that can hold an account: any reference to an account or user row, whatever its name, and the usual names. */
+function accountColumns(db: Sqlite, table: string): string[] {
+  const references = db.prepare("SELECT \"from\" name FROM pragma_foreign_key_list(?) WHERE \"table\" IN('form_accounts','user')").all(table) as { name: string }[];
+  return [...new Set([...references.map(row => row.name), ...columns(db, table).filter(name => /account_?id$|user_?id$/i.test(name))])];
+}
+/** Nobody has said what deletion does with this table's rows, so no deletion can claim to have covered them. */
+export function unclassifiedTable(db: Sqlite): string | undefined {
+  return tables(db).find(name => !classified.has(name));
+}
 function residualTable(db: Sqlite, accountId: string, authUserId: string): string | undefined {
   return tables(db).filter(name => !retainedTables.has(name) && !name.startsWith(purchaseRecords) && !name.startsWith(community))
-    .find(table => columns(db, table).filter(name => /account_?id$|user_?id$/i.test(name))
+    .find(table => accountColumns(db, table)
       .some(name => !!db.prepare(`SELECT 1 FROM ${quote(table)} WHERE ${quote(name)} IN(?,?) LIMIT 1`).get(accountId, authUserId)));
+}
+
+/** Says whether this account can be deleted here. Community has no approved rules for shared posts and groups, so an
+ *  account with any Community data is held before anything is closed or removed. */
+export function deletionOffer(db: Sqlite, accountId: string, authUserId: string): AccountDeletionOffer {
+  if (!deletionEligible(db, authUserId)) return 'passwordRequired';
+  if (unclassifiedTable(db)) return 'unavailable';
+  return communityMentions(db, accountId, authUserId) ? 'communityHeld' : 'offered';
+}
+
+/** Stands in for the Community adapter while deletion is on. That adapter closes an owner's groups and blanks other
+ *  people's posts; this one never writes. The closed account itself already blocks every Community action. */
+export function createCommunityHoldAdapter(db: Sqlite): LifecycleAdapter {
+  const named = (accountId: string) => {
+    const row = db.prepare('SELECT auth_user_id authUserId FROM form_accounts WHERE id=?').get(accountId) as { authUserId: string } | undefined;
+    return communityMentions(db, accountId, row?.authUserId ?? accountId);
+  };
+  const held = { status: 'pending', reason: 'community_retention_undecided' } as const, complete = { status: 'complete' } as const;
+  return Object.freeze({ category: 'community',
+    inventory: (context: AccountContext) => ({ category: 'community', ...(named(context.accountId) ? held : { ...complete, count: 0 }) }),
+    export: (context: AccountContext) => ({ category: 'community', ...(named(context.accountId) ? held : complete) }),
+    suppress: () => complete, verifySuppressed: () => complete,
+    purge: (_requestId: string, accountId: string) => named(accountId) ? held : complete,
+  } satisfies LifecycleAdapter);
 }
 
 export class AccountDeletionExecutor {
   private readonly reported = new Set<string>();
-  constructor(private readonly db: Sqlite, private readonly lifecycle: AccountLifecycle,
+  // Starts true, so a restart also repeats a cleanup that the last process could not finish.
+  private logUncleared = true;
+  constructor(private readonly db: Sqlite, private readonly lifecycle: AccountLifecycle, private readonly configuration: AccountDeletionConfiguration,
     private readonly report: AccountDeletionReport = () => {}, private readonly clock: () => number = Date.now) {
     // Overwrite freed pages so removed rows do not linger as readable bytes in the database file.
     db.pragma('secure_delete = ON');
+    db.transaction(() => {
+      db.exec(`CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`);
+      db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(configuration.ledgerId);
+      if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== configuration.ledgerId) throw new Error('This database uses another account deletion ledger.');
+    }).immediate();
   }
 
   run(requestId: string): AccountDeletionResult {
     const row = this.request(requestId);
     if (row.phase === 'awaiting_reauthentication') throw new DomainError(409, 'deletion_not_confirmed');
     if (row.phase === 'complete') return Object.freeze({ requestId, complete: true, pendingCategories: [] });
+    // A restored backup can bring back an account that is already closed. The same holds apply before removing anything.
+    const { authUserId } = this.db.prepare('SELECT auth_user_id authUserId FROM form_accounts WHERE id=?').get(row.account_id) as { authUserId: string };
+    if (communityMentions(this.db, row.account_id, authUserId)) return Object.freeze({ requestId, complete: false, pendingCategories: ['community'] });
+    if (unclassifiedTable(this.db)) throw new DomainError(503, 'account_deletion_unclassified_table');
     this.lifecycle.purgeLocal(issueLocalPurgeAuthority(this.lifecycle, { requestId, operationId: `account-deletion:${requestId}` }));
     const result = this.finalize(requestId);
-    // Best effort: a busy reader only delays when the log is folded back into the database file.
-    try { this.db.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* The next checkpoint covers it. */ }
+    this.logUncleared = true; this.clearLog();
     return result;
+  }
+  /** Empties the database log, which can still hold removed rows. A busy reader prevents it, so resume tries again. */
+  private clearLog(): void {
+    if (!this.logUncleared) return;
+    this.attempt(null, () => {
+      const [state] = this.db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
+      if (state?.busy !== 0) throw new DomainError(503, 'account_deletion_log_not_cleared');
+      this.logUncleared = false;
+    });
   }
 
   /** Finishes every interrupted request. One request that fails never holds back another. */
   resume(): void {
+    this.attempt(null, () => this.configuration.witnessLedger());
     this.attempt(null, () => this.lifecycle.reconcileRestore());
+    this.attempt(null, () => this.eraseUnmapped());
     // Expired sign-in codes can name an address the account no longer uses.
     this.attempt(null, () => { this.db.prepare('DELETE FROM verification WHERE expiresAt<=?').run(this.clock()); });
     this.attempt(null, () => {
@@ -80,10 +144,12 @@ export class AccountDeletionExecutor {
         .all() as { id: string }[];
       for (const row of pending) this.finish(row.id);
     });
+    this.clearLog();
   }
 
   /** Runs one confirmed request. A failure is reported and retried by the next resume, never thrown. */
   finish(requestId: string): void {
+    this.attempt(null, () => this.configuration.witnessLedger());
     this.attempt(requestId, () => {
       const { complete, pendingCategories } = this.run(requestId);
       if (!complete) this.signal(requestId, `account_deletion_waiting:${pendingCategories.join(',')}`);
@@ -141,6 +207,15 @@ export class AccountDeletionExecutor {
     }).immediate();
   }
 
+  /** A backup made between sign-up and first use holds a closed account's sign-in without its account row. */
+  private eraseUnmapped(): void {
+    this.db.transaction(() => suppressionAuthority(this.db).reconcileRestore(entry => {
+      const orphan = this.db.prepare('SELECT 1 FROM "user" u WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM form_accounts f WHERE f.id=? OR f.auth_user_id=u.id)')
+        .get(entry.authUserId, entry.accountId);
+      if (orphan) this.eraseIdentity(entry.accountId, entry.authUserId, this.clock(), false);
+    })).immediate();
+  }
+
   private eraseIdentity(accountId: string, authUserId: string, now: number, linked: boolean): void {
     const user = this.db.prepare('SELECT email,phoneNumber FROM "user" WHERE id=?').get(authUserId) as { email: string; phoneNumber: string | null } | undefined;
     if (!user) throw new DomainError(503, 'account_deletion_identity_missing');
@@ -154,6 +229,8 @@ export class AccountDeletionExecutor {
     this.db.prepare('DELETE FROM rateLimit WHERE key=?').run(`form:email-change-password:${authUserId}`);
     this.db.prepare('DELETE FROM account_action_grants WHERE account_id=?').run(accountId);
     this.db.prepare('DELETE FROM session WHERE userId=?').run(authUserId);
+    // Password checks are counted per session. A count whose session is gone limits nobody. Counts per network address stay.
+    this.db.prepare("DELETE FROM rateLimit WHERE key LIKE 'form-action:%' AND NOT EXISTS(SELECT 1 FROM session s WHERE rateLimit.key='form-action:'||s.id)").run();
     if (linked || user.email === tombstone) return;
     // A closed account's user row rejects updates. Replacing the row keeps the ID that marks the account as deleted.
     this.db.pragma('defer_foreign_keys = ON');

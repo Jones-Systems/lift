@@ -1,5 +1,5 @@
 export type LifecycleCoverageCohort = 'runtime16' | 'source17' | 'source18' | 'source20' | 'source21' | 'source23' | 'source24' | 'source25' | 'source26' | 'source27' |
-  'optional-body-scans' | 'optional-movement-assessments' | 'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
+  'optional-account-deletion' | 'optional-body-scans' | 'optional-movement-assessments' | 'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
 export type LifecycleTableCoverage = Readonly<{
   table: string;
   cohort: LifecycleCoverageCohort;
@@ -45,6 +45,9 @@ const body = { owner: 'Body manual measurements/retention', attribution: 'accoun
 
 // Qualification inventory only: no SQL, adapter registration, startup gate or deletion authority is derived from these rows.
 export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.freeze([
+  ...rows(['account_deletion_ledger'], { cohort: 'optional-account-deletion', owner: 'Account lifecycle', attribution: 'One row naming the ledger file; no account',
+    limits: 'Created when account deletion is first turned on.', disposition: 'operational', mechanism: 'AccountDeletionExecutor writes it once and refuses another ledger.',
+    residual: 'Holds a random ledger ID only.', evidence: 'lifecycle/account-deletion.ts; lifecycle/deletion-composition.ts' }),
   ...rows(['body_scan_results', 'body_scan_receipts'], { ...derived, cohort: 'optional-body-scans', owner: 'Body Scan',
     evidence: 'body/scans.ts; lifecycle/derived-results.ts; lifecycle-account-deletion.test.ts' }),
   ...rows(['movement_assessments', 'movement_assessment_receipts'], { ...derived, cohort: 'optional-movement-assessments', owner: 'Form check',
@@ -96,7 +99,7 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
     residual: 'Proof validity expiry is not witnessed physical erasure; account-scoped cleanup and bounded retention remain unresolved.', evidence: 'storage.ts#migrations; auth.ts; runtime-modules/admission.ts' }),
   ...rows(['rateLimit'], { cohort: 'runtime16', owner: 'Better Auth/account action limiter', attribution: 'Shared IP/path keys or exact form-action:sessionId keys; no account FK',
     limits: 'Shared buckets protect multiple/unauthenticated subjects; never scan guessed prefixes to delete them.', disposition: 'operational',
-    mechanism: 'Per-account disable/purge does not delete limiter rows; action keys originate from exact active sessions. AccountDeletionExecutor removes the exact account key.',
+    mechanism: 'Per-account disable/purge does not delete limiter rows; action keys originate from exact active sessions. AccountDeletionExecutor removes the exact account key and form-action keys whose session is gone.',
     residual: 'Opportunistic cleanup/validity windows give no idle erasure deadline; session-key residuals remain explicit.', evidence: 'storage.ts#migrations; auth.ts; lifecycle/service.ts#issueGrant' }),
   ...rows(['documents', 'document_revisions', 'plans', 'plan_revisions', 'plan_item_ids', 'workout_sessions',
     'session_occurrences', 'performed_sets', 'set_revisions', 'command_receipts', 'entitlement_grants', 'transcription_attempts'], core),

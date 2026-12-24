@@ -121,7 +121,17 @@ if (args.length === 0) {
     process.stderr.write('Form startup config preflight failed\n');
     process.exitCode = 1;
   }
+} else if (args.length === 1 && args[0] === '--set-up-account-deletion') {
+  try {
+    const { accountDeletion, dbPath } = readStartupConfiguration();
+    if (!accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+    const { setUpAccountDeletion } = await import('./lifecycle/deletion-composition.js');
+    process.stdout.write(JSON.stringify({ setUp: 'account-deletion', ...setUpAccountDeletion(accountDeletion, dbPath) }) + '\n');
+  } catch (error) {
+    process.stderr.write(`Account deletion was not set up: ${error instanceof Error && !(error instanceof z.ZodError) ? error.message : 'the settings are not valid'}\n`);
+    process.exitCode = 1;
+  }
 } else {
-  process.stderr.write('Usage: cli.js [--check-config]\n');
+  process.stderr.write('Usage: cli.js [--check-config | --set-up-account-deletion]\n');
   process.exitCode = 1;
 }

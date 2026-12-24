@@ -90,7 +90,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   assert.deepEqual(check({ FORM_RUNTIME_MODULES: JSON.stringify({ ...modules, authorityDirectory: fileURLToPath(new URL('./authority', cli)) }) }),
     failure, 'authority inside source');
   assert.deepEqual(check({ FORM_RUNTIME_MODULES: JSON.stringify({ ...modules, authorityDirectory: root }) }), failure, 'authority overlaps database');
-  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config]\n' });
+  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion]\n' });
 });
 
 test('omission keeps ordinary7; strict explicit selects actual contiguous16',()=>{

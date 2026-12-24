@@ -83,6 +83,7 @@ test('optional unnumbered schemas are inventoried from actual fragments, includi
   const db = memory(t);
   const cohorts: LifecycleCoverageCohort[] = ['runtime16'];
   for (const [cohort, sql] of [
+    ['optional-account-deletion', 'CREATE TABLE account_deletion_ledger(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)'],
     ['optional-body-scans', bodyScanSchemaSql],
     ['optional-movement-assessments', movementAssessmentSchemaSql],
     ['optional-family', familyMembershipMigrationSql],

@@ -16,7 +16,7 @@ type SessionAction<Scope extends string> = {
 };
 
 export type AccountDeletionCapability =
-  | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' }
+  | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' }
   | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
     confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
     reauthentication: 'password'; billingCancellation: 'notIncluded' };
@@ -73,7 +73,7 @@ type IdentityRow = {
 
 /** Both IDs must come from validated session middleware, never request parameters. */
 export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, authUserId: string,
-  deletion: 'unavailable' | 'offered' | 'passwordRequired' = 'unavailable'): AccountSettings {
+  deletion: 'unavailable' | 'offered' | 'passwordRequired' | 'communityHeld' = 'unavailable'): AccountSettings {
   if (!authenticatedAccountId || !authUserId) throw new DomainError(403, 'account_session_mismatch');
   return db.transaction((): AccountSettings => {
     assertAccountActive(db, authenticatedAccountId);
@@ -129,7 +129,7 @@ export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, 
         accountDeletion: deletion === 'offered' ? { supported: true, status: 'available', method: 'POST', path: '/v1/me/deletion-requests',
           confirmPath: '/v1/me/deletion-requests/{requestId}/confirm', statusPath: '/v1/account-deletion/status',
           reauthentication: 'password', billingCancellation: 'notIncluded' }
-          : { supported: false, status: 'unavailable', reason: deletion === 'passwordRequired' ? 'passwordRequired' : 'retentionCleanupNotImplemented' },
+          : { supported: false, status: 'unavailable', reason: deletion === 'unavailable' ? 'retentionCleanupNotImplemented' : deletion },
       },
       policies: {
         sessions: { providerLogout: 'notClaimed', billingCancellation: 'notIncluded', deviceDataErasure: 'notIncluded' },

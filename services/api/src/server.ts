@@ -19,7 +19,7 @@ import { createFormFollowupGroundingRetriever } from './grounding/form-artifact.
 import { createStarterPreparation } from './integration/first-plan/starter.js';
 import { createFirstPlanHost, type FirstPlanPreparationPort } from './integration/first-plan/index.js';
 import { buildAccountExport } from './lifecycle/export.js';
-import { AccountDeletionExecutor, deletionEligible, type AccountDeletionConfiguration, type AccountDeletionReport } from './lifecycle/account-deletion.js';
+import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as offerDeletion, type AccountDeletionConfiguration, type AccountDeletionReport } from './lifecycle/account-deletion.js';
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
 import { AccountLifecycle, actionGrantRequest, deletionRequest, deletionConfirmation, deletionStatusRequest, exportRequest } from './lifecycle/service.js';
@@ -252,12 +252,19 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
-    const adapters = [...suppliedAdapters, ...(lifecycleFactories?.adapters ?? []), ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
+    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter => config.accountDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
+    const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
       ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
-    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger) : undefined);
+    const deletionOpen = config.accountDeletion?.acceptRequests === true;
+    const deletionOffer = (accountId: string, authUserId: string) => deletionOpen ? offerDeletion(db, accountId, authUserId) : 'unavailable';
+    const assertDeletable = (actor: AccountContext): void => {
+      if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
+    };
+    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger,
+      undefined, undefined, undefined, config.accountDeletion ? { assertDeletable } : undefined) : undefined);
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);
     const auth = createAuth(db, { baseURL: url.origin, secret: config.secret, trustedOrigins, registration,
@@ -275,14 +282,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     }
     // An intentionally disabled source host must never fall through to the bare service.
     const staged = closureHost ? closureHost.requests : lifecycle;
-    const deletion = config.accountDeletion && lifecycle ? new AccountDeletionExecutor(db, lifecycle, config.accountDeletion.report ??
+    const deletion = config.accountDeletion && lifecycle ? new AccountDeletionExecutor(db, lifecycle, config.accountDeletion, config.accountDeletion.report ??
       (event => console.error(`Account deletion needs attention: ${event.code}${event.requestId ? ` (request ${event.requestId})` : ''}`))) : undefined;
-    const deletionOpen = !!deletion && config.accountDeletion?.acceptRequests === true;
-    const deletionOffer = (authUserId: string) => !deletionOpen ? 'unavailable' as const
-      : deletionEligible(db, authUserId) ? 'offered' as const : 'passwordRequired' as const;
-    const assertDeletionOffered = (actor: AccountContext): void => {
-      if (deletion && deletionOffer(actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
-    };
     const runtimeReadiness = () => ({ configured:!!runtime, independentActivity:!!requestFactories?.activityIntegration,
       legacyAvailable:false, legacyCoverage:'unknown', pendingBoard:config.sourceRequestFactories?.communityModules==='b2-b4-b5'||!!runtime,
       textModeration:!!config.sourceRequestFactories?.communityExtension?.textModeration,
@@ -464,7 +465,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       mountActivityRoutes(app, { service: integration.service, context: c => c.get('activityContext') });
     } else app.all('/v1/activity/*', () => { throw new DomainError(503, 'activity_persistability_unavailable'); });
     app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, !!bodyScans,
-      deletionOffer(c.get('authUserId')) === 'offered')));
+      deletionOffer(account(c), c.get('authUserId')) === 'offered')));
     app.route('/v1/body/scans', createBodyScanRoutes({
       context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
       ...(bodyScans ? { service: bodyScans } : {}),
@@ -511,7 +512,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     };
     app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)) }));
     app.get('/v1/me/settings', c => {
-      const offer = deletionOffer(c.get('authUserId')), initiation = publicExport || offer === 'offered';
+      const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
       return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
         status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
         phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } });
@@ -520,7 +521,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, actionGrantRequest);
       if (input.purpose === 'account_export' && !publicExport) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
-      assertDeletionOffered(c.get('accountContext'));
+      assertDeletable(c.get('accountContext'));
       const activeLifecycle = staged;
       return c.json(await activeLifecycle.issueGrant(c.get('accountContext'), input, async () => {
         const result = await auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } });
@@ -530,13 +531,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.post('/v1/me/deletion-requests', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionRequest);
-      assertDeletionOffered(c.get('accountContext'));
+      assertDeletable(c.get('accountContext'));
       return c.json(staged.initiate(c.get('accountContext'), c.req.header('idempotency-key'), input), 201);
     });
     app.post('/v1/me/deletion-requests/:requestId/confirm', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionConfirmation), requestId = z.uuid().parse(c.req.param('requestId'));
-      assertDeletionOffered(c.get('accountContext'));
+      assertDeletable(c.get('accountContext'));
       if (!deletion) return c.json(staged.confirm(c.get('accountContext'), requestId, input));
       try { lifecycle.confirm(c.get('accountContext'), requestId, input); }
       catch (error) {
