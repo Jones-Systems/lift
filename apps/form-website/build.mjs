@@ -11,6 +11,8 @@ import {applicationPages} from './src/application-page.mjs';
 import {memberPages} from './src/member-page.mjs';
 import {journalPages} from './src/member-ecosystem/journal.mjs';
 import {bodyPages} from './src/body-page.mjs';
+import {policyPages} from './src/policy-pages.mjs';
+import {readOwnerFacts} from './src/owner-facts.mjs';
 import {variationPages} from './src/variations.mjs';
 import {chooserPage} from './src/variation-kit.mjs';
 
@@ -32,17 +34,19 @@ export function validateRuntime(config) {
   if (config.checkout !== null || config.download !== null || config.apiBase !== null || config.verifiedBrowserOrigin !== null || config.trackingEnabled !== false) throw new Error('Integration requires a newly accepted runtime contract');
   return config;
 }
-export async function buildSite({output, sourceRoot = root} = {}) {
+// A public build needs every owner fact. Other builds are private previews that mark what is missing.
+export async function buildSite({output, sourceRoot = root, publicBuild = false, env = process.env} = {}) {
+  const ownerFacts = readOwnerFacts(env, {required: publicBuild});
   const target = resolve(output ?? join(sourceRoot, 'build', `site-${Date.now()}-${randomUUID()}`));
   const config = validateRuntime(JSON.parse(await readFile(join(sourceRoot, 'config.json'), 'utf8')));
-  return writeSite(target, sourceRoot, config);
+  return writeSite(target, sourceRoot, config, {ownerFacts});
 }
 
 // The callback owns a disposable build and receipt. Neither config.json nor the CLI can select it.
 async function withCheckoutDistribution(config, distribution, visit) {
   const scratch = await mkdtemp(join(tmpdir(), 'form-checkout-'));
   try {
-    const receipt = await writeSite(join(scratch, 'site'), root, config, distribution);
+    const receipt = await writeSite(join(scratch, 'site'), root, config, {distribution});
     return await visit(receipt);
   } finally {
     await rm(scratch, { recursive: true });
@@ -79,7 +83,7 @@ export async function withCheckoutBrowserTestSite(visit) {
   return withCheckoutTestSite({fetchImpl: fixture.fetchImpl}, site => visitCheckoutBrowser(site, fixture, visit));
 }
 
-async function writeSite(target, sourceRoot, config, distribution = 'preview') {
+async function writeSite(target, sourceRoot, config, {distribution = 'preview', ownerFacts = readOwnerFacts()} = {}) {
   const campaigns = JSON.parse(await readFile(join(sourceRoot, 'content/campaigns.json'), 'utf8'));
   const editorialRecords=await editorialPages({root: sourceRoot});
   const memberJournalRecords=await journalPages({root: sourceRoot});
@@ -92,6 +96,7 @@ async function writeSite(target, sourceRoot, config, distribution = 'preview') {
     ...editorialRecords,
     ...variationPages({editorialRecords}),
     ...accountPages({ checkoutTest: distribution === 'synthetic', hostedTest: distribution === 'hosted-test' }),
+    ...policyPages(ownerFacts),
     ...applicationPages(),
     ...memberPages(),
     ...memberJournalRecords,
@@ -157,6 +162,10 @@ async function writeSite(target, sourceRoot, config, distribution = 'preview') {
   return receipt;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const receipt = await buildSite({output:process.argv[2]});
-  console.log(JSON.stringify(receipt));
+  const args = process.argv.slice(2), publicBuild = args[0] === '--public';
+  const [output, extra] = publicBuild ? args.slice(1) : args;
+  try {
+    if (extra !== undefined || output?.startsWith('-')) throw new Error('Usage: node build.mjs [--public] [output]');
+    console.log(JSON.stringify(await buildSite({output, publicBuild})));
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

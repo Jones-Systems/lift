@@ -50,7 +50,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   const defaults = {
     check: 'startup-config-preflight', valid: true, registration: 'closed', runtimeModulesConfigured: false,
     promosConfigured: false, browserOriginsConfigured: false, trustedProxyConfigured: false, starterPlanEnabled: false, googleConfigured: false, appleSignInConfigured: false,
-    grokTranscriptionConfigured: false, phoneConfigured: false, applePurchasesConfigured: false, usageLimitsConfigured: false,
+    grokTranscriptionConfigured: false, phoneConfigured: false, credentialMailConfigured: false, applePurchasesConfigured: false, usageLimitsConfigured: false,
   };
   function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults) {
     assert.equal(result.status, 0, result.stderr);
@@ -77,6 +77,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     FORM_GROK_STT_KEY: secret,
     FORM_PHONE: JSON.stringify({ allowCloudRequests: true, accountSid: 'AC' + 'a'.repeat(32), serviceSid: 'VA' + 'a'.repeat(32),
       apiKeySid: 'SK' + 'a'.repeat(32), apiKeySecret: secret, allowedPhones: ['+12025550100'] }),
+    FORM_CREDENTIAL_MAIL: JSON.stringify({ apiKey: secret, from: 'codes@synthetic.invalid' }),
     FORM_APPLE_PURCHASES: JSON.stringify({ bundleId: 'invalid.synthetic.form',
       products: [{ productId: 'synthetic.product', type: 'Non-Consumable', entitlement: 'form_plus' }] }),
     FORM_RUNTIME_MODULES: JSON.stringify(modules),
@@ -84,7 +85,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   }), {
     ...defaults, registration: 'allowlist', runtimeModulesConfigured: true, promosConfigured: true,
     browserOriginsConfigured: true, trustedProxyConfigured: true, googleConfigured: true, appleSignInConfigured: true,
-    grokTranscriptionConfigured: true, phoneConfigured: true, applePurchasesConfigured: true, usageLimitsConfigured: true,
+    grokTranscriptionConfigured: true, phoneConfigured: true, credentialMailConfigured: true, applePurchasesConfigured: true, usageLimitsConfigured: true,
   });
 
   const failure = { status: 1, stdout: '', stderr: 'Form startup config preflight failed\n' };

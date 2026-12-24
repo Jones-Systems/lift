@@ -13,6 +13,8 @@ export type CredentialTransition =
 type State = Readonly<{ status: CredentialStatus; issue: CredentialIssue | null; notice: string | null }>;
 export type ForgotPasswordState = State & Readonly<{
   step: 'email' | 'code' | 'done'; email: string; resendAt: number;
+  /** The reset itself may have happened. Only asking for another code clears this; nothing repeats the reset by itself. */
+  resetUnconfirmed: boolean;
 }>;
 export type ChangePasswordState = State & Readonly<{ sessionReplaced: boolean }>;
 export type ChangeEmailState = State & Readonly<{
@@ -28,7 +30,7 @@ function message(problem: CredentialIssue): string {
     case 'invalid_password': case 'PASSWORD_TOO_SHORT': case 'PASSWORD_TOO_LONG': return 'Use a password between 12 and 128 characters.';
     case 'password_mismatch': return 'Your new passwords do not match.';
     case 'INVALID_PASSWORD': return "That isn't your current password.";
-    case 'INVALID_OTP': return "That code didn't work. Check it and try again.";
+    case 'INVALID_OTP': return 'That code is wrong or no longer works. Check it, or send a new one.';
     case 'OTP_EXPIRED': return 'That code has expired. Request a new one.';
     case 'TOO_MANY_ATTEMPTS': return 'Too many tries. Request a new code.';
     case 'rate_limited': return 'Too many requests. Try again in a few minutes.';
@@ -72,7 +74,7 @@ function store<S extends State>(initial: S, port: CredentialsPort) {
 }
 
 export function createForgotPasswordController(port: CredentialsPort, now: () => number = Date.now) {
-  const state = store<ForgotPasswordState>({ ...idle, step: 'email', email: '', resendAt: 0 }, port);
+  const state = store<ForgotPasswordState>({ ...idle, step: 'email', email: '', resendAt: 0, resetUnconfirmed: false }, port);
   return {
     snapshot: state.snapshot, subscribe: state.subscribe, dispose: state.dispose, startOver: state.reset,
     transition(): CredentialTransition | null {
@@ -89,20 +91,21 @@ export function createForgotPasswordController(port: CredentialsPort, now: () =>
       const target = normalizeCredentialEmail(email);
       const result = await port.requestPasswordReset({ email: target });
       if (!state.current(g)) return;
-      state.update({ ...resultState(result, 'Check your email for an 8-digit code, if it belongs to a Form password account.',
-        "We couldn't confirm the code was sent. Try again."), email: target,
-        step: result.status === 'saved' ? 'code' : before.step,
-        resendAt: result.status === 'failed' ? before.resendAt : now() + 60000 });
+      state.update({ ...resultState(result, 'If this email has a Form password, an 8-digit code is on its way. It works for up to 10 minutes.',
+        'We couldn’t confirm the code was sent. If it arrives, enter it here. If not, send a new one.'), email: target,
+        // A lost reply may still have sent a code, so it opens code entry too, and leaves resending available at once.
+        ...(result.status === 'failed' ? {} : { step: 'code' as const, resetUnconfirmed: false }),
+        ...(result.status === 'saved' ? { resendAt: now() + 60000 } : {}) });
     },
     async submit(otp: string, password: string): Promise<void> {
       const before = state.snapshot();
-      if (before.step !== 'code' || before.status === 'pending' || before.status === 'disposed' || before.status === 'unknown') return;
+      if (before.step !== 'code' || before.status === 'pending' || before.status === 'disposed' || before.resetUnconfirmed) return;
       const g = state.begin(); if (g === null) return;
       const result = await port.resetPassword({ email: before.email, otp, password });
       if (!state.current(g)) return;
-      state.update({ ...resultState(result, "You've been signed out everywhere. Sign in with your new password.",
-        "We couldn't confirm the reset. Try signing in with your new password; if that fails, request a new code."),
-        step: result.status === 'saved' ? 'done' : 'code' });
+      state.update({ ...resultState(result, 'Your password is changed and you’re signed out everywhere. Sign in with the new one.',
+        'We couldn’t confirm the change. Try signing in with your new password. If that fails, send a new code.'),
+        step: result.status === 'saved' ? 'done' : 'code', resetUnconfirmed: result.status === 'unknown' });
     },
   };
 }
