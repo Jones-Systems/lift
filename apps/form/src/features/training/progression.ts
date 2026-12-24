@@ -30,8 +30,9 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   if (!last || last !== records.at(-1)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'first' };
   const weight = workingWeight(last.sets, repMin), at = kind === 'weight' ? weight : null;
   const result = (action: NextAction, reason: NextReason, aim: number, weightKg: number | null = at): NextTarget => ({ action, reason, aim, weightKg });
-  // Someone who has lifted less than an ordinary empty bar has a lighter one.
-  const floor = Math.max(stepKg, Math.min(lightest, ...usable.flatMap(record => record.sets.map(set => set.weightKg))));
+  // Someone who has lifted less than an ordinary empty bar in two workouts has a lighter one. Once could be a typing slip.
+  const lightestTwice = usable.map(record => Math.min(...record.sets.map(set => set.weightKg))).sort((a, b) => a - b)[1] ?? lightest;
+  const floor = Math.max(stepKg, Math.min(lightest, lightestTwice));
   const easier = (share: number, reason: NextReason): NextTarget => kind !== 'weight' ? result('easier_version', reason, repMin)
     : weight <= floor ? result('same', reason, repMin)
       : result(share > 0.15 ? 'much_lighter' : 'lighter', reason, repMin, Math.max(floor, Math.min(tidy(weight - stepKg), downTo(weight * (1 - share), stepKg))));

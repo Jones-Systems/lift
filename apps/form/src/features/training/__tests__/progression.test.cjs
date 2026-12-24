@@ -48,7 +48,10 @@ test('a suggested barbell weight is never below the empty bar, unless the person
   assert.deepEqual([22, 43].map(days => pick(bar(top(22.5, days)))), [['lighter', 20, undefined], ['much_lighter', 20, undefined]]);
   assert.deepEqual([22, 43].map(days => pick(bar(top(20, days)))), [['same', 20, undefined], ['same', 20, undefined]]);
   assert.deepEqual(pick(bar([ago(6, 20, 7, 7, 6), ago(3, 20, 7, 7, 6)])), ['same', 20, undefined]);
-  assert.deepEqual(pick(bar([ago(9, 15, 10, 10, 10), ...top(20, 43)])), ['much_lighter', 15, undefined]);
+  // A lighter bar shows up more than once. One light entry is as likely to be a typing slip.
+  assert.deepEqual(pick(bar([ago(90, 15, 10, 10), ago(80, 15, 10, 10), ...top(20, 43)])), ['much_lighter', 15, undefined]);
+  assert.deepEqual(pick(bar([ago(90, 2, 10, 10), ...top(20, 43)])), ['same', 20, undefined]);
+  assert.deepEqual(pick(bar(top(15, 43))), ['same', 15, undefined]);
   assert.deepEqual(['Whole bar', 'Each dumbbell', 'Machine setting', undefined].map(label => lightestKg(label, 'kg')), [20, 0, 0, 0]);
   assert.equal(lightestKg('Whole bar', 'lb'), 45 * 0.45359237);
 });
