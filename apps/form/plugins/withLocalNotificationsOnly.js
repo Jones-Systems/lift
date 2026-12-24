@@ -4,9 +4,9 @@
 // This plugin removes only that key from the generated app entitlements, after every other mod has written them.
 // No other entitlement or Info.plist key is touched.
 const fs = require('fs');
+const plist = require('@expo/plist');
 const { IOSConfig, withFinalizedMod } = require('expo/config-plugins');
 
-const plist = require(require.resolve('@expo/plist', { paths: [require.resolve('expo/config-plugins')] }));
 const PUSH_ENTITLEMENT = 'aps-environment';
 
 function removePushEntitlement(projectRoot) {
