@@ -38,6 +38,7 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 | `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone) | Body Scan |
 | `EXPO_PUBLIC_FORM_MEMBERSHIP=<sandbox configuration>` (iPhone) | The membership screen |
 | `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` (development builds) | Account closure and its signed-out recovery |
+| `EXPO_PUBLIC_FORM_ACTIVITY=1` (with a server that has activity on) | Logging activity done outside a Form session |
 
 Phone, Apple and Google sign-in, password reset and changing email depend on what the server says it offers, not on a build switch.
 
@@ -78,7 +79,7 @@ The check runs in the `app-breadth` test group, which is advisory (nightly and m
 2. add its id to `inventories.screenTags` for that file, one id per `<Screen>`, `<Sheet>` or `<Modal>` in source order;
 3. run `render.cjs`.
 
-The check also fails when a route, session phase, tab, progress or body page, onboarding, sign-in, Form Check, Body Scan or answer-sheet step, or `.tsx` file is added without an entry, when a listed symbol, test id or name disappears, when a Maestro `id:` is not covered, or when a written page is out of date.
+The check also fails when a route, session phase, tab, progress, body or activity page, onboarding, sign-in, Form Check, Body Scan or answer-sheet step, or `.tsx` file is added without an entry, when a listed symbol, test id or name disappears, when a Maestro `id:` is not covered, or when a written page is out of date.
 
 **It cannot tell** that an entry is true: how you get there, whether it is reachable, and the notes are written by hand. It does not notice a screen made only of plain views with no new file or step name, or new test ids (it only counts those it does not list). Gallery variant screens are covered by the gallery's screen-name lists only.
 

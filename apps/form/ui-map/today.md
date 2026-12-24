@@ -9,7 +9,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Watch out for
 
 - `a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.
-- The Activity and Community rows under Today are never shown: the app supplies neither screen.
+- The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.
 - Accounts with source-format plans get a "Source training display is unavailable." notice.
 
 ## Today
@@ -27,9 +27,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Today, below the primary action
 - Reachable: Shipped, in part
 - Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: body only (shipped); activity (unmounted); community (unmounted)
+- States: body only (shipped); activity and body (with the activity switch); community (unmounted)
 - Test ids: `a-entry-activity` `a-entry-community` `a-entry-body`
-- Note: Only `a-entry-body` is supplied in the shipped app.
+- Note: The shipped app supplies only `a-entry-body`. `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on.
 
 ## Coach tab: "not available yet"
 

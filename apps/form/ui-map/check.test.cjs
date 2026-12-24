@@ -210,6 +210,7 @@ const EXTRACTORS = {
   trainingTabs: (src) => unionNames(src, 'Tab'),
   progressRoutes: (src) => nameMembers(src, 'ProgressRoute'),
   bodyRoutes: (src) => unionNames(src, 'BodyRoute'),
+  activityRoutes: (src) => unionNames(src, 'ActivityRoute'),
   onboardingScreens: (src) => unionNames(src, 'OnboardingScreen'),
   galleryPages: (src) => [...read(src).matchAll(/^\s*id:\s*'([^']+)'/gm)].map((m) => m[1]),
   galleryDirections: (src) => unionNames(src, 'DirectionId'),

@@ -4,12 +4,12 @@
   "mapId": "form-native-app",
   "repository": "lift",
   "declaredScope": "apps/form (the Form native app source and its web export)",
-  "sourceRevision": "f6810571e6cc6163c9c0650231a58454d23e51e0",
+  "sourceRevision": "3f6fe40549ed31a5aa5f15ef7d4c67f7f3203c34",
   "coverageBasis": "Static reading of App.tsx and the source under apps/form/src at sourceRevision: the app's switches, its routes and step lists, and every Screen, Sheet and Modal drawn outside the gallery variants.",
   "completeness": "partial",
   "completenessReason": "Read from source only. No screen was opened on a device, simulator or browser at this revision, and code with no screen (headless features) is listed as inventory only.",
   "freshness": "current",
-  "lastVerifiedRevision": "f6810571e6cc6163c9c0650231a58454d23e51e0",
+  "lastVerifiedRevision": "3f6fe40549ed31a5aa5f15ef7d4c67f7f3203c34",
   "lastMaintenanceResult": "clean",
   "evidenceEnum": [
     "unverified",
@@ -52,7 +52,7 @@
         "The **Plan** tab is never selected: it pushes the Plans route.",
         "Pushed routes hide the home instead of unmounting it, so a Today `testID` can still be in the tree under another screen.",
         "`a-tabbar` and `a-tab-*` exist only in the design gallery. In the app, select tabs by their labels.",
-        "The routes `health`, `community`, `activity`, `feature-requests`, `context-confirmation` and `source-plan-detail` exist in code, but nothing supplies their renderers."
+        "The routes `health`, `community`, `feature-requests`, `context-confirmation` and `source-plan-detail` exist in code, but nothing supplies their renderers. `activity` is supplied only with `EXPO_PUBLIC_FORM_ACTIVITY=1`."
       ]
     },
     {
@@ -85,7 +85,7 @@
       "intro": "`TrainingSlot` is the signed-in home. It keeps the tab state and draws Today, Workout, Coach or Progress above the tab bar.",
       "gotchas": [
         "`a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.",
-        "The Activity and Community rows under Today are never shown: the app supplies neither screen.",
+        "The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.",
         "Accounts with source-format plans get a \"Source training display is unavailable.\" notice."
       ]
     },
@@ -178,7 +178,7 @@
       "title": "Activity, community, feature board and account closure",
       "doc": "apps/form/ui-map/activity-community-board.md",
       "mounted": "no",
-      "intro": "Code with no screen a person can reach in the shipped setup, plus account closure, which only a development build can open.",
+      "intro": "Activity, which needs a build switch; code with no screen a person can reach in the shipped setup; and account closure, which only a development build can open.",
       "gotchas": [
         "Source naming a row or screen is not proof that it appears."
       ]
@@ -240,7 +240,7 @@
         "health": "wearables.lane",
         "body": "body.flow",
         "community": "community.lane",
-        "activity": "activity.lane",
+        "activity": "activity.screen",
         "context-confirmation": "shell.context-source-slots",
         "feature-requests": "feature-board.lane"
       },
@@ -363,6 +363,12 @@
         "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx": [
           "account-lifecycle.screen"
         ],
+        "apps/form/src/activity/presentation/ActivityScreens.tsx": [
+          "activity.screen"
+        ],
+        "apps/form/src/activity/presentation/ActivitySlot.tsx": [
+          "activity.screen"
+        ],
         "apps/form/src/body/BodyFlow.tsx": [
           "body.flow"
         ],
@@ -375,9 +381,20 @@
           "auth.email",
           "auth.phone-number"
         ],
+        "apps/form/src/features/auth/ForgotPasswordScreen.tsx": [
+          "auth.reset-email",
+          "auth.reset-code"
+        ],
+        "apps/form/src/features/credentials/account-security/AccountSecurityScreen.tsx": "account.security",
+        "apps/form/src/features/credentials/change-email/ChangeEmailScreen.tsx": "account.change-email",
+        "apps/form/src/features/credentials/change-password/ChangePasswordScreen.tsx": "account.change-password",
         "apps/form/src/features/cues/CuesScreen.tsx": [
           "cues.editor",
           "cues.leave-sheet"
+        ],
+        "apps/form/src/features/movement/MovementCaptureFlow.tsx": [
+          "movement.setup",
+          "movement.saved-review"
         ],
         "apps/form/src/features/onboarding/OnboardingFlow.tsx": [
           "onboarding.flow"
@@ -412,6 +429,9 @@
         "apps/form/src/gallery/registry.tsx": [
           "gallery.page-index"
         ],
+        "apps/form/src/settings/ReminderSheet.tsx": [
+          "settings.reminder-sheet"
+        ],
         "apps/form/src/settings/SettingsScreen.tsx": [
           "settings.main"
         ],
@@ -426,18 +446,7 @@
         ],
         "apps/form/src/variants/c/screens.tsx": [
           "gallery.variant-c"
-        ],
-        "apps/form/src/features/movement/MovementCaptureFlow.tsx": [
-          "movement.setup",
-          "movement.saved-review"
-        ],
-        "apps/form/src/features/auth/ForgotPasswordScreen.tsx": [
-          "auth.reset-email",
-          "auth.reset-code"
-        ],
-        "apps/form/src/features/credentials/account-security/AccountSecurityScreen.tsx": "account.security",
-        "apps/form/src/features/credentials/change-password/ChangePasswordScreen.tsx": "account.change-password",
-        "apps/form/src/features/credentials/change-email/ChangeEmailScreen.tsx": "account.change-email"
+        ]
       },
       "excluded": []
     },
@@ -523,6 +532,9 @@
         "apps/form/src/account-lifecycle/SignedOutRecovery.tsx": [
           "account-lifecycle.recovery"
         ],
+        "apps/form/src/activity/presentation/ActivityScreens.tsx": [
+          "activity.screen"
+        ],
         "apps/form/src/body/BodyFlow.tsx": [
           "body.flow",
           "body.purpose",
@@ -571,6 +583,24 @@
           "auth.phone-number",
           "auth.phone-code",
           "auth.phone-code"
+        ],
+        "apps/form/src/features/auth/ForgotPasswordScreen.tsx": [
+          "auth.reset-email",
+          "auth.reset-code"
+        ],
+        "apps/form/src/features/credentials/account-security/AccountSecurityScreen.tsx": [
+          "account.security"
+        ],
+        "apps/form/src/features/credentials/change-email/ChangeEmailScreen.tsx": [
+          "account.email-changed",
+          "account.email-unconfirmed",
+          "account.email-code",
+          "account.change-email"
+        ],
+        "apps/form/src/features/credentials/change-password/ChangePasswordScreen.tsx": [
+          "account.password-changed",
+          "account.password-unconfirmed",
+          "account.change-password"
         ],
         "apps/form/src/features/cues/CuesScreen.tsx": [
           "cues.editor",
@@ -631,29 +661,28 @@
         "apps/form/src/settings/DetailSheets.tsx": [
           "settings.detail-sheets"
         ],
+        "apps/form/src/settings/ReminderSheet.tsx": [
+          "settings.reminder-sheet"
+        ],
         "apps/form/src/settings/SettingsScreen.tsx": [
           "settings.main",
           "settings.signout-sheet",
           "settings.privacy"
-        ],
-        "apps/form/src/features/auth/ForgotPasswordScreen.tsx": [
-          "auth.reset-email",
-          "auth.reset-code"
-        ],
-        "apps/form/src/features/credentials/account-security/AccountSecurityScreen.tsx": [
-          "account.security"
-        ],
-        "apps/form/src/features/credentials/change-password/ChangePasswordScreen.tsx": [
-          "account.password-changed",
-          "account.password-unconfirmed",
-          "account.change-password"
-        ],
-        "apps/form/src/features/credentials/change-email/ChangeEmailScreen.tsx": [
-          "account.email-changed",
-          "account.email-unconfirmed",
-          "account.email-code",
-          "account.change-email"
         ]
+      },
+      "excluded": []
+    },
+    "activityRoutes": {
+      "source": "apps/form/src/activity/presentation/presentation.ts",
+      "extractor": "names in `type ActivityRoute`",
+      "mapped": {
+        "list": "activity.screen",
+        "calendar": "activity.calendar",
+        "editor": "activity.editor",
+        "review": "activity.review",
+        "detail": "activity.detail",
+        "void": "activity.void",
+        "speech": "activity.speech"
       },
       "excluded": []
     }
@@ -697,7 +726,7 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
-      "notes": "App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach and adaptive changes."
+      "notes": "App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach, adaptive changes and activity."
     },
     {
       "id": "shell.phase-loading",
@@ -2539,7 +2568,7 @@
       ],
       "states": [
         "body only (shipped)",
-        "activity (unmounted)",
+        "activity and body (with the activity switch)",
         "community (unmounted)"
       ],
       "variants": {
@@ -2550,7 +2579,7 @@
       "mounted": "partial",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
-      "notes": "Only `a-entry-body` is supplied in the shipped app."
+      "notes": "The shipped app supplies only `a-entry-body`. `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
     },
     {
       "id": "today.coach-tab",
@@ -4667,6 +4696,26 @@
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
         {
+          "testID": "a-reminders-times",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-reminders-denied",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-reminders-open-settings",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-reminders-unknown",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-reminders-retry",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
           "testID": "a-row-privacy",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
@@ -4745,7 +4794,9 @@
         "mode pending",
         "preference write notice",
         "session actions",
-        "other devices signed out"
+        "other devices signed out",
+        "reminders on, off or not available",
+        "notifications turned off for Form"
       ],
       "variants": {
         "appMode": "supported",
@@ -4871,6 +4922,65 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true
+    },
+    {
+      "id": "settings.reminder-sheet",
+      "kind": "surface",
+      "title": "Workout reminders sheet",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/settings/ReminderSheet.tsx",
+          "symbol": "export function ReminderSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-reminders-sheet",
+          "file": "apps/form/src/settings/ReminderSheet.tsx"
+        },
+        {
+          "testID": "a-reminders-close",
+          "file": "apps/form/src/settings/ReminderSheet.tsx"
+        },
+        {
+          "testID": "a-reminders-confirm",
+          "file": "apps/form/src/settings/ReminderSheet.tsx"
+        },
+        {
+          "testID": "a-reminders-later",
+          "file": "apps/form/src/settings/ReminderSheet.tsx"
+        },
+        {
+          "testID": "a-reminders-day-*",
+          "file": "apps/form/src/settings/ReminderSheet.tsx"
+        },
+        {
+          "testID": "a-reminders-time",
+          "file": "apps/form/src/settings/ReminderSheet.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Workout reminders (turning them on)",
+        "Settings > Days and time"
+      ],
+      "states": [
+        "turning on",
+        "changing days and time",
+        "no day picked",
+        "save failed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true,
+      "notes": "iPhone notifications scheduled on the phone. Where the app cannot schedule them, the Settings row is read-only and this sheet never opens."
     },
     {
       "id": "settings.privacy",
@@ -6060,36 +6170,348 @@
       "doc": "apps/form/ui-map/voice-coaching.md"
     },
     {
-      "id": "activity.lane",
-      "kind": "feature",
-      "title": "Activity (headless)",
+      "id": "activity.screen",
+      "kind": "surface",
+      "title": "Activity (one day)",
       "area": "activity-community-board",
       "sourceAnchors": [
         {
-          "path": "apps/form/src/activity/index.ts",
-          "symbol": "intentionally not exported yet"
+          "path": "apps/form/src/activity/presentation/ActivityScreens.tsx",
+          "symbol": "export function ActivityList"
         },
         {
-          "path": "apps/form/src/activity/screens/model.ts",
-          "symbol": "export function modePresentation"
+          "path": "apps/form/src/activity/presentation/ActivityScreens.tsx",
+          "symbol": "export function ActivityFrame"
+        },
+        {
+          "path": "apps/form/src/activity/presentation/ActivityScreens.tsx",
+          "symbol": "export function ActivityStatus"
+        },
+        {
+          "path": "apps/form/src/activity/presentation/ActivitySlot.tsx",
+          "symbol": "export function ActivitySlot"
+        },
+        {
+          "path": "apps/form/src/activity/presentation/ActivityHomeEntry.tsx",
+          "symbol": "export function ActivityHomeEntry"
         }
       ],
-      "selectors": [],
+      "selectors": [
+        {
+          "testID": "screen-activity",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-setup",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-pick-date",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-list-date",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-log",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-entry-*",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-retry-*",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-leave",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        }
+      ],
       "accessibleNames": [],
       "entryPoints": [
-        "none (Today row `a-entry-activity` is unreachable)"
+        "Today > Activity"
       ],
       "states": [
-        "no screen"
+        "loading",
+        "first use: choose a time zone",
+        "a day with entries",
+        "empty day",
+        "list error",
+        "unconfirmed change",
+        "signed out"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "screen": true,
+      "notes": "One screen frame draws every Activity page; the pages below swap its content."
+    },
+    {
+      "id": "activity.calendar",
+      "kind": "surface",
+      "title": "Your time zone",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/activity/presentation/ActivityScreens.tsx",
+          "symbol": "export function ActivityCalendarScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "activity-calendar-zone",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-use-zone",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-confirm-zone",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Activity > Set up Activity"
+      ],
+      "states": [
+        "enter",
+        "confirm",
+        "saved",
+        "refused"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "screen": true,
+      "notes": "The time zone can only be set once."
+    },
+    {
+      "id": "activity.editor",
+      "kind": "surface",
+      "title": "Log or edit activity",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/activity/presentation/ActivityEditor.tsx",
+          "symbol": "export function ActivityEditor"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "activity-draft-date",
+          "file": "apps/form/src/activity/presentation/ActivityEditor.tsx"
+        },
+        {
+          "testID": "activity-search-*",
+          "file": "apps/form/src/activity/presentation/ActivityEditor.tsx"
+        },
+        {
+          "testID": "activity-details-*",
+          "file": "apps/form/src/activity/presentation/ActivityEditor.tsx"
+        },
+        {
+          "testID": "activity-add-set-*",
+          "file": "apps/form/src/activity/presentation/ActivityEditor.tsx"
+        },
+        {
+          "testID": "activity-add-item",
+          "file": "apps/form/src/activity/presentation/ActivityEditor.tsx"
+        },
+        {
+          "testID": "activity-review",
+          "file": "apps/form/src/activity/presentation/ActivityEditor.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Activity > Log activity",
+        "Activity details > Edit",
+        "Log by voice > Continue",
+        "Check and save > Edit"
+      ],
+      "states": [
+        "manual draft",
+        "correction",
+        "exercise picker"
       ],
       "variants": {
         "appMode": "supported",
-        "textSize": "n/a",
-        "dynamicType": "n/a"
+        "textSize": "planned",
+        "dynamicType": "system"
       },
-      "mounted": "no",
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on",
       "evidence": "unverified",
-      "doc": "apps/form/ui-map/activity-community-board.md"
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "screen": true
+    },
+    {
+      "id": "activity.review",
+      "kind": "surface",
+      "title": "Check and save",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/activity/presentation/ActivityReview.tsx",
+          "symbol": "export function ActivityReview"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "activity-save",
+          "file": "apps/form/src/activity/presentation/ActivityReview.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Log or edit activity > Review"
+      ],
+      "states": [
+        "ready",
+        "needs fixes"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "screen": true
+    },
+    {
+      "id": "activity.detail",
+      "kind": "surface",
+      "title": "Activity details",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/activity/presentation/ActivityScreens.tsx",
+          "symbol": "export function ActivityDetail"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "activity-edit",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        },
+        {
+          "testID": "activity-remove",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Activity > a logged entry",
+        "After saving or removing"
+      ],
+      "states": [
+        "saved",
+        "recorded",
+        "removed",
+        "unavailable"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "screen": true
+    },
+    {
+      "id": "activity.void",
+      "kind": "surface",
+      "title": "Remove this activity?",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/activity/presentation/ActivityScreens.tsx",
+          "symbol": "export function ActivityVoidReview"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "activity-confirm-void",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Activity details > Remove"
+      ],
+      "states": [
+        "confirm",
+        "refused"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "screen": true
+    },
+    {
+      "id": "activity.speech",
+      "kind": "surface",
+      "title": "Log by voice",
+      "area": "activity-community-board",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/activity/presentation/ActivityScreens.tsx",
+          "symbol": "export function ActivitySpeech"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "activity-transcript",
+          "file": "apps/form/src/activity/presentation/ActivityScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Activity > Log by voice"
+      ],
+      "states": [
+        "listening",
+        "check the transcript"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/activity-community-board.md",
+      "screen": true
     },
     {
       "id": "community.lane",
