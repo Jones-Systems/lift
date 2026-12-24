@@ -86,16 +86,57 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     grokTranscriptionConfigured: true, phoneConfigured: true, credentialMailConfigured: true, applePurchasesConfigured: true,
   });
 
-  const failure = { status: 1, stdout: '', stderr: 'Form startup config preflight failed\n' };
-  assert.deepEqual(check({ FORM_SOCIAL_PROVIDERS: `{"google":{"clientSecret":"${secret}"` }), failure, 'malformed secret-bearing JSON');
-  assert.deepEqual(check({ FORM_SOCIAL_PROVIDERS: JSON.stringify({ [secret]: secret }) }), failure, 'schema errors can contain input keys');
+  // Each wrong setting is named with what it accepts, and its value never appears.
+  // Startup reads settings through the same function, so three kinds of failure cover it: missing, malformed and refused.
+  const alsoAtStartup = new Set(['BETTER_AUTH_SECRET', 'FORM_BASE_URL', 'FORM_PHONE']);
+  function rejects(name: string, value: string, hint: RegExp, others: Record<string, string> = {}, hidden: string[] = []) {
+    const settings = { ...others, [name]: value };
+    const results = [['Form startup config preflight failed: ', check(settings)] as const,
+      ...(alsoAtStartup.delete(name) ? [['Form did not start: ', boot(settings)] as const] : [])];
+    for (const [opening, result] of results) {
+      assert.equal(result.status, 1, `${name}: ${result.stderr}`);
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.startsWith(`${opening}${name} must be `), result.stderr);
+      assert.match(result.stderr, hint);
+      assert.equal(result.stderr.split('\n').length, 2, 'one line');
+      // "true" is also part of the hint for an on/off setting.
+      for (const text of [value, secret, ...hidden]) if (text && text !== 'true') assert.ok(!result.stderr.includes(text), `${name} printed its value`);
+    }
+  }
+  // Startup loads the server before it reads settings, so this run has no import guard.
+  function boot(overrides: Record<string, string>) {
+    const child = spawnSync(process.execPath, [fileURLToPath(cli)], {
+      env: { FORM_DATABASE_PATH: dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: origin, ...overrides }, encoding: 'utf8', timeout: 20000 });
+    assert.ifError(child.error);
+    assert.deepEqual(readdirSync(root), [], 'a refused start created files');
+    return { status: child.status, stdout: child.stdout, stderr: child.stderr };
+  }
+  rejects('FORM_DATABASE_PATH', '', /absolute path/);
+  rejects('FORM_DATABASE_PATH', 'relative.sqlite', /absolute path/);
+  rejects('FORM_DATABASE_PATH', fileURLToPath(new URL('./preflight.sqlite', cli)), /outside the server/);
+  rejects('BETTER_AUTH_SECRET', 'too-short-secret', /at least 32 characters/);
+  for (const url of ['', 'not a url', 'https://user:hidden-word@form.invalid', 'https://form.invalid/path'])
+    rejects('FORM_BASE_URL', url, /http:\/\/ or https:\/\//, {}, ['hidden-word']);
+  rejects('FORM_PORT', '70001', /1 to 65535/);
+  rejects('FORM_RELEASE_ID', 'has spaces', /up to 64 letters/);
+  rejects('FORM_REGISTRATION', '{"mode":"allowlist","emails":["ok@synthetic.invalid","hidden-word"]}', /check emails\[1\]/, {}, ['hidden-word', 'ok@synthetic']);
+  rejects('FORM_PROMOS', '[{"code":"HIDDEN"}]', /list of up to 100 promos/, {}, ['HIDDEN']);
+  rejects('FORM_SOCIAL_PROVIDERS', `{"google":{"clientSecret":"${secret}"`, /valid JSON/);
+  rejects('FORM_SOCIAL_PROVIDERS', JSON.stringify({ [secret]: secret }), /field that isn’t accepted/);
+  rejects('FORM_SOCIAL_PROVIDERS', JSON.stringify({ google: { clientSecret: secret } }), /check google\.clientId/);
+  rejects('FORM_GROK_STT_KEY', '', /provider key/, { FORM_GROK_STT_ENABLED: 'true' });
+  rejects('FORM_BROWSER_ORIGINS', '["http://hidden-word.invalid"]', /https:\/\/ origins/, {}, ['hidden-word']);
+  rejects('FORM_PHONE', JSON.stringify({ apiKeySecret: secret }), /check allowCloudRequests/);
+  rejects('FORM_CREDENTIAL_MAIL', JSON.stringify({ apiKey: secret, from: 'hidden-word' }), /check from/, {}, ['hidden-word']);
+  rejects('FORM_STARTER_FIRST_PLAN', '"yes"', /true or false/);
+  rejects('FORM_APPLE_SANDBOX_CHECKOUT', 'true', /needs FORM_APPLE_PURCHASES and FORM_RUNTIME_MODULES/);
+  rejects('FORM_APPLE_PURCHASES', '{"bundleId":"hidden-word"}', /bundleId, products/, {}, ['hidden-word']);
   for (const proxy of [{}, { addresses: [] }, { addresses: ['10.0.0.0/8'] }, { addresses: ['*'] }, { addresses: ['proxy.invalid'] },
     { addresses: ['127.0.0.1'], header: 'x-form-peer-ip' }, { addresses: ['127.0.0.1'], trustAll: true }])
-    assert.deepEqual(check({ FORM_TRUSTED_PROXY: JSON.stringify(proxy) }), failure, `trusted proxy ${JSON.stringify(proxy)}`);
-  assert.deepEqual(check({ FORM_DATABASE_PATH: fileURLToPath(new URL('./preflight.sqlite', cli)) }), failure, 'database inside source');
-  assert.deepEqual(check({ FORM_RUNTIME_MODULES: JSON.stringify({ ...modules, authorityDirectory: fileURLToPath(new URL('./authority', cli)) }) }),
-    failure, 'authority inside source');
-  assert.deepEqual(check({ FORM_RUNTIME_MODULES: JSON.stringify({ ...modules, authorityDirectory: root }) }), failure, 'authority overlaps database');
+    rejects('FORM_TRUSTED_PROXY', JSON.stringify(proxy), /exact IP addresses/);
+  for (const authorityDirectory of [fileURLToPath(new URL('./authority', cli)), root])
+    rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, authorityDirectory }), /outside the server’s folder and apart from the database/, {}, [authorityDirectory]);
+  assert.equal(alsoAtStartup.size, 0);
   assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config]\n' });
 });
 

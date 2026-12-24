@@ -13,6 +13,8 @@ npm test
 node scripts/audit.mjs
 ```
 
+`npm run build` also needs private research files. Without them, use `npm run build:server`, described in the repository's BUILD.md.
+
 Installation runs `npm install --no-fund --no-audit` with a unique cache and `TMPDIR` below `.scratch`, removed on success, failure and handled cancellation. `node_modules` and `dist` are intentional task outputs, reused across checkpoints. Tests allocate unique `.scratch/http-*` and `.scratch/migration-*` roots, close database/listener handles and remove their exact root in `finally` and on SIGINT/SIGTERM. Unconditional host/process termination cannot run cleanup. Production audit evidence is retained in `evidence/npm-audit-production.json`; the script never applies updates. No `/tmp` scratch is required.
 
 `createServer(config)` is exported by `src/server.ts` / `dist/src/server.js`. It returns `app`, `auth`, `domain`, `db`, `handleRequest(request, directPeerAddress)`, `migrationBackups` and `close()`. `handleRequest` removes forwarded-IP headers and counts request limits by the direct peer address, or by the visitor address from a configured `trustedProxy`. Use it for an actual HTTP listener; `app.fetch` is the framework seam. The CLI handles SIGINT/SIGTERM and closes the listener before the database.
@@ -28,6 +30,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `BETTER_AUTH_SECRET` | Explicitly supplied high-entropy secret of at least 32 characters; keep stable across restarts |
 | `FORM_HOST` | Explicit listener address; parent’s private route is `127.0.0.1`; default `127.0.0.1` |
 | `FORM_PORT` | Integer TCP port; default `8766` |
+| `FORM_RELEASE_ID` | Optional name of the running release, such as a commit ID: up to 64 letters, digits, dots, underscores, plus signs or hyphens. `/health` returns it as `release`, or `unknown` when unset |
 | `FORM_REGISTRATION` | Strict JSON `{"mode":"closed"}` (default), or `{"mode":"allowlist","emails":["approved@example.invalid"]}` |
 | `FORM_PROMOS` | Strict JSON array of `{code,entitlement:"form_plus",days,maxRedemptions,expiresAt}`; default empty |
 | `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google:{clientId,clientSecret,disableSignUp?}` and `apple:{clientId,clientSecret,appBundleIdentifier?,disableSignUp?}`; default `{}` |
@@ -38,6 +41,10 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
 | `FORM_GROK_STT_KEY` | Explicitly supplied xAI key, only needed when Grok is enabled; never sent to the app |
+
+When a setting is wrong, `node dist/src/cli.js --check-config` and startup name the first one and what it accepts, never its value.
+
+An unexpected error writes one line to standard error: `Form unexpected error` and JSON with `time`, a random `reference`, `method`, the `route` pattern and the `error` code or class. It never holds the message, address, body or anything about the person. An `internal_error` answer carries the same `reference`. Each kind of failure logs at most 5 times a minute and the server at most 60; `skippedBefore` on the next line counts what was left out, and an answer whose line was left out has no `reference`.
 
 No promo is invented or enabled by default. Promo terms are immutable once configured, code comparison is case-insensitive, and capacity and grant insertion commit together. A matching replay returns the original grant; a new key cannot redeem the same promo twice for one account. Removing a promo from configuration does not revoke previously retained terms or grants; operational revocation needs an explicit future contract. No payment is charged.
 
