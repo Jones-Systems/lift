@@ -32,7 +32,6 @@ import { observeSystemMotion } from './integration/systemMotion';
 import { appModeFrom } from './settings/appMode';
 import { createReminderChoices } from './reminders/choices';
 import { createNativeReminders } from './reminders/native';
-import { deviceSecureItems } from './features/onboarding/draft';
 import { createReminderSync } from './reminders/sync';
 import type { RemindersPort } from './reminders/port';
 import {
@@ -144,7 +143,7 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
   useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
   // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
   const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
-  const [reminderChoices] = useState(() => createReminderChoices(deviceSecureItems));
+  const [reminderChoices] = useState(() => createReminderChoices());
   const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
   const settingsReminders = useMemo<SettingsReminders | undefined>(() => reminderPort && reminderSync ? {
     permission: () => reminderPort.permission(),

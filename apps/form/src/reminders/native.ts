@@ -1,7 +1,6 @@
 // expo-notifications adapter: repeating local notifications only. Form registers no push token and has no
 // APNs entitlement (see plugins/withLocalNotificationsOnly.js). The native module loads on first use, so importing
 // this file never touches the device.
-import { requireOptionalNativeModule } from 'expo';
 import { Linking, Platform } from 'react-native';
 import type * as ExpoNotifications from 'expo-notifications';
 import { canDeliver, type ReminderPermission, type RemindersPort } from './port';
@@ -20,6 +19,8 @@ export const REMINDER_ID_PREFIX = 'form-reminder-';
  */
 export function notificationsInstalled(): boolean {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { requireOptionalNativeModule } = require('expo') as typeof import('expo');
     return ['ExpoNotificationScheduler', 'ExpoNotificationPermissionsModule'].every(name => requireOptionalNativeModule(name) !== null);
   } catch { return false; }
 }

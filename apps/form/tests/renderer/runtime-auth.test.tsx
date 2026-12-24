@@ -538,7 +538,7 @@ test('local reminders follow the saved preference and are cancelled when the acc
 });
 
 test('an app update on a phone without the notifications component keeps working with reminders unavailable', async () => {
-  mockNotifications.installed = false;
+  Object.assign(mockNotifications, { installed: false, probes: 0, loads: 0 });
   const f = await mountRuntime({ nativeReminders: true, remindersEnabled: true });
   expect(mockNotifications.probes).toBeGreaterThan(0);
   expect(screen.queryByLabelText('Workout reminders')).toBeNull();
