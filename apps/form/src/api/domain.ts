@@ -148,9 +148,10 @@ export type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' }
 export type ScheduleTemplateEntry = { weekday: ScheduleWeekday; planId: string; time?: ScheduleTime };
 export type ScheduleConflictChoice = 'swap' | 'shift';
 export type ScheduleChangeInput =
-  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice }
+  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice; time?: ScheduleTime }
   | { kind: 'skip'; fromDate: string }
-  | { kind: 'shift'; fromDate: string; days: number };
+  | { kind: 'shift'; fromDate: string; days: number }
+  | { kind: 'time'; fromDate: string; time: ScheduleTime };
 export type ScheduleChange = ScheduleChangeInput & { id: string; createdAt: string };
 export type ScheduleDay = {
   date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
