@@ -4,8 +4,10 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { initializeAuthority, prepareAdmission, type InitializeAuthorityInput, type PrepareAdmissionInput } from './runtime-modules/admission.js';
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
+import { operatorReason, reportCrashes } from './safe-output.js';
 import { backupAndVerify, integrity } from './storage.js';
 
+reportCrashes('Storage command failed', operatorReason);
 const [action, source, destination, ...extra] = process.argv.slice(2);
 if (action === 'authority-init' || action === 'prepare-admission' || action === 'runtime-storage') {
   if (!source || destination || extra.length) throw new Error('One strict JSON input is required');
