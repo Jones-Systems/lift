@@ -1,0 +1,2 @@
+services/api/tests/planning/first-plan/normalization.test.mjs
+services/api/tests/planning/first-plan/source-selection.test.mjs

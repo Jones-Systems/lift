@@ -1,6 +1,7 @@
 """CI-placement contract: opt-in, trust and cancellation without native builds."""
 
 import fnmatch
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -104,6 +105,16 @@ class PlacementTests(unittest.TestCase):
                        "services/api/package-lock.json"):
             with self.subTest(push_excluded=source):
                 self.assertFalse(self._matches_github_paths(source, push_patterns), source)
+
+    def test_retired_shared_test_list_is_refused_with_its_replacement(self):
+        # Runs here, in the required job, so a pull request that still edits the old list is told where its entry goes.
+        spec = importlib.util.spec_from_file_location("breadth", ROOT / "scripts/run-public-breadth.py")
+        breadth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(breadth)
+        try:
+            breadth.refuse_retired_manifest(ROOT)
+        except ValueError as error:
+            self.fail(str(error))
 
     def test_public_and_simulator_pr_metadata_edits_do_not_queue_work(self):
         for workflow in (PUBLIC, SIMULATOR):

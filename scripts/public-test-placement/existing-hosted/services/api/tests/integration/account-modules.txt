@@ -1,0 +1,3 @@
+services/api/tests/integration/account-modules/canonical-writer.test.ts
+services/api/tests/integration/account-modules/composition.test.ts
+services/api/tests/integration/account-modules/server.test.ts
