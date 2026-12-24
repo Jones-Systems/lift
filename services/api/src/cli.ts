@@ -1,6 +1,6 @@
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
 import { assertSeparate } from './runtime-modules/files.js';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
@@ -9,53 +9,59 @@ import { createCredentialMail, credentialMailConfiguration } from './credentials
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
+import { SettingError, setting } from './startup-settings.js';
 
 function jsonConfiguration(name: string, fallback: unknown): unknown {
   const value = process.env[name];
   if (value === undefined) return fallback;
-  if (value.length > 64 * 1024) throw new Error(`Oversized ${name} configuration`);
-  try { return strictJson(value); } catch { throw new Error(`Invalid ${name} configuration`); }
+  if (value.length > 64 * 1024) throw new SettingError(name, 'at most 64 KiB of JSON');
+  try { return strictJson(value); } catch { throw new SettingError(name, 'valid JSON without repeated keys'); }
 }
 
 function readStartupConfiguration() {
-  const dbPath = process.env.FORM_DATABASE_PATH;
-  const secret = process.env.BETTER_AUTH_SECRET;
-  const baseURL = process.env.FORM_BASE_URL;
-  if (!dbPath || !isAbsolute(dbPath) || !secret || !baseURL) throw new Error('FORM_DATABASE_PATH, FORM_BASE_URL and BETTER_AUTH_SECRET are required');
-  if (secret.length < 32) throw new Error('Auth secret must have at least32 characters');
-  const parsedBaseURL = new URL(baseURL);
-  if (!['http:', 'https:'].includes(parsedBaseURL.protocol) || parsedBaseURL.username || parsedBaseURL.password ||
-    parsedBaseURL.pathname !== '/' || parsedBaseURL.search || parsedBaseURL.hash) throw new Error('Exact base origin required');
   const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  assertExternalRuntimeDatabase(dbPath, sourceRoot);
+  const dbPath = setting('FORM_DATABASE_PATH', () => {
+    const path = z.string().parse(process.env.FORM_DATABASE_PATH);
+    assertExternalRuntimeDatabase(path, sourceRoot);
+    return path;
+  });
+  const baseURL = setting('FORM_BASE_URL', () => {
+    const value = z.string().parse(process.env.FORM_BASE_URL), url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) throw new Error('Exact base origin required');
+    return value;
+  });
+  const secret = setting('BETTER_AUTH_SECRET', () => z.string().min(32).parse(process.env.BETTER_AUTH_SECRET));
+  const release = setting('FORM_RELEASE_ID', () => z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/).optional().parse(process.env.FORM_RELEASE_ID || undefined));
   const hostname = process.env.FORM_HOST ?? '127.0.0.1';
-  const port = z.coerce.number().int().min(1).max(65535).parse(process.env.FORM_PORT ?? '8766');
-  const registrationConfig = registration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' }));
-  const promos = z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', []));
-  const socialProviders = socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {}));
+  const port = setting('FORM_PORT', () => z.coerce.number().int().min(1).max(65535).parse(process.env.FORM_PORT ?? '8766'));
+  const registrationConfig = setting('FORM_REGISTRATION', () => registration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' })));
+  const promos = setting('FORM_PROMOS', () => z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', [])));
+  const socialProviders = setting('FORM_SOCIAL_PROVIDERS', () => socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {})));
   const grok = process.env.FORM_GROK_STT_ENABLED === 'true' ? {
-    apiKey: z.string().min(1).max(8192).parse(process.env.FORM_GROK_STT_KEY), allowCloudRequests: true as const,
+    apiKey: setting('FORM_GROK_STT_KEY', () => z.string().min(1).max(8192).parse(process.env.FORM_GROK_STT_KEY)), allowCloudRequests: true as const,
   } : undefined;
-  const trustedOrigins = browserOriginsConfiguration.parse(jsonConfiguration('FORM_BROWSER_ORIGINS', []));
+  const trustedOrigins = setting('FORM_BROWSER_ORIGINS', () => browserOriginsConfiguration.parse(jsonConfiguration('FORM_BROWSER_ORIGINS', [])));
   const proxyInput = jsonConfiguration('FORM_TRUSTED_PROXY', undefined);
-  const trustedProxy = proxyInput === undefined ? undefined : trustedProxyConfiguration.parse(proxyInput);
+  const trustedProxy = proxyInput === undefined ? undefined : setting('FORM_TRUSTED_PROXY', () => trustedProxyConfiguration.parse(proxyInput));
   const phoneInput = jsonConfiguration('FORM_PHONE', undefined);
-  const phone = phoneInput === undefined ? undefined : phoneConfiguration.parse(phoneInput);
+  const phone = phoneInput === undefined ? undefined : setting('FORM_PHONE', () => phoneConfiguration.parse(phoneInput));
   const mailInput = jsonConfiguration('FORM_CREDENTIAL_MAIL', undefined);
-  const credentialMail = mailInput === undefined ? undefined : credentialMailConfiguration.parse(mailInput);
-  const starterFirstPlan = z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false));
-  const appleSandboxCheckout = z.boolean().parse(jsonConfiguration('FORM_APPLE_SANDBOX_CHECKOUT', false));
+  const credentialMail = mailInput === undefined ? undefined : setting('FORM_CREDENTIAL_MAIL', () => credentialMailConfiguration.parse(mailInput));
+  const starterFirstPlan = setting('FORM_STARTER_FIRST_PLAN', () => z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false)));
+  const appleSandboxCheckout = setting('FORM_APPLE_SANDBOX_CHECKOUT', () => z.boolean().parse(jsonConfiguration('FORM_APPLE_SANDBOX_CHECKOUT', false)));
   const appleInput = jsonConfiguration('FORM_APPLE_PURCHASES', undefined);
-  const applePurchases = appleInput === undefined ? undefined : validateAppleConfiguration(appleInput);
-  const modules = parseRuntimeModules(jsonConfiguration('FORM_RUNTIME_MODULES', undefined), true);
-  if (appleSandboxCheckout && (!modules || !applePurchases))
-    throw new Error('Sandbox checkout requires configured purchases and runtime storage');
-  if (modules) {
+  const applePurchases = appleInput === undefined ? undefined : setting('FORM_APPLE_PURCHASES', () => validateAppleConfiguration(appleInput));
+  const modules = setting('FORM_RUNTIME_MODULES', () => parseRuntimeModules(jsonConfiguration('FORM_RUNTIME_MODULES', undefined), true));
+  setting('FORM_APPLE_SANDBOX_CHECKOUT', () => {
+    if (appleSandboxCheckout && (!modules || !applePurchases)) throw new Error('Sandbox checkout requires configured purchases and runtime storage');
+  });
+  if (modules) setting('FORM_RUNTIME_MODULES', () => {
     if (modules.authorityDirectory === sourceRoot || modules.authorityDirectory.startsWith(sourceRoot + '/'))
       throw new Error('Authority must be outside deployment source');
     assertSeparate(modules.authorityDirectory, dbPath);
-  }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
+  });
+  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
 }
 
 async function start(): Promise<void> {
@@ -63,13 +69,13 @@ async function start(): Promise<void> {
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
-  const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
+  const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
     grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
-    server = await createServer({ dbPath, secret, baseURL, ...(owner ? { runtimeOwner: owner } : {}),
+    server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}),
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
@@ -97,7 +103,11 @@ async function start(): Promise<void> {
 
 const args = process.argv.slice(2);
 if (args.length === 0) {
-  await start();
+  try { await start(); } catch (error) {
+    if (!(error instanceof SettingError)) throw error;
+    process.stderr.write(`Form did not start: ${error.message}\n`);
+    process.exitCode = 1;
+  }
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {
     const config = readStartupConfiguration();
@@ -117,8 +127,8 @@ if (args.length === 0) {
       credentialMailConfigured: config.credentialMail !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
     }) + '\n');
-  } catch {
-    process.stderr.write('Form startup config preflight failed\n');
+  } catch (error) {
+    process.stderr.write(`Form startup config preflight failed${error instanceof SettingError ? `: ${error.message}` : ''}\n`);
     process.exitCode = 1;
   }
 } else {

@@ -66,3 +66,11 @@ test('the privacy policy covers each promised topic, and its deletion link resol
  for(const topic of [/Injuries and health notes/,/body weight/,/without sending the audio/,/id="delete"/,/full copy of its database/,/What Form doesn’t collect/])assert.match(privacy,topic);
  for(const html of [terms,support])assert.match(html,/href="\/privacy\/#delete"/);
 });
+
+test('the privacy policy names who delivers emailed codes and what they receive, only when that is offered and used',()=>{
+ const [privacy]=policyPages(readOwnerFacts()).map(page=>page.html);
+ const section=privacy.slice(privacy.indexOf('Who else receives your information'),privacy.indexOf('How long Form keeps it'));
+ assert.match(section,/only if the app offers them and you use one:/);
+ const item=section.match(/<li><strong>Codes by email\.<\/strong>.*<\/li>/)?.[0]??'';
+ for(const fact of [/reset your password/,/change your email address/,/Postmark or Resend/,/receives the email address/,/including the code/])assert.match(item,fact);
+});
