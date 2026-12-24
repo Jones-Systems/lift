@@ -310,6 +310,10 @@ Recheck both tables before setting `EXPO_PUBLIC_FORM_MEMBERSHIP`,
 `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES`, and before mounting Coach, voice coaching,
 Community, Activity or Apple Health.
 
+`EXPO_PUBLIC_FORM_APPLE_HEALTH=1` shows the Apple Health screen in Settings. It is
+off by default. A release build still leaves the phone module out, and the server
+does not mount `/v1/health/*`, so the switch alone connects nothing.
+
 ## Privacy, terms and support pages
 
 `apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:

@@ -14,7 +14,7 @@ const METRICS: Record<HealthType, readonly string[]> = {
 export const HEALTH_CONSENT_VERSION = 'apple-health-connect-v1';
 /** The phone reader accepts one fixed window of at most 31 days for each connection. */
 export const DAYS_BACK = 14;
-const DAYS_AHEAD = 17;
+export const DAYS_AHEAD = 17;
 
 export type HealthAvailability = 'available' | 'phone' | 'build';
 type Connection = { id: string; provider: string; generation: number; connected: boolean; lastImportAt: string | null };

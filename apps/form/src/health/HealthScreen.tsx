@@ -1,11 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import {
-  AccountRow, BusyIndicator, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction, RowGroup, Screen, Sheet, Stack, StatusLine, Title, Txt,
+  AccountRow, BusyIndicator, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Sheet, Stack, StatusLine, Title, Txt,
 } from '../features/shared/ui';
 import { LoadingSkeleton } from '../variants/a/components';
 import type { HealthType } from '../native/healthKit.types';
-import { DAYS_BACK, HEALTH_TYPES, type HealthConnection, type HealthProblem, type HealthView } from './connection';
+import { DAYS_AHEAD, DAYS_BACK, HEALTH_TYPES, type HealthConnection, type HealthProblem, type HealthView } from './connection';
 
 const LABELS: Record<HealthType, string> = {
   workouts: 'Workouts', steps: 'Steps', activeEnergy: 'Active energy', restingHeartRate: 'Resting heart rate',
@@ -41,10 +41,11 @@ function Connected({ view, connection, onDisconnect }: { view: Extract<HealthVie
     </View>
     {elsewhere || view.ended ? null : <PrimaryAction label={view.syncing ? 'Syncing' : view.problem ? 'Try again' : 'Sync now'}
       captureId="health-sync" loading={view.syncing} disabled={view.syncing} onPress={() => { void connection.sync(); }} />}
-    <RowGroup heading="What Form reads">
+    <View>
+      <Txt role="meta" tone="secondary" accessibilityRole="header">What Form reads</Txt>
       {HEALTH_TYPES.map((type, index) => <AccountRow key={type} label={LABELS[type]} testID={`health-type-${type}`}
         value={found === null || view.syncing ? null : found[type] ? 'Found' : 'Nothing found'} last={index === HEALTH_TYPES.length - 1} />)}
-    </RowGroup>
+    </View>
     {missing && !view.syncing && !elsewhere ? <Footnote testID="health-access-help" text={`Apple doesn’t tell Form when access is off, so “Nothing found” can mean either. To check or change it, ${ACCESS_PATH}.`} /> : null}
     <PlainAction label="Disconnect" tone="ink" chevron={null} captureId="health-disconnect" onPress={onDisconnect} />
   </Stack>;
@@ -71,7 +72,7 @@ function Body({ view, connection, onDisconnect }: { view: HealthView; connection
           text="Apple Health is disconnected. Form deleted what it had read." /> : null}
         {problem === 'cleanup' ? <Footnote text="Form’s private sync notes are still on this iPhone. They hold no health values." /> : problem
           ? <Notice kind={problem === 'connect_unconfirmed' ? 'warning' : 'error'} captureId="health-connect-problem" announce text={PROBLEMS[problem]} /> : null}
-        <Txt>{`Form can read your ${READ_LIST} from the last ${DAYS_BACK} days, and new entries when you sync.`}</Txt>
+        <Txt>{`Form can read your ${READ_LIST} from the last ${DAYS_BACK} days, and new entries when you sync over the next ${DAYS_AHEAD - 1} days. After that, you connect again.`}</Txt>
         <Txt tone="secondary">You choose what to share on Apple’s next screen. Form only reads. It never changes Apple Health.</Txt>
         <PrimaryAction label={view.phase === 'connecting' ? 'Connecting' : problem && problem !== 'cleanup' ? 'Try again' : 'Connect Apple Health'}
           captureId="health-connect" loading={view.phase === 'connecting'} disabled={view.phase === 'connecting'} onPress={() => { void connection.connect(); }} />
