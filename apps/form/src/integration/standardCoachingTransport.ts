@@ -1,9 +1,37 @@
-import type { FormTransport } from '../api/transport';
+import { ApiError, type FormTransport } from '../api/transport';
 import { createStandardWireTurn } from '../voice-coaching/standard/wire-turn';
 import type { StandardWireLimits } from '../voice-coaching/standard/wire-codec';
 import type { StandardClientTurnPort } from '../voice-coaching/standard/contracts';
 
-export type StandardCoachingTransportConfiguration = Readonly<{ limits: StandardWireLimits; deadlineMs: number }>;
+export type StandardCoachingTransportConfiguration = Readonly<{
+  limits: StandardWireLimits;
+  deadlineMs: number;
+  /** Off unless exactly `true`: one more attempt, with the same turn key and bytes, after a lost response. */
+  retryUnknownResultOnce?: boolean;
+}>;
+
+/** True only when the server's effect on a delivered turn is unknown and the same key can safely be offered once more. */
+export function standardResultUnknown(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.effectUnknown !== true || error.originalEffectUnknown === true) return false;
+  if (error.code === 'transport_interrupted' || error.code === 'wire_result_unknown') return true;
+  return error.code === 'wire_response_rejected' && error.status >= 500;
+}
+
+const USAGE_READ_MS = 5_000;
+/** The end of the current usage period, or undefined when the server cannot say in time. Never fails the turn. */
+async function usageResetsAt(api: FormTransport, signal: AbortSignal): Promise<number | undefined> {
+  let finish = () => {};
+  const stopped = new Promise<undefined>(resolve => { finish = () => resolve(undefined); });
+  const timer = setTimeout(finish, USAGE_READ_MS);
+  signal.addEventListener('abort', finish, { once: true });
+  try {
+    if (signal.aborted) return undefined;
+    const status = await Promise.race([
+      api.request<{ serverTimeMs?: unknown; period?: { endMs?: unknown } | null }>('/v1/usage').catch(() => undefined), stopped]);
+    const endMs = status?.period?.endMs, now = status?.serverTimeMs;
+    return typeof endMs === 'number' && Number.isSafeInteger(endMs) && typeof now === 'number' && endMs > now ? endMs : undefined;
+  } finally { clearTimeout(timer); signal.removeEventListener('abort', finish); }
+}
 
 /** Source composition only: configuration supplies bounds, never provider or native readiness. */
 export function createStandardCoachingTransport(api: FormTransport,
@@ -13,7 +41,27 @@ export function createStandardCoachingTransport(api: FormTransport,
   const deadlineMs = configuration.deadlineMs;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0 || deadlineMs > 2_147_483_647)
     throw new Error('standard_transport_deadline_required');
+  const retry = configuration.retryUnknownResultOnce;
+  if (retry !== undefined && typeof retry !== 'boolean') throw new Error('standard_transport_retry_invalid');
   const exchange = api.exchangeStandardWire.bind(api);
-  return createStandardWireTurn({ limits, exchange: (request, signal) =>
-    exchange(request, signal, { maxEnvelopeBytes: limits.maxEnvelopeBytes, deadlineMs }) });
+  const wire = createStandardWireTurn({ limits,
+    exchange: (request, signal, turn) => exchange(request, signal,
+      { maxEnvelopeBytes: limits.maxEnvelopeBytes, deadlineMs }, { idempotencyKey: turn.idempotencyKey }),
+    ...(retry === true ? { retryUnknownResult: standardResultUnknown } : {}) });
+  return Object.freeze({
+    async run(input: Parameters<StandardClientTurnPort['run']>[0]) {
+      // Pin the transport identity for the whole run: a retry can never carry this turn's key into another account.
+      const auth = api.captureAuthContext();
+      const original = input.assertCurrent.bind(input);
+      const assertCurrent = () => {
+        original();
+        if (!auth.isCurrent()) throw new Error('standard_wire_scope_stale');
+      };
+      const result = await wire.run({ ...input, assertCurrent });
+      if (result.usage !== 'limit_reached') return result;
+      const usageResetsAtMs = await usageResetsAt(api, input.signal);
+      assertCurrent();
+      return usageResetsAtMs === undefined ? result : Object.freeze({ ...result, usageResetsAtMs });
+    },
+  });
 }
