@@ -123,7 +123,7 @@ export class FormResources {
   saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) =>
     this.scheduleMutation('/v1/schedule/template', 'PUT', (codec, value) => codec.decodeScheduleTemplateReceipt(value),
       { expectedRevision: current.revision, zone, template });
-  /** Move, skip or shift. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
+  /** Move, skip, shift or change the time. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
   changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) =>
     this.scheduleMutation('/v1/schedule/changes', 'POST', (codec, value) => codec.decodeScheduleChangeReceipt(value),
       { ...change, expectedRevision: current.revision, zone: current.zone }, key);
