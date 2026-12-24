@@ -1,5 +1,5 @@
-// Draws one pose into any number of views on one canvas. Everything that depends on the pose (bone matrices,
-// shadow map, props) is uploaded once per frame, then each view is a camera and a rectangle over that same data.
+// Draws one pose into any number of views on one canvas. The pose is uploaded once per frame, then each view is a
+// camera, a lamp and a rectangle over that same data.
 // Two views can therefore never show different moments of a rep: there is only one moment on the GPU.
 import type { Body } from '../../../apps/form/src/features/shared/figure3d/body';
 import type { Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise';
@@ -8,24 +8,26 @@ import type { PlayerFrame } from '../../../apps/form/src/features/shared/figure3
 import type { Figure } from './asset';
 import { buildSurface, HEM, normals, WAIST } from './surface';
 import type { Look } from './looks';
+import type { Shape } from './surface';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 
-export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number };
+export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number; /** Draw this view in another look or build than the rest. */ look?: Look; shape?: Shape };
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
 /** A long lens: body proportions stay true and the near side does not loom. */
 const FOV = 0.27;
+const SHADOW = 2048;
 
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
-layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec4 aTint;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform float uMix, uFlex, uHull; uniform vec2 uPx; uniform vec3 uElbow, uWrist;
-out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead; out vec2 vTint; out vec4 vShadow;
+layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec4 aTint; layout(location=4) in float aFibre;
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform float uMix; uniform vec3 uElbow, uWrist;
+out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead, vFibre; out vec2 vTint; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
   mat3x4 m=bone(aJi.x)*aJw.x+bone(aJi.y)*aJw.y+bone(aJi.z)*aJw.z+bone(aJi.w)*aJw.w;
-  vTint=mix(aTint.xy,aTint.zw,uMix); vec3 at=aPos+aNor*(vTint.x+.4*vTint.y)*uFlex;
+  vTint=mix(aTint.xy,aTint.zw,uMix); vec3 at=aPos; vFibre=aFibre;
   vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
   // Averaging matrices flattens a twisted limb like a sweet wrapper. The forearm turns its palm by up to 160 degrees,
   // so there the rotations are averaged instead, about the line from elbow to wrist, which keeps it round.
@@ -33,14 +35,13 @@ void main(){
     vec3 side=vec3(aPos.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
     if(k>0.){ vec4 a=turn(aJi.x), q=a*aJw.x, b; b=turn(aJi.y); q+=b*aJw.y*(dot(a,b)<0.?-1.:1.); b=turn(aJi.z); q+=b*aJw.z*(dot(a,b)<0.?-1.:1.); b=turn(aJi.w); q+=b*aJw.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
       vec3 c=E+A*clamp(t,0.,1.); vPos=mix(vPos,vec4(c,1.)*m+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
-  vRest=aPos; vAo=aExtra.x; vEdge=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos,1.); gl_Position=uVP*vec4(vPos,1.);
-  if(uHull>0.){ vec4 q=uVP*vec4(vPos+vNor*.01,1.); vec2 d=(q.xy/q.w-gl_Position.xy/gl_Position.w)/uPx; gl_Position.xy+=normalize(d+1e-6)*uHull*uPx*gl_Position.w; gl_Position.z+=.0002*gl_Position.w; }
+  vRest=aPos; vAo=aExtra.x; vEdge=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
 }`;
 // vRest is the body standing still, so clothes, hair and face stay put as it moves.
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
-in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead; in vec2 vTint; in vec4 vShadow;
-uniform vec3 uEye, uL, uSun, uPrimary, uSecondary, uBody, uShorts, uHair, uInk; uniform float uSeam, uContrast, uShine, uSteps; uniform sampler2DShadow uSM; out vec4 col;
+in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vTint; in vec4 vShadow;
+uniform vec3 uEye, uL, uPrimary, uSecondary, uBody, uShorts, uHair; uniform float uSeam, uContrast, uShine; uniform sampler2DShadow uSM; out vec4 col;
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float shorts(){ return edge(HEM,vRest.y)*(1.-edge(WAIST,vRest.y))*step(vArm,.5); }
 float hair(){ if(vHead<.5) return 0.; float z=vRest.z, line=mix(1.553,1.622,smoothstep(.020,.045,z))-.036*smoothstep(.058,.066,z)*(1.-smoothstep(.072,.080,z)); line=mix(line,1.668,smoothstep(.076,.112,z)); return smoothstep(line-.003,line+.003,vRest.y); }
@@ -49,22 +50,27 @@ float features(){ if(vHead<.5||vRest.z<.12) return 0.; vec2 p=vec2(abs(vRest.x)-
   float lid=max(abs(p.y+.001+9.*p.x*p.x)-.0011,abs(p.x)-.0125), brow=max(abs(p.y-.0205+16.*p.x*p.x)-.0019,abs(p.x)-.0165); return max((1.-smoothstep(-w,w,lid))*.6,(1.-smoothstep(-w,w,brow))*.5); }
 /** Working muscles in one colour, helping muscles in the other. Where both meet, the working one wins. */
 vec3 paint(vec3 base, float k){ float w=fwidth(vTint.x)+fwidth(vTint.y)+.04; base=mix(base,uSecondary,smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,uPrimary,smoothstep(.5-w,.5+w,vTint.x)*k); }
-float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0030; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0014,q.z)); return s/9.; }
+float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0012; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0011,q.z)); return s/9.; }
+float hash(float x){ return fract(sin(x*127.1)*43758.5453); }
+/** Uneven bundles, like real fibres. A bundle too thin for the screen fades out instead of flickering. */
+float bundles(float x, float per){ float u=x/per, i=floor(u), f=fract(u), w=fwidth(u); float a=mix(hash(i),hash(i+1.),smoothstep(.0,1.,f)); return (a-.5)*(1.-smoothstep(.3,.8,w)); }
 void main(){
-  vec3 V=normalize(uEye-vPos), N=normalize(vNor); if(!gl_FrontFacing) N=-N; vec3 H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.35,dot(N,uSun))), cloth=shorts();
+  vec3 V=normalize(uEye-vPos), N=normalize(vNor); if(!gl_FrontFacing) N=-N; vec3 H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.3,dot(N,uL))), cloth=shorts();
+  // Detail goes where the work is: worked muscles show their fibres and firm edges, resting muscles stay quiet.
+  float work=clamp(vTint.x+.75*vTint.y,0.,1.), busy=work*work;
   vec3 base=paint(uBody,.95); base=mix(base,paint(uShorts,.72),cloth); base=mix(base,uHair,hair()); base=mix(base,uHair*.55,features());
   float d=clamp((dot(N,uL)+.40)/1.40,0.,1.)*mix(.62,1.,sh), f=1.-max(dot(N,V),0.), ao=mix(1.,smoothstep(.05,.9,vAo),uContrast);
-  if(uSteps>0.){ float x=d*uSteps, w=fwidth(x)*.75; d=(floor(x)+smoothstep(.5-w,.5+w,fract(x)))/uSteps*.8+.22; }
   vec3 c=base*(d*vec3(.74,.72,.69)*mix(.7,1.,ao)+(.41+.13*N.y)*ao*vec3(.97,.98,1.));
   // The line between two muscles: a soft shadow on both sides of the groove.
-  float line=1.-smoothstep(.02,.13+fwidth(vEdge),vEdge); c*=1.-uSeam*line*(1.-cloth*.8)*(1.-smoothstep(.3,.6,vHead))*.62;
+  float line=1.-smoothstep(.02,.13+fwidth(vEdge),vEdge); c*=1.-mix(uSeam,min(1.,uSeam*3.2),work)*line*(1.-cloth*.8)*(1.-smoothstep(.3,.6,vHead))*.62;
+  c*=1.+busy*(1.-cloth*.85)*smoothstep(.04,.3,vEdge)*(.40*bundles(vFibre,.0095)+.30*bundles(vFibre+.4,.0042));
   c*=1.-.34*uContrast*f*f; c+=uShine*pow(max(dot(N,H),0.),20.)*sh*(1.-cloth*.7);
   col=vec4(c,1.);
 }`.replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4));
 const FS_FLAT = `#version 300 es
-precision highp float; uniform vec3 uInk; out vec4 col; void main(){ col=vec4(uInk,1.); }`;
+precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
 const VS_PROP = `#version 300 es
-precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; uniform float uHull; uniform vec2 uPx; out vec3 vNor, vPos; out vec4 vShadow;
+precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos; out vec4 vShadow;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normalize(vec3(dot(m[0],m[0])>0.?m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))):aNor)); vShadow=uSVP*p; gl_Position=uVP*p; }`;
 const FS_PROP = `#version 300 es
 precision highp float; precision highp sampler2DShadow; in vec3 vNor, vPos; in vec4 vShadow; uniform vec3 uColor, uL, uEye; uniform float uFlat, uAlpha, uShadow; uniform sampler2DShadow uSM; out vec4 col;
@@ -72,11 +78,12 @@ void main(){ vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=vShadow.xyz*
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*6.,0.,aPos.z*6.)*2.+vec3(uC.x,0.,uC.z); vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 const FS_FLOOR = `#version 300 es
-precision highp float; precision highp sampler2DShadow; in vec2 vP; in vec4 vShadow; uniform sampler2DShadow uSM; uniform vec3 uInk; uniform vec4 uFeet[2]; out vec4 col;
+precision highp float; precision highp sampler2DShadow; in vec2 vP; in vec4 vShadow; uniform sampler2DShadow uSM; uniform vec3 uInk, uPool; uniform float uShade; uniform vec4 uFeet[2]; out vec4 col;
 void main(){ float r=length(vP); float a=0.;
- { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0032,q.z-.001)); a=(1.-s/25.)*.26*(1.-smoothstep(.6,2.2,r)); }
- for(int i=0;i<2;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a=max(a,0.)+c*.34*(1.-a); }
- col=vec4(uInk,a); }`;
+ { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0026,q.z-.0008)); a=(1.-s/25.)*uShade*(1.-smoothstep(1.1,2.6,r)); }
+ for(int i=0;i<2;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*(1.-a); }
+ // The pool of light is added, and the shadow takes it away again, so a shadow is always darker than its floor.
+ float pool=1.-smoothstep(.2,2.4,r); col=vec4(uInk*a+uPool*pool*(1.-a),a); }`;
 const VS_BG = `#version 300 es
 precision highp float; out float vY; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vY=p.y; gl_Position=vec4(p*2.-1.,.99999,1.); }`;
 const FS_BG = `#version 300 es
@@ -92,7 +99,7 @@ export class FormRenderer {
   private readonly figure: Figure;
   private readonly body: Body;
   private programs = new Map<string, Prog>();
-  private forms = new Map<string, WebGLVertexArrayObject>(); private tintBuf!: WebGLBuffer; private boneBuf!: WebGLBuffer; private weightBuf!: WebGLBuffer; private indexBuf!: WebGLBuffer;
+  private forms = new Map<string, WebGLVertexArrayObject>(); private tintBuf!: WebGLBuffer; private fibreBuf!: WebGLBuffer; private boneBuf!: WebGLBuffer; private weightBuf!: WebGLBuffer; private indexBuf!: WebGLBuffer;
   private cyl!: Mesh; private box!: Mesh; private quad!: Mesh;
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private palette: Float32Array;
@@ -101,15 +108,15 @@ export class FormRenderer {
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 };
   private goal: Bounds | null = null;
   private lost = false;
-  look: Look; scale = 1;
+  look: Look; shape: Shape; scale = 1;
   /** The pose version each view last drew. They are always equal; tests assert it. */
   drawn: number[] = [];
   private flat?: Float32Array;
   onLost?: () => void; onRestored?: () => void;
 
-  constructor(canvas: HTMLCanvasElement, figure: Figure, body: Body, look: Look) {
+  constructor(canvas: HTMLCanvasElement, figure: Figure, body: Body, look: Look, shape: Shape) {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
-    this.canvas = canvas; this.figure = figure; this.body = body; this.look = look;
+    this.canvas = canvas; this.figure = figure; this.body = body; this.look = look; this.shape = shape;
     this.palette = new Float32Array(body.names.length * 16);
     this.tint = new Float32Array(figure.count * 4);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
@@ -124,24 +131,25 @@ export class FormRenderer {
     this.gl = gl; this.programs.clear(); this.forms.clear();
     const { figure } = this, buffer = (data: BufferSource, use: number = gl.STATIC_DRAW) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, use); return b; };
     this.boneBuf = buffer(figure.bones as BufferSource); this.weightBuf = buffer(figure.weights as BufferSource); this.tintBuf = buffer(this.tint as BufferSource, gl.DYNAMIC_DRAW);
+    this.fibreBuf = buffer(figure.fibre as BufferSource);
     this.indexBuf = gl.createBuffer()!; gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices as BufferSource, gl.STATIC_DRAW);
     this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.quad = this.mesh(plane());
     this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 1024, 1024);
+    this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.shadowFbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
   }
-  /** Builds a look's body ahead of time. */
-  prepare(look: Look): void { if (!this.lost) this.form(look); }
-  /** Looks with the same shape share one body, and all bodies share the skeleton, weights and triangles. */
-  private form(look: Look): WebGLVertexArrayObject {
-    const id = JSON.stringify(look.shape), hit = this.forms.get(id); if (hit) return hit;
-    const gl = this.gl, f = buildSurface(this.figure, this.body.names, look.shape), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
+  /** Makes a build ahead of time. */
+  prepare(shape: Shape): void { if (!this.lost) this.form(shape); }
+  /** All builds share the skeleton, weights and triangles. */
+  private form(shape: Shape): WebGLVertexArrayObject {
+    const id = JSON.stringify(shape), hit = this.forms.get(id); if (hit) return hit;
+    const gl = this.gl, f = buildSurface(this.figure, this.body.names, shape), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     const put = (at: number, n: number, b: WebGLBuffer) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 0, 0); };
     [f.pos, f.nor, f.extra].forEach((data, i) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data as BufferSource, gl.STATIC_DRAW); put([0, 3, 5][i], i === 2 ? 4 : 3, b); });
-    put(6, 4, this.tintBuf);
+    put(6, 4, this.tintBuf); put(4, 1, this.fibreBuf);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.boneBuf); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.weightBuf); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf); gl.bindVertexArray(null);
@@ -241,39 +249,42 @@ export class FormRenderer {
 
   render(frame: PlayerFrame, views: readonly View[]): void {
     const gl = this.gl, track = frame.track; if (this.lost || !track) return;
-    const look = this.look, L = norm3([-0.42, 0.78, 0.55]);
     const W = Math.round(this.canvas.clientWidth * this.scale), H = Math.round(this.canvas.clientHeight * this.scale);
     if (W < 2 || H < 2) return;
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    this.writePose(frame.row); const body = this.form(look);
+    this.writePose(frame.row);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.enable(gl.SCISSOR_TEST);
-    const b = this.bounds, c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], R = Math.max(b.r, (b.z1 - b.z0) / 2, (b.y1 - b.y0) / 2) * 1.35;
-    const svp = mulM(ortho(R, R, 0.1, 9), lookAt([c[0] + L[0] * 4.5, c[1] + L[1] * 4.5, c[2] + L[2] * 4.5], c));
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, 1024, 1024); gl.scissor(0, 0, 1024, 1024); gl.clear(gl.DEPTH_BUFFER_BIT);
-    const cast = this.program('depth', VS, FS_FLAT); gl.useProgram(cast.p); this.draw(cast, body, svp, svp);
-    this.props(track, frame.row, svp, svp, L, [0, 0, 0], true);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.activeTexture(gl.TEXTURE0);
     views.forEach((v, vi) => {
       const x = Math.round(v.x * this.scale), w = Math.round(v.w * this.scale), h = Math.round(v.h * this.scale), y = H - Math.round(v.y * this.scale) - h;
       if (w < 2 || h < 2) return;
+      // The lamp stands to the left of the camera and goes round with it, as in a studio with the figure on a turntable.
+      // One lamp lights the body and casts the shadow, so the two always agree and the side you look at is always lit.
+      const look = v.look ?? this.look, body = this.form(v.shape ?? this.shape), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), L = norm3([-0.46 * cy + 0.52 * sy, 0.84, 0.46 * sy + 0.52 * cy]);
+      const svp = this.shadow(track, frame.row, body, L);
       gl.viewport(x, y, w, h); gl.scissor(x, y, w, h); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
       const { vp, eye } = this.camera(v);
-      // Light travels with the camera a little, so the working side is never in full shade from behind.
-      const lit = norm3([Math.sin(v.yaw - 0.6) * 0.62, 0.78, Math.cos(v.yaw - 0.6) * 0.62]), key = norm3([L[0] * 0.25 + lit[0] * 0.75, L[1] * 0.9, L[2] * 0.25 + lit[2] * 0.75]);
       const bg = this.program('bg', VS_BG, FS_BG); gl.useProgram(bg.p); gl.uniform3fv(bg.u('uTop'), rgb(look.bg[0])); gl.uniform3fv(bg.u('uBot'), rgb(look.bg[1])); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
       if (v.pitch > -0.02) this.floor(track, frame.row, vp, svp, look);
-      if (look.outline) { const p = this.program('outline', VS, FS_FLAT); gl.useProgram(p.p); gl.uniform3fv(p.u('uInk'), rgb(look.ink)); gl.uniform1f(p.u('uHull'), look.outline * this.scale); gl.uniform2f(p.u('uPx'), 2 / w, 2 / h); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); this.draw(p, body, vp, svp); gl.disable(gl.CULL_FACE); }
-      const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), key); gl.uniform3fv(surf.u('uSun'), L); gl.uniform1i(surf.u('uSM'), 1); gl.uniform1f(surf.u('uFlex'), look.flex * frame.row[frame.row.length - 1]);
+      const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
       for (const [n, c] of [['uPrimary', look.primary], ['uSecondary', look.secondary], ['uBody', look.body], ['uShorts', look.shorts], ['uHair', look.hair]]) gl.uniform3fv(surf.u(n), rgb(c));
-      for (const [n, x] of [['uSeam', look.seam], ['uContrast', look.contrast], ['uShine', look.shine], ['uSteps', look.steps ?? 0]] as const) gl.uniform1f(surf.u(n), x);
+      for (const [n, x] of [['uSeam', look.seam], ['uContrast', look.contrast], ['uShine', look.shine]] as const) gl.uniform1f(surf.u(n), x);
       this.draw(surf, body, vp, svp);
-      this.props(track, frame.row, vp, svp, L, eye, false);
+      this.props(track, frame.row, vp, svp, L, eye, look);
       this.drawn[vi] = frame.version;
     });
     this.drawn.length = views.length;
     gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST);
+  }
+  /** Draws the shadow map for one lamp, fitted round everything that can cast a shadow, the whole bar included. */
+  private shadow(track: Track, row: Float32Array, body: WebGLVertexArrayObject, L: number[]): M4 {
+    const gl = this.gl, b = this.bounds, wide = Math.max(b.r, track.hasBar ? 1.34 : 0, track.hasFixedBar ? 0.78 : 0), c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], view = lookAt([c[0] + L[0] * 4.5, c[1] + L[1] * 4.5, c[2] + L[2] * 4.5], c);
+    let X = 0, Y = 0; for (const x of [-wide, wide]) for (const y of [b.y0, b.y1]) for (const z of [b.z0, b.z1]) { X = Math.max(X, Math.abs(view[0] * x + view[4] * y + view[8] * z + view[12])); Y = Math.max(Y, Math.abs(view[1] * x + view[5] * y + view[9] * z + view[13])); }
+    const svp = mulM(ortho(X * 1.03, Y * 1.03, 0.5, 8.5), view);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, SHADOW, SHADOW); gl.scissor(0, 0, SHADOW, SHADOW); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+    const cast = this.program('depth', VS, FS_FLAT); gl.useProgram(cast.p); this.draw(cast, body, svp, svp); this.props(track, row, svp, svp, L, [0, 0, 0], null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.activeTexture(gl.TEXTURE0);
+    return svp;
   }
   private draw(p: Prog, body: WebGLVertexArrayObject, vp: M4, svp: M4): void {
     const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1f(p.u('uMix'), smooth(0, 1, this.mix)); gl.uniform3fv(p.u('uElbow'), this.body.rest.ulnaL); gl.uniform3fv(p.u('uWrist'), this.body.rest.handL);
@@ -281,15 +292,15 @@ export class FormRenderer {
   }
   private floor(track: Track, row: Float32Array, vp: M4, svp: M4, look: Look): void {
     const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), c = (this.bounds.z0 + this.bounds.z1) / 2; gl.useProgram(p.p);
-    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(look.ink));
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(look.shadow)); gl.uniform3fv(p.u('uPool'), rgb(look.pool)); gl.uniform1f(p.u('uShade'), look.shade);
     const feet = new Float32Array(8); ['footL', 'footR'].forEach((n, i) => { const o = this.body.names.indexOf(n) * STRIDE + 4, t = this.body.names.indexOf(n.replace('foot', 'toe')) * STRIDE + 4; feet.set([(row[o] + row[t]) / 2, (row[o + 2] + row[t + 2]) / 2 - c, Math.max(0, 1 - row[t + 1] * 6), 160], i * 4); });
-    gl.uniform4fv(p.u('uFeet'), feet); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
+    gl.uniform4fv(p.u('uFeet'), feet); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
-  private props(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], eye: number[], depth: boolean): void {
+  private props(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], eye: number[], look: Look | null): void {
     // The shadow pass must not touch the shader that reads the shadow map it is writing.
-    const gl = this.gl, p = depth ? this.program('prop-depth', VS_PROP, FS_FLAT) : this.program('prop', VS_PROP, FS_PROP), x = track.bones * STRIDE, look = this.look; gl.useProgram(p.p);
-    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uShadow'), depth ? 0 : 1); gl.uniform1f(p.u('uFlat'), look.prop.flat);
-    const base = rgb(look.prop.color), put = (m: Mesh, mat: M4, k = 1, alpha = 1) => { gl.uniform3f(p.u('uColor'), base[0] * k, base[1] * k, base[2] * k); gl.uniform1f(p.u('uAlpha'), alpha); gl.uniformMatrix4fv(p.u('uM'), false, mat); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
+    const gl = this.gl, depth = !look, p = depth ? this.program('prop-depth', VS_PROP, FS_FLAT) : this.program('prop', VS_PROP, FS_PROP), x = track.bones * STRIDE; gl.useProgram(p.p);
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uShadow'), depth ? 0 : 1); gl.uniform1f(p.u('uFlat'), look ? look.prop.flat : 0);
+    const base = rgb(look ? look.prop.color : '#000000'), put = (m: Mesh, mat: M4, k = 1, alpha = 1) => { gl.uniform3f(p.u('uColor'), base[0] * k, base[1] * k, base[2] * k); gl.uniform1f(p.u('uAlpha'), alpha); gl.uniformMatrix4fv(p.u('uM'), false, mat); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
     const X = [1, 0, 0], late: (() => void)[] = [];
     if (track.hasBar) {
       const [, y, z] = [0, row[x + 1], row[x + 2]];

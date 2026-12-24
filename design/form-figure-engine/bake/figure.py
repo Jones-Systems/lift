@@ -106,6 +106,10 @@ for sd,sg in(("L",1),("R",-1)):
     for r in(1,2,3): labels.append(dict(name="Abdominals",group="abs",side=sd));lab[t&(row==r)]=len(labels)-1
 # Under the shorts the inner thigh is left unnamed near the groin, so no colour is ever shown there.
 lab[is_("Inner thigh")&(y>.80)]=0
+# Serratus shows as finger-like slips along the ribs, not as one patch.
+for sd in "LR":
+    q=np.flatnonzero(lab==key[("Serratus anterior","serratus",sd)]);u=y[q]-.55*z[q];row=np.searchsorted(np.quantile(u,[.27,.52,.76]),u)
+    for r in(1,2,3): labels.append(dict(labels[key[("Serratus anterior","serratus",sd)]]));lab[q[row==r]]=len(labels)-1
 # The rhomboids lie wholly under the middle trapezius, so an app colours the muscle that covers them.
 for l in labels:
     if l["group"]=="trapMid": l["over"]="rhomboids"
@@ -131,10 +135,41 @@ size=np.zeros(nl);np.maximum.at(size,lab,dist);full=np.clip(size[lab]/.02,.35,1.
 cush=(1-np.exp(-(dist/.0095)))*full*.0066*(lab>0);groove=-.0011*np.exp(-(dist/.004)**2)
 soft=relax(((lab>0)*1.),10);hgt=relax(relief*.75*soft+cush+groove*np.clip(soft*1.4,0,1),2)*np.clip(1.15-head*1.4-fine*1.2-foot*1.1,0,1)
 print("height mm",(hgt.min()*1000).round(1),(hgt.max()*1000).round(1))
+# Smoothing can fold a few triangles over in tight places such as the wrist. Relax those until they lie flat.
+for _ in range(30):
+    tn_=np.cross(base[f[:,1]]-base[f[:,0]],base[f[:,2]]-base[f[:,0]]);bad=np.unique(f[(tn_*wide[f].mean(1)).sum(1)<.2*np.linalg.norm(tn_,axis=1)]);bad=bad[(fine[bad]<.5)&(head[bad]<.5)&(foot[bad]<.5)]
+    if not len(bad): break
+    base[bad]+=.6*((A@base)[bad]-base[bad]);hgt[bad]*=.8
+print("folded points left",len(bad))
+# ---------- fibres: a coordinate that counts across the fibres of each muscle, so an app can draw them at any size
+from scipy.sparse.linalg import spsolve
+from scipy.sparse import identity
+# Fan-shaped muscles run toward the bone they pull on. The rest run along their own length.
+FAN={"Chest":(.165,1.345,.10),"Upper chest":(.165,1.345,.10),"Latissimus dorsi":(.155,1.345,.05),"Teres major":(.165,1.34,.06),"Rotator cuff":(.18,1.40,.05),"Front deltoid":(.205,1.265,.085),"Side deltoid":(.205,1.265,.08),"Rear deltoid":(.205,1.265,.07),
+ "Upper trapezius":(.15,1.435,.05),"Middle trapezius":(.16,1.43,.04),"Lower trapezius":(.10,1.41,.01),"Gluteus maximus":(.165,.80,.05),"Gluteus medius":(.165,.875,.06)}
+ALONG={"External oblique":(-.62,-.72,.30),"Serratus anterior":(.1,.35,-.93),"Abdominals":(0,1,0),"Spinal erectors":(0,1,0)}
+D3=np.zeros((nv,3))
+for i,l in enumerate(labels):
+    q=np.flatnonzero(lab==i)
+    if not i or len(q)<3: continue
+    sg=1 if l["side"]=="L" else -1
+    if l["name"] in FAN: d=np.array(FAN[l["name"]])*[sg,1,1]-base[q]
+    elif l["name"] in ALONG: d=np.tile(np.array(ALONG[l["name"]])*[sg,1,1],(len(q),1))
+    else: d=np.tile(np.linalg.svd(base[q]-base[q].mean(0),full_matrices=False)[2][0],(len(q),1))
+    D3[q]=d/(np.linalg.norm(d,axis=1,keepdims=True)+1e-9)
+D3-=(D3*wide).sum(1,keepdims=True)*wide;D3/=np.linalg.norm(D3,axis=1,keepdims=True)+1e-9;turnx=np.cross(wide,D3)
+k=e[(lab[e[:,0]]==lab[e[:,1]])&(lab[e[:,0]]>0)];rise=((base[k[:,1]]-base[k[:,0]])*(turnx[k[:,0]]+turnx[k[:,1]])/2).sum(1);m_=len(k)
+Gd=coo_matrix((np.r_[-np.ones(m_),np.ones(m_)],(np.r_[np.arange(m_),np.arange(m_)],np.r_[k[:,0],k[:,1]])),shape=(m_,nv)).tocsr()
+across=spsolve((Gd.T@Gd+identity(nv)*1e-5).tocsc(),Gd.T@rise);print("fibre coordinate mm",(across.min()*1000).round(),(across.max()*1000).round())
 # Turning the palm over spreads evenly down the forearm, from the elbow (ulna) to the wrist (radius).
 Jc={j["n"]:np.array(j["c"]) for j in h["joints"]};W=W.copy()
 for sd in "LR":
     iu,ir=names.index("ulna"+sd),names.index("rad"+sd);E,ax_=Jc["ulna"+sd],Jc["hand"+sd]-Jc["ulna"+sd];t=np.clip((((base-E)@ax_)/(ax_@ax_)-.08)/.86,0,1);both=W[:,iu]+W[:,ir];W[:,iu]=both*(1-t);W[:,ir]=both*t
+    # The scan's hands hang beside the thighs, so a few forearm points still follow the hip. Give them back to the arm.
+    low=np.flatnonzero((arm>.25)&(((base-E)@ax_)/(ax_@ax_)>.12)&(base[:,0]*ax_[0]>0));own=np.array([bool(re.match(r"(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)",n)) and n.endswith(sd) for n in names])
+    stray=W[low][:,~own].sum(1);print("forearm points partly on another part",int((stray>.02).sum()));W[np.ix_(low,np.flatnonzero(~own))]=0
+    for _ in range(4): W[low]=W[low]*.5+.5*(A[low]@W)
+    W[np.ix_(low,np.flatnonzero(~own))]=0;W[low]/=W[low].sum(1,keepdims=True)
 # ---------- write
 order=np.argsort(-W,1)[:,:4];ww=np.take_along_axis(W,order,1);ww/=ww.sum(1,keepdims=True);wi=np.floor(ww*255).astype(int);wi[:,0]+=255-wi.sum(1)
 L,H=base.min(0)-.001,base.max(0)+.001
@@ -146,6 +181,6 @@ def put(n,a):
     global blob
     blob+=b"\0"*(-len(blob)%4);views[n]=[len(blob),a.size,a.dtype.str[1:]];blob+=a.tobytes()
 put("pos",np.round((base[o]-L)/(H-L)*65535).astype("<u2"));put("idx",f.astype("<u2" if nv<65536 else "<u4"));put("bone",order[o].astype("u1"));put("weight",wi[o].astype("u1"))
-put("height",np.clip(np.round(hgt[o]*1e6/100)+128,0,255).astype("u1"));put("label",lab[o].astype("u1"));put("other",lab2[o].astype("u1"));put("edge",np.clip(np.round(dist[o]/.02*255),0,255).astype("u1"));put("ao",np.round(np.clip(relax(A0,6),0,1)[o]*255).astype("u1"))
+put("height",np.clip(np.round(hgt[o]*1e6/100)+128,0,255).astype("u1"));put("label",lab[o].astype("u1"));put("other",lab2[o].astype("u1"));put("fibre",np.clip(np.round(across[o]*1e5)+32768,0,65535).astype("<u2"));put("edge",np.clip(np.round(dist[o]/.02*255),0,255).astype("u1"));put("ao",np.round(np.clip(relax(A0,6),0,1)[o]*255).astype("u1"))
 json.dump(dict(schema="form.figure/1",attribution=h["attribution"],lo=L.round(5).tolist(),hi=H.round(5).tolist(),count=nv,bones=names,views=views,labels=labels,bytes=len(blob),adler=zlib.adler32(blob)),open("build/figure.json","w"),ensure_ascii=False,separators=(",",":"));open("build/figure.bin","wb").write(blob)
 ct=np.bincount(lab,minlength=nl);print("MB",round(len(blob)/1e6,2),{l["name"]+l["side"]:int(c) for l,c in zip(labels,ct)})

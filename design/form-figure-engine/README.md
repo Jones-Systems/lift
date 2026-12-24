@@ -1,20 +1,25 @@
 # 3D figure study
 
 An interactive viewer for the engine in
-`apps/form/src/features/shared/figure3d/`, with five looks of one clearly
-muscled body: Muscle chart, Warm studio, Everyday athlete, Textbook and Evening.
-It is a WebGL2 page for choosing a direction, not app code.
+`apps/form/src/features/shared/figure3d/`, with one clearly muscled body in
+two looks, Muscle chart and Evening (dark mode), and three builds: Lean,
+Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
 
 - Every point of the body stores which muscle it belongs to, how far that muscle
-  rises, and how far away its border is. `view/surface.ts` raises the muscles by
-  as much as a look asks for, so a new look adds no model file.
+  rises, and how far away its border is. `view/surface.ts` raises and
+  fills out the muscles by as much as a build asks for, so a new build adds no
+  model file.
+- Detail follows the work: worked muscles show fibres and firm edges, resting
+  muscles stay quiet.
+- One lamp lights the body and casts its shadow. It travels with the camera, so
+  every angle is lit and the shadow always agrees with the light.
 - Main muscles use one colour and helping muscles another. Lines point to them
   by name, and tapping any muscle names it (`view/names.ts`).
 - The rhomboids lie under the middle trapezius, so the trapezius takes their
   colour. No colour is shown near the groin.
 - Some borders are placed from landmarks, because the scan's muscles sit too
   deep there: shoulder blade, lower back, abdominals and rear forearm.
-- Two earlier rounds, technical and friendly, are in this branch's history.
+- Earlier looks are in this branch's history.
 
 ## Run the viewer
 
@@ -25,8 +30,11 @@ python3 -m http.server 8791 --bind 127.0.0.1 --directory .scratch/figure-viewer
 ```
 
 `tools/check-browser.mjs` (macOS, Google Chrome) then checks phone width, views
-in step, muscle names, frame pacing, rapid switching and recovery from a lost graphics
+in step, muscle names, that shadows only darken the floor, frame pacing, rapid switching and recovery from a lost graphics
 context. `tools/shots.mjs` draws contact sheets. Both write to `./shots`.
+
+The build also writes `full.html`, `live-chart.html` and `live-evening.html`,
+single files with the figure inside.
 
 ## Rebuild the model
 
