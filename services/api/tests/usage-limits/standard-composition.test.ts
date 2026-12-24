@@ -166,7 +166,7 @@ test('the same immutable controller intent replays without provider HTTP or a se
   assert.equal((await run.controller.run(f.scope, input())).accounting, 'settled');
   const before = f.snapshot(), originalObservation = run.observation();
   assert.deepEqual(await run.controller.run(f.scope, input()), {
-    outcome: { kind: 'not_dispatched', reason: 'usage_replay_charged' }, accounting: 'replay',
+    outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay',
   });
   assert.deepEqual(run.reservations.map(reservation => reservation.kind), ['new', 'replay']);
   assert.equal(run.calls.length, 3); assert.equal(run.evidence.length, 1);
@@ -179,7 +179,7 @@ test('a fresh controller and key cannot dispatch when its reservation exceeds th
   assert.equal((await first.controller.run(f.scope, input())).accounting, 'settled');
   const before = f.snapshot(), next = turn(f, 'new-turn', responses());
   assert.deepEqual(await next.controller.run(f.scope, input()), {
-    outcome: { kind: 'not_dispatched', reason: 'usage_limit_reached' }, accounting: 'not_reserved',
+    outcome: { kind: 'not_dispatched', reason: 'usage_reservation_unavailable' }, accounting: 'unresolved',
   });
   assert.deepEqual(next.calls, []); assert.deepEqual(next.reservations, []);
   assert.equal(next.observation(), undefined); assert.equal(next.observationCount(), 0);

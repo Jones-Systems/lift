@@ -36,6 +36,15 @@ private final class HealthQueryRun {
   var activeQuery: HKQuery?
   var deadline: DispatchWorkItem?
   var expectedByBucket: [String: Set<String>] = [:]
+  // Every sample behind what this window has already published. Each must still be a known member.
+  private(set) lazy var published: Set<String> = {
+    var result = Set<String>()
+    for bucket in buckets.keys {
+      guard let entry = baseline.ledger[bucket] else { continue }
+      for ids in entry.contributors.values { result.formUnion(ids) }
+    }
+    return result
+  }()
 
   init(epoch: UInt64, context: HealthQueryContext, promise: Promise, input: HealthQueryInput,
        baseline: HealthJournal, stream: HealthStreamJournal) throws {
@@ -89,18 +98,36 @@ final class HealthQueryEngine: @unchecked Sendable {
     if let existing = journal.streams[context.contextId] {
       guard mode == "resume", existing.context.matches(context) else { throw healthFailure("health_context_mismatch") }
     } else {
-      guard mode != "resume", checkpoint.cursor == nil, journal.streams.count < HealthQueryLimits.streams,
+      guard mode != "resume", checkpoint.cursor == nil,
         journal.streams.values.allSatisfy({ $0.prepared == nil }) else { throw healthFailure("health_reconciliation_required") }
-      // A stream cannot change its normalization or timezone by opening a new local context.
-      guard !journal.streams.values.contains(where: {
-        $0.context.stream == context.stream && !$0.context.matches(context)
-      }) else { throw healthFailure("health_context_mismatch") }
+      try makeRoom(in: &journal, for: context)
+      guard journal.streams.count < HealthQueryLimits.streams else { throw healthFailure("health_reconciliation_required") }
       journal.streams[context.contextId] = HealthStreamJournal(context: context, cursor: nil, anchor: nil, members: [:], buckets: [:], prepared: nil)
       journal = try store.save(journal, expectedSerial: journal.serial)
     }
     journal = try reconcile(journal, context: context, checkpoint: checkpoint, store: store)
     binding = (context, journal.journalId)
     return receipt(journal, context: context)
+  }
+
+  // Windows of one type run end to end and only forward, so no day is ever published under two windows.
+  // Opening one lets go of the oldest beyond the limit: Form keeps its copy, and those days are never read again.
+  private func makeRoom(in journal: inout HealthJournal, for context: HealthQueryContext) throws {
+    var held: [(key: String, start: Date, stream: HealthStreamJournal)] = []
+    for (key, stream) in journal.streams where stream.context.type == context.type {
+      held.append((key: key, start: try healthDate(stream.context.from), stream: stream))
+    }
+    held.sort { $0.start < $1.start }
+    guard let newest = held.last?.stream else { return }
+    // A window cannot change its normalization or timezone by opening the next one.
+    guard newest.context.to == context.from, newest.context.timeZone == context.timeZone,
+      newest.context.normalizationVersion == context.normalizationVersion else { throw healthFailure("health_context_mismatch") }
+    // Moving on from a window that was never read would leave a gap.
+    guard newest.cursor != nil else { throw healthFailure("health_reconciliation_required") }
+    for old in held.dropLast(HealthQueryLimits.windowsPerType - 1) {
+      journal.streams.removeValue(forKey: old.key)
+      for bucket in old.stream.buckets.keys { journal.ledger.removeValue(forKey: bucket) }
+    }
   }
 
   func reconcile(contextId: String, checkpoint raw: [String: Any]) throws -> [String: Any] {
@@ -222,9 +249,13 @@ final class HealthQueryEngine: @unchecked Sendable {
           operation.scanned += samples.count + deletions.count
           for deleted in deletions {
             let id = deleted.uuid.uuidString.lowercased()
-            guard let previous = operation.members.removeValue(forKey: id) else { throw healthFailure("health_unknown_deletion") }
             operation.deleted.insert(id)
-            operation.dirty.formUnion(previous.buckets)
+            if let previous = operation.members.removeValue(forKey: id) {
+              operation.dirty.formUnion(previous.buckets)
+            } else if operation.published.contains(id) {
+              throw healthFailure("health_unknown_deletion")
+            }
+            // Otherwise this window never published it. A deletion carries no date, so it may belong to other days.
           }
           for sample in samples {
             let id = sample.uuid.uuidString.lowercased()
