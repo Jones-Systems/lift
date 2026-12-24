@@ -41,7 +41,7 @@ test('tracking is off by default and allows names only with no payload fields', 
 });
 
 test('privacy route has no image/file/camera input and presents all choices as unsaved proposals', () => {
-  const html = accountPages().find(x => x.path === 'privacy/index.html').html;
+  const html = accountPages().find(x => x.path === 'preview-privacy/index.html').html;
   assert.doesNotMatch(html, /type=["']file|capture=|<img\b|<video\b|<canvas\b/);
   for (const name of ['progressImages', 'derivedMeasurements', 'improvement']) assert.match(html, new RegExp(`name="${name}" disabled`));
   assert.match(html, /name="noSave" checked/); assert.match(html, /not submitted/); assert.match(html, /No-save overrides all three/);
