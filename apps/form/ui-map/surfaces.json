@@ -4,12 +4,12 @@
   "mapId": "form-native-app",
   "repository": "lift",
   "declaredScope": "apps/form (the Form native app source and its web export)",
-  "sourceRevision": "f6810571e6cc6163c9c0650231a58454d23e51e0",
+  "sourceRevision": "358949587564500d50ee3fe5aea121a81e3e21cd",
   "coverageBasis": "Static reading of App.tsx and the source under apps/form/src at sourceRevision: the app's switches, its routes and step lists, and every Screen, Sheet and Modal drawn outside the gallery variants.",
   "completeness": "partial",
   "completenessReason": "Read from source only. No screen was opened on a device, simulator or browser at this revision, and code with no screen (headless features) is listed as inventory only.",
   "freshness": "current",
-  "lastVerifiedRevision": "f6810571e6cc6163c9c0650231a58454d23e51e0",
+  "lastVerifiedRevision": "358949587564500d50ee3fe5aea121a81e3e21cd",
   "lastMaintenanceResult": "clean",
   "evidenceEnum": [
     "unverified",
@@ -190,7 +190,7 @@
       "mounted": "switch",
       "intro": "The membership screen exists only in an iPhone build with a complete sandbox membership configuration.",
       "gotchas": [
-        "\"See membership options\" on Form access never appears, even then."
+        "\"See membership options\" appears on Form access only with the switch on and purchases set up on the server."
       ]
     },
     {
@@ -601,7 +601,6 @@
         "apps/form/src/features/shell/FormAccountApp.tsx": [
           "shell.phase-loading",
           "shell.phase-error",
-          "shell.today-fallback",
           "shell.cues-index"
         ],
         "apps/form/src/features/training/WorkoutScreen.tsx": [
@@ -879,58 +878,6 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
       "notes": "In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A."
-    },
-    {
-      "id": "shell.today-fallback",
-      "kind": "surface",
-      "title": "Fallback Today screen",
-      "area": "shell-navigation",
-      "sourceAnchors": [
-        {
-          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
-          "symbol": "function TodayEntry"
-        }
-      ],
-      "selectors": [
-        {
-          "testID": "screen-today",
-          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
-        },
-        {
-          "testID": "a-account-entry",
-          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
-        },
-        {
-          "testID": "a-today-title",
-          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
-        },
-        {
-          "testID": "a-today-primary",
-          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
-        }
-      ],
-      "accessibleNames": [
-        {
-          "name": "Settings, ",
-          "file": "apps/form/src/features/shell/FormAccountApp.tsx"
-        }
-      ],
-      "entryPoints": [
-        "Nothing: the app always supplies the training home"
-      ],
-      "states": [
-        "no plan",
-        "has plan"
-      ],
-      "variants": {
-        "appMode": "n/a",
-        "textSize": "planned",
-        "dynamicType": "system"
-      },
-      "mounted": "no",
-      "evidence": "unverified",
-      "doc": "apps/form/ui-map/shell-navigation.md",
-      "screen": true
     },
     {
       "id": "shell.cues-index",
@@ -4143,12 +4090,16 @@
     {
       "id": "body.choices",
       "kind": "surface",
-      "title": "Body assessment: data choices page",
+      "title": "Body data choices (read-only)",
       "area": "body",
       "sourceAnchors": [
         {
           "path": "apps/form/src/body/BodyFlow.tsx",
           "symbol": "testID=\"body-choices\""
+        },
+        {
+          "path": "apps/form/src/settings/SettingsScreen.tsx",
+          "symbol": "testID=\"a-body-choices-page\""
         }
       ],
       "selectors": [
@@ -4158,7 +4109,7 @@
         }
       ],
       "entryPoints": [
-        "Nothing: no caller opens the flow at this page"
+        "Settings > Privacy & data > About these choices"
       ],
       "states": [
         "default"
@@ -4168,11 +4119,11 @@
         "textSize": "planned",
         "dynamicType": "system"
       },
-      "mounted": "no",
+      "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/body.md",
       "screen": true,
-      "notes": "BodyFlow accepts entry=\"choices\", and every caller mounts it without an entry."
+      "notes": "Shows each choice and why it is off. Close returns to Privacy & data."
     },
     {
       "id": "photo.consent",
@@ -4911,6 +4862,10 @@
         {
           "testID": "a-form-check-privacy",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-body-choices-page",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
         }
       ],
       "accessibleNames": [],
@@ -5063,7 +5018,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "Its back button says \"Today\" but returns to Settings. Its Sign out button signs out without asking first."
+      "notes": "Its Sign out button signs out without asking first."
     },
     {
       "id": "account.access",
@@ -5144,7 +5099,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "With the membership switch on, Settings > Form access opens the membership screen instead. The back button says \"Account\" even when it was opened from Settings."
+      "notes": "With the membership switch on, Settings > Form access opens the membership screen instead. The back button names Settings or Account, whichever opened it."
     },
     {
       "id": "settings.detail-sheets",
@@ -6399,6 +6354,10 @@
         {
           "path": "apps/form/src/features/account/AccountScreens.tsx",
           "symbol": "a-see-memberships"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "const openMemberships"
         }
       ],
       "selectors": [
@@ -6409,19 +6368,21 @@
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Nothing: the app never supplies the handler the link needs"
+        "Form access (Settings > Redeem a code, or Account > Form access)"
       ],
       "states": [
-        "absent in the shipped app"
+        "default"
       ],
       "variants": {
         "appMode": "n/a",
         "textSize": "n/a",
         "dynamicType": "n/a"
       },
-      "mounted": "no",
+      "mounted": "switch",
       "evidence": "unverified",
-      "doc": "apps/form/ui-map/membership.md"
+      "doc": "apps/form/ui-map/membership.md",
+      "switch": "build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only)",
+      "notes": "Also needs the server to report purchases as set up, and no access already active."
     },
     {
       "id": "membership.screen",
@@ -6489,7 +6450,8 @@
         }
       ],
       "entryPoints": [
-        "Settings > Form access"
+        "Settings > Form access",
+        "Form access > See membership options"
       ],
       "states": [
         "unavailable",

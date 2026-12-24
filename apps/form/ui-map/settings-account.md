@@ -46,7 +46,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
 - States: body rows ready; body loading; body error; body status line
-- Test ids: `screen-settings-privacy` `a-privacy-title` `a-voice-status` `a-body-*` `a-body-status` `a-deletion-status` `a-form-check-privacy`
+- Test ids: `screen-settings-privacy` `a-privacy-title` `a-voice-status` `a-body-*` `a-body-status` `a-deletion-status` `a-form-check-privacy` `a-body-choices-page`
 - Note: The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release.
 
 ## Community and feature-request rows
@@ -66,7 +66,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: rows; banner; signing out
 - Test ids: `screen-account` `a-account-title` `a-row-plans` `a-row-coach` `a-row-cues` `a-row-body` `a-row-injury` `a-row-body-assessment` `a-row-access` `a-delete-status` `a-sign-out` `a-back`
-- Note: Its back button says "Today" but returns to Settings. Its Sign out button signs out without asking first.
+- Note: Its Sign out button signs out without asking first.
 
 ## Form access
 
@@ -76,7 +76,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: active; redeem; redeeming; error
 - Test ids: `screen-access` `a-access-title` `a-access-active` `a-access-error` `a-code-field` `a-redeem` `a-see-memberships` `a-row-promo`
-- Note: With the membership switch on, Settings > Form access opens the membership screen instead. The back button says "Account" even when it was opened from Settings.
+- Note: With the membership switch on, Settings > Form access opens the membership screen instead. The back button names Settings or Account, whichever opened it.
 
 ## Shared frame of the answer sheets
 

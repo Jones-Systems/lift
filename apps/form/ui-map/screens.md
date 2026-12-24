@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 106 in all. 69 are in the shipped setup, 26 need a switch, 9 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 105 in all. 70 are in the shipped setup, 26 need a switch, 9 are in the web design gallery and 0 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -12,7 +12,6 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 106 in all. 69 are in 
 | --- | --- | --- | --- |
 | Loading and restoring phase | Automatic while the app restores the session or loads the account | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
 | Fatal error phase | Automatic when restoring or loading the account fails | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
-| Fallback Today screen | Nothing: the app always supplies the training home | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Nobody can reach it |
 | Cues: movement list | Settings > Cues; Account > Cues | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
 
 ## [Sign-in and account creation](auth.md)
@@ -123,7 +122,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 106 in all. 69 are in 
 | Body assessment: enter a measurement | Photo setup > enter measurements | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body assessment: results | Enter a measurement > see results | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body assessment: what it can’t do | Overview > limits link | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
-| Body assessment: data choices page | Nothing: no caller opens the flow at this page | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Nobody can reach it |
+| Body data choices (read-only) | Settings > Privacy & data > About these choices | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body Scan: consent | Body assessment overview > Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: camera permission | Consent > Continue, when camera access is not yet granted | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: working and releasing photos | Shown between steps | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
@@ -171,7 +170,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 106 in all. 69 are in 
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Membership screen | Settings > Form access | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only) |
+| Membership screen | Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only) |
 
 ## [Gallery, design previews and variants A, B and C](gallery.md)
 

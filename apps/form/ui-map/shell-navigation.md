@@ -60,15 +60,6 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Test ids: `a-tabbar` `a-tab-*`
 - Note: In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A.
 
-## Fallback Today screen
-
-- Map id: `shell.today-fallback`
-- How you get there: Nothing: the app always supplies the training home
-- Reachable: Nobody can reach it
-- Source: [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: no plan; has plan
-- Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary`
-
 ## Cues: movement list
 
 - Map id: `shell.cues-index`

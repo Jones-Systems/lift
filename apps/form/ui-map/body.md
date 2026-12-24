@@ -87,14 +87,14 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [body/BodyFlow.tsx](../src/body/BodyFlow.tsx)
 - Test ids: `body-limits-page`
 
-## Body assessment: data choices page
+## Body data choices (read-only)
 
 - Map id: `body.choices`
-- How you get there: Nothing: no caller opens the flow at this page
-- Reachable: Nobody can reach it
-- Source: [body/BodyFlow.tsx](../src/body/BodyFlow.tsx)
+- How you get there: Settings > Privacy & data > About these choices
+- Reachable: Shipped
+- Source: [body/BodyFlow.tsx](../src/body/BodyFlow.tsx), [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
 - Test ids: `body-choices`
-- Note: BodyFlow accepts entry="choices", and every caller mounts it without an entry.
+- Note: Shows each choice and why it is off. Close returns to Privacy & data.
 
 ## Body Scan: consent
 
