@@ -177,7 +177,7 @@ test('an account switch before the retry blocks it, so the turn key never reache
 
 const refused = { outcome: { kind: 'not_dispatched', reason: 'usage_limit_reached' }, accounting: 'not_reserved' };
 test('a reached limit reports when coaching resets, and an unhelpful usage reply never fails the turn', async () => {
-  const left = remaining => ({ coach_messages: { remaining } });
+  const left = remaining => ({ coach_messages: { limit: 3, settled: 3, remaining } });
   const usage = { serverTimeMs: 1_000, period: { id: 'month', startMs: 0, endMs: 2_000 }, metrics: left(0) };
   // Refused just before a reset, read just after it: the new month has requests left, so its end is not the answer.
   const reset = { serverTimeMs: 2_001, period: { id: 'next', startMs: 2_000, endMs: 4_000 }, metrics: left(3) };
@@ -185,6 +185,8 @@ test('a reached limit reports when coaching resets, and an unhelpful usage reply
     [() => json({ ...usage, metrics: left('0') }), undefined], [() => json({ ...usage, period: null }), undefined], [() => json({ ...usage, serverTimeMs: 2_000 }), undefined],
     [() => json({ ...usage, period: { endMs: '2000' } }), undefined], [() => new Response('{}', { status: 404 }), undefined],
     [() => { throw new TypeError('network down'); }, undefined],
+    // Part of the count is missing: that is no proof that everything was used.
+    [() => json({ ...usage, metrics: { coach_messages: { remaining: 0 } } }), undefined], [() => json({ ...usage, metrics: { coach_messages: { limit: 3, remaining: 0 } } }), undefined],
     // An unfinished question holds the last request: this month is not used up.
     [() => json({ ...usage, metrics: { coach_messages: { limit: 3, settled: 2, reserved: 1, unknown: 0, remaining: 0 } } }), undefined, undefined, true],
     [() => json({ ...usage, metrics: { coach_messages: { limit: 3, settled: 0, reserved: 1, unknown: 2, remaining: 0 } } }), undefined, undefined, true],

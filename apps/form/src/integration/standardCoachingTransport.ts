@@ -37,8 +37,10 @@ async function limitStatus(api: FormTransport, signal: AbortSignal): Promise<Lim
     const { limit, settled, remaining } = status?.metrics?.coach_messages ?? {};
     if (typeof remaining !== 'number') return {};
     if (remaining > 0) return { usageAvailableNow: true };
+    // Without the full count, nobody can say that everything was used.
+    if (typeof limit !== 'number' || typeof settled !== 'number') return {};
     // Nothing is left, but not everything was used: an unfinished question holds the rest and may give it back.
-    if (typeof limit === 'number' && typeof settled === 'number' && settled < limit) return { usageHeld: true };
+    if (settled < limit) return { usageHeld: true };
     return typeof endMs === 'number' && Number.isSafeInteger(endMs) && typeof now === 'number' && endMs > now
       ? { usageResetsAtMs: endMs } : {};
   } finally { clearTimeout(timer); signal.removeEventListener('abort', finish); }

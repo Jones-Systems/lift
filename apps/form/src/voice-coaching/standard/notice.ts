@@ -5,6 +5,7 @@ const notice = (title: string, message: string): StandardCoachingNotice => Objec
 
 const counted = 'This request counted.';
 const notCounted = 'This request didn’t count.';
+const unconfirmed = 'A request your coach answered usually counts.';
 const undecided = 'We’re not sure yet whether this request counted.';
 const onlyIfAnswered = 'It counts only if your coach had already answered.';
 const canLog = 'You can still log workouts.';
@@ -28,10 +29,11 @@ export function standardCoachingNotice(snapshot: StandardVoiceSnapshot, timeZone
     case 'limit_reached':
       if (snapshot.usageAvailableNow) return notice('You can ask your coach again now', `${notCounted} Ask your question again.`);
       if (snapshot.usageHeld) return notice('Your last question is still finishing', `${notCounted} Ask again in a few minutes.`);
-      return notice('You’ve reached your coaching limit', (snapshot.usageResetsAtMs === undefined
-        ? 'You can ask your coach again when your next month starts.'
-        : `You can ask your coach again on ${resetTime(snapshot.usageResetsAtMs, timeZone)}.`)
-        + ` ${notCounted} ${canLog}`);
+      // A reset time comes only with proof that everything was used. Without it, the refusal may already be out of date.
+      if (snapshot.usageResetsAtMs === undefined)
+        return notice('Your coach couldn’t take that question', `${notCounted} Try again in a few minutes. ${canLog}`);
+      return notice('You’ve reached your coaching limit',
+        `You can ask your coach again on ${resetTime(snapshot.usageResetsAtMs, timeZone)}. ${notCounted} ${canLog}`);
     case 'not_entitled': return notice('Coaching isn’t included in your account', `${notCounted} ${canLog}`);
     case 'unconfigured': return notice('Coaching isn’t available yet', `${notCounted} ${canLog}`);
     case 'unavailable': return notice('Coaching isn’t available right now', `${undecided} Try again in a few minutes. ${canLog}`);
@@ -54,11 +56,12 @@ export function standardCoachingNotice(snapshot: StandardVoiceSnapshot, timeZone
       return notice('The microphone didn’t close properly', `${notCounted} Leave Coach and open it again.`);
     default: return null;
   }
-  if (accounting === 'settled') {
-    if (failure === 'cleanup_failed') return notice('The audio didn’t close properly', `${counted} Leave Coach and open it again.`);
+  if (accounting === 'settled' || accounting === 'delivered') {
+    const charge = accounting === 'settled' ? counted : unconfirmed;
+    if (failure === 'cleanup_failed') return notice('The audio didn’t close properly', `${charge} Leave Coach and open it again.`);
     if (outcome === 'succeeded' && failure === undefined) return null;
     return notice('We couldn’t play your coach’s reply',
-      `${counted} ${snapshot.reviewAvailable ? 'You can read the reply here.' : 'Asking again is a new request.'}`);
+      `${charge} ${snapshot.reviewAvailable ? 'You can read the reply here.' : 'Asking again is a new request.'}`);
   }
   if (accounting === 'not_reserved' || accounting === 'released' || accounting === 'not_consumed')
     return notice('Your coach couldn’t answer', `${notCounted} Try again.`);

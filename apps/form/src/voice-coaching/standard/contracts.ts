@@ -8,7 +8,7 @@ export type StandardVoiceHost = Readonly<{
   /** False means `startStandard` would be refused, so spoken coaching must not be offered. */
   standardReady?(): Promise<boolean>;
 }>;
-export type StandardClientAccounting = 'not_reserved' | 'replay' | 'released' | 'settled' | 'not_consumed' | 'unknown' | 'unresolved';
+export type StandardClientAccounting = 'not_reserved' | 'replay' | 'released' | 'settled' | 'not_consumed' | 'unknown' | 'unresolved' | 'delivered';
 export type StandardClientOutcome =
   | Readonly<{ kind: 'succeeded'; value: Readonly<{ audio: Uint8Array; mediaType: 'audio/wav' }> }>
   | Readonly<{ kind: 'not_dispatched' | 'rejected' | 'unknown'; reason: string }>;
@@ -18,7 +18,7 @@ export type StandardClientTurnResult = Readonly<{
   review?: StandardTurnReview;
   /** Set by the wire port only for a reserved (kind, reason, accounting) triple; never present on the wire itself. */
   usage?: StandardUsageOutcome;
-  /** When coaching is available again after `limit_reached`; absent when the server could not say. */
+  /** When coaching is available again after `limit_reached`; present only when the server showed that everything was used. */
   usageResetsAtMs?: number;
   /** `limit_reached` was refused, but the server now has requests left: the limit reset in between. */
   usageAvailableNow?: true;
@@ -68,7 +68,7 @@ export type StandardVoiceConsumer = Readonly<{
   stop(reason: TeardownReason): Promise<LocalTeardownResult>;
   useManual(): Promise<LocalTeardownResult>;
   dispose(): Promise<LocalTeardownResult>;
-  /** A charged written reply outlives its audio: it stays until the next question, manual entry, or the end of the session. */
+  /** A delivered written reply outlives its audio: it stays until the next question, manual entry, or the end of the session. */
   review(): StandardTurnReview | null;
   snapshot(): StandardVoiceSnapshot;
   subscribe(observer: (snapshot: StandardVoiceSnapshot) => void): { remove(): void };

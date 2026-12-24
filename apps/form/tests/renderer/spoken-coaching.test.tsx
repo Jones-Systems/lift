@@ -39,10 +39,10 @@ function json(value: unknown) {
   return response;
 }
 
-async function mount({ canRecord = async () => true, interrupted, readUsage = limitsOn, turn, play = async () => {}, adaptiveCoach = false, spoken = true }: {
+async function mount({ canRecord = async () => true, interrupted, readUsage = limitsOn, turn, closing, play = async () => {}, adaptiveCoach = false, spoken = true }: {
   canRecord?: () => Promise<boolean>; interrupted?: (stop: (reason: 'interruption' | 'background' | 'account_changed') => void) => void;
   readUsage?: () => Promise<unknown>; turn?: () => StandardClientTurnResult | Promise<StandardClientTurnResult>;
-  play?: () => Promise<void>; adaptiveCoach?: boolean; spoken?: boolean;
+  closing?: Promise<void>; play?: () => Promise<void>; adaptiveCoach?: boolean; spoken?: boolean;
 } = {}) {
   const calls: string[] = [];
   const identity = { accountId: account.accountId, authSessionId: 'first', accountEpoch: 1 };
@@ -55,12 +55,12 @@ async function mount({ canRecord = async () => true, interrupted, readUsage = li
           async startCapture() { calls.push('capture'); },
           async finishCapture() { return new Blob([new Uint8Array([1])], { type: 'audio/wav' }); },
           async play() { calls.push('play'); await play(); },
-          async stop() { calls.push('stop'); return { status: 'released', failedSteps: [] }; },
+          async stop() { calls.push('stop'); await closing; return { status: 'released', failedSteps: [] }; },
         } as unknown as StandardVoiceHandle;
       } },
       turn: { async run() {
         calls.push('turn');
-        return turn ? turn() : { outcome: speech, accounting: 'settled', review };
+        return turn ? turn() : { outcome: speech, accounting: 'delivered', review };
       } },
     });
     interrupted?.(reason => { void consumer.stop(reason); });
@@ -136,6 +136,13 @@ test('a limit that reset in between offers the question again instead of another
   expect(await screen.findByRole('button', { name: 'Ask another question' })).toBeTruthy();
 });
 
+test('a limit that cannot be confirmed offers a short retry and does not mention a used-up month', async () => {
+  await mount({ turn: () => refused({ usage: 'limit_reached' }) });
+  await askOnce();
+  expect(await screen.findByText(/couldn’t take that question\. This request didn’t count\. Try again in a few minutes/)).toBeTruthy();
+  expect(screen.queryByText(/limit|month/)).toBeNull();
+});
+
 test('an earlier question that is still finishing is not shown as a used-up month', async () => {
   await mount({ turn: () => refused({ usage: 'limit_reached', usageHeld: true }) });
   await askOnce();
@@ -143,14 +150,14 @@ test('an earlier question that is still finishing is not shown as a used-up mont
   expect(screen.queryByText(/reached your coaching limit/)).toBeNull();
 });
 
-test('a charged reply and its notice outlive an interruption or the background, but not an account change', async () => {
+test('a delivered reply and its notice outlive an interruption or the background, but not an account change', async () => {
   for (const reason of ['interruption', 'background'] as const) {
     let stop = (_: typeof reason | 'account_changed') => {};
     await mount({ play: () => new Promise(() => {}), interrupted: next => { stop = next; } });
     await askOnce();
     await screen.findByText('Your coach is answering.');
     await act(async () => { stop(reason); });
-    expect(await screen.findByText(/couldn’t play your coach’s reply\. This request counted\. You can read the reply here/)).toBeTruthy();
+    expect(await screen.findByText(/couldn’t play your coach’s reply\. A request your coach answered usually counts\. You can read the reply here/)).toBeTruthy();
     expect(screen.getByText(reply)).toBeTruthy();
     await act(async () => { stop('account_changed'); });
     expect(screen.queryByText(reply)).toBeNull();
@@ -158,13 +165,26 @@ test('a charged reply and its notice outlive an interruption or the background, 
   }
 });
 
-test('a charged reply that cannot be played shows its text and says it counted', async () => {
+test('an account change hides the reply at once, while the microphone and audio are still closing', async () => {
+  let stop = (_: 'interruption' | 'account_changed') => {}, release = () => {};
+  await mount({ play: () => new Promise(() => {}), interrupted: next => { stop = next; }, closing: new Promise(resolve => { release = resolve; }) });
+  await askOnce();
+  await screen.findByText('Your coach is answering.');
+  await act(async () => { stop('interruption'); });
+  expect(screen.getByText(reply)).toBeTruthy();
+  await act(async () => { stop('account_changed'); });
+  expect(screen.queryByText(reply)).toBeNull();
+  await act(async () => { release(); });
+  expect(screen.queryByText(reply)).toBeNull();
+});
+
+test('a delivered reply that cannot be played shows its text without claiming that it counted', async () => {
   const cases = [{ play: async () => { throw new Error('synthetic playback failure'); } },
-    { turn: (): StandardClientTurnResult => ({ outcome: { kind: 'rejected', reason: 'synthetic' }, accounting: 'settled', review }) }];
+    { turn: (): StandardClientTurnResult => ({ outcome: { kind: 'rejected', reason: 'synthetic' }, accounting: 'delivered', review }) }];
   for (const options of cases) {
     await mount(options);
     await askOnce();
-    expect(await screen.findByText(/couldn’t play your coach’s reply\. This request counted\. You can read the reply here/)).toBeTruthy();
+    expect(await screen.findByText(/couldn’t play your coach’s reply\. A request your coach answered usually counts\. You can read the reply here/)).toBeTruthy();
     expect(screen.getByText(reply)).toBeTruthy();
     await press('Ask another question');
     expect(await screen.findByRole('button', { name: 'Send question' })).toBeTruthy();
@@ -179,7 +199,7 @@ test('cancelling while the coach works says the outcome is not known yet', async
   await askOnce();
   await press('Cancel');
   expect(await screen.findByText(/You stopped this request\. We’re not sure yet whether this request counted/)).toBeTruthy();
-  finish({ outcome: speech, accounting: 'settled', review });
+  finish({ outcome: speech, accounting: 'delivered', review });
 });
 
 test('the panel sits under the session check-in when both are on', async () => {

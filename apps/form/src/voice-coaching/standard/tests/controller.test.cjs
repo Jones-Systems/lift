@@ -428,8 +428,28 @@ test('transcript-only review survives a later stage failure without inventing a 
   await f.consumer.stop('user_stop');
 });
 
+test('a delivered answer plays, and leaving clears it for observers at once while the audio is still being released', async () => {
+  const delivered = () => ({ ...reviewedSuccess(), accounting: 'delivered' });
+  const plain = fixture({ turn: delivered }); await plain.consumer.start(); await plain.consumer.finishAndSend();
+  assert.equal(plain.consumer.snapshot().phase, 'completed'); assert.equal(count(plain, 'play'), 1); await plain.consumer.dispose();
+  for (const leave of ['account_changed', 'logout', 'navigation', 'manual', 'dispose']) {
+    const release = deferred(), playing = deferred();
+    const f = fixture({ turn: delivered, stop: () => release.promise, play: () => { playing.resolve(); return new Promise(() => {}); } });
+    let shown = null; f.consumer.subscribe(() => { shown = f.consumer.review(); });
+    await f.consumer.start(); void f.consumer.finishAndSend(); await playing.promise;
+    const stopping = f.consumer.stop('interruption');
+    assert.deepEqual(shown, reviewedSuccess().review, 'the reply stays while the person does');
+    const before = f.states.length;
+    if (leave === 'manual') void f.consumer.useManual(); else if (leave === 'dispose') void f.consumer.dispose(); else void f.consumer.stop(leave);
+    assert.equal(shown, null, leave); assert.equal(f.states.length, before + 1, leave);
+    assert.deepEqual([f.states.at(-1).reviewAvailable, f.states.at(-1).cleanup], [false, 'pending'], leave);
+    release.resolve({ status: 'released', failedSteps: [] }); await stopping;
+    assert.equal(shown, null, leave);
+  }
+});
+
 test('synthesis rejection or unknown effect preserves known text and exact accounting on the live one-turn handle', async () => {
-  for (const [kind, accounting] of [['rejected', 'settled'], ['unknown', 'unknown'], ['unknown', 'unresolved']]) {
+  for (const [kind, accounting] of [['rejected', 'settled'], ['rejected', 'delivered'], ['unknown', 'unknown'], ['unknown', 'unresolved']]) {
     const result = { ...reviewedSuccess(), outcome: { kind, reason: 'private synthesis reason' }, accounting };
     const f = fixture({ turn: () => result }); await f.consumer.start(); await f.consumer.finishAndSend();
     assert.deepEqual(f.consumer.review(), result.review);
@@ -440,7 +460,7 @@ test('synthesis rejection or unknown effect preserves known text and exact accou
     await assert.rejects(f.consumer.start(), /busy/); await assert.rejects(f.consumer.finishAndSend(), /not_ready/);
     assert.equal(JSON.stringify(f.states).includes('private synthesis reason'), false);
     // Only a charged reply outlives its audio.
-    await f.consumer.stop('user_stop'); assert.deepEqual(f.consumer.review(), accounting === 'settled' ? result.review : null);
+    await f.consumer.stop('user_stop'); assert.deepEqual(f.consumer.review(), ['settled', 'delivered'].includes(accounting) ? result.review : null);
   }
 });
 

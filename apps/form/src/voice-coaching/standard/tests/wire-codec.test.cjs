@@ -46,7 +46,7 @@ const rejects = call => assert.throws(call, error => error instanceof StandardWi
   for (const sender of [codec, server]) {
     assert.equal(sender.encodeRequest({ audio: backing.subarray(1, 7), mediaType: 'audio/wav' }), request);
     for (const kind of ['succeeded', 'not_dispatched', 'rejected', 'unknown']) {
-      for (const accounting of ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved']) {
+      for (const accounting of ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered']) {
         for (const review of [undefined, { transcript: '' }, { transcript: 'É🧘\u0000漢', reply: '' }, { transcript: '\udfff', reply: '"\\\n' }]) {
           const outcome = kind === 'succeeded' ? { kind, value: { mediaType: 'audio/wav', audio: bytes } } : { kind, reason: '' };
           const result = { outcome, accounting, ...(review === undefined ? {} : { review }) };
@@ -121,7 +121,7 @@ test('client bounds Blob before reading and checks cancellation/currentness arou
 function wave() {
   return Uint8Array.from(Buffer.from('524946462600000057415645666d74201000000001000100803e0000007d00000200100064617461020000000000', 'hex'));
 }
-async function composition({ unknown = false, delayed = false, malformed = false, reserve, retry, lose, ids, fake } = {}) {
+async function composition({ unknown = false, delayed = false, malformed = false, reserve, retry, lose, ids, fake, limited = false } = {}) {
   const { createStandardTurnController, standardTurnStages } = await api('turn-controller.js');
   const { createStandardWireHandler } = await api('standard/wire-turn.js');
   const events = [], states = [], exchanges = [], entered = deferred(), pending = deferred();
@@ -143,13 +143,18 @@ async function composition({ unknown = false, delayed = false, malformed = false
       markDispatching(value, stage) { assert.equal(value, handle); events.push(stage + ':permit'); return { reservationId: handle.reservationId, stage, dispatchedAtMs: 1 }; },
       status() { assert.fail('unused'); } },
     trusted: { settle() { events.push('settle'); return snapshot; }, markUnknown() { events.push('unknown'); return snapshot; },
-      release() { assert.fail('must not release dispatched liability'); }, reconcile() { assert.fail('unused'); } },
+      release() { assert.fail('must not release dispatched liability'); }, reconcile(_handle, { outcome }) { assert.ok(limited); assert.equal(outcome, 'settled'); events.push('settle'); return snapshot; },
+      assertDeliverable() { assert.ok(limited); } },
     policy: { intent: { operation: 'standard', idempotencyKey: 'turn', intentHash: 'hash', subjectId: 'subject',
       charges: [{ metric: 'coach_messages', amount: 1 }], dispatchStages: [...standardTurnStages] },
+    ...(limited ? { delivery: { deliveredEvidenceId: 'delivered', undeliveredEvidenceId: 'undelivered' } } : {}),
     resolve: () => unknown ? { kind: 'unknown' } : { kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount: 1 }] } } },
     prepareCompletion: async (_scope, input) => ({ text: input.transcript }),
   });
-  const handler = createStandardWireHandler({ limits, controller });
+  const handler = createStandardWireHandler({ limits, controller: { async run(...input) {
+    const { delivery, ...result } = await controller.run(...input);
+    delivery?.delivered(); return result;
+  } } });
   const mic = new ExclusiveMicOwner({ async acquire({ fence }) { return { fence,
     stopCapture() {}, stopPlayback() {}, async deactivateAudio() {}, async release() {} }; } });
   const shared = new VoiceSessionController(mic, () => {});
@@ -193,6 +198,15 @@ test('real server controller and shared voice consumer compose through wire with
   }
 });
 
+test('with limits on, the answer plays although its charge is not confirmed yet', async () => {
+  const f = await composition({ limited: true });
+  try {
+    await f.consumer.start(); await f.consumer.finishAndSend();
+    assert.equal(f.consumer.snapshot().phase, 'completed'); assert.equal(f.consumer.snapshot().accounting, 'delivered');
+    assert.equal(f.events.filter(event => event === 'play').length, 1);
+  } finally { await f.consumer.dispose(); }
+});
+
 test('real shared generation invalidation rejects delayed response with unchanged account scope', async () => {
   const f = await composition({ delayed: true });
   try {
@@ -206,7 +220,7 @@ test('real shared generation invalidation rejects delayed response with unchange
 });
 
 function usageVectors() {
-  const accountings = ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved'];
+  const accountings = ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered'];
   const vectors = [];
   for (const [reason, entry] of Object.entries(standardWireUsageReasons)) {
     vectors.push([{ outcome: { kind: 'not_dispatched', reason }, accounting: entry.accounting }, entry.outcome]);
@@ -258,7 +272,7 @@ test('real server refusals reach the consumer as typed usage outcomes with no di
     [new Error(marker), 'unavailable', 'unresolved'],
   ];
   for (const [failure, usage, accounting] of rows) {
-    const f = await composition({ reserve() { throw failure; } });
+    const f = await composition({ limited: true, reserve() { throw failure; } });
     try {
       await f.consumer.start(); await f.consumer.finishAndSend();
       assert.deepEqual(f.consumer.snapshot(), { reviewAvailable: false, phase: 'failed', cleanup: 'released',
@@ -273,7 +287,7 @@ test('real server refusals reach the consumer as typed usage outcomes with no di
 test('a duplicate delivery is reported as replayed with no audio or review', async () => {
   for (const [state, usage] of [['settled', 'replayed_charged'], ['released', 'replayed_not_charged'],
     ['reserved', 'replayed'], ['dispatching', 'replayed'], ['unknown', 'replayed']]) {
-    const f = await composition({ reserve: (handle, snapshot) => ({ kind: 'replay', handle, state, snapshot }) });
+    const f = await composition({ limited: true, reserve: (handle, snapshot) => ({ kind: 'replay', handle, state, snapshot }) });
     try {
       await f.consumer.start(); await f.consumer.finishAndSend();
       assert.deepEqual(f.consumer.snapshot(), { reviewAvailable: false, phase: 'failed', cleanup: 'released',
@@ -328,7 +342,9 @@ test('every coaching request that did not play in full explains what happened an
   assert.deepEqual(standardCoachingNotice(limited, 'America/New_York'), { title: 'You’ve reached your coaching limit',
     message: 'You can ask your coach again on November 1 at 12:00 AM. This request didn’t count. You can still log workouts.' });
   assert.match(standardCoachingNotice(limited, 'America/Los_Angeles').message, /on October 31 at 9:00.PM\./);
-  assert.match(standardCoachingNotice({ ...failed, usage: 'limit_reached' }).message, /when your next month starts/);
+  // Without proof that everything was used, no limit or month is mentioned.
+  assert.deepEqual(standardCoachingNotice({ ...failed, usage: 'limit_reached' }), { title: 'Your coach couldn’t take that question',
+    message: 'This request didn’t count. Try again in a few minutes. You can still log workouts.' });
   assert.deepEqual(standardCoachingNotice({ ...failed, usage: 'limit_reached', usageAvailableNow: true }),
     { title: 'You can ask your coach again now', message: 'This request didn’t count. Ask your question again.' });
   const usages = Object.values(standardWireUsageReasons).map(entry => entry.outcome);
@@ -339,7 +355,7 @@ test('every coaching request that did not play in full explains what happened an
   // Every message takes exactly one of three positions, and only a known charge or refund is stated as a fact.
   const position = snapshot => {
     const { message } = standardCoachingNotice({ cleanup: 'released', reviewAvailable: false, ...snapshot });
-    const found = [[/not sure yet whether this request counted/, 'unsure'], [/This request didn’t count\./, 'free'],
+    const found = [[/not sure yet whether this request counted/, 'unsure'], [/This request didn’t count\./, 'free'], [/usually counts\./, 'unconfirmed'],
       [/This request counted\.|it counted once/, 'charged']].filter(([pattern]) => pattern.test(message)).map(([, name]) => name);
     assert.equal(found.length, 1, message); return found[0];
   };
@@ -354,9 +370,12 @@ test('every coaching request that did not play in full explains what happened an
     [{ phase: 'failed', outcome: 'succeeded', failure: 'playback_failed', accounting: 'settled', reviewAvailable: true }, 'charged'],
     [{ phase: 'failed', outcome: 'rejected', failure: 'turn_rejected', accounting: 'settled', reviewAvailable: true }, 'charged'],
     [{ phase: 'cleanup_incomplete', outcome: 'succeeded', failure: 'cleanup_failed', accounting: 'settled' }, 'charged'],
+    [{ phase: 'failed', outcome: 'succeeded', failure: 'playback_failed', accounting: 'delivered', reviewAvailable: true }, 'unconfirmed'],
+    [{ phase: 'failed', outcome: 'rejected', failure: 'turn_rejected', accounting: 'delivered', reviewAvailable: true }, 'unconfirmed'],
+    [{ phase: 'cleanup_incomplete', outcome: 'succeeded', failure: 'cleanup_failed', accounting: 'delivered' }, 'unconfirmed'],
     [{ phase: 'failed', failure: 'capture_failed' }, 'free'], [{ phase: 'unavailable', failure: 'host_unavailable' }, 'free'],
   ]) assert.equal(position(snapshot), expected, JSON.stringify(snapshot));
-  for (const quiet of [{ phase: 'idle' }, { phase: 'capturing' }, { phase: 'completed', outcome: 'succeeded', accounting: 'settled' },
+  for (const quiet of [{ phase: 'idle' }, { phase: 'capturing' }, { phase: 'completed', outcome: 'succeeded', accounting: 'settled' }, { phase: 'completed', outcome: 'succeeded', accounting: 'delivered' },
     { phase: 'idle', outcome: 'succeeded', accounting: 'settled' }, { phase: 'failed', failure: 'session_changed' }])
     assert.equal(standardCoachingNotice({ cleanup: 'released', reviewAvailable: false, ...quiet }), null, JSON.stringify(quiet));
 });
@@ -380,7 +399,7 @@ test('a later turn does not inherit the usage outcome of an earlier one', async 
 
 test('one same-key retry after a lost response is a ledger replay: one charge, identical bytes, no audio', async () => {
   let reserves = 0;
-  const f = await composition({ retry: () => true, lose: attempt => attempt === 1 ? 'after' : undefined,
+  const f = await composition({ limited: true, retry: () => true, lose: attempt => attempt === 1 ? 'after' : undefined,
     reserve: (handle, snapshot) => ++reserves === 1
       ? { kind: 'new', handle, state: 'reserved', snapshot } : { kind: 'replay', handle, state: 'settled', snapshot } });
   try {
