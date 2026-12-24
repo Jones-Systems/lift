@@ -190,7 +190,7 @@ test('absent/mismatched capabilities, static reminders and separate body choices
     openBodyChoice: row => bodyCalls.push(row) });
   assert.equal(m.snapshot().facts.phoneSuffix, '0111'); assert.equal(m.snapshot().facts.privacy.devicePersistenceVerified, false);
   assert.match(m.snapshot().facts.sessionLimits, /provider logout, billing cancellation or device data erasure/);
-  assert.match(m.snapshot().facts.reminders.description, /not verified/);
+  assert.equal(m.snapshot().facts.reminders.description, 'Form saves this choice, but it can’t send reminders yet.');
   m.events().onBodyChoice('photos'); m.events().onBodyChoice('derived'); m.events().onBodyChoice('improvement');
   assert.deepEqual(bodyCalls, ['photos']); await m.runSession('revokeOtherSessions'); assert.equal(m.snapshot().active, true);
   m.update({ ...c, settings: { ...settings(), accountId: 'other' }, sessionAction: async () => { throw new Error('must hide'); } });

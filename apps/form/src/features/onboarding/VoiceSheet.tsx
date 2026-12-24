@@ -156,8 +156,8 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
         maxLength={reviewLimit} onUse={use} onRetry={() => void retry()} onTypeInstead={dismiss} onOpenSettings={onOpenSettings} />}>
       {state.kind === 'permission' || state.kind === 'checking' ? (
         <>
-          <Txt role="body">When available, Apple’s on-device speech recognition creates text for you to review.</Txt>
-          <Txt role="meta" tone="secondary">Form does not create an audio file or upload audio in this flow. iPhone and iOS persistence remain unverified. Your device will ask for microphone and speech permissions.</Txt>
+          <Txt role="body">Apple’s speech recognition on this iPhone turns your answer into text. You can check it before you use it.</Txt>
+          <Txt role="meta" tone="secondary">Form doesn’t record an audio file or upload your voice. Your iPhone will ask to use the microphone and speech recognition.</Txt>
         </>
       ) : null}
       {state.kind === 'listening' ? (

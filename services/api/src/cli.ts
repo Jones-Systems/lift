@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
 import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration } from './configuration.js';
+import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
@@ -40,6 +41,8 @@ function readStartupConfiguration() {
   const trustedProxy = proxyInput === undefined ? undefined : trustedProxyConfiguration.parse(proxyInput);
   const phoneInput = jsonConfiguration('FORM_PHONE', undefined);
   const phone = phoneInput === undefined ? undefined : phoneConfiguration.parse(phoneInput);
+  const mailInput = jsonConfiguration('FORM_CREDENTIAL_MAIL', undefined);
+  const credentialMail = mailInput === undefined ? undefined : credentialMailConfiguration.parse(mailInput);
   const starterFirstPlan = z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false));
   const appleSandboxCheckout = z.boolean().parse(jsonConfiguration('FORM_APPLE_SANDBOX_CHECKOUT', false));
   const appleInput = jsonConfiguration('FORM_APPLE_PURCHASES', undefined);
@@ -59,7 +62,7 @@ function readStartupConfiguration() {
     assertExternalRuntimeDatabase(accountDeletion.ledgerPath, sourceRoot);
     assertSeparate(dirname(accountDeletion.ledgerPath), dbPath);
   }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
+  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
 }
 
 async function start(): Promise<void> {
@@ -68,7 +71,7 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   const deletion = accountDeletion ? (await import('./lifecycle/deletion-composition.js')).openAccountDeletion(accountDeletion, dbPath) : undefined;
@@ -78,7 +81,8 @@ async function start(): Promise<void> {
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
-      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}), ...(applePurchases ? { applePurchases } : {}) });
+      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
+      ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}) });
   } catch (error) {
     owner?.close(false); deletion?.close();
     throw error;
@@ -118,6 +122,7 @@ if (args.length === 0) {
       appleSignInConfigured: config.socialProviders.apple !== undefined,
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,
+      credentialMailConfigured: config.credentialMail !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
       accountDeletionConfigured: config.accountDeletion !== undefined,
     }) + '\n');

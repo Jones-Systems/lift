@@ -199,7 +199,7 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
       standardTurn={configuredStandardTurn}
       retainDisposal={retainDisposal}
     /> : undefined}
-    renderSettings={(ctx) => renderSettings({ ...ctx, bodyPrivacy: bodyPrivacySummary(),
+    renderSettings={(ctx) => renderSettings({ ...ctx, bodyPrivacy: bodyPrivacySummary(undefined, { bodyScan: guidedPhotos === true }),
       presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion) })}
     renderBody={(ctx) => renderBody ? <ManualProgressBoundary
       key={ctx.sessionGeneration} ctx={ctx} render={renderBody} retainDisposal={retainDisposal}

@@ -146,6 +146,10 @@ export type SettingsSlotContext = {
 
 export type AccountSecuritySlotContext = SettingsSlotContext & {
   credentials: CredentialsPort;
+  /** Fresh account settings; null when they could not be read. A rejected session signs the shell out. */
+  readSettings(): Promise<AccountSettings | null>;
+  /** Back to Settings. Re-reads the account when `refresh` is set or the session was replaced; false means that read failed. */
+  leave(refresh: boolean): Promise<boolean>;
   sessionGeneration: string;
   isCurrentSession(): boolean;
   onSignedOut(): void;
@@ -160,7 +164,9 @@ export type BodyPrivacySummary =
   | { status: 'unavailable'; reason: string }
   | { status: 'loading' }
   | { status: 'error'; error: ApiError }
-  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow };
+  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow;
+      /** True only when this build offers Body Scan, whose results a person can save and delete. */
+      bodyScan?: boolean };
 
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
