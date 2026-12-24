@@ -31,6 +31,13 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/shared/icons.tsx](../src/features/shared/icons.tsx)
 - States: icon set
 
+## Saving edits from answer sheets
+
+- Map id: `shared.edits`
+- How you get there: Used by the Settings and Account answer sheets
+- Reachable: Shipped
+- Source: [features/shared/edits.tsx](../src/features/shared/edits.tsx)
+
 ## FieldError (inline errors, reached through the kit)
 
 - Map id: `shared.field-error`

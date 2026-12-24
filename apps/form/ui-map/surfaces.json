@@ -4,12 +4,12 @@
   "mapId": "form-native-app",
   "repository": "lift",
   "declaredScope": "apps/form (the Form native app source and its web export)",
-  "sourceRevision": "520bb90b93de04cbad1d75cf2c21c10bd38bfe8d",
+  "sourceRevision": "d4616a4a9f3c7703e563061b106325e2f90af5ff",
   "coverageBasis": "Static reading of App.tsx and the source under apps/form/src at sourceRevision: the app's switches, its routes and step lists, and every Screen, Sheet and Modal drawn outside the gallery variants.",
   "completeness": "partial",
   "completenessReason": "Read from source only. No screen was opened on a device, simulator or browser at this revision, and code with no screen (headless features) is listed as inventory only.",
   "freshness": "current",
-  "lastVerifiedRevision": "520bb90b93de04cbad1d75cf2c21c10bd38bfe8d",
+  "lastVerifiedRevision": "d4616a4a9f3c7703e563061b106325e2f90af5ff",
   "lastMaintenanceResult": "clean",
   "evidenceEnum": [
     "unverified",
@@ -7927,6 +7927,33 @@
       ],
       "states": [
         "icon set"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
+      "id": "shared.edits",
+      "kind": "component",
+      "title": "Saving edits from answer sheets",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/edits.tsx",
+          "symbol": "export function useEditSheet"
+        }
+      ],
+      "selectors": [],
+      "entryPoints": [
+        "Used by the Settings and Account answer sheets"
+      ],
+      "states": [
+        "default"
       ],
       "variants": {
         "appMode": "n/a",
