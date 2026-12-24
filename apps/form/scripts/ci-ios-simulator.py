@@ -2804,7 +2804,7 @@ def build(args):
     manifest = {'schema': 'form-ios-simulator/v1', 'source_sha': args.sha,
                 'status': 'failed', 'stage': 'identity', 'configuration': 'Release',
                 'scheme': 'Form', 'architecture': 'arm64', 'signing': 'disabled',
-                'api_url': 'http://127.0.0.1:9', 'authenticated_acceptance': False,
+                'api_url': 'https://api.example.com', 'authenticated_acceptance': False,
                 'mode': mode, 'xcodebuild_jobs': jobs,
                 'run_id': os.environ.get('GITHUB_RUN_ID'),
                 'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
@@ -2864,7 +2864,7 @@ def build(args):
                        COCOAPODS_DISABLE_STATS='true',
                        EXPO_PRECOMPILED_FLAVOR='release',
                        EXPO_NO_DOTENV='1', EXPO_NO_TELEMETRY='1', CI='1',
-                       EXPO_PUBLIC_FORM_API_URL=manifest['api_url'])
+                       EXPO_PUBLIC_FORM_API_URL=manifest['api_url'], FORM_BUILD_PROFILE='release')
             archive = scratch / 'source.tar'
             subprocess.run(['git', 'archive', '--format=tar', '-o', str(archive), args.sha],
                            cwd=source, check=True)
