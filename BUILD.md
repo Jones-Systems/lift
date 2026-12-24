@@ -2,8 +2,9 @@
 
 Use the `Lift iOS simulator` workflow on the `build/lift` default branch.
 Manual dispatch accepts an optional full lowercase SHA in this repository.
-Without it, the selected workflow ref's commit is built. To request an exact
-pushed revision:
+Without it, the selected ref's commit is used. A blank dispatch on `build/lift`
+only builds if a shared cache key is missing. Supply the exact SHA when you
+need a downloadable app even if all caches are warm.
 
 ```sh
 gh workflow run form-ios-simulator.yml --repo Jones-Systems/lift \
@@ -26,7 +27,7 @@ xcrun simctl launch booted com.jonessystems.form.private
 ```
 
 The job uses the standard arm64 `xcode-27` runner, Xcode 27.0 / 27A266a,
-Node 24, CocoaPods and the locked Expo dependencies. The driver rejects toolchain
+Node 24.24.0, CocoaPods and the locked Expo dependencies. The driver rejects toolchain
 drift. Native modules, fonts, local bundle identity and Form scheme are retained.
 It does not use a private npm registry or fetch private source during the build.
 
@@ -54,28 +55,67 @@ by those PR path filters. PR opens, synchronizations and
 reopens trigger the public checks and eligible simulator builds. PR body edits
 and base retargeting do not queue either workflow.
 
-Shared simulator caches (`lift-ios-deps-v3-*` for `npm`, `cocoapods`,
-`react-native` Maven tarballs synced with `~/Library/Caches/ReactNative`, and
-the hash-pinned `expo-template`; `lift-ios-xcas-v5-*` for content-addressed
-Swift/Clang compilation CAS and config-namespaced `metro-cache`;
-exact-key `lift-ios-pods-v1-*` with no `restore-keys:` fallback for immutable
-atomic-generation `prebuilt-pods/<Pod>/<build-hash>/` `strip -S` archives and
-full-manifest + `arm64`-verified `expo-modules-jsi`; exact-key
-`lift-ios-simimg-v2-*` for a pre-migrated shut-down simulator data container
-with zero installed apps, zero `Library/Keychains`/`Library/TCC` state, and
-zero source-UDID/host-path references; plus exact-key `lift-maestro-v1-*`
-seeded only by `form-ios-simulator.yml`'s `seed` job)
-are read-only on PR, manual dispatch and E2E runs (with toolchain-scoped
-`restore-keys:` fallback only for download and compiler CAS caches, and no
-`restore-keys:` for `lift-ios-pods-v1-*`, `lift-ios-simimg-v2-*`, or
-`lift-maestro-v1-*`) and are seeded only by
-verified `build/lift` builds — automatically on `push` to `build/lift` for
-cache-key paths (`apps/form/package-lock.json`, `apps/form/app.json`,
-`apps/form/app.config.ts`, `apps/form/modules/**`,
-`apps/form/scripts/ci-ios-simulator.py`,
-`.github/workflows/form-ios-simulator.yml`) or on manual tip dispatch. Built
-`DerivedData` and `Form.app` products are never restored from cache. The driver
-sets `EXPO_PRECOMPILED_FLAVOR=release` before `pod install`, runs `xcodebuild`
+## Shared caches
+
+The `seed` job in `form-ios-simulator.yml` is the only publisher. On
+`build/lift` it runs daily at 04:43 UTC, 100 minutes before nightly E2E,
+on a tip dispatch, and on pushes affecting these inputs.
+
+- App inputs include `package.json`, `package-lock.json`, `tsconfig.json`,
+  `app.json`, `app.config.*`, `babel.config.*`, `.babelrc*`, `metro.config.*`,
+  `scripts/ship-config.cjs` and non-Markdown files under `modules/` and
+  `plugins/` in `apps/form/`.
+- Tooling inputs include both iOS Python drivers in `apps/form/scripts/`,
+  the simulator workflow and `scripts/native-impact.py`, which supplies
+  the shared exact Node version to both workflows.
+
+A scheduled run, qualifying push or blank tip dispatch looks up the five
+exact keys without downloading archives. Five hits finish the seed without
+a build, upload or execution receipt. A miss triggers a verified build and
+publication of missing entries after the evidence upload. An explicit tip
+SHA always builds. Other dispatches, same-repository PRs and E2E are
+read-only. An unknown source or workflow identity disables restores.
+A writer requires the full verified input digest. Scheduled runs verify the
+repository and `refs/heads/build/lift` even when the payload omits the default
+branch. Pushes and dispatches require an explicit matching default branch.
+
+| Key family | Contents and fallback |
+| --- | --- |
+| `lift-ios-deps-v3` | npm, CocoaPods, React Native Maven tarballs and pinned Expo template. Fallback within one toolchain. |
+| `lift-ios-xcas-v6` | Content-addressed Swift and Clang compiler results only. Fallback within one toolchain. |
+| `lift-ios-metro-v1-<node>-<lock>-<namespace>` | Exact key only. Launch transforms for one namespace. |
+| `lift-ios-pods-v1` | Exact key only. Immutable `strip -S` Pod archives and the manifest- and arm64-verified ExpoModulesJSI slice. |
+| `lift-maestro-v1` | Exact pinned Maestro CLI archive, verified again by E2E. |
+
+The launch driver uses the checked-out source for both the Metro key and the
+transform directory. It hashes the namespace schema, `package.json`,
+`package-lock.json`, `tsconfig.json`, `app.json`, `scripts/ship-config.cjs`,
+and all `app.config.*`, `babel.config.*`, `.babelrc*` and `metro.config.*` files.
+The seed only saves Metro when the driver exports files into the expected
+namespace. Empty exports, zero-byte files, links and leftover namespaces
+prevent publication.
+
+The seed checks each archive independently before saving. Downloads require
+npm package content, CocoaPods downloads, a React Native tarball and the
+hash-pinned Expo template. The compiler cache needs a nonempty regular file.
+The Pod archive must pass validation for all six expected generations and
+the matching ExpoModulesJSI simulator slice. The summary shows readiness and
+each save step's outcome, including skipped saves.
+
+Runner image revisions are diagnostic only. The toolchain key tracks the OS,
+Xcode build, simulator SDK, Node and CocoaPods. The Pod key tracks native
+tool versions, dependency and config inputs, and `PREBUILT_PODS_CACHE_EPOCH`.
+Both workflows use the driver's `--pod-input-digest` on the source app. It
+shares the post-install file selection for Expo config, ship config, local
+modules and plugins.
+Change the epoch for incompatible build or archive changes that the post-install
+fingerprints cannot detect. The driver still checks the installed project,
+toolchain, headers, sources and generated inputs before using individual Pods.
+Each build creates fresh DerivedData, Form.app and simulator state. The Actions
+summary separates archive matches (exact hit, prefix, miss or unavailable)
+from compiler reuse, xcodebuild time and Maestro journey time.
+
+The driver sets `EXPO_PRECOMPILED_FLAVOR=release` before `pod install`, runs `xcodebuild`
 with `-jobs 2`, `-showBuildTimingSummary`,
 `COMPILER_INDEX_STORE_ENABLE=NO`, Swift/Clang CAS (`SWIFT_ENABLE_COMPILE_CACHE`,
 `CLANG_ENABLE_COMPILE_CACHE`, `SWIFT_ENABLE_EXPLICIT_MODULES`,
@@ -90,9 +130,7 @@ config-namespaced Metro transforms only in default `launch` mode when no extra
 `/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>` directory before
 booting a slim simulator (`--disabledJob=...` retained as defense-in-depth)
 strictly sequentially after `xcodebuild` finishes, verifies disabled jobs via
-`launchctl print-disabled system`, proves new simulator-image seeds on a fresh
-second UDID after deleting the source UDID (with one bounded consumer cold
-slim-boot fallback on pre-acceptance warm-hit failures), guards
+`launchctl print-disabled system`, guards
 `simctl bootstatus -b` with one bounded retry on the `SimDeviceSet`
 `devicePair` `SIGABRT` race, confirms positive UDID absence before removing
 per-UDID temp state dirs, and overlaps owned scratch and simulator cleanup on
@@ -126,7 +164,8 @@ not persisted by checkout. No private secrets or signing accounts are required.
 
 The Linux `native-shadow` job runs the portable stdlib self-tests
 (`scripts/native-impact.test.py` and `apps/form/scripts/ci-ios-simulator.test.py`)
-before macOS allocation. On macOS, the post-checkout identity step records a
+in parallel with the read-only macOS job. The cache writer waits for the
+portable checks. On macOS, the post-checkout identity step records a
 versioned SHA-256 fingerprint of the head's app tree and root attributes, the
 checked-out tooling's driver tree, workflow, helper and self-test. A separately
 domain-separated record digest binds these inputs to explicit source/tooling/
@@ -136,17 +175,22 @@ An absent root `.gitattributes` is recorded as absent, never as an
 empty file. Missing objects, ref mismatches or unsupported file types/modes
 leave the fingerprint unavailable and select full/unknown.
 
-This is shadow recording only: dependency closure (including dynamic imports,
-config and install hooks) remains unproved, so identity eligibility and reuse
-are always unknown and execution is always full. No prior-run lookup, artifact
-reuse or native skipping occurs. Only after build, smoke checks and artifact
+A same-repository PR may target a stacked branch. A merge commit with exactly
+two parents and the exact PR head as its second parent can still read caches
+if its first parent differs from the event base and all other provenance and
+checkout checks pass. That mismatch leaves both digests empty and suppresses
+the execution receipt. The shadow comparison still requires both exact parents.
+
+Shadow prediction never skips a requested build. Dependency closure (including
+dynamic imports, config and install hooks) remains unproved. Every app build
+starts from source without looking up a prior app or reusing its artifacts. Only after build, smoke checks and artifact
 upload succeed does `native executed <fingerprint>` record actual execution for
 that run/attempt. A skipped marker or its name alone is not a receipt; the step
 and whole job must succeed. Even a successful marker is not reuse authorization
 or qualification of another head/base. Live cancellation latency and native
 speed improvements have not been measured by these portable checks.
 
-Each invocation owns a fresh scratch directory and one simulator. Success,
+Each build owns a fresh scratch directory and one simulator. Success,
 failure and handled cancellation clean those resources; the disposable VM is
 the hard-termination fallback. Logs and deliverables live outside scratch.
 An upload error fails the job even if compilation passed: inspect `manifest.json`
@@ -212,13 +256,9 @@ The fixture uses deliberately public synthetic credentials, real HTTP auth and
 SQLite, and deterministic first-plan preparation with existing catalog IDs.
 It installs API dependencies once in the archived scratch tree (in parallel with
 app dependencies) and runs the TypeScript fixture directly; it does not build
-private research projections. On trusted `build/lift` and `build/lift`-targeted
-PR runs, the workflow operates strictly read-only (`cache-mode: read`, zero
-cache saves), restoring `lift-ios-deps-v3-*`, `lift-ios-xcas-v5-*`, exact-key
-`lift-ios-pods-v1-*` (verified `prebuilt-pods` and `expo-modules-jsi`),
-exact-key `lift-ios-simimg-v2-*`, and exact-key `lift-maestro-v1-*` caches
-seeded exclusively by `form-ios-simulator.yml`'s `seed` job, builds with
-`--jobs 2`, and
+private research projections. E2E uses the verified source checkout for the
+driver and the workflow checkout for provenance. It restores the shared
+download, compiler, Pod and Maestro caches read-only, builds with `--jobs 2`, and
 re-verifies the cached Maestro archive against its pinned SHA-256 via
 `LIFT_MAESTRO_CACHE_DIR`; `Form.app` is always rebuilt from scratch.
 

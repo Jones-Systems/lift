@@ -399,11 +399,14 @@ class Children:
             if name == 'maestro-version':
                 self.maestro_timeout_diagnostic(process)
             raise TimeoutError(name + ' timed out') from None
+        finally:
+            if name == 'maestro':
+                self.durations[name] = round(time.monotonic() - started, 3)
         if status:
             # Arguments include the ephemeral control token; never embed them in an exception.
             raise RuntimeError(name + ' exited ' + str(status))
-        self.durations[name] = round(time.monotonic() - started, 3)
         if name != 'maestro':
+            self.durations[name] = round(time.monotonic() - started, 3)
             self.stop(name, signal.SIGTERM, 2)
             del self.processes[name]
         return (self.output / (name + '.log')).read_text(errors='replace')
