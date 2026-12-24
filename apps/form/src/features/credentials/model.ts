@@ -91,7 +91,7 @@ export function createForgotPasswordController(port: CredentialsPort, now: () =>
       const target = normalizeCredentialEmail(email);
       const result = await port.requestPasswordReset({ email: target });
       if (!state.current(g)) return;
-      state.update({ ...resultState(result, 'If this email has a Form password, an 8-digit code is on its way. It works for 10 minutes.',
+      state.update({ ...resultState(result, 'If this email has a Form password, an 8-digit code is on its way. It works for up to 10 minutes.',
         'We couldn’t confirm the code was sent. If it arrives, enter it here. If not, send a new one.'), email: target,
         // A lost reply may still have sent a code, so it opens code entry too, and leaves resending available at once.
         ...(result.status === 'failed' ? {} : { step: 'code' as const, resetUnconfirmed: false }),

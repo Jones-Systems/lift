@@ -70,7 +70,7 @@ test.each(['unconfigured', 'some-future-status'])('no reset entry appears while 
 test('a person can leave to read the code, correct a wrong one, and sign in with the new password', async () => {
   const f = await mount('configured_unverified');
   await reachCode();
-  const sent = 'If this email has a Form password, an 8-digit code is on its way. It works for 10 minutes.';
+  const sent = 'If this email has a Form password, an 8-digit code is on its way. It works for up to 10 minutes.';
   expect(f.announced).toHaveBeenCalledWith(sent);
   await type('8-digit code', '1111 1111'); await type('New password', 'too short');
   expect(button('Change password').props.accessibilityState).toMatchObject({ disabled: true });

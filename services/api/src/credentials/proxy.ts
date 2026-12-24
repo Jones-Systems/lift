@@ -8,7 +8,7 @@ import { DomainError } from '../errors.js';
 import { assertPrincipalActive } from '../lifecycle/guards.js';
 import { isPhoneEmail } from '../phone/index.js';
 import { googleChallengePath, googleChallengeRequest, googleProof, takeGoogleSessionId } from './google.js';
-import { credentialMailFor, eligibleCredential, resendEmailChange } from './mail.js';
+import { credentialMailFor, eligibleCredential, inTurn, prepareReset, resendEmailChange } from './mail.js';
 
 const email = z.email().max(254), password = z.string().min(12).max(128), currentPassword = z.string().min(1).max(128);
 const otp = z.string().regex(/^[0-9]{8}$/), empty = z.object({}).strict();
@@ -78,6 +78,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       const user = deps.db.prepare('SELECT id FROM "user" WHERE email=? COLLATE NOCASE').get(input!.email) as { id: string } | undefined;
       if (user) assertPrincipalActive(deps.db, user.id);
     }
+    const resetEmail = input?.email as string | undefined;
     const resetSubmit = path === '/email-otp/reset-password';
     // An ineligible address still spends the same rate budget: skipping it would show which emails have a password.
     if (resetSubmit && !eligibleCredential(deps.db, input!.email as string)) input = { ...input, email: ineligibleReset };
@@ -100,14 +101,20 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         if (!permitted) return result = json({ code: 'TOO_MANY_REQUESTS' }, 429);
         try { await deps.auth.api.verifyPassword({ headers: request.headers, body: { password: input!.currentPassword as string } }); }
         catch { return result = json({ code: 'INVALID_PASSWORD', message: 'Invalid password' }, 400); }
-        if (await resendEmailChange(deps.db, deps.auth, before.user.email, input!.newEmail as string)) return result = json({ success: true });
         input = { newEmail: input!.newEmail };
       }
     }
     const forwarded = input === undefined ? request : new Request(request, { body: JSON.stringify(input) });
     let issuedSessionId: string | undefined;
     try {
-      const response = await deps.auth.handler(forwarded);
+      const handle = async () => {
+        if (resetRequest) await prepareReset(deps.auth, resetEmail!);
+        if (path === '/email-otp/request-email-change' && await resendEmailChange(deps.db, deps.auth, before!.user.email, input!.newEmail as string))
+          return json({ success: true });
+        return deps.auth.handler(forwarded);
+      };
+      const response = path.startsWith('/email-otp/')
+        ? await inTurn((anonymous ? resetEmail! : before!.user.email).toLowerCase(), handle) : await handle();
       if (before) assertPrincipalActive(deps.db, before.user.id);
       result = response;
     } finally {

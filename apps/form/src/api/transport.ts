@@ -614,38 +614,46 @@ export class FormTransport {
           'The account session changed. Check the original account before repeating a change.', false, method !== 'GET');
       }
     };
+    const unreachable = () => new ApiError(0, 'network_unavailable', method === 'GET'
+      ? 'Cannot reach Form. Check your private connection and try again.'
+      : 'The result could not be confirmed. Retry this same action without changing it.', method !== 'GET');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     let response: Response;
-    let dispatched = false;
+    let dispatched = false, stalled = false, validJSON = true;
+    let data: Record<string, unknown> | null;
     try {
-      const init: RequestInit = {
-        method,
-        headers: {
-          Accept: 'application/json',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(authenticated && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-          ...(key ? { 'Idempotency-Key': key } : {}),
-          ...(retentionHeader ? { [retentionHeader.name]: retentionHeader.value } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: controller.signal,
-        redirect: 'error', credentials: 'omit',
-      };
-      assertDispatch?.();
-      dispatched = true;
-      response = await this.fetcher(this.baseURL.replace(/\/$/, '') + path, init);
-    } catch (error) {
-      if (!dispatched && assertDispatch) throw error;
-      assertCurrentSession();
-      throw new ApiError(0, 'network_unavailable', method === 'GET'
-        ? 'Cannot reach Form. Check your private connection and try again.'
-        : 'The result could not be confirmed. Retry this same action without changing it.', method !== 'GET');
+      try {
+        const init: RequestInit = {
+          method,
+          headers: {
+            Accept: 'application/json',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(authenticated && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+            ...(key ? { 'Idempotency-Key': key } : {}),
+            ...(retentionHeader ? { [retentionHeader.name]: retentionHeader.value } : {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: controller.signal,
+          redirect: 'error', credentials: 'omit',
+        };
+        assertDispatch?.();
+        dispatched = true;
+        response = await this.fetcher(this.baseURL.replace(/\/$/, '') + path, init);
+      } catch (error) {
+        if (!dispatched && assertDispatch) throw error;
+        assertCurrentSession();
+        throw unreachable();
+      }
+      assertCurrentSession(authResponse && response.ok);
+      // The same deadline covers the body: headers can arrive and the rest never follow.
+      data = await Promise.race([response.json(), new Promise<never>((_, reject) => {
+        controller.signal.addEventListener('abort', () => { stalled = true; reject(new Error('Response body timed out')); }, { once: true });
+      })]).catch(() => { validJSON = false; return null; }) as Record<string, unknown> | null;
     } finally { clearTimeout(timeout); }
     assertCurrentSession(authResponse && response.ok);
-    let validJSON = true;
-    const data = await response.json().catch(() => { validJSON = false; return null; }) as Record<string, unknown> | null;
-    assertCurrentSession(authResponse && response.ok);
+    // A 401 still ends the session, and a sign-in's issued token still needs its caller's cleanup.
+    if (stalled && response.status !== 401 && !(authResponse && response.ok)) throw unreachable();
     if (!response.ok) {
       if (response.status === 401 && authenticated) {
         await this.clearSession(generation, auth);

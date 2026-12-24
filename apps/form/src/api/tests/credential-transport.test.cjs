@@ -149,3 +149,38 @@ test('late sign-in cleans only its issued bearer despite an ambient cookie sessi
   assert.deepEqual(revoked, ['Bearer late-account']);
   assert.equal(JSON.parse(storage.value).token, 'current-account');
 });
+
+test('a response whose body never arrives ends at the 15-second deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const stalled = (status = 200, headers = {}) => new Response(new ReadableStream({}), { status, headers });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const storage = store(), calls = [];
+  let reply = () => json({}, 200, { 'set-auth-token': 'original' });
+  const api = new FormTransport(origin, storage, async url => {
+    calls.push(new URL(url).pathname);
+    return url.endsWith('/sign-out') ? json({ success: true }) : reply();
+  });
+  await api.signIn('account@example.invalid', 'synthetic-password');
+  const ends = async (run, expected) => {
+    let ended = false;
+    const result = run(); result.catch(() => {}).finally(() => { ended = true; });
+    await settle(); t.mock.timers.tick(14999); await settle(); assert.equal(ended, false);
+    t.mock.timers.tick(1); await settle(); assert.equal(ended, true);
+    await assert.rejects(result, expected);
+  };
+  const reset = () => api.anonymousAuthCommand('/api/auth/email-otp/request-password-reset', {});
+  for (const status of [200, 400, 503]) {
+    reply = () => stalled(status);
+    await ends(reset, { code: 'network_unavailable', effectUnknown: true });
+    await ends(() => api.request('/v1/me'), { code: 'network_unavailable', effectUnknown: false });
+  }
+  assert.equal(JSON.parse(storage.value).token, 'original');
+  // The session issued before the stall is ended rather than left behind.
+  reply = () => stalled(200, { 'set-auth-token': 'issued' });
+  await ends(() => api.signIn('account@example.invalid', 'synthetic-password'), { code: 'invalid_response' });
+  assert.equal(calls.at(-1), '/api/auth/sign-out');
+  assert.equal(JSON.parse(storage.value).token, 'original');
+  reply = () => stalled(401);
+  await ends(() => api.request('/v1/me'), { status: 401 });
+  assert.equal(storage.value, null);
+});

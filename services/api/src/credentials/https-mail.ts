@@ -37,7 +37,7 @@ export function createCredentialMail(input: CredentialMailConfiguration, options
   const { fetcher = fetch, timeoutMs = 10_000, report = line => console.error(line) } = options;
   return Object.freeze({ status: () => 'configured_unverified' as const, async dispatch(message: CredentialMailInput) {
     const { subject, action, ignore } = copy[message.type];
-    const text = `Use this code to ${action}:\n\n${message.otp}\n\nIt works for 10 minutes. ${ignore}\n`;
+    const text = `Use this code to ${action}:\n\n${message.otp}\n\nIt works for up to 10 minutes. ${ignore}\n`;
     let failure: string;
     try {
       const response = await fetcher(provider.url, {

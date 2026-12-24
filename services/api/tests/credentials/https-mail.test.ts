@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer as createHttpServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -33,9 +34,10 @@ async function mailServer(t: TestContext, initial: { status: number; body?: stri
   };
   const mail = (config: Partial<CredentialMailConfiguration> = {}, timeoutMs?: number) => createCredentialMail({ apiKey, from, ...config },
     { fetcher, report: line => reports.push(line), ...(timeoutMs ? { timeoutMs } : {}) });
-  const next = () => new Promise<void>((resolve, reject) => {
+  const next = (count = 1) => new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('No mail reached the synthetic server within 5 seconds')), 5000);
-    arrived = () => { clearTimeout(timer); resolve(); };
+    const target = deliveries.length + count;
+    arrived = () => { if (deliveries.length >= target) { clearTimeout(timer); resolve(); } };
   });
   return { deliveries, hosts, reports, mail, next, answer: (value: typeof initial) => { reply = value; } };
 }
@@ -52,7 +54,7 @@ test('each provider receives one authenticated plain-text message at its own HTT
   const { TextBody, ...fields } = postmark!.body;
   assert.deepEqual(fields, { From: `Form <${from}>`, To: member, Subject: 'Your Form password reset code',
     MessageStream: 'outbound', TrackOpens: false, TrackLinks: 'None' });
-  assert.match(String(TextBody), /reset your Form password:\n\n12345678\n\nIt works for 10 minutes\./);
+  assert.match(String(TextBody), /reset your Form password:\n\n12345678\n\nIt works for up to 10 minutes\./);
   assert.equal(resend!.path, '/emails'); assert.equal(resend!.headers.authorization, `Bearer ${apiKey}`);
   assert.deepEqual(resend!.body.to, [member]); assert.equal(resend!.body.subject, 'Confirm your new Form email');
   assert.match(String(resend!.body.text), /confirm this email for your Form account:\n\n12345678\n/);
@@ -80,8 +82,12 @@ test('mail configuration is strict and defaults only the provider', () => {
 async function deployment(t: TestContext) {
   const f = await mailServer(t);
   const root = mkdtempSync(join(tmpdir(), 'credential-mail-'));
-  const server = await createServer({ dbPath: join(root, 'synthetic.sqlite'), baseURL: origin, secret,
+  const open = (authSecret: string) => createServer({ dbPath: join(root, 'synthetic.sqlite'), baseURL: origin, secret: authSecret,
     registration: { mode: 'allowlist', emails: [member] }, credentialMail: f.mail() });
+  let server = await open(secret);
+  const restart = async (authSecret = secret) => { await server.close(); server = await open(authSecret); };
+  const codeRows = () => server.db.prepare("SELECT id,value FROM verification WHERE identifier LIKE '%-otp-%' ORDER BY createdAt DESC").all() as { id: string; value: string }[];
+  const storeAs = (value: string) => server.db.prepare('UPDATE verification SET value=? WHERE id=?').run(value, codeRows()[0]!.id);
   t.after(() => { server.close(); rmSync(root, { recursive: true, force: true }); });
   const request = async (path: string, body?: unknown, options: { token?: string; peer?: string } = {}) => {
     const response = await server.handleRequest(new Request(origin + path, { method: body === undefined ? 'GET' : 'POST',
@@ -94,7 +100,7 @@ async function deployment(t: TestContext) {
     request('/api/auth/email-otp/reset-password', { email, otp, password: nextPassword }, peer ? { peer } : {});
   const signup = await request('/api/auth/sign-up/email', { email: member, password, name: 'Synthetic member' });
   const codeIn = (delivery: Delivery) => /\n(\d{8})\n/.exec(String(delivery.body.TextBody))![1]!;
-  return { ...f, request, signIn, submit, signup, codeIn };
+  return { ...f, request, signIn, submit, signup, codeIn, restart, codeRows, storeAs };
 }
 const wrongFor = (code: string) => code === '00000000' ? '11111111' : '00000000';
 
@@ -172,3 +178,57 @@ test('a refused email-change resend leaves the delivered code working with its u
   assert.equal((await confirm(wrongFor(code))).status, 400);
   assert.equal((await confirm(code)).status, 200);
 });
+
+/** The same steps for both kinds of code: a password reset and an email change. */
+async function codeFlow(t: TestContext, kind: 'reset' | 'email change') {
+  const f = await deployment(t), newEmail = 'moved@synthetic.invalid';
+  let token = f.signup.token!, peer = 60;
+  return { ...f,
+    ask: () => kind === 'reset' ? f.request('/api/auth/email-otp/request-password-reset', { email: member }, { peer: `192.0.2.${peer++}` })
+      : f.request('/api/auth/email-otp/request-email-change', { newEmail, currentPassword: password }, { token, peer: `192.0.2.${peer++}` }),
+    confirm: (otp: string) => kind === 'reset' ? f.submit(member, otp) : f.request('/api/auth/email-otp/change-email', { newEmail, otp }, { token }),
+    renewSession: async () => { token = (await f.signIn(password)).token!; } };
+}
+
+for (const kind of ['reset', 'email change'] as const) {
+  for (const change of ['a changed secret', 'hashed storage'] as const) test(`${kind}: a live code left by ${change} is replaced, not reported as sent`, async t => {
+    const f = await codeFlow(t, kind);
+    const first = f.next(); await f.ask(); await first;
+    const old = f.codeIn(f.deliveries[0]!);
+    if (change === 'hashed storage') f.storeAs(`${createHash('sha256').update(old).digest('base64url')}:0`);
+    await f.restart(change === 'a changed secret' ? 'another-synthetic-secret-over-32-characters' : secret);
+    await f.renewSession();
+    assert.equal((await f.confirm(old)).status, 400, 'an unreadable code is refused, not an error');
+    const second = f.next(), again = await f.ask(); await second;
+    assert.deepEqual([again.status, again.text], [200, '{"success":true}']);
+    const code = f.codeIn(f.deliveries[1]!); assert.notEqual(code, old);
+    assert.equal((await f.confirm(code)).status, 200);
+    assert.equal(f.codeRows().length, 0);
+  });
+
+  test(`${kind}: simultaneous first requests send one working code`, async t => {
+    const f = await codeFlow(t, kind);
+    const both = f.next(2), replies = await Promise.all([f.ask(), f.ask()]); await both;
+    assert.deepEqual(replies.map(reply => reply.status), [200, 200]);
+    assert.equal(f.codeRows().length, 1);
+    const [one, two] = f.deliveries.map(f.codeIn);
+    assert.equal(one, two);
+    assert.equal((await f.confirm(one!)).status, 200);
+  });
+
+  for (const minutes of [29, 31]) test(`${kind}: a code resent every nine minutes ${minutes < 30 ? 'still works' : 'has ended'} after ${minutes}`, async t => {
+    const start = Date.now(), at = (minute: number) => t.mock.timers.setTime(start + minute * 60000);
+    t.mock.timers.enable({ apis: ['Date'], now: start });
+    const f = await codeFlow(t, kind);
+    const first = f.next(); await f.ask(); await first;
+    const code = f.codeIn(f.deliveries[0]!);
+    for (const minute of [9, 18, 27]) { at(minute); assert.equal((await f.ask()).status, 200); }
+    at(minutes);
+    assert.equal((await f.confirm(code)).status, minutes < 30 ? 200 : 400);
+    if (minutes > 30) {
+      const before = f.codeRows()[0]!.value.split(':')[0]; await f.ask();
+      assert.notEqual(f.codeRows()[0]!.value.split(':')[0], before, 'the next request issues a new code');
+      assert.equal(f.codeRows().length, 1, 'and discards the old one');
+    }
+  });
+}
