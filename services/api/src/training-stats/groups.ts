@@ -2,7 +2,7 @@ import type { Sqlite } from '../storage.js';
 import { addCalendarDays } from '../activity/calendar.js';
 import { MOVEMENT_GROUPS, MOVEMENT_GROUP_BASIS, PATTERN_GROUPS, TYPICAL_WEEKLY_SETS, assertWeeklySetRange, movementPatternOf,
   type MovementGroup, type WeeklySetRange } from './movement-groups.js';
-import { civilDates, readConfirmedSets, weekStart } from './service.js';
+import { civilDates, countSetsByExercise, instantOf, weekStart } from './service.js';
 import type { GroupStatus, GroupsResponse } from './schemas.js';
 
 /**
@@ -16,15 +16,14 @@ export function createMovementGroupStats(db: Sqlite, options: { now?: () => numb
   return Object.freeze({
     week(accountId: string, query: { zone: string; week?: string | undefined }): GroupsResponse {
       return db.transaction(() => {
-        const date = civilDates(query.zone), week = query.week ?? weekStart(date(now())), end = addCalendarDays(week, 6);
+        const week = query.week ?? weekStart(civilDates(query.zone)(now()));
         const patterns = new Map((db.prepare('SELECT id,data FROM exercises').all() as { id: string; data: string }[])
           .map(row => [row.id, movementPatternOf(JSON.parse(row.data))]));
         const groups = new Map<MovementGroup, number>(MOVEMENT_GROUPS.map(group => [group, 0])), unmapped = new Map<string, number>();
-        for (const set of readConfirmedSets(db, accountId)) {
-          const day = date(set.createdAt); if (day < week || day > end) continue;
-          const pattern = patterns.get(set.exerciseId) ?? null;
-          if (pattern === null) { unmapped.set(set.exerciseId, (unmapped.get(set.exerciseId) ?? 0) + 1); continue; }
-          for (const group of PATTERN_GROUPS[pattern]!) groups.set(group, groups.get(group)! + 1);
+        for (const { exerciseId, confirmedSets } of countSetsByExercise(db, accountId, instantOf(week, query.zone), instantOf(addCalendarDays(week, 7), query.zone))) {
+          const pattern = patterns.get(exerciseId) ?? null;
+          if (pattern === null) { unmapped.set(exerciseId, confirmedSets); continue; }
+          for (const group of PATTERN_GROUPS[pattern]!) groups.set(group, groups.get(group)! + confirmedSets);
         }
         const status = (sets: number): GroupStatus => sets < typicalRange.min ? 'below' : sets > typicalRange.max ? 'above' : 'within';
         return { week, zone: query.zone, basis: MOVEMENT_GROUP_BASIS, typicalRange: { ...typicalRange },

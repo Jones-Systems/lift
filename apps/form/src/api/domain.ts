@@ -77,7 +77,7 @@ export type StatsRecords = { zone: string; items: StatsRecord[]; nextBefore: str
 export type ExerciseSeriesPoint = {
   date: string; sessionId: string; status: 'active' | 'completed'; confirmedSets: number;
   topWeightKg: number | null; topReps: number | null; e1rmKg: number | null; volumeKg: number | null;
-  isRecord: boolean; coverage?: SourceStatsCoverage;
+  isWeightRecord: boolean; isE1rmRecord: boolean; coverage?: SourceStatsCoverage;
 };
 export type ExerciseSeries = { exerciseId: string; zone: string; items: ExerciseSeriesPoint[]; e1rm: E1rmBasis };
 export type MovementGroup = 'quads' | 'glutes' | 'hamstrings' | 'chest' | 'shoulders' | 'triceps' | 'back' | 'biceps' | 'calves';

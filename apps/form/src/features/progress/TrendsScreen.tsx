@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { AppMode, Exercise } from '../../api/domain';
+import type { AppMode, Exercise, StatsSeries } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SummaryRow } from '../../variants/a/components';
 import { loadLabel, plural, type Remote } from '../training/model';
 import { L, t } from '../shared/tokens';
@@ -53,60 +53,27 @@ export function TrendsScreen({ trends, appMode, exercises, lifts, loadUnit, onBa
       {children}
     </Screen>
   );
+  const sections: readonly Remote<unknown>[] = [series, records, groups, ...(advanced && liftId !== null ? [lift] : [])];
+  const stale = sections.some(remote => remote.status === 'ready' && remote.refreshError)
+    ? <Section tight><Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: trends.refresh }} /></Section> : null;
   if (series.status === 'ready' && isEmpty(series.value)) {
-    return frame(<Section><EmptyBlock title={TC.statsEmptyTitle} body={PC.empty} action={TC.statsEmptyAction} onAction={onStartWorkout}
-      captureId="a-trends-empty" actionId="a-trends-empty-action" /></Section>);
+    return frame(<>{stale}<Section><EmptyBlock title={TC.statsEmptyTitle} body={PC.empty} action={TC.statsEmptyAction} onAction={onStartWorkout}
+      captureId="a-trends-empty" actionId="a-trends-empty-action" /></Section></>);
   }
   const picker = <Section><Segmented items={RANGES} selected={range} onSelect={trends.selectRange} testID="a-trends-range" fill /></Section>;
-  // Without totals there is nothing to compare against, so one message covers the page (first load, or offline).
-  if (series.status === 'loading') return frame(<>{picker}<Section><LoadingSkeleton /></Section></>);
-  if (series.status === 'error') {
+  if (sections.every(remote => remote.status === 'loading')) return frame(<>{picker}<Section><LoadingSkeleton /></Section></>);
+  // When nothing at all loaded, one message covers the page. Otherwise each section speaks for itself.
+  if (series.status === 'error' && sections.every(remote => remote.status === 'error')) {
     return frame(<>{picker}<Section><Notice kind="error" text={trendsErrorCopy(series.error)} announce
       action={{ label: TC.tryAgain, onPress: trends.refresh }} /></Section></>);
   }
 
-  const value = series.value, totals = totalsFor(value, range);
-  const stale = [series, records, groups, lift].some(remote => remote.status === 'ready' && remote.refreshError);
-  const { streak } = value;
-  const shown = advanced ? metric : 'workouts';
-  const columns = bars(value, shown, loadUnit);
-  const span = value.bucket === 'week' ? 'weeks' : value.bucket === 'month' ? 'months' : 'years';
-  const chartTitle = `Last ${columns.length} ${span}`;
-  const chartWord = shown === 'workouts' ? 'Workouts finished' : shown === 'sets' ? 'Confirmed sets' : `Volume in ${loadUnit}`;
-
   return frame(
     <>
       {picker}
-      {stale ? <Section tight><Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: trends.refresh }} /></Section> : null}
-      <Section>
-        <Heading text={PERIOD_TITLES[range]} />
-        <View testID="a-trends-totals" accessible accessibilityLabel={`${PERIOD_TITLES[range]}: ${plural(totals.completedSessions, 'workout', 'workouts')} finished`} style={s.stat}>
-          <Txt role="stat">{String(totals.completedSessions)}</Txt>
-          <Txt role="body" style={s.shrink}>{totals.completedSessions === 1 ? 'workout finished' : 'workouts finished'}</Txt>
-        </View>
-        <SummaryRow value={totals.confirmedSets} text={totals.confirmedSets === 1 ? ' confirmed set' : ' confirmed sets'} />
-        {totals.repetitions === null ? null : <SummaryRow value={totals.repetitions} text={totals.repetitions === 1 ? ' rep' : ' total reps'} />}
-        {totals.volumeKg ? <Txt role="body" testID="a-trends-volume">{`${loadLabel(totals.volumeKg, loadUnit)} total volume`}</Txt> : null}
-        {totals.repetitions === null || totals.volumeKg === null ? <Txt role="meta" tone="secondary">{PC.partial}</Txt> : null}
-      </Section>
-      {range === 'all' ? null : (
-        <Section>
-          <Heading text={chartTitle} />
-          {advanced ? (
-            <Segmented items={METRICS} selected={metric} onSelect={setMetric} testID="a-trends-metric" fill />
-          ) : null}
-          <Txt role="meta" tone="secondary">{chartWord}</Txt>
-          <PeriodBars bars={columns} summary={`${chartWord}, ${chartTitle.toLowerCase()}.`} testID="a-trends-chart" />
-        </Section>
-      )}
-      <Section>
-        <Heading text="Streak" />
-        <View accessible testID="a-trends-streak" accessibilityLabel={`${plural(streak.weeks, 'week', 'weeks')} in a row`} style={s.stat}>
-          <Txt role="stat">{String(streak.weeks)}</Txt>
-          <Txt role="body" style={s.shrink}>{streak.weeks === 1 ? 'week in a row' : 'weeks in a row'}</Txt>
-        </View>
-        <Txt role="meta" tone="secondary">{streak.activeThisWeek ? PC.streakActive : streak.weeks ? PC.streakOpen : PC.streakNone}</Txt>
-      </Section>
+      {stale}
+      {series.status === 'ready' ? <Totals value={series.value} range={range} advanced={advanced} metric={metric} onMetric={setMetric} loadUnit={loadUnit} />
+        : <Section><Heading text={PERIOD_TITLES[range]} /><Loaded remote={series} onRetry={trends.retrySeries}>{() => null}</Loaded></Section>}
       <Section>
         <Heading text="Records" />
         <Loaded remote={records} onRetry={trends.retryRecords}>{page => {
@@ -187,6 +154,51 @@ export function TrendsScreen({ trends, appMode, exercises, lifts, loadUnit, onBa
         }}</Loaded>
       </Section>
     </>,
+  );
+}
+
+/** Everything the totals answer covers: the period, its chart and the streak. */
+function Totals({ value, range, advanced, metric, onMetric, loadUnit }: {
+  value: StatsSeries; range: TrendRange; advanced: boolean; metric: PeriodMetric; onMetric: (metric: PeriodMetric) => void; loadUnit: LoadUnit;
+}) {
+  const totals = totalsFor(value, range), { streak } = value;
+  const shown = advanced ? metric : 'workouts';
+  const columns = bars(value, shown, loadUnit);
+  const span = value.bucket === 'week' ? 'weeks' : value.bucket === 'month' ? 'months' : 'years';
+  const chartTitle = `Last ${columns.length} ${span}`;
+  const chartWord = shown === 'workouts' ? 'Workouts finished' : shown === 'sets' ? 'Confirmed sets' : `Volume in ${loadUnit}`;
+  return (
+    <>
+      <Section>
+        <Heading text={PERIOD_TITLES[range]} />
+        <View testID="a-trends-totals" accessible accessibilityLabel={`${PERIOD_TITLES[range]}: ${plural(totals.completedSessions, 'workout', 'workouts')} finished`} style={s.stat}>
+          <Txt role="stat">{String(totals.completedSessions)}</Txt>
+          <Txt role="body" style={s.shrink}>{totals.completedSessions === 1 ? 'workout finished' : 'workouts finished'}</Txt>
+        </View>
+        <SummaryRow value={totals.confirmedSets} text={totals.confirmedSets === 1 ? ' confirmed set' : ' confirmed sets'} />
+        {totals.repetitions === null ? null : <SummaryRow value={totals.repetitions} text={totals.repetitions === 1 ? ' rep' : ' total reps'} />}
+        {totals.volumeKg ? <Txt role="body" testID="a-trends-volume">{`${loadLabel(totals.volumeKg, loadUnit)} total volume`}</Txt> : null}
+        {totals.repetitions === null || totals.volumeKg === null ? <Txt role="meta" tone="secondary">{PC.partial}</Txt> : null}
+      </Section>
+      {range === 'all' ? null : (
+        <Section>
+          <Heading text={chartTitle} />
+          {advanced ? (
+            <Segmented items={METRICS} selected={metric} onSelect={onMetric} testID="a-trends-metric" fill />
+          ) : null}
+          <Txt role="meta" tone="secondary">{chartWord}</Txt>
+          <PeriodBars bars={columns} summary={`${chartWord}, ${chartTitle.toLowerCase()}.`} testID="a-trends-chart" />
+        </Section>
+      )}
+      <Section>
+        <Heading text="Streak" />
+        <View accessible testID="a-trends-streak" accessibilityLabel={`${plural(streak.weeks, 'week', 'weeks')} in a row`} style={s.stat}>
+          <Txt role="stat">{String(streak.weeks)}</Txt>
+          <Txt role="body" style={s.shrink}>{streak.weeks === 1 ? 'week in a row' : 'weeks in a row'}</Txt>
+        </View>
+        <Txt role="meta" tone="secondary">{streak.activeThisWeek ? PC.streakActive : streak.weeks ? PC.streakOpen : PC.streakNone}</Txt>
+      </Section>
+    </>
   );
 }
 

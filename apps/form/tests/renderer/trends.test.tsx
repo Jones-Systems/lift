@@ -1,13 +1,15 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 import type { Account, AppMode, Plan } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../src/api/transport';
 import { trendExercises, trendGroups, trendLift, trendRecords, trendSeries } from '../../src/features/progress/fixtures';
 import { bars, dayLabel, liftMetrics, liftPoints, periodLabel, recordRows } from '../../src/features/progress/model';
+import { useTrends } from '../../src/features/progress/useTrends';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
@@ -70,11 +72,11 @@ async function open() {
 }
 afterEach(async () => { await cleanup(); });
 
-test('Progress opens Trends; nothing is requested before that, and every request names the phone zone', async () => {
+test('Progress opens Trends; only Today’s week is requested before that, and every request names the phone zone', async () => {
   const { calls } = await mount();
   await tab('Progress');
   await screen.findByTestId('a-progress-trends');
-  expect(calls).toHaveLength(0);
+  expect(calls.splice(0).map(url => `${url.pathname} ${url.searchParams.get('bucket')}`)).toEqual(['/v1/stats/series week']);
   await open();
   expect(await screen.findByLabelText('This week: 2 workouts finished')).toBeTruthy();
   expect(calls.map(url => url.pathname).sort()).toEqual(['/v1/stats/exercises/goblet-squat/series', '/v1/stats/groups', '/v1/stats/records', '/v1/stats/series']);
@@ -116,7 +118,7 @@ test('first use shows an invitation, not zero charts, and one workout reads in t
 });
 
 test('offline first load explains itself and recovers; a later loss keeps the loaded numbers', async () => {
-  const { state } = await mount();
+  const { state } = await mount({ appMode: 'basic' }); // Basic: Today has not already read the week
   await tab('Progress');
   await screen.findByTestId('a-progress-trends');
   state.offline = true;
@@ -146,6 +148,79 @@ test('one failed section keeps the rest and retries alone', async () => {
   expect(calls.slice(before).map(url => url.pathname)).toEqual(['/v1/stats/records']);
 });
 
+test('failed totals leave records, movements and muscle groups in place and retry alone', async () => {
+  const { state, calls } = await mount({ appMode: 'basic' }); // Basic: Today has not already read the week
+  state.fail = '/series';
+  await tab('Progress');
+  await screen.findByTestId('a-progress-trends');
+  await open();
+  expect(await screen.findByTestId('a-record-set-3')).toBeTruthy();
+  expect(screen.getByLabelText('Glutes, 22 sets, 2 above typical')).toBeTruthy();
+  expect(screen.queryByTestId('a-trends-totals')).toBeNull();
+  expect(screen.getByText('This week')).toBeTruthy();
+  state.fail = null;
+  const before = calls.length;
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Try again' })[0]!);
+  expect(await screen.findByLabelText('This week: 2 workouts finished')).toBeTruthy();
+  expect(calls.slice(before).map(url => url.pathname)).toEqual(['/v1/stats/series']);
+});
+
+test('an empty result that could not be refreshed says so', async () => {
+  const { state } = await mount({ kind: 'none' });
+  await open();
+  await screen.findByTestId('a-trends-empty');
+  state.offline = true;
+  await tab('Workout');
+  await tab('Progress');
+  expect(await screen.findByText('Couldn’t refresh. Showing your last loaded stats.')).toBeTruthy();
+  expect(screen.getByTestId('a-trends-empty')).toBeTruthy();
+});
+
+test('Today shows the same weekly totals as Trends, not a sum over finished workouts', async () => {
+  await mount();
+  expect(await screen.findByText(/2 workouts finished/)).toBeTruthy();
+  expect(screen.getByText(/18 confirmed sets/)).toBeTruthy();
+  await open();
+  expect(await screen.findByLabelText('This week: 2 workouts finished')).toBeTruthy();
+});
+
+test('left open past Sunday midnight, or carried to another zone, Trends drops the old period and reads again', async () => {
+  jest.useFakeTimers();
+  const listeners: ((state: string) => void)[] = [];
+  const listen = AppState.addEventListener;
+  AppState.addEventListener = ((_: string, run: (state: string) => void) => { listeners.push(run); return { remove() {} }; }) as never;
+  try {
+    let now = new Date('2026-12-28T04:59:00.000Z'), zone = 'America/New_York', hold = false; // Sunday 23:59
+    const reads: string[] = [];
+    const answer = async <T,>(name: string, value: T): Promise<T> => { reads.push(`${name} ${zone}`); return hold ? new Promise<T>(() => undefined) : value; };
+    const resources = { statsSeries: () => answer('series', trendSeries('week')), statsRecords: () => answer('records', trendRecords()),
+      exerciseSeries: () => answer('lift', trendLift('goblet-squat')), movementGroupWeek: () => answer('groups', trendGroups()) };
+    const { result } = await renderHook(() => useTrends({ resources, visible: true, lifts: ['goblet-squat'], isCurrent: () => true, onUnauthenticated() {},
+      zone: () => zone, now: () => now }));
+    await act(async () => {});
+    expect(result.current.series.status).toBe('ready');
+    expect(reads).toHaveLength(4);
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(reads).toHaveLength(4);
+    now = new Date('2026-12-28T05:00:30.000Z'); hold = true;
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(new Set(reads.slice(4))).toEqual(new Set(['series', 'records', 'groups', 'lift'].map(name => `${name} America/New_York`)));
+    expect([result.current.series, result.current.records, result.current.groups, result.current.lift].map(x => x.status)).toEqual(Array(4).fill('loading'));
+    hold = false; await act(async () => { result.current.refresh(); });
+    expect(result.current.series.status).toBe('ready');
+    zone = 'Asia/Tokyo'; hold = true; reads.length = 0;
+    await act(async () => { listeners.at(-1)!('active'); });
+    expect(result.current.series.status).toBe('loading');
+    expect(reads).toContain('groups Asia/Tokyo');
+    // Another day in the same week keeps the numbers on screen while it reads again.
+    hold = false; await act(async () => { result.current.refresh(); });
+    now = new Date('2026-12-29T16:00:00.000Z'); hold = true; reads.length = 0;
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(reads).toHaveLength(4);
+    expect(result.current.series.status).toBe('ready');
+  } finally { AppState.addEventListener = listen; jest.useRealTimers(); }
+});
+
 test('returning to Trends rereads, so an edited or removed set cannot leave old totals', async () => {
   const { state } = await mount();
   await open();
@@ -172,6 +247,10 @@ test('dates never shift with the phone zone, and bodyweight or unknown loads are
   expect(liftMetrics(calves)).toEqual(['reps']);
   expect(liftPoints(calves, 'reps', 'lb')[0]).toMatchObject({ value: 12, text: '12 reps', record: false });
   expect(liftMetrics(trendLift('goblet-squat', 'none'))).toEqual([]);
+  // 20 kg × 12 then 24 kg × 3: the heavier set is not also the best estimated maximum.
+  const heavier = { ...trendLift('goblet-squat', 'one') };
+  heavier.items = [{ ...heavier.items[0]!, topWeightKg: 24, topReps: 3, e1rmKg: 26.4, isWeightRecord: true, isE1rmRecord: false }];
+  expect([liftPoints(heavier, 'heaviest', 'kg')[0]!.record, liftPoints(heavier, 'e1rm', 'kg')[0]!.record]).toEqual([true, false]);
   const unknown = trendSeries('week');
   unknown.items[5] = { ...unknown.items[5]!, volumeKg: null, coverage: { repetitionSets: 18, loadSets: 0, practiceSets: 0 } };
   expect(bars(unknown, 'volume', 'kg')[5]).toMatchObject({ value: null, text: '—' });

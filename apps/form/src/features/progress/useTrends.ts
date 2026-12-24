@@ -1,46 +1,72 @@
 // Read-only loading for the Trends screen. Each section keeps its own state, so one failure never hides the others,
-// and a failed refresh keeps the last loaded numbers. Nothing is requested until the screen is visible.
+// and a failed refresh keeps the last loaded numbers. Nothing is requested until it is shown. What is shown is read again
+// when the app returns to the front and when the local day or time zone changes; numbers for another week, month or zone
+// are dropped, never relabelled.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { ExerciseSeries, MovementGroupWeek, StatsBucket, StatsRecords, StatsSeries } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { ready, refreshFailed, refreshing, toServerError, type Remote, type ServerError } from '../training/model';
-import { bucketFor, deviceZone, PERIODS, type TrendRange } from './model';
+import { bucketFor, civilToday, deviceZone, PERIODS, periodKey, type TrendRange } from './model';
 
 const LOADING = { status: 'loading' } as const;
 const RECORD_PAGE = 10;
 const LIFT_SESSIONS = 12;
+const CLOCK_CHECK_MS = 60_000;
+const NO_SERIES: Record<StatsBucket, Remote<StatsSeries>> = { week: LOADING, month: LOADING, year: LOADING };
 type Update<T> = (change: (current: Remote<T>) => Remote<T>) => void;
 export type Trends = ReturnType<typeof useTrends>;
 
-export function useTrends({ resources, visible, lifts, isCurrent, onUnauthenticated, zone = deviceZone }: {
+export function useTrends({ resources, visible, week = false, lifts, isCurrent, onUnauthenticated, zone = deviceZone, now = () => new Date() }: {
   resources: Pick<FormResources, 'statsSeries' | 'statsRecords' | 'exerciseSeries' | 'movementGroupWeek'>;
   visible: boolean;
+  /** Another screen is showing this week's totals; they are the same answer, so the two cannot disagree. */
+  week?: boolean;
   /** Movements with a logged set, most sets first; empty skips the lift section. */
   lifts: readonly string[];
-  isCurrent: () => boolean; onUnauthenticated: () => void; zone?: () => string | null;
+  isCurrent: () => boolean; onUnauthenticated: () => void; zone?: () => string | null; now?: () => Date;
 }) {
   const [range, setRange] = useState<TrendRange>('week');
-  const [series, setSeries] = useState<Record<StatsBucket, Remote<StatsSeries>>>({ week: LOADING, month: LOADING, year: LOADING });
+  const [series, setSeries] = useState<Record<StatsBucket, Remote<StatsSeries>>>(NO_SERIES);
   const [records, setRecords] = useState<Remote<StatsRecords>>(LOADING);
   const [more, setMore] = useState<{ state: 'idle' | 'loading'; error: ServerError | null }>({ state: 'idle', error: null });
   const [groups, setGroups] = useState<Remote<MovementGroupWeek>>(LOADING);
   const [chosen, setChosen] = useState<string | null>(null);
   const [lift, setLift] = useState<{ id: string | null; value: Remote<ExerciseSeries> }>({ id: null, value: LOADING });
   const versions = useRef<Record<string, number>>({});
-  const port = useRef({ resources, isCurrent, onUnauthenticated, zone });
-  port.current = { resources, isCurrent, onUnauthenticated, zone };
+  const reread = useRef(() => {});
+  const clock = useRef({ day: '', period: '' });
+  const port = useRef({ resources, isCurrent, onUnauthenticated, zone, now });
+  port.current = { resources, isCurrent, onUnauthenticated, zone, now };
   const liftId = chosen !== null && lifts.includes(chosen) ? chosen : lifts[0] ?? null;
   const bucket = bucketFor(range);
 
+  const readClock = useCallback(() => {
+    const name = port.current.zone(), today = name ? civilToday(name, port.current.now()) : '';
+    return { name, day: `${name} ${today}`, period: name ? periodKey(name, today) : '' };
+  }, []);
+  /** Names the zone for a request, first dropping every answer that was for another period or zone. */
+  const syncClock = useCallback(() => {
+    const { name, day, period } = readClock();
+    if (clock.current.period && clock.current.period !== period) {
+      for (const slot of Object.keys(versions.current)) versions.current[slot]!++;
+      setSeries(NO_SERIES); setRecords(LOADING); setGroups(LOADING); setLift({ id: null, value: LOADING }); setMore({ state: 'idle', error: null });
+      // The request that noticed may cover only one section, so everything shown is read again.
+      void Promise.resolve().then(() => reread.current());
+    }
+    clock.current = { day, period };
+    return name;
+  }, [readClock]);
+
   const load = useCallback(async <T,>(slot: string, update: Update<T>, read: (source: typeof resources, zone: string) => Promise<T>) => {
     if (!port.current.isCurrent()) return;
+    const name = syncClock();
     const version = (versions.current[slot] ?? 0) + 1;
     versions.current[slot] = version;
     // An older answer never replaces a newer one, and nothing lands after the account changes.
     const live = () => port.current.isCurrent() && versions.current[slot] === version;
     update(refreshing);
     try {
-      const name = port.current.zone();
       if (!name) { update(current => refreshFailed(current, { status: 422, code: 'invalid_zone', message: '', effectUnknown: false })); return; }
       const value = await read(port.current.resources, name);
       if (live()) update(() => ready(value));
@@ -50,7 +76,7 @@ export function useTrends({ resources, visible, lifts, isCurrent, onUnauthentica
       if (failure.status === 401) port.current.onUnauthenticated();
       update(current => refreshFailed(current, failure));
     }
-  }, []);
+  }, [syncClock]);
 
   const loadSeries = useCallback((target: StatsBucket) => load<StatsSeries>(`series:${target}`,
     change => setSeries(all => ({ ...all, [target]: change(all[target]) })),
@@ -87,6 +113,7 @@ export function useTrends({ resources, visible, lifts, isCurrent, onUnauthentica
 
   // Opening the screen always rereads, so an edited or removed set never leaves an old total behind.
   useEffect(() => { if (visible) void loadSeries(bucket); }, [visible, bucket, loadSeries]);
+  useEffect(() => { if (week) void loadSeries('week'); }, [week, loadSeries]);
   useEffect(() => { if (visible) { void loadRecords(); void loadGroups(); } }, [visible, loadRecords, loadGroups]);
   useEffect(() => { if (visible && liftId !== null) void loadLift(liftId); }, [visible, liftId, loadLift]);
 
@@ -95,10 +122,19 @@ export function useTrends({ resources, visible, lifts, isCurrent, onUnauthentica
     if (liftId !== null) void loadLift(liftId);
   }, [bucket, liftId, loadSeries, loadRecords, loadGroups, loadLift]);
 
+  reread.current = () => { if (visible) refresh(); else if (week) void loadSeries('week'); };
+  const watching = visible || week;
+  useEffect(() => {
+    if (!watching) return;
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') reread.current(); });
+    const timer = setInterval(() => { if (readClock().day !== clock.current.day) reread.current(); }, CLOCK_CHECK_MS);
+    return () => { listener.remove(); clearInterval(timer); };
+  }, [watching, readClock]);
+
   return useMemo(() => ({
-    range, selectRange: setRange, series: series[bucket], records, more, groups,
+    range, selectRange: setRange, series: series[bucket], week: series.week, records, more, groups,
     liftId, selectLift: setChosen, lift: lift.id === liftId ? lift.value : LOADING as Remote<ExerciseSeries>,
-    refresh, retryRecords: () => void loadRecords(), retryGroups: () => void loadGroups(),
+    refresh, retrySeries: () => void loadSeries(bucket), retryRecords: () => void loadRecords(), retryGroups: () => void loadGroups(),
     retryLift: () => { if (liftId !== null) void loadLift(liftId); }, loadMoreRecords: () => void loadMoreRecords(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [range, series, bucket, records, more, groups, liftId, lift, refresh]);

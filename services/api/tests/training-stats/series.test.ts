@@ -154,7 +154,7 @@ test('the server mounts the routes for an unentitled account and rejects bad que
     [['e1rm', 24, 28, null], ['weight', 24, 28, null]]);
   const lift = await request('/v1/stats/exercises/goblet-squat/series?zone=UTC', token);
   assert.equal(lift.status, 200);
-  assert.deepEqual(lift.body.items.map((x: { topWeightKg: number; topReps: number; e1rmKg: number; isRecord: boolean }) => [x.topWeightKg, x.topReps, x.e1rmKg, x.isRecord]), [[24, 5, 28, true]]);
+  assert.deepEqual(lift.body.items.map((x: { topWeightKg: number; topReps: number; e1rmKg: number; isWeightRecord: boolean; isE1rmRecord: boolean }) => [x.topWeightKg, x.topReps, x.e1rmKg, x.isWeightRecord, x.isE1rmRecord]), [[24, 5, 28, true, true]]);
   const groups = await request('/v1/stats/groups?zone=UTC', token);
   assert.equal(groups.status, 200);
   assert.deepEqual(groups.body.items.filter((x: { confirmedSets: number }) => x.confirmedSets > 0).map((x: { group: string }) => x.group), ['quads', 'glutes']);

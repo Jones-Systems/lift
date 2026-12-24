@@ -1,7 +1,7 @@
 // Today, workout-start, stats (Progress tab root), history and read-only session detail
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { AppMode, Exercise, History, Plan, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import type { AppMode, Exercise, History, Plan, Preferences, Stats, StatsSeries, WorkoutSession } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
 import { FormCheckEntry } from '../movement/FormCheckEntry';
 import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
@@ -46,19 +46,18 @@ function ShortMovements({ short, exercises, locked, onRestore, captureId }: {
 
 /* ---------------- Today ---------------- */
 
-export function TodayScreen({ name, appMode, activePlan, active, history, stats, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ name, appMode, activePlan, active, week, onSettings, onStart, onResume, onCreatePlan,
   entries, exercises, short, shortOffered, shortLocked, onShorten, onRestore }: {
   name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null;
-  history: Remote<History>; stats: Remote<Stats>;
+  /** The server's weekly totals, as Trends shows them. */
+  week: Remote<StatsSeries>;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
   entries: { label: string; onPress: () => void; testID: string }[];
   exercises: Record<string, Exercise>; short: ShortSession | null; shortOffered: boolean; shortLocked: boolean;
   onShorten: () => void; onRestore: () => void;
 }) {
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const week = weekStart(new Date()).getTime();
-  const thisWeek = history.status === 'ready' && historyCovers(history.value, new Date(week))
-    ? history.value.items.filter((s) => s.status === 'completed' && s.completedAt && Date.parse(s.completedAt) >= week) : null;
+  const thisWeek = week.status === 'ready' ? week.value.items.at(-1) : undefined;
   return (
     <Screen testID="screen-today" nav={(
       <Nav leading={<Wordmark />} trailing={(
@@ -97,11 +96,11 @@ export function TodayScreen({ name, appMode, activePlan, active, history, stats,
           <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
         )}
       </Section>
-      {appMode === 'advanced' && thisWeek && stats.status === 'ready' ? (
+      {appMode === 'advanced' && thisWeek ? (
         <Section tight>
           <Txt role="meta" tone="secondary">This week</Txt>
-          <MetaLine items={[plural(thisWeek.length, 'workout finished', 'workouts finished'),
-            plural(thisWeek.reduce((n, x) => n + sessionTotals(x).confirmedSets, 0), 'confirmed set', 'confirmed sets')]} />
+          <MetaLine items={[plural(thisWeek.completedSessions, 'workout finished', 'workouts finished'),
+            plural(thisWeek.confirmedSets, 'confirmed set', 'confirmed sets')]} />
         </Section>
       ) : null}
       {entries.length ? (

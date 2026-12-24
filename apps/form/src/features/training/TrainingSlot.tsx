@@ -311,6 +311,7 @@ function TrainingHome(ctx: TrainingProps) {
   const activeRemote: Remote<WorkoutSession | null> = legacyPages.status === 'ready' ? ready(activeSession)
     : legacyPages.status === 'error' ? { status: 'error', error: legacyPages.error } : { status: 'loading' };
   const entries = [
+    ...(ctx.openContextConfirmation ? [{ label: 'New plan from your details', onPress: ctx.openContextConfirmation, testID: 'a-entry-context-review' }] : []),
     ...(ctx.openActivity ? [{ label: 'Activity', onPress: ctx.openActivity, testID: 'a-entry-activity' }] : []),
     ...(ctx.openCommunity ? [{ label: 'Community', onPress: ctx.openCommunity, testID: 'a-entry-community' }] : []),
     ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, testID: 'a-entry-body' }] : []),
@@ -318,7 +319,8 @@ function TrainingHome(ctx: TrainingProps) {
   const route = progress[progress.length - 1];
   const lifts = useMemo(() => stats.status !== 'ready' ? []
     : [...stats.value.byExercise].sort((a, b) => b.confirmedSets - a.confirmedSets).map(x => x.exerciseId), [stats]);
-  const trends = useTrends({ resources, visible: tab === 'progress' && route.name === 'trends', lifts, isCurrent, onUnauthenticated: unauthenticated });
+  const trends = useTrends({ resources, visible: tab === 'progress' && route.name === 'trends',
+    week: tab === 'today' && appMode === 'advanced', lifts, isCurrent, onUnauthenticated: unauthenticated });
   const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
@@ -366,7 +368,7 @@ function TrainingHome(ctx: TrainingProps) {
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession}
-      history={legacyPages} stats={numericStats} onSettings={ctx.openSettings} entries={entries}
+      week={trends.week} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises}
       short={shortSession.short} shortOffered={shortSession.offered} shortLocked={shortLocked}

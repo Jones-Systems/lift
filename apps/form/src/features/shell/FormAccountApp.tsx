@@ -495,6 +495,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
 
   /* ---------------- account writes (revision-guarded) ---------------- */
 
+  /** Also updates the ref, so a save sent before the next render starts from this revision. */
+  const commitAnswers = useCallback((who: Actor, part: Partial<Pick<Account, 'profile' | 'preferences'>>) => {
+    const apply = (d: Data): Data => ({ ...d, account: d.account && { ...d.account, ...part } });
+    if (isCurrent(who)) latest.current = apply(latest.current);
+    commitFor(who, apply);
+  }, [isCurrent, commitFor]);
+
   const savePreferences = useCallback(async (changes: Partial<Omit<Preferences, 'revision'>>): Promise<SaveResult<Preferences>> => {
     const who = actor();
     if (!accountSession?.isCurrentSession()) return { status: 'failed', error: sessionChanged() };
@@ -508,10 +515,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
       return (await accountSession.resources.account()).preferences;
     });
     return settle(who, result, (r) => {
-      if (r.status === 'saved') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, preferences: r.value } }));
-      if (r.status === 'stale') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, preferences: r.latest } }));
+      if (r.status === 'saved') commitAnswers(who, { preferences: r.value });
+      if (r.status === 'stale') commitAnswers(who, { preferences: r.latest });
     }, accountSession.isCurrentSession);
-  }, [accountSession, actor, settle, commitFor]);
+  }, [accountSession, actor, settle, commitAnswers]);
 
   const saveProfile = useCallback(async (changes: Partial<Omit<Profile, 'revision'>>): Promise<SaveResult<Profile>> => {
     const who = actor();
@@ -526,10 +533,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
       return (await accountSession.resources.account()).profile;
     });
     return settle(who, result, (r) => {
-      if (r.status === 'saved') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, profile: r.value } }));
-      if (r.status === 'stale') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, profile: r.latest } }));
+      if (r.status === 'saved') commitAnswers(who, { profile: r.value });
+      if (r.status === 'stale') commitAnswers(who, { profile: r.latest });
     }, accountSession.isCurrentSession);
-  }, [accountSession, actor, settle, commitFor]);
+  }, [accountSession, actor, settle, commitAnswers]);
 
   /** The transport keeps the Keychain session when revocation is uncertain; only a confirmed sign-out clears state. */
   const signOut = useCallback(async (): Promise<SaveResult<null>> => {
@@ -658,8 +665,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const contextNavigationBlocked = () => {
     const retained = contextConfirmation.current;
     if (retained?.session !== accountSession) return false;
-    const state = retained.confirmation.snapshot();
-    return state.status === 'pending' || state.effect === 'pending' || state.effect === 'unknown';
+    return !retained.confirmation.mayLeave();
   };
   const push = (route: Route) => {
     if (!currentView() || contextNavigationBlocked()) return;
@@ -965,10 +971,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
         ? props.renderContextConfirmation(Object.freeze({
           sessionGeneration: sessionKey, isCurrentSession: currentView, confirmation: retained.confirmation,
           savedFirstPlanDestination: homeCtx.savedFirstPlanDestination,
+          openSettings: homeCtx.openSettings,
           close() {
             if (!currentView() || contextNavigationBlocked()) return;
+            const sent = retained.confirmation.snapshot().effect !== 'none';
             retained.confirmation.cancel();
             pop();
+            // Today must offer a saved plan even when it was never opened from here.
+            if (sent) void scopedReload();
           },
         })) : null;
       break;
