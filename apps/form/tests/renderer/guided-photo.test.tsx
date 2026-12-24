@@ -443,3 +443,31 @@ test('backgrounding clears a finished result from the screen', async () => {
   expect(screen.queryByTestId('scan-result')).toBeNull();
   expect(screen.getByTestId('body-overview')).toBeTruthy();
 });
+
+test('a saved scan that fails to load says so and loads on retry', async () => {
+  const f = fixture();
+  f.scans.saved.push(savedScan('synthetic-scan-1'));
+  f.scans.latest.mockRejectedValueOnce(new ApiError(503, 'unavailable', 'synthetic outage'));
+  await render(f.body());
+  expect(screen.getByTestId('body-saved-scan-error')).toBeTruthy();
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  await press('body-saved-scan-retry');
+  expect(f.scans.latest).toHaveBeenCalledTimes(2);
+  expect(screen.queryByTestId('body-saved-scan-error')).toBeNull();
+  expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
+});
+
+test('a confirmed delete is not reported as failed when the refresh after it fails', async () => {
+  const f = fixture();
+  f.scans.saved.push(savedScan('synthetic-scan-1'), savedScan('synthetic-scan-2'));
+  await render(f.body());
+  await press('body-saved-scan-delete');
+  f.scans.latest.mockRejectedValueOnce(new ApiError(503, 'unavailable', 'synthetic outage'));
+  await press('body-saved-scan-delete-confirm');
+  expect(f.scans.remove).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('body-saved-scan-delete-failed')).toBeNull();
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  expect(screen.getByTestId('body-saved-scan-error')).toBeTruthy();
+  await press('body-saved-scan-retry');
+  expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
+});

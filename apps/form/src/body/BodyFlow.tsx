@@ -451,9 +451,11 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { saved, remove } = controls;
+  const { saved, remove, reload } = controls;
   if (saved.status === 'error') {
-    return <Section tight><Notice kind="info" captureId="body-saved-scan-error" text="Your saved Body Scan couldn’t be loaded. Try again later." /></Section>;
+    return <Section tight><Notice kind="info" announce captureId="body-saved-scan-error"
+      text="Form couldn’t check for a saved Body Scan. Check your connection, then try again."
+      action={{ label: 'Try again', captureId: 'body-saved-scan-retry', onPress: reload }} /></Section>;
   }
   if (saved.status !== 'ready' || !saved.scan) return null;
   const proportions = savedBodyProportions(saved.scan);

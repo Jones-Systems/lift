@@ -3,6 +3,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import { z } from 'zod';
 import { DomainError } from './errors.js';
+import { errorName, guardConsole, withClosedConsole, writeLine } from './safe-output.js';
 
 const windowMs = 60_000, perFailure = 5, perWindow = 60;
 
@@ -12,18 +13,11 @@ function routePattern(c: Context): string {
   return paths.find(path => !path.endsWith('*')) ?? paths.at(-1) ?? 'unmatched';
 }
 
-/** A code or class name only: messages can repeat submitted values. */
-function errorName(error: unknown): string {
-  if (!(error instanceof Error)) return 'unknown';
-  const code = (error as { code?: unknown }).code, name = error.constructor.name;
-  if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code)) return code;
-  return /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ? name : 'Error';
-}
-
 /** Writes one line per request that failed unexpectedly, up to a limit per minute. */
-export function createErrorLog({ write = line => console.error(line), now = Date.now }: {
+export function createErrorLog({ write = writeLine, now = Date.now }: {
   write?: (line: string) => void; now?: () => number;
 } = {}) {
+  guardConsole();
   let windowStart = now(), written = 0, skipped = 0;
   const failures = new Map<string, number>(), references = new WeakMap<Context, string | undefined>();
   /** Returns the logged reference, or undefined when the limit kept this failure out of the log. */
@@ -48,5 +42,7 @@ export function createErrorLog({ write = line => console.error(line), now = Date
     await next();
     if (c.error ? !(c.error instanceof DomainError || c.error instanceof z.ZodError) : c.res.status === 500) report(c, c.error);
   };
-  return { report, observe };
+  /** Runs a Better Auth call. An error it prints becomes this request's one safe line. */
+  const quietly = <T>(c: Context, run: () => T): T => withClosedConsole(error => { report(c, error); }, run);
+  return { report, observe, quietly };
 }
