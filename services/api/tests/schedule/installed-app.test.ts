@@ -48,9 +48,11 @@ test('an app installed before session ids can still read and change a schedule t
   assert.deepEqual(decodeScheduleChangeReceipt(replayed.body), moved, 'a repeated request gets the same readable receipt');
   decodeScheduleChangeReceipt(await change({ kind: 'skip', fromDate: day(8) }, ''));
   decodeScheduleChangeReceipt(await change({ kind: 'time', fromDate: day(9), time: { kind: 'morning' } }, ''));
-  decodeScheduleChangeReceipt(await change({ kind: 'shift', fromDate: day(10), days: 1 }, ''));
-  const undone = await request(`/v1/schedule/changes/${moved.change.id}?expectedRevision=${revision}`, { token, method: 'DELETE' });
-  assert.equal(decodeScheduleUndoReceipt(undone.body).removed.id, moved.change.id);
+  const last = decodeScheduleChangeReceipt(await change({ kind: 'shift', fromDate: day(10), days: 1 }, ''));
+  const older = await request(`/v1/schedule/changes/${moved.change.id}?expectedRevision=${revision}`, { token, method: 'DELETE' });
+  assert.deepEqual([older.status, older.body.error.code], [409, 'schedule_undo_not_latest']);
+  const undone = await request(`/v1/schedule/changes/${last.change.id}?expectedRevision=${revision}`, { token, method: 'DELETE' });
+  assert.equal(decodeScheduleUndoReceipt(undone.body).removed.id, last.change.id);
   const saved = await request('/v1/schedule/template', { token, method: 'PUT', body: { expectedRevision: undone.body.revision, zone: 'UTC', template: everyDay } });
   assert.equal(decodeScheduleTemplateReceipt(saved.body).template.length, 7);
   await old();
@@ -67,4 +69,33 @@ test('an app installed before session ids can still read and change a schedule t
   assert.equal((await full()).effectiveFrom, day(9));
 
   assert.equal((await request(`/v1/schedule?${range}&include=everything`, { token })).body.error.code, 'invalid_request');
+}));
+
+test('a date chosen in an older app never reaches another session after a plan is archived', () => httpFixture(async ({ member, request }) => {
+  const token = await member();
+  const exercises = (await request('/v1/exercises', { token })).body.items.filter((item: { retired: boolean }) => !item.retired).map((item: { id: string }) => item.id);
+  const plan = async (name: string) => (await request('/v1/plans', { token, key: `plan-${name}`, body: { name, minutes: 30,
+    items: [{ id: `${name}-1`, exerciseId: exercises[0], setTarget: 3, repMin: 8, repMax: 12, targetKg: 10 }] } })).body.id as string;
+  const upper = await plan('upper'), lower = await plan('lower'), core = await plan('core');
+  const read = async () => decodeSchedule((await request(`/v1/schedule?from=${day(0)}&to=${day(13)}&zone=UTC`, { token })).body);
+  const archive = async (id: string) => assert.equal((await request(`/v1/plans/${id}/archive`, { token, key: `archive-${id}`, body: { expectedRevision: 1 } })).status, 200);
+  const skip = (expectedRevision: number, fromDate: string, key: string) => request('/v1/schedule/changes', { token, key, body: { kind: 'skip', fromDate, expectedRevision, zone: 'UTC' } });
+
+  // Nothing is saved yet: the suggested week follows the newest plan.
+  const suggested = await read(), chosen = suggested.days.find(entry => entry.date > day(0))!;
+  assert.equal(chosen.planId, core);
+  await archive(core);
+  const stale = await skip(suggested.revision, chosen.date, 'suggested');
+  assert.deepEqual([stale.status, stale.body.error.code], [409, 'stale_revision']);
+  assert.equal((await skip(0, chosen.date, 'zero')).body.error.code, 'stale_revision', 'an app that loaded before this server has to load again');
+  assert.ok((await read()).days.every(entry => entry.status === 'planned'));
+
+  const saved = await request('/v1/schedule/template?include=sessions', { token, method: 'PUT', body: { expectedRevision: 0, zone: 'UTC',
+    template: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: lower })) } });
+  await request('/v1/schedule/changes?include=sessions', { token, key: 'extra', body: { expectedRevision: saved.body.revision, kind: 'add', toDate: day(2), planId: upper } });
+  const shared = await read();
+  assert.equal((await skip(shared.revision, day(2), 'shared')).body.error.code, 'schedule_session_ambiguous');
+  await archive(lower);
+  assert.equal((await skip(shared.revision, day(2), 'shared')).body.error.code, 'stale_revision');
+  assert.deepEqual((await read()).days.map(entry => [entry.planId, entry.status]), [[upper, 'planned']]);
 }));

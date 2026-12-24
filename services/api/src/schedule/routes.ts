@@ -53,17 +53,17 @@ export function mountScheduleRoutes<E extends Env>(app: Hono<E>, bindings: Sched
 
   app.get('/v1/schedule', c => {
     const context = actor(c), { include, ...query } = valid(scheduleQuery, c.req.query());
-    const view = service.read(context.accountId, query);
+    const view = service.read(context.accountId, query, { http: true });
     writer.lifecycle.assertActive(context);
     return c.json(include ? view : installedAppView(view));
   });
   app.put('/v1/schedule/template', async c => {
     const { include } = valid(scheduleWriteQuery, c.req.query()), input = await parse(c, templatePut);
-    return receipt(c, 'schedule.template.put', input, !!include, context => ({ status: 200, body: service.putTemplate(context.accountId, input, { installedApp: !include }) }), false);
+    return receipt(c, 'schedule.template.put', input, !!include, context => ({ status: 200, body: service.putTemplate(context.accountId, input, { http: true, installedApp: !include }) }), false);
   });
   app.post('/v1/schedule/changes', async c => {
     const { include } = valid(scheduleWriteQuery, c.req.query()), input = await parse(c, changeCreate);
-    return receipt(c, 'schedule.change.create', input, !!include, context => ({ status: 201, body: service.addChange(context.accountId, input) }));
+    return receipt(c, 'schedule.change.create', input, !!include, context => ({ status: 201, body: service.addChange(context.accountId, input, { http: true }) }));
   });
   app.delete('/v1/schedule/changes/:changeId', c => {
     const changeId = c.req.param('changeId'), { include, ...query } = valid(changeDeleteQuery, c.req.query());

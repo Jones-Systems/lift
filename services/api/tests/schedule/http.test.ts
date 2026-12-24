@@ -24,7 +24,7 @@ test('schedule HTTP surface: derived read, template, idempotent changes, conflic
 
   const range = `from=${day(0)}&to=${day(13)}&zone=UTC`;
   const derived = await request(`/v1/schedule?${range}`, { token: one });
-  assert.equal(derived.status, 200); assert.equal(derived.body.revision, 0); assert.equal(derived.body.derived, true);
+  assert.equal(derived.status, 200); assert.ok(derived.body.revision >= 1_000_000_000); assert.equal(derived.body.derived, true);
   assert.equal((await request(`/v1/schedule?from=${day(0)}&to=${day(70)}`, { token: one })).body.error.code, 'schedule_range_too_large');
   assert.equal((await request('/v1/schedule?from=today', { token: one })).body.error.code, 'invalid_request');
 

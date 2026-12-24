@@ -21,6 +21,8 @@ const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'created
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];
 // Schedule document (kind `schedule`): weekly template, time-of-day hints and dated changes.
 const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'until', 'onConflict', 'createdAt', 'saves', 'effectiveFrom', 'after', 'changeId', 'sessionId'];
+// Its fixed past days are stored but never part of a receipt.
+const scheduleDocument = [...schedule, 'fixed', 'from', 'through', 'before', 'sessions', 'workoutsFrom', 'skipped', 'movedFrom', 'added', 'workoutId'];
 // Schedule change and every-week exercise move receipts.
 const scheduleReceipt = [...schedule, 'revision', 'change', 'removed', 'moveId', 'undoOf', 'revisions', 'fromRevision', 'toRevision', 'plans'];
 const claims = ['transactionId', 'originalTransactionId', 'bundleId', 'environment', 'productId', 'type', 'appAccountToken', 'inAppOwnershipType', 'purchaseDate', 'signedDate', 'quantity', 'expiresDate', 'revocationDate', 'revocationReason', 'isUpgraded'];
@@ -206,7 +208,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (source.category === 'documents' || source.category === 'documentRevisions') {
             const kind = row.kind;
             shape = kind === 'profile' ? profile : kind === 'preferences' ? preferences : kind === 'onboarding'
-              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? schedule
+              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? scheduleDocument
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
             if (!shape && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';

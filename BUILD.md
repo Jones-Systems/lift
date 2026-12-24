@@ -225,6 +225,27 @@ Set the required settings first; `services/api/README.md` lists them. `--check-c
 a wrong setting without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
 or `unknown` when it isn't set.
 
+## Schedule rollout and rollback
+
+The first schedule change, undo, weekly save or plan archive after this release rewrites that
+account's `documents` row of kind `schedule` with new fields. There is no SQL migration.
+
+1. **Deploy the API first.** Installed apps keep working. An app that loaded a suggested schedule
+   before the deploy may be asked to load it once more.
+2. **Then release the app** with the Your week screen. On an older API that screen says it isn't available yet.
+
+**Rolling the API back:** the previous server refuses a rewritten schedule with
+`503 stored_schedule_invalid`, for both reads and changes. It leaves the row untouched. Other
+accounts, plans and workouts are unaffected. List the affected accounts with:
+
+```sql
+SELECT account_id FROM documents WHERE kind='schedule' AND json_type(data,'$.fixed') IS NOT NULL;
+```
+
+**Recovery:** deploy this release again; the schedules open as they were. Prefer that to editing
+rows. `document_revisions` still holds each schedule as it was before the rewrite, but restoring
+one drops every later change, so it needs its own approval and a verified backup.
+
 ## Local shipping hooks
 
 `apps/form/ship.profile.json` supplies the app directory, Node version and

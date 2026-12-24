@@ -18,7 +18,7 @@ test('an unexpected server error leaves one line without anything private', asyn
     secret: 'synthetic-error-log-secret-over-32-characters', registration: { mode: 'allowlist', emails: [email] } });
   t.after(() => { server.close(); rmSync(root, { recursive: true, force: true }); });
   const lines: string[] = [];
-  t.mock.method(console, 'error', (...parts: unknown[]) => { lines.push(parts.join(' ')); });
+  t.mock.method(process.stderr, 'write', (text: unknown) => { lines.push(String(text).trimEnd()); return true; });
   const send = (path: string, init: { method?: string; body?: unknown; token?: string } = {}) =>
     server.handleRequest(new Request(baseURL + path, { method: init.method ?? 'GET',
       headers: { origin: baseURL, 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
