@@ -57,7 +57,7 @@ export async function openSettings() {
       case '/v1/me/settings': return json({ accountId: account.accountId, identity: { displayName: account.profile.name,
         email: 'rowan@example.invalid', signInMethods: ['emailPassword'], displayNameSource: 'formProfile', phoneNumber: null,
         emailVerified: true }, capabilities: {}, policies: {} });
-      case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [] });
+      case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [], purchases: { status: 'unconfigured' } });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
       case '/v1/schedule': return parsedHere({ revision: 0, derived: true, zone: 'UTC', today: '2027-03-03', template: [], changes: [],
         days: [{ date: '2027-03-03', sessionId: 't:2027-03-03:upper', planId: 'upper', planName: 'Upper', status: 'planned' }] });

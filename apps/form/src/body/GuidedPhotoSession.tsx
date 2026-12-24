@@ -71,10 +71,15 @@ function useSavedScan(session: PhotoSession | undefined, accountId: string, stor
     if (session && valid(session, accountId) && scan) setSaved({ status: 'ready', scan });
   }, [session, accountId]);
   const scan = saved.status === 'ready' ? saved.scan : null;
+  // Trying again repeats the same request: the server confirms it even when the first delete landed and its reply was lost.
+  const removal = useRef<{ store: BodyScanStore; id: string; key: string } | null>(null);
   const remove = store && session && scan ? async () => {
     const token = owner.current;
+    if (removal.current?.store !== store || removal.current.id !== scan.id) {
+      removal.current = { store, id: scan.id, key: session.createRequestId() };
+    }
     try {
-      await store.remove(scan.id, session.createRequestId());
+      await store.remove(scan.id, removal.current.key);
     } catch { return false; }
     if (!live(token)) return false;
     // The next latest scan, if any, takes its place. A failed read here is a failed load, not a failed delete.

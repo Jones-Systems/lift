@@ -1,10 +1,19 @@
 // A synthetic phone that enforces the same reading rules as modules/form-health/ios (HealthQueryEngine and
-// HealthQueryJournal): one position per connection, one unfinished type at a time, and an exact match to clear it.
+// HealthQueryJournal): one position per connection, one unfinished type at a time, windows that run end to end and
+// forward only, the two newest windows of each type, and an exact match to clear it.
+import { addDays, dayStart as findDayStart, localDay } from '../../../src/health/windows';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+const starts = new Map<string, string>();
+function dayStart(day: string, zone: string): string {
+  const key = `${zone} ${day}`, known = starts.get(key) ?? findDayStart(day, zone);
+  starts.set(key, known); return known;
+}
 type Page = { inputCursor: string | null; output: any };
-type Stream = { context: any; cursor: string | null; sent: boolean; prepared: Page | null };
-type Journal = { id: string; serial: number; revision: number; streams: Map<string, Stream> };
-export type PhoneRecord = { type: string; metric: string; unit: string; aggregation: string; value: number; originalId?: string };
+type Published = { signature: string; ids: string[] };
+type Stream = { context: any; cursor: string | null; sent: boolean; prepared: Page | null; published: Map<string, Published> };
+type Journal = { id: string; serial: number; revision: number; firstDay: string; streams: Map<string, Stream> };
+/** Without a day, a record belongs to the first day the connection reads. */
+export type PhoneRecord = { type: string; metric: string; unit: string; aggregation: string; value: number; originalId?: string; day?: string };
 
 export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status?: string } = {}) {
   const journals = new Map<string, Journal>(), retired = new Map<string, string>();
@@ -39,13 +48,20 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
       const namespace = namespaceOf(context), key = keyOf(context);
       if (mode === 'create_connection') {
         if (journals.has(namespace) || retired.has(namespace)) refuse('health_journal_exists');
-        journals.set(namespace, { id: uuid(), serial: 0, revision: 0, streams: new Map() });
+        journals.set(namespace, { id: uuid(), serial: 0, revision: 0, firstDay: localDay(Date.parse(context.from), context.timeZone), streams: new Map() });
       }
       const journal = journals.get(namespace) ?? refuse('health_journal_missing');
       if (journal.streams.has(key)) { if (mode !== 'resume') refuse('health_context_mismatch'); }
       else {
-        if (mode === 'resume' || checkpoint.cursor !== null || journal.streams.size >= 7 || [...journal.streams.values()].some(s => s.prepared)) refuse('health_reconciliation_required');
-        journal.streams.set(key, { context, cursor: null, sent: false, prepared: null }); journal.serial += 1;
+        if (mode === 'resume' || checkpoint.cursor !== null || [...journal.streams.values()].some(s => s.prepared)) refuse('health_reconciliation_required');
+        const held = [...journal.streams].filter(([, s]) => s.context.type === context.type).sort(([, a], [, b]) => Date.parse(a.context.from) - Date.parse(b.context.from));
+        const newest = held.at(-1)?.[1];
+        if (newest) {
+          if (newest.context.to !== context.from || newest.context.timeZone !== context.timeZone) refuse('health_context_mismatch');
+          if (newest.cursor === null) refuse('health_reconciliation_required');
+          for (const [old] of held.slice(0, -1)) journal.streams.delete(old);
+        }
+        journal.streams.set(key, { context, cursor: null, sent: false, prepared: null, published: new Map() }); journal.serial += 1;
       }
       const stream = journal.streams.get(key)!;
       reconcile(journal, stream, checkpoint.cursor);
@@ -65,19 +81,29 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
       if ([...journal.streams.values()].some(s => s !== stream && s.prepared)) refuse('health_pending_other_context');
       state.queries += 1;
       if (!stream.prepared) {
-        const c = stream.context, groups = new Map<string, PhoneRecord[]>();
-        for (const r of state.records.filter(item => item.type === c.type)) groups.set(r.originalId ?? r.type, [...(groups.get(r.originalId ?? r.type) ?? []), r]);
-        const start = c.from, end = new Date(Date.parse(c.from) + 86400000).toISOString();
-        const day = new Intl.DateTimeFormat('en-CA', { timeZone: c.timeZone }).format(new Date(start));
-        const records = [...groups].map(([group, values]) => {
+        const c = stream.context, groups = new Map<string, PhoneRecord[]>(), records: any[] = [], tombstones: any[] = [];
+        for (const r of state.records.filter(item => item.type === c.type)) {
+          const day = r.day ?? journal.firstDay, start = dayStart(day, c.timeZone), group = `${day} ${r.originalId ?? ''}`;
+          if (start >= c.from && start < c.to) groups.set(group, [...(groups.get(group) ?? []), r]);
+        }
+        // Like Apple's anchored query, only what changed since the saved position comes back.
+        for (const [group, values] of groups) {
+          const signature = JSON.stringify(values), day = group.slice(0, 10), start = dayStart(day, c.timeZone);
+          if (stream.published.get(group)?.signature === signature) continue;
           journal.revision += 1;
-          return { id: `hk1:${hex(bound!.namespace)}:${values[0].originalId ?? '00000000-0000-4000-9000-000000000001'}`, kind: c.type === 'workouts' ? 'workout' : 'daily',
-            type: c.type, day, zone: c.timeZone, start, end: c.type === 'workouts' ? new Date(Date.parse(start) + 1800000).toISOString() : end,
-            sourceBundleId: 'invalid.synthetic', sourceName: 'Synthetic ' + group.slice(0, 4), deviceModel: null, algorithm: null, originalId: values[0].originalId ?? null,
+          const id = `hk1:${hex(JSON.stringify([bound!.namespace, c.type, group]))}:00000000-0000-4000-9000-000000000001`;
+          records.push({ id, kind: c.type === 'workouts' ? 'workout' : 'daily',
+            type: c.type, day, zone: c.timeZone, start, end: c.type === 'workouts' ? new Date(Date.parse(start) + 1800000).toISOString() : dayStart(addDays(day, 1), c.timeZone),
+            sourceBundleId: 'invalid.synthetic', sourceName: 'Synthetic', deviceModel: null, algorithm: null, originalId: values[0].originalId ?? null,
             revision: { token: `hk1:${journal.id}:${journal.revision}`, order: journal.revision }, quality: 'unknown',
-            values: values.map(({ metric, unit, aggregation, value }) => ({ metric, unit, aggregation, value })) };
-        });
-        stream.prepared = { inputCursor: stream.cursor, output: { records, tombstones: [], anchor: `hk1:${journal.id}:${uuid()}`, more: false, logicalBucketsComplete: true } };
+            values: values.map(({ metric, unit, aggregation, value }) => ({ metric, unit, aggregation, value })) });
+          stream.published.set(group, { signature, ids: values.map(value => `${id}:${value.metric}`) });
+        }
+        for (const [group, { ids: gone }] of [...stream.published]) if (!groups.has(group)) {
+          journal.revision += 1; stream.published.delete(group);
+          for (const id of gone) tombstones.push({ id, revision: { token: `hk1:${journal.id}:${journal.revision}`, order: journal.revision } });
+        }
+        stream.prepared = { inputCursor: stream.cursor, output: { records, tombstones, anchor: `hk1:${journal.id}:${uuid()}`, more: false, logicalBucketsComplete: true } };
         journal.serial += 1;
       }
       stream.sent = true;
@@ -93,7 +119,9 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
       journals.delete(namespace); retired.set(namespace, receiptId); bound = null;
     },
   };
-  return { module, state };
+  /** Puts back streams whose window a test has rewritten, under the identity that window has. */
+  function adopt(streams: Stream[]) { for (const stream of streams) journals.get(namespaceOf(stream.context))!.streams.set(keyOf(stream.context), stream); }
+  return { module, state, adopt };
 }
 
 export const SYNTHETIC_HEALTH: PhoneRecord[] = [

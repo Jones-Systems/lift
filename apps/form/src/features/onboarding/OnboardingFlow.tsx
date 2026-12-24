@@ -604,7 +604,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           <Section>
             <Notice kind="warning" captureId="a-pause-notice"
               text={`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${phrase || 'sore area'}.`} />
-            <Txt role="body">We’ve saved this to your account. Update it in Account once you’ve been seen.</Txt>
+            <Txt role="body">We’ve saved this to your account. Update it in Settings once you’ve been seen.</Txt>
             <PlainAction label="When to get urgent care" captureId="a-urgent-care" onPress={() => setUrgent(true)} />
           </Section>
         </>
@@ -743,7 +743,7 @@ function Ready({ name, plan, areas, notice, showPlanPath }: {
         <View style={s.gap32}><Art /></View>
         {notice ? <View style={s.gap16}>{notice}</View> : null}
         {plan === null && !notice ? <Subtitle text={NO_PLAN.unavailable} /> : null}
-        {showPlanPath ? <Txt role="body" style={s.gap16}>To create your own plan, open Plans in Account.</Txt> : null}
+        {showPlanPath ? <Txt role="body" style={s.gap16}>To create your own plan, open Plans in Settings.</Txt> : null}
         {plan ? (
           <Reanimated.View testID="a-ready-plan" style={[s.gap32, s.session, summary]}>
             <Txt role="sectionTitle">{plan.name}</Txt>

@@ -39,6 +39,22 @@ export function createWearablesService(root: RootPorts) {
         },{connectionId:id,generation:(root.store.connection(ctx,id)?.generation??0)+1});
       });
     },
+    // Records a newer agreement on a live connection. Its data, position and types stay exactly as they were.
+    renewHealthKitConsent(ctx:AccountContext,key:string,input:unknown) {
+      active(ctx); root.assertImportAllowed(ctx,'healthkit');
+      const v=object(input,['connectionId','generation','consentVersion','retentionConsent']);
+      if(v.retentionConsent!==true) fail('health_consent_required',403);
+      const id=text(v.connectionId),generation=integer(v.generation),consentVersion=text(v.consentVersion);
+      return root.withActiveWrite(ctx,()=>{ active(ctx); root.assertImportAllowed(ctx,'healthkit');
+        return receipt(ctx,key,{op:'consent',id,generation,consentVersion},()=>{
+          const c=connection(ctx,id,generation);
+          if(c.provider!=='healthkit') fail('health_route_mismatch',403);
+          if(!c.connected||!c.retentionConsent) fail('health_consent_required',403);
+          const next:Connection={...c,consentVersion};
+          root.store.putConnection(ctx,next); return next;
+        },{connectionId:id,generation});
+      });
+    },
     ingest(ctx:AccountContext,key:string,input:unknown,channel:ImportChannel={provider:'healthkit'}):ImportResult {
       active(ctx); root.assertImportAllowed(ctx,channel.provider);
       // Privacy gate precedes normalization, fingerprints, receipts and any retained payload.

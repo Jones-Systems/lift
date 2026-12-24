@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { BusyIndicator, FieldError, InlineStatus, StatusBadge, useInlineTask } from '../../src/features/shared/inline';
 import { Highlight, Shake, useHighlight, useShake } from '../../src/features/shared/motionFeedback';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
-import { StepperField, TextAnswer } from '../../src/features/shared/ui';
+import { Nav, StepperField, TextAnswer } from '../../src/features/shared/ui';
 
 // RN's jest setup already mocks AccessibilityInfo, so spyOn returns the shared mock: clear earlier calls.
 function spyOnAnnounce() {
@@ -347,4 +347,13 @@ describe('motion feedback', () => {
       }).not.toThrow();
     }
   });
+});
+
+test('Back says where it goes, unless its text is already a command', async () => {
+  const view = await render(<Nav back="Plans" onBack={() => {}} />);
+  expect(screen.getByTestId('a-back').props.accessibilityLabel).toBe('Back to Plans');
+  for (const word of ['Back', 'Cancel']) {
+    await view.rerender(<Nav back={word} onBack={() => {}} />);
+    expect(screen.getByTestId('a-back').props.accessibilityLabel).toBe(word);
+  }
 });

@@ -76,10 +76,8 @@ enum HealthBucketBuilder {
     }
     return try days.map { day in
       guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { throw healthFailure("health_bucket_boundary") }
-      // Quantity samples crossing a calendar boundary are not silently clipped or prorated.
-      if context.type != "sleep" && context.type != "workouts" && sample.endDate > next {
-        throw healthFailure("health_bucket_boundary")
-      }
+      // A quantity sample that runs past midnight counts whole on the day it began, never clipped or prorated.
+      // Refusing it would stop this type, and with it every later window, for good.
       let date = formatter.string(from: day)
       let workoutId = context.type == "workouts" ? sample.uuid.uuidString.lowercased() : nil
       let key = healthDigest([context.namespace, context.type, context.timeZone, "1", source, workoutId ?? date])

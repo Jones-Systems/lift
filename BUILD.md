@@ -360,6 +360,12 @@ starter plans are unavailable.
 off by default. A release build still leaves the phone module out, and the server
 does not mount `/v1/health/*`, so the switch alone connects nothing.
 
+With all three on, a connection lasts until the person disconnects. Form reads when it is
+opened, never in the background, in 14-day windows that run end to end. The phone keeps
+its position in the newest two windows of each type, so later changes to older days are
+not picked up; the copy already on Form stays. Connections made under the first wording
+stop on their last day until the person agrees to go on.
+
 ## Privacy, terms and support pages
 
 `apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:
