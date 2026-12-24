@@ -443,6 +443,20 @@ test('synthesis rejection or unknown effect preserves known text and exact accou
   }
 });
 
+test('a playback failure keeps a charged written reply readable until the person moves on', async () => {
+  const f = fixture({ turn: reviewedSuccess, play: () => { throw new Error('private playback'); } });
+  await f.consumer.start(); await f.consumer.finishAndSend();
+  assert.equal(f.consumer.review().reply, 'synthetic coaching reply');
+  const { phase, failure, outcome, accounting, reviewAvailable } = f.consumer.snapshot();
+  assert.deepEqual({ phase, failure, outcome, accounting, reviewAvailable }, { phase: 'failed', failure: 'playback_failed',
+    outcome: 'succeeded', accounting: 'settled', reviewAvailable: true });
+  assert.equal(count(f, 'stop'), 0); assert.equal(JSON.stringify(f.states).includes('private'), false);
+  await f.consumer.stop('user_stop'); assert.equal(f.consumer.review(), null); assert.equal(count(f, 'stop'), 1);
+  const stale = fixture({ turn: reviewedSuccess, play: () => { stale.stale(); throw new Error('late playback'); } });
+  await stale.consumer.start(); await stale.consumer.finishAndSend();
+  assert.equal(stale.consumer.review(), null); assert.equal(count(stale, 'stop'), 1);
+});
+
 test('unsettled audio may retain review but cannot play or change accounting into settled', async () => {
   for (const accounting of ['not_reserved', 'replay', 'released', 'not_consumed', 'unknown', 'unresolved']) {
     const result = { ...reviewedSuccess(), accounting }, f = fixture({ turn: () => result });

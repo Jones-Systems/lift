@@ -18,6 +18,8 @@ export type StandardClientTurnResult = Readonly<{
   usage?: StandardUsageOutcome;
   /** When coaching is available again after `limit_reached`; absent when the server could not say. */
   usageResetsAtMs?: number;
+  /** `limit_reached` was refused, but the server now has requests left: the limit reset in between. */
+  usageAvailableNow?: true;
 }>;
 export type StandardClientTurnPort = Readonly<{
   run(input: Readonly<{
@@ -42,7 +44,8 @@ export type StandardVoiceFailure = 'host_unavailable' | 'turn_unavailable' | 'se
   | 'acquisition_failed' | 'capture_failed' | 'audio_invalid' | 'turn_rejected' | 'turn_not_dispatched'
   | 'turn_unknown' | 'accounting_unresolved' | 'playback_failed' | 'cleanup_failed' | 'manual_unavailable';
 /** Typed server usage outcome for a turn that never dispatched. `standardCoachingNotice` turns it into words. */
-export type StandardUsageOutcome = 'limit_reached' | 'not_entitled' | 'unconfigured' | 'key_conflict' | 'unavailable' | 'replayed';
+export type StandardUsageOutcome = 'limit_reached' | 'not_entitled' | 'unconfigured' | 'key_conflict' | 'unavailable'
+  | 'replayed' | 'replayed_charged' | 'replayed_not_charged';
 export type StandardVoiceSnapshot = Readonly<{
   reviewAvailable: boolean;
   phase: StandardVoicePhase;
@@ -52,6 +55,7 @@ export type StandardVoiceSnapshot = Readonly<{
   accounting?: StandardClientAccounting;
   usage?: StandardUsageOutcome;
   usageResetsAtMs?: number;
+  usageAvailableNow?: true;
 }>;
 export type StandardVoiceConsumer = Readonly<{
   start(): Promise<void>;

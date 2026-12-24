@@ -1,0 +1,166 @@
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, expect, jest, test } from '@jest/globals';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { Account } from '../../src/api/domain';
+import { FormResources } from '../../src/api/resources';
+import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
+import { FormTransport } from '../../src/api/transport';
+import { StandardCoach } from '../../src/features/adaptive/StandardCoach';
+import { FoundationProvider } from '../../src/features/shared/foundation';
+import { TrainingSlot } from '../../src/features/training/TrainingSlot';
+import type { StandardClientTurnResult, StandardVoiceHandle } from '../../src/voice-coaching/standard';
+import { createStandardVoiceConsumer } from '../../src/voice-coaching/standard/controller';
+
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
+  randomUUID: () => require('node:crypto').randomUUID(),
+}));
+
+const at = '2026-01-02T12:00:00.000Z';
+const account: Account = {
+  accountId: 'synthetic', appAccountToken: 'synthetic-token',
+  onboarding: { revision: 1, status: 'completed', completedAt: at, step: 'review', answers: {}, preferences: {} },
+  profile: { revision: 2, name: 'Sam', age: null, heightCm: null, weightKg: null, trainingBackground: null,
+    goals: ['stronger'], injuryHistory: '' },
+  preferences: { revision: 3, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
+    coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 30,
+    equipment: ['dumbbells'], remindersEnabled: false },
+};
+const reply = 'Keep your back flat and slow down.';
+const review = { transcript: 'How was my row?', reply };
+const speech = { kind: 'succeeded', value: { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' } } as const;
+const limitsOn = async () => ({ configured: true });
+
+function json(value: unknown) {
+  const text = JSON.stringify(value), response = new Response(text);
+  // The training decoder checks plain-object prototypes in the renderer's realm.
+  response.json = async () => JSON.parse(text);
+  return response;
+}
+
+async function mount({ readUsage = limitsOn, turn, play = async () => {}, adaptiveCoach = false, spoken = true }: {
+  readUsage?: () => Promise<unknown>; turn?: () => StandardClientTurnResult | Promise<StandardClientTurnResult>;
+  play?: () => Promise<void>; adaptiveCoach?: boolean; spoken?: boolean;
+} = {}) {
+  const calls: string[] = [];
+  const identity = { accountId: account.accountId, authSessionId: 'first', accountEpoch: 1 };
+  const create = () => {
+    let id = 0;
+    const consumer = createStandardVoiceConsumer({
+      scope: { account: identity, isCurrent: () => true }, newSessionId: () => `turn-${++id}`, onManual() {},
+      host: { async startStandard() {
+        return { fence: { ...identity, generation: id }, assertCurrent() {},
+          async startCapture() { calls.push('capture'); },
+          async finishCapture() { return new Blob([new Uint8Array([1])], { type: 'audio/wav' }); },
+          async play() { calls.push('play'); await play(); },
+          async stop() { calls.push('stop'); return { status: 'released', failedSteps: [] }; },
+        } as unknown as StandardVoiceHandle;
+      } },
+      turn: { async run() {
+        calls.push('turn');
+        return turn ? turn() : { outcome: speech, accounting: 'settled', review };
+      } },
+    });
+    return { props: { consumer }, dispose: () => consumer.dispose() };
+  };
+  const api = new FormTransport('https://form.renderer.invalid', {
+    async load() { return null; }, async save() {}, async clear() {},
+  }, async (url, init) => {
+    const route = `${init?.method} ${new URL(String(url)).pathname}`;
+    if (route === 'GET /v1/history') return json({ items: [], nextBefore: null });
+    if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0,
+      volumeKg: 0, byExercise: [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
+    throw new Error(`Unexpected request ${route}`);
+  });
+  const auth = api.captureAuthContext(), resources = new FormResources(api);
+  // Load the source port statically to keep FormResources' dynamic import out of Jest.
+  resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {
+    if (!auth.isCurrent()) throw new Error('Expired synthetic session');
+  });
+  await render(<TrainingSlot account={account} resources={resources} appMode="basic" sessionGeneration="first"
+    isCurrentSession={auth.isCurrent} adaptiveCoach={adaptiveCoach} plans={[]} storedPlans={[]} activePlan={null}
+    exercises={[]} entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}}
+    openSettings={() => {}} savedFirstPlanDestination={() => null} reload={async () => {}}
+    {...(spoken ? { renderSpokenCoaching: (fallback: React.ReactNode) =>
+      <StandardCoach readUsage={readUsage} create={create} fallback={fallback} /> } : {})} />, {
+    wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
+  });
+  await fireEvent.press(screen.getByRole('tab', { name: 'Coach' }));
+  return { calls };
+}
+const press = async (name: string) => fireEvent.press(await screen.findByRole('button', { name }));
+async function askOnce() {
+  await press('Ask a question');
+  await press('Send question');
+}
+const refused = (extra: Partial<StandardClientTurnResult>): StandardClientTurnResult =>
+  ({ outcome: { kind: 'not_dispatched', reason: 'synthetic' }, accounting: 'not_reserved', ...extra });
+afterEach(async () => { await cleanup(); });
+
+test('spoken coaching stays hidden without a transport, while limits are off and when the server cannot say', async () => {
+  for (const options of [{ spoken: false }, { readUsage: async () => { throw new Error('404'); } },
+    { readUsage: async () => ({ configured: false }) }, { readUsage: async () => null }]) {
+    const { calls } = await mount(options);
+    expect(await screen.findByText('Coach chat isn’t available yet.')).toBeTruthy();
+    expect(screen.queryByText('Ask your coach')).toBeNull();
+    expect(calls).toEqual([]);
+    await cleanup();
+  }
+});
+
+test('with limits on, a question is recorded, answered and played, and the reply stays readable after the audio stops', async () => {
+  let finish = () => {};
+  const { calls } = await mount({ play: () => new Promise(resolve => { finish = resolve; }) });
+  await askOnce();
+  await press('Stop audio');
+  expect(await screen.findByText(reply)).toBeTruthy();
+  expect(screen.queryByText(/count/)).toBeNull();
+  expect(calls).toEqual(['capture', 'turn', 'play', 'stop']);
+  finish();
+});
+
+test('a reached limit says when coaching resumes and that the request did not count', async () => {
+  const { calls } = await mount({ turn: () => refused({ usage: 'limit_reached', usageResetsAtMs: Date.UTC(2026, 10, 15, 12) }) });
+  await askOnce();
+  expect(await screen.findByText(/You’ve reached your coaching limit\. You can ask your coach again on November 1\d at .*didn’t count/)).toBeTruthy();
+  expect(calls).not.toContain('play');
+});
+
+test('a limit that reset in between offers the question again instead of another month of waiting', async () => {
+  await mount({ turn: () => refused({ usage: 'limit_reached', usageAvailableNow: true }) });
+  await askOnce();
+  expect(await screen.findByText(/You can ask your coach again now/)).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Ask another question' })).toBeTruthy();
+});
+
+test('a charged reply that cannot be played shows its text and says it counted', async () => {
+  const cases = [{ play: async () => { throw new Error('synthetic playback failure'); } },
+    { turn: (): StandardClientTurnResult => ({ outcome: { kind: 'rejected', reason: 'synthetic' }, accounting: 'settled', review }) }];
+  for (const options of cases) {
+    await mount(options);
+    await askOnce();
+    expect(await screen.findByText(/couldn’t play your coach’s reply\. This request counted\. You can read the reply here/)).toBeTruthy();
+    expect(screen.getByText(reply)).toBeTruthy();
+    await press('Ask another question');
+    expect(await screen.findByRole('button', { name: 'Send question' })).toBeTruthy();
+    expect(screen.queryByText(reply)).toBeNull();
+    await cleanup();
+  }
+});
+
+test('cancelling while the coach works says the outcome is not known yet', async () => {
+  let finish = (_: StandardClientTurnResult) => {};
+  await mount({ turn: () => new Promise(resolve => { finish = resolve; }) });
+  await askOnce();
+  await press('Cancel');
+  expect(await screen.findByText(/You stopped this request\. We’re not sure yet whether this request counted/)).toBeTruthy();
+  finish({ outcome: speech, accounting: 'settled', review });
+});
+
+test('the panel sits under the session check-in when both are on', async () => {
+  await mount({ adaptiveCoach: true });
+  await waitFor(() => expect(screen.getByTestId('a-coach-spoken')).toBeTruthy());
+  expect(screen.getAllByTestId('screen-coach')).toHaveLength(1);
+  expect(screen.getByText('Session check-in')).toBeTruthy();
+});

@@ -21,7 +21,8 @@ type Operation = {
 };
 const accountingValues = new Set<StandardClientAccounting>(['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved']);
 // Value-free on purpose: this module is loaded natively by tests, so the wire port classifies and this only validates.
-const usageValues = new Set<StandardUsageOutcome>(['limit_reached', 'not_entitled', 'unconfigured', 'key_conflict', 'unavailable', 'replayed']);
+const usageValues = new Set<StandardUsageOutcome>(['limit_reached', 'not_entitled', 'unconfigured', 'key_conflict', 'unavailable',
+  'replayed', 'replayed_charged', 'replayed_not_charged']);
 const released = (): LocalTeardownResult => Object.freeze({ status: 'released', failedSteps: Object.freeze([]) });
 const incomplete = (): LocalTeardownResult => Object.freeze({ status: 'incomplete', failedSteps: Object.freeze(['standard_handle']) });
 const fail = (code: string): Error => new Error(code);
@@ -235,7 +236,8 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
           ? result.usage : undefined;
         publish({ ...state, outcome: result.outcome.kind, accounting: result.accounting, ...(usage ? { usage } : {}),
           ...(usage === 'limit_reached' && Number.isSafeInteger(result.usageResetsAtMs) && result.usageResetsAtMs! > 0
-            ? { usageResetsAtMs: result.usageResetsAtMs } : {}) });
+            ? { usageResetsAtMs: result.usageResetsAtMs } : {}),
+          ...(usage === 'limit_reached' && result.usageAvailableNow === true ? { usageAvailableNow: true as const } : {}) });
         assertCurrent(op);
         if (result.outcome.kind !== 'succeeded') {
           await finishFailure(op, result.outcome.kind === 'unknown' ? 'turn_unknown'
@@ -247,7 +249,13 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
         const speech = new Blob([new Uint8Array(result.outcome.value.audio).buffer], { type: 'audio/wav' });
         publish({ ...state, phase: 'playing' });
         assertCurrent(op);
-        await op.handle!.play(speech);
+        try { await op.handle!.play(speech); } catch (error) {
+          assertCurrent(op);
+          // The written reply was charged, so keep it readable, exactly as when the server could not make speech.
+          if (currentReview?.op !== op || currentReview.value.reply === undefined) throw error;
+          await finishFailure(op, 'playback_failed', 'failed');
+          return;
+        }
         assertCurrent(op);
         publish({ ...state, phase: 'completed' });
       } catch {

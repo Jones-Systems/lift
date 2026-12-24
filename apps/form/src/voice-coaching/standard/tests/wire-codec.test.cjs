@@ -271,13 +271,16 @@ test('real server refusals reach the consumer as typed usage outcomes with no di
 });
 
 test('a duplicate delivery is reported as replayed with no audio or review', async () => {
-  const f = await composition({ reserve: (handle, snapshot) => ({ kind: 'replay', handle, state: 'settled', snapshot }) });
-  try {
-    await f.consumer.start(); await f.consumer.finishAndSend();
-    assert.deepEqual(f.consumer.snapshot(), { reviewAvailable: false, phase: 'failed', cleanup: 'released',
-      failure: 'turn_not_dispatched', outcome: 'not_dispatched', accounting: 'replay', usage: 'replayed' });
-    assert.equal(f.events.includes('play'), false); assert.equal(f.consumer.review(), null);
-  } finally { await f.consumer.dispose(); }
+  for (const [state, usage] of [['settled', 'replayed_charged'], ['released', 'replayed_not_charged'],
+    ['reserved', 'replayed'], ['dispatching', 'replayed'], ['unknown', 'replayed']]) {
+    const f = await composition({ reserve: (handle, snapshot) => ({ kind: 'replay', handle, state, snapshot }) });
+    try {
+      await f.consumer.start(); await f.consumer.finishAndSend();
+      assert.deepEqual(f.consumer.snapshot(), { reviewAvailable: false, phase: 'failed', cleanup: 'released',
+        failure: 'turn_not_dispatched', outcome: 'not_dispatched', accounting: 'replay', usage });
+      assert.equal(f.events.includes('play'), false); assert.equal(f.consumer.review(), null);
+    } finally { await f.consumer.dispose(); }
+  }
 });
 
 test('the consumer accepts a usage outcome only from a known name on a not-dispatched result', async () => {
@@ -309,25 +312,52 @@ test('the consumer keeps a reset time only for a reached limit', async () => {
       assert.equal(f.consumer.snapshot().usageResetsAtMs, expected);
     } finally { await f.consumer.dispose(); }
   }
+  for (const [usage, available, expected] of [['limit_reached', true, true], ['limit_reached', 'yes', undefined], ['not_entitled', true, undefined]]) {
+    const f = await composition({ fake: { ...result(usage), usageAvailableNow: available } });
+    try {
+      await f.consumer.start(); await f.consumer.finishAndSend();
+      assert.equal(f.consumer.snapshot().usageAvailableNow, expected);
+    } finally { await f.consumer.dispose(); }
+  }
 });
 
-test('every coaching request without a reply explains what happened and whether it counted', () => {
+test('every coaching request that did not play in full explains what happened and whether it counted', () => {
   const { standardCoachingNotice } = load('voice-coaching/standard/notice.ts');
   const failed = { phase: 'failed', cleanup: 'released', reviewAvailable: false, outcome: 'not_dispatched', accounting: 'not_reserved' };
   const limited = { ...failed, usage: 'limit_reached', usageResetsAtMs: Date.UTC(2026, 10, 1, 4) };
   assert.deepEqual(standardCoachingNotice(limited, 'America/New_York'), { title: 'You’ve reached your coaching limit',
-    message: 'You can ask your coach again on November 1 at 12:00 AM. This request didn’t count, and you can still log workouts.' });
+    message: 'You can ask your coach again on November 1 at 12:00 AM. This request didn’t count. You can still log workouts.' });
   assert.match(standardCoachingNotice(limited, 'America/Los_Angeles').message, /on October 31 at 9:00.PM\./);
   assert.match(standardCoachingNotice({ ...failed, usage: 'limit_reached' }).message, /when your next month starts/);
+  assert.deepEqual(standardCoachingNotice({ ...failed, usage: 'limit_reached', usageAvailableNow: true }),
+    { title: 'You can ask your coach again now', message: 'This request didn’t count. Ask your question again.' });
   const usages = Object.values(standardWireUsageReasons).map(entry => entry.outcome);
   for (const usage of usages) assert.ok(standardCoachingNotice({ ...failed, usage })?.message, usage);
   assert.equal(new Set(usages.map(usage => standardCoachingNotice({ ...failed, usage }).title)).size, usages.length);
   for (const accounting of ['released', 'not_consumed'])
     assert.match(standardCoachingNotice({ ...failed, outcome: 'rejected', accounting }).message, /didn’t count/);
-  for (const accounting of ['unknown', 'unresolved', 'settled'])
-    assert.doesNotMatch(standardCoachingNotice({ ...failed, phase: 'unknown', outcome: 'unknown', accounting }).message, /didn’t count/);
+  // Every message takes exactly one of three positions, and only a known charge or refund is stated as a fact.
+  const position = snapshot => {
+    const { message } = standardCoachingNotice({ cleanup: 'released', reviewAvailable: false, ...snapshot });
+    const found = [[/not sure yet whether this request counted/, 'unsure'], [/This request didn’t count\./, 'free'],
+      [/This request counted\.|it counted once/, 'charged']].filter(([pattern]) => pattern.test(message)).map(([, name]) => name);
+    assert.equal(found.length, 1, message); return found[0];
+  };
+  const sent = { phase: 'failed', outcome: 'unknown', failure: 'turn_unknown' };
+  for (const [snapshot, expected] of [
+    [{ ...sent, accounting: 'unknown' }, 'unsure'], [{ ...sent, accounting: 'unresolved' }, 'unsure'],
+    [{ phase: 'unknown', outcome: 'succeeded', failure: 'accounting_unresolved', accounting: 'unresolved', reviewAvailable: true }, 'unsure'],
+    [{ phase: 'idle', outcome: 'unknown', accounting: 'unknown' }, 'unsure'],
+    [{ ...failed, usage: 'unavailable', accounting: 'unresolved' }, 'unsure'], [{ ...failed, usage: 'replayed', accounting: 'replay' }, 'unsure'],
+    [{ ...failed, usage: 'replayed_charged', accounting: 'replay' }, 'charged'], [{ ...failed, usage: 'replayed_not_charged', accounting: 'replay' }, 'free'],
+    [{ phase: 'failed', outcome: 'succeeded', failure: 'playback_failed', accounting: 'settled' }, 'charged'],
+    [{ phase: 'failed', outcome: 'succeeded', failure: 'playback_failed', accounting: 'settled', reviewAvailable: true }, 'charged'],
+    [{ phase: 'failed', outcome: 'rejected', failure: 'turn_rejected', accounting: 'settled', reviewAvailable: true }, 'charged'],
+    [{ phase: 'cleanup_incomplete', outcome: 'succeeded', failure: 'cleanup_failed', accounting: 'settled' }, 'charged'],
+    [{ phase: 'failed', failure: 'capture_failed' }, 'free'], [{ phase: 'unavailable', failure: 'host_unavailable' }, 'free'],
+  ]) assert.equal(position(snapshot), expected, JSON.stringify(snapshot));
   for (const quiet of [{ phase: 'idle' }, { phase: 'capturing' }, { phase: 'completed', outcome: 'succeeded', accounting: 'settled' },
-    { phase: 'idle', outcome: 'unknown', accounting: 'unknown' }, { phase: 'failed', failure: 'capture_failed' }])
+    { phase: 'idle', outcome: 'succeeded', accounting: 'settled' }, { phase: 'failed', failure: 'session_changed' }])
     assert.equal(standardCoachingNotice({ cleanup: 'released', reviewAvailable: false, ...quiet }), null, JSON.stringify(quiet));
 });
 
@@ -362,7 +392,7 @@ test('one same-key retry after a lost response is a ledger replay: one charge, i
     assert.deepEqual(f.events.filter(event => ['transcribe', 'complete', 'synthesize', 'settle'].includes(event)),
       ['transcribe', 'complete', 'synthesize', 'settle']);
     const snapshot = f.consumer.snapshot();
-    assert.equal(snapshot.accounting, 'replay'); assert.equal(snapshot.usage, 'replayed');
+    assert.equal(snapshot.accounting, 'replay'); assert.equal(snapshot.usage, 'replayed_charged');
     assert.equal(f.events.includes('play'), false); assert.equal(f.consumer.review(), null);
   } finally { await f.consumer.dispose(); }
 });

@@ -177,16 +177,21 @@ test('an account switch before the retry blocks it, so the turn key never reache
 
 const refused = { outcome: { kind: 'not_dispatched', reason: 'usage_limit_reached' }, accounting: 'not_reserved' };
 test('a reached limit reports when coaching resets, and an unhelpful usage reply never fails the turn', async () => {
-  const usage = { serverTimeMs: 1_000, period: { id: 'month', startMs: 0, endMs: 2_000 } };
-  const rows = [[() => json(usage), 2_000], [() => json({ ...usage, period: null }), undefined], [() => json({ ...usage, serverTimeMs: 2_000 }), undefined],
+  const left = remaining => ({ coach_messages: { remaining } });
+  const usage = { serverTimeMs: 1_000, period: { id: 'month', startMs: 0, endMs: 2_000 }, metrics: left(0) };
+  // Refused just before a reset, read just after it: the new month has requests left, so its end is not the answer.
+  const reset = { serverTimeMs: 2_001, period: { id: 'next', startMs: 2_000, endMs: 4_000 }, metrics: left(3) };
+  const rows = [[() => json(usage), 2_000], [() => json(reset), undefined, true], [() => json({ ...usage, metrics: null }), undefined],
+    [() => json({ ...usage, metrics: left('0') }), undefined], [() => json({ ...usage, period: null }), undefined], [() => json({ ...usage, serverTimeMs: 2_000 }), undefined],
     [() => json({ ...usage, period: { endMs: '2000' } }), undefined], [() => new Response('{}', { status: 404 }), undefined],
     [() => { throw new TypeError('network down'); }, undefined]];
-  for (const [reply, expected] of rows) {
+  for (const [reply, expected, available] of rows) {
     const urls = [], f = await fixture(async (_init, url) => { urls.push(new URL(url).pathname);
       return url.endsWith('/v1/usage') ? reply() : new Response(codec.encodeResult(refused)); });
     const turn = await createStandardCoachingTransport(f.api, { limits, deadlineMs }).run(input());
     assert.deepEqual(urls, ['/v1/coaching/standard/turn', '/v1/usage']);
     assert.equal(turn.usage, 'limit_reached'); assert.equal(turn.usageResetsAtMs, expected);
+    assert.equal(turn.usageAvailableNow, available);
   }
   const f = await fixture(async () => new Response(codec.encodeResult({ ...refused, outcome: { kind: 'not_dispatched', reason: 'usage_not_entitled' } })));
   assert.equal((await createStandardCoachingTransport(f.api, { limits, deadlineMs }).run(input())).usage, 'not_entitled');

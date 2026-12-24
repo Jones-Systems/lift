@@ -1,7 +1,7 @@
 import { ApiError, type FormTransport } from '../api/transport';
 import { createStandardWireTurn } from '../voice-coaching/standard/wire-turn';
 import type { StandardWireLimits } from '../voice-coaching/standard/wire-codec';
-import type { StandardClientTurnPort } from '../voice-coaching/standard/contracts';
+import type { StandardClientTurnPort, StandardClientTurnResult } from '../voice-coaching/standard/contracts';
 
 export type StandardCoachingTransportConfiguration = Readonly<{
   limits: StandardWireLimits;
@@ -18,18 +18,27 @@ export function standardResultUnknown(error: unknown): boolean {
 }
 
 const USAGE_READ_MS = 5_000;
-/** The end of the current usage period, or undefined when the server cannot say in time. Never fails the turn. */
-async function usageResetsAt(api: FormTransport, signal: AbortSignal): Promise<number | undefined> {
+type LimitStatus = Pick<StandardClientTurnResult, 'usageResetsAtMs' | 'usageAvailableNow'>;
+/**
+ * When a refused person can ask again, or nothing when the server cannot say in time. Never fails the turn.
+ * The limit can reset between the refusal and this read, so what is left now is checked before the next reset.
+ */
+async function limitStatus(api: FormTransport, signal: AbortSignal): Promise<LimitStatus> {
   let finish = () => {};
   const stopped = new Promise<undefined>(resolve => { finish = () => resolve(undefined); });
   const timer = setTimeout(finish, USAGE_READ_MS);
   signal.addEventListener('abort', finish, { once: true });
   try {
-    if (signal.aborted) return undefined;
+    if (signal.aborted) return {};
     const status = await Promise.race([
-      api.request<{ serverTimeMs?: unknown; period?: { endMs?: unknown } | null }>('/v1/usage').catch(() => undefined), stopped]);
+      api.request<{ serverTimeMs?: unknown; period?: { endMs?: unknown } | null;
+        metrics?: { coach_messages?: { remaining?: unknown } | null } | null }>('/v1/usage').catch(() => undefined), stopped]);
     const endMs = status?.period?.endMs, now = status?.serverTimeMs;
-    return typeof endMs === 'number' && Number.isSafeInteger(endMs) && typeof now === 'number' && endMs > now ? endMs : undefined;
+    const remaining = status?.metrics?.coach_messages?.remaining;
+    if (typeof remaining !== 'number') return {};
+    if (remaining > 0) return { usageAvailableNow: true };
+    return typeof endMs === 'number' && Number.isSafeInteger(endMs) && typeof now === 'number' && endMs > now
+      ? { usageResetsAtMs: endMs } : {};
   } finally { clearTimeout(timer); signal.removeEventListener('abort', finish); }
 }
 
@@ -59,9 +68,9 @@ export function createStandardCoachingTransport(api: FormTransport,
       };
       const result = await wire.run({ ...input, assertCurrent });
       if (result.usage !== 'limit_reached') return result;
-      const usageResetsAtMs = await usageResetsAt(api, input.signal);
+      const status = await limitStatus(api, input.signal);
       assertCurrent();
-      return usageResetsAtMs === undefined ? result : Object.freeze({ ...result, usageResetsAtMs });
+      return Object.freeze({ ...result, ...status });
     },
   });
 }
