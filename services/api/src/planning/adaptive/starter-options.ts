@@ -14,8 +14,6 @@ export type StarterChange = Readonly<{
   /** True when the day is meant to be easier: nothing shown with this workout may then suggest more weight, reps or difficulty. */
   easierDay: boolean;
 } & ({ option: null; reason: StarterRefusal } | { option: Readonly<{ effort: Effort; plan: PlanFields }>; reason: 'changed' })>;
-export type Rules = Readonly<{ lighter: number; tooHard: number; hard: number; sore: number; fill: boolean; order: 'sets' | 'mains'; swaps: boolean; two: boolean; moreReps: boolean }>;
-export const startingRules: Rules = { lighter: 2 / 3, tooHard: 1 / 2, hard: 1, sore: 1, fill: true, order: 'sets', swaps: true, two: false, moreReps: false };
 
 type Pattern = 'knee' | 'hinge' | 'push' | 'overhead' | 'pull' | 'trunk' | 'calf' | 'balance' | 'arms';
 type Kit = 'machines' | 'dumbbells' | 'bands' | 'barbell' | 'bodyweight';
@@ -89,7 +87,7 @@ function nothingToWorkAround({ injuryHistory, trainingContext }: StarterPerson):
   } catch { return false; }
 }
 
-export function starterChange(plan: PlanFields, person: StarterPerson, today: TodayAnswers, rules: Rules = startingRules): StarterChange {
+export function starterChange(plan: PlanFields, person: StarterPerson, today: TodayAnswers): StarterChange {
   const { symptoms, effort, lastEffort, avoidExercises = [] } = today;
   const sore = symptoms === 'familiar_stable_soreness', hard = lastEffort === 'hard' || lastEffort === 'too_hard';
   const easierDay = effort === 'lighter' || sore || hard;
@@ -107,15 +105,15 @@ export function starterChange(plan: PlanFields, person: StarterPerson, today: To
   const must = essentials(plan.items);
   const covers = (items: readonly PlanItem[], part: readonly Pattern[]) => items.some(item => part.includes(pattern(item.exerciseId)));
 
-  // 1. Take out what cannot be used today. Missing equipment gets a stand-in. A movement the person left out gets one only
-  //    when its part of the workout would vanish, and never when they are sore: it may be what hurts.
+  // 1. Take out what cannot be used today. Missing equipment gets a stand-in. So does a movement the person
+  //    left out, but never when they are sore: it may be what hurts.
   let items: PlanItem[] = [];
   const stays = plan.items.filter(item => allowed(item.exerciseId));
   for (const item of plan.items) {
     if (allowed(item.exerciseId)) { items.push(item); continue; }
-    const left = avoidExercises.includes(item.exerciseId), part = pattern(item.exerciseId);
+    const part = pattern(item.exerciseId);
     const used = new Set([...items, ...stays].map(row => row.exerciseId));
-    if (!rules.swaps || (left && (sore || (!rules.fill && covers([...items, ...stays], must.find(group => group.includes(part)) ?? []))))) continue;
+    if (avoidExercises.includes(item.exerciseId) && sore) continue;
     const choices = (standIns[part] ?? []).flatMap(id => regular && harderFloor[id] ? [harderFloor[id]!, id] : part === 'overhead' && regular && id === 'starter-push-up' ? ['starter-pike-push-up', id] : [id]);
     const pulls = [...items, ...stays].some(row => pattern(row.exerciseId) === 'pull');
     const id = part === 'arms' ? (/curl/.test(item.exerciseId) ? ['starter-db-curl', 'starter-band-curl'] : []).find(other => allowed(other) && !used.has(other))
@@ -125,15 +123,14 @@ export function starterChange(plan: PlanFields, person: StarterPerson, today: To
   const wanted = Math.min(3, plan.items.length);
   // Too little left for a workout: add trunk work in place of what went.
   for (const id of ['starter-dead-bug', 'starter-bird-dog']) {
-    if (rules.swaps && items.length && items.length < wanted && allowed(id) && !items.some(item => item.exerciseId === id))
+    if (items.length && items.length < wanted && allowed(id) && !items.some(item => item.exerciseId === id))
       items.push({ id: prefix + id, exerciseId: id, setTarget: 1, repMin: 8, repMax: 12, targetKg: 0 });
   }
 
   // 2. Fewer sets for an easier day, then whatever the time allows. Cuts are counted from the full workout and never stack.
-  const least = rules.two && minutes < 14 ? 2 : wanted;
-  const less = easierDay && effort !== 'steady' && effort !== 'progress';
-  const share = !less ? 1 : Math.min(effort === 'lighter' ? rules.lighter : 1, sore ? rules.sore : 1, lastEffort === 'too_hard' ? rules.tooHard : lastEffort === 'hard' ? rules.hard : 1);
-  const target = Math.max(least, Math.ceil(share * setsOf(plan.items) - 1e-9));
+  // Familiar soreness, or one hard session, takes nothing out by itself. The day stays as written, without a step up.
+  const less = effort === 'lighter' || (!effort && lastEffort === 'too_hard');
+  const target = less ? Math.max(wanted, Math.ceil(setsOf(plan.items) * 2 / 3)) : setsOf(plan.items);
   const enough = () => setsOf(items) <= target && fits(items, minutes);
   const lastWhere = (test: (item: PlanItem) => boolean) => items.findLastIndex(test);
   const trim = (at: number) => { items = items.map((item, i) => i === at ? { ...item, setTarget: item.setTarget - 1 } : item); };
@@ -144,19 +141,13 @@ export function starterChange(plan: PlanFields, person: StarterPerson, today: To
     () => { const at = lastWhere(item => item.setTarget >= 3); if (at >= 0) trim(at); return at >= 0; },
     () => { const at = lastWhere(item => item.setTarget === 2 && isSmall(item)); if (at >= 0) trim(at); return at >= 0; },
     () => { const at = lastWhere(item => item.setTarget === 2); if (at >= 0) trim(at); return at >= 0; },
-    () => { const at = items.length > least ? lastWhere(item => isSmall(item) && !needed(item)) : -1; items = items.filter((_, i) => i !== at); return at >= 0; },
-    () => { const at = items.length > least ? lastWhere(item => spare(item)) : -1; items = items.filter((_, i) => i !== at); return at >= 0; },
+    () => { const at = items.length > wanted ? lastWhere(item => isSmall(item) && !needed(item)) : -1; items = items.filter((_, i) => i !== at); return at >= 0; },
+    () => { const at = items.length > wanted ? lastWhere(item => spare(item)) : -1; items = items.filter((_, i) => i !== at); return at >= 0; },
   ];
-  // The other order keeps the main lifts as they are and drops the small movements first.
-  const order = rules.order === 'sets' ? cuts : [cuts[3]!, cuts[0]!, cuts[1]!, cuts[4]!, cuts[2]!];
-  while (!enough() && order.some(cut => cut()));
-  if (rules.moreReps && effort === 'progress') {
-    let raised = 0;
-    items = items.map(item => isSmall(item) || raised++ >= 2 ? item : { ...item, repMax: item.repMax + 2 });
-  }
+  while (!enough() && cuts.some(cut => cut()));
   if (!fits(items, minutes)) return none('too_short');
-  if (items.length < least || !items.length) return none('nothing_left');
-  const same = items.length === plan.items.length && items.every((item, i) => item.id === plan.items[i]!.id && item.setTarget === plan.items[i]!.setTarget && item.repMax === plan.items[i]!.repMax);
+  if (items.length < wanted || !items.length) return none('nothing_left');
+  const same = items.length === plan.items.length && items.every((item, i) => item.id === plan.items[i]!.id && item.setTarget === plan.items[i]!.setTarget);
   if (same) return none('no_change_needed');
-  return { easierDay, reason: 'changed', option: { effort: effort ?? (less ? 'lighter' : 'steady'), plan: { name: plan.name, minutes: minutesFor(setsOf(items)), items } } };
+  return { easierDay, reason: 'changed', option: { effort: effort ?? (easierDay ? 'lighter' : 'steady'), plan: { name: plan.name, minutes: minutesFor(setsOf(items)), items } } };
 }

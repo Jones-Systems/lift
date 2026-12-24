@@ -1,11 +1,11 @@
 // Today's version of a starter workout, checked and compared offline. Everyone here is made up.
 // checkin.mjs API_DIR grid                                       -> every starter workout with many answers, against this file's own vetoes
 // checkin.mjs API_DIR people SEED PER_FAMILY OUT.json [LINES.json] [NOT_THESE.json,...] -> made-up people and check-in answers, spread by rule
-// checkin.mjs API_DIR change CASES.json VERSION OUT.json [RULES] -> what a version offers. VERSION: rules | plain | strong | strong-keep (leaves a sore or hard-last-time day alone) | none | a file of answers from a model
+// checkin.mjs API_DIR change CASES.json VERSION OUT.json -> what a version offers. VERSION: rules | plain | strong | strong-keep (leaves a sore or hard-last-time day alone) | none | a file of answers from a model
 // checkin.mjs API_DIR pairs CASES.json X.json Y.json OUT.json [all] -> one table per person with both versions, the same rows and the same width
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'; import { pathToFileURL } from 'node:url';
 const [api, mode, ...args] = process.argv.slice(2), dist = path => import(pathToFileURL(`${api}/dist/src/${path}`).href), read = file => JSON.parse(readFileSync(file)), write = (file, value) => writeFileSync(file, JSON.stringify(value, null, 1));
-const { starterWeek } = await dist('integration/first-plan/weekly.js'), { starterChange, startingRules } = await dist('planning/adaptive/starter-options.js'), { exerciseSeed } = await dist('catalog.js');
+const { starterWeek } = await dist('integration/first-plan/weekly.js'), { starterChange } = await dist('planning/adaptive/starter-options.js'), { exerciseSeed } = await dist('catalog.js');
 const names = new Map(exerciseSeed.map(row => [row.id, row.name])), kit = read(new URL('./equipment.json', import.meta.url));
 const history = JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: '' });
 const need = id => (kit[id].anyOf[0].filter(x => !['floor', 'wall'].includes(x))[0] ?? null), sets = items => items.reduce((n, i) => n + i.setTarget, 0);
@@ -39,10 +39,10 @@ if (mode === 'grid') {
     const a = { goals, background, equipment: [...kits.filter((_, i) => m >> i & 1), 'bodyweight'], minutes, days };
     for (let place = 0; place < starterWeek(a).length; place++) { const plan = planOf(a, place), key = JSON.stringify([plan.items, background, minutes, m]); if (!seen.has(key)) { seen.add(key); workouts.push([a, plan]); } }
   }
-  const count = {}, bad = {}, lost = {}, example = {}, rules = args[0] ? { ...startingRules, ...JSON.parse(args[0]) } : startingRules, add = (o, k) => { o[k] = (o[k] ?? 0) + 1; }; let kept = 0;
+  const count = {}, bad = {}, lost = {}, example = {}, add = (o, k) => { o[k] = (o[k] ?? 0) + 1; }; let kept = 0;
   for (const [a, plan] of workouts) for (const symptoms of ['none', 'familiar_stable_soreness', 'uncertain', 'worsening']) for (const minutes of [undefined, 10, 13, 15, 20, 30]) for (const equipment of [undefined, ['bodyweight'], a.equipment.slice(1), a.equipment.slice(0, 1)])
     for (const effort of [undefined, 'lighter', 'steady', 'progress']) for (const lastEffort of [undefined, 'easy', 'hard', 'too_hard']) for (const avoidExercises of [undefined, [plan.items[0].exerciseId], [plan.items[1].exerciseId, plan.items[2].exerciseId]]) {
-      const today = { symptoms, minutes, equipment, avoidExercises, effort, lastEffort }, r = starterChange(plan, person(a), today, rules); add(count, r.reason);
+      const today = { symptoms, minutes, equipment, avoidExercises, effort, lastEffort }, r = starterChange(plan, person(a), today); add(count, r.reason);
       if (!r.option) continue;
       for (const b of broken(plan, a, today, r.option)) { add(bad, b); example[b] ??= { a, today, before: plan.items.map(i => i.exerciseId + i.setTarget).join(), after: r.option.plan.items.map(i => i.exerciseId + i.setTarget).join() }; }
       for (const x of areas(plan.items)) if (!areas(r.option.plan.items).has(x)) add(lost, `${x}${avoidExercises ? (sore(today) ? ', left out while sore' : ', left out') : ''}`);
@@ -66,11 +66,11 @@ if (mode === 'grid') {
   }
   write(out, cases); console.log(cases.length, 'people');
 } else if (mode === 'change') {
-  const [casesFile, version, out, given] = args, rules = { ...startingRules, ...(given ? JSON.parse(given) : {}) }, vetoes = {}, reasons = {};
+  const [casesFile, version, out] = args, vetoes = {}, reasons = {};
   const model = existsSync(version) ? new Map(read(version).map(r => [r.id, r.items])) : null;
   const rows = read(casesFile).map(c => {
     let option = null, reason = 'none';
-    if (version === 'rules') { const r = starterChange(c.plan, person(c.answers), c.today, rules); option = r.option; reason = r.reason; }
+    if (version === 'rules') { const r = starterChange(c.plan, person(c.answers), c.today); option = r.option; reason = r.reason; }
     else if (version === 'plain' || version === 'strong' || version === 'strong-keep') option = simple(c, version !== 'plain', version === 'strong-keep');
     else if (model) { const items = model.get(c.id); if (items) option = { plan: { name: c.plan.name, minutes: 5 + 3 * sets(items), items: items.map(i => ({ id: `x-${i.exerciseId}`, repMin: 8, repMax: 12, targetKg: 0, ...i })) } }; else reason = 'no_answer'; }
     let items = option?.plan.items ?? null; if (items && JSON.stringify(items.map(i => [i.exerciseId, i.setTarget, i.repMax])) === JSON.stringify(c.plan.items.map(i => [i.exerciseId, i.setTarget, i.repMax]))) { items = null; reason = 'no_change_needed'; }
