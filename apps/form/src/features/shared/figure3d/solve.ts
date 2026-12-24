@@ -183,12 +183,14 @@ export function solveLegAngles(body: Body, bones: Bones, S: Side, hipFlexion: nu
 /** Fingers wrap the bar, or lie flat for a floor contact. */
 export function curl(body: Body, bones: Bones, S: Side, open: boolean): void {
   const axis = rotate(body.arm[S].hand, X);
-  const joints = open ? [6, 8, 6] : [58, 88, 46];
+  const front = rotate(body.arm[S].hand, Z);
   for (const f of FINGERS) {
+    // Closed fingers lie side by side and wrap the bar; the hand was sculpted relaxed, with its fingers apart.
+    const [spread, first, second] = body.arm[S].fingers[f], joints = open ? [6 - first, 8 - second, 4] : [62 - first, 92 - second, 48];
     let parent = 'hand' + S;
     for (let i = 0; i < 3; i += 1) {
-      const name = f + (i + 1) + S;
-      bones[name] = { r: mul(bones[parent].r, turn(axis, -joints[i])), p: at(body, bones, parent, body.rest[name]) };
+      const name = f + (i + 1) + S, bend = turn(axis, -joints[i]);
+      bones[name] = { r: mul(bones[parent].r, i || open ? bend : mul(bend, turn(front, -spread))), p: at(body, bones, parent, body.rest[name]) };
       parent = name;
     }
   }
@@ -246,8 +248,8 @@ export function measure(body: Body, bones: Bones, S: Side): Angles {
   const hip = Math.atan2(thigh[2], -thigh[1]) / RAD;
   const u = unit(sub(bones['fem' + S].p, bones['tib' + S].p)), v = unit(sub(bones['tib' + S].p, bones['foot' + S].p));
   const foot = bones['foot' + S].r;
+  // Measured from a shin that stands straight up from a flat foot, which is what published ankle angles count from.
   const shin = rotate(inv(foot), v);
-  const shin0 = unit(sub(body.leg[S].knee, body.leg[S].ankle));
   const yaw = body.leg[S].yaw * RAD;
   const ahead = (d: Vec) => Math.atan2(d[2] * Math.cos(yaw) + d[0] * Math.sin(yaw), d[1]) / RAD;
   const humerus = rotate(inv(bones.thorax.r), unit(sub(bones['ulna' + S].p, bones['hum' + S].p)));
@@ -255,7 +257,7 @@ export function measure(body: Body, bones: Bones, S: Side): Angles {
   const h = rotate(bones['hand' + S].r, rotate(body.arm[S].hand, Y));
   const scap = mul(inv(bones.thorax.r), bones['scap' + S].r);
   return {
-    hip, knee: angle(u, v), ankle: ahead(shin) - ahead(shin0),
+    hip, knee: angle(u, v), ankle: ahead(shin),
     hipAbduction: Math.asin(clamp(thigh[0] * k, -1, 1)) / RAD,
     shoulder: angle(humerus, [0, -1, 0]), shoulderPlane: Math.atan2(humerus[2], humerus[0] * k) / RAD,
     elbow: angle(sub(bones['ulna' + S].p, bones['hum' + S].p), sub(bones['hand' + S].p, bones['ulna' + S].p)),

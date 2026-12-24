@@ -18,7 +18,7 @@ export const LOOKS: Look[] = [
     shadow: '#05080b', shade: 0.72, pool: '#27323d', body: '#8f9ba7', shorts: '#38424d', seam: 0.12, contrast: 0.55, shine: 0.14, prop: { color: '#5d6a77', flat: 0.1 } },
 ];
 export const BUILDS: Build[] = [
-  { id: 'lean', name: 'Lean', shape: { definition: 0.62, mass: -0.3 } },
-  { id: 'athletic', name: 'Athletic', shape: { definition: 0.68, mass: 0.8 } },
-  { id: 'strong', name: 'Strong', shape: { definition: 0.85, mass: 1.8 } },
+  { id: 'lean', name: 'Lean', shape: { definition: 0.8, mass: -0.35 } },
+  { id: 'athletic', name: 'Athletic', shape: { definition: 1, mass: 0.35 } },
+  { id: 'strong', name: 'Strong', shape: { definition: 1.15, mass: 1.25 } },
 ];

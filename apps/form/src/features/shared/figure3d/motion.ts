@@ -11,23 +11,42 @@ export type Props = { /** Bar centre; the bar always runs left to right. */ bar:
 export type Pose = { bones: Bones; props: Props; angles: Record<Side, Angles>; trunk: number; com: Vec; midfoot: Vec; depth: number; phase: Phase; effort: number };
 export type Clip = { exercise: Exercise; seconds: number; pose: (t: number) => Pose };
 
-/** Minimum-jerk ease: no velocity or acceleration at either end, the profile of a controlled lift. */
-export const ease = (x: number): number => { const t = clamp(x, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+/**
+ * How far the load has travelled, 0 to 1, by time through one half of the rep. A heavy weight does not glide: it breaks
+ * away slowly, loses speed at the sticking point where the lifter's leverage is worst, gets going again and is brought
+ * to rest under control. Lowering is one steady speed with a soft start and a longer brake.
+ */
+const STEPS = 128, paths = new Map<string, Float64Array>();
+export function travel(x: number, lifting: boolean, stick?: readonly [number, number]): number {
+  const key = `${lifting}${stick}`;
+  let path = paths.get(key);
+  if (!path) {
+    const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const speed = (t: number) => (lifting ? smooth(0, 0.3, t) * smooth(1, 0.66, t) : smooth(0, 0.3, t) * smooth(1, 0.6, t)) * (lifting && stick ? 1 - stick[1] * Math.exp(-(((t - stick[0]) / 0.13) ** 2)) : 1);
+    path = new Float64Array(STEPS + 1);
+    for (let i = 1; i <= STEPS; i += 1) path[i] = path[i - 1] + speed((i - 0.5) / STEPS);
+    for (let i = 1; i <= STEPS; i += 1) path[i] /= path[STEPS];
+    if (paths.size > 64) paths.clear();
+    paths.set(key, path);
+  }
+  const f = clamp(x, 0, 1) * STEPS, i = Math.min(STEPS - 1, Math.floor(f));
+  return path[i] + (path[i + 1] - path[i]) * (f - i);
+}
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const NO_PROPS: Props = { bar: null, bells: [], bench: null, fixedBar: null };
 
 export const repSeconds = (e: Exercise): number => e.tempo.start + e.tempo.out + e.tempo.end + e.tempo.back;
 export function phaseAt(e: Exercise, t: number): { phase: Phase; x: number; depth: number } {
-  const { first, start, out, end, back } = e.tempo;
+  const { first, start, out, end, back, stick } = e.tempo;
   const second: Phase = first === 'lower' ? 'lift' : 'lower';
   let s = (((t % 1) + 1) % 1) * repSeconds(e);
   if (s < start) return { phase: 'start', x: s / start, depth: 0 };
   s -= start;
-  if (s < out) return { phase: first, x: s / out, depth: ease(s / out) };
+  if (s < out) return { phase: first, x: s / out, depth: travel(s / out, first === 'lift', stick) };
   s -= out;
   if (s < end) return { phase: 'end', x: s / end, depth: 1 };
   s -= end;
-  return { phase: second, x: clamp(s / back, 0, 1), depth: 1 - ease(s / back) };
+  return { phase: second, x: clamp(s / back, 0, 1), depth: 1 - travel(s / back, second === 'lift', stick) };
 }
 
 type Feet = Record<Side, { toe: Vec; yaw: number; ankle: Vec; toward: Vec; mid: Vec }>;
@@ -49,11 +68,14 @@ function legFront(bones: Bones, y: number): number {
     const drop = a[1] - b[1] || 1, t = clamp((a[1] - y) / drop, -0.3, 1.3);
     return a[2] + (b[2] - a[2]) * t + lerp(upper, lower, clamp(t, 0, 1)) * Math.hypot(1, (b[2] - a[2]) / drop);
   };
-  const thigh = line(hip, knee, 0.098, 0.078), shin = line(knee, ankle, 0.078, 0.042);
+  const thigh = line(hip, knee, 0.126, 0.074), shin = line(knee, ankle, 0.066, 0.026);
   // The kneecap is where the two surfaces meet. A rounded join keeps the bar from jumping as it passes.
   const x = clamp((y - knee[1]) / 0.16 + 0.5, 0, 1), over = x * x * (3 - 2 * x);
   return lerp(shin, thigh, over);
 }
+
+/** The larger of two lengths, rounded where they cross, so a bar never kinks when what holds it in front changes. */
+const larger = (a: number, b: number): number => (a + b + Math.hypot(a - b, 0.012)) / 2;
 
 /** Root of a rising or falling function on [lo, hi] by bisection. Always lands in range, even if no root exists. */
 function solve1(f: (x: number) => number, lo: number, hi: number, steps = 22): number {
@@ -105,7 +127,7 @@ export function createClip(body: Body, e: Exercise): Clip {
 
   const anchor = (bones: Bones, a: Anchor, d: number): Vec => {
     // High-bar shelf: on top of the trapezius, at the base of the neck.
-    if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] + 0.002, body.rest.neckA[2] - 0.103]);
+    if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] + 0.002, body.rest.neckA[2] - 0.092]);
     if (typeof a === 'object') { const y = body.rest.thorax[1] + a.chest[0]; return at(body, bones, 'thorax', [0, y, body.front(y) + BAR_RADIUS + a.chest[1]]); }
     // Straight arms. The shoulder blade moves the socket, so the length is measured from where it ends up.
     const up = a === 'lockout' ? 1 : -1;
@@ -113,7 +135,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     // The unknown is only how far below or above the shoulder the bar is; everything else follows from that.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : Math.max(legFront(bones, y) + BAR_RADIUS, g[2] - 0.06, mid[2] - 0.02)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - 0.12), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
@@ -178,10 +200,14 @@ export function createClip(body: Body, e: Exercise): Clip {
     const { over } = e.root as Extract<Exercise['root'], { mode: 'stand' }>;
     if (typeof over === 'number') return build(mid[2] - 0.045 + over * d, true);
     if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(mid[2] - anchor(probe, 'back', d)[2], true);
-    // Hips move until body plus load balances over the middle of the foot.
-    const miss = (z: number) => { const s = build(z, true); return centreOfMass(body, s.bones, share(s.props))[2] - mid[2]; };
+    // Hips move until body plus load balances over the middle of the foot. Under a bar held in the hands, a lifter also
+    // sways a little to keep the bar travelling straight up, just in front of the middle of the foot.
+    const miss = (z: number) => {
+      const s = build(z, true), sway = centreOfMass(body, s.bones, share(s.props))[2] - mid[2];
+      return over === 'load' && s.props.bar ? 0.4 * sway + 0.6 * (s.props.bar[2] - mid[2] - 0.03) : sway;
+    };
     let z0 = -0.02, z1 = -0.08, f0 = miss(z0), f1 = miss(z1);
-    for (let i = 0; i < 7 && Math.abs(f1) > 1e-4; i += 1) {
+    for (let i = 0; i < 16 && Math.abs(f1) > 1e-6; i += 1) {
       const z2 = clamp(z1 - f1 * (z1 - z0) / (Math.abs(f1 - f0) < 1e-7 ? 1e-7 : f1 - f0), -0.5, 0.25);
       z0 = z1; f0 = f1; z1 = z2; f1 = miss(z1);
     }
@@ -226,7 +252,7 @@ export function createClip(body: Body, e: Exercise): Clip {
 
   const bench = (height: number) => (d: number): Solvedish => {
     // Buttocks and upper back rest on the pad; the lumbar channel sets the arch between them.
-    const t = trunkAt(d), seat: Vec = [0, 0.9, body.back(0.9)], shoulders: Vec = [0, 1.33, body.back(1.33)];
+    const t = trunkAt(d), low = body.rest.femL[1] + 0.012, high = body.rest.neckA[1] - 0.108, seat: Vec = [0, low, body.back(low)], shoulders: Vec = [0, high, body.back(high)];
     const lie = (tilt: number, y: number) => solveTrunk(body, [0, y, -0.22], { ...t, pelvisTilt: tilt });
     const tilt = solve1((x) => { const b = lie(x, 0); return at(body, b, 'pelvis', seat)[1] - at(body, b, 'thorax', shoulders)[1]; }, -115, -65);
     // Soft tissue settles a little into the pad.
@@ -237,10 +263,21 @@ export function createClip(body: Body, e: Exercise): Clip {
 
   const at0 = e.root.mode === 'stand' ? stand : e.root.mode === 'plank' ? plank() : e.root.mode === 'hang' ? hanging() : bench(e.root.height);
   const rise0 = unit(sub(body.rest.neckA, body.rest.thorax));
+  // A file says which positions the body passes through; the load says when. Joint channels are read by distance along
+  // the load's own path, so the weight keeps an even, heavy pace and the joints fit themselves to it, not the reverse.
+  const loadAt = (d: number): Vec => {
+    reach[1] = reach[-1] = undefined;
+    const s = at0(d);
+    return s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones));
+  };
+  const along: [number, number][] = [];
+  let last = loadAt(0), far = 0;
+  for (let i = 0; i <= 32; i += 1) { const p = loadAt(i / 32); far += len(sub(p, last)) + 1e-5; along.push([far, i / 32]); last = p; }
+  for (const a of along) a[0] = (a[0] - 1e-5) / (far - 1e-5);
   const pose = (t: number): Pose => {
     const { phase, x, depth } = phaseAt(e, t);
     reach[1] = reach[-1] = undefined;
-    const s = at0(depth);
+    const s = at0(clamp(read(along, depth), 0, 1));
     for (const S of SIDES) curl(body, s.bones, S, h.mode === 'floor');
     solveHelpers(body, s.bones);
     const rise = rotate(s.bones.thorax.r, rise0);

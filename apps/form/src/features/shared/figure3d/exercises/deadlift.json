@@ -5,7 +5,7 @@
   "group": "Hinge",
   "root": {
     "mode": "stand",
-    "over": "balance"
+    "over": "load"
   },
   "hands": {
     "mode": "bar",
@@ -19,10 +19,14 @@
   },
   "tempo": {
     "first": "lift",
-    "start": 0.6,
-    "out": 1.6,
-    "end": 0.4,
-    "back": 1.8
+    "start": 0.7,
+    "out": 2.1,
+    "end": 0.6,
+    "back": 1.9,
+    "stick": [
+      0.55,
+      0.45
+    ]
   },
   "feet": {
     "width": 1.05,
@@ -32,11 +36,11 @@
     "knee": [
       [
         0,
-        80
+        82.5
       ],
       [
-        0.45,
-        32
+        0.42,
+        27
       ],
       [
         1,
@@ -46,24 +50,44 @@
     "pelvis": [
       [
         0,
-        65
+        58.7
       ],
       [
-        0.45,
-        52
+        0.42,
+        47
       ],
       [
         1,
-        2
+        0
       ]
     ],
     "lumbar": [
-      7,
-      0
+      [
+        0,
+        16
+      ],
+      [
+        0.42,
+        12
+      ],
+      [
+        1,
+        0
+      ]
     ],
     "neck": [
-      -18,
-      0
+      [
+        0,
+        -22
+      ],
+      [
+        0.45,
+        -18
+      ],
+      [
+        1,
+        0
+      ]
     ],
     "retract": 5
   },
@@ -97,7 +121,34 @@
         12
       ],
       "basis": "estimate"
+    },
+    "knee": {
+      "range": [
+        0,
+        9
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "hip": {
+      "range": [
+        0,
+        8
+      ],
+      "basis": "measured",
+      "source": 0
     }
   },
-  "sources": []
+  "sources": [
+    {
+      "title": "Hanen et al. 2025, deadlift joint angles at 85% of maximum",
+      "url": "https://doi.org/10.3389/fbioe.2025.1597209",
+      "kind": "measured"
+    },
+    {
+      "title": "Escamilla et al. 2001, conventional and sumo deadlift",
+      "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/3819",
+      "kind": "measured"
+    }
+  ]
 }

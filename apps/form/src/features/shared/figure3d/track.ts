@@ -8,8 +8,10 @@ import { createClip, phaseAt, repSeconds, type Clip, type Phase } from './motion
 
 /** Floats per bone: rotation quaternion then pivot position. */
 export const STRIDE = 7;
-/** Extra floats per row: bar, bell L, bell R, bell directions, fixed bar, centre of mass (xyz each), trunk, effort. */
-export const EXTRA = 23;
+/** Extra floats per row: bar, bell L, bell R, bell directions, fixed bar, centre of mass (xyz each), trunk, effort, bar bend. */
+export const EXTRA = 24;
+/** Radius of a full-size plate: a loaded bar on the floor has its centre this high. */
+export const PLATE = 0.225;
 export type Track = {
   id: string; exercise: Exercise; seconds: number; samples: number; bones: number; row: number; data: Float32Array;
   hasBar: boolean; hasFixedBar: boolean; bells: number; bench: { height: number; from: number; to: number } | null; midfoot: Vec;
@@ -41,6 +43,13 @@ export function compileTrack(body: Body, exercise: Exercise, clip: Clip = create
     data.set(p.props.fixedBar ?? [0, 0, 0], x + 15);
     data.set(p.com, x + 18);
     data[x + 21] = p.trunk; data[x + 22] = p.effort;
+  }
+  // A loaded bar bends. Its ends hang below the hands, more while it speeds up, and the plates stay on the floor until
+  // the bar has taken their weight.
+  if (first!.props.bar) for (let i = 0; i < samples; i += 1) {
+    const y = (k: number) => data[((i + k + samples) % samples) * row + bones * STRIDE + 1], dt = 3 * seconds / samples;
+    const push = Math.min(1, Math.max(-0.7, (y(3) + y(-3) - 2 * y(0)) / (dt * dt) / 9.81 * 3));
+    data[i * row + bones * STRIDE + 23] = Math.max(0, Math.min(0.02 * exercise.load.share * (1 + push), y(0) - PLATE));
   }
   for (let i = 0; i < data.length; i += 1) if (!Number.isFinite(data[i])) throw new Error(`${exercise.id}: the solver produced an invalid value`);
   const props = first!.props;

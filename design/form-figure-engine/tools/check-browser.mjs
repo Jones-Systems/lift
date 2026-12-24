@@ -32,4 +32,9 @@ console.log('shadow', await ev(`const r=form.renderer,g=r.canvas.getContext('web
 // Every muscle a movement names must have a place on the body to point to, and a tap there must give that name back.
 console.log('names', await ev(`form.setMode('turn');const bad=[];let n=0;for(const k of Object.keys(form.exercises)){form.setExercise(k);form.player.seek(0);await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);for(const l of form.names.lines){n++;if(!l.spots.length)bad.push(k+':'+l.text)}}return n+' names, without a place: '+(bad.join(', ')||'none')`));
 console.log('tap', await ev(`form.setExercise('back-squat');form.player.pause();form.player.seek(0);await new Promise(r=>setTimeout(r,400));const v=form.views()[0],f=form.renderer.figure,at=form.names.at;let ok=0,n=0,t=performance.now();const miss=[];f.labels.forEach((l,i)=>{if(!i)return;const p=form.renderer.project(at[i],v);if(p.facing<.6)return;n++;const g=form.names.tap(p.x,p.y,v);if(g===l.name)ok++;else miss.push(l.name+' behind '+g)});return ok+' of '+n+' facing muscles, '+((performance.now()-t)/n).toFixed(1)+' ms each; '+miss.join(', ')`));
+// Over the figure, scrolling forward must come closer and back must go away, without moving the page.
+await ev(`form.setMode('turn');await new Promise(r=>setTimeout(r,200));scrollTo(0,0)`);
+const wheel = async (deltaY) => { for (let i = 0; i < 4; i += 1) await cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 190, y: 200, deltaX: 0, deltaY }); return ev('await new Promise(r=>setTimeout(r,120));return form.views()[0].zoom'); };
+const rest = await ev('return form.views()[0].zoom'), closer = await wheel(-100), away = await wheel(120);
+console.log('scroll zoom', closer > rest * 1.3 && away < closer / 1.3 && (await ev('return scrollY')) === 0 ? 'ok' : 'WRONG', [rest, closer, away].map((x) => Number(x).toFixed(2)).join(' '));
 console.log('errors', JSON.stringify(logs.slice(0, 5))); stop(0);

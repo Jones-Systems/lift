@@ -85,7 +85,9 @@ async function load(): Promise<Figure> {
     dirty = true;
   };
   const up = (e: PointerEvent) => { touch.delete(e.pointerId); pinch = 0; }; canvas.onpointerup = (e) => { up(e); if (moved > 6) return; const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; $('said').textContent = names.tap(x, y, views()[mode === 'builds' ? Math.min(2, Math.floor(x / canvas.clientWidth * 3)) : which(e.clientX)]) ?? ''; dirty = true; }; canvas.onpointercancel = up;
-  canvas.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const c = cams[mode][which(e.clientX)]; c.zoom = Math.min(4, Math.max(0.8, c.zoom * Math.exp(-e.deltaY * 0.004))); dirty = true; }, { passive: false });
+  // Over the figure the wheel comes closer (forward) or goes back; anywhere else it scrolls the page. Mice report big steps,
+  // trackpads many small ones, and some browsers count lines or pages, so the step is evened out first.
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const c = cams[mode][which(e.clientX)], unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1, step = Math.min(120, Math.max(-120, e.deltaY * unit)); c.zoom = Math.min(4, Math.max(0.8, c.zoom * Math.exp(-step * (e.ctrlKey ? 0.01 : 0.0022)))); dirty = true; }, { passive: false });
   canvas.onkeydown = (e) => { const c = cams[mode][pane], k = e.key; if (k === 'ArrowLeft') c.yaw -= 0.12; else if (k === 'ArrowRight') c.yaw += 0.12; else if (k === 'ArrowUp') c.pitch = Math.min(1.35, c.pitch + 0.08); else if (k === 'ArrowDown') c.pitch = Math.max(-0.25, c.pitch - 0.08); else if (k === ' ') $('play').click(); else return; e.preventDefault(); dirty = true; };
 
   renderer.onLost = () => { $('note').textContent = 'Restoring the 3D view'; }; renderer.onRestored = () => { $('note').textContent = ''; dirty = true; };

@@ -28,7 +28,7 @@ export type Exercise = {
   id: string; version: 2; name: string; group: string;
   root: Root; hands: Hands; load: { kind: 'barbell' | 'dumbbells' | 'none'; share: number };
   /** Seconds. `first` is the direction the rep opens with; `start` and `end` are the pauses. */
-  tempo: { first: 'lower' | 'lift'; start: number; out: number; end: number; back: number };
+  tempo: { first: 'lower' | 'lift'; start: number; out: number; end: number; back: number; /** Where a heavy lift slows on the way up, as a share of the lift's time, and by how much. */ stick?: [number, number] };
   /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths. */
   feet: { width: number; toeOut: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel } };
   pose: Partial<Record<PoseChannel, Channel>>;
@@ -123,7 +123,7 @@ export function parseExercise(raw: unknown): Parsed {
   }
   if (!obj(e.load)) errors.push('load is missing'); else { pick(e.load.kind, ['barbell', 'dumbbells', 'none'], 'load.kind'); num(e.load.share, 0, 4, 'load.share'); }
   if (!obj(e.tempo)) errors.push('tempo is missing');
-  else { pick(e.tempo.first, ['lower', 'lift'], 'tempo.first'); num(e.tempo.start, 0, 20, 'tempo.start'); num(e.tempo.out, 0.25, 20, 'tempo.out'); num(e.tempo.end, 0, 20, 'tempo.end'); num(e.tempo.back, 0.25, 20, 'tempo.back'); }
+  else { pick(e.tempo.first, ['lower', 'lift'], 'tempo.first'); num(e.tempo.start, 0, 20, 'tempo.start'); num(e.tempo.out, 0.25, 20, 'tempo.out'); num(e.tempo.end, 0, 20, 'tempo.end'); num(e.tempo.back, 0.25, 20, 'tempo.back'); if (e.tempo.stick !== undefined) { if (!Array.isArray(e.tempo.stick) || e.tempo.stick.length !== 2) errors.push('tempo.stick must be [when, how much]'); else { num(e.tempo.stick[0], 0.15, 0.85, 'tempo.stick[0]'); num(e.tempo.stick[1], 0, 0.75, 'tempo.stick[1]'); } } }
   if (!obj(e.feet)) errors.push('feet is missing');
   else {
     num(e.feet.width, 0.2, 3.2, 'feet.width'); num(e.feet.toeOut, -15, 50, 'feet.toeOut');

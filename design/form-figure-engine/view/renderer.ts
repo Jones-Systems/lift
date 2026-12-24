@@ -3,10 +3,10 @@
 // Two views can therefore never show different moments of a rep: there is only one moment on the GPU.
 import type { Body } from '../../../apps/form/src/features/shared/figure3d/body';
 import type { Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise';
-import { STRIDE, type Track } from '../../../apps/form/src/features/shared/figure3d/track';
+import { PLATE, STRIDE, type Track } from '../../../apps/form/src/features/shared/figure3d/track';
 import type { PlayerFrame } from '../../../apps/form/src/features/shared/figure3d/player';
 import type { Figure } from './asset';
-import { buildSurface, HEM, normals, WAIST } from './surface';
+import { buildSurface, EYE, EYE_R, HEM, normals, WAIST } from './surface';
 import type { Look } from './looks';
 import type { Shape } from './surface';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
@@ -44,9 +44,13 @@ in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vTi
 uniform vec3 uEye, uL, uPrimary, uSecondary, uBody, uShorts; uniform float uSeam, uContrast, uShine; uniform sampler2DShadow uSM; out vec4 col;
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float shorts(){ return edge(HEM,vRest.y)*(1.-edge(WAIST,vRest.y))*step(vArm,.5); }
-/** Relaxed eyes and brows. Without them the scan has a statue's blank stare. */
-float features(){ if(vHead<.5||vRest.z<.12) return 0.; vec2 p=vec2(abs(vRest.x)-.0335,vRest.y-1.5975); float w=fwidth(vRest.y)+.0005;
-  float lid=max(abs(p.y+.001+9.*p.x*p.x)-.0011,abs(p.x)-.0125), brow=max(abs(p.y-.0205+16.*p.x*p.x)-.0019,abs(p.x)-.0165); return max((1.-smoothstep(-w,w,lid))*.6,(1.-smoothstep(-w,w,brow))*.5); }
+/** 1 inside an eyeball, whose centre and size are measured from the figure. */
+float eye(){ return vHead<.5||vRest.z<.12?0.:step(length(vec3(abs(vRest.x),vRest.yz)-vec3(EYE)),EYE_R); }
+float iris(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float r=length(p+vec2(.0004,.0022)), w=fwidth(r)+.0004; return 1.-smoothstep(.0067-w,.0067+w,r); }
+/** The upper lid rests over the top of the iris, which is what makes a gaze calm. Returns skin above it and a soft lash line. */
+vec2 lid(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float d=p.y-.0022+14.*p.x*p.x, w=fwidth(d)+.0003; return vec2(smoothstep(-w,w,d),1.-smoothstep(.0004,.0011+w,abs(d))); }
+/** Soft brows. Without them the face has a statue's blank stare. */
+float features(){ if(vHead<.5||vRest.z<.12) return 0.; vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float w=.0016, brow=max(abs(p.y-.0185+9.*p.x*p.x-.10*p.x)-.0020,abs(p.x-.001)-.0165); return (1.-smoothstep(-w,w,brow))*.42; }
 /** Working muscles in one colour, helping muscles in the other. Where both meet, the working one wins. */
 vec3 paint(vec3 base, float k, float soft){ float w=fwidth(vTint.x)+fwidth(vTint.y)+soft; base=mix(base,uSecondary,smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,uPrimary,smoothstep(.5-w,.5+w,vTint.x)*k); }
 float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0012; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0011,q.z)); return s/9.; }
@@ -57,7 +61,7 @@ void main(){
   vec3 V=normalize(uEye-vPos), N=normalize(vNor); if(!gl_FrontFacing) N=-N; vec3 H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.3,dot(N,uL))), cloth=shorts();
   // Detail goes where the work is: worked muscles show their fibres and firm edges, resting muscles stay quiet.
   float work=clamp(vTint.x+.75*vTint.y,0.,1.), busy=work*work;
-  vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,.46,.42),cloth); base=mix(base,uShorts*.8,features());
+  vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,.46,.42),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
   float d=clamp((dot(N,uL)+.40)/1.40,0.,1.)*mix(.62,1.,sh), f=1.-max(dot(N,V),0.), ao=mix(1.,smoothstep(.05,.9,vAo),uContrast);
   vec3 c=base*(d*vec3(.74,.72,.69)*mix(.7,1.,ao)+(.41+.13*N.y)*ao*vec3(.97,.98,1.));
   // The line between two muscles: a soft shadow on both sides of the groove.
@@ -65,7 +69,7 @@ void main(){
   c*=1.+busy*(1.-cloth*.85)*smoothstep(.04,.3,vEdge)*(.40*bundles(vFibre,.0095)+.30*bundles(vFibre+.4,.0042));
   c*=1.-.34*uContrast*f*f; c+=uShine*pow(max(dot(N,H),0.),20.)*sh*(1.-cloth*.7);
   col=vec4(c,1.);
-}`.replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4));
+}`.replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4)).replaceAll('vec3(EYE)', `vec3(${EYE.map((x) => x.toFixed(4))})`).replaceAll('vec2(EYE).xy', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`).replace('EYE_R', EYE_R.toFixed(4));
 const FS_FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
 const VS_PROP = `#version 300 es
@@ -110,7 +114,7 @@ export class FormRenderer {
   /** The pose version each view last drew. They are always equal; tests assert it. */
   drawn: number[] = [];
   private shown: Track | null = null;
-  private flat?: Float32Array;
+  private flat?: Float32Array; private near?: Float32Array;
   onLost?: () => void; onRestored?: () => void;
 
   constructor(canvas: HTMLCanvasElement, figure: Figure, body: Body, look: Look, shape: Shape) {
@@ -177,7 +181,7 @@ export class FormRenderer {
     const has = (list: readonly string[], l: Figure['labels'][number]) => list.includes(l.group) || (!!l.over && list.includes(l.over));
     const role = figure.labels.map((l) => has(e.muscles.primary, l) ? 1 : has(e.muscles.secondary, l) ? 2 : 0);
     for (let v = 0; v < figure.count; v += 1) for (let r = 0; r < 2; r += 1) T[v * 2 + r] = ((role[figure.label[v]] === r + 1 ? 1 : 0) + (role[figure.other[v]] === r + 1 ? 1 : 0)) / 2;
-    const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.tintBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, T as BufferSource);
+    this.soften(T); const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.tintBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, T as BufferSource);
     const b: Bounds = { y0: 0, y1: 0, z0: 9, z1: -9, r: 0 };
     for (let s = 0; s < track.samples; s += 6) for (let n = 0; n < track.bones; n += 1) { const o = s * track.row + n * STRIDE + 4, [x, y, z] = [track.data[o], track.data[o + 1], track.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
     // Joints sit inside the body: allow for the skull, hands and soft tissue around them.
@@ -185,13 +189,25 @@ export class FormRenderer {
     if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.24); } b.y1 = Math.max(b.y1, top + 0.24); b.r = Math.max(b.r, 0.46); }
     this.bounds = b;
   }
+  /** Evens the colour out over neighbouring points, so an edge drawn half way is a smooth line and not a row of triangle corners. */
+  private soften(t: Float32Array): void {
+    const f = this.figure.indices, next = new Float32Array(t.length), n = this.near ??= f.reduce((sum, v) => { sum[v] += 2; return sum; }, new Float32Array(this.figure.count));
+    for (let pass = 0; pass < 14; pass += 1) {
+      next.fill(0);
+      for (let i = 0; i < f.length; i += 3) for (let r = 0; r < 2; r += 1) { const a = f[i] * 2 + r, b = f[i + 1] * 2 + r, c = f[i + 2] * 2 + r; next[a] += t[b] + t[c]; next[b] += t[a] + t[c]; next[c] += t[a] + t[b]; }
+      for (let v = 0; v < t.length; v += 1) t[v] = 0.4 * t[v] + 0.6 * next[v] / (n[v >> 1] || 1);
+    }
+  }
   /** Brings colours and framing in line with a frame. `render` does this too; call it first when cameras depend on `fit`. */
   follow(frame: PlayerFrame): void { if (!this.lost && frame.track && frame.track !== this.shown) this.setTrack(frame.track); }
 
   private writePose(row: Float32Array): void {
-    const { names, rest } = this.body, P = this.palette;
+    // The body was sculpted with its arms a little out and its palms turned in, the middle of what joints do, so skin
+    // stretches least. The engine counts from its own rest pose; `bind` is the step between the two.
+    const { names } = this.body, { bind } = this.figure, P = this.palette;
     for (let n = 0; n < names.length; n += 1) {
-      const o = n * STRIDE, x = row[o], y = row[o + 1], z = row[o + 2], w = row[o + 3], c = rest[names[n]], q = n * 16;
+      const o = n * STRIDE, [ax, ay, az, aw] = [row[o], row[o + 1], row[o + 2], row[o + 3]], c = bind[n], [bx, by, bz, bw] = [-c[3], -c[4], -c[5], c[6]], q = n * 16;
+      const x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
       const m = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
       P.set([x, y, z, w], q + 12);
       for (let r = 0; r < 3; r += 1) { P[q + r * 4] = m[r * 3]; P[q + r * 4 + 1] = m[r * 3 + 1]; P[q + r * 4 + 2] = m[r * 3 + 2]; P[q + r * 4 + 3] = row[o + 4 + r] - (m[r * 3] * c[0] + m[r * 3 + 1] * c[1] + m[r * 3 + 2] * c[2]); }
@@ -279,8 +295,9 @@ export class FormRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.activeTexture(gl.TEXTURE0);
     return svp;
   }
+  private jointAt(name: string): number[] { return this.figure.bind[this.body.names.indexOf(name)].slice(0, 3); }
   private draw(p: Prog, body: WebGLVertexArrayObject, vp: M4, svp: M4): void {
-    const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.body.rest.ulnaL); gl.uniform3fv(p.u('uWrist'), this.body.rest.handL);
+    const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.jointAt('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.jointAt('handL'));
     gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, this.figure.indices.length, gl.UNSIGNED_INT, 0);
   }
   private floor(track: Track, row: Float32Array, vp: M4, svp: M4, look: Look): void {
@@ -297,10 +314,17 @@ export class FormRenderer {
     const X = [1, 0, 0], late: (() => void)[] = [];
     if (track.hasBar) {
       const [, y, z] = [0, row[x + 1], row[x + 2]];
-      put(this.cyl, placeAlong([0, y, z], X, [1.31, 0.014, 0.014]), 1.5);
+      // The bar curves from the hands out; sleeves and plates tilt with it.
+      const bend = row[x + 23], drop = (at: number) => { const k = Math.max(0, Math.abs(at) - 0.18) / 0.52; return bend * k * k * (1.5 - 0.5 * Math.min(k, 1)); };
+      const cuts = [-1.31, -0.66, -0.5, -0.34, -0.18, 0.18, 0.34, 0.5, 0.66, 1.31];
+      for (let i = 0; i + 1 < cuts.length; i += 1) { const [a, b] = [cuts[i], cuts[i + 1]], ya = Math.abs(a) > 1 ? y - drop(0.7) - (drop(0.7) - drop(0.64)) * 10 : y - drop(a), yb = Math.abs(b) > 1 ? y - drop(0.7) - (drop(0.7) - drop(0.64)) * 10 : y - drop(b), l = Math.hypot(b - a, yb - ya); put(this.cyl, placeAlong([(a + b) / 2, (ya + yb) / 2, z], [(b - a) / l, (yb - ya) / l, 0], [l / 2 + 0.001, 0.014, 0.014]), 1.5); }
       // From the side a plate would hide the lift, so it thins to a rim exactly as the camera comes round.
-      const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), a = depth ? 1 : 1 - 0.9 * smooth(0.35, 0.8, side);
-      for (const s of [-1, 1]) { put(this.cyl, placeAlong([s * 0.86, y, z], X, [0.2, 0.025, 0.025]), 1.5, a); put(this.cyl, placeAlong([s * 0.665, y, z], X, [0.012, 0.04, 0.04]), 1.5, a); late.push(() => { put(this.cyl, placeAlong([s * 0.70, y, z], X, [0.024, 0.225, 0.225]), 1, a); put(this.cyl, placeAlong([s * 0.75, y, z], X, [0.02, 0.17, 0.17]), 0.8, a); }); }
+      const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), a = depth ? 1 : 1 - 0.78 * smooth(0.72, 0.96, side);
+      for (const s of [-1, 1]) {
+        const tilt = (drop(0.7) - drop(0.64)) / 0.06, N = norm3([s, -tilt, 0]), on = (at: number) => [s * at, y - drop(0.7) - tilt * (at - 0.7), z];
+        put(this.cyl, placeAlong(on(0.86), N, [0.2, 0.025, 0.025]), 1.5, a); put(this.cyl, placeAlong(on(0.665), N, [0.012, 0.04, 0.04]), 1.5, a);
+        late.push(() => { put(this.cyl, placeAlong(on(0.70), N, [0.024, PLATE, PLATE]), 1, a); put(this.cyl, placeAlong(on(0.75), N, [0.02, 0.17, 0.17]), 0.8, a); });
+      }
     }
     if (track.hasFixedBar) put(this.cyl, placeAlong([0, row[x + 16], row[x + 17]], X, [0.75, 0.014, 0.014]), 1.3);
     for (let i = 0; i < track.bells; i += 1) { const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]]; put(this.cyl, placeAlong(at, d, [0.075, 0.014, 0.014]), 1.5); for (const s of [-1, 1]) put(this.cyl, placeAlong([at[0] + d[0] * s * 0.1, at[1] + d[1] * s * 0.1, at[2] + d[2] * s * 0.1], d, [0.034, 0.055, 0.055])); }

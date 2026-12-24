@@ -76,7 +76,7 @@ test('elbows and knees bend at the joint, not along the limb', () => {
   const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, bone = n => figure.bones.indexOf(n);
   const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2));
   for (const S of ['L', 'R']) for (const [upper, lower, half, end, reach] of [['hum', ['ulna', 'rad'], 'elbH', 'hand', 0.06], ['fem', ['tib'], 'kneeH', 'foot', 0.08]]) {
-    const top = body.rest[upper + S], joint = body.rest[lower[0] + S], line = body.rest[end + S].map((x, k) => x - top[k]), l = Math.hypot(...line);
+    const place = n => figure.bind[bone(n + S)].slice(0, 3), top = place(upper), joint = place(lower[0]), line = place(end).map((x, k) => x - top[k]), l = Math.hypot(...line);
     let above = 0, below = 0;
     for (let i = 0; i < figure.count; i += 1) {
       const w = {}; for (let k = 0; k < 4; k += 1) w[mesh[v.bone[0] + i * 4 + k]] = mesh[v.weight[0] + i * 4 + k] / 255;
@@ -100,6 +100,55 @@ for (const id of ids) test(`${id} is physically possible and matches its targets
   assert.ok(result.stats.fileBytes < 2048, 'an exercise stays under 2 KB');
 });
 
+const heavy = ids.filter(id => files[id].load.kind === 'barbell');
+test('a loaded bar moves like a loaded bar', () => {
+  for (const id of heavy) {
+    const clip = createClip(body, files[id]), { first, start, out, end, back, stick } = files[id].tempo, dt = 0.02;
+    const [from, time] = first === 'lift' ? [start, out] : [start + out + end, back];
+    const path = [], n = Math.round(time / dt);
+    for (let i = 0; i <= n; i += 1) path.push(clip.pose(Math.min(0.99999, (from + time * i / n) / clip.seconds)).props.bar);
+    const speed = path.slice(1).map((p, i) => Math.hypot(p[1] - path[i][1], p[2] - path[i][2]) * n / time);
+    const rise = path.slice(1).map((p, i) => p[1] - path[i][1]);
+    assert.ok(Math.min(...rise) > -0.001, `${id}: the bar never sinks on the way up`);
+    assert.ok(Math.max(...speed) < 0.9, `${id}: ${Math.max(...speed).toFixed(2)} m/s is too quick for a heavy bar`);
+    const jolt = Math.max(...speed.slice(1).map((v, i) => Math.abs(v - speed[i]) * n / time));
+    assert.ok(jolt < 5, `${id}: the bar changes speed at ${jolt.toFixed(1)} m/s2`);
+    assert.ok(speed[0] < 0.12 && speed.at(-1) < 0.12, `${id}: the bar starts and stops gently`);
+    if (stick) {
+      const at = Math.round(stick[0] * speed.length), slow = Math.min(...speed.slice(at - 6, at + 7));
+      assert.ok(slow < 0.85 * Math.max(...speed.slice(0, at)) && slow < 0.95 * Math.max(...speed.slice(at)), `${id}: the bar slows at the sticking point`);
+    }
+  }
+});
+
+test('the deadlift is pushed by the legs, then finished by the hips', () => {
+  const clip = createClip(body, files.deadlift), { start, out } = files.deadlift.tempo, at = x => clip.pose((start + out * x * 0.9999) / clip.seconds);
+  const poses = Array.from({ length: 101 }, (_, i) => at(i / 100)), knee = p => p.angles.L.knee, bar = p => p.props.bar[1];
+  const [floor, pass, top] = [poses[0], poses.find(p => bar(p) > p.bones.tibL.p[1] + 0.04), poses[100]];
+  assert.ok(Math.abs(bar(floor) - 0.225) < 0.004, `the plates rest on the floor, not at ${bar(floor)}`);
+  // Most of the knee's work is done by the time the bar passes it, with the back at nearly the angle it started from.
+  assert.ok(knee(floor) - knee(pass) > 0.55 * (knee(floor) - knee(top)), `knee ${knee(floor)} ${knee(pass)} ${knee(top)}`);
+  assert.ok(floor.trunk - pass.trunk < 0.25 * (floor.trunk - top.trunk), `trunk ${floor.trunk} ${pass.trunk}`);
+  // From there the hips travel forward to the bar while it stays against the legs.
+  const hips = p => p.bones.femL.p[2];
+  assert.ok(hips(top) - hips(pass) > 0.15, `the hips drive ${((hips(top) - hips(pass)) * 100).toFixed(0)} cm forward`);
+  assert.ok(hips(pass) - hips(floor) < 0.1);
+  for (const p of poses) assert.ok(Math.abs(p.props.bar[2] - p.midfoot[2]) < 0.075, 'the bar stays over the foot');
+});
+
+test('a loaded bar bends, and its plates never sink into the floor', () => {
+  for (const id of heavy) {
+    const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;
+    let most = 0;
+    for (let i = 0; i < track.samples; i += 1) {
+      const y = track.data[i * track.row + at + 1], bend = track.data[i * track.row + at + 23];
+      most = Math.max(most, bend);
+      assert.ok(bend >= 0 && bend < 0.04 && y - bend > 0.22, `${id}: bar ${y}, bend ${bend}`);
+    }
+    assert.ok(most > 0.005, `${id} does not bend the bar`);
+  }
+});
+
 test('the audit catches movements a body cannot do', () => {
   const far = copy('reverse-lunge');
   far.feet.rear.back = [[0, 0], [0.3, 1.2], [1, 1.2]];
@@ -109,7 +158,7 @@ test('the audit catches movements a body cannot do', () => {
   assert.ok(audit(body, quick).findings.some(f => f.code === 'snap'));
   // Hands far outside elbows that are pinned to the ribs, then elbows folded in front of the chest.
   const rack = copy('back-squat');
-  rack.hands.grip = 1.75; rack.elbows = [[0.35, -1, -0.42], [0.35, -1, -0.42]];
+  rack.hands.grip = 2.2; rack.elbows = [[0.35, -1, -0.42], [0.35, -1, -0.42]];
   Object.assign(rack.pose, { retract: 14, elevate: 0, wrist: 22 });
   assert.ok(audit(body, rack).findings.some(f => f.code === 'forearm'));
   const press = copy('overhead-press');
@@ -122,6 +171,8 @@ test('bad files are refused with a reason, and never throw', () => {
     ['version', e => { e.version = 1; }],
     ['tempo', e => { delete e.tempo; }],
     ['tempo', e => { e.tempo.out = 0; }],
+    ['stick', e => { e.tempo.stick = [0.5]; }],
+    ['stick', e => { e.tempo.stick = [0.5, 2]; }],
     ['knee', e => { e.pose.knee = [0, 400]; }],
     ['knee', e => { e.pose.knee = NaN; }],
     ['depths', e => { e.pose.knee = [[0, 1], [0, 2]]; }],

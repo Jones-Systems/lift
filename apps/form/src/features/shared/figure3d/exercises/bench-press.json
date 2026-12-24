@@ -9,7 +9,7 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.6,
+    "grip": 1.66,
     "from": "lockout",
     "to": {
       "chest": [
@@ -25,9 +25,13 @@
   "tempo": {
     "first": "lower",
     "start": 0.5,
-    "out": 1.8,
-    "end": 0.2,
-    "back": 1.4
+    "out": 2.0,
+    "end": 0.25,
+    "back": 1.8,
+    "stick": [
+      0.45,
+      0.5
+    ]
   },
   "feet": {
     "width": 2.5,
@@ -36,7 +40,7 @@
   "pose": {
     "lumbar": -10,
     "neck": 6,
-    "retract": 26,
+    "retract": 16,
     "wrist": [
       8,
       14

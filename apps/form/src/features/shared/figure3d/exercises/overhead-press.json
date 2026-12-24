@@ -26,10 +26,14 @@
   },
   "tempo": {
     "first": "lift",
-    "start": 0.35,
-    "out": 1.5,
+    "start": 0.4,
+    "out": 1.8,
     "end": 0.5,
-    "back": 2
+    "back": 2,
+    "stick": [
+      0.48,
+      0.45
+    ]
   },
   "feet": {
     "width": 1.15,

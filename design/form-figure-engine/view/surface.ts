@@ -3,7 +3,9 @@ import type { Figure } from './asset';
 
 export type Shape = { /** 1 is the baked definition. Less is softer, more is more athletic. */ definition: number; /** Adds or removes muscle size. 0 is the scanned man, 2 is a strength athlete. */ mass: number };
 export type Surface = { pos: Float32Array; nor: Float32Array; /** Contact shade, distance to the muscle's edge, share of arm, share of head. */ extra: Float32Array };
-export const HEM = 0.712, WAIST = 0.998;
+export const HEM = 0.672, WAIST = 0.968;
+/** The left eyeball. */
+export const EYE = [0.0329, 1.5780, 0.1218], EYE_R = 0.0144;
 
 export function normals(p: Float32Array, f: Uint32Array): Float32Array {
   const n = new Float32Array(p.length);
