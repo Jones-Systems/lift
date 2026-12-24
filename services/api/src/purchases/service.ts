@@ -20,6 +20,10 @@ const reject = (code: string): AppleDeliveryDecision => ({ status: 'rejected', c
 function timestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 8_640_000_000_000_000;
 }
+// One minute allows for clocks that disagree.
+function startsLater(p: VerifiedAppleTransaction, now: number): boolean {
+  return p.purchaseDate > now + 60_000 || p.purchaseDate > p.signedDate + 60_000;
+}
 function sha256(value: string): string { return createHash('sha256').update(value).digest('hex'); }
 type ObservationDecision = { status: 'observed' } | Exclude<AppleDeliveryDecision, { status: 'delivered' }>;
 
@@ -143,7 +147,7 @@ export class ApplePurchaseService {
     if (typeof p.appAccountToken !== 'string' || p.appAccountToken.toLowerCase() !== accountId) return 'apple_account_token_mismatch';
     if (p.inAppOwnershipType !== 'PURCHASED') return 'apple_ownership_not_supported';
     if (p.quantity !== 1 || !timestamp(p.purchaseDate) || !timestamp(p.signedDate)
-      || p.purchaseDate > this.clock() + 60_000 || p.signedDate > this.clock() + 60_000 || p.purchaseDate > p.signedDate + 60_000)
+      || p.signedDate > this.clock() + 60_000 || p.type !== 'Auto-Renewable Subscription' && startsLater(p, this.clock()))
       return 'apple_claims_invalid';
     if (p.isUpgraded !== undefined && typeof p.isUpgraded !== 'boolean') return 'apple_claims_invalid';
     if (p.revocationDate !== undefined && (!timestamp(p.revocationDate) || p.revocationDate > p.signedDate + 60_000))
@@ -185,6 +189,8 @@ export class ApplePurchaseService {
     const owner = this.db.prepare('SELECT account_id,bundle_id,environment FROM apple_purchase_owners WHERE original_transaction_id=?')
       .get(p.originalTransactionId) as { account_id: string; bundle_id: string; environment: string } | undefined;
     if (owner && (owner.account_id !== accountId || owner.bundle_id !== p.bundleId || owner.environment !== p.environment)) return reject('apple_transaction_owned');
+    // Apple can announce a renewal hours before it starts. Only an installed subscription can renew.
+    if (!owner && startsLater(p, now)) return reject('apple_claims_invalid');
     const existing = this.db.prepare('SELECT * FROM apple_purchase_transactions WHERE transaction_id=?').get(p.transactionId) as TransactionRow | undefined;
     if (existing && (existing.account_id !== accountId || existing.product_id !== p.productId || existing.product_type !== p.type
       || existing.original_transaction_id !== p.originalTransactionId || existing.app_account_token !== accountId
@@ -256,11 +262,12 @@ export class ApplePurchaseService {
     if (!this.accountBinding(authenticatedAccountId)) return { grants: [], active: [] };
     const now = this.clock();
     const lifecycle = hasLifecycleSchema(this.db);
-    // Rank every period, including denials without a grant. A tie at the latest purchase date is ambiguous.
+    // Rank every started period, including denials without a grant. A tie at the latest purchase date is ambiguous.
+    // A renewal that has not started cannot replace the period already paid for.
     const rows = this.db.prepare(`WITH periods AS (
       SELECT transaction_id,account_id,original_transaction_id,product_id,product_type,expires_date_ms,revocation_date_ms,
-        is_upgraded,purchase_date_ms,signed_date_ms,COUNT(*) OVER (PARTITION BY original_transaction_id ORDER BY purchase_date_ms DESC
-          RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS newer_or_equal
+        is_upgraded,purchase_date_ms,signed_date_ms,COUNT(*) FILTER (WHERE purchase_date_ms<=?) OVER (PARTITION BY original_transaction_id
+          ORDER BY purchase_date_ms DESC RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS newer_or_equal
       FROM apple_purchase_transactions WHERE account_id=?
     )
     SELECT g.id,g.entitlement,g.transaction_id,g.granted_at_ms,t.expires_date_ms,t.revocation_date_ms,t.is_upgraded,
@@ -268,7 +275,7 @@ export class ApplePurchaseService {
       JOIN periods t ON t.transaction_id=g.transaction_id AND t.account_id=g.account_id
       JOIN apple_purchase_owners o ON o.original_transaction_id=t.original_transaction_id AND o.account_id=t.account_id
       WHERE o.bundle_id=? AND o.environment='Sandbox'`)
-      .all(authenticatedAccountId, this.config.bundleId) as { id: string; entitlement: string; transaction_id: string; granted_at_ms: number;
+      .all(now, authenticatedAccountId, this.config.bundleId) as { id: string; entitlement: string; transaction_id: string; granted_at_ms: number;
         product_id: string; newer_or_equal: number; signed_date_ms: number;
         original_transaction_id: string; product_type: string; expires_date_ms: number | null; revocation_date_ms: number | null; is_upgraded: number; purchase_date_ms: number }[];
     const grants: AppleEntitlementGrant[] = rows.map(row => {
