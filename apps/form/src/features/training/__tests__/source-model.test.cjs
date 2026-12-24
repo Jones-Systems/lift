@@ -360,7 +360,7 @@ test('actual model types preserve legacy precision while accepting decoded mixed
   const files = new Map([
     [modelPath, readFileSync(modelPath, 'utf8')], [domainPath, readFileSync(domainPath, 'utf8')],
     [clientPath, 'export declare class ApiError extends Error { status: number; code: string; effectUnknown: boolean; }'],
-    [cuesPath, 'export declare function normalizeCues(value: unknown): { order: string[] };'],
+    [cuesPath, 'export declare function normalizeCues(value: unknown): { order: string[]; primary: string[] };'],
     [consumer, `import { activeFrom, sessionMinutes, completedPerWeek, historyCovers } from '../model';
       import type { History, WorkoutSession, StoredHistory, StoredWorkoutSession } from '../../../api/domain';
       type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
