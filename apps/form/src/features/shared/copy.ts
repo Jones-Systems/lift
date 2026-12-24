@@ -11,6 +11,7 @@ export const COPY = {
   promoAlreadyRedeemed: 'You’ve already used this code. Your access is in Account.',
   onboardingIncomplete: 'A few answers are missing. We’ll take you back to them.',
   signedOut: 'You’ve been signed out. Sign in to pick up where you left off.',
+  passwordUnconfirmed: 'You’ve been signed out, so your password probably changed. Sign in with the new one. If that fails, use the old one.',
   speechDenied: 'Voice answers need microphone and speech recognition access. Turn both on for Form in Settings, or type your answer.',
   speechRestricted: 'Microphone or speech recognition is restricted on this iPhone, for example by Screen Time or device management, and Form can’t change that. You can type your answer instead.',
   speechMissed: 'We didn’t catch that. Try again, or type it.',

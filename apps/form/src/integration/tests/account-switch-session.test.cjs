@@ -89,6 +89,7 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {}, cancel: async () => {} }; } },
     '../account/AccountScreens': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names,
+    './tokens': { t: tokens, L: tokens }, './ui': names,
     '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names,
     '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) } };
   const load = loader(mocks), transport = load('api/transport.ts');

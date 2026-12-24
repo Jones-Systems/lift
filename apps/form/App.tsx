@@ -9,6 +9,7 @@ import { FormRuntime } from './src/FormRuntime';
 import { SettingsSlot } from './src/settings';
 import { ActivityHomeEntry, createActivityRenderer } from './src/activity/presentation';
 import { TrainingSlot } from './src/features/training';
+import { AccountSecurityScreen } from './src/features/credentials/account-security/AccountSecurityScreen';
 
 const membership = Platform.OS === 'ios' ? membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP) : null;
 const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, children) => (
@@ -17,6 +18,10 @@ const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, chi
   </MembershipHost>
 );
 const renderActivity = createActivityRenderer();
+
+// The shell ends the visit when this identity changes, so it must stay stable across renders.
+const renderAccountSecurity: FormAccountAppProps['renderAccountSecurity'] = ctx =>
+  <AccountSecurityScreen key={ctx.sessionGeneration} {...ctx} />;
 
 export default function App() {
   const fontsReady = useFormFonts();
@@ -45,6 +50,7 @@ export default function App() {
         accountClosure={__DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined}
         {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
+        renderAccountSecurity={renderAccountSecurity}
         renderHome={ctx => <ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
           adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
           adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />} />}
