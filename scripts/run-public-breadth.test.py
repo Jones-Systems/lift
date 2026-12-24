@@ -204,6 +204,9 @@ class BreadthTests(unittest.TestCase):
         self.assertIn("--runInBand=false", selected["app-renderer"]["argv"])
         self.assertIn("--maxWorkers=2", selected["app-renderer"]["argv"])
         self.assertIn("tests/voice/portable-session.test.mjs", selected["website"]["argv"])
+        self.assertEqual(selected["website-api"]["argv"], ["node", "--experimental-transform-types", "--import",
+                         "../../services/api/scripts/integration/source-hook.mjs", "--test", "--test-reporter=tap",
+                         "--test-concurrency=1", "tests/integration/api-session.test.mjs"])
         self.assertEqual(selected["adapter-unit"]["argv"], ["node", "--test", "--test-reporter=tap",
                          "--test-concurrency=1", "tests/adapter.test.mjs", "tests/domain-ports.test.mjs",
                          "tests/mcp-handler.test.mjs", "tests/oauth-resource.test.mjs"])
@@ -347,7 +350,7 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
         for idx, cmd in enumerate(commands):
             if cmd["group"] in ("breadth-contract", "website"):
                 self.assertEqual(deps[idx], frozenset(), cmd["group"])
-            elif cmd["group"] == "api-compile":
+            elif cmd["group"] in ("api-compile", "website-api"):
                 self.assertEqual(deps[idx], frozenset({api_i}))
             elif cmd["group"] == "api-breadth":
                 self.assertEqual(deps[idx], frozenset({api_c}))
