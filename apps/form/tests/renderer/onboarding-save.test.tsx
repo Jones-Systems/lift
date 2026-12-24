@@ -18,10 +18,12 @@ const speech: SpeechPort = {
 };
 type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'preferences'>> & { expectedRevision: number };
 
-async function mountInjury() {
+async function mountInjury() { return mountOnboarding('injuries', 'injury'); }
+
+async function mountOnboarding(step: Onboarding['step'], expected: string, answers: Onboarding['answers'] = {}) {
   const account: Account = {
     accountId: 'synthetic-onboarding', appAccountToken: 'synthetic-token',
-    onboarding: { revision: 4, step: 'injuries', answers: {}, preferences: {}, status: 'draft', completedAt: null },
+    onboarding: { revision: 4, step, answers, preferences: {}, status: 'draft', completedAt: null },
     profile: { revision: 1, name: 'Synthetic', age: null, heightCm: null, weightKg: null,
       trainingBackground: 'returning', injuryHistory: '', goals: ['stronger'] },
     preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
@@ -45,7 +47,7 @@ async function mountInjury() {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await render(<OnboardingFlow resources={new FormResources(api)} account={account} speech={speech}
     isCurrentSession={() => current} onAccount={onAccount} onUnauthenticated={onUnauthenticated} onDone={onDone} />);
-  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  expect(screen.getByTestId(`screen-onboarding-${expected}`)).toBeTruthy();
   return {
     requests, onAccount, onUnauthenticated, onDone,
     expire() { current = false; },
@@ -127,4 +129,25 @@ test('an expired session cannot advance after an injury acknowledgement or dispa
   expect(f.onAccount).not.toHaveBeenCalled();
   expect(f.onUnauthenticated).not.toHaveBeenCalled();
   expect(f.onDone).not.toHaveBeenCalled();
+});
+
+test.each([undefined, 44])(
+  '"I’d rather not say" saves a blank age and moves on when the age was %s', async (age) => {
+    const f = await mountOnboarding('measurements', 'age', { age });
+    await fireEvent.press(screen.getByTestId('a-footer-secondary'));
+    // An impatient second tap neither sends a second save nor strands the person on this question.
+    await fireEvent.press(screen.getByTestId('a-footer-secondary'));
+    expect(f.requests.map(request => request.body)).toEqual([{ step: 'measurements', expectedRevision: 4, answers: { age: null } }]);
+    await f.acknowledge();
+    expect(screen.getByTestId('screen-onboarding-body')).toBeTruthy();
+  });
+
+test('Skip on the injury question saves an empty answer and moves on to coach', async () => {
+  const f = await mountInjury();
+  await fireEvent.press(screen.getByTestId('a-area-knee'));
+  await fireEvent.press(screen.getByTestId('a-skip'));
+  await fireEvent.press(screen.getByTestId('a-skip'));
+  expect(f.requests.map(request => request.body)).toEqual([{ step: 'injuries', expectedRevision: 4, answers: { injuryHistory: '' } }]);
+  await f.acknowledge();
+  expect(screen.getByTestId('screen-onboarding-coach')).toBeTruthy();
 });

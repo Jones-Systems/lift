@@ -1,4 +1,4 @@
-// Generated from the sealed b/v1 package by generate-source.py. Do not edit.
+// Generated from the sealed b/v1 package. The generator is not kept in this repository.
 export const guide = {
   "package": {
     "id": "form2-b-club-circuit",

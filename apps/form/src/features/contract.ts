@@ -127,7 +127,8 @@ export type SettingsSlotContext = {
   openMembership?: () => void;
   openHealth?: () => void;
   /* Optional additive seams (settings-training v2 contracts.md#slot-adapter). Each is absent-safe: Settings draws the
-     documented fallback (openEdit → openAccount; no system-settings link; no body or community row). */
+     documented fallback (openEdit → Settings' own detail sheets, or openAccount for body, injuries and coach;
+     no system-settings link; no body or community row). */
   /** The shell's existing edit sheets/screens for one Profile or Training row. */
   openEdit?: (target: SettingsEditTarget) => void;
   /** Movement list for Settings → Training → Cues (DGR-016). */

@@ -1,4 +1,4 @@
-// Generated from the sealed b/v1 package by generate-source.py. Do not edit.
+// Generated from the sealed b/v1 package. The generator is not kept in this repository.
 export const icons = {
   "today": {
     "d": "M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4Z",

@@ -18,14 +18,14 @@ const peerAddress = '192.0.2.10';
 type SeededSignup = { token: string; userId: string };
 type Fixture = ReturnType<typeof client>;
 function client(backend: FormServer, seeded?: SeededSignup) {
-  const request = async (path: string, input?: unknown, token?: string, extra: Record<string, string> = {}, signal?: AbortSignal) => {
+  const request = async (path: string, input?: unknown, token?: string, extra: Record<string, string> = {}, signal?: AbortSignal, peer = peerAddress) => {
     const headers = { origin: baseURL, 'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
     const response = await backend.handleRequest(new Request(baseURL + path, {
       method: input === undefined ? 'GET' : 'POST', headers,
       ...(signal ? { signal } : {}),
       ...(input === undefined ? {} : { body: JSON.stringify(input) }),
-    }), peerAddress);
+    }), peer);
     const text = await response.text();
     return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null };
   };
@@ -409,4 +409,38 @@ test('server forwards the injected mail port and reports its current status', as
     assert.equal(change.status, 200, change.text);
     assert.equal(sent[1]!.email, 'new@synthetic.invalid'); assert.equal(sent[1]!.type, 'change-email');
   }, { credentialMail: { status: () => status, dispatch: input => { sent.push(input); if (sent.length === 1) notifyFirst(); } } }, { seeded: true });
+});
+
+const proxyAddress = '127.0.0.1';
+const resetMail = { status: () => 'configured_unverified' as const, dispatch: () => {} };
+const askForReset = async (f: Fixture, peer: string, headers: Record<string, string> = {}) =>
+  (await f.request('/api/auth/email-otp/request-password-reset', { email }, undefined, headers, undefined, peer)).status;
+
+test('visitors behind the configured proxy get separate limits, and only the proxy can name a visitor', () => fixture(async f => {
+  const via = (forwarded: string) => askForReset(f, proxyAddress, { 'x-forwarded-for': forwarded });
+  for (let i = 0; i < 3; i++) assert.equal(await via('198.51.100.1'), 200);
+  assert.equal(await via('198.51.100.1'), 429);
+  assert.equal(await via('198.51.100.2'), 200, 'another visitor keeps their own limit');
+  assert.equal(await askForReset(f, `::ffff:${proxyAddress}`, { 'x-forwarded-for': '2001:db8:1::1' }), 200, 'IPv4 proxy on a dual-stack listener');
+  assert.equal(await via('203.0.113.9, 198.51.100.1'), 429, 'an invented earlier entry changes nothing');
+  assert.equal(await askForReset(f, proxyAddress, { 'x-forwarded-for': '198.51.100.1', 'x-real-ip': '203.0.113.9', 'x-form-peer-ip': '203.0.113.9' }), 429);
+
+  for (let i = 0; i < 3; i++) assert.equal(await askForReset(f, '192.0.2.77', { 'x-forwarded-for': `203.0.113.${i + 20}` }), 200);
+  assert.equal(await askForReset(f, '192.0.2.77', { 'x-forwarded-for': '203.0.113.30' }), 429, 'a direct visitor cannot name an address');
+  assert.equal(await via('203.0.113.20'), 200, 'and cannot use up another visitor’s limit');
+
+  for (const value of ['unknown', '198.51.100.3:443', '198.51.100.3,']) assert.equal(await via(value), 200);
+  assert.equal(await askForReset(f, proxyAddress), 429, 'missing or malformed values share the proxy’s own limit');
+}, { credentialMail: resetMail, trustedProxy: { addresses: [proxyAddress] } }, { seeded: true }));
+
+test('the proxy setting can read x-real-ip, and forwarded addresses are ignored without it', async () => {
+  await fixture(async f => {
+    for (let i = 0; i < 3; i++) assert.equal(await askForReset(f, '::1', { 'x-real-ip': '198.51.100.1', 'x-forwarded-for': `203.0.113.${i}` }), 200);
+    assert.equal(await askForReset(f, '::1', { 'x-real-ip': '198.51.100.1' }), 429);
+    assert.equal(await askForReset(f, '::1', { 'x-real-ip': '198.51.100.2' }), 200);
+  }, { credentialMail: resetMail, trustedProxy: { addresses: ['::1'], header: 'x-real-ip' } }, { seeded: true });
+  await fixture(async f => {
+    for (let i = 0; i < 3; i++) assert.equal(await askForReset(f, proxyAddress, { 'x-forwarded-for': `198.51.100.${i}` }), 200);
+    assert.equal(await askForReset(f, proxyAddress, { 'x-forwarded-for': '198.51.100.9' }), 429);
+  }, { credentialMail: resetMail }, { seeded: true });
 });

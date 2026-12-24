@@ -73,7 +73,7 @@ export function policyPages(facts) {
 <h2 id="delete">How to delete it</h2>
 <ul>
 <li><strong>A form check:</strong> open it in Progress and choose Delete. Form keeps a small record that something was deleted, without the numbers.</li>
-<li><strong>Your height, weight or injury notes:</strong> clear them in the app, under Settings. The earlier version stays on the server, as described above.</li>
+<li><strong>Your age, height, weight or injury notes:</strong> clear them in the app, under Settings, where you can also change your other answers. The earlier version stays on the server, as described above.</li>
 <li><strong>Your whole account:</strong> the app can’t do this yet. Write to ${mail} from the email address on your account and ask for it to be deleted.</li>
 </ul>
 
