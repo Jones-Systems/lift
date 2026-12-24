@@ -1,0 +1,147 @@
+{
+ "goblet-squat": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ]
+ },
+ "floor-press": {
+  "anyOf": [
+   [
+    "dumbbells",
+    "floor"
+   ]
+  ]
+ },
+ "supported-row": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ],
+  "perSide": true
+ },
+ "dumbbell-hinge": {
+  "anyOf": [
+   [
+    "dumbbells"
+   ]
+  ]
+ },
+ "calf-raise": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ]
+ },
+ "starter-squat": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ]
+ },
+ "starter-push-up": {
+  "anyOf": [
+   [
+    "floor",
+    "wall"
+   ]
+  ]
+ },
+ "starter-glute-bridge": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ]
+ },
+ "starter-bird-dog": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ],
+  "perSide": true
+ },
+ "starter-band-squat": {
+  "anyOf": [
+   [
+    "bands"
+   ]
+  ]
+ },
+ "starter-band-press": {
+  "anyOf": [
+   [
+    "bands"
+   ]
+  ]
+ },
+ "starter-band-row": {
+  "anyOf": [
+   [
+    "bands"
+   ]
+  ]
+ },
+ "starter-band-hinge": {
+  "anyOf": [
+   [
+    "bands"
+   ]
+  ]
+ },
+ "starter-barbell-hinge": {
+  "anyOf": [
+   [
+    "barbell"
+   ]
+  ]
+ },
+ "starter-barbell-row": {
+  "anyOf": [
+   [
+    "barbell"
+   ]
+  ]
+ },
+ "starter-leg-press": {
+  "anyOf": [
+   [
+    "machines"
+   ]
+  ]
+ },
+ "starter-chest-press": {
+  "anyOf": [
+   [
+    "machines"
+   ]
+  ]
+ },
+ "starter-machine-row": {
+  "anyOf": [
+   [
+    "machines"
+   ]
+  ]
+ },
+ "starter-leg-curl": {
+  "anyOf": [
+   [
+    "machines"
+   ]
+  ]
+ },
+ "starter-march": {
+  "anyOf": [
+   [
+    "floor"
+   ]
+  ],
+  "perSide": true
+ }
+}
