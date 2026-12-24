@@ -10,6 +10,7 @@ import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { parseUsageLimitsSettings } from './usage-limits/settings.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
+import { reportCrashes } from './safe-output.js';
 import { SettingError, setting } from './startup-settings.js';
 
 function jsonConfiguration(name: string, fallback: unknown): unknown {
@@ -108,6 +109,7 @@ async function start(): Promise<void> {
   process.on('SIGTERM', shutdown);
 }
 
+reportCrashes('Form stopped');
 const args = process.argv.slice(2);
 if (args.length === 0) {
   try { await start(); } catch (error) {

@@ -352,7 +352,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if(!publicLifecycle && isPublicLifecyclePath(c.req.path)) throw new DomainError(501,'staged_account_lifecycle_unavailable');
       return next();
     });
-    app.on(['GET', 'POST'], '/api/auth/*', c => credentialAuthProxy(c.req.raw, { db, auth, registration, providers }));
+    app.on(['GET', 'POST'], '/api/auth/*', c => errorLog.quietly(c, () => credentialAuthProxy(c.req.raw, { db, auth, registration, providers })));
     // Providers authenticate signed deliveries themselves. The Stripe signature
     // covers the exact request bytes. Never decode and reserialize the event.
     if (commerce) app.post('/v1/purchases/web/webhook', async c => {
@@ -370,7 +370,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(staged.status(input.requestId, authorization.slice('DeletionReceipt '.length)));
     });
     app.use('/v1/*', async (c, next) => {
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      const session = await errorLog.quietly(c, () => auth.api.getSession({ headers: c.req.raw.headers }));
       if (!session) throw new DomainError(401, 'unauthenticated');
       if (c.req.method !== 'GET' && c.req.method !== 'OPTIONS') {
         const origin = c.req.header('origin');
@@ -521,7 +521,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const input = await body(c, actionGrantRequest);
       const activeLifecycle = staged;
       return c.json(await activeLifecycle.issueGrant(c.get('accountContext'), input, async () => {
-        const result = await auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } });
+        const result = await errorLog.quietly(c, () => auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } }));
         return result.status === true;
       }), 201);
     });
