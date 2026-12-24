@@ -142,9 +142,14 @@ export function ActivityList({ snapshot, actions }: { snapshot: ActivitySnapshot
     {loading ? <Txt role="body" tone="secondary">Loading…</Txt> : null}
     {snapshot.listStatus === 'ready' && !snapshot.rows.length ? <Txt role="body" tone="secondary">Nothing logged for this day.</Txt> : null}
     {snapshot.listError ? <Notice announce kind="warning" text={snapshot.listError}
-      action={selected ? { label: 'Try again', onPress: () => { void actions.loadDay(selected); } } : null} /> : null}
+      action={selected ? { label: 'Try again', onPress: () => {
+        // A failed next page is asked for again; reloading the day would clear the rows already shown.
+        void (snapshot.rows.length && snapshot.nextCursor ? actions.loadMore() : actions.loadDay(selected));
+      } } : null} /> : null}
     {snapshot.nextCursor ? <ActivityAction secondary label="Show more" busy={snapshot.more} onPress={() => { void actions.loadMore(); }} /> : null}
     {streak ? <Txt role="body">{streak.kind === 'counting' ? `${streak.count} ${streak.unit}. ${streak.through}` : streak.text}</Txt> : null}
+    {state.adherence.status === 'unavailable' && !snapshot.listError ? <Notice announce kind="warning" text={ACTIVITY_COPY.streakError}
+      action={{ label: 'Try again', onPress: () => { void actions.reloadAdherence(); } }} /> : null}
     <Txt role="meta" tone="secondary">{ACTIVITY_COPY.privacy}</Txt>
   </>;
 }
