@@ -76,8 +76,8 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
       if (text === null) return [];
       const commands = parse(text);
       if (!commands) await items.deleteItem(key);
-      // Also lists an item that an earlier version of the app stored without a list.
-      await list(items, scope, key, !!commands);
+      // Also lists an item that an earlier version of the app stored without a list. Failing to must not hide what was read.
+      await list(items, scope, key, !!commands).catch(() => undefined);
       return commands ?? [];
     }),
     save(commands) {

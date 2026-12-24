@@ -723,6 +723,11 @@ test('deleting an account removes its unsent sets from every workout, stops late
   for (const name of [...items.values.keys()].filter(value => value.includes('-index.'))) items.values.delete(name);
   for (const store of [workout('workout-1'), workout('workout-2'), workout('workout-1', 'account-2')]) assert.deepEqual(await store.load(), [command]);
 
+  for (const name of [...items.values.keys()].filter(value => value.includes('-index.'))) items.values.delete(name);
+  assert.deepEqual(await pendingSetStore({ ...scope, sessionId: 'workout-1', accountId: 'account-1' },
+    { ...items, setItem: async () => { throw Error('locked'); } }).load(), [command], 'sets that were read are used even if the list cannot be written');
+  for (const store of [workout('workout-1'), workout('workout-2'), workout('workout-1', 'account-2')]) await store.load();
+
   const failing = { ...items, deleteItem: async () => { throw Error('locked'); } };
   await assert.rejects(clearPendingSets('account-1', scope.baseURL, failing)); assert.equal(records(items).length, 3);
   const saving = workout('workout-2').save([command, { ...command, key: 'key-2' }]);
