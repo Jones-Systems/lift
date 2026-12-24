@@ -1,7 +1,7 @@
 // form-onboarding v1 components OB-01…OB-12 on Open Mat primitives. Values come from tokens only.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View,
+  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View,
   type KeyboardTypeOptions, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
 import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
+import { useFitText } from './fitText';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
 import { L, t } from './tokens';
@@ -49,7 +50,7 @@ export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack
   return (
     <View style={[s.nav, collapse && s.navCollapsed]}>
       {back ? (
-        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={`Back to ${back}`} onPress={onBack}
+        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={back === 'Back' || back === 'Cancel' ? back : `Back to ${back}`} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
           <Icon name="chevron-left" size={L.icon.standard} color={t.color.action} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
@@ -264,16 +265,29 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID 
 
 /* ---------------- OB-11 NumericStepper ---------------- */
 
+/** Two buttons, their gaps and the smallest readable value: what one field has to fit inside its border. */
+const FIELD_CONTENT = 2 * (L.field.controlTarget + L.field.innerGap) + L.field.valueMinWidth;
+/** On a screen narrower than this, a side-by-side pair pushes its buttons through the field borders. */
+const PAIR_MIN_SCREEN = 2 * (L.frame.gutter + L.field.padding + FIELD_CONTENT) + L.field.pairGap;
+
+/** Paired fields stack at large text and on very narrow screens, such as a phone with zoomed display. */
+function useStackedFields() {
+  const { large } = useTextScale();
+  const { width } = useWindowDimensions();
+  return large || width < PAIR_MIN_SCREEN;
+}
+
 export function StepperField({ label, value, onStep, testID, focused, error, errorMessage, full }: {
   label: string; value: string; onStep: (delta: -1 | 1) => void; testID?: string; focused?: boolean; error?: boolean;
   /** Inline message under the field. Also applies the error styling. */
   errorMessage?: string | null; full?: boolean;
 }) {
   const outline = useEssentialOutline();
-  const { large } = useTextScale();
+  const stacked = useStackedFields();
+  const fit = useFitText();
   const withMessage = !!errorMessage;
   // With a message the field sits in a wrapper that takes over the row sizing, so the message stays outside the box.
-  const sizing = [!large && !full && s.fieldFill, full && s.fieldFull];
+  const sizing = [!stacked && !full && s.fieldFill, full && s.fieldFull];
   const field = (
     <View testID={testID} accessibilityLabel={`${label}, ${value}`} accessibilityHint={errorMessage || undefined}
       style={[s.field, outline, ...(withMessage ? [] : sizing), focused && s.fieldFocused, (error || withMessage) && s.fieldError]}>
@@ -281,7 +295,7 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
       <View style={s.fieldRow}>
         <StepButton icon="minus" label={`Decrease ${label}`} onPress={() => onStep(-1)} />
         {/* Only the value is adjustable, so both buttons stay reachable for VoiceOver and Voice Control. */}
-        <View testID={testID ? `${testID}-value` : undefined} style={s.fieldValue} accessible accessibilityRole="adjustable"
+        <View ref={fit} testID={testID ? `${testID}-value` : undefined} style={s.fieldValue} accessible accessibilityRole="adjustable"
           accessibilityLabel={label} accessibilityValue={{ text: value }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => {
@@ -338,8 +352,8 @@ function StepButton({ icon, label, onPress }: { icon: 'minus' | 'plus'; label: s
 }
 
 export function Fields({ children }: { children: ReactNode }) {
-  const { large } = useTextScale();
-  return <View style={[s.fields, large && s.fieldsLarge]}>{children}</View>;
+  const stacked = useStackedFields();
+  return <View style={[s.fields, stacked && s.fieldsStacked]}>{children}</View>;
 }
 
 /* ---------------- switch row (native UISwitch) ---------------- */
@@ -551,7 +565,7 @@ const s = StyleSheet.create({
   segment: { minWidth: L.segmented.segmentMinWidth, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.space.s16 },
   segmentSelected: { backgroundColor: t.color.surface, borderWidth: t.stroke.selection, borderColor: t.color.ink },
   fields: { flexDirection: 'row', gap: L.field.pairGap },
-  fieldsLarge: { flexDirection: 'column' },
+  fieldsStacked: { flexDirection: 'column' },
   field: {
     minHeight: L.field.minHeight, borderWidth: t.stroke.control, borderColor: t.color.controlBorder,
     borderRadius: t.radius.field, borderCurve: 'continuous', padding: L.field.padding,

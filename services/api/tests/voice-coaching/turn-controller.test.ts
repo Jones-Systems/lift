@@ -91,6 +91,7 @@ function fixture() {
       assert.deepEqual(decision, { outcome: 'not_consumed', evidenceId: 'authoritative-evidence-1' });
       events.push('reconcile'); state = 'released'; return snapshot;
     },
+    assertDeliverable() { assert.fail('only a policy with delivery checks the hand-over'); },
   };
   const provider: StandardProvider = {
     enabled: true,
@@ -121,6 +122,8 @@ function fixture() {
   return { actor, scope, abort, intent, settlement, snapshot, handle, events, evidence, usage, trusted, provider, policy, prepareCompletion,
     expire() { activeEpoch = 2; }, seenActors, state: () => state };
 }
+
+const delivery = { deliveredEvidenceId: 'delivered-1', undeliveredEvidenceId: 'undelivered-1' };
 
 test('one reservation, three ordered one-use permits, one aggregate configured settlement', async () => {
   const f = fixture();
@@ -162,7 +165,7 @@ test('aborted admission is rejected even with a no-op injected scope assertion',
 test('replay in every stored state cannot dispatch, recover, or rewrite accounting', async () => {
   for (const state of ['reserved', 'dispatching', 'unknown', 'settled', 'released'] as const) {
     const f = fixture();
-    const controller = createStandardTurnController({ ...f, usage: { ...f.usage,
+    const controller = createStandardTurnController({ ...f, policy: { ...f.policy, delivery }, usage: { ...f.usage,
       reserve() { f.events.push('replay'); return { kind: 'replay', handle: f.handle, state, snapshot: f.snapshot }; },
     } });
     assert.deepEqual(await controller.run(f.scope, audio()), {
@@ -197,7 +200,7 @@ const refusalRows = [
 test('classified ledger refusals name their reason, are not reserved, and never dispatch or account', async () => {
   for (const row of refusalRows) {
     const f = fixture();
-    const controller = createStandardTurnController({ ...f, usage: { ...f.usage,
+    const controller = createStandardTurnController({ ...f, policy: { ...f.policy, delivery }, usage: { ...f.usage,
       reserve() { f.events.push('reserve-refused'); throw new DomainError(row.status, row.code); },
     } });
     assert.deepEqual(await controller.run(f.scope, audio()), {
@@ -228,11 +231,23 @@ test('unclassified reservation failures keep the legacy unresolved result', asyn
   }
 });
 
+test('without a delivery policy, refusals, replays and blank replies keep their original results', async () => {
+  const f = fixture();
+  for (const [reserve, expected] of [
+    [() => { throw new DomainError(503, 'usage_unconfigured'); }, { outcome: { kind: 'not_dispatched', reason: 'usage_reservation_unavailable' }, accounting: 'unresolved' }],
+    [() => ({ kind: 'replay' as const, handle: f.handle, state: 'settled' as const, snapshot: f.snapshot }),
+      { outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay' }],
+  ] as const) assert.deepEqual(await createStandardTurnController({ ...f, usage: { ...f.usage, reserve } }).run(f.scope, audio()), expected);
+  const result = await createStandardTurnController({ ...f, provider: { ...f.provider,
+    complete: async () => ({ kind: 'succeeded', value: ' ' }), synthesize: async () => ({ kind: 'succeeded', value: speech }) } }).run(f.scope, audio());
+  assert.deepEqual([result.outcome.kind, result.accounting], ['succeeded', 'settled']);
+});
+
 test('a refusal message or details never reach the encoded wire result', async () => {
   const marker = 'PRIVATE-MARKER-4f1c';
   for (const row of refusalRows) {
     const f = fixture();
-    const controller = createStandardTurnController({ ...f, usage: { ...f.usage,
+    const controller = createStandardTurnController({ ...f, policy: { ...f.policy, delivery }, usage: { ...f.usage,
       reserve() { throw new DomainError(row.status, row.code, `${marker} message`, { marker }); },
     } });
     const result = await controller.run(f.scope, audio());
@@ -447,7 +462,7 @@ test('repeat execution after settlement returns replay with no cached audio, pre
   assert.equal(first.outcome.kind, 'succeeded'); assert.deepEqual(first.review, fullReview);
   const before = [...f.events];
   assert.deepEqual(await controller.run(f.scope, audio()), {
-    outcome: { kind: 'not_dispatched', reason: 'usage_replay_charged' }, accounting: 'replay',
+    outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay',
   });
   assert.equal(preparations, 1);
   assert.deepEqual(f.events, [...before, 'reserve']);

@@ -71,6 +71,8 @@ export type TrustedUsageControls = Readonly<{
   settle: (handle: UsageReservationHandle, settlement: UsageSettlement) => UsageSnapshot;
   release: (handle: UsageReservationHandle) => UsageSnapshot;
   markUnknown: (handle: UsageReservationHandle) => UsageSnapshot;
+  /** Throws unless the person may still use the operation and the reservation, already `unknown`, still holds its unit. */
+  assertDeliverable: (handle: UsageReservationHandle) => void;
   reconcile: (handle: UsageReservationHandle, evidence: UsageReconciliation) => UsageSnapshot;
 }>;
 

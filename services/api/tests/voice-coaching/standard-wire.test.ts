@@ -20,7 +20,7 @@ test('independent request vector preserves exact view offsets and base64 bytes',
 });
 
 test('all result and accounting discriminants preserve exact optional review', () => {
-  for (const accounting of ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved'] as const) {
+  for (const accounting of ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered'] as const) {
     for (const kind of ['succeeded', 'not_dispatched', 'rejected', 'unknown'] as const) {
       for (const review of [undefined, { transcript: '' }, { transcript: 'É\u0000🧘漢', reply: '' }, { transcript: '\ud800', reply: 'a\n"\\' }]) {
         const outcome: StandardWireResult['outcome'] = kind === 'succeeded'
@@ -99,7 +99,7 @@ test('every reserved usage reason round-trips unchanged at the production text b
 });
 
 test('a usage outcome needs the exact reserved kind, reason and accounting', () => {
-  const accountings = ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved'] as const;
+  const accountings = ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered'] as const;
   for (const [reason, entry] of Object.entries(standardWireUsageReasons)) {
     for (const accounting of accountings) {
       if (accounting === entry.accounting) continue;

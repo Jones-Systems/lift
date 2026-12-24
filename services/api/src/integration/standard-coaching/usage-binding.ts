@@ -23,6 +23,19 @@ export const standardTurnRecovery: UsageRecovery = Object.freeze({ [standardVoic
 
 const identifierPattern = /^[A-Za-z0-9_.:/@+-]{1,160}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
+const intentHashFor = (subjectId: string, requestSha256: string) =>
+  hash(canonical({ v: 1, operation: standardVoiceTurnOperation, subjectId, requestSha256 }));
+
+/** Whether a turn is counted by this ledger, as one message, under the key and request it arrived with. */
+export function usesServerLedger(bindings: Pick<StandardCoachingTurnBindings, 'usage' | 'trusted' | 'policy'>,
+  ledger: Pick<UsageLedger, 'usage' | 'trusted'>, turn: StandardCoachingTurnRequest): boolean {
+  const { usage, trusted, policy } = bindings;
+  if (usage !== ledger.usage || trusted !== ledger.trusted || !policy?.delivery) return false;
+  const { operation, idempotencyKey, intentHash, subjectId, charges } = policy.intent;
+  return operation === standardVoiceTurnOperation && idempotencyKey === turn.idempotencyKey
+    && intentHash === intentHashFor(subjectId, turn.requestSha256)
+    && charges.length === 1 && charges[0]!.metric === 'coach_messages' && charges[0]!.amount === 1;
+}
 
 export function createStandardTurnUsageBinding(options: Readonly<{
   ledger: Pick<UsageLedger, 'usage' | 'trusted'>;
@@ -43,7 +56,7 @@ export function createStandardTurnUsageBinding(options: Readonly<{
     policy: {
       intent: {
         operation: standardVoiceTurnOperation, idempotencyKey,
-        intentHash: hash(canonical({ v: 1, operation: standardVoiceTurnOperation, subjectId, requestSha256 })),
+        intentHash: intentHashFor(subjectId, requestSha256),
         subjectId, charges: [{ metric: 'coach_messages', amount: 1 }], dispatchStages: [...standardTurnStages],
       },
       delivery: { deliveredEvidenceId: standardDeliveredEvidenceId, undeliveredEvidenceId: standardUndeliveredEvidenceId },

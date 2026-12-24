@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ReduceMotion } from 'react-native-reanimated';
+import { icons as openMatIcons } from '../../src/variants/a/assets/generatedicons';
 import { hasIcon, Icon, iconNames, semanticIcon } from '../../src/features/shared/icons';
 import { figureMovementFor, PaperFigure } from '../../src/features/shared/illustration';
 import { fadeTiming, haptic, motionDuration, springConfig, staggerDelay, timingConfig } from '../../src/features/shared/motion';
@@ -70,6 +71,13 @@ describe('useReduceMotion', () => {
 });
 
 describe('icons', () => {
+  test('every stroke in the generated icons has coordinates, so no part of a symbol goes missing', () => {
+    const required: Record<string, string[]> = { path: ['d'], line: ['x1', 'y1', 'x2', 'y2'], circle: ['cx', 'cy', 'r'], rect: ['x', 'y', 'width', 'height'] };
+    const incomplete = Object.entries(openMatIcons).flatMap(([name, icon]) => (icon.elements as readonly Record<string, unknown>[])
+      .filter(el => (required[String(el.tag)] ?? ['tag-is-drawable']).some(key => el[key] === undefined)).map(() => name));
+    expect(incomplete).toEqual([]);
+  });
+
   test('every listed icon renders, semantic choices are drawable, and icons are decorative unless labelled', async () => {
     await render(
       <View>

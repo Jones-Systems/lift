@@ -1,6 +1,7 @@
 # Coaching usage limits
 
-Off by default. With no setting, the server counts nothing and `GET /v1/usage` returns 404.
+Off by default. With no setting, the server counts nothing, coaching behaves as it did before limits existed, and
+`GET /v1/usage` returns 404. Having the usage tables installed does not change that.
 
 ## Turning limits on
 
@@ -30,15 +31,21 @@ Every value is required and none has a default. `live_voice_ms` must be exactly 
 the ledger already enforces. One set of limits applies to every account that holds the capability.
 
 This setting limits coaching; it does not switch coaching on. The composition that mounts the coaching provider
-receives the server's ledger in `forTurn(scope, turn, ledger)` and passes it to `createStandardTurnUsageBinding`.
+receives the server's ledger in `forTurn(scope, turn, ledger)`, passes it to `createStandardTurnUsageBinding` and declares
+`accounting: 'server_ledger'`. With limits on, the server refuses to start without that declaration, or with a coaching
+deadline over five minutes, and it refuses any turn that is not counted with its own ledger.
 The deployed server has no such composition yet, and the `FORM_RUNTIME_MODULES` startup path refuses one.
 
 ## What counts
 
 - One coaching message is charged after the coach's written reply has been handed to the person's connection, even if its
-  speech could not be made.
+  speech could not be made. The reply says `delivered`, not `settled`: it leaves before the charge is saved, so it cannot
+  confirm the charge.
 - A turn that hands over no written reply is not charged: it failed, came back blank, was cancelled, ran past the
   deadline, lost its sign-in, was cut off by a crash or restart, or its reply was too large to send.
+- The person's sign-in, right to coaching and deadline are checked again just before the first and the last piece of the
+  reply are sent. If one no longer holds, the connection is cut before the unit is given back, so the reply never
+  completes. The person may already have received the earlier part of a large reply; that part is free.
 - When the server cannot tell, the person is not charged. A crash just after the reply was sent makes that reply free.
 - A turn holds its unit while it runs, so two turns at once cannot both use the last one. Cancelling gives it back at
   once, even if the provider never finishes; a result that arrives later is ignored.
@@ -55,7 +62,8 @@ The exact order of the database writes is at the top of `src/usage-limits/ledger
 A turn cut off by a crash keeps holding its unit until it is closed without a charge. Another server may close it only
 when the first is proven stopped, which the exclusive lock of `FORM_RUNTIME_MODULES` shows at startup, or when the turn is
 older than five minutes, the longest deadline a coaching turn may have. That check runs at startup, when the person asks
-again or opens their usage, and when their account is deleted. It runs with limits off too, so an old turn cannot block
+again or opens their usage, and when their account is deleted. If it fails while an account is being disabled, the account
+stays disabled and the deletion tries again. It runs with limits off too, so an old turn cannot block
 account deletion for longer than that.
 
 ## When limits reset
