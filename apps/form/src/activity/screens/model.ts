@@ -1,8 +1,7 @@
 // Activity screens: pure presentation model (no React, no network, no storage).
 // Mirrors docs/workstreams/form-accounts-onboarding/continuation/activity/ui/design/v1 (DRAFT) and its
 // copy.md. It formats authoritative Activity data for display only: it never computes adherence, streaks,
-// calendars or parser results (those come from ActivityResources and ../drafts). Production screens built on
-// this model wait for a READY design package.
+// calendars or parser results (those come from ActivityResources and ../drafts). Screens: ../presentation.
 import type { AppMode } from '../../api/domain';
 import type {
   ActivityCalendar, ActivityCapabilities, ActivityPlanTarget, Adherence, AdherenceDay, DayExpectation, Distance, Load,
