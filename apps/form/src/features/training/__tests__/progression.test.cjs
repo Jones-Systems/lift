@@ -51,7 +51,13 @@ test('a suggested barbell weight is never below the empty bar, unless the person
   // A lighter bar shows up more than once. One light entry is as likely to be a typing slip.
   assert.deepEqual(pick(bar([ago(90, 15, 10, 10), ago(80, 15, 10, 10), ...top(20, 43)])), ['much_lighter', 15, undefined]);
   assert.deepEqual(pick(bar([ago(90, 2, 10, 10), ...top(20, 43)])), ['same', 20, undefined]);
+  assert.deepEqual(pick(bar([ago(90, 2, 10, 10), ago(80, 5, 10, 10), ...top(20, 43)])), ['same', 20, undefined]);
   assert.deepEqual(pick(bar(top(15, 43))), ['same', 15, undefined]);
+  // A failed increase never goes back to a weight no ordinary bar has, and a light last entry is asked about, not reused.
+  assert.deepEqual(pick(bar([ago(6, 15, 10, 10, 10), ago(3, 20, 7, 6, 5)])), ['same', 20, undefined]);
+  const slip = [ago(6, 20, 10, 10, 10), ago(3, 2, 10, 10, 10)];
+  assert.equal(bar(slip).weightKg, null);
+  assert.match(nextLine(bar(slip), 'weight', target, slip[1], kg => `${kg} kg`), /2 kg is less than most empty bars\. Check it/);
   assert.deepEqual(['Whole bar', 'Each dumbbell', 'Machine setting', undefined].map(label => lightestKg(label, 'kg')), [20, 0, 0, 0]);
   assert.equal(lightestKg('Whole bar', 'lb'), 45 * 0.45359237);
 });
@@ -133,6 +139,12 @@ test('moving a movement between two starter workouts does not swap or drop a tur
   assert.equal(nextWorkout(all, [done('a1', 1), done('a2', 2)]).id, 'a3');
   assert.equal(nextWorkout(all, []).id, 'a1');
   assert.equal(nextWorkout(all, [done('a2', 2), done('a3', 3)]).id, 'a1');
+});
+
+test('a second starter week saved in the same moment does not mix with the newest one', () => {
+  const both = ['b', 'a'].flatMap((week, i) => [2, 3, 1].map((place, j) => ({ ...saved(place, { week }), createdAt: `2026-06-01T00:00:0${i}.${j}00Z` })));
+  assert.equal(nextWorkout([both[5], ...both.slice(0, 5)], [done('a1', 1)]).id, 'a2');
+  assert.equal(nextWorkout([both[5], ...both.slice(0, 5)], [done('a1', 1), done('a2', 2), done('a3', 3)]).id, 'a1');
 });
 
 test('archiving a starter workout does not bring back one from an older week', () => {

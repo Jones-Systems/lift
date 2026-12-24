@@ -8,7 +8,7 @@ export type NextAction = 'find_weight' | 'same' | 'more_reps_beyond_range' | 'of
   | 'lighter' | 'much_lighter' | 'harder_version' | 'easier_version';
 /** `weightKg` is what the app fills in. `offerKg` is only suggested, on the condition that last time felt comfortable. */
 export type NextTarget = Readonly<{ action: NextAction; weightKg: number | null; aim: number; reason: NextReason; offerKg?: number }>;
-export type NextReason = 'first' | 'building' | 'ready' | 'stopped_early' | 'one_hard' | 'two_hard' | 'step_too_big' | 'short_break' | 'break' | 'long_break' | 'unclear';
+export type NextReason = 'first' | 'building' | 'ready' | 'stopped_early' | 'one_hard' | 'two_hard' | 'step_too_big' | 'short_break' | 'break' | 'long_break' | 'unclear' | 'below_bar';
 
 const DAY = 86_400_000;
 const tidy = (kg: number) => Math.round(kg * 1000) / 1000;
@@ -30,9 +30,10 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   if (!last || last !== records.at(-1)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'first' };
   const weight = workingWeight(last.sets, repMin), at = kind === 'weight' ? weight : null;
   const result = (action: NextAction, reason: NextReason, aim: number, weightKg: number | null = at): NextTarget => ({ action, reason, aim, weightKg });
-  // Someone who has lifted less than an ordinary empty bar in two workouts has a lighter one. Once could be a typing slip.
-  const lightestTwice = usable.map(record => Math.min(...record.sets.map(set => set.weightKg))).sort((a, b) => a - b)[1] ?? lightest;
-  const floor = Math.max(stepKg, Math.min(lightest, lightestTwice));
+  // Someone who has lifted the same weight below an ordinary empty bar in two workouts has a lighter bar. Once could be a typing slip.
+  const used = usable.map(record => new Set(record.sets.map(set => set.weightKg)));
+  const lighterBars = used.flatMap((weights, i) => [...weights].filter(kg => kg < lightest && used.some((other, j) => j > i && other.has(kg))));
+  const floor = Math.max(stepKg, Math.min(lightest, ...lighterBars));
   const easier = (share: number, reason: NextReason): NextTarget => kind !== 'weight' ? result('easier_version', reason, repMin)
     : weight <= floor ? result('same', reason, repMin)
       : result(share > 0.15 ? 'much_lighter' : 'lighter', reason, repMin, Math.max(floor, Math.min(tidy(weight - stepKg), downTo(weight * (1 - share), stepKg))));
@@ -43,6 +44,7 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   // A jump this large is more likely a slip in the log than a real lift, so nothing is built on it, even after a break.
   if (kind === 'weight' && heaviest > (before ? 1.5 * Math.max(...before.sets.map(set => set.weightKg)) : 3 * Math.min(...last.sets.map(set => set.weightKg))))
     return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'unclear' };
+  if (kind === 'weight' && weight < Math.min(lightest, ...lighterBars)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'below_bar' };
   if (days >= 42) return easier(0.2, 'break');
   if (days >= 21) return easier(0.1, 'break');
 
@@ -56,7 +58,7 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
     // An increase that went badly is undone at once; otherwise one hard day changes nothing.
     const misses = last.sets.filter(set => set.reps < repMin).length;
     if (kind === 'weight' && before && workingWeight(before.sets, repMin) < weight && (misses > 1 || lowest < repMin - 2))
-      return result('lighter', 'two_hard', repMin, workingWeight(before.sets, repMin));
+      return weight <= floor ? result('same', 'two_hard', repMin) : result('lighter', 'two_hard', repMin, Math.max(floor, workingWeight(before.sets, repMin)));
     if (same && missed(before)) return easier(0.1, 'two_hard');
     return result('same', 'one_hard', repMin);
   }
@@ -133,6 +135,8 @@ export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history
     ?? history.flatMap(row => row.planId === plan.id && row.planSnapshot ? starterPlace(row.planSnapshot.items) ?? [] : [])[0] ?? null);
   const of = known.find(Boolean)?.of;
   if (!of) return first;
+  // Two weeks saved in the same moment: only the newest one counts.
+  known.splice(0, week.length - of); week.splice(0, week.length - of);
   // The first workout is saved last. Workouts that lost their place take the free ones in that order.
   const free = [...Array.from({ length: of - 1 }, (_, i) => i + 2), 1].filter(place => !known.some(row => row?.place === place));
   const finished = (plan: P) => history.reduce((latest, row) =>
@@ -146,6 +150,7 @@ export function nextLine(next: NextTarget, kind: LiftKind, target: LiftTarget, l
   if (next.reason === 'first' || !last) return null;
   const { repMin, repMax } = target;
   if (next.reason === 'unclear') return 'Last time’s weight looks unusually high. Check it, and start light today.';
+  if (next.reason === 'below_bar') return `${load(Math.min(...last.sets.map(set => set.weightKg)))} is less than most empty bars. Check it, and count the bar in the weight.`;
   if (next.reason === 'long_break') return `It has been a while, so ${kind === 'weight' ? 'find your weight again from light' : 'start with an easier version'}. You may regain strength faster than when you first started.`;
   const reps = last.sets.map(set => set.reps).join(', ');
   const weights = new Set(last.sets.map(set => set.weightKg));
