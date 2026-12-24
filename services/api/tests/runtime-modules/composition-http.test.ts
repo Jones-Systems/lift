@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { connect, createServer as listen, type AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { localDate, type ActivityEntry } from '../../src/activity/index.js';
 import { createSubjectEligibilityProvider } from '../../src/server.js';
 import { createSourceRequestFactories } from '../../src/lifecycle/request-factories.js';
 import { assertActive, withActiveWrite, adultEligibility } from '../../src/lifecycle/guards.js';
 import { personalFields, unknownLoad } from '../activity/fixture.js';
-import { deployment, provision, start, users, request, boardInput, origin, type User } from './fixture.js';
+import { deployment, provision, start, users, request, boardInput, origin, secret, type Deployment, type User } from './fixture.js';
 import {usefulActivity,paused} from './http-fixture.js';
 test('maintained auth plus durable witness actual16 supports useful isolated Activity and private pending board',async t=>{
  const d=await deployment(t);await provision(d);const {server,owner}=await start(d);const [a,b]=await users(server);
@@ -57,4 +61,32 @@ test('streamed B4 enrollment retains A while B reads and late minor profile deni
  assert.equal((await request(server,'/v1/community/me/matching',b)).status,200);
  const profile=await (await request(server,'/v1/me/profile',a)).json() as {revision:number};assert.equal((await request(server,'/v1/me/profile',a,'PATCH',{expectedRevision:profile.revision,age:17})).status,200);
  slow.finish();assert.equal((await slow.pending).status,403);assert.equal((server.db.prepare('SELECT count(*) n FROM community_match_enrollments').get() as {n:number}).n,0);
+});
+
+// Known fault, saved before its fix, which belongs in cli.ts and server.ts once the open changes to them have merged.
+async function serve(t: TestContext, d: Deployment) {
+  const probe = listen().listen(0, '127.0.0.1'); await once(probe, 'listening');
+  const { port } = probe.address() as AddressInfo; probe.close(); await once(probe, 'close');
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/cli.js', import.meta.url))], { stdio: 'ignore', env: {
+    FORM_DATABASE_PATH: d.path, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: `http://127.0.0.1:${port}`, FORM_PORT: String(port),
+    FORM_RUNTIME_MODULES: JSON.stringify(d.configuration) } });
+  t.after(() => { child.kill('SIGKILL'); });
+  const exited = once(child, 'exit').then(([code]) => code as number | null);
+  for (let tries = 0; tries < 150 && child.exitCode === null; tries++) {
+    const ready = await fetch(`http://127.0.0.1:${port}/health`, { headers: { connection: 'close' } }).then(response => response.ok, () => false);
+    if (ready) return { port, stop: () => { child.kill('SIGTERM'); return exited; } };
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  return assert.fail('the server did not start');
+}
+test('the server starts again after a normal stop while a phone is still sending a request', async t => {
+  const d = await deployment(t); await provision(d);
+  const first = await serve(t, d);
+  const phone = connect(first.port, '127.0.0.1'); phone.on('error', () => {}); t.after(() => { phone.destroy(); });
+  phone.write(`POST /api/auth/sign-in/email HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{"email":"`);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const code = await first.stop();
+  const second = await serve(t, d);
+  assert.equal(await second.stop(), 0);
+  assert.equal(code, 0);
 });

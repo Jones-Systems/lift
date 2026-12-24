@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createServer, type FormServer, type ServerConfig } from '../../src/server.js';
 import type { SocialProviders } from '../../src/auth.js';
 import type { CredentialMailInput, CredentialMailStatus } from '../../src/credentials/mail.js';
+import Database from 'better-sqlite3';
 import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from '../template-db.js';
 
 const baseURL = 'http://127.0.0.1:47832';
@@ -449,3 +450,60 @@ test('the proxy setting can read x-real-ip, and forwarded addresses are ignored 
     assert.equal(await askForReset(f, proxyAddress, { 'x-forwarded-for': '198.51.100.9' }), 429);
   }, { credentialMail: resetMail }, { seeded: true });
 });
+
+// Known faults, saved before their fixes. Both wait for the account deletion change, which edits the same files.
+const other = 'joining@synthetic.invalid';
+const twoPeople: Partial<ServerConfig> = { registration: { mode: 'allowlist', emails: [email, other] } };
+/**
+ * A save is authorized, then its body arrives while someone else's sign-up is hashing a password, as on a slow phone.
+ * The save may wait for the sign-up, which goes on shortly afterwards. Reports what a second connection sees at the reply.
+ */
+async function saveDuringSignup(f: Fixture, signupFails: boolean) {
+  const { token } = await f.signup();
+  assert.equal((await f.request('/v1/me', undefined, token)).status, 200);
+  const { revision } = (await f.request('/v1/me/profile', undefined, token)).body;
+  const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
+  const signal = () => { let fire = () => {}; const reached = new Promise<void>(resolve => { fire = resolve; }); return { fire, reached }; };
+  const hashing = signal(), resumed = signal(), authorized = signal();
+  const { getSession } = f.backend.auth.api;
+  f.backend.auth.api.getSession = (async (input: Parameters<typeof getSession>[0]) => {
+    try { return await getSession(input); } finally { authorized.fire(); }
+  }) as typeof getSession;
+  const text = JSON.stringify({ expectedRevision: revision, name: 'Saved name' });
+  let sendBody = () => {};
+  const body = new ReadableStream<Uint8Array>({ start(controller) {
+    sendBody = () => { controller.enqueue(new TextEncoder().encode(text)); controller.close(); };
+  } });
+  const saving = f.backend.handleRequest(new Request(`${baseURL}/v1/me/profile`, { method: 'PATCH', body, duplex: 'half',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': String(text.length) } } as RequestInit), peerAddress);
+  await authorized.reached; f.backend.auth.api.getSession = getSession;
+  hasher.hash = async value => {
+    hashing.fire(); await resumed.reached;
+    if (signupFails) throw new Error('synthetic sign-up failure');
+    return hash(value);
+  };
+  const signup = f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  await hashing.reached;
+  setTimeout(resumed.fire, 200); sendBody();
+  assert.equal((await saving).status, 200);
+  const outside = new Database(f.backend.db.name, { readonly: true });
+  const stored = outside.prepare("SELECT json_extract(data,'$.name') FROM documents WHERE kind='profile'").pluck().get(); outside.close();
+  assert.equal((await signup).status === 200, !signupFails);
+  return { stored, later: (await f.request('/v1/me/profile', undefined, token)).body.name };
+}
+
+test('a save is stored before it is confirmed, even while someone else is signing up', () => fixture(async f => {
+  assert.equal((await saveDuringSignup(f, false)).stored, 'Saved name');
+}, twoPeople));
+
+test("a confirmed save survives someone else's sign-up failing", () => fixture(async f => {
+  assert.equal((await saveDuringSignup(f, true)).later, 'Saved name');
+}, twoPeople));
+
+test('settings open for a person whose sign-in provider sent no name', () => fixture(async f => {
+  const { token, body } = await f.signup();
+  f.backend.db.prepare('UPDATE "user" SET name=? WHERE id=?').run('', body.user.id);
+  assert.equal((await f.request('/v1/me', undefined, token)).status, 200);
+  const settings = await f.request('/v1/me/settings', undefined, token);
+  assert.equal(settings.status, 200, settings.text);
+}));
