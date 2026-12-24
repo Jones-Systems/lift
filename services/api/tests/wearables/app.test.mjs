@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHealthImport } from '../../../../apps/form/src/wearables/importer.ts';
 import { normalizeNative, asleepSeconds } from '../../../../apps/form/src/wearables/normalize.ts';
+import { unavailableHealthNative } from '../../../../apps/form/src/wearables/native.ts';
 import { createHealthApi } from '../../../../apps/form/src/wearables/api.ts';
 import { journalFake } from './upload-intents/journal.mjs';
 import { harness,ctxA,ctxB } from './support.mjs';
@@ -87,4 +88,32 @@ test('a tombstone-only page reports complete because deletions were read and upl
  const h=setup(async()=>({records:[],tombstones:structuredClone(tombstones),anchor:'a1',more:false,logicalBucketsComplete:true}));
  assert.deepEqual(await createHealthImport(h.options).refresh(input),{status:'complete',pages:1});
  assert.equal(h.calls.length,1);assert.deepEqual(h.calls[0].page.batch,[]);assert.deepEqual(h.calls[0].page.tombstones,tombstones);
+});
+
+test('a workout survives a lost reply, a re-read and a retry as one record, and disconnecting stops every later write',async()=>{
+ const h=harness(),day=['2026-10-09','2026-10-10'];
+ const workout={...nativeRecord(),id:'hk1-workout',type:'workouts',kind:'workout',originalId:'invented-workout',values:[{metric:'workout_duration',value:1800,unit:'s',aggregation:'sum'}]};
+ let connected=true,lose=true,keys=0,anchor=0,prompts=0;const pages=[];
+ const options={configured:true,journal:journalFake().journal,reconcileCheckpoint:async(_binding,ack)=>({cursor:ack.cursor}),
+  session:{accountId:ctxA.accountId,sessionGeneration:'s1',isCurrentSession:()=>true},consentCurrent:()=>connected,newKey:()=>`workout-key-${++keys}`,onUnresolved(){},isUnknown:()=>true,
+  native:{availability:async()=> 'available',requestRead:async()=>{prompts++;return 'prompted';},cancelAll:async()=>{},
+   query:async()=>({records:[structuredClone(workout)],tombstones:[],anchor:`workout-${++anchor}`,more:false,logicalBucketsComplete:true})},
+  api:{importPage:async(page,key)=>{pages.push({page,key});const ack=h.service.ingest(ctxA,key,page);if(lose){lose=false;throw Error('lost');}return ack;},
+   disconnect:async(value,key)=>h.service.disconnect(ctxA,key,value)}};
+ const importer=createHealthImport(options),stream=JSON.stringify(['healthkit-v1','workouts',input.from,input.to]);
+ const workouts=()=>h.store.measures(ctxA,...day,100).filter(v=>v.metric==='workout_duration');
+ assert.equal(prompts,0);
+ assert.equal((await importer.refresh({...input,type:'workouts'})).status,'unknown');assert.equal(workouts().length,1);
+ assert.equal((await importer.retryUnknown()).status,'complete');assert.deepEqual(pages[0],pages[1]);assert.equal(workouts().length,1);
+ await importer.refresh({...input,type:'workouts',cursor:h.store.cursor(ctxA,'hk',1,stream)});
+ assert.notEqual(pages[2].key,pages[1].key);assert.equal(workouts().length,1);assert.equal(workouts()[0].value,1800);
+ const disconnecting=importer.disconnect({connectionId:'hk',generation:1},'disconnect-key');connected=false;await disconnecting;
+ assert.equal(workouts().length,0);const asked=prompts;
+ await assert.rejects(importer.refresh({...input,type:'workouts'}),/health_import_reconciliation_required/);
+ assert.throws(()=>h.service.ingest(ctxA,'late-key',{...pages[2].page,pageId:'late-page'}),{code:'health_connection_changed'});
+ assert.equal(workouts().length,0);assert.equal(pages.length,3);assert.equal(prompts,asked);
+});
+test('an installed app without the phone component reports unavailable without asking, reading or uploading',async()=>{
+ const h=setup(async()=>{throw Error('must not query');});h.options.native={...unavailableHealthNative,requestRead:async()=>{throw Error('must not ask');}};
+ assert.deepEqual(await createHealthImport(h.options).refresh(input),{status:'unavailable',pages:0});assert.equal(h.calls.length,0);
 });
