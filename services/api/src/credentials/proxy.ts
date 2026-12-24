@@ -8,7 +8,7 @@ import { DomainError } from '../errors.js';
 import { assertPrincipalActive } from '../lifecycle/guards.js';
 import { isPhoneEmail } from '../phone/index.js';
 import { googleChallengePath, googleChallengeRequest, googleProof, takeGoogleSessionId } from './google.js';
-import { credentialMailFor, eligibleCredential } from './mail.js';
+import { credentialMailFor, eligibleCredential, resendEmailChange } from './mail.js';
 
 const email = z.email().max(254), password = z.string().min(12).max(128), currentPassword = z.string().min(1).max(128);
 const otp = z.string().regex(/^[0-9]{8}$/), empty = z.object({}).strict();
@@ -100,6 +100,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         if (!permitted) return result = json({ code: 'TOO_MANY_REQUESTS' }, 429);
         try { await deps.auth.api.verifyPassword({ headers: request.headers, body: { password: input!.currentPassword as string } }); }
         catch { return result = json({ code: 'INVALID_PASSWORD', message: 'Invalid password' }, 400); }
+        if (await resendEmailChange(deps.db, deps.auth, before.user.email, input!.newEmail as string)) return result = json({ success: true });
         input = { newEmail: input!.newEmail };
       }
     }

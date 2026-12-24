@@ -108,6 +108,7 @@ test('an unconfirmed change offers sign-in or a new code instead of repeating it
   expect(await screen.findByRole('header', { name: 'Try your new password' })).toBeTruthy();
   expect(screen.queryByText('Change password')).toBeNull();
   await act(async () => { jest.advanceTimersByTime(60_000); });
+  f.replies[requestPath] = lost;
   await press('Send a new code');
   expect(await screen.findByRole('header', { name: 'Choose a new password' })).toBeTruthy();
   expect(screen.getByLabelText('8-digit code').props.value).toBe('');
@@ -119,11 +120,14 @@ test('an unconfirmed change offers sign-in or a new code instead of repeating it
   expect(screen.queryByTestId('a-email-notice')).toBeNull();
 });
 
-test('a failed code request says why, and Back starts over with the email kept', async () => {
+test('a lost reply still offers code entry, a refusal says why, and Back starts over with the email kept', async () => {
   const f = await mount('verified');
   await type('Email', email); await press('Forgot password?');
   f.replies[requestPath] = lost; await press('Email me a code');
-  expect(await screen.findByText('We couldn’t confirm the code was sent. Check your connection, then try again.')).toBeTruthy();
+  expect(await screen.findByText('We couldn’t confirm the code was sent. If it arrives, enter it here. If not, send a new one.')).toBeTruthy();
+  expect(screen.getByLabelText('8-digit code')).toBeTruthy();
+  expect(button('Send a new code').props.accessibilityState).toMatchObject({ disabled: false });
+  await press('Back to Email');
   f.replies[requestPath] = () => json({}, 429); await press('Email me a code');
   expect(await screen.findByText('Too many requests. Try again in a few minutes.')).toBeTruthy();
   f.replies[requestPath] = () => json({ success: true }); await press('Email me a code');

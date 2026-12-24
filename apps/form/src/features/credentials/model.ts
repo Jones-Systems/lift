@@ -13,7 +13,7 @@ export type CredentialTransition =
 type State = Readonly<{ status: CredentialStatus; issue: CredentialIssue | null; notice: string | null }>;
 export type ForgotPasswordState = State & Readonly<{
   step: 'email' | 'code' | 'done'; email: string; resendAt: number;
-  /** The reset itself may have happened. An unconfirmed code request leaves this false, so an earlier code still works. */
+  /** The reset itself may have happened. Only asking for another code clears this; nothing repeats the reset by itself. */
   resetUnconfirmed: boolean;
 }>;
 export type ChangePasswordState = State & Readonly<{ sessionReplaced: boolean }>;
@@ -92,9 +92,10 @@ export function createForgotPasswordController(port: CredentialsPort, now: () =>
       const result = await port.requestPasswordReset({ email: target });
       if (!state.current(g)) return;
       state.update({ ...resultState(result, 'If this email has a Form password, an 8-digit code is on its way. It works for 10 minutes.',
-        'We couldn’t confirm the code was sent. Check your connection, then try again.'), email: target,
-        step: result.status === 'saved' ? 'code' : before.step,
-        ...(result.status === 'saved' ? { resetUnconfirmed: false, resendAt: now() + 60000 } : {}) });
+        'We couldn’t confirm the code was sent. If it arrives, enter it here. If not, send a new one.'), email: target,
+        // A lost reply may still have sent a code, so it opens code entry too, and leaves resending available at once.
+        ...(result.status === 'failed' ? {} : { step: 'code' as const, resetUnconfirmed: false }),
+        ...(result.status === 'saved' ? { resendAt: now() + 60000 } : {}) });
     },
     async submit(otp: string, password: string): Promise<void> {
       const before = state.snapshot();

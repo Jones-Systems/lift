@@ -15,7 +15,8 @@ const password = 'Synthetic-original-password', nextPassword = 'Synthetic-replac
 type Delivery = { path: string; headers: IncomingHttpHeaders; body: Record<string, unknown> };
 
 /** A real HTTP mail server on loopback. Only the provider's origin is swapped, so its path, headers and body stay under test. */
-async function mailServer(t: TestContext, reply: { status: number; body?: string } | 'hang' = { status: 200 }) {
+async function mailServer(t: TestContext, initial: { status: number; body?: string } | 'hang' = { status: 200 }) {
+  let reply = initial;
   const deliveries: Delivery[] = [], hosts: string[] = [], reports: string[] = [];
   let arrived = () => {};
   const listener = createHttpServer(async (request, response) => {
@@ -32,8 +33,11 @@ async function mailServer(t: TestContext, reply: { status: number; body?: string
   };
   const mail = (config: Partial<CredentialMailConfiguration> = {}, timeoutMs?: number) => createCredentialMail({ apiKey, from, ...config },
     { fetcher, report: line => reports.push(line), ...(timeoutMs ? { timeoutMs } : {}) });
-  const next = () => new Promise<void>(resolve => { arrived = resolve; });
-  return { deliveries, hosts, reports, mail, next };
+  const next = () => new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('No mail reached the synthetic server within 5 seconds')), 5000);
+    arrived = () => { clearTimeout(timer); resolve(); };
+  });
+  return { deliveries, hosts, reports, mail, next, answer: (value: typeof initial) => { reply = value; } };
 }
 
 const reset = { email: member, otp: '12345678', type: 'forget-password' } as const;
@@ -73,7 +77,7 @@ test('mail configuration is strict and defaults only the provider', () => {
     assert.equal(credentialMailConfiguration.safeParse(invalid).success, false, JSON.stringify(invalid));
 });
 
-test('an emailed code resets the password, ends every session, and never shows which emails have an account', async t => {
+async function deployment(t: TestContext) {
   const f = await mailServer(t);
   const root = mkdtempSync(join(tmpdir(), 'credential-mail-'));
   const server = await createServer({ dbPath: join(root, 'synthetic.sqlite'), baseURL: origin, secret,
@@ -89,6 +93,13 @@ test('an emailed code resets the password, ends every session, and never shows w
   const submit = (email: string, otp: string, peer?: string) =>
     request('/api/auth/email-otp/reset-password', { email, otp, password: nextPassword }, peer ? { peer } : {});
   const signup = await request('/api/auth/sign-up/email', { email: member, password, name: 'Synthetic member' });
+  const codeIn = (delivery: Delivery) => /\n(\d{8})\n/.exec(String(delivery.body.TextBody))![1]!;
+  return { ...f, request, signIn, submit, signup, codeIn };
+}
+const wrongFor = (code: string) => code === '00000000' ? '11111111' : '00000000';
+
+test('an emailed code resets the password, ends every session, and never shows which emails have an account', async t => {
+  const f = await deployment(t), { request, signIn, submit, signup, codeIn } = f;
   const other = await signIn(password);
   assert.ok(signup.token && other.token);
 
@@ -98,9 +109,9 @@ test('an emailed code resets the password, ends every session, and never shows w
   const unknown = await request('/api/auth/email-otp/request-password-reset', { email: stranger });
   assert.equal(known.status, 200); assert.equal(known.text, '{"success":true}'); assert.deepEqual(unknown, known);
   assert.equal(f.deliveries.length, 1); assert.equal(f.deliveries[0]!.body.To, member);
-  const code = /\n(\d{8})\n/.exec(String(f.deliveries[0]!.body.TextBody))![1]!;
+  const code = codeIn(f.deliveries[0]!);
 
-  assert.equal((await submit(member, code === '00000000' ? '11111111' : '00000000')).status, 400);
+  assert.equal((await submit(member, wrongFor(code))).status, 400);
   assert.equal((await submit(member, code)).status, 200);
   for (const token of [signup.token, other.token]) assert.equal((await request('/v1/me', undefined, { token })).status, 401);
   assert.equal((await signIn(password)).status, 401);
@@ -117,4 +128,47 @@ test('an emailed code resets the password, ends every session, and never shows w
   assert.deepEqual(forMember, forStranger);
   assert.equal(forMember[0]!.status, 400); assert.equal(forMember.at(-1)!.status, 429);
   assert.deepEqual(f.reports, []);
+});
+
+for (const attempt of ['refused', 'limited'] as const) test(`a ${attempt} resend leaves the delivered code working with its used attempts`, async t => {
+  const f = await deployment(t), ask = (peer: string) => f.request('/api/auth/email-otp/request-password-reset', { email: member }, { peer });
+  const first = f.next(); await ask('192.0.2.40'); await first;
+  const code = f.codeIn(f.deliveries[0]!);
+  assert.equal((await f.submit(member, wrongFor(code))).status, 400);
+  if (attempt === 'refused') { f.answer({ status: 422 }); const second = f.next(); await ask('192.0.2.41'); await second; }
+  else {
+    // Three sends an hour reach the provider; the fourth and fifth are silently withheld.
+    for (let i = 1; i < 5; i++) assert.equal((await ask(`192.0.2.${40 + i}`)).text, '{"success":true}');
+    assert.equal(f.deliveries.length, 3); assert.ok(f.deliveries.every(delivery => f.codeIn(delivery) === code));
+  }
+  assert.equal((await f.submit(member, wrongFor(code))).status, 400);
+  assert.equal((await f.submit(member, code)).status, 200);
+  assert.equal((await f.signIn(nextPassword)).status, 200);
+});
+
+test('resending never adds attempts, and an exhausted code is replaced by a different one', async t => {
+  const f = await deployment(t), ask = (peer: string) => f.request('/api/auth/email-otp/request-password-reset', { email: member }, { peer });
+  const first = f.next(); await ask('192.0.2.50'); await first;
+  const code = f.codeIn(f.deliveries[0]!);
+  for (let i = 0; i < 2; i++) await f.submit(member, wrongFor(code));
+  const second = f.next(); await ask('192.0.2.51'); await second;
+  await f.submit(member, wrongFor(code));
+  const third = f.next(); await ask('192.0.2.52'); await third;
+  const replacement = f.codeIn(f.deliveries[2]!); assert.notEqual(replacement, code);
+  assert.equal((await f.submit(member, code)).status, 400);
+  assert.equal((await f.submit(member, replacement)).status, 200);
+});
+
+test('a refused email-change resend leaves the delivered code working with its used attempts', async t => {
+  const f = await deployment(t), token = f.signup.token!, newEmail = 'moved@synthetic.invalid';
+  const ask = () => f.request('/api/auth/email-otp/request-email-change', { newEmail, currentPassword: password }, { token });
+  const confirm = (otp: string) => f.request('/api/auth/email-otp/change-email', { newEmail, otp }, { token });
+  const first = f.next(), asked = await ask(); await first;
+  const code = f.codeIn(f.deliveries[0]!);
+  assert.equal((await confirm(wrongFor(code))).status, 400);
+  f.answer({ status: 422 }); const second = f.next(), again = await ask(); await second;
+  assert.deepEqual([again.status, again.text], [asked.status, asked.text]);
+  assert.equal(f.codeIn(f.deliveries[1]!), code);
+  assert.equal((await confirm(wrongFor(code))).status, 400);
+  assert.equal((await confirm(code)).status, 200);
 });

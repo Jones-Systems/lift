@@ -177,20 +177,23 @@ test('unknown reset offers sign-in reconciliation and cannot resubmit the reset 
   } finally { controller.dispose(); f.port.dispose(); }
 });
 
-test('an unconfirmed code request can be retried at once and leaves an earlier code usable', async () => {
+test('an unconfirmed code request opens code entry, can be retried at once, and never repeats a reset', async () => {
   const f = await fixture(false); let now = 1000;
   const controller = createForgotPasswordController(f.port, () => now), lost = () => { throw new Error('lost'); };
   const ok = () => response({ success: true });
   try {
     f.setAction(lost); await controller.requestCode(email);
-    assert.equal(controller.snapshot().status, 'unknown'); assert.equal(controller.snapshot().step, 'email');
+    assert.equal(controller.snapshot().status, 'unknown'); assert.equal(controller.snapshot().step, 'code');
     f.setAction(ok); await controller.requestCode(email);
     assert.equal(f.calls.length, 2); assert.equal(controller.snapshot().step, 'code');
     now += 60000; f.setAction(lost); await controller.requestCode(email);
     assert.equal(controller.snapshot().status, 'unknown'); assert.equal(controller.snapshot().resetUnconfirmed, false);
     await controller.submit(otp, nextPassword); assert.equal(controller.snapshot().resetUnconfirmed, true);
-    f.setAction(ok); await controller.requestCode(email); assert.equal(controller.snapshot().resetUnconfirmed, false);
-    await controller.submit(otp, nextPassword); assert.equal(controller.snapshot().step, 'done');
+    f.setAction(() => response({}, 429)); await controller.requestCode(email); assert.equal(controller.snapshot().resetUnconfirmed, true);
+    const sent = f.calls.length; await controller.submit(otp, nextPassword); assert.equal(f.calls.length, sent);
+    f.setAction(lost); await controller.requestCode(email); assert.equal(controller.snapshot().resetUnconfirmed, false);
+    assert.equal(f.calls.length, sent + 1);
+    f.setAction(ok); await controller.submit(otp, nextPassword); assert.equal(controller.snapshot().step, 'done');
   } finally { controller.dispose(); f.port.dispose(); }
 });
 
