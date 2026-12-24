@@ -11,10 +11,10 @@ import { createServer } from '../src/server.js';
 const prefix = 'Form unexpected error ';
 const parse = (line: string) => { assert.ok(line.startsWith(prefix) && !line.includes('\n'), line); return JSON.parse(line.slice(prefix.length)); };
 
-test('an unexpected server error leaves one line without anything private, and /health names the release', async t => {
+test('an unexpected server error leaves one line without anything private', async t => {
   const root = mkdtempSync(join(tmpdir(), 'form-error-log-'));
   const baseURL = 'http://127.0.0.1:47833', email = 'member@synthetic.invalid', password = 'Synthetic-error-log-password-1234';
-  const server = await createServer({ dbPath: join(root, 'main.sqlite'), baseURL, release: '2026.12.24-a1b2c3d',
+  const server = await createServer({ dbPath: join(root, 'main.sqlite'), baseURL,
     secret: 'synthetic-error-log-secret-over-32-characters', registration: { mode: 'allowlist', emails: [email] } });
   t.after(() => { server.close(); rmSync(root, { recursive: true, force: true }); });
   const lines: string[] = [];
@@ -24,9 +24,6 @@ test('an unexpected server error leaves one line without anything private, and /
       headers: { origin: baseURL, 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }) }), '192.0.2.10');
 
-  const health = await (await send('/health')).json() as Record<string, unknown>;
-  assert.equal(health.release, '2026.12.24-a1b2c3d');
-  assert.deepEqual([health.status, health.service], ['ok', 'form-api']);
   const signup = await send('/api/auth/sign-up/email', { method: 'POST', body: { name: 'Private Name', email, password } });
   const token = signup.headers.get('set-auth-token');
   assert.ok(token);
@@ -54,12 +51,17 @@ test('an unexpected server error leaves one line without anything private, and /
     assert.ok(!lines[0]!.includes(value), value);
 });
 
-test('a missing release ID reads unknown', async t => {
+test('/health names the release, or unknown when none is set', async t => {
   const root = mkdtempSync(join(tmpdir(), 'form-release-'));
-  const server = await createServer({ dbPath: join(root, 'main.sqlite'), baseURL: 'http://127.0.0.1:47834',
-    secret: 'synthetic-error-log-secret-over-32-characters' });
-  t.after(() => { server.close(); rmSync(root, { recursive: true, force: true }); });
-  assert.equal((await (await server.app.request('/health')).json() as { release: string }).release, 'unknown');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const release of [undefined, '2026.12.24-a1b2c3d']) {
+    const server = await createServer({ dbPath: join(root, 'main.sqlite'), baseURL: 'http://127.0.0.1:47834',
+      secret: 'synthetic-error-log-secret-over-32-characters', ...(release ? { release } : {}) });
+    try {
+      const health = await (await server.app.request('/health')).json() as Record<string, unknown>;
+      assert.deepEqual([health.status, health.service, health.release], ['ok', 'form-api', release ?? 'unknown']);
+    } finally { await server.close(); }
+  }
 });
 
 test('a feature that answers its own 503 is logged once, with a code instead of the message', async () => {
