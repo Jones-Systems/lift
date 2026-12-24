@@ -11,7 +11,7 @@ export const COPY = {
   starLimit: 'You can star two cues. Unstar one first.',
   starUnavailable: 'Starring isn’t available right now.',
   promoUnavailable: 'That code has expired or has already been used. Check it, or ask for a new one.',
-  promoAlreadyRedeemed: 'You’ve already used this code. Your access is in Account.',
+  promoAlreadyRedeemed: 'You’ve already used this code. Your access is in Settings.',
   onboardingIncomplete: 'A few answers are missing. We’ll take you back to them.',
   signedOut: 'You’ve been signed out. Sign in to pick up where you left off.',
   passwordUnconfirmed: 'You’ve been signed out, so your password probably changed. Sign in with the new one. If that fails, use the old one.',
