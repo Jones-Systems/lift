@@ -1,0 +1,12 @@
+/* Policy pages use the shared prose layout with a calmer title size for longer reading. */
+.page-intro h1{font-size:clamp(2.9rem,6vw,5.2rem)}
+.page-intro{padding-bottom:10px}
+.prose h2{font-size:1.9rem;letter-spacing:-.04em;line-height:1.15;margin:52px 0 16px}
+.prose h3{font-size:1.2rem;letter-spacing:-.02em;margin:26px 0 6px}
+.prose ul{padding-left:20px}
+.prose li{margin-bottom:8px}
+.prose dt{margin-top:18px}
+.prose dd{margin:2px 0 0;line-height:1.8;color:var(--ink)}
+.prose .notice p{margin:0}
+.prose a{overflow-wrap:anywhere}
+mark{background:var(--clay);color:inherit;padding:1px 5px;border-radius:3px}

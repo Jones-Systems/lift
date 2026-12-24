@@ -278,7 +278,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const transition = authTransition.current;
       // Our revocation intent must retain its uncertain-result retry; only its initial synchronous notification is exempt.
       if (transition?.starting) return;
-      signedOut(COPY.signedOut);
+      signedOut(security?.passwordUnconfirmed() ? COPY.passwordUnconfirmed : COPY.signedOut);
       if (transition) transition.invalidated = { epoch: epochRef.current, auth: resources.api.captureAuthContext() };
     });
     return () => subscription.remove();
@@ -831,10 +831,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
     securityAdmission.current = admission;
     const current = admission.isCurrentSession;
     let handedOff = false;
-    const returnToSettings = async () => {
-      if (handedOff || !current()) return;
+    const leave = async (refresh: boolean): Promise<boolean> => {
+      if (handedOff || !current()) return false;
+      if (!refresh && currentView()) { pop(); return true; }
       const acquired = await admission.reacquire();
-      if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return;
+      if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return false;
       handedOff = true;
       expireVoiceScope('account_changed');
       admission.dispose(); securityAdmission.current = null;
@@ -844,6 +845,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings };
       setData(latest.current); transitionRoutes([{ name: 'home' }, { name: 'settings' }]); setPhase('ready');
       void loadPlans({ epoch, accountId: account.accountId });
+      return true;
     };
     const guardedNavigation = (action: () => void) => () => {
       if (!current() || !currentView()) return;
@@ -868,7 +870,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       ...(settingsCtx.openMembership ? { openMembership: guardedNavigation(settingsCtx.openMembership) } : {}),
       ...(settingsCtx.openHealth ? { openHealth: guardedNavigation(settingsCtx.openHealth) } : {}),
       openAccountSecurity: undefined,
-      close() { void returnToSettings(); }, reload: returnToSettings,
+      readSettings: async () => (current() ? (await admission.reacquire())?.settings ?? null : null),
+      leave, close() { void leave(false); }, reload: async () => { await leave(true); },
       onSignedOut() { if (current()) signedOut(COPY.signedOut); },
     });
     destination = { name: 'account-security', admission, context, render: securityRenderer };
