@@ -36,13 +36,13 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
 
   const days = (now - Date.parse(last.date)) / DAY;
   if (days >= 84) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'long_break' };
+  const before = usable.at(-2), heaviest = Math.max(...last.sets.map(set => set.weightKg));
+  // A jump this large is more likely a slip in the log than a real lift, so nothing is built on it, even after a break.
+  if (kind === 'weight' && heaviest > (before ? 1.5 * Math.max(...before.sets.map(set => set.weightKg)) : 3 * Math.min(...last.sets.map(set => set.weightKg))))
+    return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'unclear' };
   if (days >= 42) return easier(0.2, 'break');
   if (days >= 21) return easier(0.1, 'break');
 
-  const before = usable.at(-2);
-  // A jump this large is more likely a slip in the log than a real lift, so nothing is built on it.
-  if (kind === 'weight' && before && Math.max(...last.sets.map(set => set.weightKg)) > 1.5 * Math.max(...before.sets.map(set => set.weightKg)))
-    return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'unclear' };
   const lowest = Math.min(...last.sets.map(set => set.reps));
   const steady = last.sets.every(set => set.weightKg === weight);
   const same = !!before && before.sets.every(set => set.weightKg === weight);
@@ -70,7 +70,7 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
 }
 
 export type RotationPlan = Readonly<{ id: string; updatedAt: string; items: readonly Readonly<{ id: string }>[] }>;
-export type FinishedWorkout = Readonly<{ planId: string; completedAt: string | null }>;
+export type FinishedWorkout = Readonly<{ planId: string; completedAt: string | null; sets: readonly Readonly<{ status: string }>[] }>;
 
 /** The usual next step for a movement in kilograms, from its catalog load label. A guess: nobody is asked which weights they own. */
 export function stepKg(loadLabel: string | undefined, unit: 'kg' | 'lb'): number {
@@ -105,7 +105,7 @@ export function starterPlace(plan: RotationPlan): { place: number; of: number } 
 }
 
 /**
- * The workout to offer: the starter workout finished longest ago. A missed day never skips one, and a removed one is
+ * The workout to offer: the starter workout finished longest ago, where finished means at least one confirmed set. A missed day never skips one, and a removed one is
  * simply left out. When the most recently saved plan is not a starter workout, that plan is offered as before.
  */
 export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
@@ -118,7 +118,7 @@ export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history
     if (place && place.of === own.of && !newest.has(place.place)) newest.set(place.place, plan);
   }
   const finished = (plan: P) => history.reduce((latest, row) =>
-    row.planId === plan.id && row.completedAt ? Math.max(latest, Date.parse(row.completedAt)) : latest, 0);
+    row.planId === plan.id && row.completedAt && row.sets.some(set => set.status === 'confirmed') ? Math.max(latest, Date.parse(row.completedAt)) : latest, 0);
   return [...newest].sort(([a, x], [b, y]) => finished(x) - finished(y) || a - b)[0]![1];
 }
 
@@ -126,8 +126,8 @@ export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history
 export function nextLine(next: NextTarget, kind: LiftKind, target: LiftTarget, last: LiftRecord | null, load: (kg: number) => string): string | null {
   if (next.reason === 'first' || !last) return null;
   const { repMin, repMax } = target;
-  if (next.reason === 'unclear') return 'Last time’s weight looks far higher than before. Check it, and start light today.';
-  if (next.reason === 'long_break') return 'It has been a while, so find your weight again from light. You may regain strength faster than when you first started.';
+  if (next.reason === 'unclear') return 'Last time’s weight looks unusually high. Check it, and start light today.';
+  if (next.reason === 'long_break') return `It has been a while, so ${kind === 'weight' ? 'find your weight again from light' : 'start with an easier version'}. You may regain strength faster than when you first started.`;
   const reps = last.sets.map(set => set.reps).join(', ');
   const weights = new Set(last.sets.map(set => set.weightKg));
   const was = kind === 'weight' && weights.size === 1 ? `${load(last.sets[0]!.weightKg)} for ${reps}` : reps;
@@ -139,7 +139,7 @@ export function nextLine(next: NextTarget, kind: LiftKind, target: LiftTarget, l
       : kind === 'weight' ? `After the break, start at ${use} and see how you feel.` : 'After the break, start with an easier version and see how you feel.');
     case 'short_break': return `${start}${again} and see how you feel. No need to catch up.`;
     case 'one_hard': return `${start}One hard day is normal. ${kind === 'weight' ? `Use ${use}` : 'Do the same version again'} and aim for ${repMin}.`;
-    case 'two_hard': return start + (kind === 'weight' ? `Go down to ${use} and build back up from ${repMin}.` : 'Use an easier version and build back up.');
+    case 'two_hard': return start + (kind === 'weight' ? next.action === 'same' ? `Stay at ${use}, do fewer reps if you need to, and build back up to ${repMin}.` : `Go down to ${use} and build back up from ${repMin}.` : 'Use an easier version and build back up.');
     case 'stopped_early': return `${start}${again} and try to finish every set.`;
     case 'step_too_big': return start + (next.action === 'slower_reps' ? `The next weight up is a big jump. Stay at ${use} and lower for 3 seconds.`
       : `The next weight up is a big jump. Stay at ${use} and work up to ${next.aim} on every set first.`);

@@ -46,6 +46,11 @@ test('records that cannot be trusted are not built on', () => {
   assert.equal(next([]).action, 'find_weight');
   assert.equal(next([ago(6, 60, 8, 8, 8), ago(3, 600, 8, 8, 8)], 2.5).reason, 'unclear');
   assert.equal(next([ago(6, 20, 8, 8, 8), ago(3, 0, 8, 8, 8)]).action, 'find_weight');
+  // A slip in the log is still a slip after a break, or inside the very first workout.
+  for (const days of [3, 22, 43]) assert.deepEqual(pick(next([ago(days + 3, 20, 10, 10), ago(days, 100, 10, 10)])), ['find_weight', null, undefined]);
+  const mixed = weights => [{ ...ago(3, 1, 10, 10), sets: weights.map(weightKg => ({ reps: 10, weightKg })) }];
+  assert.equal(next(mixed([10, 100])).reason, 'unclear');
+  assert.equal(next(mixed([10, 20])).weightKg, 20);
 });
 
 test('bands and body weight get a version to try, never a weight', () => {
@@ -59,6 +64,10 @@ test('every line names what happened and leaves the choice to the person', () =>
   assert.equal(say(ago(6, 20, 12, 12, 12), ago(3, 20, 12, 12, 12)), 'Last time: 20 kg for 12, 12, 12 reps. If that felt comfortable, try the next weight up, about 22 kg, from 8 reps. If not, stay at 20 kg.');
   assert.match(say(ago(3, 20, 9, 8, 6)), /One hard day is normal\. Use 20 kg and aim for 8\./);
   assert.match(say(ago(23, 20, 12, 11, 10)), /start at 18 kg and see how you feel/);
+  // At the lightest weight there is nothing to go down to, and a push-up has no weight to find.
+  assert.match(say(ago(6, 2, 7, 7, 6), ago(3, 2, 7, 6, 6)), /Stay at 2 kg, do fewer reps if you need to/);
+  const long = ago(90, 0, 12, 12, 12), body = nextLine(next([long], 2, 'body'), 'body', target, long, String);
+  assert.match(body, /start with an easier version/); assert.doesNotMatch(body, /weight/);
   assert.equal(nextLine(next([]), 'weight', target, null, String), null);
 });
 
@@ -74,10 +83,12 @@ test('steps follow the equipment and the unit, and only confirmed sets of finish
 
 test('workouts take turns by when each was last finished; a missed day, a removed one or a personal plan is respected', () => {
   const plan = (place, updatedAt = '2026-06-01') => ({ id: `w${place}`, updatedAt, items: [{ id: `starter-w${place}of3-x` }] });
-  const done = (place, day) => ({ planId: `w${place}`, completedAt: `2026-06-0${day}T00:00:00.000Z` });
+  const done = (place, day) => ({ planId: `w${place}`, completedAt: `2026-06-0${day}T00:00:00.000Z`, sets: [{ status: 'confirmed' }] });
   const all = [plan(1), plan(2), plan(3)];
   assert.equal(nextWorkout(all, []).id, 'w1');
-  assert.equal(nextWorkout(all, [done(1, 1), { planId: 'w2', completedAt: null }]).id, 'w2');
+  assert.equal(nextWorkout(all, [done(1, 1), { planId: 'w2', completedAt: null, sets: [] }]).id, 'w2');
+  // Finishing a workout opened by mistake, with nothing logged, does not use up its turn.
+  assert.equal(nextWorkout(all, [{ ...done(1, 1), sets: [] }, { ...done(1, 1), sets: [{ status: 'voided' }] }]).id, 'w1');
   assert.equal(nextWorkout(all, [done(1, 1), done(2, 3), done(3, 5)]).id, 'w1');
   assert.equal(nextWorkout([plan(1), plan(3)], [done(1, 1)]).id, 'w3');
   const own = { id: 'mine', updatedAt: '2026-06-09', items: [{ id: 'item-1' }] };

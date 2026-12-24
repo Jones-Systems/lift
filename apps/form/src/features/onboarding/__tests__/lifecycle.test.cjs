@@ -90,7 +90,7 @@ function harness(file) {
     dispose: () => { for (const slot of slots) slot?.cleanup?.(); }, id: id => find(node => node.props?.testID === id || node.props?.captureId === id) };
 }
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
-async function settle() { for (let n = 0; n < 12; n++) await Promise.resolve(); }
+async function settle() { for (let n = 0; n < 24; n++) await Promise.resolve(); }
 const available = { available: true, reason: 'available' };
 function speechFixture(overrides = {}) {
   const calls = []; const observers = new Set();

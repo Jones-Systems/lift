@@ -352,7 +352,7 @@ function TrainingHome(ctx: TrainingProps) {
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={activePlan} active={activeSession}
       history={legacyPages} stats={numericStats} onSettings={ctx.openSettings} entries={entries}
-      onStart={() => { if (isCurrent() && activePlan) { setSelectedPlan(activePlan.id); setTab('workout'); } }}
+      onStart={() => { if (isCurrent() && activePlan) { setSelectedPlan(null); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} />;
   } else if (tab === 'workout') {
     screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} exercises={exercises} active={activeRemote}

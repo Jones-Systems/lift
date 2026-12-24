@@ -138,7 +138,8 @@ test('unknown request refuses edit/cancel/recapture and explicit retry preserves
   }
   f.post = call => response(receipt(call.body)); assert.equal((await f.controller.retry()).snapshot.status, 'saved');
   assert.equal(f.keys, 1); assert.equal(f.calls.filter(c => c.path === '/v1/me').length, 1);
-  assert.equal(f.posts().length, 5); assert.ok(f.posts().every(c => c.key === 'original-key' && c.body.profileRevision === 4 && c.body.preferencesRevision === 7));
+  // The refused request (422) was also asked once for a single plan, as an older server needs.
+  assert.equal(f.posts().length, 6); assert.ok(f.posts().every(c => c.key === 'original-key' && c.body.profileRevision === 4 && c.body.preferencesRevision === 7));
 });
 test('unknown followed by unauthorized retains liability while original auth expires and retry is denied', async () => {
   const f = await fixture(), { review } = await f.controller.capture(); f.post = () => failure(500, 'server_error');

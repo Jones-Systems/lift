@@ -46,6 +46,20 @@ test('first-plan uses exact confirmation and caller key and returns the complete
   assert.deepEqual(await f.resources.createFirstPlan(confirmation(), 'original-first-plan-key'), expected);
   assert.equal(f.calls.length, 2); assert.ok(f.calls.every(call => call.path === '/v1/plans/first' && call.key === 'original-first-plan-key'));
 });
+test('a server without weekly starters is asked once more for one plan, with the same key', async () => {
+  const refused = () => new ApiError(422, 'invalid_request', 'Invalid request');
+  const run = async answers => { const calls = [];
+    const api = { captureAuthContext: () => ({ isCurrent: () => true }), async request(path, method, body, key) {
+      calls.push({ body, key }); const answer = answers[calls.length - 1]; if (answer instanceof Error) throw answer; return answer; } };
+    const result = await new FormResources(api).createFirstPlan(confirmation(), 'same-key').catch(error => error); return { calls, result }; };
+  const old = await run([refused(), receipt()]);
+  assert.deepEqual(old.result, receipt());
+  assert.deepEqual(old.calls, [{ body: requested(), key: 'same-key' }, { body: confirmation(), key: 'same-key' }]);
+  assert.equal((await run([refused(), refused()])).calls.length, 2);
+  // Any other answer, or one that may have saved something, is never sent again in a different form.
+  for (const error of [new ApiError(422, 'first_plan_blocked', 'No'), new ApiError(422, 'invalid_request', 'Lost', true), new ApiError(503, 'invalid_request', 'Down')])
+    assert.equal((await run([error])).calls.length, 1);
+});
 test('invalid confirmation rejects before transport rather than creating a different plan', async () => {
   for (const input of [null, {}, { ...confirmation(), profileRevision: -1 }, { ...confirmation(), preferencesRevision: 1.5 },
     { ...confirmation(), profileRevision: Number.MAX_SAFE_INTEGER + 1 }, { ...confirmation(), accountId: 'foreign' }]) {

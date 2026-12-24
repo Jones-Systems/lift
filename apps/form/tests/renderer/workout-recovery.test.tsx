@@ -216,3 +216,35 @@ test('the next workout fills in last time and says so, and the first set can be 
   await press('a-workout-primary');
   expect(sets(backend)[0]!.body).toMatchObject({ reps: 8, weightKg: 20 });
 });
+
+test('Start tapped before history loads still opens the workout that is due', async () => {
+  const week = [1, 2].map(place => ({ ...plan, id: `w${place}`, name: `Full body ${place === 1 ? 'A' : 'B'}`,
+    items: [{ ...plan.items[0]!, id: `starter-w${place}of2-row` }] }));
+  const [first, second] = week as [Plan, Plan];
+  const finished: WorkoutSession = { id: 'done', revision: 5, planId: first.id, planRevision: first.revision, status: 'completed', planSnapshot: first,
+    occurrences: [{ id: 'occ', itemId: first.items[0]!.id, exerciseId: 'row', position: 0, target: first.items[0]! }], sets: [savedSet(1)], startedAt: at, completedAt: at };
+  let arrive = () => {};
+  const loaded = new Promise<void>(resolve => { arrive = resolve; });
+  const reply = (value: unknown) => { const response = new Response(JSON.stringify(value)); response.json = async () => value; return response; };
+  const fetcher = async (url: unknown) => {
+    if (new URL(String(url)).pathname !== '/v1/history') return reply({ completedSessions: 1, confirmedSets: 1, repetitions: 8, volumeKg: 80, byExercise: [],
+      units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
+    await loaded;
+    return reply({ items: [finished], nextBefore: null });
+  };
+  const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, fetcher as typeof fetch);
+  const auth = api.captureAuthContext(), resources = new FormResources(api);
+  resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {});
+  await render(<TrainingSlot account={account('account-1')} resources={resources} appMode="basic" sessionGeneration="first"
+    isCurrentSession={auth.isCurrent} plans={week} storedPlans={week} activePlan={first}
+    exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
+    entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
+    savedFirstPlanDestination={() => null} reload={async () => {}} />, {
+    wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
+  });
+  await settle();
+  await press('a-today-primary');
+  arrive(); await settle();
+  const chosen = (id: string) => { const state = screen.getByTestId(`a-start-plan-${id}`).props.accessibilityState; return state?.selected ?? state?.checked; };
+  expect([chosen(first.id), chosen(second.id)]).toEqual([false, true]);
+});

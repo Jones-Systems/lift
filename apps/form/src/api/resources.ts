@@ -67,10 +67,19 @@ export class FormResources {
     this.request<Onboarding>('/v1/me/onboarding/complete', 'POST', { expectedRevision: current.revision }, key);
   exercises = () => this.request<List<Exercise>>('/v1/exercises');
   plans = () => this.request<List<Plan>>('/v1/plans');
+  /** A server from before weekly starters refuses the extra field without saving anything, so the same key asks it for one plan. */
+  private async requestStarter(captured: FirstPlanConfirmation, key: string, isCurrent: () => boolean): Promise<unknown> {
+    try { return await this.request<unknown>('/v1/plans/first', 'POST', starterRequest(captured), key); }
+    catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 422 || error.code !== 'invalid_request' || error.effectUnknown ||
+        !isCurrent() || !(this.sessionCurrent?.() ?? true)) throw error;
+      return this.request<unknown>('/v1/plans/first', 'POST', captured, key);
+    }
+  }
   createFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<FirstPlanReceipt> => {
     const auth = this.api.captureAuthContext();
     const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', starterRequest(captured), key);
+    const result = await this.requestStarter(captured, key, auth.isCurrent);
     if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeFirstPlanReceipt(result, captured);
@@ -78,7 +87,7 @@ export class FormResources {
   createStoredFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<StoredFirstPlanReceipt> => {
     const auth = this.api.captureAuthContext();
     const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', starterRequest(captured), key);
+    const result = await this.requestStarter(captured, key, auth.isCurrent);
     if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeStoredFirstPlanReceipt(result, captured);
