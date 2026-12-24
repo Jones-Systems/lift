@@ -10,7 +10,7 @@ export type Channel = number | [number, number] | [number, number][];
  */
 export type Anchor = 'hang' | 'lockout' | 'back' | { chest: [number, number] };
 export type Hands =
-  | { mode: 'bar'; grip: number; underhand?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
+  | { mode: 'bar'; grip: number; underhand?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number; /** Metres a hanging bar may be held back behind the shoulders; 0 hangs the arms plumb. */ behind?: number }
   | { mode: 'floor'; grip: number }
   | { mode: 'fixedBar'; grip: number; underhand?: boolean }
   | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
@@ -112,6 +112,7 @@ export function parseExercise(raw: unknown): Parsed {
       }
       if (h.bow !== undefined) num(h.bow, -0.2, 0.2, 'hands.bow');
       if (h.late !== undefined) num(h.late, 0, 0.9, 'hands.late');
+      if (h.behind !== undefined) num(h.behind, 0, 0.2, 'hands.behind');
       if ((h.from === 'back') !== (h.to === 'back')) errors.push('a bar on the back must stay there for the whole rep');
     }
     if (h.mode === 'free') { channel(h.elevation, 0, 175, 'hands.elevation'); channel(h.plane, -60, 130, 'hands.plane'); channel(h.bend, 0, 150, 'hands.bend'); channel(h.pronation, 0, 175, 'hands.pronation'); if (h.rotation !== undefined) channel(h.rotation, -90, 100, 'hands.rotation'); }

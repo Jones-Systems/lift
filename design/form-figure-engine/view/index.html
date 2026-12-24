@@ -25,7 +25,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:focus-vis
 #line{margin:0;color:var(--dim)}h2{font-size:16px;font-weight:600;margin:0}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px 32px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
 #key{display:flex;flex-wrap:wrap;gap:4px 24px}#key p{margin:0}#key [hidden]{display:none}#key i{display:inline-block;width:16px;height:16px;border-radius:5px;margin-right:8px;vertical-align:-2px;background:var(--hot)}#key p+p i{background:var(--warm)}
 dl{margin:0;display:grid;gap:8px}dt{font-size:14px;color:var(--dim)}dd{margin:0;font-weight:500}ul{margin:0;padding-left:18px}#note:empty{display:none}#note{margin:0;font-weight:600;color:var(--hot)}small{font-size:13px;color:var(--dim);line-height:1.45}small a{color:inherit}
-@media(max-width:560px){#modes{margin-left:0;width:100%}#modes button{flex:1}#angles{flex-wrap:nowrap}#angles button{padding:0 9px;flex:1}}
+@media(max-width:560px){#modes{margin-left:0;width:100%}#modes button{flex:1 0 auto;padding:0 8px}#angles{flex-wrap:nowrap}#angles button{padding:0 9px;flex:1}}
 </style></head><body>
 <div id="stage" data-mode="turn"><canvas id="figure" tabindex="0" aria-label="3D figure. Drag or use the arrow keys to turn it. Tap a muscle for its name."></canvas><h1 id="name">Back squat</h1><div id="phase"></div><div id="sides"></div><div id="wait">Loading the figure</div></div>
 <main>

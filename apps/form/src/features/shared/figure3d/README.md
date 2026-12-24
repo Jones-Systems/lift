@@ -17,7 +17,7 @@ exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number 
 | `motion.ts`, `solve.ts` | Turning a file into poses. Feet, hands and bar are fixed contacts; joint angles follow from them |
 | `track.ts` | The solved rep, about 30 poses a second, blended between |
 | `player.ts` | The only clock: play, pause, seek, speed, change of exercise, suspend |
-| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, elbows out of line with a held bar, sudden turns, target angles |
+| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, elbows and wrists out of line with a held bar, a press locked out away from the shoulders, sudden turns, target angles |
 
 ## Rules that keep it stable
 
@@ -28,6 +28,20 @@ exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number 
 - Call `suspend` when the screen is hidden.
 - A bad exercise file is refused and the current one keeps playing.
 - The engine has no imports outside this folder. A test enforces that.
+
+## Joint rules
+
+These come from photos of real lifters at each stage of a lift.
+`design/form-figure-engine/REFERENCES.md` has the links. A test holds each one.
+
+- A hanging body stays under the bar: its centre of mass is solved to sit below the hands.
+- Forearms stay within 18 degrees of upright under a bar, and a wrist holding a bar never bends more than 6 degrees sideways.
+- Arms hang close to straight down before a row. `hands.behind` sets how far a hanging bar may be drawn back.
+- A deadlift starts with the hips well above the knees and the shoulders just in front of the bar.
+- A press locks out over both the shoulders and the middle of the foot.
+- Dumbbells start beside the legs, and a lateral raise ends with level handles at shoulder height.
+- A calf raise carries the weight over the balls of the feet.
+- In a reverse lunge the back foot is planted before the drop.
 
 ## Add an exercise
 
