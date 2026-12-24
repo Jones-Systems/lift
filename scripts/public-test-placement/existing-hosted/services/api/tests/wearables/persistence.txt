@@ -1,0 +1,2 @@
+services/api/tests/wearables/persistence/checkpoint.test.mjs
+services/api/tests/wearables/persistence/persistence.test.mjs

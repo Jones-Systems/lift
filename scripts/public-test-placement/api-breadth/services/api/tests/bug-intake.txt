@@ -1,0 +1,7 @@
+services/api/tests/bug-intake/client-boundary.test.cjs
+services/api/tests/bug-intake/evidence.test.ts
+services/api/tests/bug-intake/lifecycle.test.ts
+services/api/tests/bug-intake/outcome.test.ts
+services/api/tests/bug-intake/routes.test.ts
+services/api/tests/bug-intake/service.test.ts
+services/api/tests/bug-intake/triage.test.ts

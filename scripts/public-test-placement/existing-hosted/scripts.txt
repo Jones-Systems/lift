@@ -1,0 +1,5 @@
+scripts/ci-placement.test.py
+scripts/native-impact.test.py
+scripts/public-boundary.test.py
+scripts/run-public-checks.test.py
+scripts/static-ratchet.test.py
