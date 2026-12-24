@@ -92,7 +92,8 @@ async function fixture() {
   const transport = loader()('api/transport.ts');
   const client = { ...transport, formApi: null, commandKey: () => `synthetic-key-${++f.keys}` };
   const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
-    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } } });
+    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } },
+    'reminders/choices.ts': { createReminderChoices: () => ({ clear: async accountId => { f.events.push({ name: 'reminder-times-clear', accountId }); } }) } });
   const { FormResources } = actual('api/resources.ts');
   const { createLifecycleSession } = actual('integration/lifecycleSession.ts');
   const { createCommandOwnerRegistry } = actual('integration/commandOwnerSession.ts');
@@ -195,7 +196,9 @@ async function fixture() {
   const { FormAccountApp } = load('features/shell/FormAccountApp.tsx');
   mocks['features/index.ts'] = { FormAccountApp };
   const { FormRuntime } = load('FormRuntime.tsx');
-  const props = { resources, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
+  const reminders = { permission: async () => 'granted', requestPermission: async () => 'granted', openSettings: async () => {}, replaceSchedule: async () => {},
+    cancelAll: async () => { f.events.push({ name: 'reminders-cancel' }); } };
+  const props = { resources, reminders, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
     renderSettings: ctx => { f.settings = ctx; return 'Settings'; },
     renderCommunity: ctx => ctx, renderFeatureRequests: ctx => ctx, renderActivity: ctx => ctx,
     onBeforeVoiceExit(input) { f.events.push({ name: 'shell-exit-observer', scope: input.scope, current: current() }); } };
@@ -274,6 +277,8 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.equal(f.events.filter(event => event.name === 'local-clear').length, 1);
     assert.deepEqual(f.host.cleanupSnapshot(), { status: 'complete', failedSteps: [] });
     assert.deepEqual(f.events.filter(event => event.name === 'unsent-sets-clear').map(event => event.scope), [['original', origin]]);
+    assert.deepEqual(f.events.filter(event => event.name === 'reminder-times-clear').map(event => event.accountId), ['original']);
+    f.render(); await settle(); assert.ok(f.events.some(event => event.name === 'reminders-cancel'), 'scheduled reminders stop too');
     assert.equal(original.isCurrent(), false); assert.equal(f.storage.value, null); assert.deepEqual(f.calls, []);
     const count = f.events.length; await f.host.context.onAccessDisabled(); assert.equal(f.events.length, count);
     await f.replaceAuth(); await settle();

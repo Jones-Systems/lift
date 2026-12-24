@@ -301,3 +301,15 @@ test('app config links expo-notifications for local reminders only, with the pus
     assert.doesNotMatch(readFileSync(join(__dirname, '..', file), 'utf8'), /PushToken|registerForPush|getDevicePushToken/);
   }
 });
+
+test('deleting an account removes its reminder times from this phone, and nobody else\'s', async () => {
+  const storage = phoneStorage(), store = choices.createReminderChoices(storage), picked = { weekdays: [2, 6], hour: 7, minute: 15 };
+  await store.save('a', picked);
+  await store.clear('b'); assert.deepEqual(await store.load('a'), picked);
+  await assert.rejects(choices.createReminderChoices({ ...storage, deleteItem: async () => { throw Error('locked'); } }).clear('a'), /locked/);
+  await assert.rejects(choices.createReminderChoices({ ...storage, deleteItem: async () => {} }).clear('a'), /reminder_choice_not_cleared/);
+  await store.clear('a'); assert.equal(storage.items.size, 0);
+  await store.clear('a');
+  // An entry nobody can read could belong to the deleted account, and is of no use to anyone.
+  storage.items.set(choices.REMINDER_CHOICE_KEY, '{'); await store.clear('a'); assert.equal(storage.items.size, 0);
+});

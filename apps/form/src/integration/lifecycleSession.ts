@@ -131,7 +131,13 @@ async function listWorkouts(request: (path: string) => Promise<unknown>): Promis
     pages.add(before);
   }
 }
-const clearDevice: ClearDeviceData = async (accountId, baseURL) => (await import('../features/training/pendingSets')).clearPendingSets(accountId, baseURL);
+const clearDevice: ClearDeviceData = async (accountId, baseURL) => {
+  const results = await Promise.allSettled([
+    import('../features/training/pendingSets').then(sets => sets.clearPendingSets(accountId, baseURL)),
+    import('../reminders/choices').then(reminders => reminders.createReminderChoices().clear(accountId)),
+  ]);
+  if (results.some(result => result.status === 'rejected')) throw new LifecycleError('device_cleanup_incomplete');
+};
 
 /** Called only for an explicit request-ID submission from the signed-out route. */
 export async function openSignedOutLifecycleRecovery(options: {
