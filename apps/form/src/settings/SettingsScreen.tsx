@@ -12,6 +12,7 @@ import {
 } from '../features/shared/ui';
 import { LoadingSkeleton } from '../variants/a/components';
 import { useTextScale } from '../variants/a/theme';
+import { securityActions } from '../features/credentials/model';
 import { createSettingsController, type CommandState, type SessionCommand, type SettingsScreenProps } from './model';
 
 export function useSettingsScreenModel(ctx: SettingsSlotContext) {
@@ -84,6 +85,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     if (snapshot.session?.state.status === 'unknown') setConfirmation(snapshot.session.command);
     else if (!blocked) { setOtherSessionsSaved(false); setConfirmation(command); }
   };
+  const credentialActions = securityActions(ctx.settings, account.accountId);
+  const openSecurity = ctx.openAccountSecurity && (credentialActions.changePassword || credentialActions.changeEmail)
+    ? () => { if (!blocked) ctx.openAccountSecurity?.(); } : undefined;
   const sessionState = confirmation && snapshot.session?.command === confirmation ? snapshot.session.state : null;
   const closeConfirmation = () => setConfirmation(null);
   const closure = ctx.lifecycle?.accountClosureEnabled && ctx.lifecycle.context.isCurrent() ? ctx.lifecycle.context : null;
@@ -189,6 +193,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
               label={method === 'emailPassword' ? 'Email and password' : method === 'apple' ? 'Apple' : method === 'google' ? 'Google'
                 : facts.phoneSuffix ? `Phone · ending ${facts.phoneSuffix}` : 'Phone'}
               value={method === 'emailPassword' ? facts.email : method === 'phone' ? undefined : 'Connected'}
+              testID={`a-row-sign-in-${method}`} onPress={method === 'emailPassword' ? openSecurity : undefined}
               last={index === facts.signInMethods.length - 1} />)}</View>
             {snapshot.settings.refreshError ? <Notice kind="error" text={snapshot.settings.refreshError.message}
               action={{ label: 'Try again', onPress: model.onRefresh }} /> : null}

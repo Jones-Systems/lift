@@ -11,6 +11,7 @@ export const COPY = {
   promoAlreadyRedeemed: 'You’ve already used this code. Your access is in Account.',
   onboardingIncomplete: 'A few answers are missing. We’ll take you back to them.',
   signedOut: 'You’ve been signed out. Sign in to pick up where you left off.',
+  passwordUnconfirmed: 'You’ve been signed out, so your password probably changed. Sign in with the new one. If that fails, use the old one.',
   speechDenied: 'Form doesn’t have access to the microphone. Turn it on in Settings, or type your answer.',
   speechMissed: 'We didn’t catch that. Try again, or type it.',
   providersPending: 'Apple, Google and phone sign-in aren’t set up yet. Use your email for now.',

@@ -115,7 +115,7 @@ test('password change forces session replacement even when opt-out is submitted'
 });
 
 test('email change reauthenticates, hides occupied targets, preserves account and settings', async t => {
-  const f = await fixture(t), first = await f.signup(); await f.signup(emails[1]);
+  const f = await fixture(t), first = await f.signup(), other = await f.signin(); await f.signup(emails[1]);
   const before = await f.request('/v1/me/settings', undefined, first.token);
   assert.equal((await f.request('/api/auth/email-otp/request-email-change', { newEmail: 'new@synthetic.invalid', currentPassword: 'wrong-password' }, first.token)).body.code, 'INVALID_PASSWORD');
   assert.equal((await f.request('/api/auth/email-otp/request-email-change', { newEmail: phoneEmail('+12025550123'), currentPassword: password }, first.token)).status, 422);
@@ -126,6 +126,9 @@ test('email change reauthenticates, hides occupied targets, preserves account an
   const changed = await f.request('/api/auth/email-otp/change-email', { newEmail: 'new@synthetic.invalid', otp: f.sent[0]!.otp }, first.token);
   assert.equal(changed.status, 200, changed.text);
   const after = await f.request('/v1/me/settings', undefined, first.token);
+  // The app tells people exactly this: the new address is confirmed and other devices stay signed in.
+  assert.equal(before.body.identity.emailVerified, false); assert.equal(after.body.identity.emailVerified, true);
+  assert.equal((await f.request('/v1/me', undefined, other)).status, 200);
   assert.equal(after.body.accountId, before.body.accountId); assert.equal(after.body.identity.email, 'new@synthetic.invalid'); assert.equal(after.body.identity.displayName, before.body.identity.displayName);
 });
 
