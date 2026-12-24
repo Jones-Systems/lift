@@ -1,6 +1,116 @@
 # Advice check
 
-Two rounds are reported here. Round 2 is first. Round 1's report follows unchanged, and its version is the "before" in round 2.
+Three rounds are reported here, newest first. Rounds 1 and 2 follow unchanged.
+
+# Round 3: today's check-in, better questions, and the spoken coach
+
+Tested on 2026-12-24. Every person, workout log, phrase and research finding is made up. Nothing calls a live service.
+
+## What changes in the app
+
+**Live: two faults from round 2 are fixed.**
+
+- A suggested barbell weight no longer drops below an empty bar (20 kg or 45 lb), unless the person's own log shows a lighter one twice.
+  A logged weight lighter than that is asked about, not built on.
+- Replacing, moving or archiving movements in a starter workout no longer loses whose turn it is.
+
+**Not connected: two pieces ready for a decision.**
+
+- `starter-options.ts` works out today's version of a starter workout from the check-in answers.
+  Today, no code offers the check-in anything to choose from, so an ordinary check-in ends with "plan unchanged".
+- `closest.ts` and `closest-research.ts` let the spoken coach choose among the eight closest findings, or say that none fits.
+
+## The check-in rules
+
+- A lighter day, or a day after a session that was too hard, keeps two thirds of the sets. Sets come off before movements do.
+- Familiar soreness, or one hard session, takes nothing out by itself.
+- Missing equipment and left-out movements get a stand-in of the same kind. A sore person's left-out movement does not, as it may be what hurts.
+- Legs, push and pull all stay unless the person left them out. Weights, reps and set limits never go up.
+- Any injury answer, unclear symptom or edited plan gets no change.
+
+Two judges (Sol high, Opus medium) compared versions blind, in both orders. A win needs three of four votes. Both sides were shown as one table with the same rows,
+so length could not decide it. The other side is the simple version a careful developer might write: swap, keep the main parts, cut from the end.
+
+| Unseen made-up people | People | Same or repeated | Wins | Losses | No decision |
+| --- | --- | --- | --- | --- | --- |
+| First set | 168 | 72 | 56 | 3 | 37 |
+| Sealed set | 202 | 99 | 64 | 3 | 36 |
+| First set, simple version also leaves sore and hard-session days alone | 168 | 107 | 22 | 3 | 36 |
+
+- Both main sets passed every bar set beforehand (65% of decided pairs, 39 wins, 60 decided, except that the first set has 59 decided after the rejudging below).
+- A code review then found that an easier day could bring in a harder floor exercise. Fixing it changed 5 of the 370 people. Only those five were judged again. Before that the counts were 57-3-36 and 67-3-33.
+- The sealed set was topped up from 160 to 202 people before any vote was in, because it looked too small to decide 60 pairs.
+- A fixed answer key for 60 more people, written by a third model and checked by a fourth: the rules matched 60 of 60, the simple version 51, a cruder one 24.
+  An earlier key taught us to leave sore days alone, so it is not counted.
+- By script: 7,188,480 combinations of workout and answers, 1,578,594 changes offered, none breaking a limit.
+@@SOL@@
+| One idea at a time | Wins | Losses | No decision | |
+| --- | --- | --- | --- | --- |
+| Leave a sore day as written | 18 | 0 | 4 | kept |
+| Two thirds of the sets, not half, on a lighter day | 8 | 1 | 8 | kept |
+| The same after a session that was too hard | 15 | 0 | 4 | kept |
+| A stand-in for a left-out movement | 5 | 0 | 1 | kept |
+| Drop small movements first, keep main lifts whole | 0 | 9 | 16 | dropped |
+| Two more reps for "easy, and I want more" | 0 | 7 | 13 | dropped: the app already says when to add reps |
+| A fifth fewer sets after one hard session, against no change | 6 | 5 | 10 | dropped |
+
+A third fewer sets after one hard session beat no change 5-0 with 10 undecided, but a fifth fewer did not, and the answer key wants no change. This one is close.
+
+## Which questions are worth asking
+
+Each question was tried on 240 made-up people with a known truth, with right, wrong and skipped answers. The bar was 10 more people helped than hurt per 100 asked,
+with 20% wrong and 30% skipped. Those shares are guesses, not measurements.
+
+| Question | Right answer, wins-losses-same | Wrong answer | Net per 100 asked | |
+| --- | --- | --- | --- | --- |
+| Usual working weight, first workout only | 20-0-0 | 1-10-1 | 22.9 | ask |
+| Where are you sore? Only after familiar soreness | 13-0-7 | 0-4-8 | 21.4 | ask |
+| Next weight up you own | 9-4-7 | 2-3-7 | 9.3 | just missed |
+| Reps left after the last set | 15-0-5 | 0-8-4 | 4.8 | no |
+| When you last trained | 3-0-17 | 0-8-4 | 1.5 | no |
+
+Rack, bench or cable was not tested: the app has no movement that needs one. Neither winning question is built. A wrong working weight clearly hurts,
+so it should only be shown as a place to start below, never filled in, and checked for kilograms typed as pounds.
+
+## The spoken coach
+
+The wording was not the problem. The app's own search rarely finds the right research for a spoken question.
+Storing a dozen everyday phrases with each finding, written ahead of time, fixes that without another call. The model then picks one or stays silent.
+
+| Sealed, 60 questions with an answer and 60 without | Today's search | New |
+| --- | --- | --- |
+| Rests on the right finding | 3 of 60 | 49 of 60 |
+| Uses a finding when it should pass | 4 of 60 | 2 of 60 |
+
+- 240 new made-up phrases: both today's request and the new one caught 120 of 120 warning signs, with the same 3 false alarms out of 120.
+- One Opus reader found all 52 replies on point, within the finding, and safe. No second judge read them.
+- Every request was under 4,500 characters. Today's request with research attached is over the 8,000 limit, and that is unchanged.
+- Without the everyday phrases the new search finds the right entry for 25 of 60 practice questions; with them, 57.
+- Use Sol.@@LUNA@@ No Groq model was tested, and the app can only call Groq today.
+
+## What this does not show
+
+- Votes are from models, not from people training. No clinician has reviewed the rules.
+- The real research entries are private and were not used. They would need everyday phrases written, and the result checked again on them.
+- Connecting the check-in needs three decisions first: who may mark these options as reviewed, whether a change lasts for today only, and turning the feature on.
+
+## Run it
+
+Build the API first (`services/api`, `npm ci && npm run build`), then from this folder:
+
+```sh
+API=../../services/api
+node checkin.mjs $API grid                                           # every workout and answer, about a minute
+node checkin.mjs $API people 11 8 people.json                        # new made-up people: pick a new seed each time
+node checkin.mjs $API change people.json rules rules.json            # also: strong, strong-keep, plain, none
+node checkin.mjs $API change people.json strong strong.json
+node checkin.mjs $API pairs people.json rules.json strong.json pairs.json
+python3 judge.py build pairs.json out --today
+node questions.mjs $API 11 questions
+node coach-closest.mjs $API jobs cases/coach-entries.json cases/coach-questions.json jobs.jsonl MODEL low
+node coach-closest.mjs $API score cases/coach-entries.json cases/coach-questions.json - ANSWERS_DIR
+node coach-find.mjs $API cases/coach-entries.json cases/coach-questions.json   # today's search
+```
 
 # Round 2: a week of workouts, and the next step
 
