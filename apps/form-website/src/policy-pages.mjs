@@ -59,10 +59,11 @@ export function policyPages(facts) {
 </ul>
 
 <h2>Who else receives your information</h2>
-<p>Form doesn’t send your answers or workouts to another company, and this version doesn’t send them to an AI service. Two sign-in choices involve someone else, and only if the app offers them and you pick one:</p>
+<p>Form doesn’t send your answers or workouts to another company, and this version doesn’t send them to an AI service. Some choices involve someone else, and only if the app offers them and you use one:</p>
 <ul>
 <li><strong>Apple or Google sign-in.</strong> That company learns you’re signing in to Form, and gives Form an account identifier and your email address. It may also give Form your name.</li>
 <li><strong>Phone sign-in.</strong> Your number goes to Twilio, which texts you the code and checks it.</li>
+<li><strong>Codes by email.</strong> If you ask for a code to reset your password or change your email address, a mail company delivers it: Postmark or Resend, whichever Form is using. It receives the email address the code goes to and the email itself, including the code.</li>
 </ul>
 <p>Links in the app, such as research sources, open other websites. Those sites have their own policies.</p>
 

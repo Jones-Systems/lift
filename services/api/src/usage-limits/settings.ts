@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { AccountContext } from '../lifecycle/types.js';
 import type { Sqlite } from '../storage.js';
-import { createUsageLimitsConfiguration, usageOperationKinds, type UsagePolicyConfig } from './policy.js';
+import { createUsageLimitsConfiguration, identifierPattern, MAX_CAPABILITIES, usageOperationKinds, type UsagePolicyConfig } from './policy.js';
 import type { UsageLedgerOptions } from './types.js';
 
-const names = z.array(z.string().min(1).max(160)).max(32);
+// The same rules the ledger applies when it resolves a person's rights, checked before the server starts.
+const names = z.array(z.string().regex(identifierPattern)).max(MAX_CAPABILITIES);
 /** Deployment settings. Limits, period, and who may use coaching are all written out; nothing has a default. */
 export const usageLimitsSettings = z.strictObject({
   policy: z.custom<UsagePolicyConfig>(value => value !== null && typeof value === 'object'),
@@ -15,7 +16,7 @@ export const usageLimitsSettings = z.strictObject({
     everyone: names,
     /** Extra capabilities by active entitlement name, exactly as `GET /v1/entitlements` lists it. */
     entitlements: z.record(z.string().min(1).max(160), names),
-  }),
+  }).refine(grants => new Set([...grants.everyone, ...Object.values(grants.entitlements).flat()]).size <= MAX_CAPABILITIES),
 });
 export type UsageLimitsSettings = z.infer<typeof usageLimitsSettings>;
 

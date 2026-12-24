@@ -41,10 +41,10 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Largest representable instant minus a 32-day margin, so the next month's boundary search stays representable. */
 const MAX_PERIOD_INSTANT_MS = 8.64e15 - 32 * DAY_MS;
-const MAX_CAPABILITIES = 32;
+export const MAX_CAPABILITIES = 32;
 const MAX_ZONE_LENGTH = 64;
 const BOUNDARY_CACHE_LIMIT = 64;
-const identifierPattern = /^[A-Za-z0-9_.:/@+-]{1,160}$/;
+export const identifierPattern = /^[A-Za-z0-9_.:/@+-]{1,160}$/;
 const zonePattern = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){1,2}$/;
 
 function refuse(code: string): never {

@@ -51,6 +51,7 @@ import { standardUndeliveredEvidenceId, standardVoiceTurnOperation } from './int
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
 import { DomainError } from './errors.js';
+import { createErrorLog } from './error-log.js';
 import * as s from './schemas.js';
 import { openStorage, command, type CommandResult, type Sqlite, type Migration } from './storage.js';
 import { Transcription, maxWavBytes, type GrokConfig } from './transcription.js';
@@ -87,6 +88,8 @@ export type ServerConfig = {
   usageLimits?: UsageLimitsSettings;
   moduleMigrations?: { activity: Migration; community: Migration; additions?: CommunityAdditiveMigrations };
   lifecycle?: { ledger: SuppressionLedger; adapters?: readonly LifecycleAdapter[]; createAdapters?: (db: Sqlite, bindings: LifecycleBindings) => readonly LifecycleAdapter[] };
+  /** Shown by /health so releases can be told apart. */
+  release?: string;
   dbPath: string;
   baseURL: string;
   secret: string;
@@ -296,6 +299,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const notification = commerce?.appleNotification ?? appleEvents?.notification;
     const reconcile = commerce?.appleReconcile ?? appleEvents?.reconcile;
     const app = new Hono<Env>(), transcription = new Transcription(db, config.grok);
+    const errorLog = createErrorLog();
+    app.use('*', errorLog.observe);
     let closing=false, activeRequests=0;
     app.use('*', async (c, next) => {
       if(closing) throw new DomainError(503,'server_closed');
@@ -322,10 +327,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if (error instanceof DomainError) return c.json({ error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } }, error.status);
       if (error instanceof z.ZodError) return c.json({ error: { code: 'invalid_request', message: 'Check the submitted fields.' } }, 422);
       // Never include SQL, profile payloads, session tokens or provider errors in public errors.
-      return c.json({ error: { code: 'internal_error', message: 'The request could not be completed.' } }, 500);
+      const reference = errorLog.report(c, error);
+      return c.json({ error: { code: 'internal_error', message: 'The request could not be completed.', ...(reference ? { reference } : {}) } }, 500);
     });
     app.notFound(c => c.json({ error: { code: 'not_found', message: 'not_found' } }, 404));
-    app.get('/health', c => c.json({ status: 'ok', service: 'form-api', schemaVersion: (db.prepare('SELECT MAX(version) AS version FROM form_migrations').get() as { version: number }).version }));
+    app.get('/health', c => c.json({ status: 'ok', service: 'form-api', release: config.release ?? 'unknown', schemaVersion: (db.prepare('SELECT MAX(version) AS version FROM form_migrations').get() as { version: number }).version }));
     app.get('/v1/capabilities', c => c.json({
       runtimeModules:runtimeReadiness(),
       authentication: {
@@ -432,16 +438,16 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const childContext = (c:Context):AccountContext => {
       const actor=(c.env as ChildEnv['Bindings']).actor; assertActive(db,actor); return actor;
     };
-    const boardApp=new Hono<ChildEnv>();
+    const boardApp=new Hono<ChildEnv>(); boardApp.use('*', errorLog.observe);
     const boardRoutes=createFeatureBoardRoutes({context:childContext,serviceFor:actor=>{
       if(!requestFactories) throw new DomainError(503,'board_unavailable'); return requestFactories.boardFor(actor);
     }});
     boardRoutes.all('*',c=>c.json({error:{code:'not_found'}},404)); boardApp.route('/v1/community/board',boardRoutes);
-    const parentApp=new Hono<ChildEnv>();
+    const parentApp=new Hono<ChildEnv>(); parentApp.use('*', errorLog.observe);
     parentApp.route('/v1/community',createCommunityRoutes({context:childContext,serviceFor:actor=>{
       if(!requestFactories) throw new DomainError(503,'community_unavailable'); return requestFactories.serviceFor(actor);
     }}));
-    const extensionApp=new Hono<ChildEnv>();
+    const extensionApp=new Hono<ChildEnv>(); extensionApp.use('*', errorLog.observe);
     extensionApp.route('/v1/community',createCommunityExtensionRoutes({context:childContext,serviceFor:actor=>{
       if(!requestFactories) throw new DomainError(503,'community_extension_unavailable'); return requestFactories.extensionFor(actor);
     }}));
