@@ -30,7 +30,7 @@ const moves: Readonly<Record<string, readonly [Pattern, Kit, 'each side'?]>> = {
   'starter-dead-bug': ['trunk', 'bodyweight', 'each side'], 'starter-bird-dog': ['trunk', 'bodyweight', 'each side'], 'calf-raise': ['calf', 'bodyweight'], 'starter-march': ['balance', 'bodyweight', 'each side'],
   'starter-db-side-raise': ['arms', 'dumbbells'], 'starter-db-triceps': ['arms', 'dumbbells'], 'starter-db-curl': ['arms', 'dumbbells'], 'starter-band-curl': ['arms', 'bands'],
 };
-// Same pattern only, best stand-in first. A curl never stands in for a triceps or shoulder movement.
+// Same pattern, best stand-in first; a push-up is the last choice for an overhead press. A curl never stands in for a triceps or shoulder movement.
 const standIns: Readonly<Partial<Record<Pattern, readonly string[]>>> = {
   knee: ['starter-leg-press', 'goblet-squat', 'starter-band-squat', 'starter-squat', 'starter-split-squat'],
   hinge: ['dumbbell-hinge', 'starter-leg-curl', 'starter-band-hinge', 'starter-barbell-hinge', 'starter-glute-bridge'],
@@ -61,7 +61,7 @@ function essentials(items: readonly PlanItem[]): readonly (readonly Pattern[])[]
   return [...legs.filter(part => has(part)).map(part => [part]), ...balance];
 }
 
-/** The workout must be exactly what the app would write for this person today. An edited, older or personal one is left alone. */
+/** The workout must be exactly what the app would write for this person today. An edited, older or personal one is left alone. A new name does not count as an edit. */
 function starterPrefix(plan: PlanFields, person: StarterPerson): string | null {
   for (const rotation of [true, false]) {
     const week = starterWeek(rotation ? person : { ...person, days: Math.min(person.days, 3) });
@@ -82,7 +82,7 @@ function nothingToWorkAround({ injuryHistory, trainingContext }: StarterPerson):
   if (trainingContext) return false;
   try {
     const value = JSON.parse(injuryHistory) as Record<string, unknown>;
-    return Object.keys(value).sort().join() === 'areas,format,note,worsening' && value.format === 'form.injury.v1' &&
+    return JSON.stringify(value) === injuryHistory && Object.keys(value).sort().join() === 'areas,format,note,worsening' && value.format === 'form.injury.v1' &&
       Array.isArray(value.areas) && !value.areas.length && value.worsening === null && value.note === '';
   } catch { return false; }
 }
@@ -98,7 +98,8 @@ export function starterChange(plan: PlanFields, person: StarterPerson, today: To
   if (!prefix) return none('not_the_starter_workout');
   if ((effort === 'progress' && (sore || lastEffort !== 'easy')) || (effort === 'steady' && lastEffort === 'too_hard')) return none('unclear_effort');
 
-  const regular = person.background === 'regular';
+  // Harder floor versions are for regular lifters, and not on an easier day.
+  const harder = person.background === 'regular' && !easierDay;
   const minutes = Math.min(today.minutes ?? person.minutes, person.minutes);
   const kits = new Set<string>(['bodyweight', ...(today.equipment ?? person.equipment)]);
   const allowed = (id: string) => kits.has(moves[id]![1]) && !avoidExercises.includes(id);
@@ -114,10 +115,10 @@ export function starterChange(plan: PlanFields, person: StarterPerson, today: To
     const part = pattern(item.exerciseId);
     const used = new Set([...items, ...stays].map(row => row.exerciseId));
     if (avoidExercises.includes(item.exerciseId) && sore) continue;
-    const choices = (standIns[part] ?? []).flatMap(id => regular && harderFloor[id] ? [harderFloor[id]!, id] : part === 'overhead' && regular && id === 'starter-push-up' ? ['starter-pike-push-up', id] : [id]);
+    const choices = (standIns[part] ?? []).flatMap(id => harder && harderFloor[id] ? [harderFloor[id]!, id] : part === 'overhead' && harder && id === 'starter-push-up' ? ['starter-pike-push-up', id] : [id]);
     const pulls = [...items, ...stays].some(row => pattern(row.exerciseId) === 'pull');
     const id = part === 'arms' ? (/curl/.test(item.exerciseId) ? ['starter-db-curl', 'starter-band-curl'] : []).find(other => allowed(other) && !used.has(other))
-      : choices.find(other => allowed(other) && !used.has(other) && !(other === 'starter-prone-pull' && pulls));
+      : choices.find(other => allowed(other) && !(easierDay && /split-squat|single-leg|pike/.test(other)) && !used.has(other) && !(other === 'starter-prone-pull' && pulls));
     if (id) items.push({ ...item, id: prefix + id, exerciseId: id });
   }
   const wanted = Math.min(3, plan.items.length);

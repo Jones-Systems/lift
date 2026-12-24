@@ -11,6 +11,7 @@ export type NextTarget = Readonly<{ action: NextAction; weightKg: number | null;
 export type NextReason = 'first' | 'building' | 'ready' | 'stopped_early' | 'one_hard' | 'two_hard' | 'step_too_big' | 'short_break' | 'break' | 'long_break' | 'unclear' | 'below_bar';
 
 const DAY = 86_400_000;
+const barSpread = 0.5; // An ordinary bar is 20 kg or 45 lb, and the unit shown does not say which one a person has.
 const tidy = (kg: number) => Math.round(kg * 1000) / 1000;
 const downTo = (kg: number, step: number) => tidy(Math.max(0, Math.floor(kg / step + 1e-6) * step));
 
@@ -30,9 +31,9 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   if (!last || last !== records.at(-1)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'first' };
   const weight = workingWeight(last.sets, repMin), at = kind === 'weight' ? weight : null;
   const result = (action: NextAction, reason: NextReason, aim: number, weightKg: number | null = at): NextTarget => ({ action, reason, aim, weightKg });
-  // Someone who has lifted the same weight below an ordinary empty bar in two workouts has a lighter bar. Once could be a typing slip.
-  const used = usable.map(record => new Set(record.sets.map(set => set.weightKg)));
-  const lighterBars = used.flatMap((weights, i) => [...weights].filter(kg => kg < lightest && used.some((other, j) => j > i && other.has(kg))));
+  // The same working weight below an ordinary empty bar in two workouts suggests a lighter bar. Once could be a typing slip.
+  const used = usable.map(record => workingWeight(record.sets, repMin));
+  const lighterBars = used.filter((kg, i) => kg < lightest && used.indexOf(kg) < i);
   const floor = Math.max(stepKg, Math.min(lightest, ...lighterBars));
   const easier = (share: number, reason: NextReason): NextTarget => kind !== 'weight' ? result('easier_version', reason, repMin)
     : weight <= floor ? result('same', reason, repMin)
@@ -44,7 +45,7 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   // A jump this large is more likely a slip in the log than a real lift, so nothing is built on it, even after a break.
   if (kind === 'weight' && heaviest > (before ? 1.5 * Math.max(...before.sets.map(set => set.weightKg)) : 3 * Math.min(...last.sets.map(set => set.weightKg))))
     return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'unclear' };
-  if (kind === 'weight' && weight < Math.min(lightest, ...lighterBars)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'below_bar' };
+  if (kind === 'weight' && weight < Math.min(lightest - barSpread, ...lighterBars)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'below_bar' };
   if (days >= 42) return easier(0.2, 'break');
   if (days >= 21) return easier(0.1, 'break');
 
@@ -114,12 +115,12 @@ function starterPlace(items: Items): { place: number; of: number } | null {
     const found = /^starter-w([1-4]of[2-4])-/.exec(id)?.[1];
     if (found) votes.set(found, (votes.get(found) ?? 0) + 1);
   }
-  const best = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const [first, second] = [...votes].sort((a, b) => b[1] - a[1]), best = first && first[1] !== second?.[1] ? first[0] : null;
   return best ? { place: Number(best[0]), of: Number(best.at(-1)) } : null;
 }
 
-// The server saves a starter week in one step, so its workouts are created moments apart. Nothing else is.
-const savedTogetherMs = 5000;
+// The server saves a starter week in one step, so its workouts are created moments apart. A person saving two plans takes longer.
+const savedTogetherMs = 2000;
 
 /**
  * The workout to offer: the one of the starter week finished longest ago, where finished means at least one confirmed set. A missed day never skips one,
@@ -128,15 +129,16 @@ const savedTogetherMs = 5000;
 export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
   const first = plans[0];
   if (!first) return null;
-  const week = plans.filter(plan => plan === first || Math.abs(Date.parse(plan.createdAt) - Date.parse(first.createdAt)) <= savedTogetherMs)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  // Replacing every movement removes the place from the plan, but not from a workout already finished with it.
-  const known = week.map(plan => starterPlace(plan.items)
-    ?? history.flatMap(row => row.planId === plan.id && row.planSnapshot ? starterPlace(row.planSnapshot.items) ?? [] : [])[0] ?? null);
-  const of = known.find(Boolean)?.of;
+  const together = plans.filter(plan => plan === first || Math.abs(Date.parse(plan.createdAt) - Date.parse(first.createdAt)) <= savedTogetherMs)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    // Replacing every movement removes the place from the plan, but not from a workout already finished with it.
+    .map(plan => ({ plan, known: starterPlace(plan.items)
+      ?? history.flatMap(row => row.planId === plan.id && row.planSnapshot ? starterPlace(row.planSnapshot.items) ?? [] : [])[0] ?? null }));
+  const of = together.findLast(row => row.known)?.known?.of;
   if (!of) return first;
   // Two weeks saved in the same moment: only the newest one counts.
-  known.splice(0, week.length - of); week.splice(0, week.length - of);
+  const newest = together.filter(({ known }, i) => !known || (known.of === of && !together.some((other, j) => j > i && other.known?.of === of && other.known.place === known.place))).slice(-of);
+  const week = newest.map(row => row.plan), known = newest.map(row => row.known);
   // The first workout is saved last. Workouts that lost their place take the free ones in that order.
   const free = [...Array.from({ length: of - 1 }, (_, i) => i + 2), 1].filter(place => !known.some(row => row?.place === place));
   const finished = (plan: P) => history.reduce((latest, row) =>

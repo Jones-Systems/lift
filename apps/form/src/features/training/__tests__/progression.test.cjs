@@ -53,6 +53,12 @@ test('a suggested barbell weight is never below the empty bar, unless the person
   assert.deepEqual(pick(bar([ago(90, 2, 10, 10), ...top(20, 43)])), ['same', 20, undefined]);
   assert.deepEqual(pick(bar([ago(90, 2, 10, 10), ago(80, 5, 10, 10), ...top(20, 43)])), ['same', 20, undefined]);
   assert.deepEqual(pick(bar(top(15, 43))), ['same', 15, undefined]);
+  // Lighter warm-up sets in the log are not a lighter bar.
+  const warm = days => ({ ...ago(days, 20, 10, 10, 10), sets: [{ reps: 10, weightKg: 10 }, ...ago(days, 20, 10, 10).sets] });
+  assert.equal(bar([warm(50), warm(43)]).weightKg, 20);
+  // Showing pounds instead of kilograms does not make a 20 kg bar wrong.
+  const pounds = records => nextTarget(target, 'weight', records, now, stepKg('Whole bar', 'lb'), lightestKg('Whole bar', 'lb'));
+  assert.deepEqual(pick(pounds([ago(3, 20, 10, 10, 10)])), ['same', 20, undefined]);
   // A failed increase never goes back to a weight no ordinary bar has, and a light last entry is asked about, not reused.
   assert.deepEqual(pick(bar([ago(6, 15, 10, 10, 10), ago(3, 20, 7, 6, 5)])), ['same', 20, undefined]);
   const slip = [ago(6, 20, 10, 10, 10), ago(3, 2, 10, 10, 10)];
@@ -139,12 +145,21 @@ test('moving a movement between two starter workouts does not swap or drop a tur
   assert.equal(nextWorkout(all, [done('a1', 1), done('a2', 2)]).id, 'a3');
   assert.equal(nextWorkout(all, []).id, 'a1');
   assert.equal(nextWorkout(all, [done('a2', 2), done('a3', 3)]).id, 'a1');
+  // One movement of its own and one from another workout, in either order.
+  for (const items of [['starter-w1of3-y', 'starter-w2of3-x'], ['starter-w2of3-x', 'starter-w1of3-y']]) {
+    assert.equal(nextWorkout([saved(2, { items }), saved(1), saved(3)], []).id, 'a1');
+    assert.equal(nextWorkout([saved(2, { items }), saved(1), saved(3)], [done('a1', 1)]).id, 'a2');
+  }
 });
 
 test('a second starter week saved in the same moment does not mix with the newest one', () => {
   const both = ['b', 'a'].flatMap((week, i) => [2, 3, 1].map((place, j) => ({ ...saved(place, { week }), createdAt: `2026-06-01T00:00:0${i}.${j}00Z` })));
   assert.equal(nextWorkout([both[5], ...both.slice(0, 5)], [done('a1', 1)]).id, 'a2');
   assert.equal(nextWorkout([both[5], ...both.slice(0, 5)], [done('a1', 1), done('a2', 2), done('a3', 3)]).id, 'a1');
+  // A different number of workouts, saved a second earlier.
+  const two = [2, 1].map((place, j) => ({ ...saved(place, { week: 'b', of: 2 }), createdAt: `2026-06-01T00:00:00.${j}00Z` })), three = both.slice(3);
+  assert.equal(nextWorkout([three[2], ...two, ...three.slice(0, 2)], [done('a1', 1)]).id, 'a2');
+  assert.equal(nextWorkout([three[2], ...two, ...three.slice(0, 2)], [done('a1', 1), done('a2', 2)]).id, 'a3');
 });
 
 test('archiving a starter workout does not bring back one from an older week', () => {

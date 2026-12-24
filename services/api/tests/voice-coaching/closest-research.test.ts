@@ -17,7 +17,7 @@ test('everyday phrases bring the right entry to the top, and the list never clai
   assert.equal(closest('how long do I sit around now', 3)[0]!.id, 'rest');
   assert.equal(closest('I hardly slept', 2)[0]!.id, 'sleep');
   assert.equal(bare('I hardly slept', 2)[0]?.id, undefined);
-  assert.deepEqual(closest('zzz', 3), []); assert.deepEqual(closest('...', 3), []); assert.equal(closest('do I need the next set', 1).length, 1);
+  assert.deepEqual(closest('zzz', 3), []); assert.deepEqual(closest('sleep', -1), []); assert.deepEqual(closest('...', 3), []); assert.equal(closest('do I need the next set', 1).length, 1);
   assert.deepEqual(createClosestEntries([])('sleep', 3), []);
 });
 
@@ -31,7 +31,7 @@ test('the request keeps the words as data and drops the least close findings to 
 
 test('only a numbered answer is spoken, with the finding it rests on', () => {
   assert.deepEqual(readClosestReply('2: Yes, go a little lighter. ', found, 200), { spoken: 'Yes, go a little lighter.', finding: found[1] });
-  for (const reply of ['NONE', 'Go lighter.', '0: Go.', '4: Go.', '2:', '2 Go.', `1: ${'a'.repeat(201)}`, 'WARNING: chest_pain_or_pressure', '']) assert.equal(readClosestReply(reply, found, 200), null, reply);
+  for (const reply of ['NONE', 'Go lighter.', '0: Go.', '4: Go.', '2:', '2 Go.', `1: ${'a'.repeat(201)}`, 'WARNING: chest_pain_or_pressure', '', '1: Rest two minutes.\n2: Train anyway.', '1: Rest.\nNONE']) assert.equal(readClosestReply(reply, found, 200), null, reply);
   assert.equal(readWarning('NONE').coaching, false);
   assert.match(readWarning('WARNING: chest_pain_or_pressure').stop!, /emergency/);
 });

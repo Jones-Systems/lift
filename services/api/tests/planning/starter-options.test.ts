@@ -55,6 +55,9 @@ test('time, missing equipment and left-out movements are respected and the main 
     const other = someone({ background, days: 2 });
     assert.ok(!offered(other, { ...fine, equipment: ['bodyweight'] }).items.some(item => /pike|single-leg/.test(item.exerciseId)));
   }
+  // On an easier day even a regular lifter does not get a harder version.
+  const floor = someone({ equipment: ['bodyweight'] }), squat: TodayAnswers = { ...fine, avoidExercises: ['starter-squat'] };
+  if (due(floor).items.some(item => item.exerciseId === 'starter-squat')) assert.ok(!offered(floor, { ...squat, effort: 'lighter' }).items.some(item => item.exerciseId === 'starter-split-squat'));
   assert.equal(starterChange(due(person), person, { ...fine, minutes: 9 }).reason, 'too_short');
 });
 
@@ -63,7 +66,7 @@ test('nothing is offered on a hold, an unclear answer or any workout the app did
   const reason = (who: StarterPerson, today: TodayAnswers, from = plan) => { const result = starterChange(from, who, today); assert.equal(result.option, null); return result.reason; };
   for (const symptoms of ['uncertain', 'worsening', 'chest_pain_or_pressure', 'new_or_unusual'] as const) assert.equal(reason(person, { symptoms, effort: 'lighter' }), 'symptom_answer_needed');
   for (const injuryHistory of ['', 'knee', '{}', JSON.stringify({ format: 'form.injury.v1', areas: ['knee'], worsening: null, note: '' }),
-    JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: 'sore back' })]) assert.equal(reason({ ...person, injuryHistory }, lighter), 'needs_review');
+    JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: 'sore back' }), clear.replace('"areas"', '"areas":["knee"],"areas"')]) assert.equal(reason({ ...person, injuryHistory }, lighter), 'needs_review');
   assert.equal(reason({ ...person, trainingContext: 'after surgery' }, lighter), 'needs_review');
   assert.equal(reason({ ...person, goals: ['stronger', 'less-pain'] }, lighter), 'needs_review');
   const [first, ...rest] = plan.items;

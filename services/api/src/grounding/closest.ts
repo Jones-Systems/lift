@@ -24,6 +24,6 @@ export function createClosestEntries<Entry extends SpokenEntry>(entries: readonl
     return indexed.map(({ entry, counts, length }) => ({ entry, score: asked.reduce((sum, word) => {
       const count = counts.get(word) ?? 0, inEntries = holding.get(word) ?? 0;
       return count === 0 ? sum : sum + Math.log(1 + (indexed.length - inEntries + 0.5) / (inEntries + 0.5)) * count * 2.2 / (count + 1.2 * (0.25 + 0.75 * length / usual));
-    }, 0) })).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map(item => item.entry);
+    }, 0) })).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, Math.max(0, limit)).map(item => item.entry);
   };
 }

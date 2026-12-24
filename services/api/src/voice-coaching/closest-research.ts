@@ -9,7 +9,7 @@ const form = 'Check for warning signs first. If there are none, reply in exactly
 
 /** Drops the least close findings until the request fits. `offered` is what the reply's number refers to. */
 export function closestResearchText(transcript: string, facts: readonly string[], found: readonly ClosestFinding[], maxCharacters: number): { text: string; offered: readonly ClosestFinding[] } | null {
-  for (let count = found.length; count > 0; count -= 1) {
+  for (let count = Math.min(found.length, 20); count > 0; count -= 1) {
     const offered = found.slice(0, count), research = offered.map(({ finding, limits, studied }, i) => ({ number: i + 1, finding, limits, studied }));
     const text = `${framing}\nTranscript JSON:\n${JSON.stringify(transcript)}\nKnown about the person, JSON:\n${JSON.stringify(facts)}\nResearch JSON:\n${JSON.stringify(research)}\n${form}`;
     if (Array.from(text).length <= maxCharacters) return { text, offered };
@@ -20,5 +20,7 @@ export function closestResearchText(transcript: string, facts: readonly string[]
 /** The spoken words and the finding they rest on. Null means nothing may be said: read warnings from the raw reply first. */
 export function readClosestReply(reply: string, offered: readonly ClosestFinding[], maxCharacters: number): { spoken: string; finding: ClosestFinding } | null {
   const [, number, words] = /^\s*(\d{1,2})\s*:\s*(\S.*)$/s.exec(reply) ?? [], finding = offered[Number(number) - 1], spoken = words?.trim();
+  // Two numbered answers, or a second form in the same reply, cannot be tied to one finding.
+  if (spoken && /(?:^|\s)\d{1,2}\s*:\s|\bNONE\b|\bwarning\s*:/i.test(spoken.replace(/\bnone\b/g, ''))) return null;
   return finding && spoken && Array.from(spoken).length <= maxCharacters ? { spoken, finding } : null;
 }
