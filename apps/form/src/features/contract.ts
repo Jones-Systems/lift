@@ -148,6 +148,10 @@ export type SettingsSlotContext = {
 
 export type AccountSecuritySlotContext = SettingsSlotContext & {
   credentials: CredentialsPort;
+  /** Fresh account settings; null when they could not be read. A rejected session signs the shell out. */
+  readSettings(): Promise<AccountSettings | null>;
+  /** Back to Settings. Re-reads the account when `refresh` is set or the session was replaced; false means that read failed. */
+  leave(refresh: boolean): Promise<boolean>;
   sessionGeneration: string;
   isCurrentSession(): boolean;
   onSignedOut(): void;

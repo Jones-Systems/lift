@@ -13,6 +13,7 @@ import {
 } from '../features/shared/ui';
 import { LoadingSkeleton } from '../variants/a/components';
 import { useTextScale } from '../variants/a/theme';
+import { securityActions } from '../features/credentials/model';
 import { DetailSheets, type Detail } from './DetailSheets';
 import { createSettingsController, type CommandState, type SessionCommand, type SettingsRow, type SettingsScreenProps } from './model';
 
@@ -87,6 +88,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     if (snapshot.session?.state.status === 'unknown') setConfirmation(snapshot.session.command);
     else if (!blocked) { setOtherSessionsSaved(false); setConfirmation(command); }
   };
+  const credentialActions = securityActions(ctx.settings, account.accountId);
+  const openSecurity = ctx.openAccountSecurity && (credentialActions.changePassword || credentialActions.changeEmail)
+    ? () => { if (!blocked) ctx.openAccountSecurity?.(); } : undefined;
   // A host edit port keeps priority; without one these answers are edited here, on the screen that shows them.
   const openDetail = (row: SettingsRow, target: Detail) => { if (ctx.openEdit) model.onRow(row); else setDetail(target); };
   const sessionState = confirmation && snapshot.session?.command === confirmation ? snapshot.session.state : null;
@@ -194,6 +198,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
               label={method === 'emailPassword' ? 'Email and password' : method === 'apple' ? 'Apple' : method === 'google' ? 'Google'
                 : facts.phoneSuffix ? `Phone · ending ${facts.phoneSuffix}` : 'Phone'}
               value={method === 'emailPassword' ? facts.email : method === 'phone' ? undefined : 'Connected'}
+              testID={`a-row-sign-in-${method}`} onPress={method === 'emailPassword' ? openSecurity : undefined}
               last={index === facts.signInMethods.length - 1} />)}</View>
             {snapshot.settings.refreshError ? <Notice kind="error" text={snapshot.settings.refreshError.message}
               action={{ label: 'Try again', onPress: model.onRefresh }} /> : null}
