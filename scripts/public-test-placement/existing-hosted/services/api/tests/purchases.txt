@@ -1,0 +1,7 @@
+services/api/tests/purchases/purchases.test.ts
+services/api/tests/purchases/receipt-recovery.test.ts
+services/api/tests/purchases/reconciliation.test.ts
+services/api/tests/purchases/status-codec.test.ts
+services/api/tests/purchases/status-projection.test.ts
+services/api/tests/purchases/status-source.test.ts
+services/api/tests/purchases/status.test.ts
