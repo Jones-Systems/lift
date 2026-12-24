@@ -24,7 +24,7 @@ function growth(fig: Figure): Float32Array {
   const f = fig.indices, per = fig.labels.map((l) => (GROWTH[l.group] ?? 0) / 1000), n = new Float32Array(fig.count);
   for (let i = 0; i < f.length; i += 1) n[f[i]] += 2;
   let g: Float32Array = Float32Array.from(fig.label, (l) => per[l]), next = new Float32Array(fig.count);
-  for (let pass = 0; pass < 10; pass += 1) {
+  for (let pass = 0; pass < 18; pass += 1) {
     next.fill(0);
     for (let i = 0; i < f.length; i += 3) { const a = f[i], b = f[i + 1], c = f[i + 2]; next[a] += g[b] + g[c]; next[b] += g[a] + g[c]; next[c] += g[a] + g[b]; }
     for (let v = 0; v < fig.count; v += 1) next[v] /= n[v] || 1;

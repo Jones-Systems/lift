@@ -9,11 +9,11 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 2.1,
+    "grip": 1.6,
     "from": "lockout",
     "to": {
       "chest": [
-        0.13,
+        0.06,
         0
       ]
     }
@@ -36,7 +36,7 @@
   "pose": {
     "lumbar": -10,
     "neck": 6,
-    "retract": 20,
+    "retract": 26,
     "wrist": [
       8,
       14
@@ -45,13 +45,13 @@
   "elbows": [
     [
       1,
-      -0.5,
-      -0.15
+      -0.8,
+      -0.3
     ],
     [
       1,
-      -0.72,
-      -0.5
+      -1,
+      -0.7
     ]
   ],
   "muscles": {
@@ -71,25 +71,39 @@
     ]
   },
   "cues": [
-    "Shoulder blades stay pinned to the bench",
-    "Bar meets the lower chest",
-    "Forearms stay vertical under the bar"
+    "Shoulder blades squeezed back and down on the bench",
+    "Elbows about halfway between your sides and straight out",
+    "Forearms upright under the bar, bar to the lower chest"
   ],
   "targets": {
     "elbow": {
       "range": [
-        80,
-        120
+        100,
+        130
       ],
       "basis": "estimate"
     },
-    "shoulder": {
+    "tuck": {
       "range": [
-        40,
-        80
+        42,
+        70
+      ],
+      "basis": "coaching",
+      "source": 0
+    },
+    "lean": {
+      "range": [
+        0,
+        8
       ],
       "basis": "estimate"
     }
   },
-  "sources": []
+  "sources": [
+    {
+      "title": "Noteboom et al. 2024, bench press technique and shoulder loads",
+      "url": "https://doi.org/10.3389/fphys.2024.1393235",
+      "kind": "coaching"
+    }
+  ]
 }

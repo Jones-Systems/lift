@@ -19,6 +19,6 @@ export const LOOKS: Look[] = [
 ];
 export const BUILDS: Build[] = [
   { id: 'lean', name: 'Lean', shape: { definition: 0.68, mass: -0.5 } },
-  { id: 'athletic', name: 'Athletic', shape: { definition: 1, mass: 0.4 } },
-  { id: 'strong', name: 'Strong', shape: { definition: 1.25, mass: 2 } },
+  { id: 'athletic', name: 'Athletic', shape: { definition: 1, mass: 0.8 } },
+  { id: 'strong', name: 'Strong', shape: { definition: 1.2, mass: 1.9 } },
 ];

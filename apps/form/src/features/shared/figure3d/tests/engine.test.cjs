@@ -72,6 +72,25 @@ test('every exercise file is in the catalog under its own id', () => {
   assert.deepEqual([...ids].sort(), onDisk);
 });
 
+test('elbows and knees bend at the joint, not along the limb', () => {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, bone = n => figure.bones.indexOf(n);
+  const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2));
+  for (const S of ['L', 'R']) for (const [upper, lower, half, end, reach] of [['hum', ['ulna', 'rad'], 'elbH', 'hand', 0.06], ['fem', ['tib'], 'kneeH', 'foot', 0.08]]) {
+    const top = body.rest[upper + S], joint = body.rest[lower[0] + S], line = body.rest[end + S].map((x, k) => x - top[k]), l = Math.hypot(...line);
+    let above = 0, below = 0;
+    for (let i = 0; i < figure.count; i += 1) {
+      const w = {}; for (let k = 0; k < 4; k += 1) w[mesh[v.bone[0] + i * 4 + k]] = mesh[v.weight[0] + i * 4 + k] / 255;
+      const share = n => w[bone(n + S)] ?? 0, low = lower.reduce((n, b) => n + share(b), 0), limb = share(upper) + low + share(half);
+      if (limb < 0.95) continue;
+      const along = [0, 1, 2].reduce((n, k) => n + (figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k]) - joint[k]) * line[k] / l, 0);
+      // Past 6 cm from the elbow, or 8 cm from the knee and its kneecap, the skin follows one bone alone.
+      if (along < -reach) { above += 1; assert.ok(share(upper) > 0.9, `${upper}${S} skin ${(along * 100).toFixed(1)} cm above the joint bends with it`); }
+      if (along > reach) { below += 1; assert.ok(low > 0.9, `${lower[0]}${S} skin ${(along * 100).toFixed(1)} cm below the joint lags behind it`); }
+    }
+    assert.ok(above > 300 && below > 300, `${upper}${S}: ${above} points above and ${below} below`);
+  }
+});
+
 for (const id of ids) test(`${id} is physically possible and matches its targets`, () => {
   const parsed = parseExercise(files[id]);
   assert.ok(parsed.ok, parsed.ok ? '' : parsed.errors.join(' '));

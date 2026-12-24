@@ -2,7 +2,7 @@
 // describe a movement the body cannot do: hands off the bar, a limb through the floor, a joint that snaps.
 import { SIDES, type Body } from './body';
 import type { Exercise } from './exercise';
-import { len, sub, type Vec } from './math';
+import { dot, len, rotate, sub, type Vec } from './math';
 import { createClip } from './motion';
 import { at } from './solve';
 import { compileTrack, sampleTrack, STRIDE } from './track';
@@ -56,7 +56,10 @@ export function audit(body: Body, e: Exercise): Audit {
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);
   if (floor > 5) fail('floor', `A joint passes ${floor.toFixed(0)} mm into the floor.`);
   if (balance > 7) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the middle of the foot.`);
-  const measured: Record<string, number> = { ...end.angles.L, trunk: end.trunk };
+  // Lifts pressed off a bench are also judged on where the elbow points: `tuck` is how far the upper arm stands out
+  // from the trunk seen from above, `lean` how far the forearm is from upright under the bar.
+  const upper = sub(end.bones.ulnaL.p, end.bones.humL.p), fore = sub(end.bones.handL.p, end.bones.ulnaL.p), side = rotate(end.bones.thorax.r, [1, 0, 0]), down = rotate(end.bones.thorax.r, [0, -1, 0]);
+  const measured: Record<string, number> = { ...end.angles.L, trunk: end.trunk, tuck: Math.atan2(dot(upper, side), dot(upper, down)) * 180 / Math.PI, lean: Math.acos(Math.min(1, fore[1] / len(fore))) * 180 / Math.PI };
   const targets = Object.entries(e.targets).map(([name, t]) => { const value = measured[name]; return { name, value, range: t.range, basis: t.basis, ok: value >= t.range[0] && value <= t.range[1] }; });
   for (const t of targets) { if (t.value === undefined) fail('target', `${t.name} is not an angle the engine measures`); else if (!t.ok) fail('range:' + t.name, `${t.name} ends at ${t.value.toFixed(0)} degrees; the source range is ${t.range[0]} to ${t.range[1]}`); }
   return { findings, measured, targets, stats: { gripMm: grip, slipMm: slip, jointMm: joint, floorMm: Math.max(0, floor), blendMm: blend, balanceCm: balance, peakTurn: turn, fileBytes: JSON.stringify(e).length, trackKb: track.data.byteLength / 1024 } };
