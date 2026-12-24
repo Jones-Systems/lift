@@ -388,6 +388,7 @@
         "apps/form-website/tests/resource-client.test.mjs",
         "apps/form-website/tests/resource-contract.test.mjs",
         "apps/form-website/tests/shell.test.mjs",
+        "apps/form-website/tests/variations.test.mjs",
         "apps/form-website/tests/voice/browser-audio.test.mjs",
         "apps/form-website/tests/voice/browser-voice-controller.test.mjs",
         "apps/form-website/tests/voice/mic-owner.test.mjs",

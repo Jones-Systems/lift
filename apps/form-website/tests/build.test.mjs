@@ -70,7 +70,7 @@ test('generated route graph contains real content with no missing local links or
   const receipt=await buildSite({output:join(fixture,'site')});
   assert.ok(receipt.pages>=20);
   const files=new Set(Object.keys(receipt.files));
-  for(const route of ['app/index.html','assets/application-ui.mjs','assets/application-entry.mjs','assets/application.css',...['daily','session','guided','guide'].map(id=>`variations/${id}/index.html`)]) assert.ok(files.has(route),route);
+  for(const route of ['app/index.html','assets/application-ui.mjs','assets/application-entry.mjs','assets/application.css',...['daily','session','guided','guide','second-wind','still'].map(id=>`variations/${id}/index.html`)]) assert.ok(files.has(route),route);
   const application=await readFile(join(receipt.output,'app/index.html'),'utf8');
   assert.ok(application.includes('/assets/variant-session.css'));
   assert.ok(application.includes('/assets/application-entry.mjs'));
