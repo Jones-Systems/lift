@@ -12,6 +12,7 @@ apps/form/tests/renderer/forgot-password.test.tsx
 apps/form/tests/renderer/foundation-core.test.tsx
 apps/form/tests/renderer/gallery-registry.test.tsx
 apps/form/tests/renderer/guided-photo.test.tsx
+apps/form/tests/renderer/home-workout.test.tsx
 apps/form/tests/renderer/inline.test.tsx
 apps/form/tests/renderer/light-contrast.test.tsx
 apps/form/tests/renderer/membership-eligibility.test.tsx

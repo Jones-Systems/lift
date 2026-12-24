@@ -123,6 +123,7 @@ function TrainingHome(ctx: TrainingProps) {
   const [more, setMore] = useState<{ state: 'idle' | 'loading'; error: ServerError | null }>({ state: 'idle', error: null });
   const moreFlight = useRef(false), historyVersion = useRef(0);
   const [stats, setStats] = useState<Remote<StoredStats>>({ status: 'loading' });
+  const statsVersion = useRef(0);
   const [detail, setDetail] = useState<Remote<StoredWorkoutSession>>({ status: 'loading' });
   const detailVersion = useRef(0);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
@@ -189,15 +190,17 @@ function TrainingHome(ctx: TrainingProps) {
   }, [getSource, isCurrent, history, failed]);
   const loadStats = useCallback(async () => {
     if (!isCurrent()) return;
+    const version = ++statsVersion.current;
     setStats((x) => refreshing(x));
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const value = await source.stats();
-      if (isCurrent()) setStats(ready(value));
+      if (isCurrent() && version === statsVersion.current) setStats(ready(value));
     } catch (error) {
       if (!isCurrent()) return;
+      const e = failed(error);
       if (!port.current) setAvailability('unavailable');
-      setStats((x) => refreshFailed(x, failed(error)));
+      if (version === statsVersion.current) setStats((x) => refreshFailed(x, e));
     }
   }, [getSource, isCurrent, failed]);
   const refreshAll = useCallback(() => { void loadHistory(); void loadStats(); }, [loadHistory, loadStats]);
