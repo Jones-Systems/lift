@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
 import type { SettingsSlotContext } from '../features/contract';
 import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
@@ -9,12 +9,13 @@ import { PolicyRows, policyLinks } from '../features/shared/policyLinks';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction,
-  Screen, Segmented, Sheet, StatusLine, Subtitle, Title, Txt,
+  Screen, Segmented, Sheet, StatusLine, Subtitle, Title, ToggleRow, Txt,
 } from '../features/shared/ui';
 import { LoadingSkeleton } from '../variants/a/components';
 import { useTextScale } from '../variants/a/theme';
 import { securityActions } from '../features/credentials/model';
 import { DetailSheets, type Detail } from './DetailSheets';
+import { ReminderSheet } from './ReminderSheet';
 import { createSettingsController, type CommandState, type SessionCommand, type SettingsRow, type SettingsScreenProps } from './model';
 
 export function useSettingsScreenModel(ctx: SettingsSlotContext) {
@@ -40,6 +41,15 @@ export function useSettingsScreenModel(ctx: SettingsSlotContext) {
     return () => { unsubscribe(); controller.dispose(); };
   }, [controller]);
   useLayoutEffect(() => { controller.update(ctx); }, [controller, ctx]);
+  // Returning from the Settings app (Open Settings) can change notification permission.
+  const hasReminders = !!ctx.reminders;
+  useEffect(() => {
+    if (!hasReminders) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void controller.refreshReminderPermission();
+    });
+    return () => subscription.remove();
+  }, [controller, hasReminders]);
 
   return { ...ctx, ...controller.events(), snapshot, completedSession, retryCommand: controller.retry };
 }
@@ -94,6 +104,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   // A host edit port keeps priority; without one these answers are edited here, on the screen that shows them.
   const openDetail = (row: SettingsRow, target: Detail) => { if (ctx.openEdit) model.onRow(row); else setDetail(target); };
   const sessionState = confirmation && snapshot.session?.command === confirmation ? snapshot.session.state : null;
+  const reminderBlocked = blocked || snapshot.reminderAccess.requesting || snapshot.reminderAccess.sheet !== null;
+  const reminderIntent = snapshot.intent && 'remindersEnabled' in snapshot.intent ? snapshot.intent.remindersEnabled : undefined;
+  const reminderValue = typeof reminderIntent === 'boolean' ? reminderIntent : facts.reminders.value === true;
   const closeConfirmation = () => setConfirmation(null);
   const closure = ctx.lifecycle?.accountClosureEnabled && ctx.lifecycle.context.isCurrent() ? ctx.lifecycle.context : null;
   if (showClosure && closure) {
@@ -173,14 +186,27 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
               items={[{ value: 'cm', label: 'cm' }, { value: 'ft-in', label: 'ft in' }]}
               onSelect={value => { if (!blocked) model.onSetPreference('heightUnit', value); }} /></UnitRow>
           </View>
-          {snapshot.preferenceWrite && snapshot.preferenceWrite.field !== 'appMode'
+          {snapshot.preferenceWrite && snapshot.preferenceWrite.field !== 'appMode' && snapshot.preferenceWrite.field !== 'remindersEnabled'
             ? <CommandNotice state={snapshot.preferenceWrite.state} onRetry={snapshot.canRetry ? () => void model.retryCommand() : undefined} /> : null}
           <Footnote text="Form stores kilograms and centimetres and converts them for display." />
         </SettingsGroup>
         <SettingsGroup heading="Notifications">
-          <AccountRow label="Workout reminders" testID="a-reminders" last
-            value={facts.reminders.value === null ? 'Not available yet' : facts.reminders.value ? 'On' : 'Off'} />
-          <Footnote text={facts.reminders.description} testID="a-reminders-footnote" />
+          {facts.reminders.interactive ? <View pointerEvents={reminderBlocked ? 'none' : 'auto'}
+            accessibilityState={{ disabled: reminderBlocked }}>
+            <ToggleRow label="Workout reminders" testID="a-reminders" value={reminderValue}
+              onValueChange={value => { if (!reminderBlocked) model.onSetReminders(value); }} />
+            {facts.reminders.value ? <AccountRow label="Days and time" detail={facts.reminders.when} testID="a-reminders-times" last
+              onPress={() => { if (!reminderBlocked) model.onEditReminders(); }} /> : null}
+          </View> : <AccountRow label="Workout reminders" testID="a-reminders" last
+            value={facts.reminders.value === null ? 'Not available' : facts.reminders.value ? 'On' : 'Off'} />}
+          {facts.reminders.blocked || snapshot.reminderAccess.deniedAttempt ? <Notice kind="warning"
+            captureId="a-reminders-denied" announce={snapshot.reminderAccess.deniedAttempt}
+            text="Notifications for Form are turned off. Open Settings, tap Notifications, then allow notifications."
+            action={{ label: 'Open Settings', captureId: 'a-reminders-open-settings', onPress: model.onOpenNotificationSettings }} />
+            : <Footnote text={facts.reminders.description} testID="a-reminders-footnote" />}
+          {snapshot.preferenceWrite?.field === 'remindersEnabled'
+            ? <CommandNotice state={snapshot.preferenceWrite.state} onRetry={snapshot.canRetry ? () => void model.retryCommand() : undefined}
+              testID="a-reminders-unknown" retryID="a-reminders-retry" /> : null}
         </SettingsGroup>
         <SettingsGroup heading="Privacy & data">
           <View>
@@ -235,6 +261,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     )}
     <DetailSheets open={detail} profile={profile} preferences={preferences} onClose={() => setDetail(null)}
       saveProfile={ctx.saveProfile} savePreferences={ctx.savePreferences} reload={ctx.reload} />
+    <ReminderSheet access={snapshot.reminderAccess} trainingDaysPerWeek={preferences.trainingDaysPerWeek}
+      onConfirm={model.onConfirmReminders} onClose={model.onDismissReminders} />
     <Sheet visible={confirmation !== null} title={confirmation ? sessionTitles[confirmation] : ''}
       onClose={closeConfirmation} testID="a-signout-sheet" closeTestID="a-signout-close"
       actions={<>

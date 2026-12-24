@@ -282,8 +282,8 @@ No tracking and no tracking domains.
 
 | Required-reason API | Reason | Source |
 | --- | --- | --- |
-| User defaults | `CA92.1` | React Native, `expo-constants` |
-| File timestamp | `C617.1` | React Native, Folly, glog, boost |
+| User defaults | `CA92.1` | React Native, `expo-constants`, `expo-application` |
+| File timestamp | `C617.1` | React Native, Folly, glog, boost, `expo-notifications` |
 | System boot time | `35F9.1` | React Native, boost, guided photo motion check |
 | Disk space | `E174.1` | `expo-file-system`, linked through `expo` |
 
@@ -306,9 +306,15 @@ Not declared, because the default release does not send them: photos or videos
 (dictation is transcribed on the device), manual body measurements (kept for the
 session), purchases, product interaction, diagnostics and advertising data.
 Recheck both tables before setting `EXPO_PUBLIC_FORM_MEMBERSHIP`,
-`EXPO_PUBLIC_FORM_GUIDED_PHOTOS`, `EXPO_PUBLIC_FORM_ADAPTIVE_COACH` or
-`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES`, and before mounting Coach, voice coaching,
-Community, Activity or Apple Health.
+`EXPO_PUBLIC_FORM_GUIDED_PHOTOS`, `EXPO_PUBLIC_FORM_ADAPTIVE_COACH`,
+`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES`, `EXPO_PUBLIC_FORM_ACTIVITY` or
+`EXPO_PUBLIC_FORM_NEW_PLAN`, and before mounting Coach, voice coaching, Community
+or Apple Health.
+
+`EXPO_PUBLIC_FORM_NEW_PLAN=1` shows **New plan from your details** on Today. It is
+off by default. The API server must also run with `FORM_STARTER_FIRST_PLAN=true`,
+which is off by default too; otherwise every attempt ends with a message that
+starter plans are unavailable.
 
 ## Privacy, terms and support pages
 

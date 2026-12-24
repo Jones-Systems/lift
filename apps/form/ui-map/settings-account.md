@@ -18,8 +18,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Today > the account button, top of screen
 - Reachable: Shipped
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
-- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out
-- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword`
+- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form
+- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword`
 
 ## App experience (Basic or Advanced) switch
 
@@ -38,6 +38,16 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
 - States: confirm; pending; unknown; failed
 - Test ids: `a-signout-sheet` `a-signout-close` `a-signout-confirm` `a-signout-cancel`
+
+## Workout reminders sheet
+
+- Map id: `settings.reminder-sheet`
+- How you get there: Settings > Workout reminders (turning them on); Settings > Days and time
+- Reachable: Shipped
+- Source: [settings/ReminderSheet.tsx](../src/settings/ReminderSheet.tsx)
+- States: turning on; changing days and time; no day picked; save failed
+- Test ids: `a-reminders-sheet` `a-reminders-close` `a-reminders-confirm` `a-reminders-later` `a-reminders-day-*` `a-reminders-time`
+- Note: iPhone notifications scheduled on the phone. Where the app cannot schedule them, the Settings row is read-only and this sheet never opens.
 
 ## Privacy & data page
 

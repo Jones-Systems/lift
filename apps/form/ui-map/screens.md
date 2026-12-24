@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 105 in all. 70 are in the shipped setup, 26 need a switch, 9 are in the web design gallery and 0 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in the shipped setup, 35 need a switch, 9 are in the web design gallery and 0 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -84,6 +84,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 105 in all. 70 are in 
 | Plan edit and create | Plans > Create a plan, Edit plan or a plan row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Movement picker sheet | Plan edit > Add a movement; Opens by itself on a new plan | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Movement sheet | Movement picker > a movement; Plan edit > a movement row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+| Check your training details | Today > New plan from your details | [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true` |
+| Your plan is saved | Check your training details > Make my plan | [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true` |
 
 ## [Cues](cues.md)
 
@@ -138,6 +140,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 105 in all. 70 are in 
 | --- | --- | --- | --- |
 | Settings | Today > the account button, top of screen | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
 | Session confirmation sheet | Settings > Sign out, Sign out of other devices or Sign out everywhere | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
+| Workout reminders sheet | Settings > Workout reminders (turning them on); Settings > Days and time | [settings/ReminderSheet.tsx](../src/settings/ReminderSheet.tsx) | Shipped |
 | Privacy & data page | Settings > Privacy & data | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
 | Account | Settings > Body details, Injuries or Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
 | Form access | Settings > Form access; Account > Form access; With the membership switch on: Settings > Redeem a code | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
@@ -163,6 +166,13 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 105 in all. 70 are in 
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
+| Activity (one day) | Today > Activity | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
+| Your time zone | Activity > Set up Activity | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
+| Log or edit activity | Activity > Log activity; Activity details > Edit; Log by voice > Continue; Check and save > Edit | [activity/presentation/ActivityEditor.tsx](../src/activity/presentation/ActivityEditor.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
+| Check and save | Log or edit activity > Review | [activity/presentation/ActivityReview.tsx](../src/activity/presentation/ActivityReview.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
+| Activity details | Activity > a logged entry; After saving or removing | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
+| Remove this activity? | Activity details > Remove | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
+| Log by voice | Activity > Log by voice | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
 | Account closure screen | Settings > Review account deletion; Signed-out recovery, once a request is opened | [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx) | Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` |
 | Signed-out closure recovery | Sign-in screen > Check an account closure request | [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx) | Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` |
 

@@ -35,6 +35,7 @@ prove that a new test was selected.
 | `app-breadth` | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. The app screen map check, `apps/form/ui-map/check.test.cjs`, runs here and is advisory. |
 | `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx`, `voice-permission-recovery.test.tsx` and the shared foundation, paper figure and gallery registry suites; onboarding remains in the existing hosted group. |
 | `website` | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
+| `website-api` | The website's cookie-session client against the real API handlers, through the API source hook and locked API dependencies. Synthetic accounts and in-process requests only; it does not prove browser cookie or CORS behaviour. |
 | `adapter-unit` | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
 | `breadth-contract` | This runner's selection, result and lifecycle contract runs inside the breadth job. |
 | Blocked | Exact files, reasons, missing inputs and intended private/manual qualification routes remain in the placement directory. |

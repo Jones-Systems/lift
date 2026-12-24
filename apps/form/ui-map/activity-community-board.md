@@ -2,7 +2,7 @@
 
 # Activity, community, feature board and account closure
 
-Code with no screen a person can reach in the shipped setup, plus account closure, which only a development build can open.
+Activity, which needs a build switch; code with no screen a person can reach in the shipped setup; and account closure, which only a development build can open.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -10,13 +10,70 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 
 - Source naming a row or screen is not proof that it appears.
 
-## Activity (headless)
+## Activity (one day)
 
-- Map id: `activity.lane`
-- How you get there: none (Today row `a-entry-activity` is unreachable)
-- Reachable: Nobody can reach it
-- Source: [activity/index.ts](../src/activity/index.ts), [activity/screens/model.ts](../src/activity/screens/model.ts)
-- States: no screen
+- Map id: `activity.screen`
+- How you get there: Today > Activity
+- Reachable: Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on
+- Source: [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx), [activity/presentation/ActivitySlot.tsx](../src/activity/presentation/ActivitySlot.tsx), [activity/presentation/ActivityHomeEntry.tsx](../src/activity/presentation/ActivityHomeEntry.tsx)
+- States: loading; first use: choose a time zone; a day with entries; empty day; list error; unconfirmed change; signed out
+- Test ids: `screen-activity` `activity-setup` `activity-pick-date` `activity-list-date` `activity-log` `activity-entry-*` `activity-retry-*` `activity-leave`
+- Note: One screen frame draws every Activity page; the pages below swap its content.
+
+## Your time zone
+
+- Map id: `activity.calendar`
+- How you get there: Activity > Set up Activity
+- Reachable: Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on
+- Source: [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx)
+- States: enter; confirm; saved; refused
+- Test ids: `activity-calendar-zone` `activity-use-zone` `activity-confirm-zone`
+- Note: The time zone can only be set once.
+
+## Log or edit activity
+
+- Map id: `activity.editor`
+- How you get there: Activity > Log activity; Activity details > Edit; Log by voice > Continue; Check and save > Edit
+- Reachable: Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on
+- Source: [activity/presentation/ActivityEditor.tsx](../src/activity/presentation/ActivityEditor.tsx)
+- States: manual draft; correction; exercise picker
+- Test ids: `activity-draft-date` `activity-search-*` `activity-details-*` `activity-add-set-*` `activity-add-item` `activity-review`
+
+## Check and save
+
+- Map id: `activity.review`
+- How you get there: Log or edit activity > Review
+- Reachable: Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on
+- Source: [activity/presentation/ActivityReview.tsx](../src/activity/presentation/ActivityReview.tsx)
+- States: ready; needs fixes
+- Test ids: `activity-save`
+
+## Activity details
+
+- Map id: `activity.detail`
+- How you get there: Activity > a logged entry; After saving or removing
+- Reachable: Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on
+- Source: [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx)
+- States: saved; recorded; removed; unavailable
+- Test ids: `activity-edit` `activity-remove`
+
+## Remove this activity?
+
+- Map id: `activity.void`
+- How you get there: Activity details > Remove
+- Reachable: Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on
+- Source: [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx)
+- States: confirm; refused
+- Test ids: `activity-confirm-void`
+
+## Log by voice
+
+- Map id: `activity.speech`
+- How you get there: Activity > Log by voice
+- Reachable: Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on
+- Source: [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx)
+- States: listening; check the transcript
+- Test ids: `activity-transcript`
 
 ## Community matching and sharing (headless)
 
@@ -67,7 +124,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [mascot/lifecycle.ts](../src/mascot/lifecycle.ts)
 - States: idle; thinking; retrieving; responding; answered; ready; error
 
-## Context confirmation and source plan screens (never supplied)
+## Source plan screen (never supplied)
 
 - Map id: `shell.context-source-slots`
 - How you get there: none
