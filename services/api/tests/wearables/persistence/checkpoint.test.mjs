@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHealthRouter } from '../../../src/wearables/router.ts';
 import { fixture,a,b,connection,page } from './fixture.mjs';
 
 const binding=()=>({ctx:{...a},connectionId:'hk',generation:1,type:'steps',from:'2026-10-09T00:00:00Z',to:'2026-10-10T00:00:00Z'});
@@ -90,4 +91,19 @@ test('invalid binding and unreadable storage reject rather than returning a null
     assert.throws(()=>h.healthKitCheckpoint({...binding(),...invalid}).read());
   h.store.cursor=()=>{throw Error('cursor_unreadable');};
   assert.throws(()=>h.healthKitCheckpoint(binding()).read(),/cursor_unreadable/);
+});
+
+test('the phone reads its saved position over the route, which never writes and refuses other accounts and bad input',t=>{
+  const h=fixture(t),input=binding(),route=createHealthRouter(h.service,h.healthKitCheckpoint),path='/v1/health/connections/healthkit/checkpoint';
+  const get=(ctx,changes={},router=route)=>router(ctx,{method:'GET',path,query:new URLSearchParams({connectionId:input.connectionId,
+    generation:'1',type:input.type,from:input.from,to:input.to,...changes})});
+  assert.deepEqual(get(a),{status:200,body:{stream:stream(input),cursor:null}});
+  committed(h);const before=changes(h.db);
+  assert.deepEqual(get(a),{status:200,body:{stream:stream(input),cursor:'private-cursor'}});
+  assert.equal(get(b).body.cursor,null);assert.equal(changes(h.db),before);
+  for(const [change,code] of [[{generation:'2'},'health_connection_changed'],[{generation:''},'health_invalid_input'],[{generation:'1.0'},'health_invalid_input'],
+    [{type:'unknown'},'health_invalid_type'],[{type:'bodyMass'},'health_type_not_consented'],[{connectionId:'missing'},'health_not_found']])
+    assert.equal(get(a,change).body.code,code,JSON.stringify(change));
+  assert.equal(get(a,{},createHealthRouter(h.service)).status,404);
+  h.service.disconnect(a,'disconnect',{connectionId:'hk',generation:1});assert.notEqual(get(a).status,200);
 });

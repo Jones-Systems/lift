@@ -1,8 +1,8 @@
-import type { BoundHealthApi, ImportAck, SessionFence } from './model.js';
-import type { FormHealthNative } from './native.js';
-import { normalizeNative } from './normalize.js';
-import { sameIntent } from './upload-intent.js';
-import type { AcknowledgedUploadIntent, HealthImportInput, ReconcileHealthCheckpoint, UploadIntentBinding, UploadIntentJournal, UploadIntentMetadata, UploadIntentRecord, UploadIntentSnapshot } from './upload-intent.js';
+import type { BoundHealthApi, ImportAck, SessionFence } from './model.ts';
+import type { FormHealthNative } from './native.ts';
+import { normalizeNative } from './normalize.ts';
+import { sameIntent } from './upload-intent.ts';
+import type { AcknowledgedUploadIntent, HealthImportInput, ReconcileHealthCheckpoint, UploadIntentBinding, UploadIntentJournal, UploadIntentMetadata, UploadIntentRecord, UploadIntentSnapshot } from './upload-intent.ts';
 export type ImportStatus = {status:'complete'|'unknown_no_accessible_data'|'unavailable'|'cancelled'|'unknown';pages:number};
 export function createHealthImport(options:{native:FormHealthNative;api:BoundHealthApi;session:SessionFence;
   configured:boolean;consentCurrent:()=>boolean;newKey:()=>string;isUnknown:(e:unknown)=>boolean;
