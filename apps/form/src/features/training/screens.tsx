@@ -155,7 +155,7 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
           <Choices>
             {plans.map((p) => (
               <ChoiceRow key={p.id} title={p.name} detail={meta(p).join(' · ')} selected={selected?.id === p.id}
-                testID={`a-start-plan-${p.id}`} onPress={() => onSelect(p.id)} />
+                testID={`a-start-plan-${p.id}`} disabled={shortLocked} onPress={() => onSelect(p.id)} />
             ))}
           </Choices>
           {shortened ? <ShortMovements short={shortened} exercises={exercises} locked={shortLocked} onRestore={onRestore} captureId="a-start-restore" /> : null}

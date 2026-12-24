@@ -36,7 +36,8 @@ const model = load('model.ts', name => name === '../../api/client' ? { ApiError 
 const copy = load('copy.ts', unexpected);
 const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
 const helpers = {};
-for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'legacyHistory', 'legacyStats', 'legacyDetail', 'freezePlan']) {
+for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'legacyHistory', 'legacyStats', 'legacyDetail', 'freezePlan',
+  'startNotRecorded', 'startCommandFor', 'shortOf']) {
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
@@ -98,6 +99,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
     movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => ({ week: { status: 'loading' } }),
+    pendingStartStore: () => ({ load: async () => null, save: async () => undefined }),
     shortChoiceStore: () => null, useShortSession: () => ({ offered: false, short: null, choose() {}, clear() {} }) });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
@@ -114,7 +116,8 @@ test('unknown start cannot be replaced when Resume and the plain Start action ar
   const original = f.start().start;
   assert.equal(f.action().disabled, true, 'The actual resume-present Start action is disabled while unknown');
   f.start().onSelect(f.plans[1].id); staleStart(f.plans[1]); f.start().onStart(f.plans[1]); await drain();
-  assert.equal(f.calls.start.length, 1); assert.deepEqual(f.start().start, original); f.unmount();
+  assert.equal(f.calls.start.length, 1); assert.deepEqual(f.start().start, original);
+  assert.equal(f.start().selectedId, 'plan-a', 'The plan on screen stays the one Try again sends'); f.unmount();
 });
 
 test('unknown start keeps its original key and revision after later 422/500 retry rejection', async () => {
@@ -133,6 +136,23 @@ test('unknown start keeps its original key and revision after later 422/500 retr
     f.start().onRetryStart(); await drain();
     assert.deepEqual(f.calls.start, [first, first, first]);
     assert.equal(find(f.read(), node => node.type === 'ActiveWorkout').initial.id, 'saved-session'); f.unmount();
+  }
+});
+
+test('a retry refused for its plan revision was never recorded, so the start is released and the plan reloads', async () => {
+  for (const code of ['stale_revision', 'plan_archived']) {
+    let attempts = 0;
+    const f = fixture(async () => {
+      if (++attempts === 1) throw unknown();
+      if (attempts === 2) throw new ApiError(409, code, 'Refused');
+      return session('second-session');
+    });
+    await f.open(); f.start().onStart(f.plans[0]); await drain();
+    f.start().onRetryStart(); await drain();
+    assert.equal(f.start().start.state.status, 'conflict'); assert.equal(f.calls.reload, 1);
+    assert.equal(f.action().disabled, false);
+    f.start().onStart({ ...f.plans[0], revision: 5 }); await drain();
+    assert.notEqual(f.calls.start[2].key, f.calls.start[0].key); assert.equal(f.calls.start[2].expectedPlanRevision, 5); f.unmount();
   }
 });
 

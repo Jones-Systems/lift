@@ -46,7 +46,7 @@ const cuesFor = (exerciseId: string, primary: string[] | undefined) => ({ exerci
 
 type Start = { key: string | null; body: { planId: string; expectedPlanRevision: number; itemIds?: string[] } };
 function backend() {
-  const state = { starts: [] as Start[], lose: false, primary: [] as string[] | undefined };
+  const state = { starts: [] as Start[], lose: false, plan, finished: false, recorded: new Map<string | null, WorkoutSession>(), primary: [] as string[] | undefined, offline: false };
   const json = (value: unknown, status = 200) => {
     const text = JSON.stringify(value), response = new Response(text, { status });
     response.json = async () => JSON.parse(text);
@@ -59,14 +59,23 @@ function backend() {
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     const cues = /^GET \/v1\/exercises\/(\w+)\/cue-preferences$/.exec(route);
     if (cues) return json(cuesFor(cues[1]!, state.primary));
+    if (route === 'GET /v1/workout-sessions/session') {
+      const session = [...state.recorded.values()][0]!;
+      return json(state.finished ? { ...session, revision: 2, status: 'completed', completedAt: at } : session);
+    }
     if (route !== 'POST /v1/workout-sessions') throw new Error(`Unexpected request ${route}`);
     const start: Start = { key: new Headers(init!.headers).get('Idempotency-Key'), body: JSON.parse(String(init!.body)) };
     state.starts.push(start);
-    if (state.lose) throw new Error('Synthetic lost reply');
+    if (state.offline) throw new Error('Synthetic offline');
+    const receipt = state.recorded.get(start.key);
+    if (receipt) return json(receipt, 201);
+    if (start.body.expectedPlanRevision !== state.plan.revision) return json({ error: { code: 'stale_revision', message: 'Changed' } }, 409);
     const items = start.body.itemIds ? start.body.itemIds.map(id => plan.items.find(item => item.id === id)!) : plan.items;
     const session: WorkoutSession = { id: 'session', revision: 1, planId: plan.id, planRevision: plan.revision, status: 'active',
       planSnapshot: { ...plan, items }, occurrences: items.map((target, position) => ({ id: `occ-${target.id}`, itemId: target.id, exerciseId: target.exerciseId, position, target })),
       sets: [], startedAt: at, completedAt: null };
+    state.recorded.set(start.key, session);
+    if (state.lose) throw new Error('Synthetic lost reply');
     return json(session, 201);
   };
   return Object.assign(state, { fetcher: fetcher as typeof fetch });
@@ -75,16 +84,17 @@ const settle = () => act(async () => { for (let i = 0; i < 8; i++) await new Pro
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await settle(); };
 const tab = async (name: string) => { await fireEvent.press(screen.getByRole('tab', { name })); await settle(); };
 
-async function open(server: ReturnType<typeof backend>, { accountId = 'account-1', activePlan = plan, appMode = 'basic' as AppMode } = {}) {
+async function open(server: ReturnType<typeof backend>, { accountId = 'account-1', activePlan = plan, plans, reload = async () => {}, appMode = 'basic' }: {
+  accountId?: string; activePlan?: Plan; plans?: Plan[]; reload?: () => Promise<void>; appMode?: AppMode } = {}) {
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, server.fetcher);
   const auth = api.captureAuthContext(), resources = new FormResources(api), session = { current: true };
   resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {
     if (!auth.isCurrent()) throw new Error('Expired synthetic session');
   });
   const element = (cueEdits: number) => <TrainingSlot account={account(accountId, appMode)} resources={resources} appMode={appMode} sessionGeneration="first"
-    isCurrentSession={() => session.current && auth.isCurrent()} plans={[activePlan]} storedPlans={[activePlan]} activePlan={activePlan} exercises={exercises}
+    isCurrentSession={() => session.current && auth.isCurrent()} plans={plans ?? [activePlan]} storedPlans={plans ?? [activePlan]} activePlan={activePlan} exercises={exercises}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} cueEdits={cueEdits} openSettings={() => {}}
-    savedFirstPlanDestination={() => null} reload={async () => {}} />;
+    savedFirstPlanDestination={() => null} reload={reload} />;
   const view = await render(element(0), {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
   });
@@ -168,6 +178,67 @@ test('after a lost reply the short choice holds, and the retry repeats the same 
   expect(server.starts).toHaveLength(2);
   expect(server.starts[1]).toEqual(server.starts[0]);
   expect(screen.getByText('Movement 1 of 2')).toBeTruthy();
+});
+
+test('a start whose reply was lost is still there after the app closes, and only its retry can start a workout', async () => {
+  const server = backend(); server.lose = true;
+  await open(server);
+  await press('a-today-short'); await press('a-today-primary'); await press('a-start');
+  await cleanup(); server.lose = false;
+  expect([...mockDevice.keys()].join()).not.toContain('account-1');
+  await open(server);
+  await press('a-today-primary');
+  expect(screen.getByText(TC.writeUnknown)).toBeTruthy();
+  expect(screen.getByText('Goblet squat · 3 sets')).toBeTruthy();
+  expect(screen.queryByText(/Calf raise/)).toBeNull();
+  await press('a-start');
+  expect(server.starts).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: TC.tryAgain })); await settle();
+  expect(server.starts).toHaveLength(2);
+  expect(server.starts[1]).toEqual(server.starts[0]);
+  expect(server.recorded.size).toBe(1);
+  expect(screen.getByText('Movement 1 of 2')).toBeTruthy();
+  expect(mockDevice.size).toBe(0);
+});
+
+test('a kept start that was already finished elsewhere settles without reopening the workout', async () => {
+  const server = backend(); server.lose = true;
+  await open(server);
+  await press('a-today-primary'); await press('a-start');
+  await cleanup(); server.lose = false; server.finished = true;
+  await open(server);
+  await press('a-today-primary');
+  await fireEvent.press(screen.getByRole('button', { name: TC.tryAgain })); await settle();
+  expect(screen.queryByText(/Movement 1 of/)).toBeNull();
+  expect(screen.queryByText(TC.writeUnknown)).toBeNull();
+  expect(mockDevice.size).toBe(0);
+});
+
+test('a start made offline, then refused because the plan was edited, lets the person choose again', async () => {
+  const server = backend(); server.offline = true;
+  const reload = jest.fn(async () => {});
+  await open(server, { reload });
+  await press('a-today-primary'); await press('a-start');
+  expect(screen.getByText(TC.writeUnknown)).toBeTruthy();
+  server.offline = false; server.plan = { ...plan, revision: 5 };
+  await fireEvent.press(screen.getByRole('button', { name: TC.tryAgain })); await settle();
+  expect(screen.queryByText(TC.writeUnknown)).toBeNull();
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('a-start').props.accessibilityState?.disabled).toBeFalsy();
+  expect(mockDevice.size).toBe(0);
+});
+
+test('while a start is unresolved the screen keeps the plan that Try again sends', async () => {
+  const server = backend(); server.offline = true;
+  const other = { ...plan, id: 'other', name: 'Evening session' };
+  await open(server, { plans: [plan, other] });
+  await press('a-today-primary'); await press('a-start');
+  await press('a-start-plan-other');
+  expect(screen.getByTestId('a-start-plan-plan').props.accessibilityState).toMatchObject({ checked: true, disabled: true });
+  expect(screen.getByTestId('a-start-plan-other').props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+  server.offline = false;
+  await fireEvent.press(screen.getByRole('button', { name: TC.tryAgain })); await settle();
+  expect(server.starts[1]!.body.planId).toBe('plan');
 });
 
 for (const appMode of ['basic', 'advanced'] as const) {

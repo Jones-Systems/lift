@@ -58,7 +58,8 @@ function loader(react, key, appState) {
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
       if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
-      if (specifier === './shortSession') return { shortChoiceStore: () => null, useShortSession: () => ({ offered: false, short: null, choose() {}, clear() {} }) };
+      if (specifier === './pendingStart') return { pendingStartStore: () => ({ load: async () => null, save: async () => undefined }) };
+      if (specifier === './shortSession') return { estimatedMinutes: () => 0, shortChoiceStore: () => null, useShortSession: () => ({ offered: false, short: null, choose() {}, clear() {} }) };
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };

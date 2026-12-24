@@ -15,10 +15,10 @@ const prefs = (over: Partial<CuePreferences> = {}): CuePreferences => ({
   availableCues: Object.entries(TEXT).map(([id, text]) => ({ id, text, required: false })),
   kept: ['chest', 'knees', 'brace'], rejected: [], order: ['chest', 'knees', 'brace'], replacementRequested: [], primary: [], ...over,
 });
-async function mount(appMode: AppMode, initial = prefs(), save?: (base: CuePreferences, changes: Partial<CuePreferences>) => Promise<CuePreferences>) {
+async function mount(appMode: AppMode, initial: CuePreferences | (() => CuePreferences) = prefs(), save?: (base: CuePreferences, changes: Partial<CuePreferences>) => Promise<CuePreferences>) {
   const saveCues = jest.fn(save ?? (async (base: CuePreferences, changes: Partial<CuePreferences>) => ({ ...base, ...changes, revision: base.revision + 1 })));
   const onBack = jest.fn(), onSaveAttempted = jest.fn();
-  await render(<CuesScreen resources={{ cues: async () => initial, saveCues } as unknown as FormResources} exerciseId="goblet-squat"
+  await render(<CuesScreen resources={{ cues: async () => (typeof initial === 'function' ? initial() : initial), saveCues } as unknown as FormResources} exerciseId="goblet-squat"
     exerciseName="Goblet squat" backLabel="Workout" appMode={appMode} onBack={onBack} onUnauthenticated={jest.fn()} onSaveAttempted={onSaveAttempted} />);
   await screen.findByTestId('a-cue-1');
   return { saveCues, onBack, onSaveAttempted };
@@ -53,6 +53,30 @@ test('hiding a starred cue drops its star, and restoring it does not bring the s
   expect(selected(TEXT.chest)).toBe(false);
   await done();
   expect(f.saveCues.mock.calls[0]![1].primary).toEqual([]);
+});
+
+test('after a conflict the screen shows the saved cues, and the next Done keeps a star set on another device', async () => {
+  let server = prefs();
+  const f = await mount('advanced', () => server, async (base, changes) => {
+    if (base.revision !== server.revision) throw new ApiError(409, 'stale_revision', 'Changed elsewhere');
+    return (server = { ...server, ...changes, revision: server.revision + 1 });
+  });
+  server = prefs({ revision: 2, primary: ['brace'] });
+  await fireEvent(screen.getByTestId('a-cue-1'), 'accessibilityAction', { nativeEvent: { actionName: 'moveDown' } });
+  await done();
+  expect(screen.getByText(COPY.stale)).toBeTruthy();
+  expect(selected(TEXT.brace)).toBe(true);
+  await fireEvent(screen.getByTestId('a-cue-1'), 'accessibilityAction', { nativeEvent: { actionName: 'moveDown' } });
+  await done();
+  expect(server).toMatchObject({ revision: 3, order: ['knees', 'chest', 'brace'], primary: ['brace'] });
+  expect(f.onBack).toHaveBeenCalledTimes(1);
+});
+
+test('a save that did not touch the stars does not send them', async () => {
+  const f = await mount('advanced', prefs({ primary: ['brace'] }));
+  await fireEvent(screen.getByTestId('a-cue-1'), 'accessibilityAction', { nativeEvent: { actionName: 'moveDown' } });
+  await done();
+  expect(f.saveCues.mock.calls[0]![1]).not.toHaveProperty('primary');
 });
 
 test('a required cue has no star', async () => {

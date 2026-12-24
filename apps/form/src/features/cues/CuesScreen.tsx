@@ -71,7 +71,8 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
     setLeaving(false); // any problem is explained on the screen underneath
     switch (result.status) {
       case 'saved': setCurrent(result.value); setFields(normalizeCues(result.value)); onBack(); return;
-      case 'stale': setCurrent(result.latest); setBanner({ kind: 'info', text: COPY.stale }); return; // local edits kept
+      // The screen shows what is saved now. Keeping the old fields would undo the other device's change on the next Done.
+      case 'stale': setCurrent(result.latest); setFields(normalizeCues(result.latest)); setBanner({ kind: 'info', text: COPY.stale }); return;
       case 'unknown':
         setBanner({ kind: 'error', text: 'The result could not be confirmed. Retry this same action without changing it.',
           retry: () => void save(result.retry) });
@@ -86,8 +87,9 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
     setBanner(null);
     const base = current;
     const { primary, ...rest } = fields;
-    // An API that does not report stars would refuse the field.
-    const body = { ...rest, kept: [...fields.order], ...(base.primary ? { primary } : {}) };
+    // An API that does not report stars would refuse the field, and untouched stars are left to the server.
+    const starred = !!base.primary && JSON.stringify(primary) !== JSON.stringify(normalizeCues(base).primary);
+    const body = { ...rest, kept: [...fields.order], ...(starred ? { primary } : {}) };
     settle(await (attempt ?? (() => guardedSave(() => resources.saveCues(base, body), () => resources.cues(exerciseId))))());
   });
 
