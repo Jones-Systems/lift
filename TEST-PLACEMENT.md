@@ -70,6 +70,9 @@ async-hook safety, runtime activation or authenticated product acceptance.
 The default `grounding-synthetic` group runs the ranked question-matching suite over
 invented entries, serially from fresh emissions. The suites that read private
 research inputs stay in the blocked `private-grounding` group.
+The `app-static` group runs `apps/form/scripts/app-config.test.cjs`, which evaluates
+the release build policy through Expo's config loader. It does not run prebuild or
+compile native code.
 These are source selection counts, not executed case counts or proof of passing
 tests. The blocked files remain intact: the `private-grounding` group needs private
 research/projection inputs, one needs the internal website route inventory, one needs
