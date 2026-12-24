@@ -4,7 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react-native';
 import type { EntitlementGrant, Entitlements } from '../../src/api/domain';
 import type { FormResources } from '../../src/api/resources';
 import { AccessScreen } from '../../src/features/account/AccountScreens';
-import { shortDate } from '../../src/features/shared/copy';
+import { ApiError } from '../../src/api/transport';
+import { errorCopy, shortDate } from '../../src/features/shared/copy';
 
 afterEach(async () => { await cleanup(); });
 
@@ -57,4 +58,8 @@ test('any other source makes no claim about charges', async () => {
   await open(grant('family', SOON));
   expect(screen.queryByText('Billing')).toBeNull();
   saysNothingAboutBeingFree();
+});
+
+test('a code used twice points to Settings, where Form access is', () => {
+  expect(errorCopy(new ApiError(409, 'promo_already_redeemed', 'Synthetic server detail'))).toBe('You’ve already used this code. Your access is in Settings.');
 });
