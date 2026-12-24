@@ -25,6 +25,7 @@ const METRICS: readonly { value: PeriodMetric; label: string }[] = [
 ];
 
 const TOP_LIFTS = 6;
+const metricLabel = (metric: LiftMetric) => metric === 'e1rm' ? 'Est. 1RM' : LIFT_METRIC_NAMES[metric];
 
 function Heading({ text }: { text: string }) { return <Txt role="sectionTitle" accessibilityRole="header">{text}</Txt>; }
 
@@ -122,8 +123,11 @@ export function TrendsScreen({ trends, appMode, exercises, lifts, loadUnit, onBa
             if (!chosen) return <Txt role="body" tone="secondary">{PC.liftEmpty}</Txt>;
             return (
               <>
-                {metrics.length > 1 ? <Segmented items={metrics.map(item => ({ value: item, label: item === 'e1rm' ? 'Est. 1RM' : item === 'reps' ? 'Reps' : LIFT_METRIC_NAMES[item] }))}
-                  selected={chosen} onSelect={setLiftMetric} testID="a-trends-lift-metric" fill /> : null}
+                {/* Four choices do not fit on one line of a small phone, so they wrap. */}
+                {metrics.length > 3 ? <ChipSet>{metrics.map(item => <ChipChoice key={item} label={metricLabel(item)} selected={chosen === item}
+                  testID={`a-trends-lift-metric-${item}`} onPress={() => setLiftMetric(item)} />)}</ChipSet>
+                  : metrics.length > 1 ? <Segmented items={metrics.map(item => ({ value: item, label: metricLabel(item) }))}
+                    selected={chosen} onSelect={setLiftMetric} testID="a-trends-lift-metric" fill /> : null}
                 <Txt role="meta" tone="secondary">{LIFT_METRIC_NAMES[chosen]}</Txt>
                 <LiftLine points={liftPoints(data, chosen, loadUnit)} name={`${nameOf(data.exerciseId)}, ${LIFT_METRIC_NAMES[chosen]}`} testID="a-trends-lift-chart" />
               </>
