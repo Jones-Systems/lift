@@ -59,10 +59,9 @@ export function decodeScheduleChange(value: unknown): ScheduleChange {
   };
   switch (kind) {
     case 'move': {
-      const { row, base } = read(['fromDate', 'toDate'], ['onConflict', 'time', 'sessionId', 'planId']);
+      const { row, base } = read(['fromDate', 'toDate'], ['onConflict', 'time', 'sessionId']);
       return { ...base, fromDate: date(row.fromDate), kind, toDate: date(row.toDate),
-        ...optional<{ onConflict: ScheduleConflictChoice; time: ScheduleTime; sessionId: string; planId: string }>(row,
-          { onConflict: choice, time, sessionId: text, planId: text }) };
+        ...optional<{ onConflict: ScheduleConflictChoice; time: ScheduleTime; sessionId: string }>(row, { onConflict: choice, time, sessionId: text }) };
     }
     case 'skip': {
       const { row, base } = read(['fromDate'], ['sessionId']);

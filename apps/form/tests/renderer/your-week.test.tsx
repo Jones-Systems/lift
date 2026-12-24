@@ -184,3 +184,20 @@ test('a session finished on another device explains why it stays', async () => {
   await press('a-week-row-2027-03-03'); await press('a-week-skip');
   await waitFor(() => expect(screen.getByTestId('a-week-failed')).toHaveTextContent('You’ve already done a session on that day, so it stays there.'));
 });
+
+test('editing a weekly schedule that has not started keeps its start day', async () => {
+  const f = await open(week => { week.effectiveFrom = '2027-03-10'; });
+  await press('a-week-weekly');
+  await press('a-week-weekly-save');
+  await result('It starts Wed, Mar 10.');
+  expect(f.writes[0].body.effectiveFrom).toBe('2027-03-10');
+});
+
+test('the choice on a shared day names every session it would move', async () => {
+  await open(week => { week.days.push(session('2027-03-05', 'upper', { sessionId: 'a:add-1', added: true })); });
+  await press('a-week-row-2027-03-03');
+  await step('Day', 2);
+  await press('a-week-move');
+  expect(screen.getByText('Fri, Mar 5 already has Lower and Upper.')).toBeTruthy();
+  expect(screen.getByText('Lower and Upper move to Wed, Mar 3.')).toBeTruthy();
+});

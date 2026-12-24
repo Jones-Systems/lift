@@ -1,4 +1,4 @@
-import type { BoundHealthApi, ImportAck, ImportPage, SessionFence } from './model.js';
+import type { BoundHealthApi, ImportAck, ImportPage, SessionFence } from './model.ts';
 export interface SessionBoundRequest {
   request<T>(path:string,method?:string,body?:unknown,key?:string):Promise<T>;
 }

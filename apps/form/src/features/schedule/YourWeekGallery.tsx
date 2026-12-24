@@ -9,7 +9,7 @@ const week: Schedule = {
   revision: 5, derived: false, zone: 'America/New_York', today: '2027-03-03', effectiveFrom: '2027-03-08',
   template: [{ weekday: 1, planId: 'upper' }, { weekday: 3, planId: 'lower' }, { weekday: 5, planId: 'upper' }],
   changes: [
-    { id: 'move', createdAt: '2027-03-02T12:00:00.000Z', kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', sessionId: 't:2027-03-05:upper', planId: 'upper' },
+    { id: 'move', createdAt: '2027-03-02T12:00:00.000Z', kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', sessionId: 't:2027-03-05:upper' },
     { id: 'add', createdAt: '2027-03-02T12:01:00.000Z', kind: 'add', toDate: '2027-03-06', planId: 'mobility' },
     { id: 'skip', createdAt: '2027-03-02T12:02:00.000Z', kind: 'skip', fromDate: '2027-03-10', sessionId: 't:2027-03-10:lower' },
   ],

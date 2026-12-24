@@ -41,12 +41,14 @@ export function mountScheduleRoutes<E extends Env>(app: Hono<E>, bindings: Sched
   const receipt = (c: Context<E>, operation: string, intent: unknown, full: boolean,
     effect: (context: AccountContext) => CommandResult, required = true) => {
     const context = actor(c), key = c.req.header('idempotency-key');
+    const answer = (result: CommandResult) => full ? result.body as Record<string, unknown> : installedAppReceipt(result.body as Record<string, unknown>);
+    // Answering inside the write too means a change an installed app cannot be told about is never stored.
+    const write = () => { const result = effect(context); answer(result); return result; };
     const result = writer.lifecycle.withActiveWrite(context, () => key || required
-      ? command(db, context.accountId, operation, key, intent, () => {}, () => effect(context))
-      : db.transaction(() => effect(context)).immediate());
+      ? command(db, context.accountId, operation, key, intent, () => {}, write)
+      : db.transaction(write).immediate());
     writer.lifecycle.assertActive(context);
-    const body = result.body as Record<string, unknown>;
-    return c.json(full ? body : installedAppReceipt(body), result.status);
+    return c.json(answer(result), result.status);
   };
 
   app.get('/v1/schedule', c => {
@@ -57,7 +59,7 @@ export function mountScheduleRoutes<E extends Env>(app: Hono<E>, bindings: Sched
   });
   app.put('/v1/schedule/template', async c => {
     const { include } = valid(scheduleWriteQuery, c.req.query()), input = await parse(c, templatePut);
-    return receipt(c, 'schedule.template.put', input, !!include, context => ({ status: 200, body: service.putTemplate(context.accountId, input) }), false);
+    return receipt(c, 'schedule.template.put', input, !!include, context => ({ status: 200, body: service.putTemplate(context.accountId, input, { installedApp: !include }) }), false);
   });
   app.post('/v1/schedule/changes', async c => {
     const { include } = valid(scheduleWriteQuery, c.req.query()), input = await parse(c, changeCreate);

@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -177,6 +178,23 @@ class BreadthTests(unittest.TestCase):
     def group_files(manifest, group_id):
         return next(g["files"] for g in manifest["groups"] if g["id"] == group_id)
 
+    def assert_whole_file_shards(self, shards, files, weights, default_weight, count, prefix, module):
+        """Every registered file runs once, as its own argument, in balanced shards of any size."""
+        self.assertEqual([shard["shard"] for shard in shards], [f"{i}/{count}" for i in range(1, count + 1)])
+        self.assertEqual(sorted(src for shard in shards for src in shard["test_sources"]), sorted(files))
+        loads = []
+        for shard in shards:
+            sources = shard["test_sources"]
+            self.assertEqual(sources, [src for src in files if src in sources])
+            self.assertEqual(shard["argv"], [*prefix, *map(module, sources)])
+            loads.append([weights.get(src, default_weight) for src in sources])
+        # Each file went to the least-loaded shard, so a shard minus its lightest file never exceeds another shard.
+        # One file cannot be split, so a shard holding a single heavy file may exceed the rest.
+        lightest_shard = min(map(sum, loads))
+        for load in loads:
+            if len(load) > 1:
+                self.assertLessEqual(sum(load) - min(load), lightest_shard)
+
     def test_commands_preserve_nested_voice_transport_and_adapter_selection(self):
         commands = breadth.selection(ROOT)["commands"]
         by_group = {}
@@ -185,42 +203,44 @@ class BreadthTests(unittest.TestCase):
         selected = {group: entries[0] for group, entries in by_group.items() if len(entries) == 1}
         manifest = breadth.load_placement(ROOT)
         app_shards = by_group["app-breadth"]
-        self.assertEqual([s["shard"] for s in app_shards], [f"{i}/{breadth.APP_BREADTH_SHARDS}" for i in range(1, breadth.APP_BREADTH_SHARDS + 1)])
-        app_sources = [src for shard in app_shards for src in shard["test_sources"]]
+        self.assert_whole_file_shards(
+            app_shards, self.group_files(manifest, "app-breadth"), breadth.APP_BREADTH_WEIGHTS,
+            breadth.APP_BREADTH_DEFAULT_WEIGHT, breadth.APP_BREADTH_SHARDS,
+            ["node", "--test", "--test-reporter=tap", "--test-isolation=none", "--test-concurrency=1"],
+            lambda source: source.removeprefix(breadth.APP + "/"))
         app_argv = [arg for shard in app_shards for arg in shard["argv"]]
-        self.assertEqual(sorted(app_sources), sorted(self.group_files(manifest, "app-breadth")))
-        self.assertEqual(len(app_sources), len(set(app_sources)))
-        for shard in app_shards:
-            self.assertEqual(shard["argv"][:5], ["node", "--test", "--test-reporter=tap",
-                                                 "--test-isolation=none", "--test-concurrency=1"])
-            self.assertEqual(shard["test_sources"], [s for s in self.group_files(manifest, "app-breadth") if s in shard["test_sources"]])
-        app_loads = [sum(breadth.APP_BREADTH_WEIGHTS.get(src, breadth.APP_BREADTH_DEFAULT_WEIGHT)
-                         for src in shard["test_sources"]) for shard in app_shards]
-        self.assertLessEqual(max(app_loads) - min(app_loads), 5)
-        self.assertEqual(app_shards[0]["test_sources"], ["apps/form/src/integration/tests/manual-progress-http.test.cjs"])
+        for nested in ("src/integration/tests/manual-progress-http.test.cjs",
+                       "src/voice-coaching/standard/tests/controller.test.cjs"):
+            self.assertEqual(app_argv.count(nested), 1)
         self.assertEqual(app_argv.count("src/api/tests/phone-signin.test.cjs"), 1)
         self.assertNotIn("scripts/test-api-transport.cjs", app_argv)
         self.assertIn("tests/renderer/phone-recovery.test.tsx", selected["app-renderer"]["argv"])
         self.assertIn("--runInBand=false", selected["app-renderer"]["argv"])
         self.assertIn("--maxWorkers=2", selected["app-renderer"]["argv"])
         self.assertIn("tests/voice/portable-session.test.mjs", selected["website"]["argv"])
-        self.assertEqual(selected["adapter-unit"]["argv"], ["node", "--test", "--test-reporter=tap",
-                         "--test-concurrency=1", "tests/adapter.test.mjs", "tests/domain-ports.test.mjs",
-                         "tests/mcp-handler.test.mjs", "tests/oauth-resource.test.mjs"])
+        # Exact options, then exactly the registered files; the named suites must stay among them.
+        for group, directory, options, required in (
+                ("website-api", breadth.WEBSITE,
+                 ["node", "--experimental-transform-types", "--import",
+                  "../../services/api/scripts/integration/source-hook.mjs", "--test", "--test-reporter=tap",
+                  "--test-concurrency=1"], {"tests/integration/api-session.test.mjs"}),
+                ("adapter-unit", breadth.ADAPTER,
+                 ["node", "--test", "--test-reporter=tap", "--test-concurrency=1"],
+                 {"tests/adapter.test.mjs", "tests/domain-ports.test.mjs",
+                  "tests/mcp-handler.test.mjs", "tests/oauth-resource.test.mjs"})):
+            with self.subTest(group=group):
+                modules = [source.removeprefix(directory + "/") for source in self.group_files(manifest, group)]
+                self.assertEqual(selected[group]["argv"], [*options, *modules])
+                self.assertLessEqual(required, set(modules))
         api_shards = by_group["api-breadth"]
-        self.assertEqual([s["shard"] for s in api_shards], [f"{i}/{breadth.API_BREADTH_SHARDS}" for i in range(1, breadth.API_BREADTH_SHARDS + 1)])
+        self.assert_whole_file_shards(
+            api_shards, self.group_files(manifest, "api-breadth"), breadth.API_BREADTH_WEIGHTS,
+            breadth.API_BREADTH_DEFAULT_WEIGHT, breadth.API_BREADTH_SHARDS,
+            ["node", "--experimental-transform-types", "--import", "./scripts/integration/source-hook.mjs", "--test",
+             "--test-reporter=tap", "--test-isolation=none", "--test-concurrency=1"],
+            lambda source: re.sub(r"^(.*)\.ts$", r"dist/\1.js", source.removeprefix(breadth.API + "/")))
         api_sources = [src for shard in api_shards for src in shard["test_sources"]]
         api_argv = [arg for shard in api_shards for arg in shard["argv"]]
-        self.assertEqual(sorted(api_sources), sorted(self.group_files(manifest, "api-breadth")))
-        self.assertEqual(len(api_sources), len(set(api_sources)))
-        for shard in api_shards:
-            self.assertIn("--import", shard["argv"])
-            self.assertIn("--test-isolation=none", shard["argv"])
-            self.assertIn("--test-concurrency=1", shard["argv"])
-            self.assertEqual(shard["test_sources"], [s for s in self.group_files(manifest, "api-breadth") if s in shard["test_sources"]])
-        api_loads = [sum(breadth.API_BREADTH_WEIGHTS.get(src, breadth.API_BREADTH_DEFAULT_WEIGHT)
-                         for src in shard["test_sources"]) for shard in api_shards]
-        self.assertLessEqual(max(api_loads) - min(api_loads), 5)
         purchase = "services/api/tests/purchases/purchases.test.ts"
         self.assertIn(purchase, breadth.selection(ROOT)["existing_hosted_test_files"])
         hosted = breadth.load_public(ROOT).selection(ROOT, None)["commands"]
@@ -347,7 +367,7 @@ with patch.object(breadth.subprocess, 'check_output', return_value='a' * 40), pa
         for idx, cmd in enumerate(commands):
             if cmd["group"] in ("breadth-contract", "website"):
                 self.assertEqual(deps[idx], frozenset(), cmd["group"])
-            elif cmd["group"] == "api-compile":
+            elif cmd["group"] in ("api-compile", "website-api"):
                 self.assertEqual(deps[idx], frozenset({api_i}))
             elif cmd["group"] == "api-breadth":
                 self.assertEqual(deps[idx], frozenset({api_c}))

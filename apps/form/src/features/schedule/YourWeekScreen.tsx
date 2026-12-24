@@ -200,18 +200,18 @@ function SessionSheet({ view, opened, state, onClose, onRetry, onEdit, onChange 
   const tried = useRef(date);
   const move = (toDate: CivilDate, onConflict?: ScheduleConflictChoice) => {
     tried.current = toDate;
-    if (!onConflict && plannedOn(view, toDate, day)) { onEdit(); setConflict({ toDate, choice: 'swap' }); return; }
+    if (!onConflict && plannedOn(view, toDate, day).length) { onEdit(); setConflict({ toDate, choice: 'swap' }); return; }
     onChange({ kind: 'move', fromDate: day.date, toDate, ...(onConflict ? { onConflict } : {}), ...target }, YW.moved(plan, short(toDate)));
   };
   // The server found a session there that this week did not show; it has been read again, so ask the same question.
   useEffect(() => {
-    if (state.status === 'failed' && state.code === 'schedule_date_occupied' && plannedOn(view, tried.current, day)) {
+    if (state.status === 'failed' && state.code === 'schedule_date_occupied' && plannedOn(view, tried.current, day).length) {
       setConflict({ toDate: tried.current, choice: 'swap' });
     }
   }, [state, view]);
-  const occupant = conflict ? plannedOn(view, conflict.toDate, day) : null;
+  const occupants = conflict ? plannedOn(view, conflict.toDate, day) : [];
 
-  if (conflict && occupant) {
+  if (conflict && occupants.length) {
     const to = short(conflict.toDate), from = short(day.date);
     return (
       <Sheet visible large title={YW.reschedule(plan)} onClose={onClose} testID="a-week-session-sheet" closeTestID="a-week-session-close"
@@ -222,11 +222,11 @@ function SessionSheet({ view, opened, state, onClose, onRetry, onEdit, onChange 
             onPress={() => { onEdit(); setConflict(null); }} />
         </>}>
         {state.status === 'failed' && state.code === 'schedule_date_occupied' ? null : <Outcome state={state} onRetry={onRetry} />}
-        <Txt role="bodyStrong">{YW.occupied(to, occupant.planName)}</Txt>
+        <Txt role="bodyStrong">{YW.occupied(to, occupants)}</Txt>
         <Choices>
-          <ChoiceRow title={YW.swapDays} detail={YW.swapDetail(occupant.planName, from)} selected={conflict.choice === 'swap'} disabled={wait}
+          <ChoiceRow title={YW.swapDays} detail={YW.swapDetail(occupants, from)} selected={conflict.choice === 'swap'} disabled={wait}
             testID="a-week-conflict-swap" onPress={() => setConflict({ ...conflict, choice: 'swap' })} />
-          <ChoiceRow title={YW.pushBack} detail={YW.pushBackDetail(occupant.planName, short(addDays(conflict.toDate, 1)))}
+          <ChoiceRow title={YW.pushBack} detail={YW.pushBackDetail(occupants, short(addDays(conflict.toDate, 1)))}
             selected={conflict.choice === 'shift'} disabled={wait} testID="a-week-conflict-shift" onPress={() => setConflict({ ...conflict, choice: 'shift' })} />
         </Choices>
       </Sheet>
@@ -270,7 +270,7 @@ function AddSheet({ view, state, plans, onClose, onRetry, onEdit, onChange }: Sh
       <Outcome state={state} onRetry={onRetry} />
       <Txt tone="secondary">{YW.addNote}</Txt>
       <DateField label={YW.day} value={date} min={view.today} max={addDays(view.today, 366)} testID="a-week-add-day" onChange={next => { onEdit(); setDate(next); }} />
-      {there ? <Footnote text={YW.occupied(short(date), there.planName)} testID="a-week-add-occupied" /> : null}
+      {there.length ? <Footnote text={YW.occupied(short(date), there)} testID="a-week-add-occupied" /> : null}
       <Group label={YW.plan}>
         {plans.length ? <Choices>{plans.map(entry => <ChoiceRow key={entry.id} title={entry.name} selected={entry.id === picked} disabled={wait}
           testID={`a-week-add-plan-${entry.id}`} onPress={() => { onEdit(); setPicked(entry.id); }} />)}</Choices> : <Txt tone="secondary">{YW.noPlans}</Txt>}
@@ -315,8 +315,10 @@ function WeeklySheet({ view, state, plans, onClose, onRetry, onEdit, onSave }: S
   // A plan archived since the schedule was saved can no longer be scheduled, so its days start unselected.
   const [template, setTemplate] = useState(() => view.template.filter(entry => plans.some(plan => plan.id === entry.planId)));
   const nextMonday = addDays(mondayOf(view.today), 7);
-  const [start, setStart] = useState<Start>('today');
-  const [picked, setPicked] = useState<CivilDate>(nextMonday);
+  // A schedule still waiting to start keeps its day unless another is chosen.
+  const waiting = view.effectiveFrom && view.effectiveFrom > view.today ? view.effectiveFrom : null;
+  const [start, setStart] = useState<Start>(!waiting ? 'today' : waiting === nextMonday ? 'next' : 'pick');
+  const [picked, setPicked] = useState<CivilDate>(waiting ?? nextMonday);
   const starts = start === 'today' ? view.today : start === 'next' ? nextMonday : picked, wait = locked(state);
   const usual = plans.find(plan => plan.id === view.template[0]?.planId) ?? plans[0];
   const toggle = (weekday: ScheduleWeekday) => { onEdit(); setTemplate(current => current.some(entry => entry.weekday === weekday)

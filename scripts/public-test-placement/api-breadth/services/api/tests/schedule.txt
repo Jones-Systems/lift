@@ -1,4 +1,5 @@
 services/api/tests/schedule/changes.test.ts
+services/api/tests/schedule/history.test.ts
 services/api/tests/schedule/http.test.ts
 services/api/tests/schedule/installed-app.test.ts
 services/api/tests/schedule/item-moves.test.ts

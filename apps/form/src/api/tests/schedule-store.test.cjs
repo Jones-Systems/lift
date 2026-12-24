@@ -27,7 +27,7 @@ const schedule = () => ({
     stored('skip-1', { kind: 'skip', fromDate: '2027-03-08', sessionId: 't:2027-03-08:upper' }),
     stored('back-1', { kind: 'putBack', changeId: 'skip-1', fromDate: '2027-03-08' }),
     stored('shift-1', { kind: 'shift', fromDate: '2027-03-15', days: 2, until: '2027-03-21' }),
-    stored('move-1', { kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-07', sessionId: 'a:add-1', planId: 'lower' }),
+    stored('move-1', { kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-07', sessionId: 'a:add-1' }),
     stored('time-1', { kind: 'time', fromDate: '2027-03-07', time: { kind: 'evening' }, sessionId: 'a:add-1' }),
   ],
   days: [{ date: '2027-03-07', sessionId: 'a:add-1', planId: 'lower', planName: 'Lower', status: 'planned', movedFrom: '2027-03-06',

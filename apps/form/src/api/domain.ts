@@ -158,10 +158,9 @@ export type ScheduleChangeInput =
   | { kind: 'add'; toDate: string; planId: string }
   /** Reverses an earlier skip (restores it) or one-off add (removes it). */
   | { kind: 'putBack'; changeId: string };
-/** A stored move also names its session's plan, and a stored Put back its date. */
+/** A stored Put back also names its session's date. */
 export type ScheduleChange = { id: string; createdAt: string } & (
-  | (Extract<ScheduleChangeInput, { kind: 'move' }> & { planId?: string })
-  | Extract<ScheduleChangeInput, { kind: 'skip' | 'shift' | 'time' | 'add' }>
+  | Exclude<ScheduleChangeInput, { kind: 'putBack' }>
   | (Extract<ScheduleChangeInput, { kind: 'putBack' }> & { fromDate: string }));
 export type ScheduleDay = {
   date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';

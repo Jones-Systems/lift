@@ -703,7 +703,7 @@ test('a schedule written by the service exports losslessly and stays in the acco
   const stored = JSON.parse((f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind='schedule'").get(f.one.accountId) as { data: string }).data) as unknown;
   const payload = unpack(buildAccountExport(f.db, f.one, () => {}).json);
   assert.deepEqual(payload.records.find(record => record.category === 'documents' && record.value.kind === 'schedule')?.value.data, stored);
-  for (const field of ['"until":"2027-03-20"', '"kind":"add"', '"kind":"putBack"', `"changeId":"${skip.change.id}"`, '"effectiveFrom":"2027-03-22"', '"previous":['])
+  for (const field of ['"until":"2027-03-20"', '"kind":"add"', '"kind":"putBack"', `"changeId":"${skip.change.id}"`, '"effectiveFrom":"2027-03-22"', '"saves":['])
     assert.ok(JSON.stringify(stored).includes(field), `stored and exported in full: ${field}`);
   assert.equal(payload.records.filter(record => record.category === 'documentRevisions' && record.value.kind === 'schedule').length, 7);
   assert.equal(payload.manifest.categories.find(entry => entry.category === 'documents')?.status, 'complete');

@@ -55,5 +55,16 @@ test('an app installed before session ids can still read and change a schedule t
   assert.equal(decodeScheduleTemplateReceipt(saved.body).template.length, 7);
   await old();
 
+  // It cannot say which of two sessions it means, nor see that a weekly plan is waiting, so neither is guessed.
+  const both = await request('/v1/schedule/changes', { token, key: 'ambiguous', body: { expectedRevision: saved.body.revision, kind: 'skip', fromDate: day(2), zone: 'UTC' } });
+  assert.deepEqual([both.status, both.body.error.code], [409, 'schedule_session_ambiguous']);
+  const waiting = await request('/v1/schedule/template?include=sessions', { token, method: 'PUT',
+    body: { expectedRevision: saved.body.revision, zone: 'UTC', template: everyDay.slice(0, 3), effectiveFrom: day(9) } });
+  const before = (await old()).days.filter(entry => entry.date < day(9));
+  const edited = await request('/v1/schedule/template', { token, method: 'PUT', body: { expectedRevision: waiting.body.revision, zone: 'UTC', template: everyDay.slice(0, 2) } });
+  assert.equal(edited.status, 200);
+  assert.deepEqual((await old()).days.filter(entry => entry.date < day(9)), before, 'editing the waiting plan does not start it early');
+  assert.equal((await full()).effectiveFrom, day(9));
+
   assert.equal((await request(`/v1/schedule?${range}&include=everything`, { token })).body.error.code, 'invalid_request');
 }));

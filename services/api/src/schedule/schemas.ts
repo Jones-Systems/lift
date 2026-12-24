@@ -9,8 +9,10 @@ export const scheduleShiftMaxDays = 7;
 export const scheduleChangesMax = 200;
 /** How far ahead a one-off session may be added, and how long a bounded shift may run. */
 export const scheduleHorizonDays = 366;
-/** Earlier weekly templates kept so past and pre-`effectiveFrom` days still resolve as they were planned. */
-export const schedulePreviousTemplatesMax = 52;
+/** Weekly saves kept in one document. The oldest give way first, once they describe only long-past days. */
+export const scheduleSavesMax = 200;
+/** Sessions one read may hold: installed apps refuse a longer list. */
+export const scheduleSessionsMax = 200;
 
 export const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const zoneName = z.string().min(1).max(100);
@@ -29,7 +31,7 @@ export const scheduleTemplate = z.array(templateEntry).max(7)
  * session and `a:<add change id>` for a one-off. Days with two sessions are targeted by it.
  */
 export const sessionId = z.string().regex(/^(?:t:\d{4}-\d{2}-\d{2}:[a-zA-Z0-9_-]{1,80}|a:[0-9a-f-]{36})$/);
-// `sessionId` picks the session on `fromDate`; without it the date's first planned session is used.
+// `sessionId` picks the session on `fromDate`; without it the date must hold only one.
 // `time` on a move sets the moved session's time of day on its new date; the dedicated `time` kind changes it in place.
 // Every later field is additive: documents stored before it existed lack it and decode and resolve unchanged.
 const moveFields = { kind: z.literal('move'), fromDate: civilDate, toDate: civilDate, onConflict: z.enum(['swap', 'shift']).optional(),
@@ -44,8 +46,8 @@ const addFields = { kind: z.literal('add'), toDate: civilDate, planId: resourceI
 const putBackFields = { kind: z.literal('putBack'), changeId: z.uuid() };
 const stored = { id: z.uuid(), createdAt: z.iso.datetime() };
 export const scheduleChange = z.union([
-  // New moves and skips record their session (a move also its plan); ones stored before this lack them.
-  z.object({ ...stored, ...moveFields, planId: resourceId.optional() }).strict(),
+  // New moves, skips and times record their session, whose id names its plan and original date; older ones lack it.
+  z.object({ ...stored, ...moveFields }).strict(),
   z.object({ ...stored, ...skipFields }).strict(),
   z.object({ ...stored, ...shiftFields }).strict(),
   z.object({ ...stored, ...timeFields }).strict(),
@@ -53,21 +55,18 @@ export const scheduleChange = z.union([
   // `fromDate` is the target session's date, recorded by the server for the past-date rule on undo.
   z.object({ ...stored, ...putBackFields, fromDate: civilDate }).strict(),
 ]);
-/** A template that governed sessions dated before `until` (exclusive), oldest first. */
-export const previousTemplate = z.object({ template: scheduleTemplate, until: civilDate }).strict();
+/**
+ * A weekly save, kept in order with the changes: `after` is the latest change made before it (null for none). It
+ * plans the weeks from `effectiveFrom` and leaves every earlier day, and every session a change placed, as it was.
+ */
+export const scheduleSave = z.object({ template: scheduleTemplate, effectiveFrom: civilDate, after: z.uuid().nullable() }).strict();
 export const scheduleDocument = z.object({
-  zone: zoneName, template: scheduleTemplate,
-  /** The current template governs sessions dated on or after this date; absent means always. */
-  effectiveFrom: civilDate.optional(),
-  previous: z.array(previousTemplate).max(schedulePreviousTemplatesMax).optional(),
-  /** When the current template was saved; dated changes made before then keep their sessions. */
-  templateSavedAt: z.iso.datetime().optional(),
-  /** When a save first put its session on a weekday; earlier shifts and swaps never displace that session. */
-  introduced: z.array(z.object({ weekday: z.number().int().min(1).max(7), at: z.iso.datetime() }).strict()).max(7).optional(),
-  changes: z.array(scheduleChange).max(scheduleChangesMax),
+  // `template` is the weekly plan before the first save. Documents stored before saves were kept have only this one.
+  zone: zoneName, template: scheduleTemplate, changes: z.array(scheduleChange).max(scheduleChangesMax),
+  saves: z.array(scheduleSave).max(scheduleSavesMax).optional(),
 }).strict();
 
-/** `effectiveFrom` defaults to today; "from next week" passes next Monday. */
+/** `effectiveFrom` defaults to today; "from next week" passes next Monday. See `putTemplate` for installed apps. */
 export const templatePut = z.object({ expectedRevision, zone: zoneName, template: scheduleTemplate, effectiveFrom: civilDate.optional() }).strict();
 // `zone` is used only when the account has no schedule yet; afterwards the document zone governs.
 const createFields = { expectedRevision, zone: zoneName.optional() };
@@ -94,7 +93,6 @@ export type ScheduleTime = z.infer<typeof scheduleTime>;
 export type TemplateEntry = z.infer<typeof templateEntry>;
 export type ScheduleChange = z.infer<typeof scheduleChange>;
 export type ScheduleDocument = z.infer<typeof scheduleDocument>;
-export type PreviousTemplate = z.infer<typeof previousTemplate>;
 export type TemplatePut = z.infer<typeof templatePut>;
 export type ChangeCreate = z.infer<typeof changeCreate>;
 export type ScheduleDayStatus = 'planned' | 'done' | 'skipped';

@@ -31,11 +31,11 @@ export const YW = {
   putBack: 'Put back',
   putBackOn: (day: string) => `Put back on ${day}`,
   skippedOn: (day: string) => `Skipped on ${day}.`,
-  occupied: (day: string, plan: string) => `${day} already has ${plan}.`,
+  occupied: (day: string, plans: readonly string[]) => `${day} already has ${plans.join(' and ')}.`,
   swapDays: 'Swap days',
-  swapDetail: (plan: string, day: string) => `${plan} moves to ${day}.`,
+  swapDetail: (plans: readonly string[], day: string) => `${plans.join(' and ')} ${plans.length === 1 ? 'moves' : 'move'} to ${day}.`,
   pushBack: 'Push later sessions back a day',
-  pushBackDetail: (plan: string, day: string) => `${plan} moves to ${day}, and every later session moves one day later.`,
+  pushBackDetail: (plans: readonly string[], day: string) => `${plans.join(' and ')} ${plans.length === 1 ? 'moves' : 'move'} to ${day}, and every later session moves one day later.`,
   swapAndMove: 'Swap and move',
   pushAndMove: 'Push back and move',
   back: 'Back',
@@ -85,6 +85,11 @@ const FAILURE: Readonly<Record<string, string>> = Object.freeze({
   schedule_date_in_past: 'That day has already passed. Pick today or later.',
   schedule_no_session_on_date: 'That session isn’t on this day anymore.',
   schedule_session_finished: 'You’ve already done a session on that day, so it stays there.',
+  schedule_session_started: 'You’ve started a session on that day, so it stays there.',
+  put_back_conflict: 'That session was started, done or changed since, so it stays as it is.',
+  schedule_change_conflict: 'A later change leaves no room for that session, so this can’t be undone.',
+  schedule_session_limit: 'There are too many sessions around that day. Remove one first.',
+  schedule_weekly_limit: 'Too many weekly changes are waiting to start. Pick an earlier start date.',
   schedule_change_limit: 'Your week has too many one-off changes. Change your weekly schedule instead.',
   schedule_change_not_found: 'That change was already undone.',
   schedule_move_too_far: 'Pick a day within the next two months.',
@@ -132,8 +137,9 @@ export function putBackFor(view: Schedule, day: ScheduleDay): DayAction | null {
   return day.movedFrom && day.movedFrom >= view.today ? { kind: 'move', toDate: day.movedFrom } : null;
 }
 
-export const plannedOn = (view: Schedule, date: CivilDate, except?: ScheduleDay): ScheduleDay | null =>
-  view.days.find(day => day.date === date && day.status !== 'skipped' && day !== except) ?? null;
+/** Names of the sessions still planned on a day; swapping or pushing back moves all of them. */
+export const plannedOn = (view: Schedule, date: CivilDate, except?: ScheduleDay): string[] =>
+  view.days.filter(day => day.date === date && day.status !== 'skipped' && day !== except).map(day => day.planName);
 
 /** Sessions a range move takes along, and the ones that would land after its end. */
 export function rangePreview(view: Schedule, from: CivilDate, until: CivilDate, days: number) {
