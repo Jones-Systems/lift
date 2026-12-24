@@ -1,5 +1,5 @@
 // form-onboarding v1 components OB-01…OB-12 on Open Mat primitives. Values come from tokens only.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View,
   type KeyboardTypeOptions, type StyleProp, type TextInputProps, type ViewStyle,
@@ -280,7 +280,16 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
       <Txt role="meta" tone="secondary">{label}</Txt>
       <View style={s.fieldRow}>
         <StepButton icon="minus" label={`Decrease ${label}`} onPress={() => onStep(-1)} />
-        <Txt role="value" style={s.fieldValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
+        {/* Only the value is adjustable, so both buttons stay reachable for VoiceOver and Voice Control. */}
+        <View testID={testID ? `${testID}-value` : undefined} style={s.fieldValue} accessible accessibilityRole="adjustable"
+          accessibilityLabel={label} accessibilityValue={{ text: value }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'increment') onStep(1);
+            else if (e.nativeEvent.actionName === 'decrement') onStep(-1);
+          }}>
+          <Txt role="value" style={s.fieldValueText} numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
+        </View>
         <StepButton icon="plus" label={`Increase ${label}`} onPress={() => onStep(1)} />
       </View>
     </View>
@@ -294,9 +303,35 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
   );
 }
 
+/** Holding a step button waits, then repeats single steps that quicken to a steady top speed. */
+const HOLD = { delayMs: 400, firstMs: 160, fastestMs: 50, quicken: 0.85 } as const;
+
+function useHoldRepeat(step: () => void) {
+  // Each repeat needs the newest closure: callers work out the next value from what they last rendered.
+  const latest = useRef(step);
+  latest.current = step;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stop = () => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; };
+  const start = () => {
+    stop();
+    let wait: number = HOLD.firstMs;
+    const repeat = () => {
+      timer.current = setTimeout(repeat, wait);
+      wait = Math.max(HOLD.fastestMs, wait * HOLD.quicken);
+      latest.current();
+    };
+    repeat();
+  };
+  useEffect(() => stop, []);
+  return { start, stop };
+}
+
 function StepButton({ icon, label, onPress }: { icon: 'minus' | 'plus'; label: string; onPress: () => void }) {
+  const hold = useHoldRepeat(onPress);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
+    // A long press suppresses onPress on release, so a hold never adds an extra step.
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} delayLongPress={HOLD.delayMs}
+      onLongPress={hold.start} onPressOut={hold.stop} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
       <Icon name={icon} size={L.icon.standard} color={t.color.ink} />
     </Pressable>
   );
@@ -527,7 +562,8 @@ const s = StyleSheet.create({
   fieldFocused: { borderWidth: t.stroke.focus, borderColor: t.color.ink, padding: t.space.s12 },
   fieldError: { borderWidth: t.stroke.focus, borderColor: t.color.error, padding: t.space.s12 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: L.field.innerGap },
-  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth, textAlign: 'center' },
+  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth },
+  fieldValueText: { textAlign: 'center' },
   step: {
     width: L.field.controlTarget, height: L.field.controlTarget, borderRadius: t.radius.capsule,
     backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center',

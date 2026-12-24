@@ -175,6 +175,17 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     });
   });
 
+  /** Saves an answer the button itself sets, such as "I'd rather not say", then moves on. */
+  const saveEdited = (edit: { answers?: Answers; injury?: InjuryAnswer }, patch: Patch, next: OnboardingScreen) => {
+    // A second tap while the first is saving must not count as a new local edit.
+    if (blocked()) return;
+    // The save guard must capture the submitted draft before React commits its queued state.
+    localDraft.current = { ...localDraft.current, ...edit };
+    if (edit.answers) setAnswers(edit.answers);
+    if (edit.injury) setInjury(edit.injury);
+    void save(patch, next);
+  };
+
   /* ---------------- completion: review PATCH → keyed complete → optional first plan ---------------- */
 
   const finish = () => run(async () => {
@@ -405,7 +416,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       footer = (
         <StepFooter label="Continue" loading={busy} disabled={age === null} secondary="I’d rather not say"
           onPress={() => void save({ step: 'measurements', answers: { age } }, 'body')}
-          onSecondary={() => { setAnswers({ ...answers, age: null }); void save({ step: 'measurements', answers: { age: null } }, 'body'); }} />
+          onSecondary={() => saveEdited({ answers: { ...answers, age: null } }, { step: 'measurements', answers: { age: null } }, 'body')} />
       );
       break;
     }
@@ -545,7 +556,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing"
-            onPress={() => { const skipped = { ...injury, skipped: true }; setInjury(skipped); void save({ step: 'injuries', answers: { injuryHistory: '' } }, 'coach'); }} />)}
+            onPress={() => saveEdited({ injury: { ...injury, skipped: true } }, { step: 'injuries', answers: { injuryHistory: '' } }, 'coach')} />)}
           <Gutter><StepMeta n={6} /><Title text="Anything we should work around?" /><Subtitle text="Old injuries, sore spots or surgeries. This isn’t a diagnosis." /></Gutter>
           <Section>
             {notice}
@@ -570,10 +581,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       footer = (
         <StepFooter label="Continue" disabled={injuryTooLong} loading={busy} onPress={() => {
           const answer = { ...injury, skipped: false };
-          // The save guard must capture the submitted draft before React commits its queued state.
-          localDraft.current = { ...localDraft.current, injury: answer };
-          setInjury(answer);
-          void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(answer) } }, hasInjuryDetail(answer) ? 'injury-check' : 'coach');
+          saveEdited({ injury: answer }, { step: 'injuries', answers: { injuryHistory: serializeInjury(answer) } },
+            hasInjuryDetail(answer) ? 'injury-check' : 'coach');
         }} />
       );
       break;
