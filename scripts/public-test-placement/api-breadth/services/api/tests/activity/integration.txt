@@ -1,0 +1,3 @@
+services/api/tests/activity/integration/composition.test.ts
+services/api/tests/activity/integration/legacy-reader.test.ts
+services/api/tests/activity/integration/request-channel.test.ts

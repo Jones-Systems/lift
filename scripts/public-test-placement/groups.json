@@ -1,0 +1,79 @@
+{
+  "schema": "lift.public-test-placement/v2",
+  "baseline_source_sha": "a20613b8a443e9d0bbe333479f16b5924f392260",
+  "groups": [
+    {
+      "id": "existing-hosted",
+      "placement": "existing-hosted",
+      "reason": "The public runner, native identity, CI placement and public boundary tests already run in hosted workflows."
+    },
+    {
+      "id": "breadth-contract",
+      "placement": "breadth",
+      "reason": "Selection, honest result accounting and owned lifecycle must remain executable in the breadth workflow."
+    },
+    {
+      "id": "api-breadth",
+      "placement": "breadth",
+      "reason": "Public synthetic API contracts use existing emitted TypeScript and source-hook semantics without building private projections."
+    },
+    {
+      "id": "app-breadth",
+      "placement": "breadth",
+      "reason": "Public app CJS contracts retain the transport compile seam and embedded transport suite once."
+    },
+    {
+      "id": "app-renderer",
+      "placement": "breadth",
+      "reason": "The remaining React Native renderer suites, including the shared foundation, paper figure and gallery registry suites, run with the existing Jest command."
+    },
+    {
+      "id": "website",
+      "placement": "breadth",
+      "reason": "Recursive explicit discovery retains nested voice tests and requires their portable app source."
+    },
+    {
+      "id": "adapter-unit",
+      "placement": "breadth",
+      "reason": "Existing adapter npm test runs its four public unit modules without the donor-qualified integration suite."
+    },
+    {
+      "id": "private-grounding",
+      "placement": "blocked",
+      "reason": "Private research and projection inputs are deliberately absent from the public snapshot.",
+      "missing_inputs": [
+        "Private Form corpus/docs and accepted grounding/form-coverage projection artifacts required by these exact modules"
+      ],
+      "route": "Private Form full build and existing app/API test runners after its runner capacity and integration holds are satisfied; not executed here."
+    },
+    {
+      "id": "private-economics",
+      "placement": "blocked",
+      "reason": "The public snapshot excludes the economics module under private docs.",
+      "missing_inputs": [
+        "docs/live-coaching/usage/offline-cost.mjs"
+      ],
+      "route": "Private Form API tests with its retained economics source; not executed here."
+    },
+    {
+      "id": "qualified-adapter-donor",
+      "placement": "blocked",
+      "reason": "The adapter integration requires an admitted exact-source API donor and qualified native dependency.",
+      "missing_inputs": [
+        "Sanitized Form API donor at the configured /path/to/Form route",
+        "tests/api-source-binding.json exact source revision and hash admission",
+        "Linux x64 better-sqlite3 qualification required by scripts/check-domain-sqlite.mjs"
+      ],
+      "route": "Existing adapter npm run test:integration in its separately authorized qualified-donor environment; no donor supplied or executed here."
+    },
+    {
+      "id": "private-website-inventory",
+      "placement": "blocked",
+      "reason": "The internal route-inventory assertion requires a private document deliberately excluded by SOURCE-SNAPSHOT.json; its unchanged assertion is retained separately from the eight public connection cases.",
+      "missing_inputs": [
+        "docs/website-acquisition/resume-20261018/ecosystem/api/existing-routes.internal.json"
+      ],
+      "route": "Private Form local qualification with the real retained document: node --test apps/form-website/tests/member-ecosystem-inventory.test.mjs. Not executed by public breadth; direct execution without the input still fails."
+    }
+  ]
+}

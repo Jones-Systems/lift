@@ -28,7 +28,7 @@ portable runner contract also needs Node 24, without installed npm dependencies.
 | --- | --- | --- |
 | `runner-contract` | `python3 -B scripts/run-public-checks.test.py` | Group selection, baseline enforcement, actual API/app source-import resolution, subprocess status, evidence and scratch cleanup, SIGINT/SIGTERM cancellation |
 | `static-ratchet` | `python3 -B scripts/static-ratchet.test.py`; `python3 -B scripts/static-ratchet.py` | Planted-fault proof of every rule, then exact per-file violation counts for the copied Python and TypeScript/JavaScript sources against `scripts/static-ratchet-baseline.json` |
-| `lifecycle-runtime` | API lifecycle, runtime modules, canonical account composition, request-factory, provider-revocation, action-reauthentication purchase/reconciliation/status, codec and Source27 tests (36 modules) | Synthetic generation-bound scoped evidence, purge authority, rollback/residuals, relocated restore admission, closed runtime boundaries and bounded canonical codec/ordering; source-only dedicated email/phone action proof, intent-free Source26 upgrades and quiescent synthetic restores; fresh unmounted Source27 cohort with verified synthetic status-to-ledger consumption, conservative projection, atomic History/notification/delivery invalidation and original-producer fencing; injected synthetic Apple material only; no live provider, real purge or restore qualification |
+| `lifecycle-runtime` | API lifecycle, runtime modules, canonical account composition, request-factory, provider-revocation, action-reauthentication purchase/reconciliation/status, codec and Source27 tests | Synthetic generation-bound scoped evidence, purge authority, rollback/residuals, relocated restore admission, closed runtime boundaries and bounded canonical codec/ordering; source-only dedicated email/phone action proof, intent-free Source26 upgrades and quiescent synthetic restores; fresh unmounted Source27 cohort with verified synthetic status-to-ledger consumption, conservative projection, atomic History/notification/delivery invalidation and original-producer fencing; injected synthetic Apple material only; no live provider, real purge or restore qualification |
 | `lifecycle-wire-v2` | New API wire-v2 suite; APP contracts-v2 interop and existing v1 lifecycle suites | Unmounted v2 syntax, bounds, subject/evidence consistency, actual backend encoder to independent client parser and v1 compatibility; no producer, transport or evidence-authority qualification |
 | `plan-revision` | API `tests/planning/plan-revision-port.test.ts` and `tests/backend.test.ts` after compilation | Legacy unmounted PLAN16 transactional revision, receipt/replay/undo and test-only backend disposal role/identity assertions; no arbitrary asynchronous-hook safety or mounted product acceptance |
 | `grounding-synthetic` | API `tests/grounding/ranked-matching.test.ts` after compilation | Ranked question matching, abstention, filters, repeatable order and unchanged keyword lookup over invented entries; no private corpus, retrieval-quality or clinical claim |
@@ -63,7 +63,8 @@ tests, join automatically. There is no skip-if-missing fallback. A passing
 snapshot with those additions absent only qualifies the tests listed in its
 receipt; it does not qualify a later branch's new behavior. Other groups have
 explicit module lists in `scripts/run-public-checks.py`; add new test modules to
-their owning group when extending that contract.
+their owning group, and to the matching `existing-hosted` list described in
+TEST-PLACEMENT.md, when extending that contract.
 
 `static-ratchet` checks Python for bare `except:`, mutable default arguments,
 `shell=` other than `False`, `eval`/`exec`, duplicate dict literal keys and
@@ -95,8 +96,8 @@ in `lifecycle-runtime`. The codec's 18 synthetic cases cover bounded canonical
 parsing, identities and conservative ordering; the projection and source suites
 cover 57 and 52 synthetic cases respectively. `status-source-fixture.ts` is a
 required, digested and compiled input, excluded from discovery, test invocation
-and module counts. API discovery registers 105 ordinary modules and discovers
-175 total files, including both new suites exactly once in purchases.
+and module counts. API discovery registers both new suites exactly once in
+purchases.
 
 The default `plan-revision` group requires both named source inputs and runs their
 fresh emitted JavaScript serially after the full strict API compile. Its planning

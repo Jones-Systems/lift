@@ -1,0 +1,7 @@
+apps/form/src/native/__tests__/googleSignIn.test.cjs
+apps/form/src/native/__tests__/healthKit.test.cjs
+apps/form/src/native/__tests__/healthKitQuery.test.cjs
+apps/form/src/native/__tests__/movementVision.test.cjs
+apps/form/src/native/__tests__/speech.test.cjs
+apps/form/src/native/__tests__/storeKitDelivery.test.cjs
+apps/form/src/native/__tests__/storeKitMetadata.test.cjs
