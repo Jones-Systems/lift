@@ -40,6 +40,7 @@ function nativeFixture({ platform = 'ios', available = true, stored = new Map(),
       if (faults.onSet) await faults.onSet(key, value);
       if (faults.afterSet) throw faults.afterSet;
     },
+    async deleteItemAsync(key, options) { calls.push(['delete', key, options]); if (faults.delete) throw faults.delete; stored.delete(key); },
   };
   const crypto = {
     CryptoDigestAlgorithm: { SHA256: 'synthetic-sha256' },
@@ -292,4 +293,13 @@ test('two reopened views can consume one prepared request only once, even when t
   await recovered.c.checkStatus();
   assert.deepEqual(recovered.calls, [['status', canonical]]);
   recovered.c.dispose();
+});
+
+test('an ended request is removed from the device with its lookup, and only that exact request', async () => {
+  const f = nativeFixture(), custody = await f.nativeReceiptCustody(accountId, baseURL);
+  await custody.receipts.save(receipt()); await custody.receipts.retainSelection(receipt());
+  assert.equal(f.stored.size, 2);
+  await assert.rejects(custody.receipts.discard(receipt(2)), { code: 'receipt_storage_unconfirmed' }); assert.equal(f.stored.size, 2);
+  await custody.receipts.discard(receipt()); assert.equal(f.stored.size, 0);
+  await custody.receipts.save(receipt(2)); assert.deepEqual(await custody.receipts.load(), receipt(2));
 });

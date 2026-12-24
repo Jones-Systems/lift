@@ -176,3 +176,20 @@ test('confirmed disable invokes host cleanup; cleanup failure never claims erasu
   assert.equal(cleanup, 1); assert.equal(f.c.snapshot().phase, 'disabled');
   assert.match(f.c.snapshot().message, /account is closed.*Some data may still be on this device/);
 });
+
+test('once a confirmation is sent, the earlier "not confirmed" state is no longer shown as true', async () => {
+  let reply = async () => { throw Error('connection lost'); };
+  const f = fixture({ api: { confirm: async () => { throw Error('connection lost'); }, status: () => reply() } });
+  await f.c.initialize(); await f.c.requestDeletion(); assert.equal(f.c.snapshot().receiptCurrent, true);
+  await f.c.confirmDeletion('secret', 'DELETE');
+  assert.equal(f.c.snapshot().phase, 'unknown'); assert.equal(f.c.snapshot().receiptCurrent, false);
+  // A status check that also fails proves nothing either.
+  await f.c.checkStatus(); assert.equal(f.c.snapshot().receiptCurrent, false);
+  reply = async () => receipt(true); await f.c.checkStatus();
+  assert.equal(f.c.snapshot().receiptCurrent, true); assert.equal(f.c.snapshot().receipt.disabled, true);
+});
+test('a wrong password leaves the unconfirmed state true, because nothing was sent to confirm', async () => {
+  const f = fixture({ api: { grant: async () => { throw Object.assign(Error('no'), { code: 'action_reauthentication_failed' }); } } });
+  await f.c.initialize(); await f.c.requestDeletion(); await f.c.confirmDeletion('secret', 'DELETE');
+  assert.equal(f.c.snapshot().receiptCurrent, true); assert.equal(f.c.snapshot().canConfirmDeletion, true);
+});

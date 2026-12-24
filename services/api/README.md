@@ -155,24 +155,36 @@ A week is printed only if it has at least 5 accounts. Smaller weeks are still in
 
 `FORM_ACCOUNT_DELETION` turns on in-app account deletion for the ordinary CLI, with runtime modules off. Read this before setting it:
 
-- **It is a one-way database change.** The first start applies the numbered migrations up to 16, and an earlier server refuses that database afterwards. Take a backup first.
-- **The ledger is a second file to keep.** `ledgerPath` must be an absolute path outside the API source and in a different directory from the database. The first start creates it. It records which accounts were closed, so a restored database backup cannot reopen them. Back it up separately; later starts refuse a missing ledger or one from another database.
+- **It needs one setup step.** Stop the server, set the variable, run `node dist/src/cli.js --set-up-account-deletion`, then start the server. Without that step the server refuses to start. Setup makes the ledger only if nothing shows that one was ever used; otherwise it connects the one you have or refuses.
+- **It is a one-way database change.** The next start applies the numbered migrations up to 16, and an earlier server refuses that database afterwards. Take a backup first.
+- **The ledger is a second file to keep.** `ledgerPath` must be an absolute path outside the API source and in a different directory from the database. It records which accounts were closed, so a restored database backup cannot reopen them. A small note beside the database, `<database>.deletion-ledger.json`, names the ledger and counts its closed accounts. The server refuses to start if the ledger is missing, belongs to another database, or is older than the note or the database. Copy the ledger after deletions, to somewhere other than this computer: losing it stops the server.
 - **To pause, set `acceptRequests` to `false`.** New requests stop and requests already made still finish. Do not remove the setting once it has been used: the server refuses to start on the changed database without it.
 - `FORM_RUNTIME_MODULES` and this setting cannot be used together.
 
-Only an account whose sole sign-in method is a password is offered deletion. After the person confirms their password, the server closes the account, signs it out everywhere, and removes its name, email, sign-in details, plans, workouts, activity, Body Scan and form-check results, usage, bug reports and local purchase access. If the server stops part-way, it carries on at the next start, and it looks again every five minutes. One stuck request does not hold up the others. The operator log gives the request ID and a reason code, never a name or email.
+Only an account whose sole sign-in method is a password, and which has no Community data, is offered deletion. The person can leave a request unconfirmed; it changes nothing, and starting again replaces it and asks for the password again. After the person confirms their password, the server closes the account, signs it out everywhere, and removes its name, email, sign-in details, plans, workouts, activity, Body Scan and form-check results, usage, bug reports and local purchase access. If the server stops part-way, it carries on at the next start, and it looks again every five minutes. One stuck request does not hold up the others. The operator log gives the request ID and a reason code, never a name or email: `account_deletion_waiting:<categories>` means those parts still hold data, `account_deletion_log_not_cleared` means deleted rows may still be in SQLite's log file and clearing it will be tried again, and `account_deletion_unclassified_table` means a table has no deletion rule yet.
 
 These things stay:
 
-- an anonymous closed-account record, the deletion request and its steps, and the ledger entry;
-- Apple purchase records. Deleting an account does not cancel a subscription;
-- database backups made earlier, including the ones made by `migrate`, until the operator removes them. Nothing here clears them.
+- the random account ID, a record that the account was closed, the deletion request and its steps, and the ledger entry. None of them holds a name or email;
+- Apple purchase records, still linked to that account ID, so this is not anonymous data. Deleting an account does not cancel a subscription;
+- database backups made earlier, including the ones made by `migrate`, until the operator removes them. Nothing here clears them;
+- counts of recent sign-in attempts by network address, which carry no account;
+- the email address in the registration allowlist, if the operator put it there.
 
-An account with any Community row stays closed with its request pending, because Community has no approved retention rules. The staged account export stays closed while this setting is on.
+**Community.** An account with any Community data is not offered deletion, and it stays open and unchanged. Closing a group owner's account would end the group for everyone in it, and there is no approved rule for that yet. This is checked again at the moment of confirmation. If a restored backup brings Community data back for an account that was already closed, the account stays closed, nothing is deleted, and the log says `account_deletion_waiting:community`.
+
+### Restoring a backup
+
+- **An older database on the same computer:** put only the database back. Keep the current ledger and the note, then start the server. Accounts closed since that backup are closed again and their data is deleted again, even if the backup was made before the person asked. Accounts the backup never had are skipped. The person's saved request ID no longer opens a request that had to be rebuilt this way.
+- **A new computer:** copy the database and the newest ledger, run the setup command once, then start.
+- **A lost ledger:** restore its newest copy. The server refuses a copy that is missing closures the note or the database knows about. If that is all you have, the only way back is a database backup no newer than that ledger copy: put both in place, remove the note and run the setup command. Accounts closed after that moment come back open, so delete them again by hand from your own records.
+- **Database, ledger and note all put back to the same earlier moment:** nothing on the computer can show that anything is missing. Do not restore the three together unless you mean to lose later deletions.
+
+The staged account export stays closed while this setting is on.
 
 ## Account-scoped module source integration
 
-The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI selects1..7 unless [account deletion](#account-deletion) is configured, which selects1..16 and provisions its own suppression ledger; neither path silently activates the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
+The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI selects1..7 unless [account deletion](#account-deletion) is configured, which selects1..16 and uses the suppression ledger its setup command made; neither path silently activates the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
 
 `sourceRequestFactories.activityCommands: "owner-input"` enables the authenticated Activity request lease, released in finally. Real legacy dataset eligibility is unqualified; no legacy reader is injected. Form-controlled no-save body data has no owner-input dispatch/transfer seam. Arbitrary external clients and intentional manual reentry cannot carry verifiable semantic lineage.
 

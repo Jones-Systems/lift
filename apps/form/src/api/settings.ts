@@ -25,7 +25,7 @@ export type AccountSettings = {
     revokeOtherSessions: SessionAction<'otherFormSessions'>;
     revokeAllSessions: SessionAction<'allFormSessions'>;
     accountDeletion:
-      | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' }
+      | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' }
       | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
         confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
         reauthentication: 'password'; billingCancellation: 'notIncluded' };

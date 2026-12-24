@@ -81,7 +81,7 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
       <PrimaryAction label="Check deletion status" captureId="lifecycle-status-check" disabled={pending}
         onPress={() => { clearInputs(); void controller?.checkStatus(); }} />
     </Section> : null}
-    {state?.receipt ? <Receipt receipt={state.receipt} /> : null}
+    {state?.receipt ? <Receipt receipt={state.receipt} current={state.receiptCurrent} /> : null}
   </Screen>;
 }
 
@@ -93,13 +93,13 @@ const phases: Record<DeletionReceipt['phase'], string> = {
   pending_external: 'Account closed. Some data isn’t deleted yet.',
   complete: 'Account deleted.',
 };
-// Everything that stays after a finished deletion, plus the one case that keeps a deletion open.
+// Everything that stays after a finished deletion.
 const kept = [
-  'An anonymous account ID and a record that the account was deleted. They don’t include your name or email address.',
-  'Records of purchases, if you made any.',
+  'An account ID and a record that the account was deleted, without your name or email address.',
+  'Records of purchases, if you made any. They stay linked to that account ID.',
+  'Counts of recent sign-in attempts by network address.',
   'Older server backups. There is no set date for clearing them yet.',
-  'Anything you added to Community. If there is any, the deletion stays open until it is removed.',
-  'The request ID on this device, so you can check progress.',
+  'The deletion request on this device, so you can check progress. It can stay after you remove the app.',
 ];
 const outcomes: Record<string, string> = { complete: 'Deleted', retained: 'Kept', not_applicable: 'Nothing saved' };
 const categories = new Map(Object.entries({
@@ -109,12 +109,12 @@ const categories = new Map(Object.entries({
   bugIntake: 'Issue reports', progressComparison: 'Progress comparisons', trainingFeedback: 'Training feedback',
   usage_limits: 'Usage records',
 }));
-function Receipt({ receipt }: { receipt: DeletionReceipt }) {
+function Receipt({ receipt, current }: { receipt: DeletionReceipt; current: boolean }) {
   return <Section>
     <Txt role="sectionTitle">Progress</Txt>
-    <Txt role="bodyStrong">{phases[receipt.phase]}</Txt>
+    <Txt role="bodyStrong">{current ? phases[receipt.phase] : 'We don’t know yet if your account is deleted.'}</Txt>
     <Txt role="meta">Request {receipt.requestId}</Txt>
-    {receipt.disabled ? receipt.steps.map(step => {
+    {current && receipt.disabled ? receipt.steps.map(step => {
       const date = step.status === 'retained' && step.retain_until_ms !== null
         ? ' until ' + new Date(step.retain_until_ms).toISOString().slice(0, 10) + ' UTC' : '';
       return <StatusLine key={step.category} text={`${categories.get(step.category) ?? step.category} · ${outcomes[step.status] ?? 'Not deleted yet'}${date}`} />;

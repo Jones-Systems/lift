@@ -74,6 +74,17 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
       };
       return dispatch;
     },
+    get discard() {
+      const store = loaded?.receipts;
+      if (!writable || !store?.discard) return undefined;
+      return async (receipt: RecoveryReceipt) => {
+        assertCurrent();
+        if (!verified || verified.dispatch || JSON.stringify(verified) !== JSON.stringify(receipt)) throw new LifecycleError('receipt_storage_unconfirmed');
+        await store.discard!(receipt);
+        verified = readyToSend = null;
+        assertCurrent();
+      };
+    },
   };
   return {
     receipts,
@@ -100,6 +111,10 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
   };
 }
 
+/** Removes what the app stored on this device for an account that is now deleted. */
+export type ClearDeviceData = (accountId: string, baseURL: string) => Promise<void>;
+const clearDevice: ClearDeviceData = async (accountId, baseURL) => (await import('../features/training/pendingSets')).clearPendingSets(accountId, baseURL);
+
 /** Called only for an explicit request-ID submission from the signed-out route. */
 export async function openSignedOutLifecycleRecovery(options: {
   api: Pick<FormTransport, 'baseURL' | 'captureAuthContext'>;
@@ -107,6 +122,7 @@ export async function openSignedOutLifecycleRecovery(options: {
   sessionKey: string;
   isCurrent(): boolean;
   readReceipt?: (baseURL: string, requestId: string) => Promise<RecoveryReceipt | null>;
+  clearDeviceData?: ClearDeviceData;
   fetcher?: typeof fetch;
 }) {
   const { api, sessionKey, isCurrent, fetcher } = options;
@@ -126,7 +142,7 @@ export async function openSignedOutLifecycleRecovery(options: {
     return createLifecycleRecovery({
       selection: { accountId: receipt.accountId, baseURL, sessionKey, requestId: receipt.requestId, isCurrent: current },
       receiptCustody: async () => ({ receipts: { load: async () => receipt, save: denied } }),
-      fetcher,
+      fetcher, clearDeviceData: options.clearDeviceData ?? clearDevice,
     });
   } catch {
     // A missing record, invalid binding and denied device access look alike.
@@ -138,7 +154,9 @@ export function createLifecycleRecovery(options: {
   selection: LifecycleRecoverySelection | null;
   receiptCustody?: LifecycleReceiptCustody;
   fetcher?: typeof fetch;
+  clearDeviceData?: ClearDeviceData;
 }) {
+  const { clearDeviceData } = options;
   if (!options.selection?.accountId || !options.selection.baseURL || !options.selection.sessionKey) return null;
   const selection = Object.freeze({ ...options.selection, baseURL: endpoint(options.selection.baseURL) });
   let disposed = false, expired = false;
@@ -152,6 +170,8 @@ export function createLifecycleRecovery(options: {
     accountId: selection.accountId, sessionKey: selection.sessionKey, isCurrent: current, actionsQualified: false,
     recoveryOnly: true,
     receipts: custody?.receipts,
+    // The app may have closed before it could clear this after the confirmation.
+    ...(clearDeviceData ? { onAccessDisabled: () => clearDeviceData(selection.accountId, selection.baseURL) } : {}),
     api: Object.freeze({ ...api, settings: denied, grant: denied, export: denied, initiate: denied, confirm: denied,
       async status(receipt: RecoveryReceipt) {
         if (!current()) throw changed();
@@ -174,6 +194,7 @@ export function createLifecycleSession(options: {
   accountClosure?: boolean;
   captureResources(): () => Promise<void>;
   stopAudio(): Promise<LocalTeardownResult>;
+  clearDeviceData?: ClearDeviceData;
   fetcher?: typeof fetch;
 }) {
   const { api, receiptCustody, captureResources, stopAudio, fetcher } = options;
@@ -215,6 +236,7 @@ export function createLifecycleSession(options: {
           attempt('speech', () => claim.disposeSpeech()),
           attempt('audio', async () => { if ((await stopAudio()).status !== 'released') throw new LifecycleError('audio_cleanup_incomplete'); }),
           attempt('local_session', clearRevokedSession),
+          attempt('device_data', () => (options.clearDeviceData ?? clearDevice)(accountId, baseURL)),
         ]);
       } catch { failures.push('account_custody'); }
       cleanup = Object.freeze({ status: failures.length ? 'incomplete' : 'complete', failedSteps: Object.freeze(failures) });

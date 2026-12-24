@@ -92,7 +92,8 @@ export type SettingsFacts = {
 function deletionFacts(capability: AccountSettings['capabilities']['accountDeletion'] | undefined): SettingsFacts['accountDeletion'] {
   if (capability?.supported === true) return { available: true, description: 'Delete your account and the data saved in it.' };
   return { available: false, description: capability?.reason === 'passwordRequired'
-    ? 'Deleting an account here needs a password, and this account signs in another way.' : "Account deletion isn't available yet." };
+    ? 'Deleting an account here needs a password, and this account signs in another way.'
+    : capability?.reason === 'communityHeld' ? 'This account can’t be deleted here yet because it has Community data. Contact support.' : "Account deletion isn't available yet." };
 }
 
 /** Pure facts: future values never become saved defaults, and absent capabilities never become actions. */

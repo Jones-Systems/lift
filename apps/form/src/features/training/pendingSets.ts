@@ -1,6 +1,7 @@
 // Set commands the server has not confirmed, kept on this device so closing the app cannot lose them or their keys.
 // One this-device-only Keychain item per account and workout. The item name is a digest and the value holds only the
-// commands: no token, name or account identifier. The browser reference build keeps it in memory, like the session.
+// commands: no token, name or account identifier. A second item per account lists those names, because the Keychain
+// cannot be searched and a deleted account must leave none behind. The browser reference build keeps it in memory, like the session.
 import * as Crypto from 'expo-crypto';
 import { deviceSecureItems, type SecureItemPort } from '../onboarding/draft';
 import type { StoredSetCommand } from './useWorkout';
@@ -15,11 +16,11 @@ export type PendingSetStore = {
 
 // A reopened workout must not read ahead of a write that its previous owner already issued.
 const operations = new Map<string, Promise<void>>();
-function serialize<T>(binding: string, operation: () => Promise<T>): Promise<T> {
-  const result = (operations.get(binding) ?? Promise.resolve()).then(operation);
+function serialize<T>(scope: string, operation: () => Promise<T>): Promise<T> {
+  const result = (operations.get(scope) ?? Promise.resolve()).then(operation);
   const settled = result.then(() => undefined, () => undefined);
-  operations.set(binding, settled);
-  void settled.then(() => { if (operations.get(binding) === settled) operations.delete(binding); });
+  operations.set(scope, settled);
+  void settled.then(() => { if (operations.get(scope) === settled) operations.delete(scope); });
   return result;
 }
 
@@ -29,24 +30,64 @@ async function itemKey(binding: string): Promise<string> {
   return `form.workout.pending-sets.v1.${digest}`;
 }
 
+const accountScope = (baseURL: string, accountId: string) => JSON.stringify([baseURL.replace(/\/$/, ''), accountId]);
+async function indexKey(scope: string): Promise<string> {
+  const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, scope);
+  if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('pending_sets_unavailable');
+  return `form.workout.pending-sets-index.v1.${digest}`;
+}
+async function readIndex(items: SecureItemPort, key: string): Promise<string[]> {
+  const text = await items.getItem(key);
+  if (text === null) return [];
+  let names: unknown;
+  try { names = JSON.parse(text); } catch { return []; }
+  return Array.isArray(names) ? names.filter((name): name is string => typeof name === 'string' && name.startsWith('form.workout.pending-sets.v1.')) : [];
+}
+/** Listed before the item is written and removed after it is gone, so every stored item can be found. */
+async function list(items: SecureItemPort, scope: string, name: string, stored: boolean): Promise<void> {
+  const key = await indexKey(scope), names = await readIndex(items, key);
+  if (names.includes(name) === stored) return;
+  const next = stored ? [...names, name] : names.filter(value => value !== name);
+  await (next.length ? items.setItem(key, JSON.stringify(next)) : items.deleteItem(key));
+}
+
+const deleted = new Set<string>();
+/** For a deleted account: removes every unsent set on this device, and a workout still open can store no more. */
+export function clearPendingSets(accountId: string, baseURL: string, items: SecureItemPort = deviceSecureItems): Promise<void> {
+  const scope = accountScope(baseURL, accountId);
+  deleted.add(scope);
+  return serialize(scope, async () => {
+    const key = await indexKey(scope);
+    for (const name of await readIndex(items, key)) {
+      await items.deleteItem(name);
+      if (await items.getItem(name) !== null) throw new Error('pending_sets_unavailable');
+    }
+    await items.deleteItem(key);
+  });
+}
+
 export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetScope,
   items: SecureItemPort = deviceSecureItems): PendingSetStore {
-  const binding = JSON.stringify([baseURL, accountId, sessionId]);
+  const binding = JSON.stringify([baseURL, accountId, sessionId]), scope = accountScope(baseURL, accountId);
   let last: { text: string; done: Promise<void> } | null = null;
   return {
-    load: () => serialize(binding, async () => {
+    load: () => serialize(scope, async () => {
       const key = await itemKey(binding), text = await items.getItem(key);
       if (text === null) return [];
       const commands = parse(text);
       if (!commands) await items.deleteItem(key);
+      // Also lists an item that an earlier version of the app stored without a list.
+      await list(items, scope, key, !!commands);
       return commands ?? [];
     }),
     save(commands) {
       const text = JSON.stringify({ version: 1, commands });
       if (last?.text === text) return last.done;
-      const done = serialize(binding, async () => {
+      const done = serialize(scope, async () => {
+        if (deleted.has(scope)) return;
         const key = await itemKey(binding);
-        await (commands.length ? items.setItem(key, text) : items.deleteItem(key));
+        if (commands.length) { await list(items, scope, key, true); await items.setItem(key, text); }
+        else { await items.deleteItem(key); await list(items, scope, key, false); }
       });
       const written = { text, done };
       last = written;

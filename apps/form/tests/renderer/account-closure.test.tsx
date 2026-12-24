@@ -58,7 +58,7 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   const f = fixture();
   await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} backLabel="Settings" />);
   expect(screen.getByText(/does not cancel a subscription/)).toBeTruthy();
-  for (const kept of [/anonymous account ID/, /Records of purchases/, /Older server backups/, /added to Community/, /request ID on this device/])
+  for (const kept of [/without your name or email address/, /stay linked to that account ID/, /sign-in attempts by network address/, /Older server backups/, /can stay after you remove the app/])
     expect(screen.getByText(kept)).toBeTruthy();
   expect(screen.queryByTestId('lifecycle-password')).toBeNull();
   expect(f.effects).toEqual([]);
@@ -105,6 +105,26 @@ test('leaving a saved request sends no confirmation, and an unqualified host can
   expect(screen.queryByTestId('lifecycle-request')).toBeNull();
 });
 
+test('keeping the account does not block deleting it later, once the old request has ended', async () => {
+  const f = fixture(); let saved: RecoveryReceipt | null = null, made = 0;
+  const context: LifecycleContext = { ...f.context, refreshDeletionAccess: async () => true,
+    createReceipt: async () => made++ ? { ...receipt, requestId: '22222222-2222-4222-8222-222222222222', commandKey: 'second-command' } : receipt,
+    receipts: { load: async () => saved, save: async value => { saved = value; }, discard: async () => { saved = null; } },
+    api: { ...f.context.api, initiate: async value => ({ ...waiting, requestId: value.requestId }),
+      status: async () => { throw new LifecycleError('status_receipt_invalid'); } } };
+  const view = await render(<AccountLifecycleScreen context={context} onBack={f.onBack} />);
+  await press('Continue');
+  await press('Keep my account');
+  await view.unmount();
+  await render(<AccountLifecycleScreen context={{ ...context, sessionKey: 'later' }} onBack={f.onBack} />);
+  await press('Check deletion status');
+  expect(await screen.findByText(/earlier request ended and nothing was deleted/)).toBeTruthy();
+  await press('Continue');
+  expect(screen.getByText('Request 22222222-2222-4222-8222-222222222222')).toBeTruthy();
+  expect(screen.getByTestId('lifecycle-password-input').props.value).toBe('');
+  expect(screen.getByRole('button', { name: confirm, disabled: true })).toBeTruthy();
+});
+
 test('an uncertain confirmation allows only a status check and rejects inconsistent evidence', async () => {
   const f = fixture();
   f.context.api.confirm = async () => { f.effects.push('confirm'); throw new LifecycleError('deletion_effect_unknown'); };
@@ -115,8 +135,11 @@ test('an uncertain confirmation allows only a status check and rejects inconsist
   await enter('lifecycle-confirmation', 'DELETE');
   await press(confirm);
   expect(screen.getByText(/Don’t try again yet/)).toBeTruthy();
+  expect(screen.queryByText(/Nothing is deleted yet/)).toBeNull();
+  expect(screen.getByText('We don’t know yet if your account is deleted.')).toBeTruthy();
   await press('Check deletion status');
   expect(screen.getByText(/couldn’t confirm the request/)).toBeTruthy();
+  expect(screen.queryByText(/Nothing is deleted yet/)).toBeNull();
   expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();
   expect(f.effects).toEqual(['save', 'initiate', 'grant', 'confirm']);
   f.context.api.status = async () => ({ ...disabled, phase: 'disabled_pending_reconciliation' });

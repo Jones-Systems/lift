@@ -7,6 +7,8 @@ export type ReceiptStore = {
   save(receipt: RecoveryReceipt): Promise<void>;
   dispatchPrepared?(receipt: RecoveryReceipt, start: (committed: RecoveryReceipt) => Promise<unknown> | null): Promise<unknown>;
   retainSelection?(receipt: RecoveryReceipt): Promise<void>;
+  /** Forgets a request that ended without being confirmed. */
+  discard?(receipt: RecoveryReceipt): Promise<void>;
 };
 export type LifecycleContext = {
   accountId: string; sessionKey: string; isCurrent(): boolean; api: LifecycleApi;
@@ -18,13 +20,15 @@ export type LifecycleContext = {
 export type LifecycleState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'unavailable' | 'pending' | 'unknown' | 'error' | 'disabled' | 'disposed';
   available: boolean; exportAvailable: boolean; deletionAvailable: boolean;
-  receipt: DeletionReceipt | null; canCheckStatus: boolean; canConfirmDeletion: boolean;
+  receipt: DeletionReceipt | null;
+  /** False from the moment a confirmation is sent until the server answers, so an older state is not shown as true. */
+  receiptCurrent: boolean; canCheckStatus: boolean; canConfirmDeletion: boolean;
   exportStatus: 'none' | 'delivered' | 'cancelled'; message: string;
 }>;
 export function createAccountLifecycleController(context: LifecycleContext) {
   let disposed = false, busy = false, initialized = false, recovery: RecoveryReceipt | null = null, held = false;
   let state: LifecycleState = { phase: 'idle', available: false, exportAvailable: false, deletionAvailable: false,
-    receipt: null, canCheckStatus: false, canConfirmDeletion: false, exportStatus: 'none', message: '' };
+    receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, exportStatus: 'none', message: '' };
   const listeners = new Set<() => void>();
   const current = () => !disposed && context.isCurrent();
   const publish = (patch: Partial<LifecycleState>) => {
@@ -69,7 +73,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
     }
     const canConfirmDeletion = eligible && context.actionsQualified === true && !!context.onAccessDisabled;
     held = false;
-    publish({ receipt, phase: receipt.disabled ? 'disabled' : 'ready', canCheckStatus: true, canConfirmDeletion,
+    publish({ receipt, receiptCurrent: true, phase: receipt.disabled ? 'disabled' : 'ready', canCheckStatus: true, canConfirmDeletion,
       deletionAvailable: false, exportAvailable: false,
       message: receipt.disabled ? receipt.complete ? 'Your account is deleted.'
         : 'Your account is closed. We’re still deleting your data, and you don’t need to do anything.'
@@ -79,8 +83,22 @@ export function createAccountLifecycleController(context: LifecycleContext) {
     if (receipt.disabled && context.isCurrent() && context.onAccessDisabled) {
       try { await context.onAccessDisabled(receipt); }
       catch { publish({ message: (receipt.complete ? 'Your account is deleted.' : 'Your account is closed. We’re still deleting your data.')
-        + ' Some data may still be on this device. Remove the app to clear it.' }); }
+        + ' Some data may still be on this device. Close the app, open it again and check the deletion status to clear it.' }); }
     }
+  }
+  /** The server no longer knows this request, and this session still works, so the account was never closed. */
+  async function startOver(): Promise<boolean> {
+    const store = context.receipts;
+    if (context.recoveryOnly || !recovery || !store?.discard || !context.refreshDeletionAccess) return false;
+    let offered: boolean;
+    try { offered = await context.refreshDeletionAccess(); } catch { return false; }
+    if (!current()) return true;
+    await store.discard(recovery);
+    recovery = null; held = false;
+    const deletionAvailable = offered && !!context.createReceipt && !!context.onAccessDisabled;
+    publish({ phase: deletionAvailable ? 'ready' : 'unavailable', receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, deletionAvailable,
+      message: 'Your earlier request ended and nothing was deleted. ' + (deletionAvailable ? 'Choose Continue to start again.' : 'This account can’t be deleted here right now.') });
+    return true;
   }
   return {
     snapshot: (): LifecycleState => current() ? state : { ...state, phase: 'disposed', receipt: null, available: false,
@@ -183,6 +201,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         if (context.actionsQualified !== true) throw new LifecycleError('action_reauthentication_unqualified');
         const { requestId } = recovery;
         held = true;
+        publish({ receiptCurrent: false });
         await accept(await context.api.confirm(requestId, grant), 'confirm', requestId);
       }, () => sent);
     },
@@ -191,7 +210,13 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       const { requestId } = recovery;
       held = true;
       publish({ phase: 'pending', canConfirmDeletion: false, message: 'Checking deletion status…' });
-      await accept(await context.api.status(recovery), 'status', requestId);
+      let value: unknown;
+      try { value = await context.api.status(recovery); }
+      catch (error) {
+        if ((error as { code?: string } | null)?.code === 'status_receipt_invalid' && await startOver()) return;
+        throw error;
+      }
+      await accept(value, 'status', requestId);
     }),
     dispose() { disposed = true; recovery = null; state = { ...state, receipt: null }; listeners.clear(); },
   };

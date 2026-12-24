@@ -62,6 +62,7 @@ async function fixture(t, overrides = {}, respond = () => json(settings)) {
     receiptCustody: async (id, baseURL) => { custodyCalls.push([id, baseURL]); return { receipts: { load: async () => null, save: async () => assert.fail('save unavailable') } }; },
     captureResources: () => async () => { effects.push('resources'); },
     stopAudio: async () => { effects.push('audio'); return { status: 'released', failedSteps: [] }; },
+    clearDeviceData: async (accountId, baseURL) => { assert.deepEqual([accountId, baseURL], ['account-a', origin]); effects.push('device'); },
     ...overrides,
   });
   t.after(() => host.dispose());
@@ -89,7 +90,7 @@ test('disabled callback claims synchronously, memoizes teardown, and survives it
   assert.deepEqual(s.host.cleanupSnapshot(), { status: 'complete', failedSteps: [] });
   assert.equal(original.isCurrent(), false); assert.equal(s.host.context.isCurrent(), false);
   assert.equal(s.storage.value, null); assert.deepEqual(s.calls, []);
-  assert.deepEqual([...s.effects].sort(), ['audio', 'claim', 'clear', 'resources', 'speech']);
+  assert.deepEqual([...s.effects].sort(), ['audio', 'claim', 'clear', 'device', 'resources', 'speech']);
   await s.api.signIn('b@example.invalid', 'synthetic-password'); s.switchShell();
   const before = [...s.effects]; await s.host.context.onAccessDisabled();
   assert.deepEqual(s.effects, before); assert.equal(JSON.parse(s.storage.value).token, 'synthetic-2');
@@ -339,7 +340,7 @@ test('opt-in closure persists and verifies one receipt, reauthenticates, and han
   assert.equal(s.controller.snapshot().phase, 'disposed');
   assert.equal(s.storage.value, null);
   assert.equal(s.host.cleanupSnapshot().status, 'complete');
-  assert.deepEqual([...s.effects].sort(), ['audio', 'claim', 'clear', 'resources', 'speech']);
+  assert.deepEqual([...s.effects].sort(), ['audio', 'claim', 'clear', 'device', 'resources', 'speech']);
   s.host.dispose();
   const selected = s.host.recovery(selection());
   t.after(() => selected.dispose());
@@ -473,4 +474,39 @@ test('leaving settings after dispatch does not lose a verified disable for the s
   gate.resolve(json(disabled)); await pending;
   assert.equal(s.host.cleanupSnapshot().status, 'complete');
   assert.equal(s.storage.value, null);
+});
+
+test('a signed-out status check clears what the app left on this device, once the account is really closed', async t => {
+  for (const [reply, cleared] of [[waiting, []], [disabled, [['account-a', origin]]]]) {
+    const calls = [];
+    const selected = await openSignedOutLifecycleRecovery({ api: { baseURL: origin, captureAuthContext: () => ({ isCurrent: () => true }) },
+      requestId: receipt.requestId, sessionKey: 'signed-out:1', isCurrent: () => true, readReceipt: async () => receipt,
+      fetcher: async () => json(reply), clearDeviceData: async (...scope) => { calls.push(scope); } });
+    const c = createAccountLifecycleController(selected.context); t.after(() => { c.dispose(); selected.dispose(); });
+    await c.initialize(); assert.deepEqual(calls, []);
+    await c.checkStatus(); assert.deepEqual(calls, cleared);
+  }
+});
+
+test('a request that ran out without being confirmed is forgotten, and a new one starts with a new password check', async t => {
+  let saved = receipt, offered = true; const discarded = [], fresh = { ...receipt, requestId: '7b0f7a1e-55aa-4f0e-9a56-0a4a3a2c9a10', commandKey: 'second-command' };
+  const s = await fixture(t, { accountClosure: true, fetcher: async () => new Response('{}', { status: 401 }),
+    receiptCustody: async () => ({ createReceipt: async () => fresh, receipts: { load: async () => saved, save: async value => { saved = value; },
+      discard: async value => { discarded.push(value); saved = null; } } }) },
+  path => path === '/v1/me/settings' ? json(offered ? configured : { accountId: 'account-a' }) : json({ ...waiting, requestId: fresh.requestId }));
+  const c = createAccountLifecycleController(s.host.context); t.after(() => c.dispose());
+  await c.initialize(); await c.checkStatus();
+  assert.deepEqual(discarded, [receipt]);
+  assert.match(c.snapshot().message, /nothing was deleted/); assert.equal(c.snapshot().deletionAvailable, true); assert.equal(c.snapshot().canCheckStatus, false);
+  await c.requestDeletion();
+  assert.equal(saved.requestId, fresh.requestId); assert.equal(c.snapshot().canConfirmDeletion, true);
+
+  // The same reply for a session that no longer works proves nothing, so the request is kept.
+  saved = receipt; discarded.length = 0;
+  const closed = await fixture(t, { accountClosure: true, fetcher: async () => new Response('{}', { status: 401 }),
+    receiptCustody: async () => ({ createReceipt: async () => fresh, receipts: { load: async () => saved, save: async () => {}, discard: async value => { discarded.push(value); } } }) },
+  () => new Response(JSON.stringify({ error: { code: 'account_disabled' } }), { status: 403 }));
+  const kept = createAccountLifecycleController(closed.host.context); t.after(() => kept.dispose());
+  await kept.initialize(); await kept.checkStatus();
+  assert.deepEqual(discarded, []); assert.equal(kept.snapshot().deletionAvailable, false);
 });

@@ -179,7 +179,7 @@ test('absent/mismatched capabilities, static reminders and separate body choices
   assert.deepEqual(calls, []); assert.equal(m.snapshot().facts.notificationPermission, 'unsupported');
   assert.equal(m.snapshot().facts.reminders.interactive, false); assert.equal(m.snapshot().facts.accountDeletion.available, false);
   for (const [accountDeletion, available, description] of [[{ supported: true }, true, /Delete your account/],
-    [{ supported: false, reason: 'passwordRequired' }, false, /needs a password/], [{ supported: false }, false, /isn't available yet/], [undefined, false, /isn't available yet/]]) {
+    [{ supported: false, reason: 'passwordRequired' }, false, /needs a password/], [{ supported: false, reason: 'communityHeld' }, false, /has Community data/], [{ supported: false }, false, /isn't available yet/], [undefined, false, /isn't available yet/]]) {
     const value = settings(); value.capabilities.accountDeletion = accountDeletion; m.update({ ...c, settings: value });
     assert.equal(m.snapshot().facts.accountDeletion.available, available); assert.match(m.snapshot().facts.accountDeletion.description, description);
   }

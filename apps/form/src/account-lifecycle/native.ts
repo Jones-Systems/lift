@@ -78,6 +78,16 @@ export async function nativeReceiptCustody(accountId: string, baseURL: string): 
           await SecureStore.setItemAsync(key, serialized, options);
         });
       },
+      async discard(receipt) {
+        const expected = JSON.stringify(recoveryReceipt(receipt, accountId, scope));
+        await serializeReceiptWrite(key, async () => {
+          const value = await SecureStore.getItemAsync(key, options);
+          if (value === null || JSON.stringify(recoveryReceipt(JSON.parse(value), accountId, scope)) !== expected) throw storageError();
+          await SecureStore.deleteItemAsync(await selectionKey(scope, receipt.requestId), options);
+          await SecureStore.deleteItemAsync(key, options);
+          if (await SecureStore.getItemAsync(key, options) !== null) throw storageError();
+        });
+      },
       async retainSelection(receipt) {
         const expected = recoveryReceipt(receipt, accountId, scope);
         const value = await SecureStore.getItemAsync(key, options);

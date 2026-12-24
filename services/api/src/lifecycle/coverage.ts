@@ -24,7 +24,7 @@ const derived = { attribution: 'account_id FK on every row', limits: 'Derived nu
   residual: 'The staged account export has no projection for these rows and reports them unavailable.' } as const;
 const community = { cohort: 'runtime16', owner: 'Community B2/B4/B5',
   limits: 'Shared groups, multiple subjects and retained audit data cannot be treated as one account partition.',
-  disposition: 'unresolved', mechanism: 'Module suppression/redaction and optional module purge exist; default adapters hold retention/order qualification and composed purge remains pending.',
+  disposition: 'unresolved', mechanism: 'Module suppression/redaction and optional module purge exist; default adapters hold retention/order qualification and composed purge remains pending. In-app account deletion neither closes nor changes an account that has any of these rows.',
   residual: 'Community owner must qualify retention, cross-module ordering and audit redaction; no whole-account purge completion.',
   evidence: 'community/lifecycle.ts; community/extension-lifecycle.ts; community/board/lifecycle.ts; community/composed-lifecycle.ts' } as const;
 const activity = { cohort: 'runtime16', owner: 'Activity', attribution: 'account_id, including composite parent/history FKs',

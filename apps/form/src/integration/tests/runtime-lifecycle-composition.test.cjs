@@ -91,7 +91,8 @@ async function fixture() {
     bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) };
   const transport = loader()('api/transport.ts');
   const client = { ...transport, formApi: null, commandKey: () => `synthetic-key-${++f.keys}` };
-  const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client });
+  const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
+    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } } });
   const { FormResources } = actual('api/resources.ts');
   const { createLifecycleSession } = actual('integration/lifecycleSession.ts');
   const { createCommandOwnerRegistry } = actual('integration/commandOwnerSession.ts');
@@ -272,6 +273,7 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.ok(f.events.some(event => event.name === 'speech-dispose' && event.adapter === f.shellSpeech));
     assert.equal(f.events.filter(event => event.name === 'local-clear').length, 1);
     assert.deepEqual(f.host.cleanupSnapshot(), { status: 'complete', failedSteps: [] });
+    assert.deepEqual(f.events.filter(event => event.name === 'unsent-sets-clear').map(event => event.scope), [['original', origin]]);
     assert.equal(original.isCurrent(), false); assert.equal(f.storage.value, null); assert.deepEqual(f.calls, []);
     const count = f.events.length; await f.host.context.onAccessDisabled(); assert.equal(f.events.length, count);
     await f.replaceAuth(); await settle();
