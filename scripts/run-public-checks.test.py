@@ -810,7 +810,7 @@ raise SystemExit(status)
                 self.assertEqual(deps[index], frozenset({app_install}))
             elif group in ("form208", "native-e2e-app", "lifecycle-wire-v2") and cwd == checks.APP and cmd["runner"] != "jest":
                 self.assertEqual(deps[index], frozenset({app_install, api_compile}), (group, cmd["argv"]))
-            elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
+            elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "cohort-report", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
                 self.assertEqual(deps[index], frozenset({api_compile}), (group, cwd))
 
     def test_dag_runs_parallel_installs_and_zero_dep_checks_bounded_by_workers(self):

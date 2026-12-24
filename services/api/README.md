@@ -125,6 +125,32 @@ node dist/src/storage-cli.js backup /path/to/Form /path/to/Form
 `backup` refuses an existing destination and verifies an isolated restore. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
 
 
+## First-user cohort report
+
+After compiling, one command shows how far each sign-up week got. Give it the absolute path of the server's database:
+
+```sh
+node dist/src/cohort-report-cli.js /path/to/form.sqlite
+```
+
+It only reads: the connection is read-only and the output is week dates and counts, with no name, email, account ID, injury or weight. It can run beside the server. Run it as the server's own user: when the server is stopped, SQLite creates empty `-wal` and `-shm` files beside the database, and it fails if it cannot.
+
+All times are the server's UTC timestamps. A time limit is elapsed time (7 days = 168 hours), so nobody's local time zone changes it.
+
+| Column | Definition |
+| --- | --- |
+| Sign-up week | The Monday that starts, at 00:00 UTC, the week the sign-in account was created. |
+| Accounts | Sign-in accounts, including people who never opened the app after signing up. |
+| Onboarded | Onboarding is completed. |
+| Plan | At least one plan exists, starter or hand-made, archived or not. |
+| Workout | At least one workout was finished. A started, unfinished workout does not count. A finished workout counts even if no set was saved, as in the app's own total. |
+| 2nd in 7 days | Of the accounts with a finished workout: `yes` finished a second within 7 days of the first (the same day counts); `no` did not and the 7 days are over; `open` has not yet and still can. |
+| Active week 2 | Of all accounts: `yes` finished a workout 7 days or more, and less than 14 days, after sign-up; `no` did not and day 14 has passed; `open` has not yet and still can. |
+
+Accounts the server has disabled for deletion are left out of every column and counted on their own line. A deletion that was requested but not confirmed is not disabled. An account whose rows have been removed altogether cannot be counted. The report does not read the separate suppression ledger, so after restoring an older database, start the server first so it re-applies deletions.
+
+A week is printed only if it has at least 5 accounts. Smaller weeks are still in `Total`. If their accounts add up to fewer than 5, the smallest printed week is also folded into `Total`, so they cannot be worked out by subtraction. With fewer than 5 accounts in all, only `Total` is printed. The report does not filter out your own or test accounts.
+
 ## Account-scoped module source integration
 
 The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI still selects1..7; it does not provision a suppression ledger or silently activate the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.

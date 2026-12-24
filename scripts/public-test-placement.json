@@ -29,6 +29,7 @@
         "scripts/static-ratchet.test.py",
         "services/api/tests/backend.test.ts",
         "services/api/tests/bug-intake/lifecycle-chain.test.ts",
+        "services/api/tests/cohort-report.test.ts",
         "services/api/tests/community/board/board.test.ts",
         "services/api/tests/community/board/correction.test.ts",
         "services/api/tests/community/board/persistence-races.test.ts",
