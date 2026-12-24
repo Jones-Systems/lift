@@ -146,6 +146,8 @@ export type SettingsSlotContext = {
   openEdit?: (target: SettingsEditTarget) => void;
   /** Movement list for Settings → Training → Cues (DGR-016). */
   openCuesIndex?: () => void;
+  /** The dated schedule for Settings → Training → Your week. */
+  openWeek?: () => void;
   /** Forwarded FormAccountAppProps.onOpenSystemSettings. */
   openSystemSettings?: () => void;
   /** Present only when root supplies renderBody (DGR-015). */

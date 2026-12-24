@@ -1,0 +1,72 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+
+function compile(file, dependencies) {
+  const module = { exports: {} };
+  const filename = path.join(__dirname, '..', file);
+  const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  });
+  new Function('require', 'module', 'exports', code)(name => {
+    if (!Object.hasOwn(dependencies, name)) throw new Error(`Unexpected dependency ${name}`);
+    return dependencies[name];
+  }, module, module.exports);
+  return module.exports;
+}
+const transport = compile('transport.ts', {});
+const codec = compile('schedule.ts', { './transport': transport });
+
+const stored = (id, fields) => ({ id, createdAt: '2027-03-03T08:00:00.000Z', ...fields });
+const schedule = () => ({
+  revision: 7, derived: false, zone: 'America/New_York', today: '2027-03-03', effectiveFrom: '2027-03-08',
+  template: [{ weekday: 1, planId: 'upper' }],
+  changes: [
+    stored('add-1', { kind: 'add', toDate: '2027-03-06', planId: 'lower' }),
+    stored('skip-1', { kind: 'skip', fromDate: '2027-03-08', sessionId: 't:2027-03-08:upper' }),
+    stored('back-1', { kind: 'putBack', changeId: 'skip-1', fromDate: '2027-03-08' }),
+    stored('shift-1', { kind: 'shift', fromDate: '2027-03-15', days: 2, until: '2027-03-21' }),
+    stored('move-1', { kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-07', sessionId: 'a:add-1', planId: 'lower' }),
+    stored('time-1', { kind: 'time', fromDate: '2027-03-07', time: { kind: 'evening' }, sessionId: 'a:add-1' }),
+  ],
+  days: [{ date: '2027-03-07', sessionId: 'a:add-1', planId: 'lower', planName: 'Lower', status: 'planned', movedFrom: '2027-03-06',
+    time: { kind: 'evening' }, changeId: 'time-1', added: true }],
+});
+
+test('the decoder reads session ids, one-offs, Put back, bounded shifts and a start date, and rejects drift in them', () => {
+  assert.deepEqual(codec.decodeSchedule(schedule()), schedule());
+  for (const edit of [
+    value => { value.days[0].added = false; },
+    value => { value.days[0].sessionId = ''; },
+    value => { value.effectiveFrom = 'soon'; },
+    value => { value.changes[0].fromDate = '2027-03-06'; },
+    value => { delete value.changes[2].fromDate; },
+    value => { value.changes[3].until = 'soon'; },
+    value => { value.changes[1].until = '2027-03-09'; },
+  ]) {
+    const value = schedule(); edit(value);
+    assert.throws(() => codec.decodeSchedule(value), error => error.code === 'invalid_response');
+  }
+});
+
+test('every request asks for sessions, carries the revision and key, and is refused for a replacement account', async () => {
+  const calls = [], change = stored('add-1', { kind: 'add', toDate: '2027-03-06', planId: 'lower' });
+  const replies = [schedule(), { revision: 8, change }, { revision: 9, removed: change },
+    { revision: 10, zone: 'America/New_York', template: [], effectiveFrom: '2027-03-08' }];
+  let current = true;
+  const store = codec.createScheduleStore(async (...call) => { calls.push(call); return replies.shift(); }, () => current);
+  const view = await store.read('2027-02-22', '2027-04-24', 'America/New_York');
+  await store.change(view, { kind: 'add', toDate: '2027-03-06', planId: 'lower' }, 'add-key');
+  await store.undo({ revision: 8 }, 'add-1', 'undo-key');
+  assert.equal((await store.saveWeekly({ revision: 9, zone: view.zone }, [], '2027-03-08', 'weekly-key')).effectiveFrom, '2027-03-08');
+  assert.deepEqual(calls, [
+    ['/v1/schedule?from=2027-02-22&to=2027-04-24&zone=America%2FNew_York&include=sessions', 'GET', undefined, undefined],
+    ['/v1/schedule/changes?include=sessions', 'POST', { kind: 'add', toDate: '2027-03-06', planId: 'lower', expectedRevision: 7, zone: 'America/New_York' }, 'add-key'],
+    ['/v1/schedule/changes/add-1?expectedRevision=8&include=sessions', 'DELETE', undefined, 'undo-key'],
+    ['/v1/schedule/template?include=sessions', 'PUT', { expectedRevision: 9, zone: 'America/New_York', template: [], effectiveFrom: '2027-03-08' }, 'weekly-key'],
+  ]);
+  current = false;
+  await assert.rejects(store.read('2027-02-22', '2027-04-24', 'UTC'), { code: 'session_changed' });
+  assert.equal(calls.length, 4);
+});

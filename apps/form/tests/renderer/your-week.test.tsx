@@ -1,0 +1,186 @@
+import React from 'react';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { AccessibilityInfo } from 'react-native';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { ApiError } from '../../src/api/client';
+import type { Schedule, ScheduleDay } from '../../src/api/domain';
+import { createScheduleStore } from '../../src/api/schedule';
+import { YourWeekScreen } from '../../src/features/schedule/YourWeekScreen';
+
+// The renderer environment has no native random source, so each command gets a counted key.
+jest.mock('expo-crypto', () => { let next = 0; return { randomUUID: () => `key-${++next}` }; });
+
+type Write = { path: string; method: string; body: Record<string, unknown>; key: string };
+const PLANS = [{ id: 'upper', name: 'Upper' }, { id: 'lower', name: 'Lower' }];
+const session = (date: string, planId: 'upper' | 'lower', extra: Partial<ScheduleDay> = {}): ScheduleDay =>
+  ({ date, sessionId: `t:${date}:${planId}`, planId, planName: planId === 'upper' ? 'Upper' : 'Lower', status: 'planned', ...extra });
+const change = (id: string, fields: Record<string, unknown>) => ({ id, createdAt: '2027-03-02T08:00:00.000Z', ...fields }) as Schedule['changes'][number];
+const base = (): Schedule => ({ revision: 4, derived: false, zone: 'America/New_York', today: '2027-03-03',
+  template: [{ weekday: 3, planId: 'upper' }, { weekday: 5, planId: 'lower' }], changes: [],
+  days: [session('2027-03-01', 'upper', { status: 'done' }), session('2027-03-03', 'upper'), session('2027-03-05', 'lower'), session('2027-03-10', 'upper')] });
+
+beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false); });
+afterEach(async () => { await cleanup(); });
+
+/** The real client over a synthetic server that checks revisions and replays keys, as the API does. */
+async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS) {
+  const week = base(); edit(week);
+  const writes: Write[] = [], replies: (ApiError | 'lose-reply' | { effectiveFrom: string })[] = [];
+  const receipts = new Map<string, unknown>();
+  let reads = 0;
+  const store = createScheduleStore(async (path, method = 'GET', body, key) => {
+    if (method === 'GET') { reads++; return JSON.parse(JSON.stringify(week)); }
+    writes.push({ path, method, body: body as Write['body'], key: key! });
+    if (receipts.has(key!)) return receipts.get(key!);
+    const reply = replies.shift();
+    if (reply instanceof ApiError) throw reply;
+    const expected = method === 'DELETE' ? Number(/expectedRevision=(\d+)/.exec(path)![1]) : (body as { expectedRevision: number }).expectedRevision;
+    if (expected !== week.revision) throw new ApiError(409, 'stale_revision', 'stale');
+    week.revision++;
+    const { expectedRevision: _revision, zone: _zone, ...fields } = (body ?? {}) as Record<string, unknown>;
+    const stored = change('new-change', fields.kind === 'putBack' ? { ...fields, fromDate: week.today } : fields);
+    const receipt = method === 'PUT' ? { revision: week.revision, zone: week.zone, template: fields.template,
+      effectiveFrom: typeof reply === 'object' ? reply.effectiveFrom : fields.effectiveFrom }
+      : method === 'DELETE' ? { revision: week.revision, removed: change('new-change', { kind: 'skip', fromDate: week.today }) }
+        : { revision: week.revision, change: stored };
+    receipts.set(key!, receipt);
+    if (reply === 'lose-reply') throw new ApiError(503, 'unavailable', 'lost', true);
+    return receipt;
+  }, () => true);
+  await render(<YourWeekScreen store={store} plans={plans} backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
+  await screen.findByTestId('a-week-row-2027-03-03');
+  return { week, writes, replies, reads: () => reads };
+}
+const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
+const step = async (label: string, times = 1) => { for (let i = 0; i < times; i++) await fireEvent.press(screen.getByLabelText(`Increase ${label}`)); };
+const result = (text: string) => waitFor(() => expect(screen.getByTestId('a-week-result')).toHaveTextContent(text, { exact: false }));
+
+test('one extra session is added to a day that already has one, and can be undone', async () => {
+  const f = await open();
+  await press('a-week-add');
+  expect(screen.getByTestId('a-week-add-save')).toBeDisabled();
+  expect(screen.getByTestId('a-week-add-occupied')).toHaveTextContent('Wed, Mar 3 already has Upper.');
+  await step('Day', 2);
+  await press('a-week-add-plan-lower');
+  await press('a-week-add-save');
+  await result('Lower added to Fri, Mar 5.');
+  expect(f.writes[0].body).toEqual({ kind: 'add', toDate: '2027-03-05', planId: 'lower', expectedRevision: 4, zone: 'America/New_York' });
+  await press('a-week-undo');
+  await result('Change undone.');
+  expect(f.writes[1]).toMatchObject({ method: 'DELETE', path: '/v1/schedule/changes/new-change?expectedRevision=5&include=sessions' });
+});
+
+test('a date range that does not fit names the sessions and sends nothing until the dates fit', async () => {
+  const f = await open();
+  await press('a-week-range');
+  await step('Move later by', 2);
+  expect(screen.getByTestId('a-week-range-overflow')).toHaveTextContent('Lower (Fri, Mar 5) would land after Sun, Mar 7.', { exact: false });
+  expect(screen.getByTestId('a-week-range-save')).toBeDisabled();
+  expect(f.writes).toEqual([]);
+  await step('Through');
+  expect(screen.queryByTestId('a-week-range-overflow')).toBeNull();
+  await press('a-week-range-save');
+  await result('2 sessions moved 3 days later.');
+  expect(f.writes[0].body).toMatchObject({ kind: 'shift', fromDate: '2027-03-03', days: 3, until: '2027-03-08' });
+});
+
+test('a range that does not fit can move every later session instead', async () => {
+  const f = await open();
+  await press('a-week-range');
+  await step('Move later by', 2);
+  await press('a-week-range-all');
+  await result('Every later session moved 3 days later.');
+  expect(f.writes[0].body).toEqual({ kind: 'shift', fromDate: '2027-03-03', days: 3, expectedRevision: 4, zone: 'America/New_York' });
+});
+
+test('a weekly change starts on the chosen day and says so when today was already trained', async () => {
+  const f = await open();
+  await press('a-week-weekly');
+  await press('a-week-weekly-day-1');
+  await step('Monday');
+  await press('a-week-weekly-start-next');
+  await press('a-week-weekly-save');
+  await result('It starts Mon, Mar 8.');
+  expect(f.writes[0].body).toEqual({ expectedRevision: 4, zone: 'America/New_York', effectiveFrom: '2027-03-08',
+    template: [{ weekday: 1, planId: 'lower' }, { weekday: 3, planId: 'upper' }, { weekday: 5, planId: 'lower' }] });
+  await press('a-week-weekly');
+  f.replies.push({ effectiveFrom: '2027-03-04' });
+  await press('a-week-weekly-save');
+  await result('You’ve already trained today, so it starts Thu, Mar 4.');
+});
+
+test('days of an archived plan are not saved again', async () => {
+  const f = await open(undefined, [PLANS[0]]);
+  await press('a-week-weekly');
+  await press('a-week-weekly-save');
+  await result('Weekly schedule updated.');
+  expect(f.writes[0].body.template).toEqual([{ weekday: 3, planId: 'upper' }]);
+});
+
+test('a skipped session is put back, an added one removed, and a moved one returned to its own day', async () => {
+  const f = await open(week => {
+    week.changes = [change('skip-1', { kind: 'skip', fromDate: '2027-03-05' }), change('add-1', { kind: 'add', toDate: '2027-03-06', planId: 'upper' })];
+    week.days[2] = session('2027-03-05', 'lower', { status: 'skipped', changeId: 'skip-1' });
+    week.days.push(session('2027-03-06', 'upper', { sessionId: 'a:add-1', added: true, changeId: 'add-1' }),
+      session('2027-03-11', 'lower', { sessionId: 't:2027-03-09:lower', movedFrom: '2027-03-09', changeId: 'move-1' }));
+  });
+  await press('a-week-row-2027-03-05'); await press('a-week-put-back');
+  await result('Lower is back on your week.');
+  await press('a-week-row-2027-03-06'); await press('a-week-remove');
+  await result('Upper removed.');
+  await press('a-week-row-2027-03-11'); await press('a-week-put-back');
+  await result('Lower moved to Tue, Mar 9.');
+  expect(f.writes.map(write => write.body)).toMatchObject([{ kind: 'putBack', changeId: 'skip-1' }, { kind: 'putBack', changeId: 'add-1' },
+    { kind: 'move', fromDate: '2027-03-11', toDate: '2027-03-09', sessionId: 't:2027-03-09:lower' }]);
+});
+
+test('moving onto a day that has a session asks first, and only the picked session of a shared day moves', async () => {
+  const f = await open(week => { week.days.push(session('2027-03-03', 'lower', { sessionId: 'a:add-1', added: true })); });
+  await press('a-week-row-2027-03-03-2');
+  await step('Day', 2);
+  await press('a-week-move');
+  expect(screen.getByText('Fri, Mar 5 already has Lower.')).toBeTruthy();
+  expect(f.writes).toEqual([]);
+  await press('a-week-conflict-shift');
+  await press('a-week-conflict-save');
+  await result('Lower moved to Fri, Mar 5.');
+  expect(f.writes[0].body).toMatchObject({ kind: 'move', toDate: '2027-03-05', onConflict: 'shift', sessionId: 'a:add-1' });
+});
+
+test('finished and past sessions cannot be opened', async () => {
+  await open(week => { week.days[1].status = 'done'; });
+  for (const row of ['a-week-row-2027-03-01', 'a-week-row-2027-03-03', 'a-week-row-2027-03-04']) {
+    expect(screen.getByTestId(row).props.accessibilityRole).not.toBe('button');
+  }
+});
+
+test('an unconfirmed change is retried with the same request, and a lost reply is not applied twice', async () => {
+  const f = await open();
+  f.replies.push('lose-reply');
+  await press('a-week-row-2027-03-03'); await press('a-week-skip');
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeTruthy());
+  expect(screen.getByTestId('a-week-move')).toBeDisabled();
+  await press('a-week-retry');
+  await result('Upper skipped.');
+  expect(f.writes).toHaveLength(2);
+  expect(f.writes[1]).toEqual(f.writes[0]);
+  expect(f.week.revision).toBe(5);
+});
+
+test('a change made on another device is loaded before the person tries again', async () => {
+  const f = await open();
+  f.week.revision = 9;
+  await press('a-week-row-2027-03-03'); await press('a-week-skip');
+  await waitFor(() => expect(screen.getByTestId('a-week-failed')).toHaveTextContent('Your week changed. Check the day and try again.'));
+  await press('a-week-skip');
+  await result('Upper skipped.');
+  expect(f.writes.map(write => write.body.expectedRevision)).toEqual([4, 9]);
+  expect(f.writes[1].key).not.toBe(f.writes[0].key);
+});
+
+test('a session finished on another device explains why it stays', async () => {
+  const f = await open();
+  f.replies.push(new ApiError(409, 'schedule_session_finished', 'schedule_session_finished'));
+  await press('a-week-row-2027-03-03'); await press('a-week-skip');
+  await waitFor(() => expect(screen.getByTestId('a-week-failed')).toHaveTextContent('You’ve already done a session on that day, so it stays there.'));
+});

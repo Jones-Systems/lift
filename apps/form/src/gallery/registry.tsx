@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
+import { YourWeekGallery } from '../features/schedule/YourWeekGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 
 export type GalleryPage = Readonly<{
@@ -25,6 +26,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
     Component: FigureGallery,
+  },
+  {
+    id: 'your-week',
+    title: 'Your week',
+    description: 'The dated schedule: move, skip, put back, add, move a range and change the weekly schedule.',
+    Component: YourWeekGallery,
   },
 ];
 

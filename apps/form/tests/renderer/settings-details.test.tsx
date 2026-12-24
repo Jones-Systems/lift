@@ -11,6 +11,8 @@ import { SettingsSlot } from '../../src/settings';
 // The real shell, resources and Settings run against an in-memory account that checks revisions like the server.
 const origin = 'https://form.renderer.invalid';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+// Response.json() builds objects outside the test realm, which the strict schedule decoder refuses.
+const parsedHere = (value: unknown) => Object.assign(json(value), { json: async () => JSON.parse(JSON.stringify(value)) });
 const failure = (status: number, code: string, message = 'Synthetic failure') => json({ error: { code, message } }, status);
 type Write = { path: string; body: Record<string, unknown> };
 type Reply = 'refuse' | 'lose-request' | 'lose-reply';
@@ -59,6 +61,8 @@ async function openSettings() {
       case '/v1/me/settings': return json({ accountId: account.accountId, identity: { displayName: account.profile.name,
         email: 'rowan@example.invalid', signInMethods: ['emailPassword'], displayNameSource: 'formProfile', phoneNumber: null,
         emailVerified: true }, capabilities: {}, policies: {} });
+      case '/v1/schedule': return parsedHere({ revision: 0, derived: true, zone: 'UTC', today: '2027-03-03', template: [], changes: [],
+        days: [{ date: '2027-03-03', sessionId: 't:2027-03-03:upper', planId: 'upper', planName: 'Upper', status: 'planned' }] });
       case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [] });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
       default: throw new Error(`Unexpected synthetic request: ${path}`);
@@ -204,4 +208,12 @@ test('an answer changed while its save is in flight stays open for another save'
   expect(f.writes.map(write => write.body)).toEqual([{ age: 41, expectedRevision: 4 }, { age: 42, expectedRevision: 5 }]);
   closed('age');
   shows('a-row-age', '42');
+});
+
+test('Your week opens from Settings and returns there', async () => {
+  await openSettings();
+  await press('a-row-week');
+  expect(await screen.findByTestId('a-week-row-2027-03-03')).toHaveTextContent('Upper', { exact: false });
+  await press('a-back');
+  expect(screen.getByTestId('screen-settings')).toBeTruthy();
 });

@@ -1,6 +1,6 @@
 import { ApiError } from './transport';
 import type {
-  Schedule, ScheduleChange, ScheduleChangeReceipt, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry,
+  Schedule, ScheduleChange, ScheduleChangeInput, ScheduleChangeReceipt, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry,
   ScheduleTemplateReceipt, ScheduleTime, ScheduleUndoReceipt,
 } from './domain';
 
@@ -41,38 +41,70 @@ function entry(value: unknown): ScheduleTemplateEntry {
   return { weekday: count(row.weekday, 1, 7) as ScheduleTemplateEntry['weekday'], planId: text(row.planId),
     ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
 }
+/** Copies the optional keys that are present, each through its own check. */
+function optional<T extends object>(row: Record<string, unknown>, checks: { [K in keyof T]-?: (value: unknown) => T[K] }): Partial<T> {
+  const found: Partial<T> = {};
+  for (const key of Object.keys(checks) as (keyof T & string)[]) if (Object.hasOwn(row, key)) found[key] = checks[key](row[key]);
+  return found;
+}
+const choice = (value: unknown): ScheduleConflictChoice =>
+  SCHEDULE_CONFLICT_CHOICES.includes(value as ScheduleConflictChoice) ? value as ScheduleConflictChoice : invalid();
+
 export function decodeScheduleChange(value: unknown): ScheduleChange {
-  const base = record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['toDate', 'onConflict', 'days', 'time']);
-  const common = { id: text(base.id), createdAt: text(base.createdAt), fromDate: date(base.fromDate) };
-  if (base.kind === 'move') {
-    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict', 'time']);
-    if (Object.hasOwn(row, 'onConflict') && !SCHEDULE_CONFLICT_CHOICES.includes(row.onConflict as ScheduleConflictChoice)) return invalid();
-    return { ...common, kind: 'move', toDate: date(row.toDate),
-      ...(Object.hasOwn(row, 'onConflict') ? { onConflict: row.onConflict as ScheduleConflictChoice } : {}),
-      ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
+  const stored = ['id', 'createdAt', 'kind'];
+  const kind = value && typeof value === 'object' ? (value as { kind?: unknown }).kind : undefined;
+  const read = (keys: readonly string[], others: readonly string[] = []) => {
+    const row = record(value, [...stored, ...keys], others);
+    return { row, base: { id: text(row.id), createdAt: text(row.createdAt) } };
+  };
+  switch (kind) {
+    case 'move': {
+      const { row, base } = read(['fromDate', 'toDate'], ['onConflict', 'time', 'sessionId', 'planId']);
+      return { ...base, fromDate: date(row.fromDate), kind, toDate: date(row.toDate),
+        ...optional<{ onConflict: ScheduleConflictChoice; time: ScheduleTime; sessionId: string; planId: string }>(row,
+          { onConflict: choice, time, sessionId: text, planId: text }) };
+    }
+    case 'skip': {
+      const { row, base } = read(['fromDate'], ['sessionId']);
+      return { ...base, fromDate: date(row.fromDate), kind, ...optional<{ sessionId: string }>(row, { sessionId: text }) };
+    }
+    case 'shift': {
+      const { row, base } = read(['fromDate', 'days'], ['until']);
+      return { ...base, fromDate: date(row.fromDate), kind, days: count(row.days, 1, 7), ...optional<{ until: string }>(row, { until: date }) };
+    }
+    case 'time': {
+      const { row, base } = read(['fromDate', 'time'], ['sessionId']);
+      return { ...base, fromDate: date(row.fromDate), kind, time: time(row.time), ...optional<{ sessionId: string }>(row, { sessionId: text }) };
+    }
+    case 'add': {
+      const { row, base } = read(['toDate', 'planId']);
+      return { ...base, kind, toDate: date(row.toDate), planId: text(row.planId) };
+    }
+    case 'putBack': {
+      const { row, base } = read(['changeId', 'fromDate']);
+      return { ...base, kind, changeId: text(row.changeId), fromDate: date(row.fromDate) };
+    }
+    default: return invalid();
   }
-  if (base.kind === 'skip') { record(value, ['id', 'createdAt', 'kind', 'fromDate']); return { ...common, kind: 'skip' }; }
-  if (base.kind === 'shift') return { ...common, kind: 'shift', days: count(record(value, ['id', 'createdAt', 'kind', 'fromDate', 'days']).days, 1, 7) };
-  if (base.kind === 'time') return { ...common, kind: 'time', time: time(record(value, ['id', 'createdAt', 'kind', 'fromDate', 'time']).time) };
-  return invalid();
 }
 function day(value: unknown): ScheduleDay {
-  const row = record(value, ['date', 'planId', 'planName', 'status'], ['movedFrom', 'time', 'changeId']);
+  const row = record(value, ['date', 'planId', 'planName', 'status'], ['movedFrom', 'time', 'changeId', 'sessionId', 'added']);
   if (!['planned', 'done', 'skipped'].includes(row.status as string)) return invalid();
   return { date: date(row.date), planId: text(row.planId), planName: text(row.planName), status: row.status as ScheduleDay['status'],
-    ...(Object.hasOwn(row, 'movedFrom') ? { movedFrom: date(row.movedFrom) } : {}),
-    ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}),
-    ...(Object.hasOwn(row, 'changeId') ? { changeId: text(row.changeId) } : {}) };
+    ...optional<{ movedFrom: string; time: ScheduleTime; changeId: string; sessionId: string; added: true }>(row, { movedFrom: date, time,
+      changeId: text, sessionId: text, added: value => value === true || invalid() }) };
 }
 export function decodeSchedule(value: unknown): Schedule {
-  const row = record(value, ['revision', 'derived', 'zone', 'today', 'template', 'changes', 'days']);
+  const row = record(value, ['revision', 'derived', 'zone', 'today', 'template', 'changes', 'days'], ['effectiveFrom']);
   if (typeof row.derived !== 'boolean') return invalid();
   return { revision: count(row.revision, 0, Number.MAX_SAFE_INTEGER), derived: row.derived, zone: text(row.zone), today: date(row.today),
-    template: list(row.template, entry, 7), changes: list(row.changes, decodeScheduleChange, 200), days: list(row.days, day, 200) };
+    template: list(row.template, entry, 7), ...optional<{ effectiveFrom: string }>(row, { effectiveFrom: date }),
+    changes: list(row.changes, decodeScheduleChange, 200), days: list(row.days, day) };
 }
 export function decodeScheduleTemplateReceipt(value: unknown): ScheduleTemplateReceipt {
-  const row = record(value, ['revision', 'zone', 'template']);
-  return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), zone: text(row.zone), template: list(row.template, entry, 7) };
+  const row = record(value, ['revision', 'zone', 'template'], ['effectiveFrom']);
+  return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), zone: text(row.zone), template: list(row.template, entry, 7),
+    ...optional<{ effectiveFrom: string }>(row, { effectiveFrom: date }) };
 }
 export function decodeScheduleChangeReceipt(value: unknown): ScheduleChangeReceipt {
   const row = record(value, ['revision', 'change']);
@@ -87,4 +119,38 @@ export function scheduleQuery(from: string, to: string, zone?: string): string {
   const params = [`from=${encodeURIComponent(from)}`, `to=${encodeURIComponent(to)}`];
   if (zone) params.push(`zone=${encodeURIComponent(zone)}`);
   return params.join('&');
+}
+
+/* ---------------- one account's schedule, with a stable id for every session ---------------- */
+
+type Revised = Pick<Schedule, 'revision'>;
+export type ScheduleStore = Readonly<{
+  read(from: string, to: string, zone: string): Promise<Schedule>;
+  change(current: Revised & Pick<Schedule, 'zone'>, change: ScheduleChangeInput, key: string): Promise<ScheduleChangeReceipt>;
+  undo(current: Revised, changeId: string, key: string): Promise<ScheduleUndoReceipt>;
+  /** Days before `effectiveFrom` keep the plan they had. */
+  saveWeekly(current: Revised & Pick<Schedule, 'zone'>, template: ScheduleTemplateEntry[], effectiveFrom: string, key: string): Promise<ScheduleTemplateReceipt>;
+}>;
+/** Asks for the full answer; without it the server leaves out what apps installed earlier could not read. */
+const FULL = 'include=sessions';
+
+export function createScheduleStore(request: (path: string, method?: string, body?: unknown, key?: string) => Promise<unknown>,
+  isCurrent: () => boolean): ScheduleStore {
+  const call = async (path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> => {
+    const changed = (effect: boolean) => new ApiError(409, 'session_changed',
+      'The account session changed. Check the original account before repeating a change.', false, effect);
+    if (!isCurrent()) throw changed(false);
+    const result = await request(path, method, body, key);
+    if (!isCurrent()) throw changed(method !== 'GET');
+    return result;
+  };
+  return Object.freeze<ScheduleStore>({
+    read: async (from, to, zone) => decodeSchedule(await call(`/v1/schedule?${scheduleQuery(from, to, zone)}&${FULL}`)),
+    change: async (current, change, key) => decodeScheduleChangeReceipt(await call(`/v1/schedule/changes?${FULL}`, 'POST',
+      { ...change, expectedRevision: current.revision, zone: current.zone }, key)),
+    undo: async (current, changeId, key) => decodeScheduleUndoReceipt(await call(
+      `/v1/schedule/changes/${encodeURIComponent(changeId)}?expectedRevision=${current.revision}&${FULL}`, 'DELETE', undefined, key)),
+    saveWeekly: async (current, template, effectiveFrom, key) => decodeScheduleTemplateReceipt(await call(`/v1/schedule/template?${FULL}`, 'PUT',
+      { expectedRevision: current.revision, zone: current.zone, template, effectiveFrom }, key)),
+  });
 }
