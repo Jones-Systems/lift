@@ -1,0 +1,489 @@
+import React from 'react';
+import { afterEach, expect, jest, test } from '@jest/globals';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import type { ActivityRuntimeContext } from '../../src/FormRuntime';
+import type { SpeechPort } from '../../src/features/contract';
+import type { SpeechDraft } from '../../src/native/speech.types';
+import type { Account } from '../../src/api/domain';
+import { FormResources } from '../../src/api/resources';
+import type { ActivityCalendar, ActivityEntry, ActivityWrite, ExerciseSnapshot } from '../../src/activity/contracts';
+import { localDateAt } from '../../src/activity/drafts/dates';
+import { createActivitySession } from '../../src/integration/activitySession';
+import { createActivityRenderer } from '../../src/activity/presentation';
+import { ActivityHomeEntry } from '../../src/activity/presentation';
+import { ApiError } from '../../src/api/transport';
+import type { HomeSlotContext } from '../../src/features/contract';
+import App from '../../App';
+import { activityPresentation } from '../../src/activity/presentation/presentation';
+
+// Only the App switch tests render these; the screen tests never do.
+const mockRuntime = jest.fn((_props: object) => null), mockHome = jest.fn((_props: object) => null);
+jest.mock('../../src/FormRuntime', () => ({ FormRuntime: (props: object) => mockRuntime(props) }));
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureHandlerRootView' }));
+jest.mock('../../src/fonts', () => ({ useFormFonts: () => true }));
+jest.mock('../../src/features/training', () => ({ TrainingSlot: (props: object) => mockHome(props) }));
+
+const exercise: ExerciseSnapshot = { ref: { source: 'global', id: 'press' }, name: 'Press', description: 'Synthetic exercise', movement: null,
+  measurementType: 'repetitions', kind: 'resistance', loadApplicability: 'applicable', loadLabel: 'Weight',
+  guidance: 'globalReference', cueStatus: 'globalReference', safetyAssessment: 'notEstablished' };
+const calendar: ActivityCalendar = { timeZone: 'America/New_York', activationDate: '2026-11-01', revision: 1,
+  calendarPolicy: 'activity-calendar-intl-v1', createdAt: '2026-11-01T05:30:00Z' };
+const pendingCleanup: (() => Promise<void>)[] = [];
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject };
+}
+function deferredSpeech(text = 'press unknown load') {
+  const starting = deferred<string>();
+  const observers = new Set<(draft: SpeechDraft | null) => void>();
+  const retained: ((draft: SpeechDraft | null) => void)[] = [];
+  const calls = { starts: [] as string[], stops: 0, cancels: 0,
+    accepts: [] as { sessionId: string; text: string; reviewed: true }[] };
+  const draft = (state: SpeechDraft['state'], value = text): SpeechDraft => ({ sessionId: 'renderer-speech-one',
+    locale: 'en-US', state, text: value, isFinal: state === 'review', error: null });
+  const emit = (value: SpeechDraft) => { for (const observer of [...observers]) observer(value); };
+  const port: SpeechPort = {
+    availability: async locale => ({ available: true, reason: 'available', locale, onDeviceSupported: true,
+      permissions: { speech: 'granted', microphone: 'granted' } }),
+    requestPermissions: async () => ({ speech: 'granted', microphone: 'granted' }),
+    subscribe: observer => { observers.add(observer); retained.push(observer); return { remove: () => { observers.delete(observer); } }; },
+    start: locale => { calls.starts.push(locale); emit(draft('starting', '')); return starting.promise; },
+    stop: async () => { calls.stops += 1; emit(draft('review')); },
+    acceptReview: review => { calls.accepts.push(review); return { ...review, source: 'apple_on_device', locale: 'en-US' }; },
+    cancel: async () => { calls.cancels += 1; },
+    dispose: async () => { observers.clear(); },
+  };
+  return { port, starting, calls,
+    lateFinal: () => { for (const observer of retained) observer(draft('review', 'old private speech')); } };
+}
+// React Native Pressable hosts expose Pressability handlers (onClick, onResponder*), not onPress, and
+// those handlers read the latest config when called. Snapshot the config's onPress at capture time so a
+// retained handler is the exact callback rendered then, which the owner fences must reject later.
+type PressProps = { onPress?: unknown; onStartShouldSetResponder?: { testOnly_pressabilityConfig?: () => { onPress?: unknown } } };
+function pressHandler(element: { props: object }, label: string): () => void {
+  const props = element.props as PressProps;
+  const onPress = props.onPress ?? props.onStartShouldSetResponder?.testOnly_pressabilityConfig?.().onPress;
+  if (typeof onPress !== 'function') throw new Error(`Missing actual control handler: ${label}`);
+  return onPress as () => void;
+}
+function control(label: string): () => void {
+  return pressHandler(screen.getByRole('button', { name: label }), label);
+}
+function account(): Account {
+  return { accountId: 'synthetic-activity', appAccountToken: 'synthetic-token',
+    onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null },
+    profile: { revision: 1, name: 'Synthetic', age: null, heightCm: null, weightKg: null,
+      trainingBackground: 'returning', injuryHistory: '', goals: ['strength'] },
+    preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
+      coachVoice: 'direct', communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30,
+      equipment: ['dumbbell'], remindersEnabled: false } };
+}
+type Call = { path: string; method: string; body?: unknown; key?: string };
+function fixture(options: { calendar?: ActivityCalendar | null; calendarFailure?: boolean; pending?: ReturnType<typeof deferred<ActivityEntry>>;
+  failedDetail?: boolean; mismatch?: 'POST' | 'PATCH'; speech?: SpeechPort; sessionGeneration?: string } = {}) {
+  const calls: Call[] = [];
+  let saved: ActivityEntry | null = null, current = true, keys = 0, mismatches = 0;
+  const stored = new Map<string, ActivityEntry>();
+  const receipts = new Map<string, ActivityEntry>();
+  const serverEntry = (write: ActivityWrite, revision = 1, id = 'entry-one'): ActivityEntry => ({ ...write, id, revision, status: 'recorded',
+    items: write.items.map(item => ({ ...item, snapshot: exercise })), createdAt: '2026-11-13T10:00:00Z', updatedAt: '2026-11-13T10:00:00Z' });
+  const activity = createActivitySession({ sessionGeneration: options.sessionGeneration ?? 'renderer-activity-one', isCurrentSession: () => current,
+    api: { async request<T>(url: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
+      const path = url.split('?')[0]; calls.push({ path, method, body, key });
+      let value: unknown;
+      if (method === 'GET') {
+        if (path.endsWith('/calendar')) {
+          if (options.calendarFailure) throw { status: 503, code: 'unavailable' };
+          value = options.calendar === undefined ? calendar : options.calendar;
+        } else if (path.endsWith('/catalog')) value = { items: [exercise], selectionUses: ['manual', 'nativeSpeech'] };
+        else if (path.endsWith('/entries')) value = { items: [...stored.values()], nextCursor: null };
+        else if (path.endsWith('/adherence')) value = { policyVersion: 'activity-adherence-v1', asOf: '2026-11-13T10:00:00Z', timeZone: calendar.timeZone,
+          coverageStart: null, throughDate: '2026-11-12', currentPlanDays: 0, longestPlanDays: 0, satisfiedDaysInCurrentStreak: 0,
+          protectedDaysInCurrentStreak: 0, monthlyAllowance: { month: '2026-11', protectedDate: null, remaining: 1 }, days: [],
+          sourceGeneration: { activity: 1, projectionRevision: 1, legacyAvailable: false, legacy: [] } };
+        else if (path.startsWith('/v1/activity/entries/')) {
+          if (options.failedDetail) throw { status: 503, code: 'unavailable' };
+          value = stored.get(path.split('/').at(-1)!);
+        } else throw new Error(`Unexpected read ${url}`);
+      } else if (path.endsWith('/calendar')) value = calendar;
+      else if (path.endsWith('/void')) {
+        const id = path.split('/').at(-2)!, prior = stored.get(id);
+        if (!prior) throw new Error('No synthetic saved entry');
+        value = saved = { ...prior, status: 'voided', revision: prior.revision + 1 }; stored.set(id, saved);
+      } else {
+        const { expectedRevision: _expected, ...write } = body as ActivityWrite & { expectedRevision?: number };
+        const id = method === 'PATCH' ? path.split('/').at(-1)! : 'entry-one';
+        saved = (key && receipts.get(key)) || serverEntry(write, method === 'PATCH' ? (stored.get(id)?.revision ?? 0) + 1 : 1, id);
+        if (key) receipts.set(key, saved);
+        value = options.pending ? await options.pending.promise
+          : options.mismatch === method && mismatches++ === 0 ? { ...saved, draftId: 'unrelated-draft' } : saved;
+        stored.set(id, saved);
+      }
+      return value as T;
+    } } }, () => `renderer-secure-key-${String(++keys).padStart(12, '0')}`, options.speech);
+  const close = jest.fn();
+  const context: ActivityRuntimeContext = { activity, sessionGeneration: activity.sessionGeneration, isCurrentSession: () => current,
+    account: account(), appMode: 'basic', resources: new FormResources(), close };
+  pendingCleanup.push(() => activity.dispose());
+  return { context, calls, close, seed: (entry: ActivityEntry) => stored.set(entry.id, entry), keyCount: () => keys, expire: () => { current = false; }, receipt: () => saved!,
+    writes: () => calls.filter(call => call.method !== 'GET') };
+}
+const renderer = createActivityRenderer();
+async function mount(options: Parameters<typeof fixture>[0] = {}) {
+  const f = fixture(options);
+  const mounted = await render(renderer(f.context));
+  await act(async () => {});
+  return { ...f, ...mounted };
+}
+async function tap(label: string) { await act(async () => { await fireEvent.press(screen.getByText(label)); }); }
+async function type(label: string, value: string) { await act(async () => { await fireEvent.changeText(screen.getByLabelText(label), value); }); }
+async function draft() {
+  await openDay(); await tap('Log activity');
+  await tap('Press'); await tap('I don’t remember');
+}
+async function openDay() {
+  await tap('Pick a date'); await type('Date (YYYY-MM-DD)', '2026-11-10'); await tap('Show this day');
+}
+/** IDs and revisions stay out of the interface, so check the exact record behind the words a person sees. */
+function expectDetail(context: ActivityRuntimeContext, id: string, revision: number, status: 'recorded' | 'voided') {
+  const { route, detail } = activityPresentation(context).getSnapshot();
+  expect(route).toBe('detail'); expect(detail).toMatchObject({ status: 'ready', value: { id, revision, status } });
+  expect(screen.getByText('Activity details')).toBeTruthy();
+  expect(screen.queryByText(status === 'recorded' ? 'You removed this activity. It no longer counts.' : 'Edit')).toBeNull();
+  expect(screen.queryByText(new RegExp(id))).toBeNull();
+}
+afterEach(async () => {
+  await cleanup();
+  for (const dispose of pendingCleanup.splice(0)) await dispose();
+});
+
+test('actual controls complete Basic manual backdate/review/save/server detail/fresh correction/reviewed void', async () => {
+  const f = await mount(); await draft();
+  expect(f.writes()).toHaveLength(0);
+  expect(screen.queryByLabelText('Exercise 1 sets (optional)')).toBeNull();
+  await tap('Add sets, time or distance');
+  await type('Exercise 1 sets (optional)', '3');
+  expect(screen.queryByLabelText('Set 1 reps')).toBeNull();
+  await tap('Review');
+  expect(screen.getByText('3 sets · Weight not remembered')).toBeTruthy();
+  expect(screen.getByText('Tuesday, November 10')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+  await tap('Save activity');
+  expectDetail(f.context, 'entry-one', 1, 'recorded');
+  expect(f.writes()[0].body).toMatchObject({ performedConfirmed: true, date: { localDate: '2026-11-10', confirmed: true } });
+  const reads = f.calls.filter(call => call.path.endsWith('/entry-one') && call.method === 'GET').length;
+  await tap('Edit');
+  expect(f.calls.filter(call => call.path.endsWith('/entry-one') && call.method === 'GET')).toHaveLength(reads + 1);
+  expect(screen.getByLabelText('Exercise 1 sets (optional)')).toBeTruthy();
+  await type('Exercise 1 sets (optional)', '4'); await tap('Review'); await tap('Save activity');
+  expectDetail(f.context, 'entry-one', 2, 'recorded');
+  await tap('Remove'); expect(f.writes()).toHaveLength(2);
+  expect(screen.getByText(/stays in your list marked Removed/)).toBeTruthy();
+  await tap('Remove activity');
+  expectDetail(f.context, 'entry-one', 3, 'voided');
+  expect(screen.queryByText('Edit')).toBeNull();
+  expect(f.calls.some(call => call.path.endsWith('/retire'))).toBe(false);
+});
+test('Basic disclosure exposes zero/unit/basis and observed sets; populated values survive Review Back', async () => {
+  await mount(); await draft();
+  await tap('Enter weight');
+  await type('Exercise 1 weight (kg)', '0'); await tap('lb');
+  await tap('Add sets, time or distance'); await tap('Add a set');
+  await type('Set 1 reps', '8');
+  const unknowns = screen.getAllByText('I don’t remember');
+  await act(async () => { await fireEvent.press(unknowns[1]); });
+  await tap('Review');
+  expect(screen.getByText(/0 lb/)).toBeTruthy();
+  expect(screen.getByText('Set 1 · 8 reps · Weight not remembered')).toBeTruthy();
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit')); });
+  expect(screen.getByLabelText('Set 1 reps').props.value).toBe('8');
+});
+test('pending removes navigation/new intent controls; unknown offers only original retry and no certainty guarantee', async () => {
+  const pending = deferred<ActivityEntry>(); const f = await mount({ pending });
+  await draft(); await tap('Review');
+  await act(async () => { await fireEvent.press(screen.getByText('Save activity')); });
+  expect(f.writes()).toHaveLength(1);
+  expect(screen.queryByTestId('a-back')).toBeNull(); expect(screen.queryByText('Log activity')).toBeNull();
+  expect(screen.queryByText('Save activity')).toBeNull();
+  await act(async () => { pending.reject({ status: 503, code: 'unavailable' }); });
+  expect(screen.getByText('Try again')).toBeTruthy();
+  expect(screen.queryByTestId('a-back')).toBeNull();
+  expect(screen.getByText(/won.t be saved twice/)).toBeTruthy();
+  expect(f.close).not.toHaveBeenCalled(); await tap('Leave without confirming'); expect(f.close).toHaveBeenCalledTimes(1);
+  expect(f.writes()).toHaveLength(1);
+});
+test('failed calendar read never exposes setup or logging, and offers a fresh read', async () => {
+  const f = await mount({ calendarFailure: true });
+  expect(screen.queryByText('Set up Activity')).toBeNull(); expect(screen.queryByTestId('activity-log')).toBeNull();
+  expect(screen.getByText('Your activity didn’t load. Try again. Nothing you logged is affected.')).toBeTruthy();
+  const reads = f.calls.filter(call => call.path.endsWith('/calendar')).length;
+  await tap('Try again');
+  expect(f.calls.filter(call => call.path.endsWith('/calendar'))).toHaveLength(reads + 1); expect(f.writes()).toHaveLength(0);
+});
+test('Activity opens on today in the saved time zone without a typed date', async () => {
+  const f = await mount();
+  const today = localDateAt(new Date().toISOString(), calendar.timeZone)!;
+  expect(f.calls.some(call => call.path.endsWith('/entries'))).toBe(true);
+  expect(activityPresentation(f.context).getSnapshot().selectedDate).toBe(today);
+  expect(screen.queryByText('Next day')).toBeNull(); expect(screen.getByText('Nothing logged for this day.')).toBeTruthy();
+  await tap('Previous day'); expect(screen.getByText('Next day')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+});
+test('leaving the app keeps a typed draft and an unconfirmed save; the retry sends the original request once', async () => {
+  const pending = deferred<ActivityEntry>(), f = await mount({ pending }); await draft();
+  await act(async () => { await f.context.activity.background(); });
+  expect(screen.getByTestId('activity-review')).toBeTruthy();
+  await tap('Review'); await act(async () => { await fireEvent.press(screen.getByText('Save activity')); });
+  await act(async () => { await f.context.activity.background(); pending.reject({ status: 0, code: 'network_unavailable', effectUnknown: true }); });
+  await act(async () => { await f.context.activity.background(); });
+  const keys = f.keyCount(); await tap('Try again');
+  expect(f.writes()).toHaveLength(2); expect(f.writes()[1]).toEqual(f.writes()[0]); expect(f.keyCount()).toBe(keys);
+});
+test('Advanced shows and keeps how a weight was counted', async () => {
+  const f = fixture(); await render(renderer({ ...f.context, appMode: 'advanced' })); await act(async () => {}); await draft();
+  await tap('Enter weight'); await type('Exercise 1 weight (kg)', '0'); await tap('lb'); await tap('Assistance'); await tap('Review');
+  expect(screen.getByText('0 lb assistance')).toBeTruthy();
+});
+test('authoritative null calendar requires zone review and explicit confirmation before logging', async () => {
+  const f = await mount({ calendar: null });
+  await tap('Set up Activity'); await type('Time zone', 'America/New_York');
+  expect(f.writes()).toHaveLength(0); expect(screen.queryByText('Confirm time zone')).toBeNull();
+  await tap('Use this time zone'); expect(f.writes()).toHaveLength(0);
+  await tap('Confirm time zone'); expect(f.writes()).toHaveLength(1);
+  expect(f.writes()[0]).toMatchObject({ path: '/v1/activity/calendar', body: { timeZone: 'America/New_York', confirmed: true } });
+});
+test('saved then failed detail read retains actual receipt and reports latest detail unavailable', async () => {
+  const f = await mount({ failedDetail: true }); await draft(); await tap('Review'); await tap('Save activity');
+  expect(screen.getByText('Saved to Tue, Nov 10.')).toBeTruthy();
+  expect(screen.getByText('Saved, but the latest details didn’t load.')).toBeTruthy();
+  expect(f.writes()).toHaveLength(1); expect(screen.queryByText('Try again')).toBeNull();
+});
+test.each([false, true])('malformed receipt retains original controller unknown custody and exact retry confirms once (edit=%s)', async correction => {
+  const f = await mount({ mismatch: correction ? 'PATCH' : 'POST' }); await draft(); await tap('Review');
+  if (correction) { await tap('Save activity'); await tap('Edit'); await tap('Review'); }
+  const controller = f.context.activity.controller;
+  const issuedTarget = controller.getState().editTarget;
+  expect(issuedTarget).toEqual(correction ? { id: 'entry-one', expectedRevision: 1 } : null);
+  let confirmations = 0, previousPhase = controller.getState().phase;
+  const subscription = controller.subscribe(state => {
+    if (state.phase === 'saved' && previousPhase !== 'saved') confirmations += 1;
+    previousPhase = state.phase;
+  });
+  await tap('Save activity');
+  const original = f.writes().at(-1)!;
+  const originalBody = JSON.stringify(original.body);
+  const pending = controller.getState().pending!;
+  expect(f.writes()).toHaveLength(correction ? 2 : 1);
+  expect(controller.getState()).toMatchObject({ phase: 'unknown', saved: null,
+    error: { code: 'activity_receipt_unconfirmed', originalEffectUnknown: true } });
+  expect(pending.key).toBe(original.key); expect(pending.target).toEqual(issuedTarget);
+  expect(original.body).toEqual(correction ? { ...pending.payload, expectedRevision: issuedTarget!.expectedRevision } : pending.payload);
+  expect(screen.getByText('Try again')).toBeTruthy();
+  expect(screen.queryByText(/couldn’t match the reply/)).toBeNull(); expect(screen.queryByText(/^Saved to/)).toBeNull();
+  expect(screen.queryByTestId('a-back')).toBeNull(); expect(screen.queryByText('Log activity')).toBeNull();
+  expect(screen.queryByText('Save activity')).toBeNull(); expect(screen.queryByText('Edit')).toBeNull();
+  expect(confirmations).toBe(0); expect(f.close).not.toHaveBeenCalled();
+  const writes = f.writes().length, keys = f.keyCount();
+  await f.unmount(); const remount = await render(renderer(f.context)); await act(async () => {});
+  expect(controller.getState().pending).toEqual(pending); expect(screen.getByText('Try again')).toBeTruthy();
+  await tap('Try again');
+  expect(f.writes()).toHaveLength(writes + 1); expect(f.writes().at(-1)).toEqual(original); expect(f.keyCount()).toBe(keys);
+  expect(JSON.stringify(f.writes().at(-1)!.body)).toBe(originalBody);
+  expect(controller.getState()).toMatchObject({ phase: 'saved', pending: null });
+  expect(controller.getState().saved).toEqual(f.receipt());
+  expectDetail(f.context, 'entry-one', correction ? 2 : 1, 'recorded');
+  expect(screen.queryByText('Try again')).toBeNull(); expect(confirmations).toBe(1);
+  await expect(controller.retryUnknown()).rejects.toThrow('unknown_retry_unavailable');
+  expect(f.writes()).toHaveLength(writes + 1); expect(confirmations).toBe(1);
+  subscription.remove(); await remount.unmount();
+});
+test('real renderer reattachment keeps distinct B detail, confirmable B void review and a later A correction editor', async () => {
+  const f = await mount(); await draft(); await tap('Review'); await tap('Save activity');
+  const b = { ...f.receipt(), id: 'entry-two', draftId: 'distinct-draft-two', revision: 7 }; f.seed(b);
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Activity')); });
+  await openDay();
+  await act(async () => { await fireEvent.press(screen.getByTestId('activity-entry-entry-two')); });
+  expectDetail(f.context, 'entry-two', 7, 'recorded');
+  await f.unmount(); const detailView = await render(renderer(f.context)); await act(async () => {});
+  expectDetail(f.context, 'entry-two', 7, 'recorded');
+  await tap('Remove');
+  expect(activityPresentation(f.context).getSnapshot().consumer!.voidIntent).toMatchObject({ phase: 'review', entry: { id: 'entry-two', revision: 7 } });
+  await detailView.unmount(); const voidView = await render(renderer(f.context)); await act(async () => {});
+  expect(activityPresentation(f.context).getSnapshot().consumer!.voidIntent).toMatchObject({ phase: 'review', entry: { id: 'entry-two', revision: 7 } });
+  expect(screen.getByText('Remove activity')).toBeTruthy(); expect(f.writes()).toHaveLength(1);
+  await tap('Remove activity');
+  expect(f.writes()[1]).toMatchObject({ path: '/v1/activity/entries/entry-two/void', body: { expectedRevision: 7 } });
+  expectDetail(f.context, 'entry-two', 8, 'voided');
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Activity')); });
+  await act(async () => { await fireEvent.press(screen.getByTestId('activity-entry-entry-one')); });
+  await tap('Edit');
+  const originalDraft = f.context.activity.controller.getState();
+  expect(originalDraft.editTarget).toEqual({ id: 'entry-one', expectedRevision: 1 });
+  await voidView.unmount(); await render(renderer(f.context)); await act(async () => {});
+  expect(screen.getByText('Edit activity')).toBeTruthy(); expect(screen.getByText('Review')).toBeTruthy();
+  expect(f.context.activity.controller.getState()).toEqual(originalDraft);
+  expect(activityPresentation(f.context).getSnapshot().route).toBe('editor');
+  await tap('Review'); await tap('Save activity');
+  expect(f.writes()[2]).toMatchObject({ path: '/v1/activity/entries/entry-one', method: 'PATCH', body: { expectedRevision: 1 } });
+  expectDetail(f.context, 'entry-one', 2, 'recorded');
+});
+test('actual root Back calls close; the retained detached and expired callbacks remain inert', async () => {
+  const f = await mount(); const oldBack = pressHandler(screen.getByTestId('a-back'), 'Back');
+  await f.unmount(); await render(renderer(f.context)); await act(async () => {});
+  await act(async () => { oldBack(); }); expect(f.close).not.toHaveBeenCalled();
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Today')); });
+  expect(f.close).toHaveBeenCalledTimes(1);
+  const expiredBack = pressHandler(screen.getByTestId('a-back'), 'Back'); f.expire();
+  await act(async () => { expiredBack(); oldBack(); }); expect(f.close).toHaveBeenCalledTimes(1);
+});
+test('same-binding remount retains original unknown controller; same-account replacement cannot expose it', async () => {
+  const pending = deferred<ActivityEntry>(), f = await mount({ pending });
+  await draft(); await tap('Review');
+  await act(async () => { await fireEvent.press(screen.getByText('Save activity')); });
+  await f.unmount();
+  const remount = await render(renderer(f.context)); await act(async () => {});
+  await act(async () => { pending.reject({ status: 503 }); });
+  expect(screen.getByText('Try again')).toBeTruthy(); expect(f.writes()).toHaveLength(1);
+  f.expire(); const next = fixture();
+  await remount.rerender(renderer(next.context)); await act(async () => {});
+  expect(screen.queryByText('Try again')).toBeNull();
+  expect(next.writes()).toHaveLength(0); expect(f.writes()).toHaveLength(1);
+});
+
+test('deferred real speech startup survives actual unmount/remount and fresh Stop/transcript/edit/review controls complete once', async () => {
+  const speech = deferredSpeech(), f = await mount({ speech: speech.port });
+  await openDay();
+  const oldStart = control('Log by voice'), oldBack = control('Back to Today');
+  await tap('Log by voice');
+  const controller = f.context.activity.controller, capture = controller.getState(), keys = f.keyCount();
+  expect(capture).toMatchObject({ phase: 'capture', sessionId: 'renderer-speech-one' });
+  expect(screen.getByText('Loading…')).toBeTruthy();
+  expect(screen.queryByText('Stop')).toBeNull(); expect(f.writes()).toHaveLength(0);
+  await f.unmount(); const remount = await render(renderer(f.context)); await act(async () => {});
+  await act(async () => { speech.starting.resolve('renderer-speech-one'); });
+  expect(activityPresentation(f.context).getSnapshot().route).toBe('speech');
+  expect(controller.getState().context).toEqual(capture.context); expect(controller.getState().epoch).toBe(capture.epoch);
+  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+  await act(async () => { oldStart(); oldBack(); });
+  expect(speech.calls.starts).toEqual(['en-US']); expect(f.keyCount()).toBe(keys); expect(f.close).not.toHaveBeenCalled();
+  const oldStop = control('Stop'); await remount.unmount();
+  const stopView = await render(renderer(f.context)); await act(async () => {});
+  await act(async () => { oldStop(); }); expect(speech.calls.stops).toBe(0);
+  await tap('Stop'); expect(speech.calls.stops).toBe(1);
+  expect(controller.getState().phase).toBe('transcriptReview');
+  expect(screen.getByLabelText('What we heard').props.value).toBe('press unknown load');
+  const oldAccept = control('Continue'); await stopView.unmount();
+  await render(renderer(f.context)); await act(async () => {});
+  await act(async () => { oldAccept(); oldStop(); oldStart(); });
+  expect(controller.getState().phase).toBe('transcriptReview'); expect(speech.calls.accepts).toHaveLength(0);
+  await type('What we heard', 'press unknown load'); await tap('Continue');
+  expect(screen.getByTestId('activity-review')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+  expect(controller.getState()).toMatchObject({ phase: 'structuredReview', epoch: capture.epoch,
+    result: { context: capture.context, candidate: { source: 'nativeSpeech', performedConfirmed: false } } });
+  await tap('Enter weight'); await type('Exercise 1 weight (kg)', '0');
+  await tap('lb'); await tap('Review');
+  expect(screen.getByText(/0 lb/)).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+  await tap('Save activity');
+  expectDetail(f.context, 'entry-one', 1, 'recorded'); expect(f.writes()).toHaveLength(1);
+  expect(f.writes()[0].body).toMatchObject({ source: 'nativeSpeech', draftId: capture.context!.draftId,
+    performedConfirmed: true, date: { localDate: '2026-11-10', capturedAt: capture.context!.capturedAt, confirmed: true } });
+  expect(controller.getState().saved).toEqual(f.receipt());
+  expect(speech.calls.starts).toEqual(['en-US']); expect(speech.calls.stops).toBe(1); expect(speech.calls.accepts).toHaveLength(1);
+});
+test.each(['failure', 'unbound', 'background', 'dispose'] as const)('deferred speech %s stays cancelled with no fabricated Stop/review/save controls after remount', async boundary => {
+  const speech = deferredSpeech(), f = await mount({ speech: speech.port });
+  const oldStart = control('Log by voice'); await tap('Log by voice');
+  await f.unmount(); await render(renderer(f.context)); await act(async () => {});
+  await act(async () => {
+    if (boundary === 'background') await f.context.activity.background();
+    if (boundary === 'dispose') await f.context.activity.dispose();
+    if (boundary === 'failure') speech.starting.reject(new Error('synthetic startup failure'));
+    else speech.starting.resolve(boundary === 'unbound' ? 'different-speech-session' : 'renderer-speech-one');
+  });
+  expect(f.context.activity.controller.getState()).toMatchObject({ phase: 'cancelled', sessionId: null, context: null, result: null });
+  expect(screen.getByText(/We didn’t catch that/)).toBeTruthy();
+  expect(screen.queryByText('Stop')).toBeNull(); expect(screen.queryByText('Continue')).toBeNull();
+  expect(screen.queryByText('Save activity')).toBeNull(); expect(f.writes()).toHaveLength(0);
+  await act(async () => { oldStart(); }); expect(speech.calls.starts).toEqual(['en-US']);
+  expect(speech.calls.stops).toBe(0); expect(speech.calls.accepts).toHaveLength(0);
+  if (boundary !== 'dispose') {
+    await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Cancel')); });
+    await tap('Log activity');
+    const unrelated = f.context.activity.controller.getState();
+    await act(async () => { speech.lateFinal(); oldStart(); });
+    expect(screen.getByTestId('activity-review')).toBeTruthy(); expect(f.context.activity.controller.getState()).toEqual(unrelated);
+    expect(screen.queryByLabelText('What we heard')).toBeNull();
+    expect(screen.queryByText('old private speech')).toBeNull(); expect(speech.calls.starts).toEqual(['en-US']);
+  }
+});
+test.each(['renderer-activity-one', 'renderer-activity-two'])('replacement root with generation %s never adopts deferred old capture or late private results', async sessionGeneration => {
+  const speech = deferredSpeech(), f = await mount({ speech: speech.port });
+  const oldStart = control('Log by voice'), oldBack = control('Back to Today');
+  await tap('Log by voice'); await f.unmount(); f.expire();
+  const next = fixture({ sessionGeneration }); await render(renderer(next.context)); await act(async () => {}); await draft();
+  const unrelated = next.context.activity.controller.getState();
+  await act(async () => { speech.starting.resolve('renderer-speech-one'); speech.lateFinal(); oldStart(); oldBack(); });
+  expect(activityPresentation(f.context).getSnapshot().available).toBe(false);
+  expect(activityPresentation(f.context).getSnapshot().consumer).toBeNull();
+  expect(next.context.activity.controller.getState()).toEqual(unrelated); expect(screen.getByTestId('activity-review')).toBeTruthy();
+  expect(screen.queryByText('Stop')).toBeNull(); expect(screen.queryByLabelText('What we heard')).toBeNull();
+  expect(screen.queryByText('old private speech')).toBeNull(); expect(next.writes()).toHaveLength(0); expect(f.writes()).toHaveLength(0);
+  expect(speech.calls.starts).toEqual(['en-US']); expect(speech.calls.stops).toBe(0); expect(speech.calls.accepts).toHaveLength(0);
+  expect(f.close).not.toHaveBeenCalled(); expect(next.close).not.toHaveBeenCalled();
+});
+
+function homeContext(session: string, capabilities: () => Promise<unknown>) {
+  const request = jest.fn((path: string) => { expect(path).toBe('/v1/activity/capabilities'); return capabilities(); });
+  const openActivity = jest.fn();
+  const ctx = { sessionGeneration: session, isCurrentSession: () => true, resources: { api: { request } }, openActivity } as unknown as HomeSlotContext;
+  return { ctx, request, openActivity };
+}
+const entryShown = () => (mockHome.mock.calls.at(-1)![0] as HomeSlotContext).openActivity !== undefined;
+const renderEntry = (ctx: HomeSlotContext) => render(<ActivityHomeEntry ctx={ctx} render={home => { mockHome(home); return null; }} />);
+
+test('the Activity build switch is off by default and mounts the screens only when it is 1', async () => {
+  const before = process.env.EXPO_PUBLIC_FORM_ACTIVITY;
+  try {
+    for (const [value, mounted] of [[undefined, false], ['0', false], ['1', true]] as const) {
+      if (value === undefined) delete process.env.EXPO_PUBLIC_FORM_ACTIVITY; else process.env.EXPO_PUBLIC_FORM_ACTIVITY = value;
+      mockRuntime.mockClear();
+      await render(<App />);
+      expect('renderActivity' in mockRuntime.mock.calls.at(-1)![0]).toBe(mounted);
+      await cleanup();
+    }
+  } finally {
+    if (before === undefined) delete process.env.EXPO_PUBLIC_FORM_ACTIVITY; else process.env.EXPO_PUBLIC_FORM_ACTIVITY = before;
+  }
+});
+
+test('Home shows Activity only after the server says it is on, and remembers that for the session', async () => {
+  const reply = deferred<unknown>(), home = homeContext('entry-on', () => reply.promise);
+  await renderEntry(home.ctx);
+  expect(entryShown()).toBe(false);
+  await act(async () => { reply.resolve({}); });
+  expect(entryShown()).toBe(true);
+  await cleanup(); mockHome.mockClear();
+  await renderEntry(home.ctx);
+  expect((mockHome.mock.calls[0]![0] as HomeSlotContext).openActivity).toBe(home.openActivity);
+});
+
+test('Home hides Activity when the server has it off, but not for a passing network failure', async () => {
+  const answers: (() => Promise<unknown>)[] = [() => Promise.reject(new ApiError(503, 'activity_persistability_unavailable', 'off'))];
+  const off = homeContext('entry-off', () => answers.at(-1)!());
+  await renderEntry(off.ctx);
+  expect(off.request).toHaveBeenCalledTimes(1);
+  expect(entryShown()).toBe(false);
+  await cleanup();
+  answers.push(() => Promise.reject(new ApiError(0, 'network_unavailable', 'offline')));
+  await renderEntry(off.ctx);
+  expect(entryShown()).toBe(false);
+  await cleanup();
+  await renderEntry(homeContext('entry-offline', () => Promise.reject(new ApiError(0, 'network_unavailable', 'offline'))).ctx);
+  expect(entryShown()).toBe(true);
+});
+
+test('Home asks the server nothing when the build has Activity off', async () => {
+  const { ctx, request } = homeContext('entry-disabled', () => Promise.resolve({}));
+  const { openActivity: _off, ...home } = ctx;
+  await renderEntry(home);
+  expect(request).not.toHaveBeenCalled();
+  expect(entryShown()).toBe(false);
+});
