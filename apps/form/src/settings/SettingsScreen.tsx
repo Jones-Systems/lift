@@ -5,6 +5,7 @@ import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
 import { BuildInfo } from '../features/shared/BuildInfo';
+import { PolicyRows, policyLinks } from '../features/shared/policyLinks';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction,
@@ -200,7 +201,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
         <SettingsGroup heading="Privacy & data">
           <View>
-            <AccountRow label="Privacy & data" detail="Voice answers, body photos, your account" testID="a-row-privacy"
+            <AccountRow label="Privacy & data" detail="Voice answers, form checks, body data, your account" testID="a-row-privacy"
               onPress={() => setPage('privacy')} last={!ctx.openBody} />
             {ctx.openBody ? <AccountRow label="Body assessment" testID="a-row-body-assessment" onPress={() => model.onRow('privacy')} last /> : null}
           </View>
@@ -281,13 +282,41 @@ const sessionTitles: Record<SessionCommand, string> = {
   revokeAllSessions: 'Sign out of Form everywhere, including this iPhone?',
 };
 
+type PrivacyFact = Readonly<{ label: string; detail: string }>;
+/** What the app does today. Button names must match Form Check and Body Scan; tests/renderer/settings-privacy checks them. */
+const PRIVACY = {
+  voice: 'When you answer by voice, Apple’s speech recognition on this iPhone turns it into text. Form doesn’t record an audio file or upload your voice. The text is saved to your account as part of your answer.',
+  formCheck: [
+    { label: 'What’s saved', detail: 'Nothing, unless you tap Save to Progress. Then your account keeps the lift, the numbers for each rep, the bar path, scores and tips, and the workout set if you started from one.' },
+    { label: 'Your video', detail: 'Form reviews it on this iPhone and doesn’t upload it. Form deletes its own copy after the review. A video you chose from Photos stays in Photos.' },
+    { label: 'Delete a saved check', detail: 'Open it from Progress or from its workout, then tap Delete. Progress shows the newest three for each lift.' },
+  ],
+  bodyScan: [
+    { label: 'What’s saved', detail: 'Nothing, unless you tap Save to profile. Then your account keeps the proportion results and details about the capture, such as camera tilt. Form Check can use a saved scan to adjust what it expects.' },
+    { label: 'Your photos', detail: 'Form measures them on this iPhone and doesn’t save or upload them.' },
+    { label: 'Delete a saved scan', detail: 'Open Body assessment in Settings, then tap Delete saved scan. It shows your newest scan first.' },
+  ],
+  body: 'Lengths you enter in Body assessment clear when you leave it. Height and weight in your profile are saved to your account.',
+} as const satisfies Record<string, string | readonly PrivacyFact[]>;
+
+function PrivacyFacts({ facts }: { facts: readonly PrivacyFact[] }) {
+  return <View>{facts.map((fact, index) =>
+    <AccountRow key={fact.label} label={fact.label} detail={fact.detail} last={index === facts.length - 1} />)}</View>;
+}
+
 function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; onBack: () => void; deletion: ReactNode }) {
-  const body = model.bodyPrivacy;
+  const body = model.bodyPrivacy, links = policyLinks();
   return <Screen testID="screen-settings-privacy" nav={<Nav back="Settings" onBack={onBack} />}>
     <Gutter><Title text="Privacy & data" testID="a-privacy-title" /></Gutter>
     <SettingsGroup heading="Voice answers" first>
-      <StatusLine text="Voice answer availability hasn't been verified on this iPhone." testID="a-voice-status" />
+      <Txt role="body" tone="secondary" testID="a-voice-status">{PRIVACY.voice}</Txt>
     </SettingsGroup>
+    <SettingsGroup heading="Form Check" testID="a-form-check-privacy">
+      <PrivacyFacts facts={PRIVACY.formCheck} />
+    </SettingsGroup>
+    {body?.status === 'ready' && body.bodyScan ? <SettingsGroup heading="Body Scan" testID="a-body-scan-privacy">
+      <PrivacyFacts facts={PRIVACY.bodyScan} />
+    </SettingsGroup> : null}
     <SettingsGroup heading="Body photos and measurements">
       {body?.status === 'ready' ? <>
         <View>{(['photos', 'derived', 'improvement'] as const).map((row, index, rows) => {
@@ -296,7 +325,7 @@ function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; 
           return <AccountRow key={row} label={choice.label} value={choice.value} testID={`a-body-${row}`}
             onPress={available ? () => model.onBodyChoice(row) : undefined} last={index === rows.length - 1} />;
         })}</View>
-        <Footnote text="These are separate choices. Turning one on never turns on another." />
+        <Footnote text={PRIVACY.body} />
       </> : body?.status === 'loading' ? <LoadingSkeleton />
         : body?.status === 'error' ? <Notice kind="error" text={body.error.message} />
           : <StatusLine text={body?.reason ?? "Body assessment isn't available yet."} testID="a-body-status" />}
@@ -304,6 +333,7 @@ function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; 
     <SettingsGroup heading="Your account">
       {deletion}
     </SettingsGroup>
+    {links ? <SettingsGroup heading="Policies and help"><PolicyRows links={links} /></SettingsGroup> : null}
   </Screen>;
 }
 

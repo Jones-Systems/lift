@@ -60,6 +60,13 @@ test('Expo embeds the external API origin and build stamp in its public manifest
   assert.equal(manifest.ios.buildNumber, '123');
 });
 
+test('a public https site address reaches the manifest, and any other address stops the build', () => {
+  assert.deepEqual(expoManifest(app, { FORM_SITE_URL: 'https://form.example' }).extra, { siteUrl: 'https://form.example' });
+  for (const value of ['http://form.example', 'https://form.example/privacy', 'https://localhost', 'https://192.0.2.1', 'https://host.local', 'form.example']) {
+    assert.throws(() => formShipConfig(base, { FORM_SITE_URL: value }), /^Error: Form app config: FORM_SITE_URL/, value);
+  }
+});
+
 test('Expo can load the sibling store policy and still resolve an internal Release slot', t => {
   const fixture = path.join(scratch(t), 'apps/form');
   for (const file of ['app.json', 'app.config.ts', 'package.json', 'scripts/ship-config.cjs',
