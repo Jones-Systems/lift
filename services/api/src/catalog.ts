@@ -51,7 +51,7 @@ const weeklyRows = ([
   ['starter-shoulder-press', 'Shoulder press machine', 'Machine setting', 'Set the handles level with your shoulders and press up without arching your back.'],
   ['starter-leg-extension', 'Leg extension machine', 'Machine setting', 'Line up your knees with the machine\'s pivot, straighten your legs smoothly and lower slowly.'],
   ['starter-band-overhead', 'Band overhead press', 'Band', 'Stand on the band and press your hands from your shoulders to overhead.'],
-  ['starter-band-pulldown', 'Band pull-down', 'Band', 'Hold the band wide overhead, then pull it apart and down to your upper chest.'],
+  ['starter-band-pulldown', 'No-anchor band pull-down', 'Band', 'Hold the band wide overhead, then pull it apart and down to your upper chest.'],
   ['starter-split-squat', 'Split squat', 'Bodyweight; each side', 'Hold a wall if you need it. Take a long step and lower your back knee only as far as is comfortable.'],
   ['starter-prone-pull', 'Face-down pull', 'Bodyweight', 'Lie face down, lift your chest a little and draw your elbows to your ribs. A band or dumbbell row trains this better if you can get one.'],
   ['starter-dead-bug', 'Dead bug', 'Bodyweight; each side', 'Lie on your back, press your lower back down and slowly reach one arm and the opposite leg away.'],
