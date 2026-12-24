@@ -121,6 +121,8 @@ test.each(['no', 'yes', 'unsure'] as const)('injury acknowledgement %s saves bef
     answers: { injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: ['knee'], worsening, note: '' }) } });
   await f.acknowledge(1);
   expect(screen.getByTestId(`screen-onboarding-${worsening === 'no' ? 'coach' : 'injury-pause'}`)).toBeTruthy();
+  // These answers are changed on Settings, so the pause page has to send people there.
+  if (worsening !== 'no') expect(screen.getByText(/Update it in Settings/)).toBeTruthy();
 });
 
 test('an expired session cannot advance after an injury acknowledgement or dispatch another save', async () => {

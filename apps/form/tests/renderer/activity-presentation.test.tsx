@@ -408,7 +408,7 @@ test.each(['failure', 'unbound', 'background', 'dispose'] as const)('deferred sp
   await act(async () => { oldStart(); }); expect(speech.calls.starts).toEqual(['en-US']);
   expect(speech.calls.stops).toBe(0); expect(speech.calls.accepts).toHaveLength(0);
   if (boundary !== 'dispose') {
-    await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Cancel')); });
+    await act(async () => { await fireEvent.press(screen.getByLabelText('Cancel')); });
     await tap('Log activity');
     const unrelated = f.context.activity.controller.getState();
     await act(async () => { speech.lateFinal(); oldStart(); });

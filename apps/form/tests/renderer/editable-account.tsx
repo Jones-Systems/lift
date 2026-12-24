@@ -55,7 +55,7 @@ export async function openSettings() {
       case '/v1/me/settings': return json({ accountId: account.accountId, identity: { displayName: account.profile.name,
         email: 'rowan@example.invalid', signInMethods: ['emailPassword'], displayNameSource: 'formProfile', phoneNumber: null,
         emailVerified: true }, capabilities: {}, policies: {} });
-      case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [] });
+      case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [], purchases: { status: 'unconfigured' } });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }
