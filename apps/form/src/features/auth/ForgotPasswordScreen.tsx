@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createCredentialsPort, validCredentialEmail, validNewPassword } from '../../api/credentials';
 import type { FormResources } from '../../api/resources';
 import type { Capabilities } from '../../api/domain';
-import { createForgotPasswordController } from '../credentials';
+import { createForgotPasswordController } from '../credentials/model';
 import { t } from '../shared/tokens';
 import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Subtitle, TextAnswer, Title, Txt } from '../shared/ui';
 
