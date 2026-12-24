@@ -2,6 +2,7 @@ services/api/tests/cues-primary.test.ts
 services/api/tests/error-log.test.ts
 services/api/tests/native-settings-smoke.test.mjs
 services/api/tests/runtime-path.test.ts
+services/api/tests/safe-output.test.ts
 services/api/tests/server-build.test.mjs
 services/api/tests/session-item-ids.test.ts
 services/api/tests/settings.test.ts

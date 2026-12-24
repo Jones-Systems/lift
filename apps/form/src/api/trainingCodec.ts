@@ -329,20 +329,28 @@ function statsRecord(value: unknown): StatsRecord {
     e1rmKg: nullable(row.e1rmKg, value => kg(value, 5000)), previousKg: nullable(row.previousKg, value => kg(value, 5000)) };
 }
 function statsRecords(value: unknown): StatsRecords {
-  const row = object(value, ['zone', 'items', 'nextBefore', 'e1rm'], ['coverage']);
+  const row = object(value, ['zone', 'version', 'items', 'nextBefore', 'e1rm'], ['coverage']);
   const nextBefore = row.nextBefore === null ? null : text(row.nextBefore, 1, 512);
   if (nextBefore !== null && !/^[A-Za-z0-9_-]+$/.test(nextBefore)) return invalid();
   const items = unique(array(row.items, statsRecord, 0, 50), item => `${item.setId}:${item.kind}`);
-  return { zone: text(row.zone, 1, 100), items, nextBefore, e1rm: e1rmBasis(row.e1rm),
+  return { zone: text(row.zone, 1, 100), version: text(row.version, 1, 100), items, nextBefore, e1rm: e1rmBasis(row.e1rm),
     ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, Number.MAX_SAFE_INTEGER) } : {}) };
 }
+const bestSet = (row: Record<string, unknown>) => ({ setId: id(row.setId), date: civilDate(row.date), reps: num(row.reps, 1, 100) });
+const BEST_LOAD = ['setId', 'date', 'reps', 'weightKg', 'isRecord'];
+function bestLoad(row: Record<string, unknown>) {
+  const weightKg = kg(row.weightKg);
+  return weightKg > 0 ? { ...bestSet(row), weightKg, isRecord: bool(row.isRecord) } : invalid();
+}
 function exerciseSeriesPoint(value: unknown): ExerciseSeriesPoint {
-  const row = object(value, ['date', 'sessionId', 'status', 'confirmedSets', 'topWeightKg', 'topReps', 'e1rmKg', 'volumeKg', 'isWeightRecord', 'isE1rmRecord'], ['coverage']);
+  const row = object(value, ['date', 'sessionId', 'status', 'confirmedSets', 'heaviest', 'e1rm', 'volumeKg', 'mostReps'], ['coverage']);
   const confirmedSets = num(row.confirmedSets, 1);
   return { date: civilDate(row.date), sessionId: id(row.sessionId), status: literal(row.status, ['active', 'completed']), confirmedSets,
-    topWeightKg: nullable(row.topWeightKg, kg), topReps: nullable(row.topReps, value => num(value, 1, 100)),
-    e1rmKg: nullable(row.e1rmKg, value => kg(value, 5000)), volumeKg: nullable(row.volumeKg, value => kg(value, confirmedSets * 50000)),
-    isWeightRecord: bool(row.isWeightRecord), isE1rmRecord: bool(row.isE1rmRecord), ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, confirmedSets) } : {}) };
+    heaviest: nullable(row.heaviest, value => bestLoad(object(value, BEST_LOAD))),
+    e1rm: nullable(row.e1rm, value => { const best = object(value, [...BEST_LOAD, 'e1rmKg']); return { ...bestLoad(best), e1rmKg: kg(best.e1rmKg, 5000) }; }),
+    mostReps: nullable(row.mostReps, value => { const best = object(value, ['setId', 'date', 'reps', 'measuredLoad']); return { ...bestSet(best), measuredLoad: bool(best.measuredLoad) }; }),
+    volumeKg: nullable(row.volumeKg, value => kg(value, confirmedSets * 50000)),
+    ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, confirmedSets) } : {}) };
 }
 const movementGroupNames: readonly MovementGroup[] = ['quads', 'glutes', 'hamstrings', 'chest', 'shoulders', 'triceps', 'back', 'biceps', 'calves'];
 function movementGroupWeek(value: unknown): MovementGroupWeek {

@@ -19,7 +19,7 @@ export function ShortSessionGallery() {
   const activePlan = plan(query?.get('state') === 'small' ? 2 : 4), shortened = shorten(activePlan);
   const [chosen, setChosen] = useState(false);
   return <TodayScreen name="Sam" appMode="basic" activePlan={activePlan} active={null} exercises={exercises} entries={[]}
-    week={{ status: 'loading' }} onSettings={nothing} onStart={nothing} onResume={nothing} onCreatePlan={nothing}
+    week={{ status: 'loading' }} onRetryWeek={nothing} onSettings={nothing} onStart={nothing} onResume={nothing} onCreatePlan={nothing}
     short={chosen && shortened ? { ...shortened, planId: activePlan.id } : null} shortOffered={!!shortened} shortLocked={false}
     onShorten={() => setChosen(true)} onRestore={() => setChosen(false)} />;
 }

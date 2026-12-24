@@ -73,11 +73,15 @@ export type StatsRecord = {
   exerciseId: string; date: string; sessionId: string; setId: string; kind: 'weight' | 'e1rm';
   weightKg: number; reps: number; e1rmKg: number | null; previousKg: number | null;
 };
-export type StatsRecords = { zone: string; items: StatsRecord[]; nextBefore: string | null; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
+/** Pages join only when their `version` is the same. */
+export type StatsRecords = { zone: string; version: string; items: StatsRecord[]; nextBefore: string | null; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
+/** The set a figure comes from, with that set's own date and record status. */
+export type StatsBestSet = { setId: string; date: string; reps: number };
+export type StatsBestLoad = StatsBestSet & { weightKg: number; isRecord: boolean };
 export type ExerciseSeriesPoint = {
   date: string; sessionId: string; status: 'active' | 'completed'; confirmedSets: number;
-  topWeightKg: number | null; topReps: number | null; e1rmKg: number | null; volumeKg: number | null;
-  isWeightRecord: boolean; isE1rmRecord: boolean; coverage?: SourceStatsCoverage;
+  heaviest: StatsBestLoad | null; e1rm: (StatsBestLoad & { e1rmKg: number }) | null; volumeKg: number | null;
+  mostReps: (StatsBestSet & { measuredLoad: boolean }) | null; coverage?: SourceStatsCoverage;
 };
 export type ExerciseSeries = { exerciseId: string; zone: string; items: ExerciseSeriesPoint[]; e1rm: E1rmBasis };
 export type MovementGroup = 'quads' | 'glutes' | 'hamstrings' | 'chest' | 'shoulders' | 'triceps' | 'back' | 'biceps' | 'calves';

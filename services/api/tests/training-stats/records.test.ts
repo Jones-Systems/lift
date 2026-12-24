@@ -47,15 +47,29 @@ test('records are tracked per movement and paged with an opaque cursor', () => w
   assert.deepEqual(all.map(x => [x.exerciseId, x.kind, x.weightKg]), [
     ['floor-press', 'e1rm', 32.5], ['floor-press', 'weight', 32.5], ['supported-row', 'e1rm', 20], ['supported-row', 'weight', 20],
     ['floor-press', 'e1rm', 30], ['floor-press', 'weight', 30]]);
+  const { version } = stats.records(one, { zone, limit: 1 });
   const pages: typeof all[] = []; let before: string | undefined;
   do {
     const page = stats.records(one, { zone, limit: 4, before });
-    pages.push(page.items); before = page.nextBefore ?? undefined;
+    assert.equal(page.version, version); pages.push(page.items); before = page.nextBefore ?? undefined;
   } while (before);
   assert.deepEqual(pages.map(page => page.length), [4, 2]);
   assert.deepEqual(pages.flat(), all);
   for (const cursor of ['%%%', Buffer.from('{"setId":"x"}').toString('base64url'), Buffer.from('{"setId":"missing","kind":"weight"}').toString('base64url')])
     assert.throws(() => stats.records(one, { zone, limit: 4, before: cursor }), { status: 422, code: 'invalid_cursor' });
+}));
+
+test('removing or editing a record changes the version on every page, even when the cursor still exists', () => withFixture(f => {
+  const one = f.account('one'), stats = createTrainingStatsService(f.db, { now });
+  const s = f.session(one, '2026-11-02T14:00:00.000Z');
+  s.set('floor-press', '2026-11-02T14:01:00.000Z', 15, 48); s.set('floor-press', '2026-11-02T14:02:00.000Z', 15, 50);
+  const top = s.set('floor-press', '2026-11-02T14:03:00.000Z', 15, 54);
+  const first = stats.records(one, { zone, limit: 2 }), next = () => stats.records(one, { zone, limit: 2, before: first.nextBefore! });
+  assert.deepEqual(first.items.map(x => x.weightKg), [54, 50]); assert.equal(next().version, first.version);
+  f.db.prepare('UPDATE performed_sets SET weight_kg=53 WHERE id=?').run(top);
+  assert.notEqual(next().version, first.version);
+  f.db.prepare("UPDATE performed_sets SET status='voided' WHERE id=?").run(top);
+  assert.deepEqual(next().items.map(x => x.weightKg), [48]); assert.notEqual(next().version, first.version);
 }));
 
 test('source sets with unknown load are excluded from records and reported by coverage', () => withFixture(f => {
