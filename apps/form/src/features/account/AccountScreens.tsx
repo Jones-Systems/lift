@@ -8,10 +8,11 @@ import type { FormResources } from '../../api/resources';
 import type { AccountSettings, SignInMethod } from '../../api/settings';
 import type { SaveResult } from '../contract';
 import { useBusy, useCommandKey } from '../shared/commands';
-import { COPY, errorCopy, shortDate } from '../shared/copy';
+import { errorCopy, shortDate } from '../shared/copy';
+import { useEditSheet, useEdits, type CommitResult } from '../shared/edits';
 import {
   AREAS, CM_PER_IN, COACH_STYLES, KG_PER_LB, areasList, coachStyleOf, heightLabel, parseInjury, serializeInjury, weightLabel,
-  type InjuryAnswer, type InjuryArea,
+  type InjuryArea,
 } from '../onboarding/model';
 import { t } from '../shared/tokens';
 import {
@@ -100,7 +101,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
       <CoachSheet visible={sheet === 'coach'} preferences={preferences} onClose={() => setSheet(null)} save={savePreferences} />
       <BodySheet visible={sheet === 'body'} profile={profile} preferences={preferences} onClose={() => setSheet(null)}
         saveProfile={saveProfile} savePreferences={savePreferences} />
-      <InjurySheet visible={sheet === 'injuries'} answer={injury} onClose={() => setSheet(null)} save={saveProfile} />
+      <InjurySheet visible={sheet === 'injuries'} profile={profile} onClose={() => setSheet(null)} save={saveProfile} />
     </>
   );
 }
@@ -124,36 +125,21 @@ export function sourceLabel(source: string): string {
 
 /* ---------------- edit sheets (onboarding answers, edited in place) ---------------- */
 
-export function useSheetSave<T>(onClose: () => void) {
-  const { busy, run: single } = useBusy();
-  const [banner, setBanner] = useState<Banner>(null);
-  const run = (attempt: () => Promise<SaveResult<T>>): Promise<void> => single(async () => {
-    setBanner(null);
-    const result = await attempt();
-    if (result.status === 'saved') onClose();
-    else if (result.status === 'stale') setBanner({ kind: 'info', text: COPY.stale });
-    else if (result.status === 'unknown') setBanner({ kind: 'error', text: 'The result could not be confirmed. Retry this same action without changing it.', retry: () => void run(result.retry) });
-    else setBanner({ kind: 'error', text: errorCopy(result.error) });
-  });
-  const notice = banner ? <Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /> : null;
-  return { busy, run, notice, reset: () => setBanner(null) };
-}
-
 export function CoachSheet({ visible, preferences, onClose, save }: {
-  visible: boolean; preferences: Preferences; onClose: () => void;
-  save: (changes: Partial<Omit<Preferences, 'revision'>>) => Promise<SaveResult<Preferences>>;
+  visible: boolean; preferences: Preferences; onClose: () => void; save: SavePreferencesPort;
 }) {
-  const [choice, setChoice] = useState<string | null>(null);
-  const close = () => { setChoice(null); onClose(); };
-  const { busy, run, notice } = useSheetSave<Preferences>(close);
-  const selected = choice ?? coachStyleOf(preferences)?.id ?? null;
-  const picked = COACH_STYLES.find((c) => c.id === selected);
+  // One answer: the two fields behind a style are always saved together.
+  const { value, change, busy, submit, close, notice } = useEditSheet({
+    saved: preferences, view: ({ coachVoice, communication }: Preferences) => ({ style: { coachVoice, communication } }),
+    save: ({ style }) => save({ ...style }), onClose,
+  });
+  const picked = coachStyleOf(value.style);
   return (
     <Sheet visible={visible} title="How should your coach talk to you?" onClose={close} closeTestID="a-coach-close"
-      actions={<PrimaryAction label="Save changes" disabled={!picked} loading={busy} onPress={() => picked && void run(() => save({ ...picked.prefs }))} />}>
+      actions={<PrimaryAction label="Save changes" disabled={!picked} loading={busy} onPress={submit} />}>
       {notice}
       <Choices>
-        {COACH_STYLES.map((c) => <ChoiceRow key={c.id} title={c.title} detail={c.detail} selected={selected === c.id} onPress={() => setChoice(c.id)} />)}
+        {COACH_STYLES.map((c) => <ChoiceRow key={c.id} title={c.title} detail={c.detail} selected={picked?.id === c.id} onPress={() => change({ style: { ...c.prefs } })} />)}
       </Choices>
     </Sheet>
   );
@@ -168,55 +154,12 @@ export type BodyUnits = Readonly<{ heightUnit: Preferences['heightUnit']; loadUn
 export type BodyMeasurements = Readonly<{ heightCm: number | null; weightKg: number | null }>;
 
 /**
- * One body-details save. When the units change they commit FIRST; the measurements are sent only after the units are
- * confirmed. Each phase reports its own outcome: an unconfirmed unit change is never flattened into a failure, and
- * every unknown keeps the exact retry closure its writer returned.
+ * Why a body-details save stopped. Units are saved FIRST and the measurements only once the units are confirmed. Each
+ * phase reports its own result, and saving again continues from the phase that stopped.
  */
-export type BodySaveOutcome =
-  | { phase: 'complete'; unitsSaved: BodyUnits | null }
-  | { phase: 'units'; status: 'unknown'; units: BodyUnits; measurements: BodyMeasurements; retry: () => Promise<SaveResult<Preferences>> }
-  | { phase: 'units'; status: 'failed'; units: BodyUnits; measurements: BodyMeasurements; error: ApiError }
-  | { phase: 'units'; status: 'stale'; units: BodyUnits; measurements: BodyMeasurements }
-  | { phase: 'measurements'; status: 'unknown'; unitsSaved: BodyUnits | null; measurements: BodyMeasurements; retry: () => Promise<SaveResult<Profile>> }
-  | { phase: 'measurements'; status: 'failed'; unitsSaved: BodyUnits | null; measurements: BodyMeasurements; error: ApiError }
-  | { phase: 'measurements'; status: 'stale'; unitsSaved: BodyUnits | null; measurements: BodyMeasurements };
-type BodyPorts = { savePreferences: SavePreferencesPort; saveProfile: SaveProfilePort };
-
-function measurementsOutcome(result: SaveResult<Profile>, unitsSaved: BodyUnits | null, measurements: BodyMeasurements): BodySaveOutcome {
-  if (result.status === 'saved') return { phase: 'complete', unitsSaved };
-  if (result.status === 'unknown') return { phase: 'measurements', status: 'unknown', unitsSaved, measurements, retry: result.retry };
-  if (result.status === 'stale') return { phase: 'measurements', status: 'stale', unitsSaved, measurements };
-  return { phase: 'measurements', status: 'failed', unitsSaved, measurements, error: result.error };
-}
-
-/** Continues after the unit write answered: only a confirmed unit change lets the measurements go out. */
-async function afterUnits(result: SaveResult<Preferences>, units: BodyUnits, measurements: BodyMeasurements,
-  saveProfile: SaveProfilePort): Promise<BodySaveOutcome> {
-  if (result.status === 'saved') return measurementsOutcome(await saveProfile(measurements), units, measurements);
-  if (result.status === 'unknown') return { phase: 'units', status: 'unknown', units, measurements, retry: result.retry };
-  if (result.status === 'stale') return { phase: 'units', status: 'stale', units, measurements };
-  return { phase: 'units', status: 'failed', units, measurements, error: result.error };
-}
-
-export async function saveBodyDetails(units: BodyUnits | null, measurements: BodyMeasurements, ports: BodyPorts): Promise<BodySaveOutcome> {
-  if (!units) return measurementsOutcome(await ports.saveProfile(measurements), null, measurements);
-  return afterUnits(await ports.savePreferences(units), units, measurements, ports.saveProfile);
-}
-
-/**
- * The recovery action for an outcome. Unknown replays the EXACT retry of the phase that was not confirmed (a confirmed
- * unit change is never resent); a failed phase resends that phase's captured payload; anything else is final.
- */
-export async function recoverBodyDetails(outcome: BodySaveOutcome, ports: BodyPorts): Promise<BodySaveOutcome> {
-  if (outcome.phase === 'units') {
-    if (outcome.status === 'unknown') return afterUnits(await outcome.retry(), outcome.units, outcome.measurements, ports.saveProfile);
-    if (outcome.status === 'failed') return saveBodyDetails(outcome.units, outcome.measurements, ports);
-  } else if (outcome.phase === 'measurements') {
-    if (outcome.status === 'unknown') return measurementsOutcome(await outcome.retry(), outcome.unitsSaved, outcome.measurements);
-    if (outcome.status === 'failed') return measurementsOutcome(await ports.saveProfile(outcome.measurements), outcome.unitsSaved, outcome.measurements);
-  }
-  return outcome;
-}
+export type BodySaveProblem = Extract<CommitResult, { status: 'stale' | 'unknown' | 'failed' }> & (
+  | { phase: 'units'; units: BodyUnits; measurementsSaved: boolean }
+  | { phase: 'measurements'; unitsSaved: BodyUnits | null });
 
 type StatusTone = 'success' | 'warning' | 'error' | 'info';
 export type BodyOutcomeReport = {
@@ -229,87 +172,95 @@ export type BodyOutcomeReport = {
 const unitsName = (units: BodyUnits) => (units.heightUnit === 'cm' ? 'cm and kg' : 'feet and pounds');
 
 /** What the sheet says after a save that did not finish: each phase separately, then one recovery line. */
-export function bodyOutcomeReport(outcome: Exclude<BodySaveOutcome, { phase: 'complete' }>): BodyOutcomeReport {
-  if (outcome.phase === 'units') {
-    const notSent = { tone: 'pending' as const, message: 'Height and weight: not sent yet' };
-    if (outcome.status === 'unknown') return {
-      units: { tone: 'warning', message: `Units: change to ${unitsName(outcome.units)} not confirmed` }, measurements: notSent,
+export function bodyOutcomeReport(problem: BodySaveProblem): BodyOutcomeReport {
+  const newer = 'then saves anything you’ve changed since.';
+  if (problem.phase === 'units') {
+    const measurements = problem.measurementsSaved ? { tone: 'success' as const, message: 'Height and weight: saved' }
+      : { tone: 'pending' as const, message: 'Height and weight: not sent yet' };
+    if (problem.status === 'unknown') return {
+      units: { tone: 'warning', message: `Units: change to ${unitsName(problem.units)} not confirmed` }, measurements,
       notice: { kind: 'warning', action: 'Try again',
-        text: 'We couldn’t confirm your unit change, so your height and weight haven’t been sent. Try again sends the same change.' },
+        text: `We couldn’t confirm your unit change${problem.measurementsSaved ? '' : ', so your height and weight haven’t been sent'}. Try again checks it first, ${newer}` },
     };
-    if (outcome.status === 'stale') return {
-      units: { tone: 'info', message: 'Units: changed on another device' }, measurements: notSent,
-      notice: { kind: 'info', action: null, text: 'Your units changed on another device, so nothing was saved. We’ve loaded the latest; check them and save again.' },
+    if (problem.status === 'stale') return {
+      units: { tone: 'info', message: 'Units: changed on another device' }, measurements,
+      notice: { kind: 'info', action: null, text: 'Your units changed on another device, so your change wasn’t saved. We’ve loaded the latest; check them and save again.' },
     };
     return {
-      units: { tone: 'error', message: 'Units: didn’t save' }, measurements: notSent,
-      notice: { kind: 'error', action: 'Try again', text: `Nothing was saved. ${errorCopy(outcome.error)}` },
+      units: { tone: 'error', message: 'Units: didn’t save' }, measurements,
+      notice: { kind: 'error', action: 'Try again', text: `Your unit change wasn’t saved. ${errorCopy(problem.error)}` },
     };
   }
-  const units = outcome.unitsSaved ? { tone: 'success' as const, message: `Units: saved as ${unitsName(outcome.unitsSaved)}` } : null;
-  const kept = outcome.unitsSaved ? 'Your units are saved. ' : '';
-  if (outcome.status === 'unknown') return {
+  const units = problem.unitsSaved ? { tone: 'success' as const, message: `Units: saved as ${unitsName(problem.unitsSaved)}` } : null;
+  const kept = problem.unitsSaved ? 'Your units are saved. ' : '';
+  if (problem.status === 'unknown') return {
     units, measurements: { tone: 'warning', message: 'Height and weight: not confirmed' },
-    notice: { kind: 'warning', action: 'Try again', text: `${kept}We couldn’t confirm your height and weight. Try again sends the same values.` },
+    notice: { kind: 'warning', action: 'Try again', text: `${kept}We couldn’t confirm your height and weight. Try again checks them first, ${newer}` },
   };
-  if (outcome.status === 'stale') return {
+  if (problem.status === 'stale') return {
     units, measurements: { tone: 'info', message: 'Height and weight: changed on another device' },
     notice: { kind: 'info', action: null, text: `${kept}Your height and weight changed on another device. We’ve loaded the latest; check them and save again.` },
   };
   return {
     units, measurements: { tone: 'error', message: 'Height and weight: didn’t save' },
-    notice: { kind: 'error', action: 'Try again', text: `${kept}${errorCopy(outcome.error)}` },
+    notice: { kind: 'error', action: 'Try again', text: `${kept}${errorCopy(problem.error)}` },
   };
 }
 
 const roundTenth = (value: number | null) => (value === null ? null : Math.round(value * 10) / 10);
-const sameUnits = (a: BodyUnits, b: BodyUnits) => a.heightUnit === b.heightUnit && a.loadUnit === b.loadUnit;
 
 export function BodySheet({ visible, profile, preferences, onClose, saveProfile, savePreferences }: {
   visible: boolean; profile: Profile; preferences: Preferences; onClose: () => void;
   saveProfile: SaveProfilePort; savePreferences: SavePreferencesPort;
 }) {
-  const [cm, setCm] = useState<number | null | undefined>(undefined);
-  const [kg, setKg] = useState<number | null | undefined>(undefined);
-  const [metric, setMetric] = useState<boolean | undefined>(undefined);
-  /** The last save that did not complete; its report and recovery action stay until a new attempt. */
-  const [outcome, setOutcome] = useState<Exclude<BodySaveOutcome, { phase: 'complete' }> | null>(null);
-  /** Units this sheet has seen confirmed, so a later attempt never resends them before the shell catches up. */
-  const [committed, setCommitted] = useState<BodyUnits | null>(null);
+  const unitEdits = useEdits({
+    saved: preferences, view: ({ heightUnit, loadUnit }: Preferences): { units: BodyUnits } => ({ units: { heightUnit, loadUnit } }),
+    save: ({ units }) => savePreferences({ ...units }), staleShowsLatest: true,
+  });
+  const measurementEdits = useEdits({
+    saved: profile, view: ({ heightCm, weightKg }: Profile): BodyMeasurements => ({ heightCm, weightKg }),
+    clean: ({ heightCm, weightKg }) => ({ heightCm: roundTenth(heightCm), weightKg: roundTenth(weightKg) }),
+    save: (changes) => saveProfile(changes), staleShowsLatest: true,
+  });
+  /** The last save that did not finish; its report and recovery action stay until a new attempt. */
+  const [problem, setProblem] = useState<BodySaveProblem | null>(null);
   const { busy, run } = useBusy();
-  const reset = () => { setCm(undefined); setKg(undefined); setMetric(undefined); setOutcome(null); setCommitted(null); };
-  const close = () => { reset(); onClose(); };
-  const ports = { savePreferences, saveProfile };
+  const close = () => { unitEdits.reset(); measurementEdits.reset(); setProblem(null); onClose(); };
 
-  const height = cm === undefined ? profile.heightCm : cm;
-  const weight = kg === undefined ? profile.weightKg : kg;
-  const savedUnits: BodyUnits = committed ?? { heightUnit: preferences.heightUnit, loadUnit: preferences.loadUnit };
-  const isMetric = metric ?? savedUnits.heightUnit === 'cm';
-  const draftUnits: BodyUnits = { heightUnit: isMetric ? 'cm' : 'ft-in', loadUnit: isMetric ? 'kg' : 'lb' };
-  const unitChanged = metric !== undefined && !sameUnits(draftUnits, savedUnits);
-  const measurements: BodyMeasurements = { heightCm: roundTenth(height), weightKg: roundTenth(weight) };
-  const measurementsChanged = measurements.heightCm !== roundTenth(profile.heightCm) || measurements.weightKg !== roundTenth(profile.weightKg);
-  const dirty = unitChanged || measurementsChanged;
-  const unresolved = outcome?.status === 'unknown';
+  const { heightCm: height, weightKg: weight } = measurementEdits.value;
+  const units = unitEdits.value.units;
+  const isMetric = units.heightUnit === 'cm';
+  const dirty = unitEdits.hasUnsaved() || measurementEdits.hasUnsaved();
+  const unresolved = unitEdits.pending() !== null || measurementEdits.pending() !== null;
   const inches = height === null ? null : Math.round(height / CM_PER_IN);
 
-  const settle = (next: BodySaveOutcome) => {
-    if (next.phase === 'complete') { close(); return; }
-    const confirmed = next.phase === 'measurements' ? next.unitsSaved : null;
-    if (confirmed) setCommitted(confirmed);
-    if (next.status === 'stale') {
-      // The writer has loaded the latest: drop the draft of the phase that went stale so the fields show it.
-      if (next.phase === 'units') setMetric(undefined); else { setCm(undefined); setKg(undefined); }
-    }
-    setOutcome(next);
-  };
+  /** Save and Try again are the same action: each phase first settles its own unconfirmed save. */
   const save = () => run(async () => {
-    if (!dirty || unresolved) return;
-    setOutcome(null);
-    settle(await saveBodyDetails(unitChanged ? draftUnits : null, measurements, ports));
+    let unitsSaved = problem?.phase === 'measurements' ? problem.unitsSaved : null;
+    let measurementsSaved = false;
+    setProblem(null);
+    const saveMeasurements = async () => {
+      const result = await measurementEdits.commit();
+      if (result.status !== 'saved' && result.status !== 'closed') setProblem({ phase: 'measurements', ...result, unitsSaved });
+      return result.status === 'saved';
+    };
+    if (measurementEdits.pending()) {
+      if (!await saveMeasurements()) return;
+      measurementsSaved = true;
+    }
+    if (unitEdits.pending() || unitEdits.hasUnsaved()) {
+      const result = await unitEdits.commit();
+      if (result.status === 'closed') return;
+      if (result.status !== 'saved') {
+        setProblem({ phase: 'units', ...result, units: unitEdits.pending()?.units ?? units, measurementsSaved });
+        return;
+      }
+      unitsSaved = units;
+    }
+    if (!await saveMeasurements()) return;
+    if (!unitEdits.hasUnsaved() && !measurementEdits.hasUnsaved()) close();
   });
-  const recover = () => run(async () => { if (outcome) settle(await recoverBodyDetails(outcome, ports)); });
-  const report = outcome ? bodyOutcomeReport(outcome) : null;
+  const report = problem ? bodyOutcomeReport(problem) : null;
 
   return (
     <Sheet visible={visible} title="Body details" onClose={close} closeTestID="a-body-close" testID="a-edit-body-sheet"
@@ -321,54 +272,55 @@ export function BodySheet({ visible, profile, preferences, onClose, saveProfile,
           <InlineStatus tone={report.measurements.tone === 'pending' ? 'info' : report.measurements.tone} message={report.measurements.message}
             testID="a-edit-body-measurements-status" />
           <Notice kind={report.notice.kind} text={report.notice.text} captureId="a-edit-body-notice" announce
-            action={report.notice.action ? { label: report.notice.action, captureId: 'a-edit-body-retry', onPress: () => void recover() } : null} />
+            action={report.notice.action ? { label: report.notice.action, captureId: 'a-edit-body-retry', onPress: () => void save() } : null} />
         </View>
       ) : null}
       <Segmented testID="a-edit-body-units" selected={isMetric ? 'metric' : 'imperial'}
         items={[{ value: 'metric', label: 'cm, kg' }, { value: 'imperial', label: 'ft, lb' }]}
-        onSelect={(v) => setMetric(v === 'metric')} />
+        onSelect={(v) => unitEdits.change({ units: v === 'metric' ? { heightUnit: 'cm', loadUnit: 'kg' } : { heightUnit: 'ft-in', loadUnit: 'lb' } })} />
       <Fields>
         <StepperField label={isMetric ? 'Height, cm' : 'Height, ft in'} testID="a-edit-body-height"
           value={height === null || inches === null ? '—' : isMetric ? String(Math.round(height)) : `${Math.floor(inches / 12)}′ ${inches % 12}″`}
-          onStep={(d) => setCm(height === null || inches === null ? 170 : Math.min(260, Math.max(50, isMetric ? Math.round(height) + d : (inches + d) * CM_PER_IN)))} />
+          onStep={(d) => measurementEdits.change({ heightCm: height === null || inches === null ? 170 : Math.min(260, Math.max(50, isMetric ? Math.round(height) + d : (inches + d) * CM_PER_IN)) })} />
         <StepperField label={isMetric ? 'Weight, kg' : 'Weight, lb'} testID="a-edit-body-weight"
           value={weight === null ? '—' : isMetric ? String(Math.round(weight * 2) / 2) : String(Math.round(weight / KG_PER_LB))}
-          onStep={(d) => setKg(weight === null ? 70 : Math.min(500, Math.max(15, isMetric ? Math.round(weight * 2) / 2 + d * 0.5 : (Math.round(weight / KG_PER_LB) + d) * KG_PER_LB)))} />
+          onStep={(d) => measurementEdits.change({ weightKg: weight === null ? 70 : Math.min(500, Math.max(15, isMetric ? Math.round(weight * 2) / 2 + d * 0.5 : (Math.round(weight / KG_PER_LB) + d) * KG_PER_LB)) })} />
       </Fields>
       {height !== null || weight !== null ? (
-        <PlainAction label="Clear body details" captureId="a-edit-body-clear" chevron={null} onPress={() => { setCm(null); setKg(null); }} />
+        <PlainAction label="Clear body details" captureId="a-edit-body-clear" chevron={null} onPress={() => measurementEdits.change({ heightCm: null, weightKg: null })} />
       ) : null}
     </Sheet>
   );
 }
 
-export function InjurySheet({ visible, answer, onClose, save }: {
-  visible: boolean; answer: InjuryAnswer; onClose: () => void;
-  save: (changes: Partial<Omit<Profile, 'revision'>>) => Promise<SaveResult<Profile>>;
+const areasInOrder = (areas: readonly InjuryArea[]) => AREAS.filter((a) => areas.includes(a.key)).map((a) => a.key);
+
+export function InjurySheet({ visible, profile, onClose, save }: {
+  visible: boolean; profile: Profile; onClose: () => void; save: SaveProfilePort;
 }) {
-  const [draft, setDraft] = useState<InjuryAnswer | null>(null);
-  const close = () => { setDraft(null); onClose(); };
-  const { busy, run, notice } = useSheetSave<Profile>(close);
-  const value = draft ?? answer;
-  const changedAreas = JSON.stringify([...value.areas].sort()) !== JSON.stringify([...answer.areas].sort());
+  const { value: { injury: value }, saved, change, busy, submit, close, notice } = useEditSheet({
+    saved: profile, view: ({ injuryHistory }: Profile) => ({ injury: parseInjury(injuryHistory) }),
+    clean: ({ injury }) => ({ injury: { areas: areasInOrder(injury.areas), worsening: injury.worsening, note: injury.note.trim(), skipped: false } }),
+    save: ({ injury }) => save(injury ? { injuryHistory: serializeInjury(injury) } : {}), onClose,
+  });
+  const setAreas = (areas: InjuryArea[]) => {
+    // An answer about other areas says nothing about these.
+    const unchanged = areasInOrder(areas).join() === areasInOrder(saved.injury.areas).join();
+    change({ injury: { ...value, areas, worsening: unchanged ? saved.injury.worsening : null } });
+  };
   return (
     <Sheet visible={visible} large title="Anything we should work around?" onClose={close} closeTestID="a-injury-close"
-      actions={(
-        <>
-          <PrimaryAction label="Save changes" loading={busy}
-            onPress={() => void run(() => save({ injuryHistory: serializeInjury({ ...value, skipped: false, worsening: changedAreas ? null : value.worsening }) }))} />
-        </>
-      )}>
+      actions={<PrimaryAction label="Save changes" loading={busy} onPress={submit} />}>
       {notice}
       <Txt role="body" tone="secondary">Old injuries, sore spots or surgeries. This isn’t a diagnosis.</Txt>
       <ChipSet>
         {AREAS.map((a) => {
           const on = value.areas.includes(a.key);
           return <ChipChoice key={a.key} label={a.label} selected={on}
-            onPress={() => setDraft({ ...value, areas: on ? value.areas.filter((k) => k !== a.key) : [...value.areas, a.key as InjuryArea] })} />;
+            onPress={() => setAreas(on ? value.areas.filter((k) => k !== a.key) : [...value.areas, a.key])} />;
         })}
       </ChipSet>
-      <TextAnswer label="Anything to add?" value={value.note} onChangeText={(note) => setDraft({ ...value, note })} placeholder="Type it" multiline maxLength={3000} />
+      <TextAnswer label="Anything to add?" value={value.note} onChangeText={(note) => change({ injury: { ...value, note } })} placeholder="Type it" multiline maxLength={3000} />
     </Sheet>
   );
 }
@@ -383,7 +335,12 @@ export function AccessScreen({ resources, entitlements, backLabel, onBack, onCha
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const redeem = useCommandKey();
-  const grant = activeGrant(entitlements);
+  const grants = entitlements?.grants.filter((g) => g.active) ?? [];
+  // Only a promo code is known to be free. Any other source may charge, even beside a code.
+  const promoOnly = grants.every((g) => g.source === 'promo');
+  const apple = grants.some((g) => g.source === 'apple');
+  const expiries = grants.map((g) => g.expiresAt);
+  const until = expiries.reduce((last, next) => (last && next ? (Date.parse(next) > Date.parse(last) ? next : last) : null), expiries[0] ?? null);
   const purchasesConfigured = !!entitlements && entitlements.purchases.status !== 'unconfigured';
   const normalized = code.trim();
   const valid = /^[A-Za-z0-9_-]{3,64}$/.test(normalized);
@@ -411,14 +368,16 @@ export function AccessScreen({ resources, entitlements, backLabel, onBack, onCha
   return (
     <Screen testID="screen-access" nav={<Nav back={backLabel} onBack={onBack} />}>
       <Gutter><Title text="Form access" testID="a-access-title" /></Gutter>
-      {grant ? (
+      {grants.length ? (
         <Section>
           <Notice kind="success" captureId="a-access-active"
-            text={grant.expiresAt ? `Form access is active until ${shortDate(grant.expiresAt)}. You won’t be charged.` : 'Form access is active. You won’t be charged.'} />
+            text={`Form access is active${until ? ` until ${shortDate(until)}` : ''}.${promoOnly ? ' You won’t be charged.' : ''}`} />
           <View>
-            <AccountRow label="Granted by" value={sourceLabel(grant.source)} />
-            <AccountRow label="Charges" value="None" />
-            <AccountRow label="Renews" value={grant.source === 'apple' ? 'Through the App Store' : grant.expiresAt ? `No, ends ${shortDate(grant.expiresAt)}` : 'No end date'} last />
+            <AccountRow label="Granted by" value={[...new Set(grants.map((g) => sourceLabel(g.source)))].join(', ')} last={!promoOnly && !apple} />
+            {promoOnly ? <>
+              <AccountRow label="Charges" value="None" />
+              <AccountRow label="Renews" value={until ? `No, ends ${shortDate(until)}` : 'No end date'} last />
+            </> : apple ? <AccountRow label="Billing" value="Through the App Store" last /> : null}
           </View>
         </Section>
       ) : (

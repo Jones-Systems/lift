@@ -349,9 +349,11 @@ describe('motion feedback', () => {
   });
 });
 
-test('Back says where it goes, and just "Back" when the place has no name', async () => {
+test('Back says where it goes, unless its text is already a command', async () => {
   const view = await render(<Nav back="Plans" onBack={() => {}} />);
   expect(screen.getByTestId('a-back').props.accessibilityLabel).toBe('Back to Plans');
-  await view.rerender(<Nav back="Back" onBack={() => {}} />);
-  expect(screen.getByTestId('a-back').props.accessibilityLabel).toBe('Back');
+  for (const word of ['Back', 'Cancel']) {
+    await view.rerender(<Nav back={word} onBack={() => {}} />);
+    expect(screen.getByTestId('a-back').props.accessibilityLabel).toBe(word);
+  }
 });

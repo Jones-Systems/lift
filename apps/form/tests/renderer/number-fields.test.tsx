@@ -19,12 +19,12 @@ const pair = <Fields>
 const direction = () => StyleSheet.flatten(screen.getByTestId('reps').parent!.props.style).flexDirection;
 const shares = () => StyleSheet.flatten(screen.getByTestId('reps').props.style).flex;
 
-test.each([[320, 'column', undefined], [359, 'column', undefined], [360, 'row', 1], [390, 'row', 1]] as const)(
-  'at %i wide a pair of number fields is laid out as a %s', async (width, expected, flex) => {
+test.each([{ width: 320, layout: 'column' }, { width: 359, layout: 'column' }, { width: 360, layout: 'row' }, { width: 390, layout: 'row' }])(
+  'at $width wide a pair of number fields is laid out as a $layout', async ({ width, layout }) => {
     await size(width);
     await render(pair);
-    expect(direction()).toBe(expected);
-    expect(shares()).toBe(flex);
+    expect(direction()).toBe(layout);
+    expect(shares()).toBe(layout === 'row' ? 1 : undefined);
   });
 
 test('large text still stacks the pair on a wide phone', async () => {

@@ -50,7 +50,7 @@ export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack
   return (
     <View style={[s.nav, collapse && s.navCollapsed]}>
       {back ? (
-        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={back === 'Back' ? back : `Back to ${back}`} onPress={onBack}
+        <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={back === 'Back' || back === 'Cancel' ? back : `Back to ${back}`} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
           <Icon name="chevron-left" size={L.icon.standard} color={t.color.action} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}

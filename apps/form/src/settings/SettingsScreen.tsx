@@ -205,6 +205,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
         <SettingsGroup heading="Privacy & data">
           <View>
+            {ctx.openHealth ? <AccountRow label="Apple Health" testID="a-row-health" onPress={ctx.openHealth} /> : null}
             <AccountRow label="Privacy & data" detail="Voice answers, form checks, body data, your account" testID="a-row-privacy"
               onPress={() => setPage('privacy')} last={!ctx.openBody} />
             {ctx.openBody ? <AccountRow label="Body assessment" testID="a-row-body-assessment" onPress={() => model.onRow('privacy')} last /> : null}

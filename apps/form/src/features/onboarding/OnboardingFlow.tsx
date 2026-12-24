@@ -26,19 +26,13 @@ import {
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
 } from './questions';
-import { firstPlanGap } from './firstPlanRecovery';
+import { firstPlanGap, NO_PLAN } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 
 type Answers = Partial<Omit<Profile, 'revision'>>;
 type Prefs = Partial<Omit<Preferences, 'revision'>>;
 type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'preferences'>>;
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
-const NO_PLAN = {
-  unavailable: 'Starter plans are unavailable right now. No plan was created.',
-  blocked: 'Form couldn’t confirm a match for your answers. No plan was created.',
-  infeasible: 'None of the available workouts fit your preferences. No plan was created.',
-} as const;
-
 /** DGR-013: the first stepper tap on an empty answer starts here. An untouched answer shows a dash and is never saved. */
 const START = { heightCm: 170, weightKg: 70 } as const;
 
