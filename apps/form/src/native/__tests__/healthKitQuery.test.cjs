@@ -492,6 +492,8 @@ test('local-day windows follow the zone through DST, half-hour offsets and inval
   for (const [zone, from, to, day] of [
     ['America/New_York', '2026-03-08T05:00:00.000Z', '2026-03-09T04:00:00.000Z', '2026-03-08'],
     ['Asia/Kolkata', '2026-09-30T18:30:00.000Z', '2026-10-01T18:30:00.000Z', '2026-10-01'],
+    // The clocks go forward at midnight here, so this day starts at 01:00.
+    ['America/Santiago', '2026-09-06T04:00:00.000Z', '2026-09-07T03:00:00.000Z', '2026-09-06'],
   ]) {
     const ctx = dayContext(zone, from, to), result = dayOutput(ctx, day);
     const f = fixture({ context: ctx, output: result }); await f.bind();
