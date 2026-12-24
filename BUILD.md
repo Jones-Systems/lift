@@ -307,8 +307,14 @@ Not declared, because the default release does not send them: photos or videos
 session), purchases, product interaction, diagnostics and advertising data.
 Recheck both tables before setting `EXPO_PUBLIC_FORM_MEMBERSHIP`,
 `EXPO_PUBLIC_FORM_GUIDED_PHOTOS`, `EXPO_PUBLIC_FORM_ADAPTIVE_COACH`,
-`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES` or `EXPO_PUBLIC_FORM_ACTIVITY`, and before
-mounting Coach, voice coaching, Community or Apple Health.
+`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES`, `EXPO_PUBLIC_FORM_ACTIVITY` or
+`EXPO_PUBLIC_FORM_NEW_PLAN`, and before mounting Coach, voice coaching, Community
+or Apple Health.
+
+`EXPO_PUBLIC_FORM_NEW_PLAN=1` shows **New plan from your details** on Today. It is
+off by default. The API server must also run with `FORM_STARTER_FIRST_PLAN=true`,
+which is off by default too; otherwise every attempt ends with a message that
+starter plans are unavailable.
 
 `EXPO_PUBLIC_FORM_APPLE_HEALTH=1` shows the Apple Health screen in Settings. It is
 off by default. A release build still leaves the phone module out, and the server

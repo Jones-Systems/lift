@@ -10,6 +10,7 @@ import { renderHealth } from './src/health';
 import { SettingsSlot } from './src/settings';
 import { ActivityHomeEntry, createActivityRenderer } from './src/activity/presentation';
 import { TrainingSlot } from './src/features/training';
+import { ContextReviewScreen } from './src/features/training/context-review/ContextReviewScreen';
 import { AccountSecurityScreen } from './src/features/credentials/account-security/AccountSecurityScreen';
 
 const membership = Platform.OS === 'ios' ? membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP) : null;
@@ -19,6 +20,8 @@ const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, chi
   </MembershipHost>
 );
 const renderActivity = createActivityRenderer();
+const renderContextConfirmation: FormAccountAppProps['renderContextConfirmation'] = ctx =>
+  <ContextReviewScreen key={ctx.sessionGeneration} ctx={ctx} />;
 
 // The shell ends the visit when this identity changes, so it must stay stable across renders.
 const renderAccountSecurity: FormAccountAppProps['renderAccountSecurity'] = ctx =>
@@ -52,6 +55,7 @@ export default function App() {
         {...(process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? { renderHealth } : {})}
         {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
+        {...(process.env.EXPO_PUBLIC_FORM_NEW_PLAN === '1' ? { renderContextConfirmation } : {})}
         renderAccountSecurity={renderAccountSecurity}
         renderHome={ctx => <ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
           adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
