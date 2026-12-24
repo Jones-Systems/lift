@@ -17,7 +17,8 @@ function load(file, imports = {}) {
 const transport = load('api/transport'), { FormTransport, ApiError } = transport;
 const firstPlan = load('api/firstPlan', { './transport': transport, './trainingCodec': load('api/trainingCodec', { './transport': transport }) });
 const { FormResources } = load('api/resources', { './client': { ApiError, formApi: null }, './firstPlan': firstPlan });
-const { createContextConfirmation } = load('integration/contextConfirmation', { '../api/transport': transport });
+const { createContextConfirmation } = load('integration/contextConfirmation', { '../api/transport': transport,
+  '../features/onboarding/firstPlanRecovery': load('features/onboarding/firstPlanRecovery') });
 function account() {
   return { accountId: 'original', appAccountToken: 'never-public',
     profile: { revision: 4, name: 'Original', age: null, heightCm: 170, weightKg: 75, trainingBackground: 'returning',
@@ -267,4 +268,46 @@ test('late receipt cannot publish or retry after original generation or authenti
     const result = await pending; assert.equal(result.snapshot.status, 'stale'); assert.equal(result.snapshot.effect, 'unknown');
     assert.equal(result.receipt, undefined); await f.controller.retry(); assert.equal(f.posts().length, 1);
   }
+});
+
+test('a refused plan says why and stays recoverable, while a later refusal never resolves an unknown save', async () => {
+  for (const [status, code] of [[503, 'first_plan_preparation_unavailable'], [422, 'first_plan_blocked'], [422, 'first_plan_infeasible']]) {
+    const f = await fixture(), { review } = await f.controller.capture(); f.post = () => failure(status, code);
+    const result = await review.confirm();
+    assert.equal(result.snapshot.status, 'unavailable', code); assert.equal(result.snapshot.effect, 'none'); assert.equal(result.error.code, code);
+    const again = await f.controller.capture(); assert.equal(again.snapshot.status, 'ready'); assert.equal(again.error, undefined);
+    f.post = () => { throw new Error('Disconnected'); }; await again.review.confirm();
+    f.post = () => failure(status, code); assert.equal((await f.controller.retry()).snapshot.status, 'unknown');
+  }
+});
+test('a definite refusal of an unconfirmed save frees the person without calling the save resolved', async () => {
+  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+  const lost = await review.confirm(); assert.equal(lost.refused, undefined); assert.equal(f.controller.mayLeave(), false);
+  f.post = () => failure(500, 'server_error'); await f.controller.retry(); assert.equal(f.controller.mayLeave(), false);
+  f.post = () => failure(409, 'first_plan_confirmation_stale'); const refused = await f.controller.retry();
+  assert.equal(refused.snapshot.effect, 'unknown'); assert.equal(refused.refused, true); assert.equal(f.controller.mayLeave(), true);
+  f.post = null; const next = await f.controller.startAnother(); assert.equal(next.snapshot.status, 'ready'); assert.equal(next.refused, undefined);
+  f.post = () => failure(422, 'first_plan_blocked'); assert.equal((await next.review.confirm()).snapshot.effect, 'none');
+  assert.equal(f.keys, 2);
+});
+test('a failed read reports its cause', async () => {
+  const f = await fixture(); f.get = () => { throw new Error('Offline'); };
+  const result = await f.controller.capture();
+  assert.equal(result.snapshot.status, 'unavailable'); assert.equal(result.error.code, 'network_unavailable');
+});
+test('reviewing again while a cancelled read is in flight waits for it and shares one fresh read', async () => {
+  const f = await fixture(), gate = deferred(), entered = deferred(); f.get = () => { entered.resolve(); return gate.promise; };
+  const first = f.controller.capture(); await entered.promise; f.controller.cancel();
+  const second = f.controller.capture(), third = f.controller.capture(); f.get = null; gate.resolve(response(f.value));
+  assert.equal((await first).review, undefined);
+  assert.equal((await second).snapshot.status, 'ready'); assert.equal((await third).snapshot.status, 'ready');
+  assert.equal(f.calls.filter(c => c.path === '/v1/me').length, 2);
+});
+test('another plan starts only on request after a confirmed save', async () => {
+  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+  await review.confirm(); assert.equal((await f.controller.startAnother()).snapshot.status, 'unknown');
+  f.post = null; await f.controller.retry(); assert.equal((await f.controller.capture()).snapshot.status, 'saved');
+  const next = await f.controller.startAnother(); assert.equal(next.snapshot.status, 'ready'); assert.equal(next.receipt, undefined);
+  assert.equal((await review.confirm()).snapshot.status, 'stale'); assert.equal(f.posts().length, 2);
+  await next.review.confirm(); assert.equal(f.keys, 2); assert.equal(f.posts().length, 3);
 });

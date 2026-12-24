@@ -234,6 +234,8 @@ export type ContextConfirmationSlotContext = Readonly<{
   isCurrentSession(): boolean;
   confirmation: ReturnType<typeof createContextConfirmation>;
   savedFirstPlanDestination: HomeSlotContext['savedFirstPlanDestination'];
+  /** Leaves for Settings; the consumer reads the details again when it returns. */
+  openSettings(): void;
   close(): void;
 }>;
 
