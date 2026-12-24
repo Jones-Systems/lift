@@ -40,6 +40,9 @@ class PlacementTests(unittest.TestCase):
         self.assertIn("lift-pair/v1 head=${{ github.event.pull_request.head.sha || inputs.source_sha || github.sha }}", E2E)
         self.assertIn("name: Public app, API and portable checks", PUBLIC)
         self.assertIn("run: python3 -B scripts/ci-placement.test.py", PUBLIC)
+        # The exact step, so it cannot gain a condition or be allowed to fail.
+        self.assertIn("\n      - name: Check test placement contract\n"
+                      "        run: python3 -B scripts/run-public-breadth.test.py\n      - ", PUBLIC)
         # App or simulator-driver changes run the simulator. API-only, website,
         # packages, prose and the independent breadth runner stay outside the
         # simulator's PR path filters (guarded by the runtime-import check below).
