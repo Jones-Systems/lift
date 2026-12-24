@@ -1,10 +1,19 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Platform } from 'react-native';
+import { useFonts } from 'expo-font';
+import { appFonts, galleryFonts } from '../../src/fonts';
 import { GalleryShell, parseRoute, routeQuery } from '../../src/GalleryShell';
 import { findGalleryPage, galleryPages, GalleryPageView, galleryReachable } from '../../src/gallery/registry';
+
+import { tokens as tokensA } from '../../src/variants/a/tokens';
+import { tokens as tokensB } from '../../src/variants/b/generatedtokens';
+import { tokens as tokensC } from '../../src/variants/c/generatedtokens';
+
+jest.mock('expo-font', () => ({ useFonts: jest.fn(() => [true, null]) }));
+const mockFonts = jest.mocked(useFonts);
 
 const os = Platform.OS;
 const setOs = (value: string) => Object.defineProperty(Platform, 'OS', { value, configurable: true });
@@ -64,5 +73,44 @@ describe('release native builds', () => {
     expect(app).toMatch(/const gallery = query\?\.get\('gallery'\) === '1';/);
     expect(app.match(/<GalleryShell \/>/g)).toHaveLength(1);
     expect(app).toMatch(/gallery \? <GalleryShell \/> :/);
+  });
+});
+
+describe('font loading', () => {
+  const families = (value: unknown): string[] => value && typeof value === 'object'
+    ? Object.entries(value).flatMap(([key, item]) => key === 'fontFamily' ? [item as string] : families(item))
+    : [];
+
+  test('every family a design names is loaded before that design renders', () => {
+    const app = Object.keys(appFonts);
+    const gallery = [...app, ...Object.keys(galleryFonts)];
+    expect(new Set(families(tokensA))).toEqual(new Set(app));
+    for (const tokens of [tokensB, tokensC]) {
+      expect(families(tokens).length).toBeGreaterThan(0);
+      expect(families(tokens).filter((family) => !gallery.includes(family))).toEqual([]);
+    }
+  });
+
+  test('nothing outside gallery directions B and C names a font that is absent at app start', () => {
+    const src = join(__dirname, '../../src');
+    const allowed = /^(fonts\.ts$|variants\/[bc]\/)/;
+    const named = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/.test(file) && !allowed.test(file))
+      .flatMap((file) => {
+        const source = readFileSync(join(src, file), 'utf8');
+        return Object.keys(galleryFonts).filter((family) => new RegExp(`\\b${family}\\b`).test(source))
+          .map((family) => `${file}: ${family}`);
+      });
+    expect(named).toEqual([]);
+  });
+
+  test('the gallery stays blank until its own fonts load', async () => {
+    mockFonts.mockReturnValue([false, null]);
+    const view = await render(<GalleryShell />);
+    expect(mockFonts).toHaveBeenCalledWith(galleryFonts);
+    expect(screen.queryByText('Form 2 directions')).toBeNull();
+    mockFonts.mockReturnValue([true, null]);
+    await view.rerender(<GalleryShell />);
+    expect(await screen.findByText('Form 2 directions')).toBeTruthy();
   });
 });
