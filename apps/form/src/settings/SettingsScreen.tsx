@@ -5,6 +5,7 @@ import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
 import { BuildInfo } from '../features/shared/BuildInfo';
+import { PolicyRows, policyLinks } from '../features/shared/policyLinks';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction,
@@ -248,7 +249,7 @@ const sessionTitles: Record<SessionCommand, string> = {
 };
 
 function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; onBack: () => void; deletion: ReactNode }) {
-  const body = model.bodyPrivacy;
+  const body = model.bodyPrivacy, links = policyLinks();
   return <Screen testID="screen-settings-privacy" nav={<Nav back="Settings" onBack={onBack} />}>
     <Gutter><Title text="Privacy & data" testID="a-privacy-title" /></Gutter>
     <SettingsGroup heading="Voice answers" first>
@@ -270,6 +271,7 @@ function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; 
     <SettingsGroup heading="Your account">
       {deletion}
     </SettingsGroup>
+    {links ? <SettingsGroup heading="Policies and help"><PolicyRows links={links} /></SettingsGroup> : null}
   </Screen>;
 }
 

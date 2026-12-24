@@ -217,13 +217,14 @@ run with the default config.
 `FORM_PRIVATE_OVERLAY_FILE` accepts an absolute path to a JSON file outside
 the checkout. Its allowed fields are `name`, `scheme`, `ios.bundleIdentifier`,
 `ios.buildNumber`, `ios.infoPlist` encryption and transport security settings,
-and `extra.apiBaseUrl`, `extra.slotId`, `extra.experimentKey`, `extra.buildSha`.
+and `extra.apiBaseUrl`, `extra.siteUrl`, `extra.slotId`, `extra.experimentKey`,
+`extra.buildSha`.
 An overlay API origin is embedded in the built app. Keep that overlay on the
 private build host and omit it from public web exports and simulator jobs.
 
 The ship caller supplies `FORM_IOS_BUILD_NUMBER`, `FORM_IOS_BUNDLE_ID`,
 `FORM_IOS_APP_NAME`, `FORM_IOS_URL_SCHEME`, `FORM_SLOT_ID`,
-`FORM_EXPERIMENT_KEY` and `FORM_BUILD_SHA` to override overlay values. The
+`FORM_EXPERIMENT_KEY`, `FORM_BUILD_SHA` and `FORM_SITE_URL` to override overlay values. The
 same inputs must reach Expo prebuild and the archive's JavaScript bundle step.
 The ship caller owns monotonic build numbering and slot assignment for `main`
 and `exp-01` through `exp-10`. Xcode `Release` selects the native build
@@ -236,6 +237,16 @@ fingerprint and its input labels. Build number, slot, experiment, commit stamp
 and API origin can change without invalidating that fingerprint. Native identity
 and transport security settings do invalidate it. Settings and the offline
 sign-in screen expose the build stamp and a training service diagnostic.
+
+## Privacy, terms and support pages
+
+`apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:
+`FORM_LEGAL_NAME`, `FORM_CONTACT_EMAIL`, `FORM_SITE_URL` and `FORM_MINIMUM_AGE`. From that folder,
+`node build.mjs --public [output]` fails and lists any that are missing. Without `--public`, the pages mark each missing
+fact. The app reads the same `FORM_SITE_URL`. Without it, the app shows no policy links and no agreement sentence.
+
+The pages describe default behavior. A change that collects, sends or keeps something new must update
+`apps/form-website/src/policy-pages.mjs` too.
 
 ## Synthetic installed-app journeys
 

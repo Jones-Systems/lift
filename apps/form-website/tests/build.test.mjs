@@ -75,7 +75,7 @@ test('generated route graph contains real content with no missing local links or
   assert.ok(application.includes('/assets/variant-session.css'));
   assert.ok(application.includes('/assets/application-entry.mjs'));
   assert.ok(!application.includes('type="password"'));
-  for(const route of ['index.html','use-cases/index.html','account/index.html','privacy/index.html','body-preview/index.html','journal/index.html','editorial/index.html','campaigns/weight-loss/index.html','campaigns/after-illness/index.html','campaigns/clinician-cleared-injury/index.html','404.html'])assert.ok(files.has(route),route);
+  for(const route of ['index.html','use-cases/index.html','account/index.html','privacy/index.html','terms/index.html','support/index.html','preview-privacy/index.html','body-preview/index.html','journal/index.html','editorial/index.html','campaigns/weight-loss/index.html','campaigns/after-illness/index.html','campaigns/clinician-cleared-injury/index.html','404.html'])assert.ok(files.has(route),route);
   assert.ok(![...files].some(x=>x.startsWith('.')||x.includes('sources/')||x.includes('tests/')||x.endsWith('.ts')));
   for(const file of [...files].filter(x=>x.endsWith('.html'))){
    const html=await readFile(join(receipt.output,file),'utf8');
