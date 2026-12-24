@@ -274,7 +274,8 @@ for (const kind of ['add', 'edit', 'void']) test(`unknown ${kind} retains its re
 });
 
 for (const readback of ['failed', 'nonmatching']) test(`unknown set conflict with ${readback} readback retains its retry and blocks later commands`, async () => {
-  for (const [kind, code] of [['add', 'stale_revision'], ['edit', 'stale_revision'], ['void', 'stale_revision'],
+  // An add refused with a newer readback is settled: see the next test.
+  for (const [kind, code] of [...(readback === 'failed' ? [['add', 'stale_revision']] : []), ['edit', 'stale_revision'], ['void', 'stale_revision'],
     ['edit', 'set_voided'], ['void', 'set_voided']]) {
     let attempts = 0;
     const { read, calls } = fixture({
@@ -300,6 +301,30 @@ for (const readback of ['failed', 'nonmatching']) test(`unknown set conflict wit
     const request = args => kind === 'add' ? [args[0].id, args[0].revision, args[1], args[2]] : args;
     assert.deepEqual(headCalls(calls, kind).map(request), [request(first), request(first), request(first)]);
   }
+});
+
+for (const reopened of [false, true]) test(`an unknown add refused by a newer workout is sent under a new key with the same set number, before later commands${reopened ? ', also after an app kill' : ''}`, async () => {
+  const items = device(), sent = []; let revision = 4;
+  const addSet = async (value, set, key) => {
+    sent.push([value.revision, set, key]);
+    if (sent.length === 1) { revision = 8; throw unknown(); } // never arrived, and another device saved something
+    if (value.revision !== revision) throw stale();
+    return { set: { ...set, id: `set-${set.setNumber}`, revision: 1 }, sessionRevision: ++revision };
+  };
+  const overrides = { addSet, workout: async () => session({ revision }) };
+  let run = await launch(items, 'first', overrides);
+  run.read().logSet(draft(2)); await drain(); run.read().logSet(draft(3)); await drain();
+  assert.equal(sent.length, 1); await run.read().finish(); assert.equal(run.calls.complete.length, 0);
+  if (reopened) { run.unmount(); run = await launch(items, 'second', overrides, { initial: session({ revision }) }); }
+  else run.read().retryCommand('first-1');
+  await drain();
+  const [first, repeated, again, tail] = sent; assert.equal(sent.length, 4);
+  assert.deepEqual(first, [4, draft(2), 'first-1']); assert.deepEqual(repeated, first, 'the first request is always repeated exactly');
+  assert.deepEqual(again.slice(0, 2), [8, draft(2)]); assert.notEqual(again[2], 'first-1');
+  assert.deepEqual(tail, [9, draft(3), 'first-2']);
+  assert.deepEqual(run.read().session.sets.map(set => set.setNumber), [1, 2, 3]);
+  assert.equal(run.read().commands.length, 0); assert.equal(run.read().notice, null); assert.equal(items.values.size, 0);
+  await run.read().finish(); assert.equal(run.calls.complete[0][0].revision, 10);
 });
 
 for (const kind of ['add', 'edit', 'void']) test(`matching ${kind} readback settles the unknown head before dispatching the queued tail`, async () => {
@@ -491,6 +516,20 @@ test('source readback never treats absent legacy numeric fields as acknowledgeme
   }
 });
 
+test('a source set whose number is taken keeps its whole performance until the person adds it under the next number', async () => {
+  const theirs = { ...sourceDraft(2, 12), id: 'set-2', revision: 1 };
+  const { read, calls } = sourceFixture({ addSet: async (value, set) => {
+    if (set.setNumber === 2) throw new ApiError(409, 'set_number_exists', 'Exists');
+    return { set: { ...set, id: `set-${set.setNumber}`, revision: 1 }, sessionRevision: value.revision + 1 };
+  }, workout: async () => sourceSession({ revision: 5, sets: [sourcePerformed(), theirs] }) });
+  read().logSet(sourceDraft(2, 8)); await drain();
+  const [mine] = read().commands; assert.equal(mine.state.status, 'conflict'); assert.deepEqual(mine.payload.set, sourceDraft(2, 8));
+  assert.equal(read().session.sets[1].performance.reps, 12); assert.equal(read().notice.retryKey, mine.key);
+  read().retryCommand(mine.key); await drain();
+  assert.deepEqual(calls.add.map(([value, set]) => [value.revision, set]), [[4, sourceDraft(2, 8)], [5, sourceDraft(3, 8)]]);
+  assert.equal(read().commands.length, 0); assert.equal(read().notice, null);
+});
+
 test('source queue keeps malformed acknowledgement unknown and suppresses late effects after teardown', async () => {
   const pending = deferred(); let sends = 0;
   const { read, calls, unmount } = sourceFixture({ addSet: async () => {
@@ -652,7 +691,7 @@ test('the end of a sign-in keeps the stored commands for the same account', asyn
 });
 
 test('a lasting rejection of a resend is not stored, so it cannot block every later visit', async () => {
-  for (const [rejection, kept] of [[stale(), false], [new ApiError(422, 'invalid_set', 'Rejected'), false], [new ApiError(429, 'rate_limited', 'Slow down'), true]]) {
+  for (const [rejection, kept] of [[new ApiError(422, 'invalid_set', 'Rejected'), false], [new ApiError(429, 'rate_limited', 'Slow down'), true]]) {
     const items = device(), first = await launch(items, 'first', offline);
     first.read().logSet(draft(2)); await drain(); first.unmount();
     const again = await launch(items, 'second', { addSet: async () => { throw rejection; }, workout: async () => session({ revision: 8 }) });
