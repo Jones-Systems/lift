@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { writeLine } from '../safe-output.js';
 import type { CredentialMailInput, CredentialMailPort } from './mail.js';
 
 export const credentialMailConfiguration = z.object({
@@ -34,7 +35,7 @@ export function createCredentialMail(input: CredentialMailConfiguration, options
   fetcher?: typeof fetch; timeoutMs?: number; report?: (line: string) => void;
 } = {}): CredentialMailPort & { dispatch(input: CredentialMailInput): Promise<void> } {
   const config = credentialMailConfiguration.parse(input), provider = providers[config.provider];
-  const { fetcher = fetch, timeoutMs = 10_000, report = line => console.error(line) } = options;
+  const { fetcher = fetch, timeoutMs = 10_000, report = writeLine } = options;
   return Object.freeze({ status: () => 'configured_unverified' as const, async dispatch(message: CredentialMailInput) {
     const { subject, action, ignore } = copy[message.type];
     const text = `Use this code to ${action}:\n\n${message.otp}\n\nIt works for up to 10 minutes. ${ignore}\n`;
