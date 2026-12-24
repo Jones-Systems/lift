@@ -11,7 +11,7 @@ import { guardedSave, useBusy } from '../shared/commands';
 import { COPY, errorCopy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
-import { Gutter, Nav, Notice, PlainAction, Screen, Section, Spinner, Subtitle, Title, Txt, selectionHaptic } from '../shared/ui';
+import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, Subtitle, Title, Txt, selectionHaptic } from '../shared/ui';
 import { useTextScale } from '../../variants/a/theme';
 
 type Fields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
@@ -36,6 +36,7 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
   const [fields, setFields] = useState<Fields | null>(null);
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
+  const [leaving, setLeaving] = useState(false);
   const advanced = appMode === 'advanced';
 
   const load = async () => {
@@ -54,7 +55,12 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
   const byId = useMemo(() => new Map<string, Cue>((current?.availableCues ?? []).map((c) => [c.id, c])), [current]);
   const dirty = !!current && !!fields && JSON.stringify(normalizeCues(current)) !== JSON.stringify(fields);
 
+  // Once cues are loaded, only an unconfirmed save leaves a retry on the banner.
+  const unconfirmed = !!banner?.retry;
+  const back = () => { if (dirty) setLeaving(true); else onBack(); };
+
   const settle = (result: SaveResult<CuePreferences>) => {
+    setLeaving(false); // any problem is explained on the screen underneath
     switch (result.status) {
       case 'saved': setCurrent(result.value); setFields(normalizeCues(result.value)); onBack(); return;
       case 'stale': setCurrent(result.latest); setBanner({ kind: 'info', text: COPY.stale }); return; // local edits kept
@@ -95,7 +101,7 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
 
   return (
     <Screen testID="screen-cues"
-      nav={<Nav back={backLabel} onBack={onBack} trailing={dirty
+      nav={<Nav back={backLabel} onBack={back} trailing={dirty
         ? <PlainAction label="Done" captureId="a-cues-done" chevron={null} placement="trailing" disabled={busy} onPress={() => void save()} />
         : <PlainAction label="Done" captureId="a-cues-done" chevron={null} placement="trailing" onPress={onBack} />} />}>
       <Gutter>
@@ -165,6 +171,16 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
           ) : null}
         </>
       )}
+      <Sheet visible={leaving} title="Save your cue changes?" onClose={() => setLeaving(false)} testID="a-cues-leave" closeTestID="a-cues-leave-close"
+        actions={<>
+          <PrimaryAction label="Save" captureId="a-cues-leave-save" loading={busy} onPress={() => void save()} />
+          <PlainAction label="Discard" captureId="a-cues-leave-discard" tone="ink" chevron={null} placement="centered" disabled={busy} onPress={onBack} />
+          <PlainAction label="Keep editing" captureId="a-cues-leave-keep" chevron={null} placement="centered" onPress={() => setLeaving(false)} />
+        </>}>
+        <Txt role="body" tone="secondary">{unconfirmed
+          ? 'Your last save couldn’t be confirmed, so some changes may already be saved.'
+          : `You changed your cues for ${exerciseName} and haven’t saved them.`}</Txt>
+      </Sheet>
     </Screen>
   );
 }
