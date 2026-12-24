@@ -18,7 +18,7 @@ import {
 import { TC, trainingErrorCopy } from './copy';
 import {
   displayLoad, formatNumber, kgFromDisplay, keptCues, loadLabel, loadStep, nextSetNumber, orderedOccurrences, plannedSets, plural,
-  repsRange, sessionTotals, setsOf, toServerError, type Remote,
+  repsRange, sessionTotals, setsOf, starredCues, toServerError, type Remote,
 } from './model';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
@@ -27,7 +27,7 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Draft = { occurrenceId: string; reps: number; weightKg: number };
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, movement = null }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
@@ -36,6 +36,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   stats: Stats | null;
   onLeave: () => void;
   onOpenCues: (exerciseId: string) => void;
+  /** Changes when cues were edited elsewhere, so this screen reads them again. */
+  cueEdits?: number;
   /** Form Check seams; absent means no Check form entry is shown. */
   movement?: MovementPorts | null;
 }) {
@@ -53,7 +55,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const [editing, setEditing] = useState<PerformedSet | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
-  const cues = useCues(resources, occurrence?.exerciseId ?? null);
+  const cues = useCues(resources, occurrence?.exerciseId ?? null, cueEdits);
   const voidAvailable = typeof resources.voidSet === 'function';
   const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
   const active = session.status === 'active';
@@ -112,7 +114,12 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const best = advanced ? stats?.byExercise.find((b) => b.exerciseId === occurrence.exerciseId) : undefined;
   const totals = sessionTotals(session);
   const required = exercise?.requiredConstraints ?? [];
-  const cueTexts = cues.status === 'ready' ? keptCues(cues.value) : [];
+  const kept = cues.status === 'ready' ? keptCues(cues.value) : [];
+  const starred = cues.status === 'ready' ? starredCues(cues.value) : [];
+  // Without a star the first kept cue stands in, and the person is invited to choose.
+  const shownCues = starred.length ? starred : kept.slice(0, 1);
+  const otherCues = kept.filter((text) => !shownCues.includes(text));
+  const chooseCue = cues.status === 'ready' && !!cues.value.primary && !starred.length && kept.length > 0;
 
   const fields = finishUnresolved ? (
     <Txt role="bodyStrong" testID="a-workout-held">
@@ -186,7 +193,13 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         {!advanced && !large ? <Gutter style={s.gap24}><Art /></Gutter> : null}
         <Section tight>
           {requiredBlock}
-          {!advanced && cueTexts[0] ? <Txt role="body" testID="a-workout-cue">{cueTexts[0]}</Txt> : null}
+          {shownCues.length ? (
+            <View style={s.cues} testID="a-workout-cues">
+              <Txt role="sectionTitle" testID="a-workout-cue">{shownCues[0]}</Txt>
+              {shownCues[1] ? <Txt role="body" testID="a-workout-cue-second">{shownCues[1]}</Txt> : null}
+              {chooseCue ? <PlainAction label={TC.chooseCue} captureId="a-workout-choose-cue" onPress={() => onOpenCues(occurrence.exerciseId)} /> : null}
+            </View>
+          ) : null}
           <Txt role="bodyStrong" testID="a-workout-target">
             {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${loadLabel(target.targetKg, loadUnit)}`}
           </Txt>
@@ -236,10 +249,10 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         ) : null}
         {advanced ? (
           <Section tight>
-            {cueTexts.length ? (
+            {otherCues.length ? (
               <View style={s.cues}>
-                <Txt role="bodyStrong">Cues</Txt>
-                {cueTexts.map((text, i) => <Txt key={text} role="body">{`${i + 1}. ${text}`}</Txt>)}
+                <Txt role="bodyStrong">Other cues</Txt>
+                {otherCues.map((text) => <Txt key={text} role="body">{text}</Txt>)}
               </View>
             ) : null}
             <PlainAction label="Cue settings" captureId="a-cue-settings" onPress={() => onOpenCues(occurrence.exerciseId)} />
@@ -297,19 +310,20 @@ function firstOpen(session: WorkoutSession): string | null {
 }
 
 /** Cue preferences for the focused movement, fetched lazily. A failed load simply shows no personal cue. */
-function useCues(resources: FormResources, exerciseId: string | null): Remote<CuePreferences> {
+function useCues(resources: FormResources, exerciseId: string | null, edits = 0): Remote<CuePreferences> {
   const [byId, setById] = useState<Record<string, Remote<CuePreferences>>>({});
+  const entry = `${edits}:${exerciseId}`;
   useEffect(() => {
-    if (!exerciseId || (byId[exerciseId] && byId[exerciseId].status !== 'loading')) return;
+    if (!exerciseId || (byId[entry] && byId[entry].status !== 'loading')) return;
     let alive = true;
-    setById((m) => ({ ...m, [exerciseId]: { status: 'loading' } }));
+    setById((m) => ({ ...m, [entry]: { status: 'loading' } }));
     resources.cues(exerciseId)
-      .then((value) => { if (alive) setById((m) => ({ ...m, [exerciseId]: { status: 'ready', value, refreshing: false, refreshError: null } })); })
-      .catch((error) => { if (alive) setById((m) => ({ ...m, [exerciseId]: { status: 'error', error: toServerError(error) } })); });
+      .then((value) => { if (alive) setById((m) => ({ ...m, [entry]: { status: 'ready', value, refreshing: false, refreshError: null } })); })
+      .catch((error) => { if (alive) setById((m) => ({ ...m, [entry]: { status: 'error', error: toServerError(error) } })); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exerciseId, resources]);
-  return exerciseId ? byId[exerciseId] ?? { status: 'loading' } : { status: 'loading' };
+  }, [entry, resources]);
+  return exerciseId ? byId[entry] ?? { status: 'loading' } : { status: 'loading' };
 }
 
 /* ---------------- edit-set sheet with Remove (active sessions only) ---------------- */

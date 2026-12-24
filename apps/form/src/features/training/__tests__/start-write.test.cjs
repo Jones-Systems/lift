@@ -81,6 +81,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : unexpected(name))
     : unexpected(name));
   const resources = {
+    api: { baseURL: 'https://form.synthetic.invalid' },
     history: async () => { calls.history++; return { items: [session('existing-session')], nextBefore: null }; },
     stats: async () => ({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [] }),
     startWorkout: (value, commandKey) => {
@@ -96,7 +97,8 @@ function fixture(startWorkout, accountId = 'account-1') {
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
-    movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => null });
+    movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => null,
+    shortChoiceStore: () => null, useShortSession: () => ({ offered: false, short: null, choose() {}, clear() {} }) });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
   return { calls, plans, ctx, read, start, writes: () => writes,

@@ -20,6 +20,7 @@ import {
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
 import { pendingSetStore } from './pendingSets';
+import { shortChoiceStore, useShortSession } from './shortSession';
 import { useWorkout, useSourceWorkout } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
 import { WorkoutScreen } from './WorkoutScreen';
@@ -38,7 +39,7 @@ const foregroundRestTiming: RestTiming = {
 type Tab = 'today' | 'workout' | 'coach' | 'progress';
 type SessionBack = 'History' | 'Progress' | 'Trends';
 type ProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'trends' } | { name: 'session'; id: string; back: SessionBack };
-export type TrainingStartCommand = PendingCommand<{ planId: string; expectedPlanRevision: number }> & { plan: StoredPlan };
+export type TrainingStartCommand = PendingCommand<{ planId: string; expectedPlanRevision: number; itemIds?: readonly string[] }> & { plan: StoredPlan };
 export type SourceTrainingSlotContext = {
   kind: 'navigation'; tab: Tab; route: Exclude<ProgressRoute, { name: 'trends' }>;
   plans: readonly StoredPlan[]; selectedPlan: SourcePlan | null; start: TrainingStartCommand | null;
@@ -136,6 +137,9 @@ function TrainingHome(ctx: TrainingProps) {
   const startCommand = useRef<TrainingStartCommand | null>(null);
   const startFlight = useRef(false);
   const startKey = useCommandKey();
+  const [shortStore] = useState(() => shortChoiceStore({ baseURL: resources.api.baseURL, accountId: account.accountId }));
+  const shortSession = useShortSession({ store: shortStore, plan: ctx.activePlan, isCurrentSession: ctx.isCurrentSession });
+  const shortLocked = start?.state.status === 'pending' || start?.state.status === 'unknown';
   const acquisition = useRef<Promise<SourceTrainingResources> | null>(null);
   const port = useRef<SourceTrainingResources | null>(null);
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -238,9 +242,10 @@ function TrainingHome(ctx: TrainingProps) {
     setStart({ ...sent, state: { status: 'pending' } });
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
-      const session = await source.startWorkout(sent.plan, sent.key);
+      const session = await source.startWorkout(sent.plan, sent.key, sent.payload.itemIds);
       if (!isCurrent()) return;
-      startCommand.current = null; startKey.settle(); setStart(null); displaySession(session); void loadHistory();
+      startCommand.current = null; startKey.settle(); setStart(null); if (sent.payload.itemIds) shortSession.clear();
+      displaySession(session); void loadHistory();
     } catch (error) {
       if (!isCurrent()) return;
       const e = failed(error);
@@ -253,12 +258,13 @@ function TrainingHome(ctx: TrainingProps) {
       if (!retry && (e.code === 'plan_archived' || e.code === 'stale_revision')) void latest.current.reload();
     } finally { startFlight.current = false; }
   };
-  const startPlan = (plan: StoredPlan) => {
+  const startPlan = (plan: StoredPlan, itemIds?: readonly string[]) => {
     if (!isCurrent() || startFlight.current || startCommand.current || activeOwner.current || resumeFlight.current) return;
     let captured: StoredPlan;
     try { captured = freezePlan(plan); } catch { return; }
     if (captured.archived) return;
-    const payload = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
+    const payload = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision,
+      ...(itemIds ? { itemIds: Object.freeze([...itemIds]) } : {}) });
     void sendStart({ plan: captured, payload, key: startKey.keyFor(payload), state: { status: 'pending' } }, false);
   };
   const retryStart = () => {
@@ -362,11 +368,14 @@ function TrainingHome(ctx: TrainingProps) {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession}
       history={legacyPages} stats={numericStats} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
-      onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} />;
+      onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises}
+      short={shortSession.short} shortOffered={shortSession.offered} shortLocked={shortLocked}
+      onShorten={() => { if (isCurrent()) shortSession.choose(); }} onRestore={() => { if (isCurrent()) shortSession.clear(); }} />;
   } else if (tab === 'workout') {
     screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} exercises={exercises} active={activeRemote}
       selectedId={selectedPlan} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
-      onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans} onRetryLoad={() => void loadHistory()} />;
+      onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans} onRetryLoad={() => void loadHistory()}
+      short={shortSession.short} shortLocked={shortLocked} onRestore={() => { if (isCurrent()) shortSession.clear(); }} />;
   } else if (route.name === 'history') {
     screen = <HistoryScreen appMode={appMode} pages={legacyPages} more={more} loadUnit={loadUnit} onBack={popProgress}
       onOpen={(id) => openDetail(id, 'History')} onLoadMore={() => void loadMore()} onRefresh={() => void loadHistory()} onStartWorkout={() => setTab('workout')} />;
@@ -458,7 +467,7 @@ function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthentic
   // Leaving cannot discard a queued command or an unresolved completion key.
   const unresolved = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
-    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')}
+    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
     movement={movement} />;
 }
 

@@ -1,7 +1,7 @@
 // cues (form-onboarding v1): required constraints are read-only; personal cues can be kept, rejected, reordered
 // and marked for new wording. No wording generator or voice-command interpreter exists (cues.voice-review deferred).
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { AppMode, Cue, CuePreferences } from '../../api/domain';
@@ -14,7 +14,10 @@ import { L, t } from '../shared/tokens';
 import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, Subtitle, Title, Txt, selectionHaptic } from '../shared/ui';
 import { useTextScale } from '../../variants/a/theme';
 
-type Fields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
+type Fields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'> & { primary: string[] };
+/** The API enforces the same limit. */
+const MAX_STARS = 2;
+const NARROW_WIDTH = 375;
 /** settings-training v2 copy.md cues.basic_footnote (Basic is read-only text; DGR-002). */
 const CUES_BASIC_FOOTNOTE = 'To reorder or hide cues, switch to Advanced in Settings.';
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
@@ -25,18 +28,22 @@ export function normalizeCues(prefs: CuePreferences): Fields {
   const order = prefs.order.filter((id) => prefs.kept.includes(id));
   for (const id of prefs.kept) if (!order.includes(id)) order.push(id);
   for (const cue of prefs.availableCues) if (!order.includes(cue.id) && !rejected.includes(cue.id)) order.push(cue.id);
-  return { kept: [...order], order, rejected, replacementRequested: prefs.replacementRequested.filter((id) => order.includes(id)) };
+  return { kept: [...order], order, rejected, replacementRequested: prefs.replacementRequested.filter((id) => order.includes(id)),
+    primary: (prefs.primary ?? []).filter((id) => order.includes(id)) };
 }
 
-export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, appMode, onBack, onUnauthenticated }: {
+export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, appMode, onBack, onUnauthenticated, onSaveAttempted }: {
   resources: FormResources; exerciseId: string; exerciseName: string; backLabel: string; appMode: AppMode;
   onBack: () => void; onUnauthenticated: () => void;
+  /** Runs after every save that reached a result, including one that could not be confirmed. */
+  onSaveAttempted?: () => void;
 }) {
   const [current, setCurrent] = useState<CuePreferences | null>(null);
   const [fields, setFields] = useState<Fields | null>(null);
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const [leaving, setLeaving] = useState(false);
+  const [starLimit, setStarLimit] = useState(false);
   const advanced = appMode === 'advanced';
 
   const load = async () => {
@@ -60,6 +67,7 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
   const back = () => { if (dirty) setLeaving(true); else onBack(); };
 
   const settle = (result: SaveResult<CuePreferences>) => {
+    onSaveAttempted?.();
     setLeaving(false); // any problem is explained on the screen underneath
     switch (result.status) {
       case 'saved': setCurrent(result.value); setFields(normalizeCues(result.value)); onBack(); return;
@@ -77,15 +85,24 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
     if (!current || !fields) return;
     setBanner(null);
     const base = current;
-    const body: Fields = { ...fields, kept: [...fields.order] };
+    const { primary, ...rest } = fields;
+    // An API that does not report stars would refuse the field.
+    const body = { ...rest, kept: [...fields.order], ...(base.primary ? { primary } : {}) };
     settle(await (attempt ?? (() => guardedSave(() => resources.saveCues(base, body), () => resources.cues(exerciseId))))());
   });
 
-  const edit = (fn: (f: Fields) => Fields) => setFields((f) => (f ? fn(f) : f));
+  const edit = (fn: (f: Fields) => Fields) => { setStarLimit(false); setFields((f) => (f ? fn(f) : f)); };
   const reject = (id: string) => edit((f) => ({
     order: f.order.filter((x) => x !== id), kept: f.kept.filter((x) => x !== id),
     rejected: [...f.rejected, id], replacementRequested: f.replacementRequested.filter((x) => x !== id),
+    primary: f.primary.filter((x) => x !== id),
   }));
+  const star = (id: string) => {
+    if (!fields || !current?.primary) return;
+    if (!fields.primary.includes(id) && fields.primary.length >= MAX_STARS) { setStarLimit(true); return; }
+    selectionHaptic();
+    edit((f) => ({ ...f, primary: f.primary.includes(id) ? f.primary.filter((x) => x !== id) : [...f.primary, id] }));
+  };
   const restore = (id: string) => edit((f) => ({ ...f, rejected: f.rejected.filter((x) => x !== id), order: [...f.order, id], kept: [...f.kept, id] }));
   const requestNew = (id: string) => edit((f) => (f.replacementRequested.includes(id) ? f : { ...f, replacementRequested: [...f.replacementRequested, id] }));
   const cancelNew = (id: string) => edit((f) => ({ ...f, replacementRequested: f.replacementRequested.filter((x) => x !== id) }));
@@ -130,7 +147,11 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
             </View>
           </Section>
           <Section>
-            <Txt role="bodyStrong">Your cues</Txt>
+            <View style={s.label}>
+              <Txt role="bodyStrong">Your cues</Txt>
+              <Txt role="meta" tone="secondary" testID="a-cues-star-help">{current.primary ? COPY.starHelp : COPY.starUnavailable}</Txt>
+            </View>
+            {starLimit ? <Notice kind="info" text={COPY.starLimit} announce /> : null}
             <View testID="a-cues-mine" accessibilityRole="list">
               {fields.order.map((id, i) => {
                 const cue = byId.get(id);
@@ -140,6 +161,7 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
                   <View key={id}>
                     <CueRow cue={cue} index={i} count={fields.order.length} advanced={advanced} requested={requested}
                       last={i === fields.order.length - 1 && !requested}
+                      starred={fields.primary.includes(id)} onStar={current.primary ? () => star(id) : null}
                       onMove={(to) => move(i, to)} onReject={() => reject(id)} onReplace={() => requestNew(id)} />
                     {requested ? (
                       <View testID="a-cue-proposal" style={s.proposal}>
@@ -186,11 +208,14 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
 }
 
 /** OB-09 CueRow (mine): grip + order + text + visible Replace. Basic presentation shows the text only (DGR-002). */
-function CueRow({ cue, index, count, advanced, requested, last, onMove, onReject, onReplace }: {
-  cue: Cue; index: number; count: number; advanced: boolean; requested: boolean; last: boolean;
+function CueRow({ cue, index, count, advanced, requested, last, starred, onStar, onMove, onReject, onReplace }: {
+  cue: Cue; index: number; count: number; advanced: boolean; requested: boolean; last: boolean; starred: boolean; onStar: (() => void) | null;
   onMove: (to: number) => void; onReject: () => void; onReplace: () => void;
 }) {
   const { large } = useTextScale();
+  // Beside the star, a small phone has no room for the text and Replace on one line.
+  const narrow = useWindowDimensions().width < NARROW_WIDTH;
+  const stacked = large || (advanced && narrow);
   const dragY = useSharedValue(0);
   const swipeX = useSharedValue(0);
   const lifted = useSharedValue(0);
@@ -224,32 +249,40 @@ function CueRow({ cue, index, count, advanced, requested, last, onMove, onReject
   ];
 
   const content = (
-    <Reanimated.View testID={`a-cue-${index + 1}`} accessible accessibilityLabel={advanced ? `${index + 1}. ${cue.text}` : cue.text}
-      accessibilityActions={advanced ? actions : []}
-      onAccessibilityAction={(e) => {
-        switch (e.nativeEvent.actionName) {
-          case 'moveUp': onMove(index - 1); break;
-          case 'moveDown': onMove(index + 1); break;
-          case 'remove': onReject(); break;
-          case 'replace': onReplace(); break;
-        }
-      }}
-      style={[s.row, (last || requested) && s.rowLast, advanced && rowStyle]}>
-      {advanced ? (
-        <GestureDetector gesture={drag}>
-          <View style={[s.grip, large && s.topAligned]} accessibilityLabel="Reorder" accessibilityRole="button">
-            <Icon name="grip-vertical" size={L.icon.standard} color={t.color.secondary} />
-          </View>
-        </GestureDetector>
-      ) : null}
-      {advanced ? <Txt role="sectionTitle" style={[s.ord, large && s.ordLarge]} accessibilityElementsHidden importantForAccessibility="no">{String(index + 1)}</Txt> : null}
-      <View style={[s.main, large && s.mainLarge]}>
-        <Txt role="body" style={[s.text, large && s.textLarge]}>{cue.text}</Txt>
-        {advanced && !requested ? (
-          <PlainAction label="Replace" captureId={`a-cue-replace-${index + 1}`} chevron={null} onPress={onReplace}
-            accessibilityLabel={`Replace: ask for new wording of “${cue.text}”`} style={large ? s.replaceLarge : s.replace} />
+    <Reanimated.View style={[s.row, (last || requested) && s.rowLast, advanced && rowStyle]}>
+      <View testID={`a-cue-${index + 1}`} accessible accessibilityLabel={advanced ? `${index + 1}. ${cue.text}` : cue.text}
+        accessibilityActions={advanced ? actions : []}
+        onAccessibilityAction={(e) => {
+          switch (e.nativeEvent.actionName) {
+            case 'moveUp': onMove(index - 1); break;
+            case 'moveDown': onMove(index + 1); break;
+            case 'remove': onReject(); break;
+            case 'replace': onReplace(); break;
+          }
+        }}
+        style={s.cue}>
+        {advanced ? (
+          <GestureDetector gesture={drag}>
+            <View style={[s.grip, large && s.topAligned]} accessibilityLabel="Reorder" accessibilityRole="button">
+              <Icon name="grip-vertical" size={L.icon.standard} color={t.color.secondary} />
+            </View>
+          </GestureDetector>
         ) : null}
+        {advanced ? <Txt role="sectionTitle" style={[s.ord, large && s.ordLarge]} accessibilityElementsHidden importantForAccessibility="no">{String(index + 1)}</Txt> : null}
+        <View style={[s.main, stacked && s.mainLarge]}>
+          <Txt role="body" style={[s.text, stacked && s.textLarge]}>{cue.text}</Txt>
+          {advanced && !requested ? (
+            <PlainAction label="Replace" captureId={`a-cue-replace-${index + 1}`} chevron={null} onPress={onReplace}
+              accessibilityLabel={`Replace: ask for new wording of “${cue.text}”`} style={stacked ? s.replaceLarge : s.replace} />
+          ) : null}
+        </View>
       </View>
+      {/* Outside the row's own accessible element, so a screen reader can reach it. */}
+      <Pressable testID={`a-cue-star-${index + 1}`} accessibilityRole="button" accessibilityLabel={`Star “${cue.text}”`}
+        accessibilityState={{ selected: starred, disabled: !onStar }} disabled={!onStar} onPress={onStar ?? undefined}
+        style={[s.star, large && s.topAligned]}>
+        <Icon name="star" filled={starred} color={!onStar ? t.color.line : starred ? t.color.action : t.color.secondary} />
+      </Pressable>
     </Reanimated.View>
   );
   return advanced ? <GestureDetector gesture={swipe}>{content}</GestureDetector> : content;
@@ -274,6 +307,8 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.cue.minHeight,
     borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
+  cue: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
+  star: { width: L.cue.handleTarget, height: L.cue.handleTarget, alignItems: 'center', justifyContent: 'center', marginRight: -t.space.s12 },
   rowLast: { borderBottomWidth: 0 },
   lock: { width: L.cue.handleTarget, height: L.cue.handleTarget, alignItems: 'center', justifyContent: 'center', marginLeft: -t.space.s12 },
   grip: { width: L.cue.handleTarget, height: L.cue.handleTarget, alignItems: 'center', justifyContent: 'center', marginLeft: -t.space.s12 },

@@ -3,8 +3,10 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { CuesGallery } from '../features/cues/CuesGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { TrendsGallery } from '../features/progress/TrendsGallery';
+import { ShortSessionGallery } from '../features/training/ShortSessionGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 
 export type GalleryPage = Readonly<{
@@ -32,6 +34,18 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Trends',
     description: 'Training totals, streak, records, one movement and muscle groups, in every loading and failure state.',
     Component: TrendsGallery,
+  },
+  {
+    id: 'cues',
+    title: 'Starred cues',
+    description: 'Up to two starred cues for one movement, and an API that cannot save stars yet.',
+    Component: CuesGallery,
+  },
+  {
+    id: 'short-session',
+    title: 'Short workout',
+    description: 'Today with a plan that can be cut to about 20 minutes, and one that cannot.',
+    Component: ShortSessionGallery,
   },
 ];
 
