@@ -19,6 +19,7 @@ apps/form/tests/renderer/policy-links.test.tsx
 apps/form/tests/renderer/runtime-auth.test.tsx
 apps/form/tests/renderer/settings-details.test.tsx
 apps/form/tests/renderer/settings-privacy.test.tsx
+apps/form/tests/renderer/settings-reminders.test.tsx
 apps/form/tests/renderer/signed-out-recovery.test.tsx
 apps/form/tests/renderer/starter-recovery.test.tsx
 apps/form/tests/renderer/toast.test.tsx
