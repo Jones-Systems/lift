@@ -1,0 +1,3 @@
+services/api/tests/domain-features/cardio/cardio.test.ts
+services/api/tests/domain-features/cardio/follow-through.test.ts
+services/api/tests/domain-features/cardio/informative.test.ts

@@ -1,0 +1,1 @@
+services/api/tests/wearables/canonical-consumer/canonical-consumer.test.mjs

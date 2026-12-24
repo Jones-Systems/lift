@@ -160,6 +160,7 @@ test('a lock releases the sign-in screen even if Google never completes, without
     '../shared/copy': load(compile('../../features/shared/copy.ts'), { '../../api/client': transport }),
     '../shared/ui': new Proxy({}, { get: (_, name) => name }),
     './NativeSignInButtons': { loadNativeSignInButtons: async () => 'NativeButtons' },
+    './ForgotPasswordScreen': { ForgotPasswordScreen: 'ForgotPasswordScreen', passwordRecoveryAvailable: () => false },
   });
   const apple = Promise.withResolvers();
   let authenticated = 0;

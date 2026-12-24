@@ -21,6 +21,8 @@ import type { SourceTrainingRenderer } from './training';
 import type { createContextConfirmation, ContextConfirmationResult } from '../integration/contextConfirmation';
 import type { SavedFirstPlanDestination } from '../integration/savedFirstPlanDestination';
 import type { ReviewedSpeechText, SpeechAvailability, SpeechDraft, SpeechPermissions } from '../native/speech.types';
+import type { ReminderPermission } from '../reminders/port';
+import type { ReminderChoice } from '../reminders/schedule';
 
 export type { AppMode, StandardCoachingSession, ManualProgressController };
 
@@ -85,6 +87,17 @@ export type FormAccountAppProps = {
 
 export type SessionAction = 'revokeOtherSessions' | 'revokeAllSessions';
 
+/** Reminders seam for Settings. requestPermission shows the system prompt only when undetermined. */
+export type SettingsReminders = {
+  permission(): Promise<ReminderPermission>;
+  requestPermission(): Promise<ReminderPermission>;
+  openSettings(): Promise<void>;
+  /** The days and time picked on this phone, or null when none are. */
+  loadChoice(accountId: string): Promise<ReminderChoice | null>;
+  /** Stores the choice and moves any scheduled reminders to it. Rejects when either step fails. */
+  saveChoice(accountId: string, choice: ReminderChoice): Promise<void>;
+};
+
 export type PlanDraft = Pick<Plan, 'name' | 'minutes' | 'items'>;
 export type FirstPlanCommand = FormResources['createFirstPlan'];
 
@@ -143,11 +156,20 @@ export type SettingsSlotContext = {
   openFeatureRequests?: () => void;
   /** Body lane privacy summary; absent → unavailable. Settings displays it and never interprets body data. */
   bodyPrivacy?: BodyPrivacySummary;
+  /**
+   * Local workout reminders. Absent: the reminders row stays a read-only preference fact. Settings asks for permission
+   * and edits the choices; the runtime owns the device schedule.
+   */
+  reminders?: SettingsReminders;
   openBodyChoice?: (row: 'photos' | 'derived' | 'improvement') => void;
 };
 
 export type AccountSecuritySlotContext = SettingsSlotContext & {
   credentials: CredentialsPort;
+  /** Fresh account settings; null when they could not be read. A rejected session signs the shell out. */
+  readSettings(): Promise<AccountSettings | null>;
+  /** Back to Settings. Re-reads the account when `refresh` is set or the session was replaced; false means that read failed. */
+  leave(refresh: boolean): Promise<boolean>;
   sessionGeneration: string;
   isCurrentSession(): boolean;
   onSignedOut(): void;
