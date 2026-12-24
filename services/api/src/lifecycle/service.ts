@@ -29,7 +29,7 @@ export const exportRequest = z.object({ grant: secretSchema }).strict();
 type RequestRow = { id: string; account_id: string; command_key: string; intent_hash: string; phase: string;
  requested_at_ms: number; disabled_at_ms: number | null; local_purged_at_ms: number | null; status_token_hash: string; status_token_expires_at_ms: number };
 export const deletionCategories = Object.freeze(['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community']);
-const localCoreTables = ['command_receipts', 'transcription_attempts', 'set_revisions', 'performed_sets', 'session_occurrences',
+export const localCoreTables = ['command_receipts', 'transcription_attempts', 'set_revisions', 'performed_sets', 'session_occurrences',
   'workout_sessions', 'plan_item_ids', 'plan_revisions', 'plans', 'document_revisions', 'documents', 'entitlement_grants'];
 
 /** What only a server that finishes whole-account deletions turns on: a last check inside the closing transaction,

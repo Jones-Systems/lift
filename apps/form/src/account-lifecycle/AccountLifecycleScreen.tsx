@@ -53,7 +53,7 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
     </Section> : null}
     {context.recoveryOnly ? null : <Section>
       <Txt role="sectionTitle">What is deleted</Txt>
-      <Txt role="body">Your name, email address and password. Your profile, plans, workouts, body measurements, body scans, form checks and other training data.</Txt>
+      <Txt role="body">Your name, email address and password. Your profile, plans, workouts, body measurements, body scans, form checks, imported Apple Health data and other training data.</Txt>
       <Txt role="sectionTitle">What is kept</Txt>
       {kept.map(text => <Txt key={text} role="body">{text}</Txt>)}
     </Section>}
@@ -81,6 +81,12 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
       <PrimaryAction label="Check deletion status" captureId="lifecycle-status-check" disabled={pending}
         onPress={() => { clearInputs(); void controller?.checkStatus(); }} />
     </Section> : null}
+    {state?.canClearDevice ? <Section>
+      <Txt role="sectionTitle">Clear this phone</Txt>
+      <Txt role="body">If your account is deleted, you can remove what this phone still keeps for it: workout sets it never sent, reminders and its Apple Health reading position. If your account isn’t deleted, sign in instead, or you’ll lose those sets.</Txt>
+      <PrimaryAction label="Clear this phone" captureId="lifecycle-clear-device" disabled={pending}
+        onPress={() => { void controller?.clearDevice(); }} />
+    </Section> : null}
     {state?.receipt ? <Receipt receipt={state.receipt} current={state.receiptCurrent} /> : null}
   </Screen>;
 }
@@ -101,8 +107,8 @@ const kept = [
   'Older server backups. There is no set date for clearing them yet.',
   'Your email address on the invite list, if you were invited, until we remove it.',
   'The deletion request on this device, so you can check progress. It can stay after you remove the app.',
-  'Workout sets that another phone never sent. They stay on that phone.',
-  'If the app closes before it’s done, workout sets this phone never sent stay here until you check the deletion status.',
+  'Workout sets and Apple Health readings that another phone never sent. They stay on that phone.',
+  'If the app closes before it’s done, workout sets and reminders on this phone stay until you check the deletion status.',
 ];
 const outcomes: Record<string, string> = { complete: 'Deleted', retained: 'Kept', not_applicable: 'Nothing saved' };
 const categories = new Map(Object.entries({
@@ -110,7 +116,7 @@ const categories = new Map(Object.entries({
   purchase_proofs: 'Purchase records', auth_identity: 'Name, email and sign-in', backups: 'Older server backups',
   providers: 'Apple and Google sign-in', bodyScans: 'Body scans', movementAssessments: 'Form checks', activity: 'Activity', community: 'Community', body: 'Body measurements',
   bugIntake: 'Issue reports', progressComparison: 'Progress comparisons', trainingFeedback: 'Training feedback',
-  usage_limits: 'Usage records',
+  usage_limits: 'Usage records', wearables: 'Apple Health data',
 }));
 function Receipt({ receipt, current }: { receipt: DeletionReceipt; current: boolean }) {
   return <Section>

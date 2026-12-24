@@ -8,7 +8,7 @@ import { moduleMigrations } from '../runtime-modules/migrations.js';
 import { syncDirectory } from '../runtime-modules/files.js';
 import { witnessPath } from '../configuration.js';
 import { ledgerBindingTable } from './account-deletion.js';
-import { ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
+import { assertLedgerCustody, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
 
 type Configuration = Readonly<{ ledgerPath: string; acceptRequests: boolean }>;
 type Closure = { accountId: string; epoch: number; sequence: number };
@@ -38,7 +38,8 @@ function writeWitness(dbPath: string, witness: Witness): void {
 /** What the main database already knows about deletion. */
 function recorded(dbPath: string): Readonly<{ ledger: string | null; closures: readonly Closure[] }> {
   if (!existsSync(dbPath)) return { ledger: null, closures: [] };
-  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  // Writable, although nothing is written here: SQLite can then finish or undo a write that a crash interrupted.
+  const db = new Database(dbPath, { fileMustExist: true });
   try {
     const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
     return { ledger: has(ledgerBindingTable) ? db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() as string | undefined ?? null : null,
@@ -55,7 +56,7 @@ function createLedger(path: string): void {
     const db = new Database(draft);
     try {
       chmodSync(draft, 0o600);
-      db.pragma('journal_mode = DELETE'); db.pragma('synchronous = FULL');
+      db.pragma('journal_mode = DELETE'); db.pragma('synchronous = EXTRA');
       db.transaction(() => { db.exec(suppressionLedgerSchema); db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(randomUUID()); }).immediate();
     } finally { db.close(); }
     linkSync(draft, path);
@@ -63,7 +64,9 @@ function createLedger(path: string): void {
   syncDirectory(directory);
 }
 function ledgerIdentity(path: string): string {
-  const db = new Database(path, { readonly: true, fileMustExist: true });
+  assertLedgerCustody(path);
+  // Writable for the same reason. A read-only connection cannot open a ledger whose last write was interrupted.
+  const db = new Database(path, { fileMustExist: true });
   try { return z.uuid().parse(db.prepare('SELECT identity FROM suppression_authority').pluck().get()); }
   catch { throw new Error('The account deletion ledger cannot be read.'); }
   finally { db.close(); }
@@ -97,6 +100,8 @@ export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerP
   const { id, ledger } = openLedger(configuration.ledgerPath, dbPath, witness);
   try {
     const closedAccounts = ledger.currentSequence();
+    // An earlier set-up may have stopped before the new ledger's name was safely on disk.
+    syncDirectory(dirname(configuration.ledgerPath));
     mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
     writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
     return Object.freeze({ created, closedAccounts });
@@ -116,7 +121,8 @@ export function openAccountDeletion(configuration: Configuration, dbPath: string
   const witnessLedger = () => {
     const closedAccounts = ledger.currentSequence(), noted = readWitness(dbPath);
     if (noted && noted.ledger !== id) throw new Error('The account deletion ledger does not match this database.');
-    if (noted && noted.closedAccounts >= closedAccounts) return;
+    // The note can be there because an earlier attempt failed after writing it. It counts only once its name is on disk.
+    if (noted && noted.closedAccounts >= closedAccounts) return syncDirectory(dirname(dbPath));
     writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
   };
   return Object.freeze({ close: () => ledger.close(), server: { lifecycle: { ledger }, moduleMigrations,

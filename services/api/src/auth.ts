@@ -1,7 +1,7 @@
 import { assertPrincipalActive } from './lifecycle/guards.js';
 import { betterAuth, type BetterAuthOptions, type Auth } from 'better-auth';
 import { emailOTP } from 'better-auth/plugins/email-otp';
-import { bindCredentialMail, codeAttempts, codeLifetimeSeconds, codeStorage, discardEmailCodes, type CredentialMailPort } from './credentials/mail.js';
+import { bindCredentialMail, codeAttempts, codeLifetimeSeconds, codeStorage, type CredentialMailPort } from './credentials/mail.js';
 import { createGoogleAuth } from './credentials/google.js';
 import { bearer } from 'better-auth/plugins/bearer';
 import type { Registration } from './schemas.js';
@@ -70,11 +70,7 @@ export function createAuth(db: Sqlite, config: {
         } } },
       user: { update: { before: async (user, context) => {
         const userId = user.id ?? context?.context.session?.user.id;
-        if (typeof userId !== 'string') return;
-        assertPrincipalActive(db, userId);
-        const former = typeof user.email === 'string' ? db.prepare('SELECT email FROM "user" WHERE id=?').pluck().get(userId) as string | undefined : undefined;
-        // Codes sent for the former address stop working, and it is not kept after the change.
-        if (former && former.toLowerCase() !== user.email!.toLowerCase()) discardEmailCodes(db, userId, former);
+        if (typeof userId === 'string') assertPrincipalActive(db, userId);
       } }, create: { before: async (user, context) => phoneAuth.canCreateUser(user, context) ||
         (canRegisterEmail(user.email) && (user as Record<string, unknown>).phoneNumber == null &&
           (user as Record<string, unknown>).phoneNumberVerified !== true) } },

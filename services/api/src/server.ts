@@ -248,6 +248,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const derivedAdapters = config.lifecycle ? (['bodyScans', 'movementAssessments'] as const)
       .filter(category => !!config.accountDeletion || derivedResultTables[category].some(tableInstalled))
       .map(category => createDerivedResultAdapter(db, category)) : [];
+    // The health tables have no numbered migration; a server that never had them has nothing to clear.
+    if (config.accountDeletion && derivedResultTables.wearables.some(tableInstalled)) derivedAdapters.push(createDerivedResultAdapter(db, 'wearables'));
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
@@ -264,7 +266,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
     const deletionOpen = config.accountDeletion?.acceptRequests === true;
-    const deletionOffer = (accountId: string, authUserId: string) => deletionOpen ? offerDeletion(db, accountId, authUserId) : 'unavailable';
+    const deletionOffer = (accountId: string, authUserId: string) => deletionOpen ? offerDeletion(db, accountId, authUserId, adapters) : 'unavailable';
     const assertDeletable = (actor: AccountContext): void => {
       if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
     };

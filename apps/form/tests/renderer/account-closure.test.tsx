@@ -58,7 +58,7 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   const f = fixture();
   await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} backLabel="Settings" />);
   expect(screen.getByText(/does not cancel a subscription/)).toBeTruthy();
-  for (const kept of [/without your name or email address/, /stay linked to that account ID/, /sign-in attempts by network address/, /Older server backups/, /can stay after you remove the app/, /invite list/, /another phone never sent/, /until you check the deletion status/])
+  for (const kept of [/without your name or email address/, /stay linked to that account ID/, /sign-in attempts by network address/, /Older server backups/, /can stay after you remove the app/, /invite list/, /another phone never sent/, /until you check the deletion status/, /imported Apple Health data/])
     expect(screen.getByText(kept)).toBeTruthy();
   expect(screen.queryByTestId('lifecycle-password')).toBeNull();
   expect(f.effects).toEqual([]);
@@ -215,4 +215,25 @@ test('reopening by request ID offers only a status check, even when verification
     await press('Back to Sign in');
     expect(selected.context.isCurrent()).toBe(false);
   } finally { selected.dispose(); }
+});
+
+test('when the server no longer knows the request, clearing this phone is offered with its risk and done only when chosen', async () => {
+  const clear = jest.fn<() => Promise<void>>().mockRejectedValueOnce(new Error('synthetic failure')).mockResolvedValue(undefined);
+  const selected = await openSignedOutLifecycleRecovery({
+    api: { baseURL: receipt.baseURL, captureAuthContext: () => ({ isCurrent: () => true }) }, sessionKey: 'cold-start', requestId: receipt.requestId,
+    isCurrent: () => true, readReceipt: async () => receipt, fetcher: async () => new Response('{}', { status: 401 }), clearDeviceData: clear,
+  });
+  try {
+    await render(<AccountLifecycleScreen context={selected!.context} onBack={() => {}} backLabel="Sign in" />);
+    expect(screen.queryByRole('button', { name: 'Clear this phone' })).toBeNull();
+    await press('Check deletion status');
+    expect(screen.getByText(/If your account isn’t deleted, sign in instead/)).toBeTruthy();
+    expect(clear).not.toHaveBeenCalled();
+    await press('Clear this phone');
+    expect(await screen.findByText(/Some data may still be on this phone. Try again/)).toBeTruthy();
+    await press('Clear this phone');
+    expect(await screen.findByText('This phone no longer holds data for this account.')).toBeTruthy();
+    expect(clear.mock.calls).toEqual([[receipt.accountId, receipt.baseURL], [receipt.accountId, receipt.baseURL]]);
+    expect(screen.queryByRole('button', { name: 'Clear this phone' })).toBeNull();
+  } finally { selected?.dispose(); }
 });

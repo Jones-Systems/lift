@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { ApiError } from '../../src/api/transport';
 import type { SettingsSlotContext } from '../../src/features/contract';
 import { createHealthConnection, HEALTH_TYPES, type HealthAvailability } from '../../src/health/connection';
+import { assertHealthReadingSettled, clearHealthReading } from '../../src/health/cleanup';
 import type { HealthDeviceRecord } from '../../src/health/device';
 import { HealthScreen } from '../../src/health/HealthScreen';
 import { FormHealthQuerySource } from '../../src/native/healthKit.query';
@@ -256,4 +257,31 @@ test('the build switch is off by default, and Settings shows Apple Health only w
   expect(screen.queryByTestId('a-row-health')).toBeNull();
   await cleanup(); await render(<SettingsScreen {...ctx} openHealth={openHealth} />);
   await press('a-row-health'); expect(openHealth).toHaveBeenCalledTimes(1);
+});
+
+test('deleting the account clears the phone’s own reading position, and can be repeated after a failure', async () => {
+  const h = setup(), store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = structuredClone(value); } };
+  const forget: Parameters<typeof clearHealthReading>[2] = ({ context, journalId, serial }, key) => h.phone.module.forgetQueryContext(context, journalId, serial, key);
+  await clearHealthReading('synthetic-health', store, forget);
+  await h.show(); await connect(); await label('health-sync', 'Sync now');
+  await assertHealthReadingSettled('synthetic-health', store);
+  h.phone.state.failForget = true;
+  await expect(clearHealthReading('synthetic-health', store, forget)).rejects.toThrow();
+  expect(h.device.saved).not.toBeNull();
+  h.phone.state.failForget = false;
+  // The phone forgot, but the app closed before it could note that. The same key is accepted again.
+  const record = structuredClone(h.device.saved);
+  await clearHealthReading('synthetic-health', store, forget); h.device.saved = record;
+  await clearHealthReading('synthetic-health', store, forget);
+  expect(h.device.saved).toBeNull();
+});
+
+test('an interrupted read has to finish before the account can close', async () => {
+  const h = setup(), store = { load: async () => structuredClone(h.device.saved), save: async () => {} };
+  h.phone.state.failQuery = 'sleep';
+  await h.show(); await connect(); await waitFor(() => expect(h.device.saved?.reading).toBe('sleep'));
+  await expect(assertHealthReadingSettled('synthetic-health', store)).rejects.toMatchObject({ code: 'health_reading_unfinished' });
+  h.phone.state.failQuery = null;
+  await label('health-sync', 'Try again'); await press('health-sync'); await waitFor(() => expect(h.device.saved?.reading).toBeNull());
+  await assertHealthReadingSettled('synthetic-health', store);
 });

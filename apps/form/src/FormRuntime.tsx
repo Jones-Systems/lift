@@ -130,6 +130,10 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
     retained.add(entry);
     return () => { retained.delete(entry); if (!retained.size && accountDisposals.get(key) === retained) accountDisposals.delete(key); };
   }, [accountDisposals]);
+  // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
+  const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
+  const [reminderChoices] = useState(() => createReminderChoices());
+  const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
   const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
     api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: true,
     captureResources() {
@@ -137,14 +141,15 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
         sessionGeneration: shell.sessionKey, resources }, [...(accountDisposals.get(shell.sessionKey) ?? [])].map(entry => entry.dispose));
     },
     stopAudio: () => stopScopedVoice(shell.voiceScope, 'account_changed'),
-  }), [resources, accountDisposals, commandOwners, stopScopedVoice]);
+    async cancelReminders() {
+      await reminderSync?.cancelAll();
+      const error = reminderSync?.state().error;
+      if (error) throw new Error(error);
+    },
+  }), [resources, accountDisposals, commandOwners, stopScopedVoice, reminderSync]);
   const [appMode, setAppMode] = useState<AppMode>('basic');
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
-  // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
-  const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
-  const [reminderChoices] = useState(() => createReminderChoices());
-  const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
   const settingsReminders = useMemo<SettingsReminders | undefined>(() => reminderPort && reminderSync ? {
     permission: () => reminderPort.permission(),
     async requestPermission() {

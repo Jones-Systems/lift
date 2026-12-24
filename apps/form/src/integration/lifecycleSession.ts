@@ -115,7 +115,10 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
 export type ClearDeviceData = (accountId: string, baseURL: string) => Promise<void>;
 /** Notes what that will be, before the account closes and its workouts can no longer be listed. */
 export type PrepareDeviceData = (accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[]) => Promise<void>;
-const prepareDevice: PrepareDeviceData = async (...scope) => (await import('../features/training/pendingSets')).preparePendingSetsCleanup(...scope);
+const prepareDevice: PrepareDeviceData = async (accountId, ...scope) => {
+  await (await import('../health/cleanup')).assertHealthReadingSettled(accountId);
+  await (await import('../features/training/pendingSets')).preparePendingSetsCleanup(accountId, ...scope);
+};
 async function listWorkouts(request: (path: string) => Promise<unknown>): Promise<{ id: string; status: string }[]> {
   const workouts: { id: string; status: string }[] = [], pages = new Set<string>();
   for (let before: string | null = null; ;) {
@@ -131,10 +134,16 @@ async function listWorkouts(request: (path: string) => Promise<unknown>): Promis
     pages.add(before);
   }
 }
-const clearDevice: ClearDeviceData = async (accountId, baseURL) => {
+/** Cancels every reminder this app scheduled, and rejects unless the phone accepted it. */
+export type CancelReminders = () => Promise<void>;
+const cancelNativeReminders: CancelReminders = async () => (await import('../reminders/native')).createNativeReminders().cancelAll();
+// Every part is tried, whatever happens to the others, and every part can be repeated.
+const clearDevice = (cancelReminders: CancelReminders = cancelNativeReminders): ClearDeviceData => async (accountId, baseURL) => {
   const results = await Promise.allSettled([
     import('../features/training/pendingSets').then(sets => sets.clearPendingSets(accountId, baseURL)),
     import('../reminders/choices').then(reminders => reminders.createReminderChoices().clear(accountId)),
+    cancelReminders(),
+    import('../health/cleanup').then(health => health.clearHealthReading(accountId)),
   ]);
   if (results.some(result => result.status === 'rejected')) throw new LifecycleError('device_cleanup_incomplete');
 };
@@ -166,7 +175,7 @@ export async function openSignedOutLifecycleRecovery(options: {
     return createLifecycleRecovery({
       selection: { accountId: receipt.accountId, baseURL, sessionKey, requestId: receipt.requestId, isCurrent: current },
       receiptCustody: async () => ({ receipts: { load: async () => receipt, save: denied } }),
-      fetcher, clearDeviceData: options.clearDeviceData ?? clearDevice,
+      fetcher, clearDeviceData: options.clearDeviceData ?? clearDevice(),
     });
   } catch {
     // A missing record, invalid binding and denied device access look alike.
@@ -220,6 +229,8 @@ export function createLifecycleSession(options: {
   stopAudio(): Promise<LocalTeardownResult>;
   prepareDeviceData?: PrepareDeviceData;
   clearDeviceData?: ClearDeviceData;
+  /** The owner of the reminder schedule, so its own unfinished writes cannot put a reminder back. */
+  cancelReminders?: CancelReminders;
   fetcher?: typeof fetch;
 }) {
   const { api, receiptCustody, captureResources, stopAudio, fetcher } = options;
@@ -261,7 +272,7 @@ export function createLifecycleSession(options: {
           attempt('speech', () => claim.disposeSpeech()),
           attempt('audio', async () => { if ((await stopAudio()).status !== 'released') throw new LifecycleError('audio_cleanup_incomplete'); }),
           attempt('local_session', clearRevokedSession),
-          attempt('device_data', () => (options.clearDeviceData ?? clearDevice)(accountId, baseURL)),
+          attempt('device_data', () => (options.clearDeviceData ?? clearDevice(options.cancelReminders))(accountId, baseURL)),
         ]);
       } catch { failures.push('account_custody'); }
       cleanup = Object.freeze({ status: failures.length ? 'incomplete' : 'complete', failedSteps: Object.freeze(failures) });

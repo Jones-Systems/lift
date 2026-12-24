@@ -1,10 +1,16 @@
 import { DomainError } from '../errors.js';
 import { hash, type Sqlite } from '../storage.js';
-import { discardEmailCodes } from '../credentials/mail.js';
+import { activityOwnedTables } from '../activity/migration.js';
+import { manualRetentionOwnedTables } from '../body/manual-retention-migration.js';
+import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
+import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
+import { feedbackOwnedTables } from '../training-feedback/migration.js';
+import { usageOwnedTables } from '../usage-limits/migration.js';
 import { lifecycleTableCoverage } from './coverage.js';
+import { derivedResultTables } from './derived-results.js';
 import { suppressionAuthority } from './guards.js';
 import { issueLocalPurgeAuthority } from './purge-executor.js';
-import type { AccountLifecycle } from './service.js';
+import { localCoreTables, type AccountLifecycle } from './service.js';
 import type { AccountContext, LifecycleAdapter } from './types.js';
 
 // Finishes a confirmed whole-account deletion: scoped local purge, then identity erasure and the completion record in
@@ -31,6 +37,17 @@ const purchaseRecords = 'apple_purchase_';
 const community = 'community_';
 export const ledgerBindingTable = 'account_deletion_ledger';
 const classified = new Set(lifecycleTableCoverage.map(row => row.table));
+// What the local purge clears by itself, and what it clears through each module's adapter.
+const alwaysCleared = [...localCoreTables, 'apple_purchase_grants', 'phone_challenges', 'account', 'session', 'account_action_grants'];
+const clearedBy: Readonly<Record<string, readonly string[]>> = Object.freeze({ ...derivedResultTables, usage_limits: usageOwnedTables,
+  bugIntake: bugIntakeOwnedTables, activity: activityOwnedTables, trainingFeedback: feedbackOwnedTables, progressComparison: progressComparisonOwnedTables,
+  body: ['body_manual_measurements', 'body_manual_receipts', ...manualRetentionOwnedTables] });
+// Rows whose adapter waits for something outside this server. A person cannot finish that, so it must never start.
+const waits = [
+  ['usage_reservations', "account_id=? AND state IN('dispatching','unknown')"],
+  ['bug_intake_reports', "account_id=? AND state IN('dispatch_unknown','dispatched')"],
+  ['wearable_connections', "account_id=? AND json_extract(data,'$.provider') IS NOT 'healthkit'"],
+] as const;
 
 export function tombstoneEmail(authUserId: string): string {
   return `deleted-${hash(`form-deleted-identity-v1:${authUserId}`).slice(0, 40)}@deleted.invalid`;
@@ -63,18 +80,21 @@ function accountColumns(db: Sqlite, table: string): string[] {
 export function unclassifiedTable(db: Sqlite): string | undefined {
   return tables(db).find(name => !classified.has(name));
 }
-function residualTable(db: Sqlite, accountId: string, authUserId: string): string | undefined {
-  return tables(db).filter(name => !retainedTables.has(name) && !name.startsWith(purchaseRecords) && !name.startsWith(community))
+function residualTable(db: Sqlite, accountId: string, authUserId: string, cleared: ReadonlySet<string> = new Set()): string | undefined {
+  return tables(db).filter(name => !cleared.has(name) && !retainedTables.has(name) && !name.startsWith(purchaseRecords) && !name.startsWith(community))
     .find(table => accountColumns(db, table)
       .some(name => !!db.prepare(`SELECT 1 FROM ${quote(table)} WHERE ${quote(name)} IN(?,?) LIMIT 1`).get(accountId, authUserId)));
 }
 
-/** Says whether this account can be deleted here. Community has no approved rules for shared posts and groups, so an
- *  account with any Community data is held before anything is closed or removed. */
-export function deletionOffer(db: Sqlite, accountId: string, authUserId: string): AccountDeletionOffer {
+/** Says whether this account can be deleted here, so that a deletion that could not finish never closes an account.
+ *  Community has no approved rules for shared posts and groups, so any Community data holds the account too. */
+export function deletionOffer(db: Sqlite, accountId: string, authUserId: string, adapters: readonly Pick<LifecycleAdapter, 'category'>[]): AccountDeletionOffer {
   if (!deletionEligible(db, authUserId)) return 'passwordRequired';
   if (unclassifiedTable(db)) return 'unavailable';
-  return communityMentions(db, accountId, authUserId) ? 'communityHeld' : 'offered';
+  if (communityMentions(db, accountId, authUserId)) return 'communityHeld';
+  const present = new Set(tables(db)), cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
+  if (residualTable(db, accountId, authUserId, cleared)) return 'unavailable';
+  return waits.some(([table, row]) => present.has(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE ${row} LIMIT 1`).get(accountId)) ? 'unavailable' : 'offered';
 }
 
 /** Stands in for the Community adapter while deletion is on. That adapter closes an owner's groups and blanks other
@@ -245,11 +265,21 @@ export class AccountDeletionExecutor {
     })).immediate();
   }
 
+  /** Codes sent to this account's address. Anything that could be another person's code is left to expire, and resume then clears it. */
+  private discardEmailCodes(authUserId: string, email: string): void {
+    const code = this.db.prepare('DELETE FROM verification WHERE identifier=?');
+    for (const type of ['email-verification', 'sign-in', 'forget-password']) code.run(`${type}-otp-${email}`);
+    // Email-change codes are named "<current>-<new>". Hyphens can make one name fit two current addresses.
+    const starts = (address: string) => `substr(identifier,1,length(@prefix)+length(${address})+1)=@prefix||lower(${address})||'-'`;
+    this.db.prepare(`DELETE FROM verification WHERE ${starts('@email')} AND NOT EXISTS(SELECT 1 FROM "user" u WHERE u.id<>@id AND ${starts('u.email')})`)
+      .run({ prefix: 'change-email-otp-', email, id: authUserId });
+  }
+
   private eraseIdentity(accountId: string, authUserId: string, now: number, linked: boolean): void {
     const user = this.db.prepare('SELECT email,phoneNumber FROM "user" WHERE id=?').get(authUserId) as { email: string; phoneNumber: string | null } | undefined;
     if (!user) throw new DomainError(503, 'account_deletion_identity_missing');
     const tombstone = tombstoneEmail(authUserId);
-    discardEmailCodes(this.db, authUserId, user.email);
+    this.discardEmailCodes(authUserId, user.email.toLowerCase());
     if (user.phoneNumber) this.db.prepare('DELETE FROM verification WHERE identifier=?').run(user.phoneNumber);
     this.db.prepare('DELETE FROM rateLimit WHERE key=?').run(`form:email-change-password:${authUserId}`);
     this.db.prepare('DELETE FROM account_action_grants WHERE account_id=?').run(accountId);

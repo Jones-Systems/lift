@@ -95,7 +95,7 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
     residual: 'Remote revocation acknowledgment/custody/retention remains unqualified; expiry is not erasure.', evidence: 'storage.ts#migrations; lifecycle/service.ts#purgeLocal' }),
   ...rows(['verification'], { cohort: 'runtime16', owner: 'Better Auth', attribution: 'identifier has no durable account/auth-user FK',
     limits: 'Change-email identifiers may involve two subjects; substring/email matching cannot prove ownership.', disposition: 'operational',
-    mechanism: 'Account purge leaves verification rows untouched. AccountDeletionExecutor removes the exact email code rows and change-email rows of the deleted address, and expired rows at startup; whole-restore credential clearing is a separate admission operation.',
+    mechanism: 'Account purge leaves verification rows untouched. AccountDeletionExecutor removes the exact email code rows of the deleted address and the change-email rows no other address explains, and expired rows at startup and every five minutes; whole-restore credential clearing is a separate admission operation.',
     residual: 'Proof validity expiry is not witnessed physical erasure; account-scoped cleanup and bounded retention remain unresolved.', evidence: 'storage.ts#migrations; auth.ts; runtime-modules/admission.ts' }),
   ...rows(['rateLimit'], { cohort: 'runtime16', owner: 'Better Auth/account action limiter', attribution: 'Shared IP/path keys or exact form-action:sessionId keys; no account FK',
     limits: 'Shared buckets protect multiple/unauthenticated subjects; never scan guessed prefixes to delete them.', disposition: 'operational',

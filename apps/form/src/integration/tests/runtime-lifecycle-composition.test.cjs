@@ -85,7 +85,7 @@ async function fixture() {
   const dispatcher = hookDispatcher(), runtimeHooks = dispatcher.component(), shellHooks = dispatcher.component();
   const boundaries = [], listeners = new Set();
   const f = { events: [], calls: [], statusCalls: [], captures: [], hosts: [], consumers: [], speeches: [], keys: 0,
-    receipt: null, custodyCalls: [], failResource: false, failSpeech: false, failAudio: false, failClear: false,
+    receipt: null, custodyCalls: [], failReminders: false, failResource: false, failSpeech: false, failAudio: false, failClear: false,
     resourceGate: null, audioGate: null, clearGate: null };
   const nativeRuntime = { FormNativeError: class extends Error { constructor(code, message) { super(message); this.code = code; } },
     bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) };
@@ -93,6 +93,7 @@ async function fixture() {
   const client = { ...transport, formApi: null, commandKey: () => `synthetic-key-${++f.keys}` };
   const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
     'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } },
+    'health/cleanup.ts': { clearHealthReading: async accountId => { f.events.push({ name: 'health-clear', accountId }); } },
     'reminders/choices.ts': { createReminderChoices: () => ({ clear: async accountId => { f.events.push({ name: 'reminder-times-clear', accountId }); } }) } });
   const { FormResources } = actual('api/resources.ts');
   const { createLifecycleSession } = actual('integration/lifecycleSession.ts');
@@ -197,7 +198,7 @@ async function fixture() {
   mocks['features/index.ts'] = { FormAccountApp };
   const { FormRuntime } = load('FormRuntime.tsx');
   const reminders = { permission: async () => 'granted', requestPermission: async () => 'granted', openSettings: async () => {}, replaceSchedule: async () => {},
-    cancelAll: async () => { f.events.push({ name: 'reminders-cancel' }); } };
+    cancelAll: async () => { f.events.push({ name: 'reminders-cancel' }); if (f.failReminders) throw new Error('synthetic reminder failure'); } };
   const props = { resources, reminders, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
     renderSettings: ctx => { f.settings = ctx; return 'Settings'; },
     renderCommunity: ctx => ctx, renderFeatureRequests: ctx => ctx, renderActivity: ctx => ctx,
@@ -278,7 +279,9 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.deepEqual(f.host.cleanupSnapshot(), { status: 'complete', failedSteps: [] });
     assert.deepEqual(f.events.filter(event => event.name === 'unsent-sets-clear').map(event => event.scope), [['original', origin]]);
     assert.deepEqual(f.events.filter(event => event.name === 'reminder-times-clear').map(event => event.accountId), ['original']);
-    f.render(); await settle(); assert.ok(f.events.some(event => event.name === 'reminders-cancel'), 'scheduled reminders stop too');
+    assert.deepEqual(f.events.filter(event => event.name === 'health-clear').map(event => event.accountId), ['original']);
+    assert.ok(f.events.some(event => event.name === 'reminders-cancel'), 'scheduled reminders are gone before cleanup counts as complete');
+    f.render(); await settle();
     assert.equal(original.isCurrent(), false); assert.equal(f.storage.value, null); assert.deepEqual(f.calls, []);
     const count = f.events.length; await f.host.context.onAccessDisabled(); assert.equal(f.events.length, count);
     await f.replaceAuth(); await settle();
@@ -288,6 +291,18 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.equal(JSON.parse(f.storage.value).token, 'synthetic-foreign');
     assert.equal(f.events.filter(event => event.name === 'local-clear').length, 1);
   } finally { await f.dispose(); }
+});
+
+test('reminders the phone would not cancel leave the cleanup incomplete, and the person is told', async () => {
+  const f = await fixture(); let selected, controller;
+  try {
+    f.failReminders = true;
+    await assert.rejects(f.host.context.onAccessDisabled(), { code: 'device_cleanup_incomplete' });
+    assert.deepEqual(f.host.cleanupSnapshot(), { status: 'incomplete', failedSteps: ['device_data'] });
+    f.receipt = receipt; selected = recovery(f); controller = f.controller(selected.context);
+    await controller.initialize(); await controller.checkStatus();
+    assert.match(controller.snapshot().message, /Some data may still be on this device/);
+  } finally { controller?.dispose(); selected?.dispose(); await f.dispose(); }
 });
 
 test('AUTH06 synthetic failures still attempt all actual captured resources, speech, audio and local clear; incomplete receipt survives view disposal and readback', async () => {

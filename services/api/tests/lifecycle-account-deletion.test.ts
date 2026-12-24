@@ -2,7 +2,8 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,8 @@ import { createMovementAssessments } from '../src/movement-assessments/assessmen
 import { tombstoneEmail } from '../src/lifecycle/account-deletion.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
 import type { Sqlite } from '../src/storage.js';
+import { wearablePersistenceSql, wearableTables } from '../src/wearables/persistence/schema.js';
+import { providerAuthStateSql } from '../src/wearables/direct-provider-transport/auth-store-schema.js';
 
 // Made-up accounts on a temporary database, composed exactly as the FORM_ACCOUNT_DELETION setting composes a server.
 const base = 'http://127.0.0.1:47833';
@@ -289,9 +292,14 @@ test('a table nobody classified turns the offer off, and any reference to an acc
   assert.equal((await f.ok(f.request('/v1/me/settings', one.token))).capabilities.accountDeletion.supported, false);
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password })).status, 501);
   f.db.exec('DROP TABLE synthetic_new_feature');
-  // A known table whose rows no adapter removes, found only through its foreign key.
+  // A known table whose rows no adapter removes, found only through its foreign key. Nothing may close for it.
   f.db.exec('CREATE TABLE body_manual_measurements(owner_id TEXT REFERENCES form_accounts(id))');
-  f.db.prepare('INSERT INTO body_manual_measurements VALUES(?)').run(one.accountId);
+  const insert = f.db.prepare('INSERT INTO body_manual_measurements VALUES(?)'); insert.run(one.accountId);
+  assert.equal((await f.ok(f.request('/v1/me/settings', one.token))).capabilities.accountDeletion.supported, false);
+  assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password })).status, 501);
+  f.db.exec('DELETE FROM body_manual_measurements');
+  // If such a row still turns up later, the deletion is never reported as finished over it.
+  f.db.exec(`CREATE TRIGGER synthetic_late AFTER UPDATE OF phase ON account_deletion_requests WHEN NEW.phase='pending_external' BEGIN INSERT INTO body_manual_measurements VALUES(NEW.account_id); END`);
   const { confirmed, requestId } = await f.erase(one);
   assert.equal(confirmed.value.complete, false);
   assert.deepEqual(f.events, [{ requestId, code: 'account_deletion_residual_rows' }]);
@@ -407,22 +415,166 @@ test('the note beside the database only moves forward and never changes ledger',
   writeFileSync(note, other); assert.throws(() => server.accountDeletion.witnessLedger(), /does not match/); assert.equal(readFileSync(note, 'utf8'), other);
 });
 
-test('changing the email leaves no code for the old address, so a deletion soon after leaves none either', async t => {
+test('changing an email never touches another person\'s code, and a refused change keeps the account\'s own', async t => {
   const codes = new Map<string, string>();
-  const f = await fixture(t, { server: { credentialMail: { status: () => 'verified', dispatch: ({ email, type, otp }) => { codes.set(`${type}:${email}`, otp); } } } });
-  const one = await f.join(first), two = await f.join(second), next = 'marrowby.new@synthetic.invalid';
-  const held = () => f.db.prepare("SELECT identifier FROM verification ORDER BY identifier").pluck().all() as string[];
-  for (const email of [first.email, second.email]) await f.ok(f.request('/api/auth/email-otp/request-password-reset', undefined, 'POST', { email }));
-  for (const newEmail of ['typo@synthetic.invalid', next]) await f.ok(f.request('/api/auth/email-otp/request-email-change', one.token, 'POST', { newEmail, currentPassword: password }));
-  assert.equal(held().filter(name => name.includes(first.email)).length, 3);
-  // A refused change removes nothing that is still in use.
-  assert.notEqual((await f.request('/api/auth/email-otp/change-email', one.token, 'POST', { newEmail: next, otp: '00000000' })).status, 200);
-  assert.ok(held().includes(`forget-password-otp-${first.email}`));
+  const f = await fixture(t, { deletion: false, server: { credentialMail: { status: () => 'verified', dispatch: ({ email, type, otp }) => { codes.set(`${type}:${email}`, otp); } },
+    registration: { mode: 'allowlist', emails: [`forget-password-otp-${second.email}`, second.email] } } });
+  // This address is spelled exactly like the name under which the other person's reset code is stored.
+  const one = await f.join({ email: `forget-password-otp-${second.email}`, name: 'Overlap' }); await f.join(second);
+  const held = () => f.db.prepare('SELECT identifier FROM verification ORDER BY identifier').pluck().all() as string[], next = 'marrowby.new@synthetic.invalid';
+  for (const email of [`forget-password-otp-${second.email}`, second.email]) await f.ok(f.request('/api/auth/email-otp/request-password-reset', undefined, 'POST', { email }));
+  await f.ok(f.request('/api/auth/email-otp/request-email-change', one.token, 'POST', { newEmail: next, currentPassword: password }));
+  const own = `forget-password-otp-forget-password-otp-${second.email}`;
+  f.db.exec(`CREATE TRIGGER synthetic_refusal BEFORE UPDATE OF email ON "user" BEGIN SELECT RAISE(ABORT,'synthetic_refusal'); END`);
+  assert.notEqual((await f.request('/api/auth/email-otp/change-email', one.token, 'POST', { newEmail: next, otp: codes.get(`change-email:${next}`) })).status, 200);
+  assert.ok(held().includes(own)); assert.ok(held().includes(`forget-password-otp-${second.email}`));
+  f.db.exec('DROP TRIGGER synthetic_refusal');
+  await f.ok(f.request('/api/auth/email-otp/request-email-change', one.token, 'POST', { newEmail: next, currentPassword: password }));
   await f.ok(f.request('/api/auth/email-otp/change-email', one.token, 'POST', { newEmail: next, otp: codes.get(`change-email:${next}`) }));
-  assert.deepEqual(held(), [`forget-password-otp-${second.email}`], 'only the other person\'s code is left');
+  const changed = await f.request('/api/auth/email-otp/reset-password', undefined, 'POST', { email: second.email, otp: codes.get(`forget-password:${second.email}`), password: 'synthetic-replacement-password-2' });
+  assert.equal(changed.status, 200, 'the other person\'s reset code still works');
+});
+
+test('a deletion clears exactly the account\'s own codes, and codes for an earlier address go once they expire', async t => {
+  const other = `forget-password-otp-${second.email}`, near = 'quillfeather@synthetic.invalid-far.invalid';
+  const f = await fixture(t, { server: { registration: { mode: 'allowlist', emails: [first.email, second.email, other, near] } } });
+  const one = await f.join({ email: other, name: 'Overlap' }), two = await f.join(first), now = Date.now(); await f.join({ email: near, name: 'Near' });
+  const code = f.db.prepare('INSERT INTO verification VALUES(?,?,?,?,?,?)'), held = () => f.db.prepare('SELECT identifier FROM verification ORDER BY identifier').pluck().all() as string[];
+  const add = (identifier: string, expires = now + 600_000) => code.run(randomUUID(), identifier, 'hashed:0', expires, now, now);
+  const theirs = [`forget-password-otp-${second.email}`, `change-email-otp-${near}-new@synthetic.invalid`].sort();
+  for (const name of [...theirs, `forget-password-otp-${other}`, `sign-in-otp-${other}`, `email-verification-otp-${other}`, `change-email-otp-${other}-new@synthetic.invalid`,
+    `forget-password-otp-${first.email}`, `change-email-otp-${first.email}-new@synthetic.invalid`]) add(name);
+  for (const person of [one, two]) assert.equal((await f.erase(person)).confirmed.value.complete, true);
+  assert.deepEqual(held(), theirs);
+  add('forget-password-otp-earlier@synthetic.invalid', now - 1); await f.start(); assert.deepEqual(held(), theirs);
+});
+
+/** Makes saving a directory to disk fail while `broken` says so, as a full or failing disk would. */
+function breakDirectorySync(t: TestContext) {
+  const real = fs.fsyncSync, state = { broken: false, synced: [] as string[] };
+  fs.fsyncSync = (fd: number) => {
+    if (fs.fstatSync(fd).isDirectory()) { const path = fs.readlinkSync(`/proc/self/fd/${fd}`); if (state.broken) throw Object.assign(new Error('synthetic_sync_failure'), { code: 'EIO' }); state.synced.push(path); }
+    real(fd);
+  };
+  syncBuiltinESMExports();
+  t.after(() => { fs.fsyncSync = real; syncBuiltinESMExports(); });
+  return state;
+}
+
+test('a note whose directory could not be saved never counts, even after restarts', async t => {
+  const f = await fixture(t), disk = breakDirectorySync(t);
+  const one = await f.join(first); await f.fill(one, first.email);
+  disk.broken = true;
+  const { confirmed, status } = await f.erase(one);
+  assert.equal(confirmed.value.disabled, true); assert.equal(confirmed.value.complete, false);
+  assert.equal(JSON.parse(readFileSync(witnessPath(f.dbPath), 'utf8')).closedAccounts, 1, 'the note itself is already there');
+  await f.start(); assert.equal((await status()).complete, false); assert.ok(mentions(f.db, first.email).user, 'nothing is removed yet');
+  assert.deepEqual(new Set(f.events.map(event => event.code)), new Set(['account_deletion_note_not_saved']));
+  disk.broken = false; disk.synced = [];
+  await f.start(); assert.ok(disk.synced.includes(join(f.root, 'data'))); assert.equal((await status()).complete, true); assertErased(f, one);
+});
+
+test('a set-up that failed while saving is repeated in full, and the ledger commits with its strictest setting', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-setup-')); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const disk = breakDirectorySync(t), ledgerPath = join(root, 'ledger', 'closed.sqlite'), dbPath = join(root, 'data', 'main.sqlite');
+  disk.broken = true; assert.throws(() => setUpAccountDeletion({ ledgerPath }, dbPath), /synthetic_sync_failure/);
+  assert.throws(() => openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath), /is not set up/);
+  assert.throws(() => setUpAccountDeletion({ ledgerPath }, dbPath), /synthetic_sync_failure/); assert.equal(existsSync(witnessPath(dbPath)), false);
+  disk.broken = false; setUpAccountDeletion({ ledgerPath }, dbPath);
+  assert.deepEqual(disk.synced.map(path => path.slice(root.length)), ['/ledger', '/data']);
+  const composed = openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath); t.after(composed.close);
+  // 3 is EXTRA: the end of each transaction is saved too. With FULL, a power cut can undo a closure the database already has.
+  assert.equal((composed.server.lifecycle!.ledger as unknown as { db: Sqlite }).db.pragma('synchronous', { simple: true }), 3);
+});
+
+/** Leaves the file as a crash in the middle of a write does: changed pages, and a journal that has to undo them. */
+function interruptWrite(path: string, change: (db: Sqlite) => void) {
+  const live = `${path}.live`; copyFileSync(path, live);
+  const db = new Database(live);
+  try {
+    db.pragma('journal_mode = DELETE'); db.pragma('cache_size = 1'); db.exec('BEGIN IMMEDIATE'); change(db);
+    copyFileSync(live, path); copyFileSync(`${live}-journal`, `${path}-journal`); db.exec('ROLLBACK');
+  } finally { db.close(); rmSync(live); }
+  const reader = new Database(path, { readonly: true });
+  try { assert.throws(() => reader.prepare('SELECT count(*) FROM sqlite_master').get(), 'the write really was interrupted'); } finally { reader.close(); }
+}
+
+test('a server that stopped while writing the ledger or the database starts again and has lost nothing', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); await f.fill(two, second.email);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop();
+  interruptWrite(f.ledgerPath, db => { const add = db.prepare('INSERT INTO suppression_records VALUES(?,?,?,1,?,1)');
+    for (let index = 2; index < 3000; index++) add.run(index, `account-${index}`, `user-${index}`, `request-${index}`); });
+  await f.start(); assert.equal(existsSync(`${f.ledgerPath}-journal`), false); assertErased(f, one);
+  assert.equal((await f.request('/v1/me', two.token)).status, 200); await f.stop();
+  interruptWrite(f.ledgerPath, db => { const add = db.prepare('INSERT INTO suppression_records VALUES(?,?,?,1,?,1)');
+    for (let index = 2; index < 3000; index++) add.run(index, `account-${index}`, `user-${index}`, `request-${index}`); });
+  assert.deepEqual(setUpAccountDeletion(f, f.dbPath), { created: false, closedAccounts: 1 });
+  // A ledger that others could write to is refused before anything is opened for writing.
+  chmodSync(f.ledgerPath, 0o666); await assert.rejects(f.start(), /restricted existing file/); chmodSync(f.ledgerPath, 0o600);
+  interruptWrite(f.dbPath, db => { const add = db.prepare('INSERT INTO rateLimit VALUES(?,?,1,1)'); for (let index = 0; index < 5000; index++) add.run(`id-${index}`, `key-${index}`); });
+  await f.start(); assertErased(f, one); assert.equal((await f.erase(two)).confirmed.value.complete, true);
+});
+
+test('a ledger that cannot be written leaves the account open, and the person can try again', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first); await f.fill(one, first.email); await f.stop();
+  const block = (sql: string) => { const ledger = new Database(f.ledgerPath); try { ledger.exec(sql); } finally { ledger.close(); } };
+  await f.start(); block(`CREATE TRIGGER synthetic_block BEFORE INSERT ON suppression_records BEGIN SELECT RAISE(ABORT,'synthetic_block'); END`);
+  const { requestId, confirmed, status } = await f.erase(one);
+  assert.equal(confirmed.status, 503); assert.equal(confirmed.value.error.code, 'deletion_effect_unknown');
+  assert.equal((await status()).phase, 'awaiting_reauthentication'); assert.equal((await f.request('/v1/me', one.token)).status, 200);
+  block('DROP TRIGGER synthetic_block'); await f.start(); assert.equal((await f.request('/v1/me', one.token)).status, 200);
+  const { grant } = await f.ok(f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password }));
+  assert.equal((await f.ok(f.request(`/v1/me/deletion-requests/${requestId}/confirm`, one.token, 'POST', { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account', grant }))).complete, true);
+  assertErased(f, one);
+});
+
+const connect = (db: Sqlite, person: Person, provider: string) => {
+  const { accountId } = person, id = `${provider}-connection`;
+  db.prepare('INSERT INTO wearable_connections VALUES(?,?,1,?)').run(accountId, id, JSON.stringify({ id, provider, generation: 1, connected: true }));
+  db.prepare('INSERT INTO wearable_measures VALUES(?,?,1,?,?,?)').run(accountId, id, 'record', '2026-12-20', JSON.stringify({ value: 61, aiEligible: false, provenance: 'unqualified_import' }));
+  db.prepare("INSERT INTO wearable_cursors VALUES(?,?,1,'steps','cursor')").run(accountId, id);
+  db.prepare("INSERT INTO wearable_receipts VALUES(?,'import','hash',?,1,0,'{}')").run(accountId, id);
+  db.prepare("INSERT INTO wearable_suggestions VALUES(?,'suggestion','{}')").run(accountId);
+};
+
+test('Apple Health imports are removed with the account, and nobody else loses theirs', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second);
+  f.db.exec(wearablePersistenceSql); await f.start();
+  await f.fill(one, first.email); for (const person of [one, two]) connect(f.db, person, 'healthkit');
+  const before = mentions(f.db, two.accountId);
+  for (const table of wearableTables.filter(name => name !== 'wearable_provider_intents')) assert.equal(mentions(f.db, one.accountId)[table]?.length, 1, table);
   const { confirmed } = await f.erase(one);
-  assert.equal(confirmed.value.complete, true); assertErased(f, one); assert.deepEqual(mentions(f.db, 'marrowby'), {});
-  assert.equal((await f.request('/v1/me', two.token)).status, 200);
+  assert.equal(confirmed.value.complete, true); assert.equal(confirmed.value.steps.find((step: { category: string }) => step.category === 'wearables').status, 'complete');
+  assertErased(f, one); assert.deepEqual(mentions(f.db, two.accountId), before); assert.deepEqual(f.events, []);
+});
+
+test('an account that this server could not finish deleting is told so before anything closes', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second), { accountId } = one;
+  // Health tables that appeared after the server started have no adapter yet.
+  f.db.exec(wearablePersistenceSql); connect(f.db, one, 'healthkit');
+  const blockers: Record<string, () => void> = {
+    'health tables without an adapter': () => {},
+    'a connection to another provider': () => connect(f.db, one, 'oura'),
+    'sign-in details for another provider': () => { f.db.exec(providerAuthStateSql); f.db.prepare('INSERT INTO wearable_provider_auth_state VALUES(?,?,1,?)')
+      .run('key', accountId, JSON.stringify({ schema: 1, key: 'key', scope: { accountId }, revision: 1 })); },
+    'a bug report that was sent on': () => { f.db.prepare("INSERT INTO bug_intake_reports VALUES(?,'report','hash','{}','now','dispatched',NULL,NULL)").run(accountId); },
+    'a coach reply that is still running': () => { f.db.prepare("INSERT INTO usage_accounts VALUES(?,'policy')").run(accountId); f.db.prepare("INSERT INTO usage_periods VALUES(?,'period',0,1)").run(accountId);
+      f.db.prepare("INSERT INTO usage_reservations VALUES('reservation',?,'period',?,'session',0,'coach','key','hash','subject','print','policy','dispatching',1,NULL,NULL)").run(accountId, one.authUserId); },
+  };
+  const clean = () => { for (const table of [...wearableTables].reverse().concat('wearable_connections')) f.db.prepare(`DELETE FROM ${table}`).run();
+    f.db.exec("DROP TABLE IF EXISTS wearable_provider_auth_state; DELETE FROM bug_intake_reports; DELETE FROM usage_reservations; DELETE FROM usage_periods; DELETE FROM usage_accounts"); };
+  for (const [name, seed] of Object.entries(blockers)) {
+    seed();
+    assert.equal((await f.ok(f.request('/v1/me/settings', one.token))).capabilities.accountDeletion.supported, false, name);
+    assert.equal((await f.request('/v1/me/deletion-requests', one.token, 'POST', { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account', requestId: randomUUID(), statusSecret: 's'.repeat(43) }, 'delete')).status, 501, name);
+    assert.equal((await f.ok(f.request('/v1/me/settings', two.token))).capabilities.accountDeletion.supported, true, `${name} holds nobody else`);
+    clean(); await f.start(); assert.equal((await f.request('/v1/me', one.token)).status, 200, name);
+  }
+  assert.equal((await f.erase(one)).confirmed.value.complete, true); assertErased(f, one);
 });
 
 test('an upload that was still arriving when the account closed is refused', async t => {
@@ -557,5 +709,5 @@ test('the startup setting is strict, stays apart from the database and refuses r
   const before = readdirSync(root, { recursive: true });
   const started = await new Promise<{ failed: boolean; stderr: string }>(resolve => execFile(process.execPath, [cli], { encoding: 'utf8', timeout: 15_000,
     env: { FORM_DATABASE_PATH: join(root, 'data', 'main.sqlite'), BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base, FORM_PORT: '47834' } }, (error, _stdout, stderr) => resolve({ failed: !!error && !error.killed, stderr })));
-  assert.equal(started.failed, true); assert.match(started.stderr, /FORM_ACCOUNT_DELETION is missing/); assert.deepEqual(readdirSync(root, { recursive: true }), before);
+  assert.equal(started.failed, true); assert.match(started.stderr, /^Form did not start: FORM_ACCOUNT_DELETION must be set, because account deletion was set up/); assert.deepEqual(readdirSync(root, { recursive: true }), before);
 });
