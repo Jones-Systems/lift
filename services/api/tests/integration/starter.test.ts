@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { catalogSeed } from '../../src/catalog.js';
+import { exerciseSeed } from '../../src/catalog.js';
 import { Domain } from '../../src/domain.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
 import { createFirstPlanHost } from '../../src/integration/first-plan/index.js';
@@ -16,7 +16,7 @@ function fixture(t: TestContext, mismatch = false) {
   const { db, one: actor, close } = accountFixture();
   t.after(close);
   const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
-  for (const exercise of catalogSeed) {
+  for (const exercise of exerciseSeed) {
     const row = mismatch && exercise.id === 'floor-press' ? { ...exercise, loadLabel: 'Changed' } : exercise;
     db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(exercise.id, JSON.stringify(row));
   }
@@ -37,8 +37,9 @@ test('starter uses confirmed answers, persists a catalog-backed plan and replays
   const { plan, provenance } = await host.create(actor, confirmation, 'first');
   assert.ok(!('schema' in plan));
   assert.equal(plan.minutes, 35);
-  assert.deepEqual(plan.items.map(item => item.exerciseId), ['goblet-squat', 'floor-press', 'supported-row']);
-  assert.ok(plan.items.every(item => item.setTarget === 2 && item.targetKg > 0));
+  assert.deepEqual(plan.items.map(item => item.exerciseId), ['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge']);
+  // No weight is invented: zero asks the person to find one.
+  assert.deepEqual(plan.items.map(item => [item.setTarget, item.targetKg]), [[3, 0], [3, 0], [2, 0], [2, 0]]);
   assert.equal(provenance.profileRevision, 1);
   assert.equal(provenance.preferencesRevision, 1);
   assert.deepEqual(provenance.candidates, [{ id: provenance.selectedCandidateId, status: 'eligible', gapCodes: [] }]);
@@ -58,7 +59,8 @@ test('starter uses confirmed answers, persists a catalog-backed plan and replays
   assert.deepEqual(session.occurrences.map(row => row.target), plan.items);
   const next = await host.create(actor, { ...confirmation, preferencesRevision: 2 }, 'new');
   assert.ok(!('schema' in next.plan));
-  assert.deepEqual(next.plan.items.map(item => [item.exerciseId, item.targetKg]), [['calf-raise', 0]]);
+  assert.deepEqual(next.plan.items.map(item => [item.exerciseId, item.targetKg]), [['starter-squat', 0], ['starter-push-up', 0],
+    ['starter-glute-bridge', 0], ['starter-bird-dog', 0], ['calf-raise', 0]]);
   assert.notEqual(next.provenance.contextKey, provenance.contextKey);
 });
 
@@ -116,7 +118,7 @@ test('the seed alone cannot authorize a starter and the account-bound preparatio
   assert.deepEqual(unverified.gaps, [{ code: 'starter_adult_eligibility_unavailable' }]);
   const selection = selectFirstPlan(request, prepared.ports);
   assert.ok(selection.status === 'ready');
-  assert.ok(selection.plan.items.every(item => item.setTarget === 1));
+  assert.deepEqual(selection.plan.items.map(item => item.setTarget), [1, 1, 1, 1]);
   const changed = structuredClone(request);
   changed.candidates[0]!.plan.items[0]!.targetKg++;
   assert.equal(selectFirstPlan(changed, prepared.ports).status, 'blocked');
@@ -132,11 +134,10 @@ test('the seed alone cannot authorize a starter and the account-bound preparatio
   assert.deepEqual(denied.gaps, [{ code: 'starter_goal_unsupported' }]);
 });
 
-test('starter distinguishes unsupported equipment and insufficient time from unknown catalog identity', async t => {
+test('starter distinguishes insufficient time from unknown catalog identity', async t => {
   const { domain, actor, host } = fixture(t);
   for (const [index, { equipment, sessionMinutes, gap }] of [
-    { equipment: ['bands'], sessionMinutes: 35, gap: 'equipment_missing' },
-    { equipment: ['dumbbells'], sessionMinutes: 15, gap: 'time_exceeded' },
+    { equipment: ['dumbbells'], sessionMinutes: 10, gap: 'time_exceeded' },
   ].entries()) {
     const { revision } = domain.patchDocument<Preferences>(actor.accountId, 'preferences',
       { expectedRevision: index + 1, equipment, sessionMinutes });
@@ -164,4 +165,38 @@ test('a catalog retirement between preparation and commit invalidates the candid
   await assert.rejects(host.create(actor, confirmation, 'retired'), { code: 'first_plan_blocked' });
   assert.equal(db.prepare('SELECT 1 FROM command_receipts').get(), undefined);
   assert.deepEqual(domain.plans(actor.accountId), []);
+});
+
+test('every equipment answer gets a plan that uses only that equipment, fits the time and suits the person', async t => {
+  const { actor, domain } = fixture(t);
+  const prepare = createStarterPreparation(domain);
+  const plan = async (equipment: string[], goals: string[], trainingBackground: 'new' | 'regular', sessionMinutes = 45) => {
+    const context = { accountId: actor.accountId, profile: { revision: 1, goals, trainingBackground, injuryHistory },
+      preferences: { revision: 1, equipment, trainingDaysPerWeek: 3, sessionMinutes } };
+    const prepared = await prepare(actor, context);
+    assert.ok(!('schema' in prepared));
+    const selection = selectFirstPlan({ context, confirmation: { accountId: actor.accountId, ...confirmation },
+      candidates: prepared.candidates }, prepared.ports);
+    assert.ok(selection.status === 'ready');
+    assert.ok(selection.plan.minutes <= sessionMinutes);
+    return selection.plan;
+  };
+  const ids = (value: { items: readonly { exerciseId: string }[] }) => value.items.map(item => item.exerciseId);
+  const sets = (value: { items: readonly { setTarget: number }[] }) => value.items.map(item => item.setTarget);
+
+  assert.deepEqual(ids(await plan(['bands'], ['stronger'], 'new')),
+    ['starter-band-squat', 'starter-band-press', 'starter-band-row', 'starter-band-hinge']);
+  assert.deepEqual(ids(await plan(['machines'], ['stronger'], 'new')),
+    ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-leg-curl']);
+  assert.deepEqual(ids(await plan(['barbell'], ['stronger'], 'new')),
+    ['starter-barbell-hinge', 'starter-push-up', 'starter-barbell-row', 'starter-squat']);
+  // "Body weight only" ticked beside dumbbells still means the person has dumbbells.
+  assert.deepEqual(await plan(['bodyweight', 'dumbbells'], ['stronger'], 'new'), await plan(['dumbbells'], ['stronger'], 'new'));
+
+  assert.deepEqual(sets(await plan(['dumbbells'], ['stronger'], 'new')), [2, 2, 2, 2]);
+  assert.deepEqual(sets(await plan(['dumbbells'], ['stronger'], 'regular')), [3, 3, 3, 3]);
+  const gentle = await plan(['dumbbells'], ['independent'], 'new');
+  assert.deepEqual([ids(gentle).at(-1), sets(gentle)], ['starter-march', [1, 1, 1, 1, 1]]);
+  for (const value of [await plan(['dumbbells'], ['independent'], 'regular'), await plan(['dumbbells'], ['independent', 'build-muscle'], 'new')])
+    assert.ok(!ids(value).includes('starter-march') && sets(value).every(count => count > 1));
 });

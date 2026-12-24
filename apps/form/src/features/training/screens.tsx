@@ -328,7 +328,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
           return (
             <View key={o.id} style={s.movement}>
               <Txt role="bodyStrong">{name}</Txt>
-              <TargetTable target={o.target} unit={loadUnit}
+              <TargetTable target={o.target} unit={loadUnit} loadLabel={exercises[o.exerciseId]?.loadLabel}
                 rows={sets.map((set) => ({ n: set.setNumber, set, status: rowStatus(set, null, false), current: false }))} />
               {formCheck}
             </View>

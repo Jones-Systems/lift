@@ -7,7 +7,7 @@ import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
 import { guardedSave, useCommandKey } from '../shared/commands';
-import { COPY, errorCopy, loadText, movementWord, repsText, setWord } from '../shared/copy';
+import { COPY, errorCopy, loadText, movementWord, repsText, setWord, targetLoad } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
@@ -206,7 +206,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
                 <Txt role="sectionTitle" style={s.ord} accessibilityElementsHidden importantForAccessibility="no">{String(i + 1)}</Txt>
                 <View style={s.mtext}>
                   <Txt role="bodyStrong">{names.get(item.exerciseId) ?? item.exerciseId}</Txt>
-                  <MetaLine items={itemMeta(item, appMode, loadUnit)} />
+                  <MetaLine items={itemMeta(item, appMode, loadUnit, exercises.find((e) => e.id === item.exerciseId)?.loadLabel)} />
                 </View>
                 <Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} />
               </Pressable>
@@ -241,9 +241,9 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
 }
 
 /** DGR-002: Advanced shows sets, rep range and target weight; Basic leaves out the target weight. Data is unchanged. */
-export function itemMeta(item: PlanItem, mode: AppMode, unit: 'kg' | 'lb'): string[] {
+export function itemMeta(item: PlanItem, mode: AppMode, unit: 'kg' | 'lb', label?: string): string[] {
   const base = [setWord(item.setTarget), repsText(item.repMin, item.repMax)];
-  return mode === 'advanced' ? [...base, loadText(item.targetKg, unit)] : base;
+  return mode === 'advanced' ? [...base, targetLoad(item.targetKg, unit, label)] : base;
 }
 
 function MovementSheet({ editing, name, previousKg, loadUnit, onClose, onSave, onRemove }: {

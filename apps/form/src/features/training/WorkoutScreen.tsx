@@ -20,6 +20,7 @@ import {
   displayLoad, formatNumber, kgFromDisplay, keptCues, loadLabel, loadStep, nextSetNumber, orderedOccurrences, plannedSets, plural,
   repsRange, sessionTotals, setsOf, toServerError, type Remote,
 } from './model';
+import { loadKind, START_GUIDE, targetLoad } from '../shared/copy';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
 
@@ -188,13 +189,14 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
           {requiredBlock}
           {!advanced && cueTexts[0] ? <Txt role="body" testID="a-workout-cue">{cueTexts[0]}</Txt> : null}
           <Txt role="bodyStrong" testID="a-workout-target">
-            {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${loadLabel(target.targetKg, loadUnit)}`}
+            {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${targetLoad(target.targetKg, loadUnit, exercise?.loadLabel)}`}
           </Txt>
+          {target.targetKg === 0 && doneCount === 0 ? <Txt role="body" testID="a-workout-start-guide">{START_GUIDE[loadKind(exercise?.loadLabel)]}</Txt> : null}
           {advanced && best && best.maxWeightKg > 0 ? (
             <Txt role="meta" tone="secondary">{`Best confirmed: ${loadLabel(best.maxWeightKg, loadUnit)}`}</Txt>
           ) : null}
           {advanced
-            ? <TargetTable target={target} rows={tableRows} unit={loadUnit}
+            ? <TargetTable target={target} rows={tableRows} unit={loadUnit} loadLabel={exercise?.loadLabel}
               onPress={writable ? (row) => row.set && !commandFor(row.set.id) && setEditing(row.set) : undefined}
               onRetry={(row) => {
                 const c = row.set ? commandFor(row.set.id) : queuedAdds.find((q) => q.payload.kind === 'add' && q.payload.set.setNumber === row.n);

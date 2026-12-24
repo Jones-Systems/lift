@@ -62,6 +62,27 @@ export function loadText(kg: number, unit: 'kg' | 'lb'): string {
   return `${kg} kg`;
 }
 
+type LoadKind = 'weight' | 'band' | 'body';
+
+/** How an exercise is loaded, from its catalog load label. */
+export const loadKind = (label: string | undefined): LoadKind =>
+  !label || /^Bodyweight/i.test(label) ? 'body' : /^Band/i.test(label) ? 'band' : 'weight';
+
+/** A zero target means no weight has been chosen; only a body-weight movement reads "body weight". */
+export function targetLoad(kg: number, unit: 'kg' | 'lb', label: string | undefined): string {
+  if (kg !== 0) return loadText(kg, unit);
+  return { weight: 'choose your weight', band: 'choose your band', body: 'body weight' }[loadKind(label)];
+}
+
+const EFFORT = 'Finish each set with about 2 good reps left, and rest 1 to 2 minutes. When every set reaches 12 reps in two workouts in a row,';
+
+/** How to find a starting weight, how hard to work and when to move on. General fitness defaults, not clinical advice. */
+export const START_GUIDE: Readonly<Record<LoadKind, string>> = {
+  weight: `Find your weight: start light and do 8 reps. If more than 3 further clean reps feel possible, go up a small step. If 1 more would be a struggle, go down. ${EFFORT} use the next weight up and start again at 8. If that goes badly, go back down.`,
+  band: `Find your band: start with a light one and do 8 reps. If more than 3 further clean reps feel possible, use a stronger band or shorten it. If 1 more would be a struggle, go lighter. ${EFFORT} use a stronger band and start again at 8. If that goes badly, go back down.`,
+  body: `${EFFORT} move more slowly or pause at the hardest point. If that goes badly, go back a step.`,
+};
+
 export function shortDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
