@@ -1,4 +1,4 @@
-// Generated from the sealed c/v3 package by generate-source.py. Do not edit.
+// Generated from the sealed c/v3 package. The generator is not kept in this repository.
 export const guide = {
   "thesis": "Your training is the page; the coach writes in the margin.",
   "adjectives": [

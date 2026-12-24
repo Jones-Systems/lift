@@ -1,4 +1,4 @@
-// Generated from the immutable a/v2 ready package by generate-source.py. Do not edit.
+// Generated from the immutable a/v2 ready package. The generator is not kept in this repository.
 // Original owned vectors; path data copied unchanged. Paint resolves through the named token.
 export const art = {
   "openMatSquat": {
