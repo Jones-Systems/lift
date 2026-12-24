@@ -335,7 +335,12 @@ export function AccessScreen({ resources, entitlements, onBack, onChanged, onMem
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const redeem = useCommandKey();
-  const grant = activeGrant(entitlements);
+  const grants = entitlements?.grants.filter((g) => g.active) ?? [];
+  // Only a promo code is known to be free. Any other source may charge, even beside a code.
+  const promoOnly = grants.every((g) => g.source === 'promo');
+  const apple = grants.some((g) => g.source === 'apple');
+  const expiries = grants.map((g) => g.expiresAt);
+  const until = expiries.reduce((last, next) => (last && next ? (Date.parse(next) > Date.parse(last) ? next : last) : null), expiries[0] ?? null);
   const purchasesConfigured = !!entitlements && entitlements.purchases.status !== 'unconfigured';
   const normalized = code.trim();
   const valid = /^[A-Za-z0-9_-]{3,64}$/.test(normalized);
@@ -363,14 +368,16 @@ export function AccessScreen({ resources, entitlements, onBack, onChanged, onMem
   return (
     <Screen testID="screen-access" nav={<Nav back="Account" onBack={onBack} />}>
       <Gutter><Title text="Form access" testID="a-access-title" /></Gutter>
-      {grant ? (
+      {grants.length ? (
         <Section>
           <Notice kind="success" captureId="a-access-active"
-            text={grant.expiresAt ? `Form access is active until ${shortDate(grant.expiresAt)}. You won’t be charged.` : 'Form access is active. You won’t be charged.'} />
+            text={`Form access is active${until ? ` until ${shortDate(until)}` : ''}.${promoOnly ? ' You won’t be charged.' : ''}`} />
           <View>
-            <AccountRow label="Granted by" value={sourceLabel(grant.source)} />
-            <AccountRow label="Charges" value="None" />
-            <AccountRow label="Renews" value={grant.source === 'apple' ? 'Through the App Store' : grant.expiresAt ? `No, ends ${shortDate(grant.expiresAt)}` : 'No end date'} last />
+            <AccountRow label="Granted by" value={[...new Set(grants.map((g) => sourceLabel(g.source)))].join(', ')} last={!promoOnly && !apple} />
+            {promoOnly ? <>
+              <AccountRow label="Charges" value="None" />
+              <AccountRow label="Renews" value={until ? `No, ends ${shortDate(until)}` : 'No end date'} last />
+            </> : apple ? <AccountRow label="Billing" value="Through the App Store" last /> : null}
           </View>
         </Section>
       ) : (

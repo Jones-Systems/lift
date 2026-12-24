@@ -1,5 +1,5 @@
-import type { NativeHealthRecord } from './native.js';
-import type { HealthAggregate, Metric } from './model.js';
+import type { NativeHealthRecord } from './native.ts';
+import type { HealthAggregate, Metric } from './model.ts';
 const mapping:Record<string,{metric:Metric;unit:HealthAggregate['unit'];factor:number}>= {
   'steps:count':{metric:'steps',unit:'count',factor:1},
   'active_energy:kcal':{metric:'active_energy',unit:'kcal',factor:1},

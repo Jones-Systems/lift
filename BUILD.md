@@ -316,6 +316,10 @@ off by default. The API server must also run with `FORM_STARTER_FIRST_PLAN=true`
 which is off by default too; otherwise every attempt ends with a message that
 starter plans are unavailable.
 
+`EXPO_PUBLIC_FORM_APPLE_HEALTH=1` shows the Apple Health screen in Settings. It is
+off by default. A release build still leaves the phone module out, and the server
+does not mount `/v1/health/*`, so the switch alone connects nothing.
+
 ## Privacy, terms and support pages
 
 `apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:

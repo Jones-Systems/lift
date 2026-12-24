@@ -114,6 +114,8 @@ jobs:
             git_config_env=(GIT_CONFIG_GLOBAL="$orig_home/.gitconfig")
           fi
           env "${git_config_env[@]}" HOME="$run_home" python3 -B scripts/run-public-checks.py --install --npm-cache "$npm_cache" --jest-cache "$jest_cache" --output public-check-evidence
+      - name: Check test placement contract
+        run: python3 -B scripts/run-public-breadth.test.py
       - name: Retain selected commands and exact source evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
