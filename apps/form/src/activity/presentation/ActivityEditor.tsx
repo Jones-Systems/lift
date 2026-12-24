@@ -7,7 +7,7 @@ import type { DraftItem, DraftLoad, DraftResult } from '../drafts/model';
 import { parseCivilDate } from '../drafts/dates';
 import { ACTIVITY_COPY, formatCivilDate } from '../screens/model';
 import { addItem, addSet, addSplit, changeDate, changeItem, changeLoad, changeSet, changeSplit, editDraft,
-  optionalNumber, removeItem, removeSet, removeSplit } from './draftEditing';
+  optionalNumber, removeItem, removeSet, removeSplit, typedNumber } from './draftEditing';
 import { ActivityAction, exerciseName } from './ActivityScreens';
 import type { ActivityActions, ActivitySnapshot } from './presentation';
 
@@ -15,12 +15,12 @@ import type { ActivityActions, ActivitySnapshot } from './presentation';
 export function NumberAnswer({ label, value, onChange, id }: { label: string; value: number | undefined; onChange: (text: string) => void; id?: string }) {
   const format = (number: number | undefined) => number === undefined || !Number.isFinite(number) ? '' : String(number);
   const [text, setText] = useState(() => format(value));
-  useEffect(() => { setText(current => current.trim() && Number(current) === value ? current : value !== undefined && Number.isNaN(value) ? current : format(value)); }, [value]);
+  useEffect(() => { setText(current => current.trim() && typedNumber(current) === value ? current : value !== undefined && Number.isNaN(value) ? current : format(value)); }, [value]);
   return <TextAnswer label={label} value={text} onChangeText={next => { setText(next); onChange(next); }}
     keyboardType="decimal-pad" testID={id} error={text.trim() !== '' && value !== undefined && !Number.isFinite(value)} />;
 }
 const minutes = (seconds: number | undefined) => seconds === undefined ? undefined : Math.round(seconds / 60 * 100) / 100;
-const secondsText = (text: string) => text.trim() ? String(Math.round(Number(text) * 60)) : '';
+const secondsText = (text: string) => text.trim() ? String(Math.round(typedNumber(text) * 60)) : '';
 function Units<T extends string>({ values, value, onChange }: { values: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
   return <Segmented<T> items={values} selected={value} onSelect={onChange} />;
 }
@@ -38,7 +38,7 @@ function LoadEditor({ value, onChange, label, advanced, timed }: { value: DraftL
       <ChipChoice label={ACTIVITY_COPY.loadUnknown} selected={value.state === 'unknown'} onPress={() => onChange({ state: 'unknown', confirmed: true })} />
     </ChipSet>
     {value.state === 'knownValue' ? <>
-      <NumberAnswer label={`${label} (${value.unit})`} value={value.value} onChange={text => onChange({ ...value, value: text.trim() ? Number(text) : NaN })} />
+      <NumberAnswer label={`${label} (${value.unit})`} value={value.value} onChange={text => onChange({ ...value, value: text.trim() ? typedNumber(text) : NaN })} />
       <Units<'kg' | 'lb'> values={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} value={value.unit} onChange={unit => onChange({ ...value, unit })} />
       {advanced || !['unspecified', 'total'].includes(value.basis) ? <ChipSet>{BASES.map(basis => <ChipChoice key={basis.value} label={basis.label}
         selected={value.basis === basis.value} onPress={() => onChange({ ...value, basis: value.basis === basis.value ? 'unspecified' : basis.value })} />)}</ChipSet> : null}
@@ -56,15 +56,15 @@ function MetricsEditor({ value, onChange, duration = true, label, advanced }: { 
     {duration ? <NumberAnswer label={`${label} time (minutes)`} value={minutes(value.durationSeconds)}
       onChange={text => onChange(optionalNumber(value, 'durationSeconds', secondsText(text)))} /> : null}
     <NumberAnswer label={`${label} distance`} value={value.distance?.value} onChange={text => metric('distance', text.trim()
-      ? { value: Number(text), unit: value.distance?.unit ?? 'km' } : undefined)} />
+      ? { value: typedNumber(text), unit: value.distance?.unit ?? 'km' } : undefined)} />
     {value.distance ? <Units<Distance['unit']> values={[{ value: 'm', label: 'm' }, { value: 'km', label: 'km' }, { value: 'mi', label: 'miles' }]} value={value.distance.unit}
       onChange={unit => metric('distance', { value: value.distance!.value, unit })} /> : null}
     {advanced || value.pace ? <NumberAnswer label={`${label} pace (seconds per ${value.pace?.unit === 'mi' ? 'mile' : 'km'})`} value={value.pace?.secondsPerUnit}
-      onChange={text => metric('pace', text.trim() ? { secondsPerUnit: Number(text), unit: value.pace?.unit ?? 'km' } : undefined)} /> : null}
+      onChange={text => metric('pace', text.trim() ? { secondsPerUnit: typedNumber(text), unit: value.pace?.unit ?? 'km' } : undefined)} /> : null}
     {value.pace ? <Units<Pace['unit']> values={[{ value: 'km', label: 'Per km' }, { value: 'mi', label: 'Per mile' }]} value={value.pace.unit}
       onChange={unit => metric('pace', { secondsPerUnit: value.pace!.secondsPerUnit, unit })} /> : null}
     {advanced || value.speed ? <NumberAnswer label={`${label} speed`} value={value.speed?.value} onChange={text => metric('speed', text.trim()
-      ? { value: Number(text), unit: value.speed?.unit ?? 'km/h' } : undefined)} /> : null}
+      ? { value: typedNumber(text), unit: value.speed?.unit ?? 'km/h' } : undefined)} /> : null}
     {value.speed ? <Units<Speed['unit']> values={[{ value: 'm/s', label: 'm/s' }, { value: 'km/h', label: 'km/h' }, { value: 'mi/h', label: 'mph' }]} value={value.speed.unit}
       onChange={unit => metric('speed', { value: value.speed!.value, unit })} /> : null}
   </View>;

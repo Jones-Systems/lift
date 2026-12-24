@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { AccountRow, Gutter, Nav, Notice, PlainAction, PrimaryAction, RowGroup, Screen, Subtitle, TextAnswer, Title, Txt } from '../../features/shared/ui';
+import { AccountRow, Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Subtitle, TextAnswer, Title, Txt } from '../../features/shared/ui';
 import { t } from '../../features/shared/tokens';
 import type { ActivityEntry, ActivityItemInput } from '../contracts';
 import type { ActivityDraft, DraftItem, DraftLoad } from '../drafts/model';
@@ -77,12 +77,19 @@ export function exerciseName(item: ActivityEntry['items'][number] | DraftItem): 
   if (!('state' in item.exercise)) return 'Exercise';
   return item.exercise.state === 'selected' ? item.exercise.snapshot.name : item.exercise.mention || 'No exercise chosen';
 }
+/** ActivityFrame already sets the page margin, so rows here must not use RowGroup, which adds it again. */
+function ActivityRows({ heading, children }: { heading?: string; children: ReactNode }) {
+  return <View>
+    {heading ? <Txt role="meta" tone="secondary" accessibilityRole="header">{heading}</Txt> : null}
+    {children}
+  </View>;
+}
 export function ActivityValues({ value }: { value: ActivityDraft | ActivityEntry }) {
   return <>
-    <RowGroup>
+    <ActivityRows>
       <AccountRow label="Day" value={value.date ? formatCivilDate(value.date.localDate, { long: true }) : 'Not chosen'} />
       <AccountRow label="Type" value={kindText(value.kind)} last />
-    </RowGroup>
+    </ActivityRows>
     {value.items.map(item => <View key={item.id} style={{ gap: t.space.s4 }}>
       <Txt role="sectionTitle">{exerciseName(item)}</Txt>
       <Txt role="body">{[item.reportedSetCount !== undefined ? `${item.reportedSetCount} ${item.reportedSetCount === 1 ? 'set' : 'sets'}` : null,
@@ -134,11 +141,11 @@ export function ActivityList({ snapshot, actions }: { snapshot: ActivitySnapshot
     </> : null}
     <ActivityAction label="Log activity" busy={loading} onPress={() => { void actions.beginManual(); }} id="activity-log" />
     <ActivityAction secondary label="Log by voice" busy={loading} onPress={() => { void actions.beginSpeech(); }} />
-    {snapshot.rows.length ? <RowGroup heading="Logged">
+    {snapshot.rows.length ? <ActivityRows heading="Logged">
       {snapshot.rows.map((entry, index) => <AccountRow key={entry.id} label={entry.items.map(exerciseName).join(', ')}
         detail={kindText(entry.kind)} value={entry.status === 'voided' ? 'Removed' : null} last={index === snapshot.rows.length - 1}
         testID={`activity-entry-${entry.id}`} onPress={() => { void actions.openEntry(entry.id); }} />)}
-    </RowGroup> : null}
+    </ActivityRows> : null}
     {loading ? <Txt role="body" tone="secondary">Loading…</Txt> : null}
     {snapshot.listStatus === 'ready' && !snapshot.rows.length ? <Txt role="body" tone="secondary">Nothing logged for this day.</Txt> : null}
     {snapshot.listError ? <Notice announce kind="warning" text={snapshot.listError}
