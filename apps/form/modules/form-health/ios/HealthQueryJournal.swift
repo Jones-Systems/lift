@@ -8,7 +8,9 @@ enum HealthQueryLimits {
   static let bucketSamples = 10_000
   static let fileBytes = 16 * 1024 * 1024
   static let pages = 100
-  static let streams = 7
+  // The newest window of each of the 7 types, and the one before it for late changes.
+  static let windowsPerType = 2
+  static let streams = 7 * windowsPerType
   static let activeNamespaces = 8
   static let namespaceMarkers = 64
   static let revision: Int64 = 9_007_199_254_740_991
