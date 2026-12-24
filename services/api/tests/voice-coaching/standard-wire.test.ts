@@ -87,7 +87,7 @@ test('handler takes authority only from the independently supplied scope, never 
 
 test('every reserved usage reason round-trips unchanged at the production text bound and names its outcome', () => {
   assert.deepEqual(Object.keys(standardWireUsageReasons).sort(), ['usage_key_conflict', 'usage_limit_reached', 'usage_not_entitled',
-    'usage_replay_no_dispatch', 'usage_reservation_unavailable', 'usage_unconfigured']);
+    'usage_replay_charged', 'usage_replay_no_dispatch', 'usage_replay_not_charged', 'usage_reservation_unavailable', 'usage_unconfigured']);
   assert.equal(Object.isFrozen(standardWireUsageReasons), true);
   for (const entry of Object.values(standardWireUsageReasons)) assert.equal(Object.isFrozen(entry), true);
   for (const [reason, entry] of Object.entries(standardWireUsageReasons)) {

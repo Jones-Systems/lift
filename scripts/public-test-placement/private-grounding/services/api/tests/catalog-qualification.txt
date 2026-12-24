@@ -1,0 +1,5 @@
+services/api/tests/catalog-qualification/catalog.test.ts
+services/api/tests/catalog-qualification/native-equipment.test.ts
+services/api/tests/catalog-qualification/native-identity.test.ts
+services/api/tests/catalog-qualification/registered-identity.test.ts
+services/api/tests/catalog-qualification/registration-packet.test.ts

@@ -35,11 +35,14 @@ The deployed server has no such composition yet, and the `FORM_RUNTIME_MODULES` 
 
 ## What counts
 
-- One coaching message is charged when the coach's reply is complete. A turn that fails, is cancelled, or is cut off
-  by a restart is not charged.
+- One coaching message is charged when the coach's written reply is returned, even if its speech could not be made.
+- A turn that returns no written reply is not charged: it failed, was cancelled, ran past the deadline, was cut off by a
+  restart, or its reply was too large to send. Cancelling gives the message back at once, even if the provider never
+  finishes; a result that arrives later is ignored.
 - A turn holds its unit while it runs, so two turns at once cannot both use the last one.
 - Each turn needs one `Idempotency-Key`. Sending the same key again neither runs nor charges the turn again. The server
-  does not keep replies, so a repeated key cannot return a lost reply; asking again is a new turn.
+  does not keep replies, so a repeated key cannot return a lost reply; asking again is a new turn. The answer to a
+  repeated key says whether the first turn was charged, was not charged, or is not decided yet.
 - A reply that was finished but lost on its way to the phone is charged.
 
 ## When limits reset

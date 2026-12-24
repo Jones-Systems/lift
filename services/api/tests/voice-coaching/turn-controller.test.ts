@@ -166,7 +166,8 @@ test('replay in every stored state cannot dispatch, recover, or rewrite accounti
       reserve() { f.events.push('replay'); return { kind: 'replay', handle: f.handle, state, snapshot: f.snapshot }; },
     } });
     assert.deepEqual(await controller.run(f.scope, audio()), {
-      outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay',
+      outcome: { kind: 'not_dispatched', reason: state === 'settled' ? 'usage_replay_charged'
+        : state === 'released' ? 'usage_replay_not_charged' : 'usage_replay_no_dispatch' }, accounting: 'replay',
     });
     assert.deepEqual(f.events, ['replay']);
   }
@@ -446,7 +447,7 @@ test('repeat execution after settlement returns replay with no cached audio, pre
   assert.equal(first.outcome.kind, 'succeeded'); assert.deepEqual(first.review, fullReview);
   const before = [...f.events];
   assert.deepEqual(await controller.run(f.scope, audio()), {
-    outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay',
+    outcome: { kind: 'not_dispatched', reason: 'usage_replay_charged' }, accounting: 'replay',
   });
   assert.equal(preparations, 1);
   assert.deepEqual(f.events, [...before, 'reserve']);
