@@ -281,8 +281,8 @@ No tracking and no tracking domains.
 
 | Required-reason API | Reason | Source |
 | --- | --- | --- |
-| User defaults | `CA92.1` | React Native, `expo-constants` |
-| File timestamp | `C617.1` | React Native, Folly, glog, boost |
+| User defaults | `CA92.1` | React Native, `expo-constants`, `expo-application` |
+| File timestamp | `C617.1` | React Native, Folly, glog, boost, `expo-notifications` |
 | System boot time | `35F9.1` | React Native, boost, guided photo motion check |
 | Disk space | `E174.1` | `expo-file-system`, linked through `expo` |
 
