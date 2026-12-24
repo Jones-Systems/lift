@@ -1,0 +1,188 @@
+<!-- Generated from surfaces.json by render.cjs. Edit surfaces.json, then run: node ui-map/render.cjs -->
+
+# Every screen
+
+Screens, sheets and in-screen pages drawn by `apps/form`: 106 in all. 69 are in the shipped setup, 26 need a switch, 9 are in the web design gallery and 2 cannot be reached.
+
+"Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
+
+## [Shell and navigation](shell-navigation.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Loading and restoring phase | Automatic while the app restores the session or loads the account | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
+| Fatal error phase | Automatic when restoring or loading the account fails | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
+| Fallback Today screen | Nothing: the app always supplies the training home | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Nobody can reach it |
+| Cues: movement list | Settings > Cues; Account > Cues | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
+
+## [Sign-in and account creation](auth.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Sign-in hub | Automatic when signed out | [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx) | Shipped |
+| Email sign-in and account creation | Sign-in screen > Continue with email | [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx) | Shipped |
+| Phone number | Sign-in screen > Continue with phone number | [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx) | Switch: server offers phone sign-in |
+| Phone code | Phone number > Text me a code | [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx) | Switch: server offers phone sign-in |
+| Password reset: enter email | Email sign-in > Forgot password? | [features/auth/ForgotPasswordScreen.tsx](../src/features/auth/ForgotPasswordScreen.tsx) | Switch: server offers password reset |
+| Password reset: code and new password | Enter email > Email me a code | [features/auth/ForgotPasswordScreen.tsx](../src/features/auth/ForgotPasswordScreen.tsx) | Switch: server offers password reset |
+
+## [Onboarding](onboarding.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Onboarding: name | First screen for a new account | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: age | Continue from name | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: height and weight | Continue from age | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: why pain matters (with sources) | Continue or Skip from height and weight | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: goals | Continue from the pain screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: why plans matter (with sources) | Continue from goals | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: training experience | Continue from the plans screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: anything to work around | Continue from experience | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: injury follow-up | After the injury answer, when it needs a follow-up | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: pause for care | After the injury answers, when they point to care first | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: coach style | After the injury questions | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: first plan | Continue from coach style | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: ready | Last screen; Go to Today | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Sources sheet | "Sources" link on either "why it matters" screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Urgent-care sheet | Pause-for-care screen > When to get urgent care | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Voice dictation sheet | Microphone button on the name, experience and injury text fields | [features/onboarding/VoiceSheet.tsx](../src/features/onboarding/VoiceSheet.tsx) | Shipped |
+
+## [Today and the Training tabs](today.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Today | Automatic when signed in; Tab Today; Onboarding > Go to Today | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Coach tab: "not available yet" | Tab Coach, with the adaptive coach switch off | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+
+## [Adaptive coach (behind a switch)](coach.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Coach: check-in questions and "Check your answers" | Tab Coach; Coach options > Correct answers | [features/adaptive/CheckIn.tsx](../src/features/adaptive/CheckIn.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
+| Coach: waiting for options | Coach check-in > confirm the answers | [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
+| Coach: today's options | Automatic once the check-in is answered | [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
+| Coach: safety stop | Automatic when an answer or a tapped warning calls for stopping | [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
+| Coach: session check-in unavailable | Tab Coach with a workout in progress or no usable plan | [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
+| Coach: review plan changes | Today's options > choose an option | [features/adaptive/PlanChange.tsx](../src/features/adaptive/PlanChange.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` and `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES=1` |
+| Coach: plan change result and undo | Review plan changes > Apply changes | [features/adaptive/PlanChange.tsx](../src/features/adaptive/PlanChange.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` and `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES=1` |
+
+## [Workout start and the active workout](workout.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Workout start (tab root) | Tab Workout; Today > the main button | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Active workout | Workout > Start or Resume; Today > Resume workout; Session detail > Resume | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
+| All movements sheet | Active workout > all movements button | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
+| Edit set sheet | Active workout > a logged set | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
+| Remove set confirmation | Edit set sheet > remove | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
+| Finish sheet | Active workout > Finish; Finish workout after the last movement | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
+
+## [Plans and plan edit](plans.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Plans list | Tab Plan; Today > Create a plan; Settings > Plans; Account > Plans | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+| Plan edit and create | Plans > Create a plan, Edit plan or a plan row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+| Movement picker sheet | Plan edit > Add a movement; Opens by itself on a new plan | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+| Movement sheet | Movement picker > a movement; Plan edit > a movement row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+
+## [Cues](cues.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Cue editor | Cues list > a movement; Advanced workout > Cue settings | [features/cues/CuesScreen.tsx](../src/features/cues/CuesScreen.tsx) | Shipped |
+| Unsaved cue changes sheet | Cues editor > Back with unsaved changes | [features/cues/CuesScreen.tsx](../src/features/cues/CuesScreen.tsx) | Shipped |
+
+## [Progress, history and session detail](progress.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Progress (stats) | Tab Progress | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| History | Progress > See all workouts | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Session detail (read-only) | History > a workout; Progress > a recent workout; After finishing a workout | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+
+## [Form Check (movement review)](form-check.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Check form: setup | Workout or session detail > Check form; Progress > Movement capabilities > start a check | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
+| Check form: mark the plate | Setup > choose a video | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
+| Check form: analyzing | Mark the plate > analyze | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
+| Check form: live camera | Setup > live check | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
+| Check form: review | After analyzing, a live set or the sample set | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
+| Saved form check | A saved-check badge on a workout or session movement; Progress > Movement capabilities > a recent check | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
+| Delete saved check confirmation | Saved form check > Delete | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
+
+## [Body assessment and Body Scan](body.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Body assessment: overview | Today > Body assessment; Settings > Body assessment; Account > Body assessment | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
+| Body assessment: what it is for | Overview > Continue | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
+| Body assessment: photo setup checklist | Purpose > Continue | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
+| Body assessment: enter a measurement | Photo setup > enter measurements | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
+| Body assessment: results | Enter a measurement > see results | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
+| Body assessment: what it can’t do | Overview > limits link | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
+| Body assessment: data choices page | Nothing: no caller opens the flow at this page | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Nobody can reach it |
+| Body Scan: consent | Body assessment overview > Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: camera permission | Consent > Continue, when camera access is not yet granted | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: working and releasing photos | Shown between steps | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: take front and side photos | After consent and permission | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: check each photo | After taking a photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: compare the pair | After both photos | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: result | Compare these two photos | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: could not measure | Compare these two photos, when it cannot measure them | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+
+## [Settings, account and form access](settings-account.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Settings | Today > the account button, top of screen | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
+| Session confirmation sheet | Settings > Sign out, Sign out of other devices or Sign out everywhere | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
+| Privacy & data page | Settings > Privacy & data | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
+| Account | Settings > Body details, Injuries or Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Form access | Settings > Form access; Account > Form access; With the membership switch on: Settings > Redeem a code | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Name sheet | Settings > Name | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Age sheet | Settings > Age | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Experience sheet | Settings > Experience | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Goals sheet | Settings > Goals | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Schedule sheet | Settings > Schedule | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Equipment sheet | Settings > Equipment | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Coach style sheet | Account > Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Body details sheet | Account > Body details | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Injuries sheet | Account > Injuries | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Email and password | Settings > Sign-in & security > Email and password | [features/credentials/account-security/AccountSecurityScreen.tsx](../src/features/credentials/account-security/AccountSecurityScreen.tsx) | Shipped |
+| Change password | Email and password > Change password | [features/credentials/change-password/ChangePasswordScreen.tsx](../src/features/credentials/change-password/ChangePasswordScreen.tsx) | Shipped |
+| Password changed | Change password, after it succeeds | [features/credentials/change-password/ChangePasswordScreen.tsx](../src/features/credentials/change-password/ChangePasswordScreen.tsx) | Shipped |
+| Password change unconfirmed | Change password, when the answer is lost | [features/credentials/change-password/ChangePasswordScreen.tsx](../src/features/credentials/change-password/ChangePasswordScreen.tsx) | Shipped |
+| Change email | Email and password > Change email | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
+| Change email: enter the code | Change email > Email me a code | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
+| Email changed | Enter the code, after it succeeds | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
+| Email change unconfirmed | Enter the code, when the answer is lost | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
+
+## [Activity, community, feature board and account closure](activity-community-board.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Account closure screen | Settings > Review account deletion; Signed-out recovery, once a request is opened | [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx) | Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` |
+| Signed-out closure recovery | Sign-in screen > Check an account closure request | [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx) | Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` |
+
+## [Membership](membership.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Membership screen | Settings > Form access | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only) |
+
+## [Gallery, design previews and variants A, B and C](gallery.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Gallery hub | Web `/?gallery=1` | [GalleryShell.tsx](../src/GalleryShell.tsx) | Web design gallery only |
+| Gallery page index | Web `?gallery=1&page=<unknown id>` | [gallery/registry.tsx](../src/gallery/registry.tsx) | Web design gallery only |
+| Foundation gallery page | Web `?gallery=1&page=foundation` | [features/shared/FoundationGallery.tsx](../src/features/shared/FoundationGallery.tsx) | Web design gallery only |
+| Paper figure gallery page | Web `?gallery=1&page=figure` | [features/shared/figure/FigureGallery.tsx](../src/features/shared/figure/FigureGallery.tsx) | Web design gallery only |
+| Variant A screens and states | Web `?gallery=1&direction=a&screen=<id>&state=<id>` | [variants/a/index.tsx](../src/variants/a/index.tsx) | Web design gallery only |
+| Variant A workout resting state (rest timer UI) | Web `?gallery=1&direction=a&screen=workout&state=resting` | [variants/a/screens.tsx](../src/variants/a/screens.tsx) | Web design gallery only |
+| Variant A showcase (design system) | Web `?gallery=1&direction=a&showcase=1` | [variants/a/showcase.tsx](../src/variants/a/showcase.tsx) | Web design gallery only |
+| Variant B (Club Circuit) screens, presets and showcase | Web `?gallery=1&direction=b&screen=<id>&state=<preset>` | [variants/b/index.tsx](../src/variants/b/index.tsx) | Web design gallery only |
+| Variant C (Margin) screens, fixtures and showcase | Web `?gallery=1&direction=c&screen=<id>&state=<fixture>` | [variants/c/index.tsx](../src/variants/c/index.tsx) | Web design gallery only |

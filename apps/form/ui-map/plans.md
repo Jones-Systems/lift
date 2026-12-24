@@ -1,0 +1,47 @@
+<!-- Generated from surfaces.json by render.cjs. Edit surfaces.json, then run: node ui-map/render.cjs -->
+
+# Plans and plan edit
+
+The plan list, plan editing and the two movement sheets.
+
+All screens: [screens.md](screens.md). About this map: [README](README.md).
+
+## Watch out for
+
+- Only legacy-format plans are listed or editable.
+
+## Plans list
+
+- Map id: `plans.list`
+- How you get there: Tab Plan; Today > Create a plan; Settings > Plans; Account > Plans
+- Reachable: Shipped
+- Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
+- States: empty; list; load error
+- Test ids: `screen-plans` `a-plans-title` `a-plan-active` `a-plan-edit` `a-plan-*` `a-plan-create` `a-back`
+
+## Plan edit and create
+
+- Map id: `plans.edit`
+- How you get there: Plans > Create a plan, Edit plan or a plan row
+- Reachable: Shipped
+- Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
+- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail
+- Test ids: `screen-plan-edit` `a-plan-done` `a-plan-title` `a-plan-move-*` `a-plan-add`
+
+## Movement picker sheet
+
+- Map id: `plans.picker-sheet`
+- How you get there: Plan edit > Add a movement; Opens by itself on a new plan
+- Reachable: Shipped
+- Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx)
+- States: open; closed
+- Test ids: `a-pick-sheet` `a-pick-close`
+
+## Movement sheet
+
+- Map id: `plans.movement-sheet`
+- How you get there: Movement picker > a movement; Plan edit > a movement row
+- Reachable: Shipped
+- Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx)
+- States: new movement; existing movement
+- Test ids: `a-move-sheet` `a-move-close` `a-move-save` `a-move-weight` `a-move-rep-min` `a-move-rep-max` `a-move-sets` `a-move-remove`

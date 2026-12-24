@@ -1,0 +1,51 @@
+<!-- Generated from surfaces.json by render.cjs. Edit surfaces.json, then run: node ui-map/render.cjs -->
+
+# Today and the Training tabs
+
+`TrainingSlot` is the signed-in home. It keeps the tab state and draws Today, Workout, Coach or Progress above the tab bar.
+
+All screens: [screens.md](screens.md). About this map: [README](README.md).
+
+## Watch out for
+
+- `a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.
+- The Activity and Community rows under Today are never shown: the app supplies neither screen.
+- Accounts with source-format plans get a "Source training display is unavailable." notice.
+
+## Today
+
+- Map id: `today.screen`
+- How you get there: Automatic when signed in; Tab Today; Onboarding > Go to Today
+- Reachable: Shipped
+- Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
+- States: no plan; plan ready; workout in progress; advanced week summary
+- Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary`
+
+## Entry rows under Today
+
+- Map id: `today.entry-rows`
+- How you get there: Today, below the primary action
+- Reachable: Shipped, in part
+- Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
+- States: body only (shipped); activity (unmounted); community (unmounted)
+- Test ids: `a-entry-activity` `a-entry-community` `a-entry-body`
+- Note: Only `a-entry-body` is supplied in the shipped app.
+
+## Coach tab: "not available yet"
+
+- Map id: `today.coach-tab`
+- How you get there: Tab Coach, with the adaptive coach switch off
+- Reachable: Shipped
+- Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
+- States: unavailable
+- Test ids: `screen-coach` `a-coach-status`
+- Note: This is what the shipped setup shows. The switch replaces it with the adaptive coach.
+
+## Source-training renderer seam
+
+- Map id: `today.source-training-seam`
+- How you get there: Any account whose plans or history use the source format
+- Reachable: Nobody can reach it
+- Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
+- States: unavailable notice (no renderer supplied)
+- Note: The renderer prop is never supplied, so the seam shows an info notice instead.
