@@ -399,7 +399,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
       context: c => c.get('accountContext'), lifecycle: bindings,
       ...(config.sourceStandardCoaching ? { configuration: config.sourceStandardCoaching } : {}),
-      ...(lifecycleAccountModules ? { ledger: { usage: lifecycleAccountModules.usage, trusted: lifecycleAccountModules.trusted } } : {}),
+      ...(usageLimits && lifecycleAccountModules ? { ledger: { usage: lifecycleAccountModules.usage, trusted: lifecycleAccountModules.trusted } } : {}),
     }));
     if (usageLimits && lifecycleAccountModules) app.route('/v1/usage', createUsageStatusRoutes<Env>({
       context: c => c.get('accountContext'), usage: lifecycleAccountModules.usage }));

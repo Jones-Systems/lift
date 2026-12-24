@@ -6,7 +6,7 @@ import { createGroundedCompletionPreparation } from '../../voice-coaching/ground
 import { createStandardTurnController, type StandardTurnDelivery } from '../../voice-coaching/turn-controller.js';
 import { createStandardWireHandler } from '../../voice-coaching/standard/wire-turn.js';
 import { createStandardWireCodec, type StandardWireLimits } from '../../voice-coaching/standard/wire-codec.js';
-import { standardTurnMaxDeadlineMs } from './usage-binding.js';
+import { standardTurnMaxDeadlineMs, usesServerLedger } from './usage-binding.js';
 
 type ControllerBindings = Parameters<typeof createStandardTurnController>[0];
 type GroundingBinding = NonNullable<Parameters<typeof createGroundedCompletionPreparation>[0]>;
@@ -18,12 +18,17 @@ export type StandardCoachingTurnBindings = Omit<ControllerBindings, 'prepareComp
 }>;
 /** Per-turn facts a trusted factory may bind to usage: the optional client key and the SHA-256 of the exact wire request string. */
 export type StandardCoachingTurnRequest = Readonly<{ idempotencyKey: string | undefined; requestSha256: string }>;
-/** The server's own ledger, present when its storage has usage tables. */
+/** The server's own ledger, present only when usage limits are on. */
 export type StandardCoachingLedger = Pick<UsageLedger, 'usage' | 'trusted'>;
 export type StandardCoachingConfiguration = Readonly<{
   limits: StandardWireLimits;
-  /** At most `standardTurnMaxDeadlineMs`, which is when the ledger gives up on a turn. */
+  /** With usage limits on, at most `standardTurnMaxDeadlineMs`, which is when the ledger gives up on a turn. */
   deadlineMs: number;
+  /**
+   * Required with usage limits on: declares that `forTurn` counts every turn with the ledger it is given, through
+   * `createStandardTurnUsageBinding`. The server refuses to start without it, and refuses any turn that does otherwise.
+   */
+  accounting?: 'server_ledger';
   forTurn(scope: CoachingRequestScope, turn: StandardCoachingTurnRequest, ledger?: StandardCoachingLedger): StandardCoachingTurnBindings | undefined;
 }>;
 
@@ -35,8 +40,10 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
   if (!configuration) return undefined;
   const limits = Object.freeze({ ...configuration.limits });
   const deadlineMs = configuration.deadlineMs, forTurn = configuration.forTurn;
-  if (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0 || deadlineMs > standardTurnMaxDeadlineMs || typeof forTurn !== 'function')
-    throw new DomainError(503, 'standard_coaching_configuration_required');
+  if (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0 || deadlineMs > (ledger ? standardTurnMaxDeadlineMs : 2_147_483_647)
+    || typeof forTurn !== 'function') throw new DomainError(503, 'standard_coaching_configuration_required');
+  if (ledger && configuration.accounting !== 'server_ledger') throw new DomainError(503, 'standard_coaching_server_ledger_required',
+    'Usage limits are on, but the coaching configuration does not declare that it counts turns with the server ledger.');
   const codec = createStandardWireCodec(limits);
   const canDeliver: NonNullable<ControllerBindings['canDeliver']> = result => { codec.encodeResult(result); return true; };
   return Object.freeze({ limits, deadlineMs,
@@ -70,12 +77,14 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
           receivedScope.assertCurrent();
           const bindings = forTurn(receivedScope, turn, ledger);
           if (!bindings) throw new DomainError(503, 'standard_coaching_unavailable');
+          if (ledger && !usesServerLedger(bindings, ledger, turn)) throw new DomainError(503, 'standard_coaching_server_ledger_required');
           if (typeof bindings.assertCurrent !== 'function') throw new DomainError(503, 'standard_coaching_currentness_required');
           assertTurnCurrent = bindings.assertCurrent.bind(bindings);
           receivedScope.assertCurrent();
           // Preparation and controller must retain precisely the wire handler's frozen scope identity.
           const prepareCompletion = createGroundedCompletionPreparation({ ...bindings.grounding, scope: receivedScope });
-          const controller = createStandardTurnController({ provider: bindings.provider, usage: bindings.usage, trusted: bindings.trusted, canDeliver,
+          const controller = createStandardTurnController({ provider: bindings.provider, usage: bindings.usage, trusted: bindings.trusted,
+            ...(ledger ? { canDeliver } : {}),
             ...(bindings.policy ? { policy: bindings.policy } : {}),
             ...(bindings.observeStages ? { observeStages: bindings.observeStages } : {}),
             ...(prepareCompletion ? { prepareCompletion } : {}),

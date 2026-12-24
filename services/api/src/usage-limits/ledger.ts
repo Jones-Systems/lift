@@ -14,6 +14,9 @@
  * - The first three hold the unit, so it cannot be used twice. Only `settled` charges it. The last two are final.
  * - A repeat never calls a provider, never returns the answer and never changes the state of a live turn.
  * - If the write before a step fails, the step does not happen: no provider call, or no answer.
+ * - The person's right to coaching and the `unknown` row are checked again just before the first and the last piece of
+ *   the answer are sent. If either check fails, or the deadline passes, sending stops first and the row closes after,
+ *   so a turn that was given back never completes.
  * - When in doubt the person is not charged. An answer whose `settled` write failed, or that was cut off by a crash,
  *   ends as `released`: a free answer is acceptable, a charge without an answer is not.
  * - Who may close another server's reservation: only `closeAbandoned` below, and only when that server is proven
@@ -296,6 +299,12 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           return snapshot(row.account_id, storedPeriod(row));
         });
       },
+      assertDeliverable(handle) {
+        active(handle.actor, () => {
+          const row = bound(handle); authorize(handle.actor, row.operation);
+          if (row.state !== 'unknown') fail('usage_delivery_state_invalid', 409);
+        });
+      },
       reconcile(handle, evidence) {
         identifier(evidence.evidenceId);
         if (evidence.outcome !== 'settled' && evidence.outcome !== 'not_consumed') fail('usage_reconciliation_invalid');
@@ -332,9 +341,14 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           options.lifecycleControl!.assertSuppression(accountId, epoch);
           db.prepare(`INSERT INTO usage_suppressions VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET epoch=max(epoch,excluded.epoch)`)
             .run(accountId, epoch);
-          closeAbandoned(accountId, false);
-          const reserved = db.prepare("SELECT * FROM usage_reservations WHERE account_id=? AND state='reserved'").all(accountId) as Reservation[];
-          for (const row of reserved) resolve(row, null, null);
+          // Closing old turns is tidying up. If it fails the suppression still stands, and `purge` tries again.
+          try {
+            db.transaction(() => {
+              closeAbandoned(accountId, false);
+              const reserved = db.prepare("SELECT * FROM usage_reservations WHERE account_id=? AND state='reserved'").all(accountId) as Reservation[];
+              for (const row of reserved) resolve(row, null, null);
+            })();
+          } catch (error) { if (!db.inTransaction) throw error; }
           return { status: 'complete', reason: unresolved(accountId) ? 'admission_suppressed_provider_effects_unresolved' : 'admission_suppressed' };
         });
       },
@@ -351,8 +365,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
         if (!options.lifecycleControl) return { status: 'unavailable', reason: 'usage_lifecycle_control_required' };
         return transaction(() => {
           options.lifecycleControl!.assertPurge(requestId, accountId);
-          if (!db.prepare('SELECT 1 FROM usage_suppressions WHERE account_id=?').get(accountId))
-            return count(accountId) === 0 ? { status: 'complete', count: 0 } : { status: 'unavailable', reason: 'usage_suppression_required' };
+          // `assertPurge` has just proven the account disabled, so a marker that failed to save cannot hold up deletion.
           closeAbandoned(accountId, false);
           const pending = unresolved(accountId);
           if (pending) return { status: 'pending', count: pending, reason: 'usage_provider_reconciliation_required' };
