@@ -113,6 +113,24 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
 
 /** Removes what the app stored on this device for an account that is now deleted. */
 export type ClearDeviceData = (accountId: string, baseURL: string) => Promise<void>;
+/** Notes what that will be, before the account closes and its workouts can no longer be listed. */
+export type PrepareDeviceData = (accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[]) => Promise<void>;
+const prepareDevice: PrepareDeviceData = async (...scope) => (await import('../features/training/pendingSets')).preparePendingSetsCleanup(...scope);
+async function listWorkouts(request: (path: string) => Promise<unknown>): Promise<{ id: string; status: string }[]> {
+  const workouts: { id: string; status: string }[] = [], pages = new Set<string>();
+  for (let before: string | null = null; ;) {
+    const page = await request('/v1/history?limit=50' + (before ? `&before=${encodeURIComponent(before)}` : '')) as { items?: unknown; nextBefore?: unknown } | null;
+    if (!Array.isArray(page?.items) || (page.nextBefore !== null && typeof page.nextBefore !== 'string')) throw new LifecycleError('device_data_unlisted');
+    for (const { id, status } of page.items as { id?: unknown; status?: unknown }[]) {
+      if (typeof id !== 'string' || typeof status !== 'string') throw new LifecycleError('device_data_unlisted');
+      workouts.push({ id, status });
+    }
+    before = page.nextBefore;
+    if (!before) return workouts;
+    if (pages.has(before)) throw new LifecycleError('device_data_unlisted');
+    pages.add(before);
+  }
+}
 const clearDevice: ClearDeviceData = async (accountId, baseURL) => (await import('../features/training/pendingSets')).clearPendingSets(accountId, baseURL);
 
 /** Called only for an explicit request-ID submission from the signed-out route. */
@@ -194,6 +212,7 @@ export function createLifecycleSession(options: {
   accountClosure?: boolean;
   captureResources(): () => Promise<void>;
   stopAudio(): Promise<LocalTeardownResult>;
+  prepareDeviceData?: PrepareDeviceData;
   clearDeviceData?: ClearDeviceData;
   fetcher?: typeof fetch;
 }) {
@@ -294,6 +313,12 @@ export function createLifecycleSession(options: {
     receipts: custody?.receipts,
     ...(accountClosureEnabled && custody ? {
       createReceipt: async () => qualified ? custody.createReceipt() : denied(),
+      async prepareConfirmation() {
+        if (!current()) throw changed();
+        // The stored names use the address exactly as the workout screen does.
+        await (options.prepareDeviceData ?? prepareDevice)(accountId, api.baseURL, await listWorkouts(path => api.request(path)));
+        if (!current()) throw changed();
+      },
       refreshDeletionAccess: async () => {
         await settings();
         // Older receipts need the device lookup bound before sign-in is disabled.

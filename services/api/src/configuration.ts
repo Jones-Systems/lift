@@ -19,6 +19,8 @@ export const browserOrigin = z.string().min(1).max(2048).refine(value => {
 export const browserOriginsConfiguration = z.array(browserOrigin).max(20).refine(origins => new Set(origins).size === origins.length,
   { message: 'Browser origins must be unique.' });
 
+/** The note beside the database that names its deletion ledger. It exists once deletion has been set up. */
+export const witnessPath = (dbPath: string) => `${dbPath}.deletion-ledger.json`;
 /** Whole-account deletion. The ledger file records which accounts are closed, separately from the main database. */
 export const accountDeletionConfiguration = z.object({
   ledgerPath: z.string().min(1).max(4096).refine(path => isAbsolute(path) && resolve(path) === path && !path.includes('\0')),

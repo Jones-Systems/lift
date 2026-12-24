@@ -21,6 +21,16 @@ export const codeStorage = (secret: string) => ({
   },
 });
 
+/** Removes every stored code that names this person's address: a changed address and a deleted account leave none behind. */
+export function discardEmailCodes(db: Sqlite, userId: string, address: string): void {
+  const email = address.toLowerCase(), code = db.prepare('DELETE FROM verification WHERE identifier=?');
+  for (const identifier of [...['email-verification', 'sign-in', 'forget-password'].map(type => `${type}-otp-${email}`), email]) code.run(identifier);
+  // Email-change codes are keyed by "<current>-<new>". Skip one that a longer address of another person also explains.
+  db.prepare(`DELETE FROM verification WHERE substr(identifier,1,length(@prefix)+length(@email)+1)=@prefix||@email||'-'
+    AND NOT EXISTS(SELECT 1 FROM "user" u WHERE u.id<>@id AND length(u.email)>length(@email)
+      AND substr(identifier,1,length(@prefix)+length(u.email)+1)=@prefix||lower(u.email)||'-')`).run({ prefix: 'change-email-otp-', email, id: userId });
+}
+
 const queues = new Map<string, (() => void)[]>();
 /** Runs code requests and checks for one person in order; interleaved, two requests could each create a code.
  * A request that waits too long is refused and never runs. The running one keeps its turn, however long it takes.

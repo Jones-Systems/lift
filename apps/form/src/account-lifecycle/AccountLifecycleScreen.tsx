@@ -99,7 +99,10 @@ const kept = [
   'Records of purchases, if you made any. They stay linked to that account ID.',
   'Counts of recent sign-in attempts by network address.',
   'Older server backups. There is no set date for clearing them yet.',
+  'Your email address on the invite list, if you were invited, until we remove it.',
   'The deletion request on this device, so you can check progress. It can stay after you remove the app.',
+  'Workout sets that another phone never sent. They stay on that phone.',
+  'If the app closes before it’s done, workout sets this phone never sent stay here until you check the deletion status.',
 ];
 const outcomes: Record<string, string> = { complete: 'Deleted', retained: 'Kept', not_applicable: 'Nothing saved' };
 const categories = new Map(Object.entries({

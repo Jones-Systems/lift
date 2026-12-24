@@ -1,10 +1,11 @@
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
 import { assertSeparate } from './runtime-modules/files.js';
+import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
-import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration } from './configuration.js';
+import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
 import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
@@ -57,6 +58,8 @@ function readStartupConfiguration() {
   }
   const deletionInput = jsonConfiguration('FORM_ACCOUNT_DELETION', undefined);
   const accountDeletion = deletionInput === undefined ? undefined : accountDeletionConfiguration.parse(deletionInput);
+  if (!accountDeletion && existsSync(witnessPath(dbPath)))
+    throw new Error('FORM_ACCOUNT_DELETION is missing, but account deletion was set up for this database. Without it, a restored database could reopen deleted accounts.');
   if (accountDeletion) {
     if (modules) throw new Error('Account deletion is not available with runtime modules');
     assertExternalRuntimeDatabase(accountDeletion.ledgerPath, sourceRoot);

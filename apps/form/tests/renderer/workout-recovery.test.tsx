@@ -165,7 +165,7 @@ for (const lose of ['request', 'reply'] as const) {
     expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
     const original = sets(backend)[0]!;
     await cleanup();
-    expect(mockDevice.size).toBe(2); // The unsent set, and the list that finds it if the account is deleted.
+    expect(mockDevice.size).toBe(1);
 
     // Someone else signing in on this device neither sees nor sends it.
     backend.lose = null;
@@ -174,7 +174,7 @@ for (const lose of ['request', 'reply'] as const) {
     expect(screen.queryByText(TC.setUnknown(2))).toBeNull();
     expect(sets(backend)).toHaveLength(1);
     await cleanup();
-    expect(mockDevice.size).toBe(2); // The unsent set, and the list that finds it if the account is deleted.
+    expect(mockDevice.size).toBe(1);
 
     await openWorkout(backend);
     for (const call of sets(backend)) expect(call).toEqual(original);

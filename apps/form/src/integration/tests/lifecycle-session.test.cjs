@@ -45,6 +45,8 @@ async function fixture(t, overrides = {}, respond = () => json(settings)) {
   const calls = [], effects = [], custodyCalls = [];
   const storage = { value: null, async load() { return this.value; }, async save(value) { this.value = value; }, async clear() { effects.push('clear'); this.value = null; } };
   const api = new FormTransport(origin, storage, async (url, init) => {
+    // Every confirmation first lists the workouts. Only the test about that list answers it itself.
+    if (!overrides.prepareDeviceData && url.includes('/v1/history?')) return json({ items: [], nextBefore: null });
     calls.push({ url, init });
     return url.endsWith('/sign-in/email') ? json({}, { 'set-auth-token': `synthetic-${++token}` }) : respond(new URL(url).pathname, init);
   });
@@ -62,6 +64,7 @@ async function fixture(t, overrides = {}, respond = () => json(settings)) {
     receiptCustody: async (id, baseURL) => { custodyCalls.push([id, baseURL]); return { receipts: { load: async () => null, save: async () => assert.fail('save unavailable') } }; },
     captureResources: () => async () => { effects.push('resources'); },
     stopAudio: async () => { effects.push('audio'); return { status: 'released', failedSteps: [] }; },
+    prepareDeviceData: async (accountId, baseURL, workouts) => { assert.deepEqual([accountId, baseURL, workouts], ['account-a', origin, []]); },
     clearDeviceData: async (accountId, baseURL) => { assert.deepEqual([accountId, baseURL], ['account-a', origin]); effects.push('device'); },
     ...overrides,
   });
@@ -456,6 +459,7 @@ test('a switch while verifying a password cannot confirm or tear down the replac
   const s = await closureFixture(t, { responses: { [grantPath]: () => gate.promise } });
   await s.controller.requestDeletion();
   const pending = s.controller.confirmDeletion('synthetic', 'DELETE');
+  for (let i = 0; i < 20 && s.order.at(-1) !== grantPath; i++) await turn();
   assert.equal(s.order.at(-1), grantPath);
   await s.api.signIn('b@example.invalid', 'synthetic-password'); s.switchShell();
   gate.resolve(json(grant)); await pending;
@@ -509,4 +513,35 @@ test('a request that ran out without being confirmed is forgotten, and a new one
   const kept = createAccountLifecycleController(closed.host.context); t.after(() => kept.dispose());
   await kept.initialize(); await kept.checkStatus();
   assert.deepEqual(discarded, []); assert.equal(kept.snapshot().deletionAvailable, false);
+});
+
+test('before confirming, the app lists every workout, and confirms nothing if it cannot', async t => {
+  let saved = null, failing = true; const prepared = [], sent = [];
+  const grant = { purpose: 'account_delete', method: 'password', grant: 'g'.repeat(43), expiresAt: '2099-01-01T00:00:00Z' };
+  const s = await fixture(t, { accountClosure: true,
+    prepareDeviceData: async (...scope) => { prepared.push(scope); },
+    receiptCustody: async () => ({ createReceipt: async () => receipt, receipts: { load: async () => saved, save: async value => { saved = value; } } }) },
+  (pathname, init) => {
+    sent.push(pathname);
+    if (pathname === '/v1/me/settings') return json(configured);
+    if (pathname === '/v1/me/deletion-requests') return json(waiting);
+    if (pathname === '/v1/me/account-action-grants') return json(grant);
+    if (pathname.endsWith('/confirm')) return json(disabled);
+    if (pathname === '/v1/history') {
+      const before = new URL(s.calls.at(-1).url).searchParams.get('before');
+      if (before && failing) throw Error('offline');
+      return json(before ? { items: [{ id: 'workout-1', status: 'completed' }], nextBefore: null } : { items: [{ id: 'workout-2', status: 'active' }], nextBefore: 'page-2' });
+    }
+    return assert.fail(pathname);
+  });
+  const c = createAccountLifecycleController(s.host.context); t.after(() => c.dispose());
+  await c.initialize(); await c.requestDeletion(); sent.length = 0;
+  await c.confirmDeletion('synthetic-password', 'DELETE');
+  assert.deepEqual(sent, ['/v1/history', '/v1/history']); assert.deepEqual(prepared, []);
+  assert.match(c.snapshot().message, /nothing was deleted. Try again/); assert.equal(c.snapshot().canConfirmDeletion, true); assert.equal(c.snapshot().receiptCurrent, true);
+  failing = false; sent.length = 0;
+  await c.confirmDeletion('synthetic-password', 'DELETE');
+  assert.deepEqual(prepared, [['account-a', origin, [{ id: 'workout-2', status: 'active' }, { id: 'workout-1', status: 'completed' }]]]);
+  assert.deepEqual(sent.slice(-2), ['/v1/me/account-action-grants', `/v1/me/deletion-requests/${receipt.requestId}/confirm`]);
+  assert.equal(s.host.cleanupSnapshot().status, 'complete'); assert.ok(s.effects.includes('device'));
 });

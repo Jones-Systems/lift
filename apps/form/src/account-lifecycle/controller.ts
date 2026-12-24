@@ -15,6 +15,8 @@ export type LifecycleContext = {
   actionsQualified?: boolean; onAccessDisabled?: (receipt?: DeletionReceipt) => Promise<void>;
   recoveryOnly?: boolean; lastDisabledReceipt?: DeletionReceipt; refreshDeletionAccess?: () => Promise<boolean>;
   receipts?: ReceiptStore; createReceipt?: () => Promise<RecoveryReceipt>;
+  /** Notes what to clear from this device while the account can still be read. Nothing is confirmed if it fails. */
+  prepareConfirmation?: () => Promise<void>;
   deliverExport?: (receipt: ExportReceipt, isCurrent: () => boolean) => Promise<'delivered' | 'cancelled'>;
 };
 export type LifecycleState = Readonly<{
@@ -46,6 +48,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       : e?.code === 'action_reauthentication_failed' ? 'That password didn’t work. Enter it again.'
       : e?.code === 'action_reauthentication_rate_limited' ? 'Too many attempts. Wait before trying again.'
       : e?.code === 'action_reauthentication_unqualified' ? 'This account can’t be deleted here because it doesn’t use a password.'
+      : e?.code === 'device_data_unlisted' ? 'We couldn’t check this phone for workout sets that never sent, so nothing was deleted. Try again.'
       : e?.code === 'status_receipt_invalid' ? 'This request is no longer valid or has expired. Contact support.'
       : e?.code === 'status_unavailable' ? 'We couldn’t check the status. Try again later.'
       : e?.code === 'invalid_recovery_receipt' ? 'The request saved on this device couldn’t be read. Contact support.'
@@ -195,6 +198,8 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         if (!state.canConfirmDeletion || context.actionsQualified !== true || !context.onAccessDisabled || held || !recovery ||
           state.receipt?.phase !== 'awaiting_reauthentication' || confirmation !== 'DELETE' || !password || password.length > 128) return;
         publish({ phase: 'pending', message: 'Deleting your account…' });
+        try { await context.prepareConfirmation?.(); } catch { throw new LifecycleError('device_data_unlisted'); }
+        if (!current()) return;
         sent = true;
         const grant = grantReceipt(await context.api.grant('account_delete', password), 'account_delete', Date.now());
         if (!current()) return;

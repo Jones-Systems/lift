@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { createServer, type FormServer, type ServerConfig } from '../src/server.js';
-import { openAccountDeletion, setUpAccountDeletion, witnessPath } from '../src/lifecycle/deletion-composition.js';
+import { openAccountDeletion, setUpAccountDeletion } from '../src/lifecycle/deletion-composition.js';
+import { witnessPath } from '../src/configuration.js';
 import { assertActive, bindSuppressionAuthority } from '../src/lifecycle/guards.js';
 import { ExistingSuppressionLedger } from '../src/lifecycle/ledger.js';
 import { createBodyScans } from '../src/body/scans.js';
@@ -208,7 +209,8 @@ for (const [name, point] of crashes) test(`a deletion interrupted ${name} finish
   assert.ok(f.events.some(event => event.code === 'account_deletion_interrupted'), 'the operator is told');
   assert.doesNotMatch(JSON.stringify(f.events), /quillfeather/i);
   assert.equal((await f.request('/v1/me', one.token)).status === 200, false, 'the account stays closed meanwhile');
-  assert.ok(mentions(f.db, first.email).user, 'the interruption really happened before the identity was erased');
+  // Finishing is recorded last, after the name and email are gone and the database log is empty.
+  assert.equal(!!mentions(f.db, first.email).user, name !== 'at the completion record');
   // A restart that still fails must neither stop the server nor lose the request.
   // The one exception is an account that cannot be closed again: serving it would reopen it, so the server refuses to start.
   if (name.startsWith('after the ledger')) await assert.rejects(f.start(), /synthetic_crash/);
@@ -365,17 +367,62 @@ test('a backup from before the request, the account or the setting is closed and
   assert.equal((await f.erase(two)).confirmed.value.complete, true);
 });
 
-test('a busy reader delays emptying the database log, and the server says so and tries again', async t => {
+test('deletion is not reported as finished while a busy reader keeps removed rows in the database log', async t => {
   const f = await fixture(t);
   const one = await f.join(first), reader = new Database(f.dbPath, { readonly: true });
   t.after(() => reader.close());
   reader.exec('BEGIN'); reader.prepare('SELECT count(*) FROM plans').get();
-  assert.equal((await f.erase(one)).confirmed.value.complete, true);
-  assert.deepEqual(f.events, [{ requestId: null, code: 'account_deletion_log_not_cleared' }]);
+  const { confirmed, status } = await f.erase(one);
+  assert.equal(confirmed.value.complete, false); assert.equal(confirmed.value.disabled, true); assert.notEqual(confirmed.value.phase, 'complete');
+  assert.equal(confirmed.value.steps.find((step: { category: string }) => step.category === 'auth_identity').status, 'pending');
+  assert.ok(readFileSync(`${f.dbPath}-wal`).includes('uillfeather'), 'the log really still holds the name');
+  assert.deepEqual(f.events.map(event => event.code), ['account_deletion_log_not_cleared']);
   reader.exec('COMMIT');
+  assert.equal((await status()).complete, false);
   await f.start();
-  assert.equal(f.events.length, 1);
+  assert.equal(f.events.length, 1); assert.equal((await status()).complete, true); assertErased(f, one);
   for (const file of [f.dbPath, `${f.dbPath}-wal`]) if (existsSync(file)) assert.equal(readFileSync(file).includes('uillfeather'), false, file);
+});
+
+test('nothing is removed or reported as finished until the note beside the database counts the closed account', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), note = witnessPath(f.dbPath), saved = readFileSync(note); await f.fill(one, first.email);
+  // A folder in its place makes every attempt to write the note fail.
+  rmSync(note); mkdirSync(note);
+  const { requestId, confirmed, status } = await f.erase(one);
+  assert.equal(confirmed.value.complete, false); assert.equal(confirmed.value.disabled, true);
+  assert.deepEqual(f.events, [{ requestId, code: 'account_deletion_note_not_saved' }]);
+  assert.ok(mentions(f.db, first.email).user, 'nothing was removed yet'); assert.equal((await f.request('/v1/me', one.token)).status, 401);
+  await f.stop(); rmSync(note, { recursive: true }); writeFileSync(note, saved, { mode: 0o600 });
+  await f.start();
+  assert.equal((await status()).complete, true); assert.equal(JSON.parse(readFileSync(note, 'utf8')).closedAccounts, 1); assertErased(f, one);
+});
+
+test('the note beside the database only moves forward and never changes ledger', async t => {
+  const f = await fixture(t); await f.stop();
+  const note = witnessPath(f.dbPath), { server, close } = openAccountDeletion({ ledgerPath: f.ledgerPath, acceptRequests: true }, f.dbPath); t.after(close);
+  const ahead = JSON.stringify({ ...JSON.parse(readFileSync(note, 'utf8')), closedAccounts: 5 });
+  writeFileSync(note, ahead); server.accountDeletion.witnessLedger(); assert.equal(readFileSync(note, 'utf8'), ahead);
+  const other = JSON.stringify({ version: 1, ledger: randomUUID(), closedAccounts: 0 });
+  writeFileSync(note, other); assert.throws(() => server.accountDeletion.witnessLedger(), /does not match/); assert.equal(readFileSync(note, 'utf8'), other);
+});
+
+test('changing the email leaves no code for the old address, so a deletion soon after leaves none either', async t => {
+  const codes = new Map<string, string>();
+  const f = await fixture(t, { server: { credentialMail: { status: () => 'verified', dispatch: ({ email, type, otp }) => { codes.set(`${type}:${email}`, otp); } } } });
+  const one = await f.join(first), two = await f.join(second), next = 'marrowby.new@synthetic.invalid';
+  const held = () => f.db.prepare("SELECT identifier FROM verification ORDER BY identifier").pluck().all() as string[];
+  for (const email of [first.email, second.email]) await f.ok(f.request('/api/auth/email-otp/request-password-reset', undefined, 'POST', { email }));
+  for (const newEmail of ['typo@synthetic.invalid', next]) await f.ok(f.request('/api/auth/email-otp/request-email-change', one.token, 'POST', { newEmail, currentPassword: password }));
+  assert.equal(held().filter(name => name.includes(first.email)).length, 3);
+  // A refused change removes nothing that is still in use.
+  assert.notEqual((await f.request('/api/auth/email-otp/change-email', one.token, 'POST', { newEmail: next, otp: '00000000' })).status, 200);
+  assert.ok(held().includes(`forget-password-otp-${first.email}`));
+  await f.ok(f.request('/api/auth/email-otp/change-email', one.token, 'POST', { newEmail: next, otp: codes.get(`change-email:${next}`) }));
+  assert.deepEqual(held(), [`forget-password-otp-${second.email}`], 'only the other person\'s code is left');
+  const { confirmed } = await f.erase(one);
+  assert.equal(confirmed.value.complete, true); assertErased(f, one); assert.deepEqual(mentions(f.db, 'marrowby'), {});
+  assert.equal((await f.request('/v1/me', two.token)).status, 200);
 });
 
 test('an upload that was still arriving when the account closed is refused', async t => {
@@ -505,4 +552,10 @@ test('the startup setting is strict, stays apart from the database and refuses r
   const FORM_ACCOUNT_DELETION = JSON.stringify({ ledgerPath });
   assert.deepEqual(JSON.parse((await setUp({ FORM_ACCOUNT_DELETION })).stdout), { setUp: 'account-deletion', created: true, closedAccounts: 0 });
   assert.deepEqual(JSON.parse((await setUp({ FORM_ACCOUNT_DELETION })).stdout), { setUp: 'account-deletion', created: false, closedAccounts: 0 });
+  // Once set up, leaving the setting out would ignore the ledger. A database from before it was turned on would then reopen closed accounts.
+  assert.equal(await check(), null); assert.equal(await check({ ledgerPath }), true);
+  const before = readdirSync(root, { recursive: true });
+  const started = await new Promise<{ failed: boolean; stderr: string }>(resolve => execFile(process.execPath, [cli], { encoding: 'utf8', timeout: 15_000,
+    env: { FORM_DATABASE_PATH: join(root, 'data', 'main.sqlite'), BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base, FORM_PORT: '47834' } }, (error, _stdout, stderr) => resolve({ failed: !!error && !error.killed, stderr })));
+  assert.equal(started.failed, true); assert.match(started.stderr, /FORM_ACCOUNT_DELETION is missing/); assert.deepEqual(readdirSync(root, { recursive: true }), before);
 });

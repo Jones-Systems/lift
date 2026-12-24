@@ -65,4 +65,7 @@ test('the privacy policy covers each promised topic, and its deletion link resol
  const [privacy,terms,support]=policyPages(readOwnerFacts()).map(page=>page.html);
  for(const topic of [/Injuries and health notes/,/body weight/,/without sending the audio/,/id="delete"/,/full copy of its database/,/What Form doesn’t collect/])assert.match(privacy,topic);
  for(const html of [terms,support])assert.match(html,/href="\/privacy\/#delete"/);
+ // The app offers deletion only on some servers and accounts, so the page must hold either way and say what is kept.
+ assert.doesNotMatch(privacy,/can’t delete your account inside the app|the app can’t do this yet/);
+ for(const topic of [/<strong>Your whole account:<\/strong> open Settings and choose Delete account, if it’s there/,/If it isn’t, write to/,/purchase records/,/invite list/,/network address/])assert.match(privacy,topic);
 });

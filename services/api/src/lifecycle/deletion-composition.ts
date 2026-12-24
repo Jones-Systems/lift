@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { ServerConfig } from '../server.js';
 import { moduleMigrations } from '../runtime-modules/migrations.js';
 import { syncDirectory } from '../runtime-modules/files.js';
+import { witnessPath } from '../configuration.js';
 import { ledgerBindingTable } from './account-deletion.js';
 import { ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
 
@@ -19,7 +20,6 @@ const ledgerMissing = 'The account deletion ledger is missing. Restore it; a new
 // other two, so an old copy of either is noticed.
 const witnessSchema = z.object({ version: z.literal(1), ledger: z.uuid(), closedAccounts: z.number().int().nonnegative() }).strict();
 type Witness = z.infer<typeof witnessSchema>;
-export const witnessPath = (dbPath: string) => `${dbPath}.deletion-ledger.json`;
 function readWitness(dbPath: string): Witness | null {
   if (!existsSync(witnessPath(dbPath))) return null;
   try { return witnessSchema.parse(JSON.parse(readFileSync(witnessPath(dbPath), 'utf8'))); }
@@ -115,7 +115,8 @@ export function openAccountDeletion(configuration: Configuration, dbPath: string
   const { id, ledger } = openLedger(configuration.ledgerPath, dbPath, witness);
   const witnessLedger = () => {
     const closedAccounts = ledger.currentSequence(), noted = readWitness(dbPath);
-    if (noted?.ledger === id && noted.closedAccounts >= closedAccounts) return;
+    if (noted && noted.ledger !== id) throw new Error('The account deletion ledger does not match this database.');
+    if (noted && noted.closedAccounts >= closedAccounts) return;
     writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
   };
   return Object.freeze({ close: () => ledger.close(), server: { lifecycle: { ledger }, moduleMigrations,

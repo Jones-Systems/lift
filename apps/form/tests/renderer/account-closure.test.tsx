@@ -58,7 +58,7 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   const f = fixture();
   await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} backLabel="Settings" />);
   expect(screen.getByText(/does not cancel a subscription/)).toBeTruthy();
-  for (const kept of [/without your name or email address/, /stay linked to that account ID/, /sign-in attempts by network address/, /Older server backups/, /can stay after you remove the app/])
+  for (const kept of [/without your name or email address/, /stay linked to that account ID/, /sign-in attempts by network address/, /Older server backups/, /can stay after you remove the app/, /invite list/, /another phone never sent/, /until you check the deletion status/])
     expect(screen.getByText(kept)).toBeTruthy();
   expect(screen.queryByTestId('lifecycle-password')).toBeNull();
   expect(f.effects).toEqual([]);
