@@ -150,8 +150,8 @@ class PublicChecksTests(unittest.TestCase):
                             "tests/purchases/status.test.ts",
                             "tests/purchases/status-projection.test.ts",
                             "tests/purchases/status-source.test.ts")
-        self.assertEqual(len(checks.API_TESTS["lifecycle-runtime"]), 38)
-        self.assertEqual(len(set(checks.API_TESTS["lifecycle-runtime"])), 38)
+        self.assertEqual(len(checks.API_TESTS["lifecycle-runtime"]), 39)
+        self.assertEqual(len(set(checks.API_TESTS["lifecycle-runtime"])), 39)
         discovery = json.loads((ROOT / "services/api/scripts/integration/test-modules.json").read_text())
         for source in evidence_sources:
             with self.subTest(source=source):

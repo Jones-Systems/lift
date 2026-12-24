@@ -29,7 +29,7 @@ File counts per group are not repeated here: the manifest is the single source,
 and `python3 -B scripts/run-public-breadth.py --list` prints the current selection.
 The contract test derives every count from the manifest, so adding a test file
 needs only its manifest entry. The public runner's `lifecycle-runtime` group
-selects exactly 36 API modules, including purchases, reconciliation, status
+selects exactly 39 API modules, including purchases, reconciliation, status
 reader, codec and both Source27 suites exactly once. The three existing purchase
 suites move from `api-breadth` to existing hosted placement; the two new suites
 join hosted placement. API discovery has 105 ordinary modules and 176 total

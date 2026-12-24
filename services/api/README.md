@@ -35,6 +35,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_PHONE` | Optional strict server-only managed Verify configuration; see [phone contract](phone.md). Absent means no SMS/check effects |
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
+| `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
 | `FORM_GROK_STT_KEY` | Explicitly supplied xAI key, only needed when Grok is enabled; never sent to the app |
 
 No promo is invented or enabled by default. Promo terms are immutable once configured, code comparison is case-insensitive, and capacity and grant insertion commit together. A matching replay returns the original grant; a new key cannot redeem the same promo twice for one account. Removing a promo from configuration does not revoke previously retained terms or grants; operational revocation needs an explicit future contract. No payment is charged.
@@ -75,7 +76,7 @@ Domain JSON resources are returned directly. Lists use `{items}`. Failures use `
 | --- | --- |
 | `GET /v1/capabilities` | Public readiness report; source configuration alone never reports a provider as verified |
 | `GET /v1/me` | `{accountId,appAccountToken,profile,preferences,onboarding}` |
-| `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable, reminders preference-only, body privacy awaiting separate contract |
+| `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable unless [configured](#account-deletion), reminders preference-only, body privacy awaiting separate contract |
 | `GET/PATCH /v1/me/profile` | `{revision,name,age,heightCm,weightKg,trainingBackground,injuryHistory,goals}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/preferences` | `{revision,appMode:"basic"|"advanced",loadUnit,heightUnit,coachVoice,communication,trainingDaysPerWeek,sessionMinutes,equipment,remindersEnabled}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/onboarding` | `{revision,step,answers,preferences,status,completedAt}`; PATCH `{expectedRevision,step,answers?,preferences?}` merges drafts |
@@ -150,9 +151,28 @@ Accounts the server has disabled for deletion are left out of every column and c
 
 A week is printed only if it has at least 5 accounts. Smaller weeks are still in `Total`. If their accounts add up to fewer than 5, the smallest printed week is also folded into `Total`, so they cannot be worked out by subtraction. With fewer than 5 accounts in all, only `Total` is printed. The report does not filter out your own or test accounts.
 
+## Account deletion
+
+`FORM_ACCOUNT_DELETION` turns on in-app account deletion for the ordinary CLI, with runtime modules off. Read this before setting it:
+
+- **It is a one-way database change.** The first start applies the numbered migrations up to 16, and an earlier server refuses that database afterwards. Take a backup first.
+- **The ledger is a second file to keep.** `ledgerPath` must be an absolute path outside the API source and in a different directory from the database. The first start creates it. It records which accounts were closed, so a restored database backup cannot reopen them. Back it up separately; later starts refuse a missing ledger or one from another database.
+- **To pause, set `acceptRequests` to `false`.** New requests stop and requests already made still finish. Do not remove the setting once it has been used: the server refuses to start on the changed database without it.
+- `FORM_RUNTIME_MODULES` and this setting cannot be used together.
+
+Only an account whose sole sign-in method is a password is offered deletion. After the person confirms their password, the server closes the account, signs it out everywhere, and removes its name, email, sign-in details, plans, workouts, activity, Body Scan and form-check results, usage, bug reports and local purchase access. If the server stops part-way, it carries on at the next start, and it looks again every five minutes. One stuck request does not hold up the others. The operator log gives the request ID and a reason code, never a name or email.
+
+These things stay:
+
+- an anonymous closed-account record, the deletion request and its steps, and the ledger entry;
+- Apple purchase records. Deleting an account does not cancel a subscription;
+- database backups made earlier, including the ones made by `migrate`, until the operator removes them. Nothing here clears them.
+
+An account with any Community row stays closed with its request pending, because Community has no approved retention rules. The staged account export stays closed while this setting is on.
+
 ## Account-scoped module source integration
 
-The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI still selects1..7; it does not provision a suppression ledger or silently activate the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
+The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI selects1..7 unless [account deletion](#account-deletion) is configured, which selects1..16 and provisions its own suppression ledger; neither path silently activates the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
 
 `sourceRequestFactories.activityCommands: "owner-input"` enables the authenticated Activity request lease, released in finally. Real legacy dataset eligibility is unqualified; no legacy reader is injected. Form-controlled no-save body data has no owner-input dispatch/transfer seam. Arbitrary external clients and intentional manual reentry cannot carry verifiable semantic lineage.
 

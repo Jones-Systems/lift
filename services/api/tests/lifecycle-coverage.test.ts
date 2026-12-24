@@ -14,6 +14,8 @@ import { wearablePersistenceSql } from '../src/wearables/persistence/schema.js';
 import { providerAuthStateSql } from '../src/wearables/direct-provider-transport/auth-store-schema.js';
 import { applePurchaseReconciliationMigrationSql } from '../src/purchases/reconciliation-migration.js';
 import { manualMeasurementMigrationSql } from '../src/body/manual-measurement-migration.js';
+import { bodyScanSchemaSql } from '../src/body/scans.js';
+import { movementAssessmentSchemaSql } from '../src/movement-assessments/assessments.js';
 import { manualRetentionMigrationSql } from '../src/body/manual-retention-migration.js';
 import { install } from './integration/account-modules/fixture.js';
 import { suppressionLedgerSchema } from '../src/lifecycle/ledger.js';
@@ -81,6 +83,8 @@ test('optional unnumbered schemas are inventoried from actual fragments, includi
   const db = memory(t);
   const cohorts: LifecycleCoverageCohort[] = ['runtime16'];
   for (const [cohort, sql] of [
+    ['optional-body-scans', bodyScanSchemaSql],
+    ['optional-movement-assessments', movementAssessmentSchemaSql],
     ['optional-family', familyMembershipMigrationSql],
     ['optional-wearables', wearablePersistenceSql],
     ['optional-wearable-auth', providerAuthStateSql],
