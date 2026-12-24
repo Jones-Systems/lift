@@ -440,3 +440,32 @@ test('Decisions recheck the exact displayed offer, reject hidden or stale select
   assert.equal(decideAdaptivePlan(urgent, choice, snapshot).status, 'interrupt');
   assert.deepEqual(snapshot, fixture());
 });
+
+test('An effort label never outranks the current plan. Heavier or longer options cannot be called steady or lighter.', () => {
+  const offer = (effort: Effort, change: Partial<PlanItem>) => {
+    const snapshot = fixture();
+    const next = option('next', 40, effort, [{ ...squat, ...change }, press]);
+    return proposeAdaptivePlan(
+      effort === 'progress' ? request({ id: 'effort', kind: 'effort', value: 'progress' }, { id: 'last', kind: 'lastEffort', value: 'easy' })
+        : effort === 'lighter' ? request(lighter) : request(),
+      { ...snapshot, catalog: { ...snapshot.catalog, options: [next] } });
+  };
+  const refused = (effort: Effort, change: Partial<PlanItem>, code: string) => {
+    const result = offer(effort, change);
+    assert.ok(result.status === 'infeasible', `${effort} ${JSON.stringify(change)}`);
+    assert.deepEqual(result.excluded, [{ optionId: 'next', codes: [code] }]);
+  };
+  for (const effort of ['steady', 'lighter'] as const) {
+    refused(effort, { targetKg: 30, setTarget: 6 }, 'effort_label_mismatch');
+    refused(effort, { targetKg: 7 }, 'effort_label_mismatch');
+    refused(effort, { setTarget: 4 }, 'effort_label_mismatch');
+    refused(effort, { repMax: 12 }, 'effort_label_mismatch');
+    refused(effort, { targetKg: 5, repMax: 12 }, 'effort_label_mismatch');
+    assert.equal(offer(effort, {}).status, 'proposed');
+    assert.equal(offer(effort, { targetKg: 5, repMax: 9 }).status, 'proposed');
+  }
+  refused('progress', { targetKg: 30 }, 'load_jump');
+  refused('progress', { setTarget: 5 }, 'load_jump');
+  refused('progress', { targetKg: 7, setTarget: 4 }, 'load_jump');
+  for (const step of [{ targetKg: 8 }, { setTarget: 4 }, { repMax: 10 }]) assert.equal(offer('progress', step).status, 'proposed');
+});

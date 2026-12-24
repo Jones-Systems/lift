@@ -165,8 +165,8 @@ test('missing guards, unavailable host, invalid bounds, denied preflight and non
   assert.equal(result.accounting, 'not_reserved'); assert.equal(f.events.includes('reserve'), false); assert.equal(f.events.includes('transcribe'), false);
 });
 
-test('actual host gaps and invalid requests prevent completion permits but preserve transcription accounting and metadata', async () => {
-  for (const retrieval of [{ query: 'nonmatchinguniqueterm' }, { query: 'FLE-S01', limit: 0 }]) {
+test('invalid requests prevent completion permits but preserve transcription accounting and metadata', async () => {
+  for (const retrieval of [{ query: 'FLE-S01', limit: 0 }]) {
     const f = fixture({ ...request(), retrieval });
     const prepare = createGroundedCompletionPreparation(f.binding); assert.ok(prepare);
     const integration = turn(f, prepare); const result = await integration.run();

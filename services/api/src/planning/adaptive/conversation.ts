@@ -183,6 +183,12 @@ function interrupt(reports: Observation[], preflight: AdaptiveSnapshot['constrai
   };
 }
 
+/** The check-in's own stop rules for symptoms reported somewhere else, such as speech. */
+export function symptomStop(symptoms: Iterable<Symptom>): { route: Route; message: string } | null {
+  const stop = interrupt([...symptoms].map(value => ({ id: value, value })), null);
+  return stop?.status === 'interrupt' ? { route: stop.route, message: stop.message } : null;
+}
+
 function feedbackHistory(snapshot: AdaptiveSnapshot, now: number): History {
   const result: History = { concerns: [], efforts: [], limitations: [] };
   const view = snapshot.feedback;

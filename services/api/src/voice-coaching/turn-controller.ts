@@ -1,4 +1,5 @@
 import type { CoachingRequestScope, ProviderOutcome } from './contracts.js';
+import { namedStop, spokenStop } from './spoken-warning.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import type {
   StandardAudioInput, StandardOutcome, StandardProvider, StandardProviderMetadata, StandardSpeech, StandardTextInput,
@@ -42,10 +43,12 @@ export type StandardTurnAccounting = 'not_reserved' | 'replay' | 'released' | 's
   | 'not_consumed' | 'unknown' | 'unresolved';
 /** Ephemeral successful-stage text for the current original scope; never cached for replay. */
 export type StandardTurnReview = Readonly<{ transcript: string; reply?: string }>;
+/** `screenOnly` text is checked for warning signs. Any other reply to it is discarded. */
+export type StandardCompletionInput = StandardTextInput & Readonly<{ screenOnly?: true }>;
 /** Preparation supplies authorized context; provider dispatch still requires the completion permit. */
 export type StandardCompletionPreparation = (
   scope: CoachingRequestScope, input: Readonly<{ transcript: string }>,
-) => Promise<StandardTextInput>;
+) => Promise<StandardCompletionInput>;
 export type StandardTurnResult = Readonly<{
   outcome: ProviderOutcome<StandardSpeech>;
   accounting: StandardTurnAccounting;
@@ -165,14 +168,28 @@ export function createStandardTurnController(options: Readonly<{
         return { kind: outcome.kind, reason: `standard_${stage}_${outcome.kind}` };
       }
 
-      async function prepare(transcript: string): Promise<ProviderOutcome<StandardTextInput>> {
+      // Permits are ordered, so speech needs the completion permit even though no completion is sent.
+      function skipCompletion(): ProviderOutcome<never> | null {
+        const index = standardTurnStages.indexOf('complete');
+        stages[index] = { stage: 'complete', permit: 'uncertain', outcome: 'not_dispatched' };
+        try {
+          current(scope);
+          const permit = usage.markDispatching(handle, 'complete');
+          if (permit.reservationId !== handle.reservationId || permit.stage !== 'complete')
+            return { kind: 'not_dispatched', reason: 'usage_permit_mismatch' };
+        } catch { return { kind: 'not_dispatched', reason: 'usage_permit_unavailable' }; }
+        stages[index] = { stage: 'complete', permit: 'granted', outcome: 'not_dispatched' };
+        return null;
+      }
+
+      async function prepare(transcript: string): Promise<ProviderOutcome<StandardCompletionInput>> {
         try { current(scope); } catch { return { kind: 'not_dispatched', reason: 'scope_not_current' }; }
-        let result: ProviderOutcome<StandardTextInput>;
+        let result: ProviderOutcome<StandardCompletionInput>;
         try {
           const prepared = await prepareCompletion!(scope, Object.freeze({ transcript }));
           const text = prepared?.text;
           result = typeof text === 'string' && text.trim().length > 0
-            ? { kind: 'succeeded', value: Object.freeze({ text }) }
+            ? { kind: 'succeeded', value: Object.freeze({ text, ...(prepared.screenOnly ? { screenOnly: true as const } : {}) }) }
             : { kind: 'not_dispatched', reason: 'completion_preparation_invalid' };
         } catch { result = { kind: 'not_dispatched', reason: 'completion_preparation_failed' }; }
         try { current(scope); } catch { return { kind: 'not_dispatched', reason: 'scope_not_current' }; }
@@ -187,16 +204,22 @@ export function createStandardTurnController(options: Readonly<{
       } else {
         review = Object.freeze({ transcript: transcript.value });
         const prepared = await prepare(transcript.value);
-        if (prepared.kind !== 'succeeded') {
-          outcome = prepared;
+        const reply = prepared.kind === 'succeeded'
+          ? await dispatch('complete', () => provider.complete(scope, Object.freeze({ text: prepared.value.text }))) : prepared;
+        // The model may name a warning sign. The words always come from the app's own rules.
+        const stop = reply.kind === 'succeeded' ? namedStop(reply.value) : spokenStop(transcript.value);
+        if (stop) {
+          // Kept in the review even if speech or accounting then fails.
+          review = Object.freeze({ transcript: transcript.value, reply: stop });
+          const permitted = prepared.kind === 'succeeded' ? null : skipCompletion();
+          outcome = permitted ?? await dispatch('synthesize', () => provider.synthesize(scope, { text: stop }));
+        } else if (reply.kind !== 'succeeded') {
+          outcome = reply;
+        } else if (prepared.kind === 'succeeded' && prepared.value.screenOnly) {
+          outcome = { kind: 'not_dispatched', reason: 'completion_preparation_failed' };
         } else {
-          const reply = await dispatch('complete', () => provider.complete(scope, prepared.value));
-          if (reply.kind === 'succeeded') {
-            review = Object.freeze({ transcript: transcript.value, reply: reply.value });
-            outcome = await dispatch('synthesize', () => provider.synthesize(scope, { text: reply.value }));
-          } else {
-            outcome = reply;
-          }
+          review = Object.freeze({ transcript: transcript.value, reply: reply.value });
+          outcome = await dispatch('synthesize', () => provider.synthesize(scope, { text: reply.value }));
         }
       }
       const evidence: StandardTurnEvidence = Object.freeze({
