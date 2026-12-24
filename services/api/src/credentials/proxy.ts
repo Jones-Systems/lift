@@ -44,6 +44,14 @@ const schemas: Record<string, z.ZodType> = {
   '/email-otp/request-email-change': z.object({ newEmail: email, currentPassword }).strict(),
   '/email-otp/change-email': z.object({ newEmail: email, otp }).strict(),
 };
+/** Better Auth keys an email change by "old-new". Hyphens are legal in both, so another account's pair can spell the same key and share its code. */
+function sharesChangeKey(db: Sqlite, from: string, to: string): boolean {
+  const parts = `${from}-${to}`.toLowerCase().split('-');
+  return parts.some((_, i) => {
+    const owner = parts.slice(0, i).join('-');
+    return owner !== from.toLowerCase() && !!db.prepare('SELECT 1 FROM "user" WHERE email=? COLLATE NOCASE').get(owner);
+  });
+}
 const ineligibleReset = 'ineligible-reset@form.invalid';
 const phonePaths = new Set(['/phone-number/challenge', '/phone-number/resend', '/phone-number/verify']);
 export function supportedAuthRoute(method: string, path: string, providers: readonly string[]): boolean {
@@ -55,7 +63,7 @@ export function supportedAuthRoute(method: string, path: string, providers: read
   return (method === 'GET' || method === 'POST') && !!callback && providers.includes(callback[1]!);
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; auth: Auth<BetterAuthOptions>; registration: Registration; providers: readonly string[]; wait?: (ms: number) => Promise<void> }): Promise<Response> {
+export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; auth: Auth<BetterAuthOptions>; registration: Registration; providers: readonly string[]; wait?: (ms: number) => Promise<void>; turnWaitMs?: number }): Promise<Response> {
   const path = new URL(request.url).pathname.slice('/api/auth'.length);
   if (!supportedAuthRoute(request.method, path, deps.providers)) return json({ error: { code: 'not_found', message: 'not_found' } }, 404);
   const resetRequest = path === '/email-otp/request-password-reset';
@@ -89,7 +97,8 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
     if (path === '/email-otp/request-email-change' || path === '/email-otp/change-email') {
       if (!before) return result = json({ code: 'UNAUTHORIZED' }, 401);
       if (!eligibleCredential(deps.db, before.user.email)) return result = json({ code: 'CREDENTIAL_ACCOUNT_NOT_FOUND' }, 400);
-      if (isPhoneEmail(input!.newEmail as string) || (input!.newEmail as string).toLowerCase() === before.user.email.toLowerCase()) throw new DomainError(422, 'invalid_request');
+      if (isPhoneEmail(input!.newEmail as string) || (input!.newEmail as string).toLowerCase() === before.user.email.toLowerCase()
+        || sharesChangeKey(deps.db, before.user.email, input!.newEmail as string)) throw new DomainError(422, 'invalid_request');
       if (path.endsWith('/request-email-change')) {
         const budgetKey = `form:email-change-password:${before.user.id}`, now = Date.now();
         const permitted = deps.db.transaction(() => {
@@ -114,7 +123,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         return deps.auth.handler(forwarded);
       };
       const response = path.startsWith('/email-otp/')
-        ? await inTurn((anonymous ? resetEmail! : before!.user.email).toLowerCase(), handle) : await handle();
+        ? await inTurn((anonymous ? resetEmail! : before!.user.email).toLowerCase(), handle, deps.turnWaitMs) : await handle();
       if (before) assertPrincipalActive(deps.db, before.user.id);
       result = response;
     } finally {

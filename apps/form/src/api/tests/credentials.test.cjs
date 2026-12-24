@@ -383,3 +383,12 @@ test('consumer targets fence foreign accounts and distinguish known current-owne
     } finally { controller.dispose(); f.port.dispose(); }
   }
 });
+
+test('a rate-limited code request whose body stalls stays on the email step', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = await fixture(false); f.setAction(() => new Response(new ReadableStream({}), { status: 429 }));
+  const controller = createForgotPasswordController(f.port), done = controller.requestCode(email);
+  await new Promise(resolve => setImmediate(resolve)); t.mock.timers.tick(15000); await done;
+  const state = controller.snapshot();
+  assert.deepEqual([state.status, state.step, state.issue.code], ['failed', 'email', 'rate_limited']);
+});

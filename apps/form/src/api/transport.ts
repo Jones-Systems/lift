@@ -466,7 +466,7 @@ export class FormTransport {
     if (!current()) failure = this.changed(true);
     else if (data === null || typeof data !== 'object' || Array.isArray(data) ||
       (path === '/api/auth/phone-number/verify' && data.status !== true) || (guard?.validateResult && !guard.validateResult(data)))
-      failure = new ApiError(502, 'invalid_response', 'Phone verification could not be confirmed.', false, true);
+      failure = new ApiError(502, 'invalid_response', 'We couldn’t confirm your sign-in. Try again.', false, true);
     else {
       try {
         await this.serializedStorage(async () => {
@@ -652,8 +652,8 @@ export class FormTransport {
       })]).catch(() => { validJSON = false; return null; }) as Record<string, unknown> | null;
     } finally { clearTimeout(timeout); }
     assertCurrentSession(authResponse && response.ok);
-    // A 401 still ends the session, and a sign-in's issued token still needs its caller's cleanup.
-    if (stalled && response.status !== 401 && !(authResponse && response.ok)) throw unreachable();
+    // A refusal is known from its status alone, and a sign-in's issued token still needs its caller's cleanup.
+    if (stalled && response.ok && !authResponse) throw unreachable();
     if (!response.ok) {
       if (response.status === 401 && authenticated) {
         await this.clearSession(generation, auth);
@@ -662,8 +662,9 @@ export class FormTransport {
         ? data.error as { code?: unknown; message?: unknown } : data;
       const code = typeof error?.code === 'string' ? error.code : 'request_failed';
       throw new ApiError(response.status, code,
-        typeof error?.message === 'string' ? error.message : 'Form could not save this change.',
-        method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500));
+        typeof error?.message === 'string' ? error.message : authResponse ? 'Sign-in didn’t go through. Try again.' : 'Form could not save this change.',
+        // An uncertain phone operation is a 409 that only its body explains.
+        method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500 || (stalled && response.status === 409)));
     }
     const nullableRead = method === 'GET' && (path === '/v1/activity/calendar' || path === '/v1/activity/schedule');
     if (!authResponse && (!validJSON || (data === null && !nullableRead))) throw new ApiError(502, 'invalid_response',

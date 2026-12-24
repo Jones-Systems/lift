@@ -1,6 +1,7 @@
 import type { Auth, BetterAuthOptions } from 'better-auth';
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import type { Sqlite } from '../storage.js';
+import { DomainError } from '../errors.js';
 import { assertPrincipalActive } from '../lifecycle/guards.js';
 import { isPhoneEmail } from '../phone/index.js';
 
@@ -20,13 +21,25 @@ export const codeStorage = (secret: string) => ({
   },
 });
 
-const turns = new Map<string, Promise<unknown>>();
+const queues = new Map<string, (() => void)[]>();
 /** Runs code requests and checks for one person in order; interleaved, two requests could each create a code.
+ * A request that waits too long is refused and never runs. The running one keeps its turn, however long it takes.
  * In-process is enough because one server process owns the database, as the send budget below also assumes. */
-export async function inTurn<T>(person: string, run: () => Promise<T>): Promise<T> {
-  const current = (turns.get(person) ?? Promise.resolve()).then(run), settled = current.catch(() => {});
-  turns.set(person, settled);
-  try { return await current; } finally { if (turns.get(person) === settled) turns.delete(person); }
+export async function inTurn<T>(person: string, run: () => Promise<T>, waitMs = 10000): Promise<T> {
+  const queue = queues.get(person);
+  if (!queue) queues.set(person, []);
+  else await new Promise<void>((resolve, reject) => {
+    const start = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => {
+      queue.splice(queue.indexOf(start), 1);
+      reject(new DomainError(503, 'credential_request_busy', 'Another request is still running. Try again shortly.'));
+    }, waitMs);
+    queue.push(start);
+  });
+  try { return await run(); } finally {
+    const next = queues.get(person)!.shift();
+    if (next) next(); else queues.delete(person);
+  }
 }
 const ports = new WeakMap<Sqlite, CredentialMailPort>();
 export const credentialMailFor = (db: Sqlite): CredentialMailPort => ports.get(db) ?? unconfiguredCredentialMail;

@@ -169,15 +169,19 @@ test('a response whose body never arrives ends at the 15-second deadline', async
     await assert.rejects(result, expected);
   };
   const reset = () => api.anonymousAuthCommand('/api/auth/email-otp/request-password-reset', {});
-  for (const status of [200, 400, 503]) {
+  reply = () => stalled();
+  await ends(reset, { code: 'network_unavailable', effectUnknown: true });
+  await ends(() => api.request('/v1/me'), { code: 'network_unavailable', effectUnknown: false });
+  // Once headers arrive a refusal is known. A 409 may be an uncertain phone operation, which only the body says.
+  for (const [status, effectUnknown] of [[400, false], [429, false], [409, true], [503, true]]) {
     reply = () => stalled(status);
-    await ends(reset, { code: 'network_unavailable', effectUnknown: true });
-    await ends(() => api.request('/v1/me'), { code: 'network_unavailable', effectUnknown: false });
+    await ends(reset, { status, effectUnknown });
+    await ends(() => api.request('/v1/me'), { status, effectUnknown: false });
   }
   assert.equal(JSON.parse(storage.value).token, 'original');
   // The session issued before the stall is ended rather than left behind.
   reply = () => stalled(200, { 'set-auth-token': 'issued' });
-  await ends(() => api.signIn('account@example.invalid', 'synthetic-password'), { code: 'invalid_response' });
+  await ends(() => api.signIn('account@example.invalid', 'synthetic-password'), { code: 'invalid_response', message: 'We couldn’t confirm your sign-in. Try again.' });
   assert.equal(calls.at(-1), '/api/auth/sign-out');
   assert.equal(JSON.parse(storage.value).token, 'original');
   reply = () => stalled(401);
