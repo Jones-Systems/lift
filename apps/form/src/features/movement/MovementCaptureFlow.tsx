@@ -185,13 +185,17 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   const link = { workoutSessionId: target.workoutSessionId, exerciseOccurrenceId: target.exerciseOccurrenceId, setId: target.setId,
     setRevision: target.setRevision };
 
+  const dispose = useCallback((id: string) => {
+    try { vision.disposeClip(id); } catch (error) { if (__DEV__) console.warn('Form Check could not dispose a clip', error); }
+  }, [vision]);
   /** Deletes the local clip copy, if any. Safe to call repeatedly. */
   const release = useCallback(() => {
     const id = clip.current;
     clip.current = null;
-    if (!id) return;
-    try { vision.disposeClip(id); } catch (error) { if (__DEV__) console.warn('Form Check could not dispose a clip', error); }
-  }, [vision]);
+    if (id) dispose(id);
+  }, [dispose]);
+  /** Moving on from the setup step leaves behind any video still being picked or copied. */
+  const moveOn = () => { release(); return ++generation.current; };
   const cancelAnalysis = useCallback(() => {
     const id = analyzing.current;
     analyzing.current = null;
@@ -244,7 +248,9 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
     setNotice(null);
     try {
       const picked = await vision.pickVideoFromLibrary();
-      if (gen !== generation.current || picked.status !== 'picked') return;
+      if (picked.status !== 'picked') return;
+      // The copy can finish after the flow closed or moved on; the video is no longer wanted.
+      if (gen !== generation.current) { dispose(picked.clipId); return; }
       release();
       clip.current = picked.clipId;
       let preview: ClipPreviewFrame | null = null;
@@ -269,6 +275,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
 
   const trySample = () => {
     if (!exercise) return;
+    moveOn();
     const review = reviewFromInput(sampleInput(exercise, plateMm, coreProportions(proportions)),
       { captureMode: mode, sample: true, exerciseLabel: label });
     setNotice(null);
@@ -277,7 +284,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
 
   const openLive = async () => {
     if (!exercise) return;
-    const gen = generation.current;
+    const gen = moveOn();
     setNotice(null);
     if (caps.cameraPermission !== 'granted') {
       try {
@@ -299,7 +306,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
     session.current = null;
     if (gen !== generation.current) {
       // The flow closed first: the replay is no longer wanted.
-      if (finished.recordedClip) { try { vision.disposeClip(finished.recordedClip.clipId); } catch (error) { if (__DEV__) console.warn(error); } }
+      if (finished.recordedClip) dispose(finished.recordedClip.clipId);
       return;
     }
     if (finished.recordedClip && finished.summary.repCount > 0) {

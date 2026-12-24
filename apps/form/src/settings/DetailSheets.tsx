@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Preferences, Profile } from '../api/domain';
+import { BodySheet, CoachSheet, InjurySheet } from '../features/account/AccountScreens';
 import type { SaveResult, SettingsSlotContext } from '../features/contract';
 import { GOALS, TEXT_LIMITS } from '../features/onboarding/model';
 import {
@@ -12,12 +13,14 @@ import { useEditSheet } from '../features/shared/edits';
 import { t } from '../features/shared/tokens';
 import { PlainAction, PrimaryAction, Sheet, Txt } from '../features/shared/ui';
 
-export type Detail = 'name' | 'age' | 'experience' | 'goals' | 'schedule' | 'equipment';
+type OwnDetail = 'name' | 'age' | 'experience' | 'goals' | 'schedule' | 'equipment';
+/** Body details, injuries and coach style reuse the Account page's own sheets. */
+export type Detail = OwnDetail | 'body' | 'injuries' | 'coach';
 
 export function DetailSheets({ open, profile, preferences, onClose, saveProfile, savePreferences, reload }: {
   open: Detail | null; profile: Profile; preferences: Preferences; onClose: () => void;
 } & Pick<SettingsSlotContext, 'saveProfile' | 'savePreferences' | 'reload'>) {
-  const sheet = (id: Detail, closeTestID: string) => ({ id, closeTestID, visible: open === id, onClose, reload });
+  const sheet = (id: OwnDetail, closeTestID: string) => ({ id, closeTestID, visible: open === id, onClose, reload });
   return <>
     <DetailSheet {...sheet('name', 'a-name-close')} title={QUESTION.name} saved={profile} view={({ name }) => ({ name })} save={saveProfile}
       clean={({ name }) => ({ name: name.trim() })}
@@ -68,11 +71,15 @@ export function DetailSheets({ open, profile, preferences, onClose, saveProfile,
       view={({ equipment }) => ({ equipment })} save={savePreferences}>
       {({ equipment }, change) => equipmentAnswer(equipment, (next) => change({ equipment: next }))}
     </DetailSheet>
+    <BodySheet visible={open === 'body'} profile={profile} preferences={preferences} onClose={onClose}
+      saveProfile={saveProfile} savePreferences={savePreferences} />
+    <InjurySheet visible={open === 'injuries'} profile={profile} onClose={onClose} save={saveProfile} />
+    <CoachSheet visible={open === 'coach'} preferences={preferences} onClose={onClose} save={savePreferences} />
   </>;
 }
 
 function DetailSheet<V extends object, T extends Profile | Preferences>({ id, closeTestID, visible, title, large, saved, view, clean, valid, save, onClose, reload, children }: {
-  id: Detail; closeTestID: string; visible: boolean; title: string; large?: boolean;
+  id: OwnDetail; closeTestID: string; visible: boolean; title: string; large?: boolean;
   saved: T; view: (saved: T) => V; clean?: (value: V) => V; valid?: (value: V) => boolean;
   save: (changes: NoInfer<Partial<V>>) => Promise<SaveResult<T>>;
   onClose: () => void; reload: () => Promise<void>;
