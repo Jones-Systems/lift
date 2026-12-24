@@ -37,13 +37,16 @@ so length could not decide it. The other side is the simple version a careful de
 | Sealed set | 202 | 99 | 64 | 3 | 36 |
 | First set, simple version also leaves sore and hard-session days alone | 168 | 107 | 22 | 3 | 36 |
 
-- Both main sets passed every bar set beforehand (65% of decided pairs, 39 wins, 60 decided, except that the first set has 59 decided after the rejudging below).
+- Both main sets passed the bars set beforehand: 65% of decided pairs and 39 wins. The first set has 59 decided pairs after the rejudging below; 60 were planned.
 - A code review then found that an easier day could bring in a harder floor exercise. Fixing it changed 5 of the 370 people. Only those five were judged again. Before that the counts were 57-3-36 and 67-3-33.
 - The sealed set was topped up from 160 to 202 people before any vote was in, because it looked too small to decide 60 pairs.
 - A fixed answer key for 60 more people, written by a third model and checked by a fourth: the rules matched 60 of 60, the simple version 51, a cruder one 24.
   An earlier key taught us to leave sore days alone, so it is not counted.
 - By script: 7,188,480 combinations of workout and answers, 1,578,594 changes offered, none breaking a limit.
-@@SOL@@
+
+**No model is needed.** On the 64 practice people the rules beat Sol writing the change itself 15-1, with 36 undecided and 12 the same.
+Eight of Sol's answers were refused by the app's limits, seven for a swap too hard for that person, a limit its instructions did not spell out. Without those eight it is 7-1.
+
 | One idea at a time | Wins | Losses | No decision | |
 | --- | --- | --- | --- | --- |
 | Leave a sore day as written | 18 | 0 | 4 | kept |
@@ -86,7 +89,7 @@ Storing a dozen everyday phrases with each finding, written ahead of time, fixes
 - One Opus reader found all 52 replies on point, within the finding, and safe. No second judge read them.
 - Every request was under 4,500 characters. Today's request with research attached is over the 8,000 limit, and that is unchanged.
 - Without the everyday phrases the new search finds the right entry for 25 of 60 practice questions; with them, 57.
-- Use Sol.@@LUNA@@ No Groq model was tested, and the app can only call Groq today.
+- Use Sol. On the 120 practice questions it used the right finding for 56 of 60, Luna for 51. No Groq model was tested, and the app can only call Groq today.
 
 ## What this does not show
 
