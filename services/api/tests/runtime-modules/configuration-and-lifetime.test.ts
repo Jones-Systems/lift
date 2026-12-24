@@ -48,7 +48,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
 
   const defaults = {
     check: 'startup-config-preflight', valid: true, registration: 'closed', runtimeModulesConfigured: false,
-    promosConfigured: false, browserOriginsConfigured: false, googleConfigured: false, appleSignInConfigured: false,
+    promosConfigured: false, browserOriginsConfigured: false, trustedProxyConfigured: false, starterPlanEnabled: false, googleConfigured: false, appleSignInConfigured: false,
     grokTranscriptionConfigured: false, phoneConfigured: false, applePurchasesConfigured: false,
   };
   function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults) {
@@ -57,6 +57,8 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     assert.deepEqual(JSON.parse(result.stdout), expected);
   }
   assertSuccess(check(), defaults);
+
+  assertSuccess(check({ FORM_STARTER_FIRST_PLAN: 'true' }), { ...defaults, starterPlanEnabled: true });
 
   const modules = {
     version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'), authorityId: randomUUID(),
@@ -67,6 +69,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: ['preflight@synthetic.invalid'] }),
     FORM_PROMOS: JSON.stringify([{ code: 'TEST_PROMO', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }]),
     FORM_BROWSER_ORIGINS: JSON.stringify(['https://preflight.synthetic.invalid']),
+    FORM_TRUSTED_PROXY: JSON.stringify({ addresses: ['127.0.0.1', '::1'] }),
     FORM_SOCIAL_PROVIDERS: JSON.stringify({ google: { clientId: 'synthetic-client', clientSecret: secret },
       apple: { clientId: 'synthetic-apple-client', clientSecret: secret } }),
     FORM_GROK_STT_ENABLED: 'true',
@@ -78,13 +81,16 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     FORM_RUNTIME_MODULES: JSON.stringify(modules),
   }), {
     ...defaults, registration: 'allowlist', runtimeModulesConfigured: true, promosConfigured: true,
-    browserOriginsConfigured: true, googleConfigured: true, appleSignInConfigured: true,
+    browserOriginsConfigured: true, trustedProxyConfigured: true, googleConfigured: true, appleSignInConfigured: true,
     grokTranscriptionConfigured: true, phoneConfigured: true, applePurchasesConfigured: true,
   });
 
   const failure = { status: 1, stdout: '', stderr: 'Form startup config preflight failed\n' };
   assert.deepEqual(check({ FORM_SOCIAL_PROVIDERS: `{"google":{"clientSecret":"${secret}"` }), failure, 'malformed secret-bearing JSON');
   assert.deepEqual(check({ FORM_SOCIAL_PROVIDERS: JSON.stringify({ [secret]: secret }) }), failure, 'schema errors can contain input keys');
+  for (const proxy of [{}, { addresses: [] }, { addresses: ['10.0.0.0/8'] }, { addresses: ['*'] }, { addresses: ['proxy.invalid'] },
+    { addresses: ['127.0.0.1'], header: 'x-form-peer-ip' }, { addresses: ['127.0.0.1'], trustAll: true }])
+    assert.deepEqual(check({ FORM_TRUSTED_PROXY: JSON.stringify(proxy) }), failure, `trusted proxy ${JSON.stringify(proxy)}`);
   assert.deepEqual(check({ FORM_DATABASE_PATH: fileURLToPath(new URL('./preflight.sqlite', cli)) }), failure, 'database inside source');
   assert.deepEqual(check({ FORM_RUNTIME_MODULES: JSON.stringify({ ...modules, authorityDirectory: fileURLToPath(new URL('./authority', cli)) }) }),
     failure, 'authority inside source');
