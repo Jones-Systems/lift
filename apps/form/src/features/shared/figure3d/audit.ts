@@ -2,7 +2,7 @@
 // describe a movement the body cannot do: hands off the bar, a limb through the floor, a joint that snaps.
 import { SIDES, type Body } from './body';
 import type { Exercise } from './exercise';
-import { dot, len, rotate, sub, type Vec } from './math';
+import { dot, inv, len, rotate, sub, unit, type Vec } from './math';
 import { createClip } from './motion';
 import { at } from './solve';
 import { compileTrack, sampleTrack, STRIDE } from './track';
@@ -16,6 +16,7 @@ export function audit(body: Body, e: Exercise): Audit {
   const fail = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'fail', code, detail }); };
   const warn = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'warn', code, detail }); };
   const N = 120;
+  let crossed = 0, splay = 0;
   let grip = 0, slip = 0, joint = 0, floor = 0, balance = 0, turn = 0, blend = 0;
   const first = clip.pose(0);
   let last = clip.pose((N - 1) / N), end = first;
@@ -28,6 +29,11 @@ export function audit(body: Body, e: Exercise): Audit {
       const k = S === 'L' ? 1 : -1;
       joint = Math.max(joint, gap(at(body, p.bones, 'tib' + S, body.leg[S].ankle), p.bones['foot' + S].p), gap(at(body, p.bones, 'fem' + S, body.leg[S].knee), p.bones['tib' + S].p), gap(at(body, p.bones, 'hum' + S, body.arm[S].elbow), p.bones['ulna' + S].p), gap(at(body, p.bones, 'rad' + S, body.arm[S].wrist), p.bones['hand' + S].p));
       const held = p.props.bar ?? p.props.fixedBar;
+      // A bent arm that holds a bar. The hands are fixed, so a poor grip shows up in the elbow: it is pulled in across
+      // the ribs, or the forearm splays far from the line of the load.
+      const u = rotate(inv(p.bones.thorax.r), unit(sub(p.bones['ulna' + S].p, p.bones['hum' + S].p))), f = sub(p.bones['hand' + S].p, p.bones['ulna' + S].p);
+      if (held && p.angles[S].elbow > 30) { crossed = Math.max(crossed, -Math.asin(u[0] * k) * 180 / Math.PI); splay = Math.max(splay, Math.atan2(Math.abs(f[0]), Math.hypot(f[1], f[2])) * 180 / Math.PI); }
+      if (p.angles[S].elbow > 150) fail('elbow', `The elbow is folded to ${p.angles[S].elbow.toFixed(0)} degrees, past where it stops.`);
       if (held) grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].grip), [k * hands, held[1], held[2]]));
       if (e.hands.mode === 'floor') grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].palm), at(body, first.bones, 'hand' + S, body.arm[S].palm)));
       if (e.root.mode !== 'hang' && !(S === 'R' && e.feet.rear)) slip = Math.max(slip, gap(p.bones['toe' + S].p, first.bones['toe' + S].p));
@@ -53,6 +59,8 @@ export function audit(body: Body, e: Exercise): Audit {
   if (grip > 3) fail('grip', `Hands miss their contact by up to ${grip.toFixed(0)} mm. The bar path or grip is out of reach.`);
   if (joint > 3) fail('joint', `A limb is ${joint.toFixed(0)} mm short of its contact. The stance or depth is out of reach.`);
   if (blend > 3) fail('jump', `Playback jumps by up to ${blend.toFixed(0)} mm between samples, so two nearby moments solve to different poses.`);
+  if (crossed > 4) fail('elbow-in', `The upper arm crosses in front of the ribs by ${crossed.toFixed(0)} degrees. Move the grip or the elbows out.`);
+  if (splay > 32) fail('forearm', `The forearm leans ${splay.toFixed(0)} degrees sideways under the load. Bring the elbows under the bar.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);
   if (floor > 5) fail('floor', `A joint passes ${floor.toFixed(0)} mm into the floor.`);
   if (balance > 7) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the middle of the foot.`);

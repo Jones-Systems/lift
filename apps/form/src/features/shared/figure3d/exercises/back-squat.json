@@ -9,7 +9,7 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.75,
+    "grip": 1.7,
     "from": "back",
     "to": "back"
   },
@@ -45,19 +45,20 @@
       0,
       -22
     ],
-    "retract": 14,
-    "wrist": 22
+    "retract": 24,
+    "wrist": 5,
+    "elevate": -8
   },
   "elbows": [
     [
-      0.35,
+      0,
       -1,
-      -0.42
+      -0.25
     ],
     [
-      0.35,
+      0,
       -1,
-      -0.42
+      -0.25
     ]
   ],
   "muscles": {

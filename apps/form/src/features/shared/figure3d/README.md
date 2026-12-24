@@ -16,14 +16,15 @@ exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number 
 | `exercise.ts` | The file format, its limits and its validation |
 | `motion.ts`, `solve.ts` | Turning a file into poses. Feet, hands and bar are fixed contacts; joint angles follow from them |
 | `track.ts` | The solved rep, about 30 poses a second, blended between |
-| `player.ts` | The only clock: play, pause, seek, speed, crossfade, suspend |
-| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, sudden turns, target angles |
+| `player.ts` | The only clock: play, pause, seek, speed, change of exercise, suspend |
+| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, elbows out of line with a held bar, sudden turns, target angles |
 
 ## Rules that keep it stable
 
 - Views never own time. They read `player.frame`, so front and side cannot drift apart.
 - Call `advance` once per display frame, then draw every view from that frame.
 - A frame longer than 100 ms is treated as a stall: the rep pauses rather than jumps.
+- Changing exercise fades out, swaps while nothing is visible, and fades in. Draw with `frame.opacity`. Poses of two exercises are never blended.
 - Call `suspend` when the screen is hidden.
 - A bad exercise file is refused and the current one keeps playing.
 - The engine has no imports outside this folder. A test enforces that.

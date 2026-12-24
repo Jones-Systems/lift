@@ -1,9 +1,8 @@
 # Adds the trunk's skin outline (front and back depth by height) to the asset header, so contacts such as a
-# bar on the chest or a back on a bench use the measured body surface.
+# bar on the chest or a back on a bench use the measured body surface. Run it after body.py, whose surface it measures.
 import json,sys,numpy as np
 h=json.load(open(sys.argv[1]+'/anatomy.json'));b=open(sys.argv[1]+'/anatomy.bin','rb').read()
-o,n,_=h['views']['pos'];lo,hi=np.array(h['lo']),np.array(h['hi'])
-V=np.frombuffer(b,'<u2',n,o).reshape(-1,3)/65535*(hi-lo)+lo;p=h['parts'][-1];V=V[p['v0']:p['v0']+p['nv']]
+V=np.load(sys.argv[1]+'/body.npz')['v']
 rows=[]
 for y in np.arange(.85,1.46,.05):
     s=V[(abs(V[:,1]-y)<.018)&(abs(V[:,0])<.1)]; m=s[abs(s[:,0])<.05]

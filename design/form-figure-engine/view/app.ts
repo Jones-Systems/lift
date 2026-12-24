@@ -40,13 +40,12 @@ async function load(): Promise<Figure> {
   $('builds').innerHTML = BUILDS.map((b) => `<button data-id="${b.id}">${b.name}</button>`).join('');
   const mark = (box: HTMLElement, id: string) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
 
-  const setExercise = (id: string, instant = false) => {
+  const setExercise = (id: string) => {
     if (!player.load(EXERCISES[id])) return;
-    current = id; const t = player.frame.track!, e = t.exercise; renderer.setTrack(t, instant); mark(chips, id); dirty = true;
+    current = id; const t = player.chosen!, e = t.exercise; mark(chips, id); dirty = true;
     $('name').textContent = e.name; $('note').textContent = '';
     const list = (m: string[]) => m.map((k) => MUSCLE[k] ?? k).join(', ');
     $('main').textContent = list(e.muscles.primary); $('help').textContent = list(e.muscles.secondary) || 'None'; $('help').parentElement!.hidden = !e.muscles.secondary.length; $('hold').textContent = list(e.muscles.stabilizer);
-    names.set({ main: e.muscles.primary, help: e.muscles.secondary }, (g) => MUSCLE[g] ?? g);
     $('cues').innerHTML = ''; for (const c of e.cues) { const li = document.createElement('li'); li.textContent = c; $('cues').append(li); }
     const T = e.tempo, seg: [string, number][] = [[PHASE.start, T.start], [T.first === 'lower' ? 'Lower' : 'Lift', T.out], ['Hold', T.end], [T.first === 'lower' ? 'Lift' : 'Lower', T.back]];
     $('phases').innerHTML = seg.map(([n, s]) => `<span style="flex:${s} 0 0">${s >= 0.8 ? `${n} ${s} s` : ''}</span>`).join('');
@@ -92,21 +91,24 @@ async function load(): Promise<Figure> {
   renderer.onLost = () => { $('note').textContent = 'Restoring the 3D view'; }; renderer.onRestored = () => { $('note').textContent = ''; dirty = true; };
   document.addEventListener('visibilitychange', () => { if (document.hidden) player.suspend(); });
   let seen = true; new IntersectionObserver((e) => { seen = e[0].isIntersecting; if (!seen) player.suspend(); }).observe(canvas); new ResizeObserver(() => { dirty = true; }).observe(canvas);
-  let last = 0, slow = 0, fast = 0; const stats = { frames: 0, worst: 0 };
+  let last = 0, slow = 0, fast = 0, pointing: unknown = null; const stats = { frames: 0, worst: 0 };
   const tick = (now: number) => {
     requestAnimationFrame(tick); if (!seen || !renderer.ready) return;
     const dt = Math.min(100, last ? now - last : 16); last = now;
-    let draw = player.advance(now); if (renderer.settle(dt)) draw = true;
+    let draw = player.advance(now);
     for (const c of cams[mode]) if (!touch.size && Math.abs(c.spin) > 0.0006 && !calm) { c.yaw += c.spin; c.spin *= Math.exp(-dt / 260); draw = true; }
     if (goal && mode === 'turn') { const c = cams.turn[0], k = calm ? 1 : 1 - Math.exp(-dt / 90); c.yaw += (goal.yaw - c.yaw) * k; c.pitch += (goal.pitch - c.pitch) * k; if (Math.abs(goal.yaw - c.yaw) + Math.abs(goal.pitch - c.pitch) < 0.002) goal = null; draw = true; }
     if (!draw && !dirty) return; dirty = false;
     // Sharpness gives way before smoothness: a device that cannot keep up draws fewer pixels, not fewer frames.
     if (dt > 24) { slow += 1; fast = 0; } else { fast += 1; slow = Math.max(0, slow - 0.25); } if (slow > 14 && renderer.scale > 1) { renderer.scale = Math.max(1, renderer.scale - 0.25); slow = 0; } else if (fast > 900 && renderer.scale < maxScale) { renderer.scale = Math.min(maxScale, renderer.scale + 0.25); fast = 0; }
-    const vs = views(), f = player.frame;
+    const f = player.frame; renderer.follow(f); const vs = views();
+    // Names belong to the exercise on screen, so they change and fade with it.
+    if (f.track && f.track !== pointing) { pointing = f.track; const m = f.track.exercise.muscles; names.set({ main: m.primary, help: m.secondary }, (g) => MUSCLE[g] ?? g); }
+    $('names').style.opacity = String(f.opacity);
     renderer.render(f, vs); names.draw(vs, named);
     if (!held) scrub.value = String(Math.round(f.t * 1000)); scrub.style.setProperty('--at', `${f.t * 100}%`); $('phase').textContent = PHASE[f.phase]; stats.frames += 1; stats.worst = Math.max(stats.worst, dt);
   };
-  setExercise(current, true); setLook(location.hash.slice(1) || (window as unknown as { LOOK?: string }).LOOK || ''); setBuild('athletic'); setMode('turn'); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
+  setExercise(current); setLook(location.hash.slice(1) || (window as unknown as { LOOK?: string }).LOOK || ''); setBuild('athletic'); setMode('turn'); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
   // Make the other builds one at a time while nothing else is happening, so changing build is instant.
   const later = BUILDS.slice(), warm = () => { const b = later.shift(); if (b) { renderer.prepare(b.shape); setTimeout(warm, 120); } }; setTimeout(warm, 900);
   $('wait').remove(); (window as any).form = { player, renderer, names, views, setExercise, setLook, setBuild, setMode, stats, exercises: EXERCISES }; requestAnimationFrame(tick); document.title = document.title;

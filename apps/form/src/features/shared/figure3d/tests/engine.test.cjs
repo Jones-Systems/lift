@@ -107,6 +107,14 @@ test('the audit catches movements a body cannot do', () => {
   const quick = copy('biceps-curl');
   quick.tempo.back = 0.25; quick.tempo.out = 0.25;
   assert.ok(audit(body, quick).findings.some(f => f.code === 'snap'));
+  // Hands far outside elbows that are pinned to the ribs, then elbows folded in front of the chest.
+  const rack = copy('back-squat');
+  rack.hands.grip = 1.75; rack.elbows = [[0.35, -1, -0.42], [0.35, -1, -0.42]];
+  Object.assign(rack.pose, { retract: 14, elevate: 0, wrist: 22 });
+  assert.ok(audit(body, rack).findings.some(f => f.code === 'forearm'));
+  const press = copy('overhead-press');
+  press.hands.grip = 1.3; press.hands.from = { chest: [0.262, 0.015] }; press.elbows[0] = [0.4, -1, 0.8]; press.pose.wrist = [26, 10];
+  assert.ok(audit(body, press).findings.some(f => f.code === 'elbow-in'));
 });
 
 test('bad files are refused with a reason, and never throw', () => {
@@ -194,17 +202,41 @@ test('a long stall, a clock that runs backwards and time in the background do no
   player.suspend(); player.advance(9e6); assert.equal(player.frame.t, held);
 });
 
-test('switching exercises fast never snaps the figure', () => {
-  const player = new MotionPlayer(body, { cache: 12 });
+test('a change of exercise only ever shows real poses, and swaps while nothing is visible', () => {
+  const player = new MotionPlayer(body, { cache: 12 }), { frame } = player, want = new Float32Array(frame.row.length);
   player.load(files[ids[0]]); player.advance(0);
-  let now = 0, worst = 0, last = player.frame.row.slice();
-  for (let i = 0; i < 400; i += 1) {
-    if (i % 7 === 0) player.load(files[ids[(i / 7) % ids.length]]);
+  assert.equal(frame.opacity, 1, 'the first exercise is simply there');
+  let now = 0, shown = frame.track, last = 1, changes = 0;
+  for (let i = 0; i < 900; i += 1) {
+    // Long waits, quick taps, and a change of mind half way.
+    if (i % 60 === 0 || i % 60 === 4 || (i > 600 && i % 7 === 0)) player.load(files[ids[(i * 5 + 1) % ids.length]]);
     player.advance(now += 16.7);
-    worst = Math.max(worst, jump(last, player.frame.row));
-    last = player.frame.row.slice();
+    sampleTrack(frame.track, frame.t, want);
+    assert.ok(jump(frame.row, want) < 0.001, 'no pose is ever a mix of two exercises');
+    if (frame.track !== shown) { changes += 1; assert.equal(frame.opacity, 0, 'the swap is out of sight'); assert.equal(frame.t, 0); }
+    else assert.ok(Math.abs(frame.opacity - last) < 0.12, 'opacity never flashes');
+    shown = frame.track; last = frame.opacity;
   }
-  assert.ok(worst < 180, `moved ${worst.toFixed(0)} mm in one frame`);
+  assert.ok(changes > 14, `${changes} changes`);
+});
+
+test('a change of exercise finishes on the last one chosen, playing or paused', () => {
+  for (const paused of [false, true]) {
+    const player = new MotionPlayer(body);
+    player.load(files['back-squat']); player.advance(0);
+    if (paused) player.pause();
+    for (const id of ['deadlift', 'bench-press', 'pull-up']) { player.load(files[id]); player.advance(20); }
+    assert.equal(player.chosen.id, 'pull-up');
+    for (let t = 40; t < 700; t += 16) player.advance(t);
+    assert.equal(player.frame.track.id, 'pull-up');
+    assert.equal(player.frame.opacity, 1);
+    assert.equal(player.frame.t > 0, !paused);
+  }
+  const player = new MotionPlayer(body);
+  player.load(files['back-squat']); player.advance(0); player.load(files.deadlift); player.advance(50); player.load(files['back-squat']);
+  assert.equal(player.chosen.id, 'back-squat', 'changing back cancels the change');
+  player.load(files.deadlift); player.seek(0.3);
+  assert.deepEqual([player.frame.track.id, player.frame.opacity], ['deadlift', 1], 'asking for a moment shows it at once');
 });
 
 test('a bad file leaves the current exercise playing', () => {
@@ -231,7 +263,7 @@ test('pause, seek and speed', () => {
 });
 
 test('the cache stays bounded and never serves an edited exercise from an old track', () => {
-  const player = new MotionPlayer(body, { cache: 3, crossfadeMs: 0 });
+  const player = new MotionPlayer(body, { cache: 3, changeMs: 0 });
   for (const file of Object.values(files)) player.load(file);
   assert.ok(player.cached <= 3);
   const edited = copy('back-squat');

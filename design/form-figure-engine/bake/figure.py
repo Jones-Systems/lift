@@ -52,14 +52,19 @@ def own(on,root,end,keep,half,near_,far):
         if not re.fullmatch(keep,n) or n==half: W[:,main]+=W[:,i]*k;W[:,i]*=1-k
 for sd,sg in(("L",1),("R",-1)):
     mine=v[:,0]*sg>0
-    own(isa&mine,"hum"+sd,"hand"+sd,rf"(hum|ulna|rad|elbH|shoH|hand|th[ABC]|[imrl]\d){sd}.*","shoH"+sd,.045,.095)
+    own(isa&mine,"hum"+sd,"hand"+sd,rf"(hum|ulna|rad|elbH|shoH|hand|th[ABC]|[imrl]\d){sd}.*","shoH"+sd,.02,.09)
     own(~isa&mine&(v[:,1]<.90),"fem"+sd,"foot"+sd,rf"(fem|tib|kneeH|hipH|pat|foot|toe){sd}.*","hipH"+sd,.10,.20)
     # The ribs below the armpit stay with the ribs, or a raised arm would drag a web of skin up with it.
     k=(~isa&mine)*ss(.0,.05,1.352-v[:,1])*(v[:,1]>1.0);th=names.index("thorax")
     for i,n in enumerate(names):
         if re.match(r"(hum|ulna|rad|elbH|shoH|scap|clav)",n): W[:,th]+=W[:,i]*k;W[:,i]*=1-k
 # The copied weights are uneven where the two surfaces differ. Even them out, so a deep bend folds cleanly.
-W=relax(W,30,np.clip(1-np.maximum.reduce([head,fine*1.2,foot]),0,1)*np.where((np.abs(v[:,0])>.10)&(v[:,1]>1.0),.3,1));W/=W.sum(1,keepdims=True)
+W=relax(W,30,np.clip(1-np.maximum.reduce([head,fine*1.2,foot]),0,1)*np.where((np.abs(v[:,0])>.10)&(v[:,1]>1.0),.7,1));W/=W.sum(1,keepdims=True)
+# Where chest and shoulder meet the arm, the bend is spread wide and the cut corner of the armpit is rounded, or the
+# chest would end in a shelf when the arm swings back.
+pitx=(Jc["humL"][0]-Jc["humR"][0])/2-.012;axil=np.exp(-(((np.abs(v[:,0])-pitx)/.060)**2+((v[:,1]-1.352)/.052)**2)**1.5)
+blade=np.exp(-(((np.abs(v[:,0])-.075)/.075)**2+((v[:,1]-1.36)/.085)**2)**2)*(v[:,2]<.05) # skin glides over the shoulder blade
+W=relax(W,90,np.maximum(axil,blade));W/=W.sum(1,keepdims=True);v=relax(v,30,np.exp(-(((np.abs(v[:,0])-pitx)/.045)**2+((v[:,1]-1.335)/.026)**2)**1.5))
 # ---------- hinges: an elbow and a knee bend at one place
 def hinge(up,down,extra,half,root,end,mark,lay):
     """Splits the limb's share between the two bones. `lay` gives, by side, how far the lower bone has taken over."""
@@ -159,6 +164,11 @@ for sd,sg in(("L",1),("R",-1)):
     t=on&is_("Abdominals");ay=np.concatenate([v_ for g_,n_,v_,f_ in INNER["muscles"] if g_.startswith("abs")])[:,1];lo_,hi_=ay.min(),ay.max()
     row=np.searchsorted(lo_+np.array([.47,.64,.81])*(hi_-lo_),y);lab[t&(row==0)]=key[("Abdominals","abs",sd)]
     for r in(1,2,3): labels.append(dict(name="Abdominals",group="abs",side=sd));lab[t&(row==r)]=len(labels)-1
+# Fat hides the lower and inner edge of the largest seat muscle, which left ragged holes. It covers the whole seat
+# but for the cleft and the flat of the sacrum above it.
+sac=np.interp(y,[.80,.83,.90,.93,.975],[.045,.016,.012,.020,.060])
+for sd,sg in(("L",1),("R",-1)): lab[(x*sg>sac)&body&(fz<-.12)&(y>.812)&(y<.965)&is_("","Inner thigh","Inner hamstrings","Biceps femoris","Spinal erectors")]=key[("Gluteus maximus","gluteMax",sd)]
+lab[is_("Gluteus maximus")&(y>.985)]=0
 # Under the shorts the inner thigh is left unnamed near the groin, so no colour is ever shown there.
 lab[is_("Inner thigh")&(y>.765)]=0
 # The rhomboids lie wholly under the middle trapezius, so an app colours the muscle that covers them.
@@ -189,6 +199,13 @@ for _ in range(30):
     if not len(bad): break
     base[bad]+=.6*((A@base)[bad]-base[bad]);hgt[bad]*=.8
 print("folded points left",len(bad))
+# Raising the muscles can sharpen a groove into a crack. Find sharp edges on the raised body and ease the skin there.
+for n_ in range(60):
+    q=trimesh.Trimesh(base+wide*hgt[:,None],f,process=False);sharp=np.zeros(nv);sharp[np.unique(q.face_adjacency_edges[q.face_adjacency_angles>.75])]=1;sharp*=calm&(y<1.46)&(fz<.6)
+    if n_==0: first=int(sharp.sum())
+    if not sharp.any(): break
+    near_=np.minimum(1,(A@(A@sharp)>0)*.5+sharp*.5);hgt=hgt+near_*.6*(A@hgt-hgt);base=base+near_[:,None]*.5*(A@base-base)
+print("sharp points",first,"->",int(sharp.sum()))
 # ---------- fibres: a coordinate that counts across the fibres of each muscle, so an app can draw them at any size
 from scipy.sparse.linalg import spsolve
 from scipy.sparse import identity

@@ -104,8 +104,8 @@ export function createClip(body: Body, e: Exercise): Clip {
   const share = (p: Props) => p.bar ? [{ at: p.bar, share: e.load.share }] : p.bells.map((b) => ({ at: b.at, share: e.load.share / 2 }));
 
   const anchor = (bones: Bones, a: Anchor, d: number): Vec => {
-    // High-bar shelf: on the upper trapezius, just below C7.
-    if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] - 0.012, body.rest.neckA[2] - 0.108]);
+    // High-bar shelf: on top of the trapezius, at the base of the neck.
+    if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] + 0.002, body.rest.neckA[2] - 0.103]);
     if (typeof a === 'object') { const y = body.rest.thorax[1] + a.chest[0]; return at(body, bones, 'thorax', [0, y, body.front(y) + BAR_RADIUS + a.chest[1]]); }
     // Straight arms. The shoulder blade moves the socket, so the length is measured from where it ends up.
     const up = a === 'lockout' ? 1 : -1;

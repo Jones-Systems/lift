@@ -3,7 +3,7 @@ import type { Figure } from './asset';
 
 export type Shape = { /** 1 is the baked definition. Less is softer, more is more athletic. */ definition: number; /** Adds or removes muscle size. 0 is the scanned man, 2 is a strength athlete. */ mass: number };
 export type Surface = { pos: Float32Array; nor: Float32Array; /** Contact shade, distance to the muscle's edge, share of arm, share of head. */ extra: Float32Array };
-export const HEM = 0.755, WAIST = 0.975;
+export const HEM = 0.712, WAIST = 0.998;
 
 export function normals(p: Float32Array, f: Uint32Array): Float32Array {
   const n = new Float32Array(p.length);
@@ -40,7 +40,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     let arm = 0, head = 0; for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm += w; if (isHead[b]) head += w; }
     // Shorts lie over the muscles: they show the shape beneath but not the grooves.
     const o = v * 3, y = base[o + 1], cloth = arm < 0.5 ? Math.min(1, Math.max(0, Math.min(y - HEM, WAIST - y) / 0.006 + 0.5)) : 0;
-    const h = height[v] * shape.definition * (1 - cloth * 0.55) + cloth * 0.0035 + (grow ? grow[v] * shape.mass : 0);
+    const h = height[v] * shape.definition * (1 - cloth * 0.75) + cloth * 0.0035 + (grow ? grow[v] * shape.mass : 0);
     for (let k = 0; k < 3; k += 1) pos[o + k] = base[o + k] + flat[o + k] * h;
     pos[o + 1] = Math.max(0, pos[o + 1]);
     extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
