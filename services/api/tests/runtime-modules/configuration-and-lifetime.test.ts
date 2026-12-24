@@ -50,6 +50,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     check: 'startup-config-preflight', valid: true, registration: 'closed', runtimeModulesConfigured: false,
     promosConfigured: false, browserOriginsConfigured: false, googleConfigured: false, appleSignInConfigured: false,
     grokTranscriptionConfigured: false, phoneConfigured: false, applePurchasesConfigured: false,
+    accountDeletionConfigured: false,
   };
   function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults) {
     assert.equal(result.status, 0, result.stderr);

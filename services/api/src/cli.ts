@@ -4,7 +4,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
-import { browserOriginsConfiguration, socialProviderConfiguration } from './configuration.js';
+import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration } from './configuration.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
@@ -50,7 +50,14 @@ function readStartupConfiguration() {
       throw new Error('Authority must be outside deployment source');
     assertSeparate(modules.authorityDirectory, dbPath);
   }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
+  const deletionInput = jsonConfiguration('FORM_ACCOUNT_DELETION', undefined);
+  const accountDeletion = deletionInput === undefined ? undefined : accountDeletionConfiguration.parse(deletionInput);
+  if (accountDeletion) {
+    if (modules) throw new Error('Account deletion is not available with runtime modules');
+    assertExternalRuntimeDatabase(accountDeletion.ledgerPath, sourceRoot);
+    assertSeparate(dirname(accountDeletion.ledgerPath), dbPath);
+  }
+  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
 }
 
 async function start(): Promise<void> {
@@ -59,18 +66,19 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
+    grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
+  const deletion = accountDeletion ? (await import('./lifecycle/deletion-composition.js')).openAccountDeletion(accountDeletion, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
-    server = await createServer({ dbPath, secret, baseURL, ...(owner ? { runtimeOwner: owner } : {}),
+    server = await createServer({ dbPath, secret, baseURL, ...(owner ? { runtimeOwner: owner } : {}), ...deletion?.server,
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
       }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(applePurchases ? { applePurchases } : {}) });
   } catch (error) {
-    owner?.close(false);
+    owner?.close(false); deletion?.close();
     throw error;
   }
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
@@ -107,6 +115,7 @@ if (args.length === 0) {
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
+      accountDeletionConfigured: config.accountDeletion !== undefined,
     }) + '\n');
   } catch {
     process.stderr.write('Form startup config preflight failed\n');

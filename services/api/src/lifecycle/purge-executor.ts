@@ -7,7 +7,8 @@ import type { DisableRecord, SuppressionLedger } from './types.js';
 
 declare const authorityBrand: unique symbol;
 export type LocalPurgeAuthority = Readonly<{ [authorityBrand]: true }>;
-const qualifiedCategories = Object.freeze(['usage_limits', 'bugIntake', 'activity', 'trainingFeedback', 'progressComparison', 'body']);
+const qualifiedCategories = Object.freeze(['usage_limits', 'bugIntake', 'activity', 'trainingFeedback', 'progressComparison', 'body',
+  'bodyScans', 'movementAssessments']);
 export type LocalPurgeFrame = Readonly<{
   db: Sqlite; requestId: string; accountId: string; authUserId: string; epoch: number; sequence: number;
   operationId: string; qualifiedCategories: readonly string[]; ledger: SuppressionLedger;

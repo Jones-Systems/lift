@@ -19,6 +19,8 @@ import { createFormFollowupGroundingRetriever } from './grounding/form-artifact.
 import { createStarterPreparation } from './integration/first-plan/starter.js';
 import { createFirstPlanHost, type FirstPlanPreparationPort } from './integration/first-plan/index.js';
 import { buildAccountExport } from './lifecycle/export.js';
+import { AccountDeletionExecutor, deletionEligible, type AccountDeletionConfiguration, type AccountDeletionReport } from './lifecycle/account-deletion.js';
+import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
 import { AccountLifecycle, actionGrantRequest, deletionRequest, deletionConfirmation, deletionStatusRequest, exportRequest } from './lifecycle/service.js';
 import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority } from './lifecycle/guards.js';
@@ -61,10 +63,12 @@ import { createWebOffers } from './integration/commerce/intent.js';
 import { selectTestCommerce, type TestCommerceConfiguration } from './integration/commerce/admission.js';
 import { createAppleSandboxLifecycle, type AppleSandboxLifecycleOptions, createAppleSandboxPurchases, validateAppleConfiguration, parseAppleDeliveryRequest, type AppleSandboxConfiguration } from './purchases/index.js';
 
+const deletionRetryMs = 5 * 60 * 1000;
 export type SourceTrainingConfiguration = Pick<SourceTrainingFeedbackBindings, 'registrationWithinWrite' | 'retentionAllowedWithinWrite'>;
 export type ServerConfig = {
   runtimeOwner?: RuntimeOwner;
   publicStagedLifecycleEnabled?: boolean;
+  accountDeletion?: AccountDeletionConfiguration & { report?: AccountDeletionReport };
   sourceRequestFactories?: SourceRequestFactoryConfiguration;
   sourceBodyMeasurements?: (db: Sqlite, bindings: LifecycleBindings) => ManualMeasurements;
   sourceAccountModules?: SourceAccountModuleConfiguration;
@@ -138,7 +142,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   let packaged: PackagedFormFollowupProjection | undefined;
   let groundedConfiguration = config.sourceGroundedAnswers;
   if (runtime) {
-    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceAdaptive || config.sourceAccountClosure || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled) throw new Error('Runtime ownership cannot mix source injections');
+    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceAdaptive || config.sourceAccountClosure || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled || config.accountDeletion) throw new Error('Runtime ownership cannot mix source injections');
     assertRuntimeOwner(runtime);
     packaged = await readPackagedFormFollowupProjection();
     assertRuntimeOwner(runtime);
@@ -146,7 +150,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     config = {...config, moduleMigrations, lifecycle:{ledger:runtime.ledger}, publicStagedLifecycleEnabled:false};
   }
   const groundedAnswers = createGroundedAnswerHost(groundedConfiguration);
-  const publicLifecycle = config.publicStagedLifecycleEnabled === true;
+  if (config.accountDeletion && (!config.lifecycle || config.sourceAccountClosure || config.publicStagedLifecycleEnabled))
+    throw new Error('Account deletion requires its own lifecycle ledger');
+  const publicExport = config.publicStagedLifecycleEnabled === true, publicLifecycle = publicExport || !!config.accountDeletion;
   if (publicLifecycle && !config.lifecycle) throw new Error('Public lifecycle requires internal lifecycle');
   if (config.secret.length < 32) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
   const url = new URL(config.baseURL);
@@ -229,11 +235,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const bodyMeasurements = config.sourceManualRetention
       ? createManualMeasurements(db, bindings, undefined, config.sourceManualRetention)
       : config.sourceBodyMeasurements?.(db, bindings);
-    // Derived scan results need account-deletion coverage. Compositions that own lifecycle erasure keep them
-    // unavailable until the lifecycle registry qualifies a body-scan category; users can always delete scans here.
-    const bodyScans = config.lifecycle ? undefined : createBodyScans(db);
-    // Derived movement assessments follow the same rule: held until lifecycle erasure qualifies a category for them.
-    const movementAssessments = config.lifecycle ? undefined : createMovementAssessments(db);
+    // Saved Body Scan and form-check results are covered by whole-account deletion, so both stay available with it.
+    // Other lifecycle compositions keep them unavailable; users can always delete single results here.
+    const derivedResults = !config.lifecycle || !!config.accountDeletion;
+    const bodyScans = derivedResults ? createBodyScans(db) : undefined;
+    const movementAssessments = derivedResults ? createMovementAssessments(db) : undefined;
+    const derivedAdapters = config.lifecycle ? (['bodyScans', 'movementAssessments'] as const)
+      .filter(category => !!config.accountDeletion || derivedResultTables[category].some(tableInstalled))
+      .map(category => createDerivedResultAdapter(db, category)) : [];
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
@@ -244,7 +253,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
     const adapters = [...suppliedAdapters, ...(lifecycleFactories?.adapters ?? []), ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
@@ -266,12 +275,20 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     }
     // An intentionally disabled source host must never fall through to the bare service.
     const staged = closureHost ? closureHost.requests : lifecycle;
+    const deletion = config.accountDeletion && lifecycle ? new AccountDeletionExecutor(db, lifecycle, config.accountDeletion.report ??
+      (event => console.error(`Account deletion needs attention: ${event.code}${event.requestId ? ` (request ${event.requestId})` : ''}`))) : undefined;
+    const deletionOpen = !!deletion && config.accountDeletion?.acceptRequests === true;
+    const deletionOffer = (authUserId: string) => !deletionOpen ? 'unavailable' as const
+      : deletionEligible(db, authUserId) ? 'offered' as const : 'passwordRequired' as const;
+    const assertDeletionOffered = (actor: AccountContext): void => {
+      if (deletion && deletionOffer(actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
+    };
     const runtimeReadiness = () => ({ configured:!!runtime, independentActivity:!!requestFactories?.activityIntegration,
       legacyAvailable:false, legacyCoverage:'unknown', pendingBoard:config.sourceRequestFactories?.communityModules==='b2-b4-b5'||!!runtime,
       textModeration:!!config.sourceRequestFactories?.communityExtension?.textModeration,
       enrollment:!!config.sourceRequestFactories?.communityExtension?.textModeration,
       limiter:runtimeFactories?.limiter.readiness() ?? 'unavailable',
-      publicStagedLifecycle:publicLifecycle, accountDeletion:{supported:false,purge:false,complete:false},
+      publicStagedLifecycle:publicLifecycle, accountDeletion:{supported:deletionOpen,purge:!!deletion,complete:!!deletion},
       batchApplication:false, publication:false, providerQualification:false });
     const purchases = createAppleSandboxPurchases(db, appleConfig);
     const capabilities = commerce?.capabilities ?? purchases.capabilities;
@@ -446,7 +463,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       });
       mountActivityRoutes(app, { service: integration.service, context: c => c.get('activityContext') });
     } else app.all('/v1/activity/*', () => { throw new DomainError(503, 'activity_persistability_unavailable'); });
-    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, !!bodyScans)));
+    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, !!bodyScans,
+      deletionOffer(c.get('authUserId')) === 'offered')));
     app.route('/v1/body/scans', createBodyScanRoutes({
       context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
       ...(bodyScans ? { service: bodyScans } : {}),
@@ -492,12 +510,17 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(result.body as Record<string, unknown>, result.status);
     };
     app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)) }));
-    app.get('/v1/me/settings', c => c.json({ ...readAccountSettings(db, account(c), c.get('authUserId')), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
-      status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation: publicLifecycle, passwordActionReauthentication: publicLifecycle,
-      phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: false, exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } }));
+    app.get('/v1/me/settings', c => {
+      const offer = deletionOffer(c.get('authUserId')), initiation = publicExport || offer === 'offered';
+      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
+        status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
+        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } });
+    });
     app.post('/v1/me/account-action-grants', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, actionGrantRequest);
+      if (input.purpose === 'account_export' && !publicExport) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      assertDeletionOffered(c.get('accountContext'));
       const activeLifecycle = staged;
       return c.json(await activeLifecycle.issueGrant(c.get('accountContext'), input, async () => {
         const result = await auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } });
@@ -507,15 +530,25 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.post('/v1/me/deletion-requests', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionRequest);
+      assertDeletionOffered(c.get('accountContext'));
       return c.json(staged.initiate(c.get('accountContext'), c.req.header('idempotency-key'), input), 201);
     });
     app.post('/v1/me/deletion-requests/:requestId/confirm', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
-      const input = await body(c, deletionConfirmation);
-      return c.json(staged.confirm(c.get('accountContext'), z.uuid().parse(c.req.param('requestId')), input));
+      const input = await body(c, deletionConfirmation), requestId = z.uuid().parse(c.req.param('requestId'));
+      assertDeletionOffered(c.get('accountContext'));
+      if (!deletion) return c.json(staged.confirm(c.get('accountContext'), requestId, input));
+      try { lifecycle.confirm(c.get('accountContext'), requestId, input); }
+      catch (error) {
+        // The ledger may already have closed the account; finish that now instead of waiting for the next pass.
+        if (error instanceof DomainError && error.code === 'deletion_effect_unknown') deletion.resume();
+        throw error;
+      }
+      deletion.finish(requestId);
+      return c.json(lifecycle.receipt(requestId));
     });
     app.post('/v1/me/account-export', async c => {
-      if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (!publicExport || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, exportRequest);
       const actor = c.get('accountContext');
       staged.consumeExportGrant(actor, input.grant);
@@ -705,6 +738,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(await transcription.transcribe(account(c), c.req.header('idempotency-key'), new Uint8Array(await c.req.arrayBuffer()), c.get('accountContext')), 201);
     });
     app.get('/v1/transcriptions/:attemptId', c => c.json(transcription.get(account(c), id(c, 'attemptId'))));
+    deletion?.resume();
+    const deletionTimer = deletion ? setInterval(() => deletion.resume(), deletionRetryMs) : undefined;
+    deletionTimer?.unref();
     return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
         if(closing) return new Response(null,{status:503});
@@ -721,7 +757,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         };
         return app.fetch(new Request(request.url, init));
       }, close: (clean=true) => {
-        if(closing) return; closing=true; nutrition?.close();
+        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };

@@ -81,7 +81,7 @@ function account() {
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'direct',
       communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbell'], remindersEnabled: false } };
 }
-async function fixture(accountClosure) {
+async function fixture() {
   const dispatcher = hookDispatcher(), runtimeHooks = dispatcher.component(), shellHooks = dispatcher.component();
   const boundaries = [], listeners = new Set();
   const f = { events: [], calls: [], statusCalls: [], captures: [], hosts: [], consumers: [], speeches: [], keys: 0,
@@ -194,7 +194,7 @@ async function fixture(accountClosure) {
   const { FormAccountApp } = load('features/shell/FormAccountApp.tsx');
   mocks['features/index.ts'] = { FormAccountApp };
   const { FormRuntime } = load('FormRuntime.tsx');
-  const props = { resources, accountClosure, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
+  const props = { resources, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
     renderSettings: ctx => { f.settings = ctx; return 'Settings'; },
     renderCommunity: ctx => ctx, renderFeatureRequests: ctx => ctx, renderActivity: ctx => ctx,
     onBeforeVoiceExit(input) { f.events.push({ name: 'shell-exit-observer', scope: input.scope, current: current() }); } };
@@ -304,7 +304,7 @@ test('AUTH06 synthetic failures still attempt all actual captured resources, spe
     f.receipt = receipt; selected = recovery(f); assert.ok(selected);
     controller = f.controller(selected.context); await controller.initialize(); await controller.checkStatus();
     assert.equal(controller.snapshot().phase, 'disabled');
-    assert.match(controller.snapshot().message, /Device cleanup could not be confirmed/);
+    assert.match(controller.snapshot().message, /Some data may still be on this device/);
     assert.equal(selected.cleanupSnapshot(), retained);
     const effects = f.events.length; await controller.checkStatus(); assert.equal(f.events.length, effects);
     assert.equal(f.statusCalls.length, 2);
@@ -380,7 +380,8 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
   const f = await fixture(); let controller;
   try {
     assert.equal(f.host.context.actionsQualified, false);
-    assert.equal(f.host.context.createReceipt, undefined); assert.equal(f.host.context.deliverExport, undefined);
+    await assert.rejects(f.host.context.createReceipt(), error => error?.code === 'lifecycle_action_unavailable');
+    assert.equal(f.host.context.deliverExport, undefined);
     assert.deepEqual(f.custodyCalls, []);
     controller = f.controller(f.host.context); await controller.initialize();
     assert.equal(controller.snapshot().available, false); assert.equal(controller.snapshot().deletionAvailable, false);
@@ -398,8 +399,8 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
   } finally { controller?.dispose(); await f.dispose(); }
 });
 
-test('optional account closure retains read-only status after sign-out and retires it on dismissal', async () => {
-  const f = await fixture('source-only');
+test('account closure retains read-only status after sign-out and retires it on dismissal', async () => {
+  const f = await fixture();
   try {
     assert.equal(f.host.accountClosureEnabled, true);
     f.receipt = receipt;

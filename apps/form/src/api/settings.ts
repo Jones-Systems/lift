@@ -24,11 +24,11 @@ export type AccountSettings = {
     revokeSession: SessionAction<'selectedOwnFormSession'>;
     revokeOtherSessions: SessionAction<'otherFormSessions'>;
     revokeAllSessions: SessionAction<'allFormSessions'>;
-    accountDeletion: {
-      supported: false;
-      status: 'unavailable';
-      reason: 'retentionCleanupNotImplemented';
-    };
+    accountDeletion:
+      | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' }
+      | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
+        confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
+        reauthentication: 'password'; billingCancellation: 'notIncluded' };
   };
   policies: {
     sessions: {
@@ -48,7 +48,7 @@ export type AccountSettings = {
       status: 'pendingIntegration';
       contractOwner: 'rootBodyContract';
       bodyRetention: 'unavailable';
-      accountDataDeletion: 'unavailable';
+      accountDataDeletion: 'available' | 'unavailable';
     };
   };
 };

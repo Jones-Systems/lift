@@ -20,7 +20,7 @@ function unavailable(reason: BodyUnavailableReason) {
   return { status: 'unavailable' as const, qualification: 'unqualified' as const, reason };
 }
 
-export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetentionEnabled = false, derivedScansEnabled = false) {
+export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetentionEnabled = false, derivedScansEnabled = false, accountDeletionEnabled = false) {
   return {
     schema: 'form.body-capabilities/v1' as const,
     // Saved Body Scan results are derived ratios only. Photos are never accepted: see photoUpload.
@@ -53,7 +53,7 @@ export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetent
     progress: manualMeasurementsEnabled ? { status: 'available' as const, provenance: 'manual_reported' as const, scope: 'manual_only' as const } : unavailable('protective_storage_and_deletion_unqualified'),
     bodyDeletion: manualMeasurementsEnabled ? { status: 'available' as const, provenance: 'manual_reported' as const, scope: 'manual_only' as const } : unavailable('protective_storage_and_deletion_unqualified'),
     bodyExport: manualMeasurementsEnabled ? { status: 'available' as const, provenance: 'manual_reported' as const, scope: 'manual_only' as const } : unavailable('protective_storage_and_deletion_unqualified'),
-    accountDeletion: unavailable('account_deletion_unavailable'),
+    accountDeletion: accountDeletionEnabled ? { status: 'available' as const } : unavailable('account_deletion_unavailable'),
     externalProvider: unavailable('external_provider_unqualified'),
     sharedSystemImprovement: unavailable('improvement_lifecycle_unqualified'),
   };

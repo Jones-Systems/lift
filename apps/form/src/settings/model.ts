@@ -84,10 +84,16 @@ export type SettingsFacts = {
   notificationPermission: NotificationPermission;
   reminders: { value: boolean | null; interactive: false; description: string };
   sessionCommands: SessionCommand[];
-  accountDeletion: { available: false; description: string };
+  accountDeletion: { available: boolean; description: string };
   privacy: { description: string; devicePersistenceVerified: false };
   sessionLimits: string;
 };
+
+function deletionFacts(capability: AccountSettings['capabilities']['accountDeletion'] | undefined): SettingsFacts['accountDeletion'] {
+  if (capability?.supported === true) return { available: true, description: 'Delete your account and the data saved in it.' };
+  return { available: false, description: capability?.reason === 'passwordRequired'
+    ? 'Deleting an account here needs a password, and this account signs in another way.' : "Account deletion isn't available yet." };
+}
 
 /** Pure facts: future values never become saved defaults, and absent capabilities never become actions. */
 export function settingsFacts(ctx: SettingsScreenProps): SettingsFacts {
@@ -117,7 +123,7 @@ export function settingsFacts(ctx: SettingsScreenProps): SettingsFacts {
         ? 'Saved to your account only. Notification permission, scheduling and delivery are not verified.'
         : 'Reminder details are not available yet.' },
     sessionCommands: commands,
-    accountDeletion: { available: false, description: 'Account deletion is not available yet.' },
+    accountDeletion: deletionFacts(settings?.capabilities?.accountDeletion),
     privacy: { description: 'Body privacy choices do not verify device persistence or data retention.',
       devicePersistenceVerified: false },
     sessionLimits: settings

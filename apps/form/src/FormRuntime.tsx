@@ -54,7 +54,7 @@ export type ActivityRuntimeContext = FeatureSlotContext & {
 export type FeatureBoardRuntimeContext = FeatureSlotContext & { board: FeatureBoardResources };
 export type CommunityRuntimeContext = FeatureSlotContext & { community: CommunityResources };
 
-export function FormRuntime({ resources = formResources, accountClosure, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, ...slots }: RuntimeProps) {
+export function FormRuntime({ resources = formResources, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, ...slots }: RuntimeProps) {
   const bodyRenderer = useRef(renderBody);
   const bodyPresentationEnd = useRef<(() => void) | null>(null);
   if (bodyRenderer.current !== renderBody) {
@@ -124,13 +124,13 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
     return () => { retained.delete(entry); if (!retained.size && accountDisposals.get(key) === retained) accountDisposals.delete(key); };
   }, [accountDisposals]);
   const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
-    api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: accountClosure === 'source-only',
+    api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: true,
     captureResources() {
       return commandOwners.captureCleanup({ accountId: shell.accountId,
         sessionGeneration: shell.sessionKey, resources }, [...(accountDisposals.get(shell.sessionKey) ?? [])].map(entry => entry.dispose));
     },
     stopAudio: () => stopScopedVoice(shell.voiceScope, 'account_changed'),
-  }), [resources, accountDisposals, commandOwners, stopScopedVoice, accountClosure]);
+  }), [resources, accountDisposals, commandOwners, stopScopedVoice]);
   const [appMode, setAppMode] = useState<AppMode>('basic');
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
@@ -168,7 +168,6 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
     }}
     scopedSpeech={scopedSpeech}
     lifecycleSession={lifecycleSession}
-    accountClosure={accountClosure}
     commandOwnerForSession={commandOwnerForSession}
     appMode={appMode}
     identity={runtimeIdentity}

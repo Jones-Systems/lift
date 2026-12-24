@@ -92,9 +92,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
       onBack={() => setShowClosure(false)} />;
   }
-  const deletion = closure ? <PlainAction label="Review account deletion" captureId="a-row-deletion" disabled={blocked}
+  const deletion = closure && facts.accountDeletion.available ? <PlainAction label="Delete account" captureId="a-row-deletion" disabled={blocked}
     onPress={() => { if (!blocked && closure.isCurrent()) setShowClosure(true); }} />
-    : <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" />;
+    : <StatusLine text={facts.accountDeletion.description} testID="a-deletion-status" />;
 
   return <>
     {page === 'privacy' ? <PrivacyScreen model={model} deletion={deletion} onBack={() => setPage('settings')} /> : (

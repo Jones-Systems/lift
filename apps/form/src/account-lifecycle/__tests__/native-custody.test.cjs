@@ -58,9 +58,9 @@ function nativeFixture({ platform = 'ios', available = true, stored = new Map(),
   return { ...native, stored, calls, faults };
 }
 const requestCount = f => f.calls.filter(c => c[0] === 'set').length;
-const settings = { accountId, stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
+const settings = { accountId, capabilities: { accountDeletion: { supported: true } }, stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
   passwordActionReauthentication: true, phoneActionReauthentication: false, oauthActionReauthentication: false,
-  wholeAccountDeletionComplete: false, exportMaxBytes: contracts.EXPORT_MAX_BYTES, billingCancellation: 'not_performed' } };
+  wholeAccountDeletionComplete: true, exportMaxBytes: contracts.EXPORT_MAX_BYTES, billingCancellation: 'not_performed' } };
 const deletion = { requestId: receipt().requestId, phase: 'awaiting_reauthentication', initiated: true, disabled: false,
   localPurged: false, complete: false, requestedAt: '2026-10-11T12:00:00Z', backupExpiryAt: null,
   billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source',
@@ -259,7 +259,7 @@ test('leaving during either persistence write allows only explicit same-request 
     assert.equal(await cold.readNativeRecoveryReceipt(baseURL, saved.requestId), null);
     const second = controller(custody);
     await second.c.initialize(); await second.c.checkStatus();
-    assert.match(second.c.snapshot().message, /not sent/);
+    assert.match(second.c.snapshot().message, /wasn’t sent/);
     assert.equal(second.c.snapshot().deletionAvailable, true);
     assert.equal(second.c.snapshot().canConfirmDeletion, false);
     assert.deepEqual(second.calls, []);

@@ -15,6 +15,12 @@ type SessionAction<Scope extends string> = {
   requestBody: 'emptyObject' | 'ownSessionToken';
 };
 
+export type AccountDeletionCapability =
+  | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' }
+  | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
+    confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
+    reauthentication: 'password'; billingCancellation: 'notIncluded' };
+
 export type AccountSettings = {
   accountId: string;
   identity: {
@@ -33,11 +39,7 @@ export type AccountSettings = {
     revokeSession: SessionAction<'selectedOwnFormSession'>;
     revokeOtherSessions: SessionAction<'otherFormSessions'>;
     revokeAllSessions: SessionAction<'allFormSessions'>;
-    accountDeletion: {
-      supported: false;
-      status: 'unavailable';
-      reason: 'retentionCleanupNotImplemented';
-    };
+    accountDeletion: AccountDeletionCapability;
   };
   policies: {
     sessions: {
@@ -57,7 +59,7 @@ export type AccountSettings = {
       status: 'pendingIntegration';
       contractOwner: 'rootBodyContract';
       bodyRetention: 'unavailable';
-      accountDataDeletion: 'unavailable';
+      accountDataDeletion: 'available' | 'unavailable';
     };
   };
 };
@@ -70,7 +72,8 @@ type IdentityRow = {
 };
 
 /** Both IDs must come from validated session middleware, never request parameters. */
-export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, authUserId: string): AccountSettings {
+export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, authUserId: string,
+  deletion: 'unavailable' | 'offered' | 'passwordRequired' = 'unavailable'): AccountSettings {
   if (!authenticatedAccountId || !authUserId) throw new DomainError(403, 'account_session_mismatch');
   return db.transaction((): AccountSettings => {
     assertAccountActive(db, authenticatedAccountId);
@@ -123,7 +126,10 @@ export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, 
           supported: true, method: 'POST', path: '/api/auth/revoke-sessions', scope: 'allFormSessions',
           authentication: 'currentFormSession', requestBody: 'emptyObject',
         },
-        accountDeletion: { supported: false, status: 'unavailable', reason: 'retentionCleanupNotImplemented' },
+        accountDeletion: deletion === 'offered' ? { supported: true, status: 'available', method: 'POST', path: '/v1/me/deletion-requests',
+          confirmPath: '/v1/me/deletion-requests/{requestId}/confirm', statusPath: '/v1/account-deletion/status',
+          reauthentication: 'password', billingCancellation: 'notIncluded' }
+          : { supported: false, status: 'unavailable', reason: deletion === 'passwordRequired' ? 'passwordRequired' : 'retentionCleanupNotImplemented' },
       },
       policies: {
         sessions: { providerLogout: 'notClaimed', billingCancellation: 'notIncluded', deviceDataErasure: 'notIncluded' },
@@ -132,7 +138,8 @@ export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, 
           osPermission: 'unverified', scheduling: 'unverified', delivery: 'unverified',
         },
         privacy: {
-          status: 'pendingIntegration', contractOwner: 'rootBodyContract', bodyRetention: 'unavailable', accountDataDeletion: 'unavailable',
+          status: 'pendingIntegration', contractOwner: 'rootBodyContract', bodyRetention: 'unavailable',
+          accountDataDeletion: deletion === 'offered' ? 'available' : 'unavailable',
         },
       },
     };

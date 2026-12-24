@@ -30,6 +30,7 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
   const state = controller?.snapshot();
   if (state?.phase === 'disposed') return null;
   const pending = !state || state.phase === 'pending' || state.phase === 'loading';
+  const deleted = state?.receipt?.complete === true;
   const blocked = pending || state?.phase === 'unknown' || state?.phase === 'disabled';
   const showExport = !!context.deliverExport && !state?.canCheckStatus && !context.recoveryOnly;
   const back = () => { clearInputs(); onBack(); };
@@ -39,8 +40,8 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
   return <Screen testID="account-lifecycle" nav={<Nav back={backLabel} onBack={back} />}>
     <Gutter>
       <Title text={context.recoveryOnly ? 'Deletion status' : showExport ? 'Your account data' : 'Delete account'} />
-      <Subtitle text="Confirming disables access to your entire Form account. Some records may be retained. Backup expiry is unknown." />
-      <StatusLine text="Deleting your account does not cancel subscriptions. Manage billing separately." />
+      {deleted ? null : <Subtitle text="Deleting your account is permanent. You can’t undo it or sign back in." />}
+      <StatusLine text="Deleting your account does not cancel a subscription. Cancel it where you bought it." />
       <StatusLine testID="lifecycle-status" text={state?.message || 'Checking account options…'} />
     </Gutter>
     {showExport ? <Section>
@@ -50,28 +51,33 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
       <PrimaryAction label="Export available data" captureId="lifecycle-export" disabled={blocked || !state?.exportAvailable || !password}
         onPress={() => { clearInputs(); void controller?.exportAccount(password); }} />
     </Section> : null}
+    {context.recoveryOnly ? null : <Section>
+      <Txt role="sectionTitle">What is deleted</Txt>
+      <Txt role="body">Your name, email address and password. Your profile, plans, workouts, body measurements, body scans, form checks and other training data.</Txt>
+      <Txt role="sectionTitle">What is kept</Txt>
+      {kept.map(text => <Txt key={text} role="body">{text}</Txt>)}
+    </Section>}
     {!state?.canCheckStatus && !context.recoveryOnly ? <Section>
-      <Txt role="sectionTitle">Before you confirm</Txt>
-      <Txt role="body">Start a request to save a recovery receipt on this device. You’ll need your password and a separate confirmation to disable access.</Txt>
-      <PrimaryAction label="Start deletion request" captureId="lifecycle-request"
+      <Txt role="body">Next, you’ll enter your password and confirm. Nothing is deleted until then.</Txt>
+      <PrimaryAction label="Continue" captureId="lifecycle-request"
         disabled={blocked || !state?.deletionAvailable}
         onPress={() => { clearInputs(); void controller?.requestDeletion(); }} />
     </Section> : null}
     {state?.canConfirmDeletion ? <Section>
       <Txt role="sectionTitle">Confirm deletion</Txt>
-      <Txt role="body">Enter your password and type DELETE. Once you confirm, you can’t sign back in.</Txt>
+      <Txt role="body">Enter your password and type DELETE. We start deleting as soon as you confirm.</Txt>
       {passwordField}
       <TextAnswer label="Type DELETE to confirm" value={confirmation} onChangeText={setConfirmation} maxLength={6}
         autoCapitalize="characters" autoComplete="off" testID="lifecycle-confirmation" />
-      <PrimaryAction label="Disable account and request erasure" captureId="lifecycle-confirm" disabled={!canConfirm}
+      <PrimaryAction label="Delete my account" captureId="lifecycle-confirm" disabled={!canConfirm}
         onPress={() => {
           if (!canConfirm) return;
           clearInputs();
           void controller?.confirmDeletion(password, confirmation);
         }} />
-      {!pending ? <PlainAction label="Leave without confirming" chevron={null} captureId="lifecycle-leave" onPress={back} /> : null}
+      {!pending ? <PlainAction label="Keep my account" chevron={null} captureId="lifecycle-leave" onPress={back} /> : null}
     </Section> : null}
-    {state?.canCheckStatus ? <Section>
+    {state?.canCheckStatus && !deleted ? <Section>
       <PrimaryAction label="Check deletion status" captureId="lifecycle-status-check" disabled={pending}
         onPress={() => { clearInputs(); void controller?.checkStatus(); }} />
     </Section> : null}
@@ -80,31 +86,38 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
 }
 
 const phases: Record<DeletionReceipt['phase'], string> = {
-  awaiting_reauthentication: 'Waiting for verification',
-  disabled_pending_reconciliation: 'Access disabled. The service is reconciling the request.',
-  disabled_pending_purge: 'Access disabled. Server cleanup is pending.',
-  purging: 'Access disabled. Server cleanup is in progress.',
-  pending_external: 'Access disabled. External cleanup is still pending.',
+  awaiting_reauthentication: 'Not confirmed. Nothing is deleted yet.',
+  disabled_pending_reconciliation: 'Account closed. Deleting starts soon.',
+  disabled_pending_purge: 'Account closed. Deleting your data.',
+  purging: 'Account closed. Deleting your data.',
+  pending_external: 'Account closed. Some data isn’t deleted yet.',
+  complete: 'Account deleted.',
 };
+// Everything that stays after a finished deletion, plus the one case that keeps a deletion open.
+const kept = [
+  'An anonymous account ID and a record that the account was deleted. They don’t include your name or email address.',
+  'Records of purchases, if you made any.',
+  'Older server backups. There is no set date for clearing them yet.',
+  'Anything you added to Community. If there is any, the deletion stays open until it is removed.',
+  'The request ID on this device, so you can check progress.',
+];
+const outcomes: Record<string, string> = { complete: 'Deleted', retained: 'Kept', not_applicable: 'Nothing saved' };
 const categories = new Map(Object.entries({
-  form_training_history: 'Training history', phone_challenges: 'Phone verification records',
-  purchase_proofs: 'Purchase records', auth_identity: 'Sign-in identity', backups: 'Backups',
-  providers: 'Linked providers', activity: 'Activity', community: 'Community', body: 'Body measurements',
+  form_training_history: 'Profile, plans and workouts', phone_challenges: 'Phone codes',
+  purchase_proofs: 'Purchase records', auth_identity: 'Name, email and sign-in', backups: 'Older server backups',
+  providers: 'Apple and Google sign-in', bodyScans: 'Body scans', movementAssessments: 'Form checks', activity: 'Activity', community: 'Community', body: 'Body measurements',
   bugIntake: 'Issue reports', progressComparison: 'Progress comparisons', trainingFeedback: 'Training feedback',
   usage_limits: 'Usage records',
 }));
 function Receipt({ receipt }: { receipt: DeletionReceipt }) {
   return <Section>
-    <Txt role="sectionTitle">Last confirmed status</Txt>
+    <Txt role="sectionTitle">Progress</Txt>
     <Txt role="bodyStrong">{phases[receipt.phase]}</Txt>
     <Txt role="meta">Request {receipt.requestId}</Txt>
-    <Txt role="body">{receipt.localPurged
-      ? 'The service reports its local cleanup is complete. Full erasure is still unconfirmed.'
-      : 'The service has not confirmed local cleanup. Full erasure is incomplete.'}</Txt>
-    {receipt.steps.map(step => {
+    {receipt.disabled ? receipt.steps.map(step => {
       const date = step.status === 'retained' && step.retain_until_ms !== null
         ? ' until ' + new Date(step.retain_until_ms).toISOString().slice(0, 10) + ' UTC' : '';
-      return <StatusLine key={step.category} text={`${categories.get(step.category) ?? step.category} · ${step.status}${date}`} />;
-    })}
+      return <StatusLine key={step.category} text={`${categories.get(step.category) ?? step.category} · ${outcomes[step.status] ?? 'Not deleted yet'}${date}`} />;
+    }) : null}
   </Section>;
 }

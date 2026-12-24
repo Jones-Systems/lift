@@ -21,7 +21,7 @@ const waiting: DeletionReceipt = {
 };
 const disabled: DeletionReceipt = { ...waiting, phase: 'disabled_pending_purge', disabled: true };
 const grant = { purpose: 'account_delete', method: 'password', grant: 'g'.repeat(43), expiresAt: '2099-01-01T00:00:00Z' };
-const confirm = 'Disable account and request erasure';
+const confirm = 'Delete my account';
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const enter = (id: string, value: string) => fireEvent.changeText(screen.getByTestId(id + '-input'), value);
 
@@ -35,9 +35,9 @@ function fixture() {
     onAccessDisabled: async () => { effects.push('cleanup'); },
     api: {
       baseURL: receipt.baseURL,
-      settings: async () => ({ accountId: receipt.accountId, stagedAccountLifecycle: {
+      settings: async () => ({ accountId: receipt.accountId, capabilities: { accountDeletion: { supported: true } }, stagedAccountLifecycle: {
         status: 'configured_unverified', initiation: true, passwordActionReauthentication: true,
-        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: false,
+        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: true,
         exportMaxBytes: 16777216, billingCancellation: 'not_performed',
       } }),
       initiate: async () => { effects.push('initiate'); return waiting; },
@@ -57,12 +57,14 @@ function fixture() {
 test('closure requires an explicit request, fresh password and exact confirmation, then reports only the confirmed scope', async () => {
   const f = fixture();
   await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} backLabel="Settings" />);
-  expect(screen.getByText(/does not cancel subscriptions/)).toBeTruthy();
+  expect(screen.getByText(/does not cancel a subscription/)).toBeTruthy();
+  for (const kept of [/anonymous account ID/, /Records of purchases/, /Older server backups/, /added to Community/, /request ID on this device/])
+    expect(screen.getByText(kept)).toBeTruthy();
   expect(screen.queryByTestId('lifecycle-password')).toBeNull();
   expect(f.effects).toEqual([]);
-  await press('Start deletion request');
+  await press('Continue');
   expect(f.effects).toEqual(['save', 'initiate']);
-  expect(screen.getByText(/Save the request ID/)).toBeTruthy();
+  expect(screen.getByText(/Nothing is deleted yet. Save the request ID/)).toBeTruthy();
   expect(screen.getByText('Request ' + receipt.requestId)).toBeTruthy();
   expect(screen.getByTestId('lifecycle-password-input').props.secureTextEntry).toBe(true);
   await enter('lifecycle-password', 'incorrect');
@@ -72,14 +74,15 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   expect(f.effects).toEqual(['save', 'initiate']);
   await enter('lifecycle-confirmation', 'DELETE');
   await press(confirm);
-  expect(await screen.findByText(/password could not be verified/)).toBeTruthy();
+  expect(await screen.findByText(/password didn’t work/)).toBeTruthy();
   expect(screen.getByTestId('lifecycle-password-input').props.value).toBe('');
   expect(screen.getByTestId('lifecycle-confirmation-input').props.value).toBe('');
   await enter('lifecycle-password', 'synthetic-password');
   await enter('lifecycle-confirmation', 'DELETE');
   await press(confirm);
-  expect(await screen.findByText(/Server cleanup is pending/)).toBeTruthy();
-  expect(screen.getByText(/Full erasure is incomplete/)).toBeTruthy();
+  expect(await screen.findByText('Account closed. Deleting your data.')).toBeTruthy();
+  expect(screen.getByText(/still deleting your data/)).toBeTruthy();
+  expect(screen.queryByText(/Your account is deleted|Account deleted/)).toBeNull();
   expect(screen.queryByTestId('lifecycle-password')).toBeNull();
   expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();
   expect(f.effects).toEqual(['save', 'initiate', 'grant', 'grant', 'confirm', 'cleanup']);
@@ -88,15 +91,15 @@ test('closure requires an explicit request, fresh password and exact confirmatio
 test('leaving a saved request sends no confirmation, and an unqualified host cannot resume it', async () => {
   const f = fixture();
   const view = await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} />);
-  await press('Start deletion request');
+  await press('Continue');
   await enter('lifecycle-password', 'synthetic-password');
-  await press('Leave without confirming');
+  await press('Keep my account');
   expect(f.onBack).toHaveBeenCalledTimes(1);
   expect(f.effects).toEqual(['save', 'initiate']);
   await view.rerender(<AccountLifecycleScreen context={{ ...f.context, actionsQualified: false, sessionKey: 'new-shell',
     api: { ...f.context.api, status: async () => waiting } }} onBack={f.onBack} />);
   await press('Check deletion status');
-  expect(screen.getByText(/Password confirmation is unavailable/)).toBeTruthy();
+  expect(screen.getByText(/can’t be confirmed right now/)).toBeTruthy();
   expect(screen.queryByTestId('lifecycle-password')).toBeNull();
   expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();
   expect(screen.queryByTestId('lifecycle-request')).toBeNull();
@@ -107,18 +110,18 @@ test('an uncertain confirmation allows only a status check and rejects inconsist
   f.context.api.confirm = async () => { f.effects.push('confirm'); throw new LifecycleError('deletion_effect_unknown'); };
   f.context.api.status = async () => ({ ...disabled, complete: true });
   await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} />);
-  await press('Start deletion request');
+  await press('Continue');
   await enter('lifecycle-password', 'synthetic-password');
   await enter('lifecycle-confirmation', 'DELETE');
   await press(confirm);
-  expect(screen.getByText(/Do not repeat this action/)).toBeTruthy();
+  expect(screen.getByText(/Don’t try again yet/)).toBeTruthy();
   await press('Check deletion status');
-  expect(screen.getByText(/Could not verify the request/)).toBeTruthy();
+  expect(screen.getByText(/couldn’t confirm the request/)).toBeTruthy();
   expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();
   expect(f.effects).toEqual(['save', 'initiate', 'grant', 'confirm']);
   f.context.api.status = async () => ({ ...disabled, phase: 'disabled_pending_reconciliation' });
   await press('Check deletion status');
-  expect(screen.getByText(/reconciling the request/)).toBeTruthy();
+  expect(screen.getByText(/Deleting starts soon/)).toBeTruthy();
   expect(f.effects.at(-1)).toBe('cleanup');
 });
 
@@ -135,21 +138,43 @@ test('signed-out recovery shows retained and pending records without exposing a 
     await render(<AccountLifecycleScreen context={selected.context} onBack={() => {}} backLabel="Sign in" />);
     expect(screen.getByText('Deletion status')).toBeTruthy();
     await press('Check deletion status');
-    expect(await screen.findByText(/External cleanup is still pending/)).toBeTruthy();
-    expect(screen.getByText('Purchase records · retained')).toBeTruthy();
-    expect(screen.getByText('Backups · pending')).toBeTruthy();
-    expect(screen.getByText(/Full erasure is still unconfirmed/)).toBeTruthy();
+    expect(await screen.findByText('Account closed. Some data isn’t deleted yet.')).toBeTruthy();
+    expect(screen.getByText('Purchase records · Kept')).toBeTruthy();
+    expect(screen.getByText('Older server backups · Not deleted yet')).toBeTruthy();
+    expect(screen.getByText('Profile, plans and workouts · Deleted')).toBeTruthy();
+    expect(screen.getByText(/still deleting your data/)).toBeTruthy();
     expect(screen.queryByText(receipt.statusSecret, { exact: false })).toBeNull();
     expect(screen.queryByTestId('lifecycle-password')).toBeNull();
     expect(screen.queryByTestId('lifecycle-request')).toBeNull();
   } finally { selected.dispose(); }
 });
 
+test('a finished deletion says so, lists what was kept and offers nothing more to do', async () => {
+  const f = fixture();
+  const kept = ['purchase_proofs', 'backups'];
+  const done: DeletionReceipt = { ...disabled, phase: 'complete', localPurged: true, complete: true,
+    steps: [...disabled.steps, { category: 'bodyScans', status: 'pending', retain_until_ms: null }, { category: 'movementAssessments', status: 'pending', retain_until_ms: null }]
+      .map(step => ({ ...step, status: kept.includes(step.category) ? 'retained' : step.category === 'community' ? 'not_applicable' : 'complete' })) };
+  f.context.api.confirm = async () => { f.effects.push('confirm'); return done; };
+  await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} />);
+  await press('Continue');
+  await enter('lifecycle-password', 'synthetic-password');
+  await enter('lifecycle-confirmation', 'DELETE');
+  await press(confirm);
+  expect(await screen.findByText('Your account is deleted.')).toBeTruthy();
+  expect(screen.getByText('Account deleted.')).toBeTruthy();
+  for (const line of ['Name, email and sign-in · Deleted', 'Body scans · Deleted', 'Form checks · Deleted', 'Community · Nothing saved',
+    'Purchase records · Kept', 'Older server backups · Kept']) expect(screen.getByText(line)).toBeTruthy();
+  expect(screen.queryByTestId('lifecycle-status-check')).toBeNull();
+  expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();
+  expect(f.effects).toEqual(['save', 'initiate', 'grant', 'confirm', 'cleanup']);
+});
+
 test('reopening by request ID offers only a status check, even when verification is still pending', async () => {
   const status = jest.fn(async () => new Response(JSON.stringify(waiting)));
   const selected = await openSignedOutLifecycleRecovery({
     api: { baseURL: receipt.baseURL, captureAuthContext: () => ({ isCurrent: () => true }) },
-    accountClosure: 'source-only', sessionKey: 'cold-start', requestId: receipt.requestId, isCurrent: () => true,
+    sessionKey: 'cold-start', requestId: receipt.requestId, isCurrent: () => true,
     readReceipt: async () => receipt, fetcher: status,
   });
   if (!selected) throw Error('Expected a signed-out recovery context');
@@ -158,8 +183,8 @@ test('reopening by request ID offers only a status check, even when verification
     expect(status).not.toHaveBeenCalled();
     await press('Check deletion status');
     expect(status).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Sign in to the original account/)).toBeTruthy();
-    expect(screen.getByText('Waiting for verification')).toBeTruthy();
+    expect(screen.getByText(/isn’t deleted yet. Sign in to it/)).toBeTruthy();
+    expect(screen.getByText('Not confirmed. Nothing is deleted yet.')).toBeTruthy();
     expect(screen.queryByTestId('lifecycle-password-input')).toBeNull();
     expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();
     expect(screen.queryByTestId('lifecycle-request')).toBeNull();

@@ -103,15 +103,14 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
 /** Called only for an explicit request-ID submission from the signed-out route. */
 export async function openSignedOutLifecycleRecovery(options: {
   api: Pick<FormTransport, 'baseURL' | 'captureAuthContext'>;
-  accountClosure?: 'source-only';
   requestId: string;
   sessionKey: string;
   isCurrent(): boolean;
   readReceipt?: (baseURL: string, requestId: string) => Promise<RecoveryReceipt | null>;
   fetcher?: typeof fetch;
 }) {
-  const { api, accountClosure, sessionKey, isCurrent, fetcher } = options;
-  if (accountClosure !== 'source-only' || !sessionKey?.trim() || typeof options.requestId !== 'string') return null;
+  const { api, sessionKey, isCurrent, fetcher } = options;
+  if (!sessionKey?.trim() || typeof options.requestId !== 'string') return null;
   const requestId = options.requestId.trim().toLowerCase();
   if (!UUID.test(requestId) || !isCurrent() || !api.baseURL) return null;
   const baseURL = endpoint(api.baseURL);

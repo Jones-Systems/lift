@@ -36,9 +36,9 @@ const disabled = { requestId: receipt.requestId, phase: 'disabled_pending_purge'
   billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source',
   steps: ['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community']
     .map(category => ({ category, status: 'pending', retain_until_ms: null })) };
-const settings = { accountId: 'account-a', stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
+const settings = { accountId: 'account-a', capabilities: { accountDeletion: { supported: true } }, stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
   passwordActionReauthentication: true, phoneActionReauthentication: false, oauthActionReauthentication: false,
-  wholeAccountDeletionComplete: false, exportMaxBytes: 16777216, billingCancellation: 'not_performed' } };
+  wholeAccountDeletionComplete: true, exportMaxBytes: 16777216, billingCancellation: 'not_performed' } };
 function selection(current = () => true) { return { accountId: 'account-a', baseURL: origin, sessionKey: 'recovery-1', isCurrent: current }; }
 async function fixture(t, overrides = {}, respond = () => json(settings)) {
   let token = 0, epoch = 1, account = 'account-a';
@@ -117,7 +117,7 @@ test('aggregate cleanup failure is retained for recovery after old auth and view
   const controller = createAccountLifecycleController(recovery.context); t.after(() => controller.dispose());
   await controller.initialize(); await controller.checkStatus();
   assert.equal(controller.snapshot().phase, 'disabled');
-  assert.match(controller.snapshot().message, /Device cleanup could not be confirmed/);
+  assert.match(controller.snapshot().message, /Some data may still be on this device/);
   assert.equal(recovery.cleanupSnapshot().status, 'incomplete');
 });
 
@@ -223,7 +223,7 @@ function signedOutOptions() {
   const reads = [], calls = [];
   const api = new FormTransport(origin + '/', { load: async () => null, save: async () => assert.fail(), clear: async () => assert.fail() },
     async () => assert.fail('Authenticated request during recovery'));
-  const options = { api, accountClosure: 'source-only', sessionKey: 'signed-out-1', isCurrent: () => true,
+  const options = { api, sessionKey: 'signed-out-1', isCurrent: () => true,
     requestId: receipt.requestId,
     readReceipt: async (...args) => { reads.push(args); return receipt; },
     fetcher: async (url, init) => { calls.push({ url, init }); return json(waiting); },
@@ -245,7 +245,7 @@ test('explicit cold recovery is local until status is requested and cannot confi
     await assert.rejects(selected.context.api.status({ ...receipt, ...change }), { code: 'session_changed' });
   }
   await c.checkStatus();
-  assert.deepEqual(c.snapshot().receipt, waiting); assert.match(c.snapshot().message, /Sign in to the original account/);
+  assert.deepEqual(c.snapshot().receipt, waiting); assert.match(c.snapshot().message, /isn’t deleted yet. Sign in to it/);
   assert.equal(c.snapshot().canConfirmDeletion, false);
   await c.requestDeletion(); await c.confirmDeletion('synthetic', 'DELETE'); await c.exportAccount('synthetic');
   await assert.rejects(selected.context.receipts.save(receipt), { code: 'lifecycle_action_unavailable' });
@@ -259,7 +259,7 @@ test('explicit cold recovery is local until status is requested and cannot confi
 
 test('disabled recovery and invalid selections never probe storage, and denial or bad custody never dispatches', async () => {
   const { options, reads, calls } = signedOutOptions();
-  for (const change of [{ accountClosure: undefined }, { accountClosure: true }, { requestId: '' },
+  for (const change of [{ requestId: '' },
     { requestId: 'account-a' }, { sessionKey: '' }, { isCurrent: () => false }]) {
     assert.equal(await openSignedOutLifecycleRecovery({ ...options, ...change }), null);
   }
@@ -400,7 +400,9 @@ test('closure fails closed without writable custody, qualified settings or a pas
   for (const options of [{ readOnly: true },
     { responses: { '/v1/me/settings': () => json({ ...configured, accountId: 'account-b' }) } },
     { responses: { '/v1/me/settings': () => json({ ...configured, identity: { signInMethods: ['apple'] } }) } },
-    { responses: { '/v1/me/settings': () => json({ ...configured, stagedAccountLifecycle: { initiation: true } }) } }]) {
+    { responses: { '/v1/me/settings': () => json({ ...configured, stagedAccountLifecycle: { initiation: true } }) } },
+    { responses: { '/v1/me/settings': () => json({ ...configured, capabilities: { accountDeletion: { supported: false } } }) } },
+    { responses: { '/v1/me/settings': () => json({ ...configured, stagedAccountLifecycle: { ...configured.stagedAccountLifecycle, wholeAccountDeletionComplete: false } }) } }]) {
     const s = await closureFixture(t, options);
     assert.equal(s.controller.snapshot().deletionAvailable, false);
     await s.controller.requestDeletion();
@@ -438,7 +440,7 @@ test('unconfirmed disable and failed receipt checks keep confirmation fenced unt
   await s.controller.confirmDeletion('synthetic', 'DELETE');
   assert.equal(s.controller.snapshot().phase, 'unknown');
   await s.controller.checkStatus();
-  assert.match(s.controller.snapshot().message, /invalid or expired/);
+  assert.match(s.controller.snapshot().message, /no longer valid or has expired/);
   assert.equal(s.controller.snapshot().canConfirmDeletion, false);
   await s.controller.requestDeletion(); await s.controller.confirmDeletion('synthetic', 'DELETE');
   assert.equal(s.calls.length, 4); assert.deepEqual(s.effects, []);

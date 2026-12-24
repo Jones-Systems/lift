@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 
 const clientId = z.string().trim().min(1).max(512);
@@ -16,5 +17,12 @@ export const browserOrigin = z.string().min(1).max(2048).refine(value => {
 }, { message: 'Supply one exact HTTPS browser origin without a path, credentials, query, fragment or wildcard.' });
 export const browserOriginsConfiguration = z.array(browserOrigin).max(20).refine(origins => new Set(origins).size === origins.length,
   { message: 'Browser origins must be unique.' });
+
+/** Whole-account deletion. The ledger file records which accounts are closed, separately from the main database. */
+export const accountDeletionConfiguration = z.object({
+  ledgerPath: z.string().min(1).max(4096).refine(path => isAbsolute(path) && resolve(path) === path && !path.includes('\0')),
+  // false stops new deletions while confirmed ones still finish and closed accounts stay closed.
+  acceptRequests: z.boolean().default(true),
+}).strict();
 
 export { runtimeModulesConfiguration, parseRuntimeModules } from './runtime-modules/configuration.js';

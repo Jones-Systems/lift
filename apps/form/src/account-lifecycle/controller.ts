@@ -38,16 +38,16 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       e.code === 'deletion_effect_unknown' || e.code === 'deletion_confirmation_unavailable');
     held ||= unknown || e?.code === 'action_reauthentication_unqualified';
     publish({ phase: unknown ? 'unknown' : 'error', canConfirmDeletion: !held && state.canConfirmDeletion, message: unknown
-      ? 'The result is unknown. Do not repeat this action. Check the retained deletion receipt or contact support.'
-      : e?.code === 'action_reauthentication_failed' ? 'The password could not be verified. Enter it again.'
+      ? 'We don’t know if that worked. Don’t try again yet. Check the deletion status first.'
+      : e?.code === 'action_reauthentication_failed' ? 'That password didn’t work. Enter it again.'
       : e?.code === 'action_reauthentication_rate_limited' ? 'Too many attempts. Wait before trying again.'
-      : e?.code === 'action_reauthentication_unqualified' ? 'Password verification is unavailable for this sign-in method.'
-      : e?.code === 'status_receipt_invalid' ? 'The status receipt is invalid or expired. Contact support before taking any further action.'
-      : e?.code === 'status_unavailable' ? 'Status is unavailable. Check again later with the saved receipt.'
-      : e?.code === 'invalid_recovery_receipt' ? 'This device could not verify the saved receipt. Contact support.'
-      : held && !state.canCheckStatus ? 'Could not verify receipt storage. Reopen this screen to check the saved receipt before continuing.'
-      : held ? 'Could not verify the request. Check its status again before taking any further action.'
-      : 'This action is unavailable or could not be confirmed.' });
+      : e?.code === 'action_reauthentication_unqualified' ? 'This account can’t be deleted here because it doesn’t use a password.'
+      : e?.code === 'status_receipt_invalid' ? 'This request is no longer valid or has expired. Contact support.'
+      : e?.code === 'status_unavailable' ? 'We couldn’t check the status. Try again later.'
+      : e?.code === 'invalid_recovery_receipt' ? 'The request saved on this device couldn’t be read. Contact support.'
+      : held && !state.canCheckStatus ? 'This device couldn’t save the request. Close this screen and open it again.'
+      : held ? 'We couldn’t confirm the request. Check the deletion status again.'
+      : 'That didn’t work. Try again later.' });
   };
   async function run(action: () => Promise<void>, sent: () => boolean = () => false) {
     if (!current() || busy) return;
@@ -71,13 +71,15 @@ export function createAccountLifecycleController(context: LifecycleContext) {
     held = false;
     publish({ receipt, phase: receipt.disabled ? 'disabled' : 'ready', canCheckStatus: true, canConfirmDeletion,
       deletionAvailable: false, exportAvailable: false,
-      message: receipt.disabled ? 'Account access is disabled. Erasure is still incomplete. Billing cancellation has not been performed.'
-        : canConfirmDeletion ? 'Save the request ID below to check status on this device after signing out. Verify your password to disable account access.'
-        : context.recoveryOnly ? 'This request is waiting for verification. Sign in to the original account to continue.'
-        : 'This request is waiting for verification. Password confirmation is unavailable for this account or connection.' });
+      message: receipt.disabled ? receipt.complete ? 'Your account is deleted.'
+        : 'Your account is closed. We’re still deleting your data, and you don’t need to do anything.'
+        : canConfirmDeletion ? 'Nothing is deleted yet. Save the request ID below so you can check progress on this device later.'
+        : context.recoveryOnly ? 'This account isn’t deleted yet. Sign in to it to continue.'
+        : 'This account isn’t deleted yet, and it can’t be confirmed right now.' });
     if (receipt.disabled && context.isCurrent() && context.onAccessDisabled) {
       try { await context.onAccessDisabled(receipt); }
-      catch { publish({ message: 'Account access is disabled. Device cleanup could not be confirmed. Erasure remains incomplete.' }); }
+      catch { publish({ message: (receipt.complete ? 'Your account is deleted.' : 'Your account is closed. We’re still deleting your data.')
+        + ' Some data may still be on this device. Remove the app to clear it.' }); }
     }
   }
   return {
@@ -98,17 +100,17 @@ export function createAccountLifecycleController(context: LifecycleContext) {
               await accept(context.lastDisabledReceipt, 'status', recovery.requestId);
               return;
             }
-            publish({ canCheckStatus: true, phase: 'unknown', message: 'A retained deletion request needs a status check before any further action.' });
+            publish({ canCheckStatus: true, phase: 'unknown', message: 'You already asked to delete this account. Check the deletion status to continue.' });
             return;
           }
           if (context.recoveryOnly || !context.receipts.dispatchPrepared) {
-            publish({ phase: 'unavailable', message: 'This request was not sent. Sign in to the original account to continue.' });
+            publish({ phase: 'unavailable', message: 'This request wasn’t sent. Sign in to the account to continue.' });
             return;
           }
         }
       }
       if (context.recoveryOnly) {
-        publish({ phase: 'error', message: 'No deletion receipt was found for this account on this device.' });
+        publish({ phase: 'error', message: 'No deletion request for this account was found on this device.' });
         return;
       }
       const settings = await context.api.settings();
@@ -117,9 +119,9 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       const deletionAvailable = available && !!context.receipts && !!context.createReceipt && !!context.onAccessDisabled;
       initialized = true;
       publish({ available, phase: available ? 'ready' : 'unavailable', exportAvailable: available && !recovery && !!context.deliverExport,
-        deletionAvailable, message: deletionAvailable && recovery ? 'This request was not sent. Choose Start deletion request to send it.'
-          : deletionAvailable ? 'Review what happens before continuing.'
-          : 'Account deletion requires a supported service, password sign-in and secure receipt storage.' });
+        deletionAvailable, message: deletionAvailable && recovery ? 'Your earlier request wasn’t sent. Choose Continue to send it.'
+          : deletionAvailable ? 'Read what happens before you continue.'
+          : 'This account can’t be deleted here right now.' });
     }),
     exportAccount: (password: string) => {
       let sent = false;
@@ -142,7 +144,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       let sent = false;
       return run(async () => {
         if (!state.deletionAvailable || context.actionsQualified !== true || held || (recovery && recovery.dispatch !== 'prepared')) return;
-        publish({ phase: 'pending', message: 'Retaining a deletion recovery receipt…' });
+        publish({ phase: 'pending', message: 'Saving your request…' });
         const store = context.receipts!;
         const existing = recovery;
         const candidate = existing ?? recoveryReceipt({ ...await context.createReceipt!(),
@@ -174,7 +176,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       return run(async () => {
         if (!state.canConfirmDeletion || context.actionsQualified !== true || !context.onAccessDisabled || held || !recovery ||
           state.receipt?.phase !== 'awaiting_reauthentication' || confirmation !== 'DELETE' || !password || password.length > 128) return;
-        publish({ phase: 'pending', message: 'Verifying account deletion…' });
+        publish({ phase: 'pending', message: 'Deleting your account…' });
         sent = true;
         const grant = grantReceipt(await context.api.grant('account_delete', password), 'account_delete', Date.now());
         if (!current()) return;

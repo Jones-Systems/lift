@@ -165,6 +165,12 @@ afterEach(async () => {
   await act(async () => { await Promise.all(pendingCleanup.splice(0).map(finish => finish())); });
 });
 
+const deletionCapabilities = (complete: boolean) => ({ authentication: {
+  emailPassword: { status: 'configured', registration: 'closed', passwordRecovery: 'unconfigured' },
+  apple: { status: 'unconfigured' }, google: { status: 'unconfigured' }, phone: { status: 'unconfigured' },
+  session: { transport: 'bearer', expiresInSeconds: 3600 } },
+runtimeModules: { accountDeletion: { supported: false, complete } } });
+
 test('a ledger-disabled account can reach signed-out closure status after a restart', async () => {
   let saved: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-disabled' });
   const calls: Array<[string, string | null]> = [];
@@ -175,11 +181,11 @@ test('a ledger-disabled account can reach signed-out closure status after a rest
     const path = new URL(String(url)).pathname;
     calls.push([path, new Headers(init?.headers).get('authorization')]);
     if (path === '/v1/me') return json({ error: { code: 'account_disabled', message: 'Unavailable' } }, 403);
-    if (path === '/v1/capabilities') return denied();
+    if (path === '/v1/capabilities') return json(deletionCapabilities(true));
     throw new Error('Unexpected request');
   });
-  await render(<FormRuntime resources={new FormResources(api)} accountClosure="source-only" renderSettings={() => null} />);
-  await fireEvent.press(await screen.findByText('Check an account closure request'));
+  await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
+  await fireEvent.press(await screen.findByText('Check an account deletion request'));
   expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
   expect(saved).toBeNull();
   expect(calls).toEqual([['/v1/me', 'Bearer synthetic-disabled'], ['/v1/capabilities', null]]);
@@ -226,28 +232,28 @@ test('a disabled response for a replaced login cannot clear the newer session', 
   expect(saved).toBe(next);
 });
 
-test('only explicit source-only closure exposes a cold-start status lookup without signing in', async () => {
+test('only a server that can finish deletions exposes a cold-start status lookup without signing in', async () => {
   const calls: string[] = [];
   const storage: SessionStorage = {
     async load() { return null; },
     async save() { throw new Error('Receipt lookup cannot sign in'); },
     async clear() {},
   };
-  const api = new FormTransport(origin, storage, async url => {
+  const resources = (complete: boolean) => new FormResources(new FormTransport(origin, storage, async url => {
     const path = new URL(String(url)).pathname;
     calls.push(path);
     if (path !== '/v1/capabilities') throw new Error('Unexpected lookup');
-    return denied();
-  });
-  const resources = new FormResources(api);
-  const runtime = await render(<FormRuntime resources={resources} renderSettings={() => null} />);
-  expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
-  expect(screen.queryByText('Check an account closure request')).toBeNull();
-  await runtime.rerender(<FormRuntime resources={resources} accountClosure="source-only" renderSettings={() => null} />);
-  await fireEvent.press(await screen.findByText('Check an account closure request'));
+    return json(deletionCapabilities(complete));
+  }));
+  const without = await render(<FormRuntime resources={resources(false)} renderSettings={() => null} />);
+  expect(await screen.findByText('Continue with email')).toBeTruthy();
+  expect(screen.queryByText('Check an account deletion request')).toBeNull();
+  await without.unmount();
+  await render(<FormRuntime resources={resources(true)} renderSettings={() => null} />);
+  await fireEvent.press(await screen.findByText('Check an account deletion request'));
   expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
   expect(screen.getByLabelText('Request ID').props.value).toBe('');
-  expect(calls).toEqual(['/v1/capabilities']);
+  expect(calls).toEqual(['/v1/capabilities', '/v1/capabilities']);
 });
 
 test.each(['allowlist', 'closed'] as const)('empty-session startup applies deferred %s registration capabilities', async registration => {
@@ -272,7 +278,7 @@ test.each(['allowlist', 'closed'] as const)('empty-session startup applies defer
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
   expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
-  expect(screen.queryByText('Check an account closure request')).toBeNull();
+  expect(screen.queryByText('Check an account deletion request')).toBeNull();
   await fireEvent.press(screen.getByTestId('a-signin-email'));
   expect(screen.queryByTestId('a-email-mode')).toBeNull();
 

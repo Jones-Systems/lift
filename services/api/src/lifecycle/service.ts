@@ -11,6 +11,8 @@ import type { AccountContext, DisableRecord, LifecycleAdapter, SuppressionLedger
 import { usageOwnedTables } from '../usage-limits/migration.js';
 import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
 import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
+import { bodyScanOwnedTables } from '../body/scans.js';
+import { movementAssessmentOwnedTables } from '../movement-assessments/assessments.js';
 import { manualRetentionOwnedTables } from '../body/manual-retention-migration.js';
 import { feedbackOwnedTables } from '../training-feedback/migration.js';
 import type { ProviderConfirmationHook } from './providers/types.js';
@@ -42,6 +44,7 @@ export class AccountLifecycle {
       if (stored && !adapters.some(adapter => adapter.category === category)) throw new DomainError(503, 'lifecycle_adapter_required');
     }
     for (const [category, tables] of [['usage_limits', usageOwnedTables], ['bugIntake', bugIntakeOwnedTables],
+      ['bodyScans', bodyScanOwnedTables], ['movementAssessments', movementAssessmentOwnedTables],
       ['progressComparison', progressComparisonOwnedTables], ['trainingFeedback', feedbackOwnedTables],
       ['body', ['body_manual_measurements', 'body_manual_receipts', ...manualRetentionOwnedTables]]] as const) {
       const stored = tables.some(table => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
@@ -295,6 +298,12 @@ export class AccountLifecycle {
       throw new DomainError(503, 'deletion_status_unknown');
     }
   }
+  /** Current receipt for the server's own confirmation response; callers outside it use status with the receipt secret. */
+  receipt(requestId: string) {
+    const row = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow | undefined;
+    if (!row) throw new DomainError(404, 'not_found');
+    return this.view(row);
+  }
   private view(row: RequestRow, phase?: string) {
     const steps = prepareCached(this.db, 'SELECT category,status,retain_until_ms FROM account_deletion_steps WHERE request_id=? ORDER BY category').all(row.id) as { category: string; status: string; retain_until_ms: number | null }[];
     let projection: LocalEvidenceProjection | null = null;
@@ -305,7 +314,7 @@ export class AccountLifecycle {
     }
     return { requestId: row.id, phase: phase ?? row.phase, initiated: true, disabled: !!row.disabled_at_ms || phase === 'disabled_pending_reconciliation',
       localPurged: this.evidenceStore ? projection?.localPurged === true : row.local_purged_at_ms !== null,
-      complete: false, requestedAt: new Date(row.requested_at_ms).toISOString(),
+      complete: !this.evidenceStore && row.phase === 'complete', requestedAt: new Date(row.requested_at_ms).toISOString(),
       backupExpiryAt: null, billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source', steps };
   }
 }
