@@ -56,7 +56,11 @@ export function TrendsScreen({ trends, appMode, exercises, lifts, loadUnit, onBa
   const sections: readonly Remote<unknown>[] = [series, records, groups, ...(advanced && liftId !== null ? [lift] : [])];
   const stale = sections.some(remote => remote.status === 'ready' && remote.refreshError)
     ? <Section tight><Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: trends.refresh }} /></Section> : null;
-  if (series.status === 'ready' && isEmpty(series.value)) {
+  // Only a fresh answer that the other sections do not contradict can say there is nothing here.
+  const seemsEmpty = series.status === 'ready' && isEmpty(series.value) && !series.refreshError
+    && !(records.status === 'ready' && records.value.items.length) && !(groups.status === 'ready' && groups.value.items.some(item => item.confirmedSets > 0));
+  if (seemsEmpty && series.refreshing) return frame(<Section><LoadingSkeleton /></Section>);
+  if (seemsEmpty) {
     return frame(<>{stale}<Section><EmptyBlock title={TC.statsEmptyTitle} body={PC.empty} action={TC.statsEmptyAction} onAction={onStartWorkout}
       captureId="a-trends-empty" actionId="a-trends-empty-action" /></Section></>);
   }
@@ -118,7 +122,7 @@ export function TrendsScreen({ trends, appMode, exercises, lifts, loadUnit, onBa
             if (!chosen) return <Txt role="body" tone="secondary">{PC.liftEmpty}</Txt>;
             return (
               <>
-                {metrics.length > 1 ? <Segmented items={metrics.map(item => ({ value: item, label: item === 'e1rm' ? 'Est. 1RM' : LIFT_METRIC_NAMES[item] }))}
+                {metrics.length > 1 ? <Segmented items={metrics.map(item => ({ value: item, label: item === 'e1rm' ? 'Est. 1RM' : item === 'reps' ? 'Reps' : LIFT_METRIC_NAMES[item] }))}
                   selected={chosen} onSelect={setLiftMetric} testID="a-trends-lift-metric" fill /> : null}
                 <Txt role="meta" tone="secondary">{LIFT_METRIC_NAMES[chosen]}</Txt>
                 <LiftLine points={liftPoints(data, chosen, loadUnit)} name={`${nameOf(data.exerciseId)}, ${LIFT_METRIC_NAMES[chosen]}`} testID="a-trends-lift-chart" />

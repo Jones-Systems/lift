@@ -30,11 +30,11 @@ function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: ()
 
 /* ---------------- Today ---------------- */
 
-export function TodayScreen({ name, appMode, activePlan, active, week, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ name, appMode, activePlan, active, week, onRetryWeek, onSettings, onStart, onResume, onCreatePlan,
   entries }: {
   name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null;
   /** The server's weekly totals, as Trends shows them. */
-  week: Remote<StatsSeries>;
+  week: Remote<StatsSeries>; onRetryWeek: () => void;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
   entries: { label: string; onPress: () => void; testID: string }[];
 }) {
@@ -78,6 +78,8 @@ export function TodayScreen({ name, appMode, activePlan, active, week, onSetting
           <Txt role="meta" tone="secondary">This week</Txt>
           <MetaLine items={[plural(thisWeek.completedSessions, 'workout finished', 'workouts finished'),
             plural(thisWeek.confirmedSets, 'confirmed set', 'confirmed sets')]} />
+          {week.status === 'ready' && week.refreshError
+            ? <Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: onRetryWeek }} /> : null}
         </Section>
       ) : null}
       {entries.length ? (

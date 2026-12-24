@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import type { Account, AppMode, Plan } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
-import { FormTransport } from '../../src/api/transport';
+import { ApiError, FormTransport } from '../../src/api/transport';
 import { trendExercises, trendGroups, trendLift, trendRecords, trendSeries } from '../../src/features/progress/fixtures';
 import { bars, dayLabel, liftMetrics, liftPoints, periodLabel, recordRows } from '../../src/features/progress/model';
 import { useTrends } from '../../src/features/progress/useTrends';
@@ -36,9 +36,9 @@ function json(value: unknown) {
 }
 
 async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg' }: { kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb' } = {}) {
-  const state = { offline: false, fail: null as string | null, kind };
+  const state = { offline: false, fail: null as string | null, kind, answerSet: null as (() => void) | null };
   const calls: URL[] = [];
-  const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async url => {
+  const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async (url, init) => {
     const target = new URL(String(url)), path = target.pathname;
     if (path.startsWith('/v1/stats/')) calls.push(target);
     if (state.offline || (state.fail && path.endsWith(state.fail))) throw new Error('Synthetic network loss');
@@ -52,6 +52,15 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg' }: {
     if (path === '/v1/stats/records') return json(trendRecords(state.kind));
     if (path === '/v1/stats/groups') return json(trendGroups(state.kind));
     if (path.startsWith('/v1/stats/exercises/')) return json(trendLift('goblet-squat', state.kind));
+    if (path.endsWith('/cue-preferences')) return json({ exerciseId: 'goblet-squat', revision: 1, requiredConstraints: [], availableCues: [], kept: [], rejected: [], order: [], replacementRequested: [] });
+    const session = { id: 'session', revision: 1, planId: plan.id, planRevision: 1, status: 'active', planSnapshot: plan, sets: [], startedAt: at, completedAt: null,
+      occurrences: [{ id: 'occurrence', itemId: 'item', exerciseId: 'goblet-squat', position: 0, target: plan.items[0] }] };
+    if (path === '/v1/workout-sessions' && init?.method === 'POST') return json(session);
+    if (path === '/v1/workout-sessions/session/sets') {
+      await new Promise<void>(resolve => { state.answerSet = resolve; });
+      const { expectedRevision: _, ...sent } = JSON.parse(String(init!.body));
+      return json({ set: { ...sent, id: 'logged', revision: 1, createdAt: at, updatedAt: at }, sessionRevision: 2 });
+    }
     throw new Error(`Unexpected request ${path}`);
   });
   const auth = api.captureAuthContext(), resources = new FormResources(api);
@@ -165,15 +174,66 @@ test('failed totals leave records, movements and muscle groups in place and retr
   expect(calls.slice(before).map(url => url.pathname)).toEqual(['/v1/stats/series']);
 });
 
-test('an empty result that could not be refreshed says so', async () => {
+test('an old empty answer never hides what the other sections just loaded', async () => {
   const { state } = await mount({ kind: 'none' });
   await open();
   await screen.findByTestId('a-trends-empty');
-  state.offline = true;
+  state.kind = 'one'; state.fail = '/stats/series';
   await tab('Workout');
   await tab('Progress');
   expect(await screen.findByText('Couldn’t refresh. Showing your last loaded stats.')).toBeTruthy();
-  expect(screen.getByTestId('a-trends-empty')).toBeTruthy();
+  expect(screen.getByTestId('a-record-set-1')).toBeTruthy();
+  expect(screen.queryByTestId('a-trends-empty')).toBeNull();
+});
+
+test('Today says when its week could not be refreshed, and Retry reads it again', async () => {
+  const { state } = await mount();
+  await screen.findByText(/2 workouts finished/);
+  state.offline = true;
+  await tab('Workout'); await tab('Today');
+  expect(await screen.findByText('Couldn’t refresh. Showing your last loaded stats.')).toBeTruthy();
+  expect(screen.getByText(/2 workouts finished/)).toBeTruthy();
+  state.offline = false; state.kind = 'one';
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText(/1 workout finished/)).toBeTruthy();
+  expect(screen.queryByText('Couldn’t refresh. Showing your last loaded stats.')).toBeNull();
+});
+
+test('a set confirmed after leaving the workout refreshes the week on Today', async () => {
+  const { state } = await mount();
+  await screen.findByText(/2 workouts finished/);
+  await tab('Workout');
+  await fireEvent.press(await screen.findByTestId('a-start'));
+  await screen.findByTestId('a-workout-primary');
+  await fireEvent.press(screen.getByTestId('a-workout-primary'));
+  await tab('Today');
+  await screen.findByText(/18 confirmed sets/);
+  state.kind = 'one';
+  await act(async () => { state.answerSet!(); });
+  expect(await screen.findByText(/9 confirmed sets/)).toBeTruthy();
+});
+
+test('Show more reloads the shown records when one was removed, and joins pages only from the same list', async () => {
+  const all = trendRecords().items, page = (version: string, items: typeof all, nextBefore: string | null) => ({ ...trendRecords(), version, items, nextBefore });
+  let version = 'a', list = all;
+  const statsRecords = jest.fn(async (_zone: string, before?: string) => {
+    const from = before === undefined ? 0 : list.findIndex(item => item.setId === before && item.kind === 'weight') + 1;
+    if (before !== undefined && !from) throw new ApiError(422, 'invalid_cursor', 'Gone');
+    return page(version, list.slice(from, from + 2), from + 2 < list.length ? list[from + 1]!.setId : null);
+  });
+  const resources = { statsRecords, statsSeries: async () => trendSeries('week'), exerciseSeries: async () => trendLift('goblet-squat'), movementGroupWeek: async () => trendGroups() };
+  const { result } = await renderHook(() => useTrends({ resources, visible: true, lifts: [], isCurrent: () => true, onUnauthenticated() {} }));
+  await act(async () => {});
+  const shown = () => result.current.records.status === 'ready' ? [...new Set(result.current.records.value.items.map(item => item.setId))] : [];
+  await act(async () => { result.current.loadMoreRecords(); });
+  expect(shown()).toEqual(['set-3', 'set-2']);
+  version = 'b'; list = all.slice(2); // the newest was removed; the page boundary is still there
+  await act(async () => { result.current.loadMoreRecords(); });
+  expect(shown()).toEqual(['set-2', 'set-1']);
+  await act(async () => { result.current.retryRecords(); });
+  version = 'c'; list = all.filter(item => item.setId !== 'set-2'); // the boundary itself was removed
+  await act(async () => { result.current.loadMoreRecords(); });
+  expect(shown()).toEqual(['set-3', 'set-1']);
 });
 
 test('Today shows the same weekly totals as Trends, not a sum over finished workouts', async () => {
@@ -204,14 +264,14 @@ test('left open past Sunday midnight, or carried to another zone, Trends drops t
     expect(reads).toHaveLength(4);
     now = new Date('2026-12-28T05:00:30.000Z'); hold = true;
     await act(async () => { jest.advanceTimersByTime(60_000); });
-    expect(new Set(reads.slice(4))).toEqual(new Set(['series', 'records', 'groups', 'lift'].map(name => `${name} America/New_York`)));
+    expect(reads.slice(4).sort()).toEqual(['groups', 'lift', 'records', 'series'].map(name => `${name} America/New_York`)); // once each
     expect([result.current.series, result.current.records, result.current.groups, result.current.lift].map(x => x.status)).toEqual(Array(4).fill('loading'));
     hold = false; await act(async () => { result.current.refresh(); });
     expect(result.current.series.status).toBe('ready');
     zone = 'Asia/Tokyo'; hold = true; reads.length = 0;
     await act(async () => { listeners.at(-1)!('active'); });
     expect(result.current.series.status).toBe('loading');
-    expect(reads).toContain('groups Asia/Tokyo');
+    expect(reads.sort()).toEqual(['groups', 'lift', 'records', 'series'].map(name => `${name} Asia/Tokyo`));
     // Another day in the same week keeps the numbers on screen while it reads again.
     hold = false; await act(async () => { result.current.refresh(); });
     now = new Date('2026-12-29T16:00:00.000Z'); hold = true; reads.length = 0;
@@ -249,8 +309,17 @@ test('dates never shift with the phone zone, and bodyweight or unknown loads are
   expect(liftMetrics(trendLift('goblet-squat', 'none'))).toEqual([]);
   // 20 kg × 12 then 24 kg × 3: the heavier set is not also the best estimated maximum.
   const heavier = { ...trendLift('goblet-squat', 'one') };
-  heavier.items = [{ ...heavier.items[0]!, topWeightKg: 24, topReps: 3, e1rmKg: 26.4, isWeightRecord: true, isE1rmRecord: false }];
+  const best = { setId: 'set', date: '2026-12-22', reps: 3, weightKg: 24 };
+  heavier.items = [{ ...heavier.items[0]!, heaviest: { ...best, isRecord: true }, e1rm: { ...best, e1rmKg: 26.4, isRecord: false } }];
   expect([liftPoints(heavier, 'heaviest', 'kg')[0]!.record, liftPoints(heavier, 'e1rm', 'kg')[0]!.record]).toEqual([true, false]);
+  // Each best is dated by its own set: a workout resumed on the 22nd follows the one done on the 21st.
+  const [point] = heavier.items;
+  const resumed = { ...heavier, items: [point!, { ...point!, sessionId: 'later', heaviest: { ...best, date: '2026-12-21', weightKg: 40, isRecord: true } }] };
+  expect(liftPoints(resumed, 'heaviest', 'kg').map(x => [x.date, x.text])).toEqual([['Dec 21, 2026', '40 kg'], ['Dec 22, 2026', '24 kg']]);
+  // Loaded and bodyweight workouts: reps are offered, and the bodyweight day is no point on the load charts.
+  const mixed = { ...heavier, items: [point!, { ...calves.items[3]!, sessionId: 'bodyweight' }] };
+  expect(liftMetrics(mixed)).toEqual(['e1rm', 'heaviest', 'volume', 'reps']);
+  expect(['heaviest', 'volume', 'reps'].map(metric => liftPoints(mixed, metric as 'reps', 'kg').length)).toEqual([1, 1, 2]);
   const unknown = trendSeries('week');
   unknown.items[5] = { ...unknown.items[5]!, volumeKg: null, coverage: { repetitionSets: 18, loadSets: 0, practiceSets: 0 } };
   expect(bars(unknown, 'volume', 'kg')[5]).toMatchObject({ value: null, text: '—' });

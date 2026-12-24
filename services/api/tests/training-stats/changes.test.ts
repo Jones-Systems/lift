@@ -25,7 +25,7 @@ test('editing or removing a set through the real write path changes every statis
     const lift = stats.exerciseSeries(one, 'goblet-squat', { zone: 'UTC', limit: 5 });
     return { sets: week.allTime.confirmedSets, volume: week.allTime.volumeKg,
       weights: stats.records(one, { zone: 'UTC', limit: 50 }).items.filter(x => x.kind === 'weight').map(x => [x.weightKg, x.previousKg]),
-      top: lift.items[0]?.topWeightKg ?? null, quads: createMovementGroupStats(f.db).week(one, { zone: 'UTC' }).items[0]!.confirmedSets };
+      top: lift.items[0]?.heaviest?.weightKg ?? null, quads: createMovementGroupStats(f.db).week(one, { zone: 'UTC' }).items[0]!.confirmedSets };
   };
   add(1, 10, 20);
   const typo = add(2, 5, 200);
@@ -56,7 +56,7 @@ test('bodyweight sets add sets and reps, never load, volume or a record', () => 
   assert.deepEqual(stats.series(one, { bucket: 'week', zone: 'UTC', count: 1 }).allTime, { completedSessions: 1, confirmedSets: 2, repetitions: 35, volumeKg: 0 });
   assert.deepEqual(stats.records(one, { zone: 'UTC', limit: 5 }).items, []);
   const [point] = stats.exerciseSeries(one, 'calf-raise', { zone: 'UTC', limit: 5 }).items;
-  assert.deepEqual([point!.topWeightKg, point!.topReps, point!.e1rmKg, point!.volumeKg, point!.isWeightRecord, point!.isE1rmRecord], [0, 20, null, 0, false, false]);
+  assert.deepEqual([point!.heaviest, point!.e1rm, point!.volumeKg, point!.mostReps!.reps, point!.mostReps!.measuredLoad], [null, null, null, 20, false]);
   // Adding weight later starts the load records from that set, not from zero.
   s.set('calf-raise', '2026-11-03T12:03:00.000Z', 10, 10);
   assert.deepEqual(stats.records(one, { zone: 'UTC', limit: 5 }).items.map(x => [x.kind, x.weightKg, x.previousKg]), [['e1rm', 10, null], ['weight', 10, null]]);

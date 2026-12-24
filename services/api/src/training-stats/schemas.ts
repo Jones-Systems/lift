@@ -58,12 +58,18 @@ export type RecordEvent = {
   weightKg: number; reps: number; e1rmKg: number | null; previousKg: number | null;
 };
 export type E1rmBasis = { formula: 'epley'; maxReps: number; label: 'estimated' };
-export type RecordsResponse = { zone: string; items: RecordEvent[]; nextBefore: string | null; e1rm: E1rmBasis; coverage?: StatsCoverage };
+/** `version` names the whole list. Pages with different versions must not be joined: a record was added, edited or removed between them. */
+export type RecordsResponse = { zone: string; version: string; items: RecordEvent[]; nextBefore: string | null; e1rm: E1rmBasis; coverage?: StatsCoverage };
+/** The set a figure comes from, with that set's own date: a workout can hold sets from more than one day. */
+export type BestSet = { setId: string; date: string; reps: number };
+/** `isRecord` is about this set, never about another set in the same workout. */
+export type BestLoad = BestSet & { weightKg: number; isRecord: boolean };
 export type ExerciseSeriesPoint = {
   date: string; sessionId: string; status: 'active' | 'completed'; confirmedSets: number;
-  topWeightKg: number | null; topReps: number | null; e1rmKg: number | null; volumeKg: number | null;
-  /** Separate: a heavier set can be the weight record while its estimated maximum is lower. */
-  isWeightRecord: boolean; isE1rmRecord: boolean; coverage?: StatsCoverage;
+  /** Null without a measured load: body weight alone is not a load of zero. */
+  heaviest: BestLoad | null; e1rm: (BestLoad & { e1rmKg: number }) | null; volumeKg: number | null;
+  /** Over every set, with or without a measured load. */
+  mostReps: (BestSet & { measuredLoad: boolean }) | null; coverage?: StatsCoverage;
 };
 export type ExerciseSeriesResponse = { exerciseId: string; zone: string; items: ExerciseSeriesPoint[]; e1rm: E1rmBasis };
 export type GroupStatus = 'below' | 'within' | 'above';

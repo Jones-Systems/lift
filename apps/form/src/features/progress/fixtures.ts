@@ -27,16 +27,17 @@ const record = (n: number, exerciseId: string, date: string, weightKg: number, r
     previousKg: previous ? previous[kind === 'weight' ? 0 : 1] : null }));
 export function trendRecords(kind: 'full' | 'one' | 'none' = 'full'): StatsRecords {
   const first = record(1, 'goblet-squat', '2026-08-04', 20, 10, 26.67, null);
-  return { zone, nextBefore: null, e1rm, items: kind === 'none' ? [] : kind === 'one' ? first
+  return { zone, version: kind, nextBefore: null, e1rm, items: kind === 'none' ? [] : kind === 'one' ? first
     : [...record(3, 'goblet-squat', '2026-12-22', 30, 8, 38, [28, 35.47]), ...record(2, 'supported-row', '2026-12-15', 22.5, 10, 30, [20, 26.67]), ...first] };
 }
-const records = (record: boolean) => ({ isWeightRecord: record, isE1rmRecord: record });
 export function trendLift(exerciseId: string, kind: 'full' | 'one' | 'none' = 'full'): ExerciseSeries {
   const bodyweight = exerciseId === 'calf-raise', weights = [20, 20, 22, 24, 24, 26, 28, 30].slice(kind === 'full' ? 0 : -1);
-  return { exerciseId, zone, e1rm, items: kind === 'none' ? [] : weights.map((weight, i) => ({
-    date: starts.week[Math.min(5, i)]!.replace(/\d\d$/, day => String(Number(day) + (i > 5 ? i - 5 : 0)).padStart(2, '0')), sessionId: `lift-${i}`, status: 'completed',
-    confirmedSets: 3, topWeightKg: bodyweight ? 0 : weight, topReps: bodyweight ? 12 + i : 8, e1rmKg: bodyweight ? null : Math.round(weight * 126.6667) / 100,
-    volumeKg: bodyweight ? 0 : weight * 24, ...records(!bodyweight && (i === 0 || weight > weights[i - 1]!)) })) };
+  return { exerciseId, zone, e1rm, items: kind === 'none' ? [] : weights.map((weight, i) => {
+    const date = starts.week[Math.min(5, i)]!.replace(/\d\d$/, day => String(Number(day) + (i > 5 ? i - 5 : 0)).padStart(2, '0'));
+    const set = { setId: `lift-set-${i}`, date, reps: bodyweight ? 12 + i : 8 }, load = { ...set, weightKg: weight, isRecord: i === 0 || weight > weights[i - 1]! };
+    return { date, sessionId: `lift-${i}`, status: 'completed', confirmedSets: 3, heaviest: bodyweight ? null : load,
+      e1rm: bodyweight ? null : { ...load, e1rmKg: Math.round(weight * 126.6667) / 100 }, volumeKg: bodyweight ? null : weight * 24, mostReps: { ...set, measuredLoad: !bodyweight } };
+  }) };
 }
 export function trendGroups(kind: 'full' | 'one' | 'none' = 'full'): MovementGroupWeek {
   const counts = kind === 'full' ? { quads: 12, glutes: 22, hamstrings: 10, chest: 6, shoulders: 6, triceps: 6, back: 16, biceps: 6, calves: 0 }

@@ -256,12 +256,14 @@ test('training statistics decode exactly, with missing figures only where covera
   rejectsMutations(series, codec.decodeStatsSeries, [v => { v.items.reverse(); }, v => { delete v.items[1].coverage; }, v => { v.items[0].volumeKg = null; },
     v => { v.items[0].start = '2026-02-30'; }, v => { v.units.load = 'lb'; }, v => { v.streak.weeks = -1; }, v => { v.items = []; }]);
   const record = { exerciseId: 'squat', date: '2026-11-03', sessionId: 's1', setId: 'set1', kind: 'weight', weightKg: 102.058, reps: 5, e1rmKg: 119.07, previousKg: null };
-  const records = () => ({ zone: 'UTC', items: [{ ...record }, { ...record, kind: 'e1rm' }], nextBefore: 'cursor_1', e1rm: { ...basis } });
+  const records = () => ({ zone: 'UTC', version: 'v1', items: [{ ...record }, { ...record, kind: 'e1rm' }], nextBefore: 'cursor_1', e1rm: { ...basis } });
   assert.deepEqual(codec.decodeStatsRecords(records()), records());
   rejectsMutations(records, codec.decodeStatsRecords, [v => { v.items[1].kind = 'weight'; }, v => { v.items[0].reps = 0; }, v => { v.e1rm.label = 'measured'; },
     v => { v.nextBefore = 'not a cursor'; }]);
   const lift = () => ({ exerciseId: 'squat', zone: 'UTC', items: [{ date: '2026-11-03', sessionId: 's1', status: 'completed', confirmedSets: 1,
-    topWeightKg: 0, topReps: 20, e1rmKg: null, volumeKg: 0, isWeightRecord: false, isE1rmRecord: false }], e1rm: { ...basis } });
+    heaviest: { setId: 'a', date: '2026-11-03', reps: 5, weightKg: 24, isRecord: false },
+    e1rm: { setId: 'a', date: '2026-11-03', reps: 5, weightKg: 24, isRecord: true, e1rmKg: 28 },
+    volumeKg: 120, mostReps: { setId: 'b', date: '2026-11-04', reps: 20, measuredLoad: false } }], e1rm: { ...basis } });
   assert.deepEqual(codec.decodeExerciseSeries(lift()), lift());
   rejectsMutations(lift, codec.decodeExerciseSeries, [v => { v.items.push({ ...v.items[0] }); }, v => { v.items[0].confirmedSets = 0; }]);
   const week = () => ({ week: '2026-11-02', zone: 'UTC', basis: 'movement_pattern_default', typicalRange: { min: 10, max: 20 },

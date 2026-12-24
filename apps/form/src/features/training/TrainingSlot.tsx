@@ -204,6 +204,9 @@ function TrainingHome(ctx: TrainingProps) {
     }
   }, [getSource, isCurrent, failed]);
   const refreshAll = useCallback(() => { void loadHistory(); void loadStats(); }, [loadHistory, loadStats]);
+  // A set can be confirmed, edited or removed on the server after the person has left the workout for a screen of totals.
+  const refreshTrends = useRef(() => {});
+  const setsChanged = useCallback(() => { refreshAll(); refreshTrends.current(); }, [refreshAll]);
   useEffect(() => { refreshAll(); }, [refreshAll]);
 
   // Advanced charts use only loaded pages; the opaque cursor remains owned by the server.
@@ -314,7 +317,8 @@ function TrainingHome(ctx: TrainingProps) {
   const lifts = useMemo(() => stats.status !== 'ready' ? []
     : [...stats.value.byExercise].sort((a, b) => b.confirmedSets - a.confirmedSets).map(x => x.exerciseId), [stats]);
   const trends = useTrends({ resources, visible: tab === 'progress' && route.name === 'trends',
-    week: tab === 'today' && appMode === 'advanced', lifts, isCurrent, onUnauthenticated: unauthenticated });
+    week: tab === 'today' && appMode === 'advanced', lifts: appMode === 'advanced' ? lifts : [], isCurrent, onUnauthenticated: unauthenticated });
+  refreshTrends.current = trends.refreshShown;
   const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
@@ -362,7 +366,7 @@ function TrainingHome(ctx: TrainingProps) {
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession}
-      week={trends.week} onSettings={ctx.openSettings} entries={entries}
+      week={trends.week} onRetryWeek={trends.refreshShown} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} />;
   } else if (tab === 'workout') {
@@ -399,9 +403,9 @@ function TrainingHome(ctx: TrainingProps) {
       {isSourceSession(openSession) && port.current
         ? <ActiveSourceWorkout key={`${ctx.sessionGeneration}:${openSession.id}`} ctx={ctx} resources={port.current}
             feedback={feedback}
-            initial={openSession} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={refreshAll} onLeave={leave} onCompleted={completedSource} />
+            initial={openSession} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged} onLeave={leave} onCompleted={completedSource} />
         : !isSourceSession(openSession) ? <ActiveWorkout key={openSession.id} ctx={ctx} initial={openSession} exercises={exercises} loadUnit={loadUnit}
-            stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={refreshAll}
+            stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={setsChanged}
             onLeave={leave} onCompleted={completedLegacy} movement={movement} /> : null}
     </View> : null}
     {coach}

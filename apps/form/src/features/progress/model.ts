@@ -86,24 +86,28 @@ export type LiftMetric = 'e1rm' | 'heaviest' | 'volume' | 'reps';
 export const LIFT_METRIC_NAMES: Record<LiftMetric, string> = {
   e1rm: 'Estimated 1-rep max', heaviest: 'Heaviest', volume: 'Volume', reps: 'Most reps',
 };
-/** A movement logged only with body weight has no load to chart, so its reps are charted instead of zeros. */
+/** Best reps are offered once a workout's best came without a measured load, beside any loads the movement also has. */
 export function liftMetrics(series: ExerciseSeries): LiftMetric[] {
-  const some = (read: (point: ExerciseSeries['items'][number]) => number | null) => series.items.some(point => (read(point) ?? 0) > 0);
+  const some = (has: (point: ExerciseSeries['items'][number]) => boolean) => series.items.some(has);
   const metrics: LiftMetric[] = [];
-  if (some(point => point.e1rmKg)) metrics.push('e1rm');
-  if (some(point => point.topWeightKg)) metrics.push('heaviest');
-  if (some(point => point.volumeKg)) metrics.push('volume');
-  return metrics.length ? metrics : some(point => point.topReps) ? ['reps'] : [];
+  if (some(point => !!point.e1rm)) metrics.push('e1rm');
+  if (some(point => !!point.heaviest)) metrics.push('heaviest');
+  if (some(point => !!point.volumeKg)) metrics.push('volume');
+  if (some(point => !!point.mostReps && !point.mostReps.measuredLoad)) metrics.push('reps');
+  return metrics;
 }
 export type LiftPoint = { key: string; date: string; value: number; text: string; record: boolean };
 export function liftPoints(series: ExerciseSeries, metric: LiftMetric, unit: LoadUnit): LiftPoint[] {
   return series.items.flatMap(point => {
-    const raw = metric === 'e1rm' ? point.e1rmKg : metric === 'heaviest' ? point.topWeightKg : metric === 'volume' ? point.volumeKg : point.topReps;
-    if (raw === null) return [];
+    const load = metric === 'e1rm' ? point.e1rm : metric === 'heaviest' ? point.heaviest : null;
+    const raw = metric === 'e1rm' ? point.e1rm?.e1rmKg : metric === 'heaviest' ? point.heaviest?.weightKg : metric === 'volume' ? point.volumeKg : point.mostReps?.reps;
+    if (raw === null || raw === undefined) return [];
+    // A best belongs to the day of its own set; volume belongs to the workout.
+    const day = load?.date ?? (metric === 'reps' ? point.mostReps!.date : point.date);
     const value = metric === 'reps' ? raw : displayLoad(raw, unit);
-    return [{ key: point.sessionId, date: dayLabel(point.date), value, text: metric === 'reps' ? plural(raw, 'rep', 'reps') : loadLabel(raw, unit),
-      record: metric === 'e1rm' ? point.isE1rmRecord : metric === 'heaviest' && point.isWeightRecord }];
-  });
+    return [{ day, key: point.sessionId, date: dayLabel(day), value, text: metric === 'reps' ? plural(raw, 'rep', 'reps') : loadLabel(raw, unit),
+      record: load?.isRecord ?? false }];
+  }).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0).map(({ day: _day, ...point }) => point);
 }
 
 /* ---------------- movement groups ---------------- */

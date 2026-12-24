@@ -34,7 +34,7 @@ export function useTrends({ resources, visible, week = false, lifts, isCurrent, 
   const [chosen, setChosen] = useState<string | null>(null);
   const [lift, setLift] = useState<{ id: string | null; value: Remote<ExerciseSeries> }>({ id: null, value: LOADING });
   const versions = useRef<Record<string, number>>({});
-  const reread = useRef(() => {});
+  const reread = useRef(() => {}), rereading = useRef(false);
   const clock = useRef({ day: '', period: '' });
   const port = useRef({ resources, isCurrent, onUnauthenticated, zone, now });
   port.current = { resources, isCurrent, onUnauthenticated, zone, now };
@@ -45,14 +45,17 @@ export function useTrends({ resources, visible, week = false, lifts, isCurrent, 
     const name = port.current.zone(), today = name ? civilToday(name, port.current.now()) : '';
     return { name, day: `${name} ${today}`, period: name ? periodKey(name, today) : '' };
   }, []);
-  /** Names the zone for a request, first dropping every answer that was for another period or zone. */
+  /**
+   * Names the zone for a request, first dropping every answer that was for another period or zone. When that happens,
+   * everything shown is read again once, and requests made in the meantime are left to that read.
+   */
   const syncClock = useCallback(() => {
     const { name, day, period } = readClock();
     if (clock.current.period && clock.current.period !== period) {
       for (const slot of Object.keys(versions.current)) versions.current[slot]!++;
       setSeries(NO_SERIES); setRecords(LOADING); setGroups(LOADING); setLift({ id: null, value: LOADING }); setMore({ state: 'idle', error: null });
-      // The request that noticed may cover only one section, so everything shown is read again.
-      void Promise.resolve().then(() => reread.current());
+      rereading.current = true;
+      void Promise.resolve().then(() => { rereading.current = false; reread.current(); });
     }
     clock.current = { day, period };
     return name;
@@ -61,6 +64,7 @@ export function useTrends({ resources, visible, week = false, lifts, isCurrent, 
   const load = useCallback(async <T,>(slot: string, update: Update<T>, read: (source: typeof resources, zone: string) => Promise<T>) => {
     if (!port.current.isCurrent()) return;
     const name = syncClock();
+    if (rereading.current) return;
     const version = (versions.current[slot] ?? 0) + 1;
     versions.current[slot] = version;
     // An older answer never replaces a newer one, and nothing lands after the account changes.
@@ -96,18 +100,30 @@ export function useTrends({ resources, visible, week = false, lifts, isCurrent, 
     const live = () => port.current.isCurrent() && versions.current.records === version;
     setMore({ state: 'loading', error: null });
     try {
-      const page = await resources.statsRecords(records.value.zone, before, RECORD_PAGE);
+      const { zone: name, version: shown, items } = records.value;
+      // The set behind the cursor may itself be gone.
+      const added = await resources.statsRecords(name, before, RECORD_PAGE).catch(error => {
+        if (toServerError(error).code === 'invalid_cursor') return null;
+        throw error;
+      });
+      let page: StatsRecords;
+      if (added?.version === shown) page = { ...added, items: [...items, ...added.items] };
+      else {
+        // A record was added, edited or removed since: read again from the top to as far as this page would have reached.
+        page = await resources.statsRecords(name, undefined, RECORD_PAGE);
+        while (live() && page.nextBefore !== null && page.items.length < items.length + RECORD_PAGE) {
+          const next = await resources.statsRecords(name, page.nextBefore, RECORD_PAGE);
+          if (next.version !== page.version) break; // changed again: what is loaded so far still belongs together
+          page = { ...next, items: [...page.items, ...next.items] };
+        }
+      }
       if (!live()) return;
-      setRecords(current => current.status === 'ready' && current.value.nextBefore === before
-        ? ready({ ...page, items: [...current.value.items, ...page.items] }) : current);
-      setMore({ state: 'idle', error: null });
+      setRecords(ready(page)); setMore({ state: 'idle', error: null });
     } catch (error) {
       if (!live()) return;
       const failure = toServerError(error);
       if (failure.status === 401) onUnauthenticated();
-      // The set behind this cursor was edited or removed, so the list itself is out of date.
-      if (failure.code === 'invalid_cursor') void loadRecords();
-      else setMore({ state: 'idle', error: failure });
+      setMore({ state: 'idle', error: failure });
     }
   };
 
@@ -122,7 +138,9 @@ export function useTrends({ resources, visible, week = false, lifts, isCurrent, 
     if (liftId !== null) void loadLift(liftId);
   }, [bucket, liftId, loadSeries, loadRecords, loadGroups, loadLift]);
 
+  /** Reads again whatever is on screen; a hidden section is read when it opens. */
   reread.current = () => { if (visible) refresh(); else if (week) void loadSeries('week'); };
+  const refreshShown = useCallback(() => reread.current(), []);
   const watching = visible || week;
   useEffect(() => {
     if (!watching) return;
@@ -134,7 +152,7 @@ export function useTrends({ resources, visible, week = false, lifts, isCurrent, 
   return useMemo(() => ({
     range, selectRange: setRange, series: series[bucket], week: series.week, records, more, groups,
     liftId, selectLift: setChosen, lift: lift.id === liftId ? lift.value : LOADING as Remote<ExerciseSeries>,
-    refresh, retrySeries: () => void loadSeries(bucket), retryRecords: () => void loadRecords(), retryGroups: () => void loadGroups(),
+    refresh, refreshShown, retrySeries: () => void loadSeries(bucket), retryRecords: () => void loadRecords(), retryGroups: () => void loadGroups(),
     retryLift: () => { if (liftId !== null) void loadLift(liftId); }, loadMoreRecords: () => void loadMoreRecords(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [range, series, bucket, records, more, groups, liftId, lift, refresh]);

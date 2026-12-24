@@ -1,9 +1,9 @@
-import type { Sqlite } from '../storage.js';
+import { hash, type Sqlite } from '../storage.js';
 import { DomainError } from '../errors.js';
 import { addCalendarDays, assertCivilDate, firstInstantOnOrAfter, isoWeekday } from '../activity/calendar.js';
 import { E1RM_MAX_REPS, e1rmBasis, estimateOneRepMax, roundKg } from './e1rm.js';
 import type {
-  BucketMetrics, ExerciseSeriesPoint, ExerciseSeriesResponse, RecordEvent, RecordsResponse, SeriesItem, SeriesResponse,
+  BestLoad, BucketMetrics, ExerciseSeriesPoint, ExerciseSeriesResponse, RecordEvent, RecordsResponse, SeriesItem, SeriesResponse,
   StatsBucket, StatsCoverage, Streak,
 } from './schemas.js';
 
@@ -17,7 +17,7 @@ import type {
 // session_id)`; no migration or new index is required.
 //
 // Dates: a set is dated by when it was logged (`created_at`); a finished workout by `completed_at`;
-// an exercise-series point by its session's `started_at`. Periods begin at the first instant of a
+// an exercise-series point by its session's `started_at`, and each best set in it by that set. Periods begin at the first instant of a
 // civil date in the requested IANA zone, so a daylight-saving change never moves an instant into another bucket. Weeks run Monday
 // to Sunday.
 //
@@ -209,7 +209,7 @@ export function createTrainingStatsService(db: Sqlite, options: TrainingStatsOpt
         }
         const items = newest.slice(from, from + query.limit).map(({ createdAt, ...event }): RecordEvent => ({ ...event, date: date(createdAt) })), last = items.at(-1);
         const totals = allMetrics(db, accountId);
-        return { zone: query.zone, items, nextBefore: from + query.limit < newest.length && last ? encodeCursor({ setId: last.setId, kind: last.kind }) : null,
+        return { zone: query.zone, version: hash(newest.map(x => [x.kind, x.setId, x.weightKg, x.reps, x.previousKg].join()).join(';')), items, nextBefore: from + query.limit < newest.length && last ? encodeCursor({ setId: last.setId, kind: last.kind }) : null,
           e1rm: { ...e1rmBasis }, ...(totals.sourceSets > 0 ? { coverage: coverageOf(totals) } : {}) };
       });
     },
@@ -217,26 +217,29 @@ export function createTrainingStatsService(db: Sqlite, options: TrainingStatsOpt
       return read(() => {
         if (!db.prepare('SELECT 1 FROM exercises WHERE id=?').get(exerciseId)) throw new DomainError(404, 'not_found');
         const date = civilDates(query.zone), records = readRecords(db, accountId, exerciseId);
-        const recordSessions = (kind: RecordEvent['kind']) => new Set(records.filter(event => event.kind === kind).map(event => event.sessionId));
-        const weightRecords = recordSessions('weight'), e1rmRecords = recordSessions('e1rm');
+        const recordSets = new Set(records.map(event => `${event.kind}:${event.setId}`));
+        const best = (set: ConfirmedSet & { weightKg: number; reps: number }, kind: RecordEvent['kind']): BestLoad =>
+          ({ setId: set.setId, date: date(set.createdAt), weightKg: set.weightKg, reps: set.reps, isRecord: recordSets.has(`${kind}:${set.setId}`) });
         const sessions = db.prepare(`SELECT w.id,w.status,w.started_at AS startedAt FROM workout_sessions w WHERE w.account_id=? AND EXISTS (
             SELECT 1 FROM session_occurrences o JOIN performed_sets s ON s.account_id=o.account_id AND s.status='confirmed' AND s.session_id=o.session_id AND s.occurrence_id=o.id
             WHERE o.account_id=w.account_id AND o.session_id=w.id AND o.exercise_id=?)
           ORDER BY w.started_at DESC,w.id DESC LIMIT ?`).all(accountId, exerciseId, query.limit) as { id: string; status: 'active' | 'completed'; startedAt: string }[];
         const items = sessions.reverse().map((session): ExerciseSeriesPoint => {
             const sets = readSessionSets(db, accountId, exerciseId, session.id);
-            let top: ConfirmedSet | null = null, e1rmKg: number | null = null, mostReps: number | null = null;
+            // The first set to reach a value holds it, as in the records list.
+            let heaviest: ExerciseSeriesPoint['heaviest'] = null, e1rm: ExerciseSeriesPoint['e1rm'] = null, mostReps: ExerciseSeriesPoint['mostReps'] = null;
             for (const set of sets) {
-              if (set.reps !== null) mostReps = Math.max(mostReps ?? 0, set.reps);
-              if (set.weightKg === null || set.reps === null) continue;
-              if (!top || set.weightKg > top.weightKg! || (set.weightKg === top.weightKg && set.reps > top.reps!)) top = set;
-              const estimate = estimateOneRepMax(set.weightKg, set.reps);
-              if (estimate !== null && set.weightKg > 0) e1rmKg = Math.max(e1rmKg ?? 0, estimate);
+              const { reps, weightKg } = set, measuredLoad = weightKg !== null && weightKg > 0;
+              if (reps === null) continue;
+              if (!mostReps || reps > mostReps.reps) mostReps = { setId: set.setId, date: date(set.createdAt), reps, measuredLoad };
+              if (!measuredLoad) continue;
+              const loaded = { ...set, reps, weightKg }, e1rmKg = estimateOneRepMax(weightKg, reps);
+              if (!heaviest || weightKg > heaviest.weightKg) heaviest = best(loaded, 'weight');
+              if (e1rmKg !== null && (!e1rm || e1rmKg > e1rm.e1rmKg)) e1rm = { ...best(loaded, 'e1rm'), e1rmKg };
             }
             const metrics = present(totalSets(sets));
             return { date: date(session.startedAt), sessionId: session.id, status: session.status, confirmedSets: metrics.confirmedSets,
-              topWeightKg: top ? top.weightKg : null, topReps: top ? top.reps : mostReps, e1rmKg, volumeKg: metrics.volumeKg,
-              isWeightRecord: weightRecords.has(session.id), isE1rmRecord: e1rmRecords.has(session.id), ...(metrics.coverage ? { coverage: metrics.coverage } : {}) };
+              heaviest, e1rm, volumeKg: heaviest ? metrics.volumeKg : null, mostReps, ...(metrics.coverage ? { coverage: metrics.coverage } : {}) };
           });
         return { exerciseId, zone: query.zone, items, e1rm: { ...e1rmBasis } };
       });
