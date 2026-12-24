@@ -35,15 +35,28 @@ The deployed server has no such composition yet, and the `FORM_RUNTIME_MODULES` 
 
 ## What counts
 
-- One coaching message is charged when the coach's written reply is returned, even if its speech could not be made.
-- A turn that returns no written reply is not charged: it failed, was cancelled, ran past the deadline, was cut off by a
-  restart, or its reply was too large to send. Cancelling gives the message back at once, even if the provider never
-  finishes; a result that arrives later is ignored.
-- A turn holds its unit while it runs, so two turns at once cannot both use the last one.
+- One coaching message is charged after the coach's written reply has been handed to the person's connection, even if its
+  speech could not be made.
+- A turn that hands over no written reply is not charged: it failed, came back blank, was cancelled, ran past the
+  deadline, lost its sign-in, was cut off by a crash or restart, or its reply was too large to send.
+- When the server cannot tell, the person is not charged. A crash just after the reply was sent makes that reply free.
+- A turn holds its unit while it runs, so two turns at once cannot both use the last one. Cancelling gives it back at
+  once, even if the provider never finishes; a result that arrives later is ignored.
 - Each turn needs one `Idempotency-Key`. Sending the same key again neither runs nor charges the turn again. The server
   does not keep replies, so a repeated key cannot return a lost reply; asking again is a new turn. The answer to a
   repeated key says whether the first turn was charged, was not charged, or is not decided yet.
-- A reply that was finished but lost on its way to the phone is charged.
+- "Handed over" means the server's connection accepted the whole reply. The server cannot see a reply that is lost after
+  that, on the network or in the phone, so such a reply is charged.
+
+The exact order of the database writes is at the top of `src/usage-limits/ledger.ts`.
+
+## After a crash
+
+A turn cut off by a crash keeps holding its unit until it is closed without a charge. Another server may close it only
+when the first is proven stopped, which the exclusive lock of `FORM_RUNTIME_MODULES` shows at startup, or when the turn is
+older than five minutes, the longest deadline a coaching turn may have. That check runs at startup, when the person asks
+again or opens their usage, and when their account is deleted. It runs with limits off too, so an old turn cannot block
+account deletion for longer than that.
 
 ## When limits reset
 

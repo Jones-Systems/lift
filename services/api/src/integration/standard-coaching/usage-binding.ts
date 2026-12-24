@@ -1,6 +1,6 @@
 import { DomainError } from '../../errors.js';
 import { canonical, hash } from '../../storage.js';
-import type { UsageLedger } from '../../usage-limits/types.js';
+import type { UsageLedger, UsageRecovery } from '../../usage-limits/types.js';
 import { standardTurnStages } from '../../voice-coaching/turn-controller.js';
 import type { StandardTurnEvidence, StandardTurnResolution } from '../../voice-coaching/turn-controller.js';
 import type { StandardCoachingTurnBindings, StandardCoachingTurnRequest } from './composition.js';
@@ -8,13 +8,18 @@ import type { StandardCoachingTurnBindings, StandardCoachingTurnRequest } from '
 /**
  * Binds one Standard coaching turn to the real usage ledger as a single `coach_messages` unit.
  *
- * A turn is charged when its written reply is returned, with or without speech. A turn that returns no reply, because it
- * failed, was cancelled or was interrupted, costs the person nothing.
+ * A turn is charged once its written reply has been handed over, with or without speech. A turn that delivers no reply,
+ * because it failed, was cancelled or was interrupted, costs the person nothing.
  * This module never emits a `live_voice_ms` charge, so Standard can never be charged time. It chooses no policy, grant
  * or limit; the ledger's configured policy decides admission.
  */
 export const standardVoiceTurnOperation = 'standard_voice_turn';
 export const standardUndeliveredEvidenceId = 'standard-turn-undelivered-v1';
+export const standardDeliveredEvidenceId = 'standard-turn-delivered-v1';
+/** No turn may run longer than this, so a reservation older than it belongs to no running turn, on any server. */
+export const standardTurnMaxDeadlineMs = 5 * 60_000;
+export const standardTurnRecovery: UsageRecovery = Object.freeze({ [standardVoiceTurnOperation]: Object.freeze({
+  abandonedAfterMs: standardTurnMaxDeadlineMs, evidenceId: standardUndeliveredEvidenceId }) });
 
 const identifierPattern = /^[A-Za-z0-9_.:/@+-]{1,160}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
@@ -41,8 +46,8 @@ export function createStandardTurnUsageBinding(options: Readonly<{
         intentHash: hash(canonical({ v: 1, operation: standardVoiceTurnOperation, subjectId, requestSha256 })),
         subjectId, charges: [{ metric: 'coach_messages', amount: 1 }], dispatchStages: [...standardTurnStages],
       },
-      undeliveredEvidenceId: standardUndeliveredEvidenceId,
-      // Reached only when a written reply is returned: the controller closes every other turn as undelivered.
+      delivery: { deliveredEvidenceId: standardDeliveredEvidenceId, undeliveredEvidenceId: standardUndeliveredEvidenceId },
+      // Reached only when a written reply can be returned: the controller closes every other turn as undelivered.
       resolve(evidence: StandardTurnEvidence): StandardTurnResolution {
         return evidence.stages.some(stage => stage.stage === 'complete' && stage.outcome === 'succeeded')
           ? { kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount: 1 }] } }

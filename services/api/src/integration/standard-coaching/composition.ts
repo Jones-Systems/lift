@@ -3,9 +3,10 @@ import { DomainError } from '../../errors.js';
 import type { UsageLedger } from '../../usage-limits/types.js';
 import type { CoachingRequestScope } from '../../voice-coaching/contracts.js';
 import { createGroundedCompletionPreparation } from '../../voice-coaching/grounded-preparation.js';
-import { createStandardTurnController } from '../../voice-coaching/turn-controller.js';
+import { createStandardTurnController, type StandardTurnDelivery } from '../../voice-coaching/turn-controller.js';
 import { createStandardWireHandler } from '../../voice-coaching/standard/wire-turn.js';
 import { createStandardWireCodec, type StandardWireLimits } from '../../voice-coaching/standard/wire-codec.js';
+import { standardTurnMaxDeadlineMs } from './usage-binding.js';
 
 type ControllerBindings = Parameters<typeof createStandardTurnController>[0];
 type GroundingBinding = NonNullable<Parameters<typeof createGroundedCompletionPreparation>[0]>;
@@ -21,21 +22,25 @@ export type StandardCoachingTurnRequest = Readonly<{ idempotencyKey: string | un
 export type StandardCoachingLedger = Pick<UsageLedger, 'usage' | 'trusted'>;
 export type StandardCoachingConfiguration = Readonly<{
   limits: StandardWireLimits;
+  /** At most `standardTurnMaxDeadlineMs`, which is when the ledger gives up on a turn. */
   deadlineMs: number;
   forTurn(scope: CoachingRequestScope, turn: StandardCoachingTurnRequest, ledger?: StandardCoachingLedger): StandardCoachingTurnBindings | undefined;
 }>;
+
+/** The encoded answer. When `delivery` is present, the caller must say whether the answer was handed over. */
+export type StandardCoachingAnswer = Readonly<{ body: string; delivery?: StandardTurnDelivery }>;
 
 /** Trusted factories supply a new intent and authorization context for every independently admitted turn. */
 export function createStandardCoachingComposition(configuration?: StandardCoachingConfiguration, ledger?: StandardCoachingLedger) {
   if (!configuration) return undefined;
   const limits = Object.freeze({ ...configuration.limits });
   const deadlineMs = configuration.deadlineMs, forTurn = configuration.forTurn;
-  if (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0 || deadlineMs > 2_147_483_647 || typeof forTurn !== 'function')
+  if (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0 || deadlineMs > standardTurnMaxDeadlineMs || typeof forTurn !== 'function')
     throw new DomainError(503, 'standard_coaching_configuration_required');
   const codec = createStandardWireCodec(limits);
   const canDeliver: NonNullable<ControllerBindings['canDeliver']> = result => { codec.encodeResult(result); return true; };
   return Object.freeze({ limits, deadlineMs,
-    async run(scope: CoachingRequestScope, request: string, options?: Readonly<{ idempotencyKey: string }>): Promise<string> {
+    async run(scope: CoachingRequestScope, request: string, options?: Readonly<{ idempotencyKey: string }>): Promise<StandardCoachingAnswer> {
       const signal = scope.signal, assertScopeCurrent = scope.assertCurrent.bind(scope);
       let assertTurnCurrent: (() => unknown) | undefined, checking = false;
       const turn: StandardCoachingTurnRequest = Object.freeze({ idempotencyKey: options?.idempotencyKey,
@@ -58,6 +63,7 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
         assertScopeCurrent();
         signal.throwIfAborted();
       } });
+      let delivery: StandardTurnDelivery | undefined;
       // Each invocation owns its guard closure, including the wire handler's final release check.
       const handler = createStandardWireHandler({ limits, controller: {
         async run(receivedScope, audio) {
@@ -75,10 +81,15 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
             ...(prepareCompletion ? { prepareCompletion } : {}),
           });
           receivedScope.assertCurrent();
-          return controller.run(receivedScope, audio);
+          const { delivery: pending, ...result } = await controller.run(receivedScope, audio);
+          delivery = pending;
+          return result;
         },
       } });
-      return handler.run(guardedScope, request);
+      try {
+        const body = await handler.run(guardedScope, request);
+        return { body, ...(delivery ? { delivery } : {}) };
+      } catch (error) { delivery?.abandoned(); throw error; }
     },
   });
 }

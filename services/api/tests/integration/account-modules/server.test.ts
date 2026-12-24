@@ -160,10 +160,10 @@ test('default server retains its existing schema and has no usage or bug source 
   assert.equal(training.status, 503); assert.equal(training.body.error.code, 'training_feedback_unavailable');
 }, false));
 
-test('a server with usage limits charges finished coaching turns, honours the plan and the saved time zone, and recovers after a restart', () => {
+test('a server with usage limits charges finished coaching turns, honours the plan and the saved time zone, and recovers only abandoned turns', () => {
   const limits = { maxAudioBytes: 128, maxEnvelopeBytes: 4096, maxTextCharacters: 128 }, codec = createStandardWireCodec(limits);
   const audio = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' as const };
-  let failing = false;
+  let failing = false, started = 0, gate: Promise<void> | undefined;
   const coaching: StandardCoachingConfiguration = { limits, deadlineMs: 5000, forTurn(_scope, turn, ledger) {
     assert.ok(ledger, 'the server hands its own ledger to the coaching factory');
     return {
@@ -174,7 +174,7 @@ test('a server with usage limits charges finished coaching turns, honours the pl
           context: { revision: 'synthetic:1', facts: [], supersedesRevision: null } },
         maxTextCharacters: 32_000, maxProviderTextBytes: 200_000, assertAuthorized() {}, assertDisclosureAllowed() {} },
       provider: { enabled: true,
-        transcribe: async () => ({ kind: 'succeeded', value: 'question' }),
+        transcribe: async () => { started++; await gate; return { kind: 'succeeded', value: 'question' }; },
         complete: async () => failing ? { kind: 'rejected', reason: 'synthetic' } : { kind: 'succeeded', value: 'answer' },
         synthesize: async () => ({ kind: 'succeeded', value: audio }) },
       ...createStandardTurnUsageBinding({ ledger, turn, subjectId: 'synthetic-subject' }),
@@ -200,13 +200,29 @@ test('a server with usage limits charges finished coaching turns, honours the pl
     assert.equal((await send('turn-success-1')).accounting, 'settled');
     assert.equal((await send('turn-success-1')).accounting, 'replay');
     assert.deepEqual((await usage()).metrics.coach_messages, { limit: 2, settled: 1, reserved: 0, unknown: 0, remaining: 1 });
-    // A turn cut off by a shutdown holds the last unit until the server starts again.
-    f.server.sourceAccountModules!.usage.reserve(user.actor, { operation: 'standard_voice_turn', idempotencyKey: 'turn-cut-off-1',
-      intentHash: 'a'.repeat(64), subjectId: 'synthetic-subject', charges: [{ metric: 'coach_messages', amount: 1 }],
-      dispatchStages: ['transcribe', 'complete', 'synthesize'] });
-    assert.deepEqual((await send('turn-blocked-1')).outcome, { kind: 'not_dispatched', reason: 'usage_limit_reached' });
-    const again = client(await f.reopen());
-    assert.equal((await again.request('/v1/usage', user.token)).body.metrics.coach_messages.remaining, 1);
+    // While one server is answering with the last unit, a second one starting on the same database leaves it alone.
+    let answer!: () => void; gate = new Promise(resolve => { answer = resolve; });
+    const calls = started, first = send('turn-running-1');
+    while (started === calls) await new Promise(resolve => setImmediate(resolve));
+    const second = await createServer(f.config);
+    try {
+      const refused = await client(second).request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)), 'turn-second-1');
+      assert.deepEqual(codec.decodeResult(JSON.stringify(refused.body)).outcome, { kind: 'not_dispatched', reason: 'usage_limit_reached' });
+    } finally { second.close(); }
+    answer(); gate = undefined;
+    assert.equal((await first).accounting, 'settled');
+    assert.equal((await usage()).metrics.coach_messages.settled, 2);
+
+    // Turns cut off by a crash are closed at the next start once their deadline has passed, even with limits turned off.
+    const cut = (key: string) => f.server.db.prepare(`INSERT INTO usage_reservations SELECT ?,account_id,period_id,auth_user_id,auth_session_id,
+      account_epoch,operation,?,intent_hash,subject_id,fingerprint,policy_id,'dispatching',?,NULL,NULL FROM usage_reservations LIMIT 1`)
+      .run(key, key, Date.now() - (key === 'cut-old' ? 6 : 1) * 60_000);
+    cut('cut-old'); cut('cut-recent');
+    const { usageLimits: _limits, ...withoutLimits } = f.config;
+    const reopened = await f.reopen(withoutLimits);
+    assert.equal((await client(reopened).request('/v1/usage', user.token)).status, 404);
+    assert.deepEqual(reopened.db.prepare("SELECT id,state FROM usage_reservations WHERE id LIKE 'cut-%' ORDER BY id").all(),
+      [{ id: 'cut-old', state: 'released' }, { id: 'cut-recent', state: 'dispatching' }]);
   }, true, config => ({ ...config, usageLimits: usageSettings(), sourceStandardCoaching: coaching,
     promos: [{ code: 'SYNTHETIC', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }] }));
 });

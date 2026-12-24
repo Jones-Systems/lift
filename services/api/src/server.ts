@@ -47,7 +47,6 @@ import { bugIntakeOwnedTables } from './bug-intake/migration.js';
 import { usageOwnedTables } from './usage-limits/migration.js';
 import { bindUsageLimits, parseUsageLimitsSettings, type UsageLimitsSettings } from './usage-limits/settings.js';
 import { createUsageStatusRoutes } from './usage-limits/status-routes.js';
-import { standardUndeliveredEvidenceId, standardVoiceTurnOperation } from './integration/standard-coaching/usage-binding.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
 import { DomainError } from './errors.js';
@@ -727,8 +726,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(await transcription.transcribe(account(c), c.req.header('idempotency-key'), new Uint8Array(await c.req.arrayBuffer()), c.get('accountContext')), 201);
     });
     app.get('/v1/transcriptions/:attemptId', c => c.json(transcription.get(account(c), id(c, 'attemptId'))));
-    // A reply cannot be delivered after a restart, so turns cut off by the last shutdown return their unit.
-    if (usageLimits) lifecycleAccountModules?.releaseInterrupted(standardVoiceTurnOperation, standardUndeliveredEvidenceId);
+    // With limits on or off. Only the runtime owner's exclusive lock proves that no other server is using this database.
+    lifecycleAccountModules?.recoverInterrupted(runtime !== undefined);
     return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
         if(closing) return new Response(null,{status:503});

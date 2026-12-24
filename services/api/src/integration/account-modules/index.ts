@@ -3,6 +3,7 @@ import { DomainError } from '../../errors.js';
 import { boundSuppressionAuthority, hasLifecycleSchema, prepareCached, suppressionAuthority } from '../../lifecycle/guards.js';
 import type { AccountContext, LifecycleAdapter, LifecycleBindings } from '../../lifecycle/types.js';
 import { createUsageLedger } from '../../usage-limits/index.js';
+import { standardTurnRecovery } from '../standard-coaching/usage-binding.js';
 import type { UsageLimitsBinding } from '../../usage-limits/settings.js';
 import { createBugIntakeLifecycleAdapter, createBugIntakeServiceFactory } from '../../bug-intake/index.js';
 import type { Domain } from '../../domain.js';
@@ -146,7 +147,7 @@ function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrain
       throw new DomainError(503, 'canonical_suppression_unproved');
   };
   const writer = createCanonicalAccountWriter(db);
-  const ledger = createUsageLedger({ db, lifecycle, now: Date.now, ...usageLimits, lifecycleControl: {
+  const ledger = createUsageLedger({ db, lifecycle, now: Date.now, ...usageLimits, recovery: standardTurnRecovery, lifecycleControl: {
     assertSuppression, assertPurge: (requestId, accountId) => {
       if (writer.purgeReadiness(requestId, accountId).status !== 'ready')
         throw new DomainError(503, 'exact_purge_executor_binding_required');
@@ -164,7 +165,7 @@ function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrain
     lifecycle.assertActive(actor);
     return bugFactory(actor);
   };
-  return Object.freeze({ usage: ledger.usage, trusted: ledger.trusted, releaseInterrupted: ledger.releaseInterrupted, bugFor, trainingFeedback,
+  return Object.freeze({ usage: ledger.usage, trusted: ledger.trusted, recoverInterrupted: ledger.recoverInterrupted, bugFor, trainingFeedback,
     adapters: Object.freeze([guarded(ledger.lifecycle), guarded(createBugIntakeLifecycleAdapter(bugDependencies))]),
   });
 }
