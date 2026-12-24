@@ -63,7 +63,7 @@ function account(id: string): Account {
       equipment: ['dumbbell'], remindersEnabled: false } };
 }
 
-async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: number; signOutUnknown?: boolean;
+async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: number; signOutUnknown?: boolean; revokeAll?: boolean;
   reminders?: MemoryReminders; nativeReminders?: boolean; remindersEnabled?: boolean } = {}) {
   const calls: { path: string; authorization: string | null }[] = [];
   const storageEvents: { kind: string; value: string | null }[] = [];
@@ -104,7 +104,14 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
         if (blockedSignOut) return blockedSignOut.promise;
         if (options.signOutUnknown && signOutCalls++ === 0) return json({ error: { code: 'unavailable' } }, 503);
         return json({ success: true });
-      case '/api/auth/revoke-sessions': return json({ status: true });
+      case '/api/auth/revoke-sessions':
+        if (options.signOutUnknown && signOutCalls++ === 0) return json({ error: { code: 'unavailable' } }, 503);
+        return json({ status: true });
+      case '/v1/me/preferences': {
+        const { expectedRevision, ...changes } = JSON.parse(String(init?.body));
+        current = { ...current, preferences: { ...current.preferences, ...changes, revision: expectedRevision + 1 } };
+        return json(current.preferences);
+      }
       case '/api/auth/change-password':
         return passwordDenials-- > 0 ? json({ code: 'INVALID_PASSWORD', message: 'Synthetic invalid password' }, 400)
           : json({}, 200, { 'set-auth-token': 'synthetic-password-replacement' });
@@ -118,7 +125,8 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
       case '/v1/me': return json(current);
       case '/v1/me/settings': return json({ accountId: current.accountId, identity: {
         displayName: current.profile.name, email: `${current.accountId}@example.invalid`, signInMethods: ['emailPassword'],
-        displayNameSource: 'formProfile', phoneNumber: null, emailVerified: true }, capabilities: {}, policies: {} });
+        displayNameSource: 'formProfile', phoneNumber: null, emailVerified: true },
+        capabilities: options.revokeAll ? { revokeAllSessions: { supported: true } } : {}, policies: {} });
       case '/v1/entitlements': return json({ accountId: current.accountId, grants: [], active: [] });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
       case '/v1/stats':
@@ -168,6 +176,13 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
         let value!: SaveResult<null>;
         await act(async () => { response.resolve(json({ success: true })); value = await outcome; });
         return value;
+      } };
+    },
+    holdSignOut() {
+      const response = blockedSignOut = deferred<Response>();
+      return { async fail() {
+        blockedSignOut = null;
+        await act(async () => { response.resolve(json({ error: { code: 'unavailable' } }, 503)); });
       } };
     },
     async unmount() { await result.unmount(); },
@@ -478,6 +493,40 @@ test('unknown owned sign-out retains custody and its retry until confirmed revoc
   expect(f.calls.filter(call => call.path === '/api/auth/sign-out')).toHaveLength(2);
   expect(f.stored()).toBeNull();
   expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+  await f.unmount(); expectSubscriptionsRemoved(f);
+});
+
+test.each<[string, string, boolean]>([['Sign out', 'a-sign-out', false], ['Sign out everywhere', 'a-revoke-all', true]])(
+  'after %s fails to reach the server, Cancel leaves the app working normally', async (_label, row, revokeAll) => {
+    const f = await mountRuntime({ signOutUnknown: true, revokeAll });
+    await fireEvent.press(screen.getByTestId(row));
+    await fireEvent.press(screen.getByTestId('a-signout-confirm'));
+    expect(screen.getByText(/still (be )?signed in/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('a-signout-cancel'));
+
+    await act(async () => { await fireEvent.press(screen.getByText('lb')); });
+    expect(f.calls.at(-1)).toEqual({ path: '/v1/me/preferences', authorization: 'Bearer synthetic-original' });
+    expect(f.settings().account.preferences.loadUnit).toBe('lb');
+    await fireEvent.press(screen.getByTestId('a-back'));
+    expect(screen.getByTestId('screen-today')).toBeTruthy();
+
+    // Signing out still works once the server can be reached.
+    await fireEvent.press(screen.getByTestId('a-account-entry'));
+    await fireEvent.press(screen.getByTestId(row));
+    await act(async () => { await fireEvent.press(screen.getByTestId('a-signout-confirm')); });
+    expect(f.stored()).toBeNull();
+    expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+    await f.unmount(); expectSubscriptionsRemoved(f);
+  });
+
+test('a sign-out cancelled while it was still waiting does not lock Settings when it then fails', async () => {
+  const f = await mountRuntime(), held = f.holdSignOut();
+  await fireEvent.press(screen.getByTestId('a-sign-out'));
+  await fireEvent.press(screen.getByTestId('a-signout-confirm'));
+  await fireEvent.press(screen.getByTestId('a-signout-cancel'));
+  await held.fail();
+  await act(async () => { await fireEvent.press(screen.getByText('lb')); });
+  expect(f.settings().account.preferences.loadUnit).toBe('lb');
   await f.unmount(); expectSubscriptionsRemoved(f);
 });
 

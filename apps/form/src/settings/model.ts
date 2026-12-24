@@ -40,6 +40,8 @@ export type SettingsScreenEvents = {
   onBodyChoice(row: 'photos' | 'derived' | 'improvement'): void;
   onSessionCommand(command: SessionCommand): void;
   onRetrySession(): void;
+  /** Gives up on a sign-out that wasn't confirmed, so the rest of Settings works again. */
+  onDropSession(): void;
   onRefresh(): void;
   onBack(): void;
 };
@@ -425,6 +427,10 @@ export function createSettingsController(initial: SettingsScreenProps) {
       }),
       onSessionCommand: action => { void runSession(action, g); },
       onRetrySession: () => { if (pending?.kind === 'session') void retryCommand(g); },
+      onDropSession: () => {
+        if (!current(g) || busy || pending?.kind !== 'session') return;
+        pending = null; retry = null; command = { status: 'idle' }; emit();
+      },
       onRefresh: () => { void refresh(g); },
       onBack: () => act(c => c.close()),
     };
