@@ -1,0 +1,2 @@
+services/api/tests/progress-comparison/comparison.test.mjs
+services/api/tests/progress-comparison/persistence.test.mjs

@@ -1,0 +1,4 @@
+apps/form/src/membership/__tests__/controller.test.cjs
+apps/form/src/membership/__tests__/family-consumer.test.cjs
+apps/form/src/membership/__tests__/family.test.cjs
+apps/form/src/membership/__tests__/membership-consumer.test.cjs

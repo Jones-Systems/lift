@@ -5,13 +5,27 @@ The advisory **Public eligible breadth** job runs nightly at 3:41 AM EDT /
 tests outside the existing hosted selection. It is not a required PR check and
 does not establish complete coverage or private Form qualification.
 
-`scripts/public-test-placement.json` assigns every conventional test file to
-exactly one placement. Discovery includes `.test.cjs`, `.test.mjs`, `.test.ts`,
+`scripts/public-test-placement/` assigns every conventional test file to exactly
+one group. `groups.json` there describes the groups; the tests are listed in one
+small file per group and test folder. To register a test, add its path in sorted
+order, one per line, to
+
+    scripts/public-test-placement/<group>/<folder of the test>.txt
+
+creating the file if the folder is new. For example,
+`services/api/tests/community/feed.test.ts` in `api-breadth` goes in
+`scripts/public-test-placement/api-breadth/services/api/tests/community.txt`.
+Two pull requests now touch the same list only when they add tests to the same
+folder. The former shared `scripts/public-test-placement.json` is retired: if a
+branch brings it back, the required public job fails and names the new list for
+each entry it still carries. Delete the old file and add those entries instead.
+
+Discovery includes `.test.cjs`, `.test.mjs`, `.test.ts`,
 `.test.tsx`, `.test.py` and `test_*.py` under apps, services, packages and scripts.
 Dependency, generated and invocation scratch directories are excluded.
-Unknown additions, missing entries, overlaps and drift from the existing public
-runner selection fail before installs. Reconcile new tests with this manifest
-and their owning execution group in the same change; a passing old group cannot
+Unknown additions, missing entries, overlaps, entries in the wrong list and
+drift from the existing public runner selection fail before installs. Reconcile
+new tests with these lists and their owning execution group in the same change; a passing old group cannot
 prove that a new test was selected.
 
 | Placement/group | Execution and reason |
@@ -23,17 +37,16 @@ prove that a new test was selected.
 | `website` | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
 | `adapter-unit` | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
 | `breadth-contract` | This runner's selection, result and lifecycle contract runs inside the breadth job. |
-| Blocked | Exact files, reasons, missing inputs and intended private/manual qualification routes remain in the manifest. |
+| Blocked | Exact files, reasons, missing inputs and intended private/manual qualification routes remain in the placement directory. |
 
-File counts per group are not repeated here: the manifest is the single source,
+File counts are not repeated here: the lists are the single source,
 and `python3 -B scripts/run-public-breadth.py --list` prints the current selection.
-The contract test derives every count from the manifest, so adding a test file
-needs only its manifest entry. The public runner's `lifecycle-runtime` group
-selects exactly 36 API modules, including purchases, reconciliation, status
+The contract test derives every count from the lists, so adding a test file
+needs only its one line. The public runner's `lifecycle-runtime` group
+selects its named API modules, including purchases, reconciliation, status
 reader, codec and both Source27 suites exactly once. The three existing purchase
 suites move from `api-breadth` to existing hosted placement; the two new suites
-join hosted placement. API discovery has 105 ordinary modules and 176 total
-files. The Source27 fixture helper is required/digested/compiled source only,
+join hosted placement. The Source27 fixture helper is required/digested/compiled source only,
 excluded from discovery, invocation and module counts. The codec's 18 synthetic
 cases establish bounded syntax, content identities and conservative ordering.
 Projection57 and source52 exercise a fresh repaired unmounted source-only
@@ -88,7 +101,7 @@ live in `member-ecosystem-inventory.test.mjs`, beside the original. The other
 eight public connection cases still run. No guard, skip, replacement fixture
 or assertion relaxation was added; direct inventory execution still fails
 without its real prerequisite. The matching Form patch preserves conventional
-website discovery. Its manual qualification route is recorded in the manifest;
+website discovery. Its manual qualification route is recorded in `groups.json`;
 that route is not evidence of execution. The original failed receipt is retained
 by this workstream.
 
@@ -134,7 +147,7 @@ are allowed only without `--install`; hosted execution always installs locked
 dependencies into the owned tree. No repository/index is manufactured in scratch.
 
 Affected-check group `public-breadth-contract` owns the runner, its test,
-placement manifest, this workflow and this guide. Its inner loop is
+placement lists, this workflow and this guide. Its inner loop is
 `python3 -B scripts/run-public-breadth.test.py`; the coherent execution check is
 the full breadth command above on Node 24. Workflow/source changes additionally
 retain the existing `ci-placement`, native identity and public runner contracts
