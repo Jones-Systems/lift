@@ -31,7 +31,7 @@ import { createBodyMeasurementRoutes, createBodyScanRoutes, createManualRetentio
 import { createBodyScans } from './body/scans.js';
 import { createMovementAssessmentRoutes, createMovementAssessments, isMovementAssessmentPath } from './movement-assessments/index.js';
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
-import { browserOriginsConfiguration } from './configuration.js';
+import { browserOriginsConfiguration, clientAddressReader, type TrustedProxyConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
 import { mountScheduleRoutes } from './schedule/index.js';
 import { createCommunityRoutes, createFeatureBoardRoutes, createCommunityExtensionRoutes } from './community/index.js';
@@ -91,6 +91,7 @@ export type ServerConfig = {
   secret: string;
   registration?: s.Registration;
   trustedOrigins?: string[];
+  trustedProxy?: TrustedProxyConfiguration;
   socialProviders?: SocialProviders;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
@@ -130,6 +131,7 @@ export async function createServer(config: ServerConfig): Promise<FormServer> {
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
 }
 async function createServerCandidate(config: ServerConfig): Promise<FormServer> {
+  const clientAddress = clientAddressReader(config.trustedProxy);
   if (config.adaptiveChanges === true && !config.reviewedAdaptive && !config.sourceAdaptive)
     throw new Error('Adaptive changes require a trusted review source');
   if (config.reviewedAdaptive && (config.sourceAdaptive || config.runtimeOwner)) {
@@ -747,7 +749,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         if(closing) return new Response(null,{status:503});
         runtime?.assertServing();
         const headers = new Headers(request.headers);
-        headers.set('x-form-peer-ip', peerAddress);
+        headers.set('x-form-peer-ip', clientAddress(peerAddress, request.headers));
         headers.delete('x-forwarded-for'); headers.delete('x-real-ip');
         // Copying Request wraps its body in an eagerly pulled stream; preserve the untouched body until a route reads it.
         const init: RequestInit & { duplex: 'half' } = {

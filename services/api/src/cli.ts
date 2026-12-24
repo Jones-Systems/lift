@@ -4,7 +4,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
-import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration } from './configuration.js';
+import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration } from './configuration.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
@@ -36,6 +36,8 @@ function readStartupConfiguration() {
     apiKey: z.string().min(1).max(8192).parse(process.env.FORM_GROK_STT_KEY), allowCloudRequests: true as const,
   } : undefined;
   const trustedOrigins = browserOriginsConfiguration.parse(jsonConfiguration('FORM_BROWSER_ORIGINS', []));
+  const proxyInput = jsonConfiguration('FORM_TRUSTED_PROXY', undefined);
+  const trustedProxy = proxyInput === undefined ? undefined : trustedProxyConfiguration.parse(proxyInput);
   const phoneInput = jsonConfiguration('FORM_PHONE', undefined);
   const phone = phoneInput === undefined ? undefined : phoneConfiguration.parse(phoneInput);
   const starterFirstPlan = z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false));
@@ -57,7 +59,7 @@ function readStartupConfiguration() {
     assertExternalRuntimeDatabase(accountDeletion.ledgerPath, sourceRoot);
     assertSeparate(dirname(accountDeletion.ledgerPath), dbPath);
   }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
+  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
 }
 
 async function start(): Promise<void> {
@@ -66,7 +68,7 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
+    grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   const deletion = accountDeletion ? (await import('./lifecycle/deletion-composition.js')).openAccountDeletion(accountDeletion, dbPath) : undefined;
@@ -76,7 +78,7 @@ async function start(): Promise<void> {
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
-      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(applePurchases ? { applePurchases } : {}) });
+      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}), ...(applePurchases ? { applePurchases } : {}) });
   } catch (error) {
     owner?.close(false); deletion?.close();
     throw error;
@@ -110,6 +112,8 @@ if (args.length === 0) {
       runtimeModulesConfigured: config.modules !== undefined,
       promosConfigured: config.promos.length > 0,
       browserOriginsConfigured: config.trustedOrigins.length > 0,
+      trustedProxyConfigured: config.trustedProxy !== undefined,
+      starterPlanEnabled: config.starterFirstPlan,
       googleConfigured: config.socialProviders.google !== undefined,
       appleSignInConfigured: config.socialProviders.apple !== undefined,
       grokTranscriptionConfigured: config.grok !== undefined,

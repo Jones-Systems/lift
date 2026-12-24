@@ -106,6 +106,78 @@ describe('field integration', () => {
   });
 });
 
+describe('StepperField entry', () => {
+  // Real callers work out the next value from the one they last rendered.
+  function Counter({ start = 0, max = 1000 }: { start?: number; max?: number }) {
+    const [value, setValue] = useState(start);
+    return <StepperField testID="weight" label="Weight" value={String(value)} onStep={d => setValue(Math.min(max, Math.max(0, value + d)))} />;
+  }
+  const shown = () => Number(screen.getByTestId('weight-value').props.accessibilityValue.text);
+  const pass = async (ms: number) => {
+    // Step in small slices so each repeat renders before the next, as it does on a device.
+    for (let elapsed = 0; elapsed < ms; elapsed += 10) await act(async () => { jest.advanceTimersByTime(10); });
+  };
+
+  test('a tap is exactly one step', async () => {
+    await render(motion(false, <Counter start={5} />));
+    await fireEvent.press(screen.getByLabelText('Increase Weight'));
+    expect(shown()).toBe(6);
+    await fireEvent.press(screen.getByLabelText('Decrease Weight'));
+    expect(shown()).toBe(5);
+  });
+
+  test('holding repeats single steps, speeds up, and stops on release', async () => {
+    jest.useFakeTimers();
+    try {
+      await render(motion(false, <Counter />));
+      const plus = screen.getByLabelText('Increase Weight');
+      await fireEvent(plus, 'longPress');
+      expect(shown()).toBe(1);
+      await pass(1000);
+      const early = shown();
+      await pass(1000);
+      const later = shown() - early;
+      expect(early).toBeGreaterThan(5);
+      expect(later).toBeGreaterThan(early);
+      expect(later).toBeLessThanOrEqual(20);
+      await fireEvent(plus, 'pressOut');
+      const released = shown();
+      await pass(1000);
+      expect(shown()).toBe(released);
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('holding stays inside the caller’s limits and ends when the field goes away', async () => {
+    jest.useFakeTimers();
+    try {
+      const view = await render(motion(false, <Counter start={3} />));
+      await fireEvent(screen.getByLabelText('Decrease Weight'), 'longPress');
+      await pass(2000);
+      expect(shown()).toBe(0);
+      const onStep = jest.fn();
+      await view.rerender(motion(false, <StepperField label="Reps" value="8" onStep={onStep} />));
+      await fireEvent(screen.getByLabelText('Increase Reps'), 'longPress');
+      await view.unmount();
+      onStep.mockClear();
+      await pass(1000);
+      expect(onStep).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('VoiceOver can adjust the value one step at a time, and both buttons stay available', async () => {
+    await render(motion(false, <Counter start={5} />));
+    const value = () => screen.getByTestId('weight-value');
+    expect(value().props).toMatchObject({ accessible: true, accessibilityRole: 'adjustable', accessibilityLabel: 'Weight' });
+    await fireEvent(value(), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(shown()).toBe(6);
+    await fireEvent(value(), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    await fireEvent(value(), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(shown()).toBe(4);
+    expect(screen.getByRole('button', { name: 'Increase Weight' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Decrease Weight' })).toBeTruthy();
+  });
+});
+
 describe('InlineStatus', () => {
   test('retry shows busy on the button until the promise settles and ignores presses meanwhile', async () => {
     const gate = deferred();
