@@ -144,7 +144,7 @@ test('built account HTML and its module recover a pending checkout only on expli
     assert.ok(!Object.keys(files).some(path => path.includes('checkout-test-site')));
     assert.match(site.html, /data-checkout hidden/);
     assert.match(site.html, /href="\/assets\/account\.css"/);
-    const privacy = await readFile(join(output, 'privacy/index.html'), 'utf8');
+    const privacy = await readFile(join(output, 'preview-privacy/index.html'), 'utf8');
     assert.match(privacy, /synthetic session/);
     assert.match(privacy, /captures the Stripe test link without visiting it/);
     const runtime = await readFile(join(output, 'assets/runtime-config.json'), 'utf8');

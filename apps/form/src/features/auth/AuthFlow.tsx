@@ -16,6 +16,7 @@ import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
 import {
   Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
+import { PolicyConsent } from '../shared/policyLinks';
 import type { SignInButtons } from './NativeSignInButtons';
 
 type Provider = 'apple' | 'google' | 'phone';
@@ -164,7 +165,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
           )}
         </Stack>
         {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
-        <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
+        <PolicyConsent />
         {onOpenClosureStatus ? <PlainAction label="Check an account closure request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
         {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
