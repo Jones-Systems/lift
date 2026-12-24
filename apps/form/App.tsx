@@ -7,6 +7,7 @@ import { useFormFonts } from './src/fonts';
 import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
 import { SettingsSlot } from './src/settings';
+import { createActivityRenderer } from './src/activity/presentation';
 import { TrainingSlot } from './src/features/training';
 
 const membership = Platform.OS === 'ios' ? membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP) : null;
@@ -15,6 +16,7 @@ const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, chi
     {children}
   </MembershipHost>
 );
+const renderActivity = createActivityRenderer();
 
 export default function App() {
   const fontsReady = useFormFonts();
@@ -41,6 +43,7 @@ export default function App() {
         {...(membership ? { renderMembership, wrapMembership } : {})}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
         accountClosure={__DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined}
+        renderActivity={renderActivity}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
         renderHome={ctx => <TrainingSlot {...ctx} adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
           adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />}

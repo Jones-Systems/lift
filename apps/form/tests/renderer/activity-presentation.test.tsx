@@ -7,6 +7,7 @@ import type { SpeechDraft } from '../../src/native/speech.types';
 import type { Account } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import type { ActivityCalendar, ActivityEntry, ActivityWrite, ExerciseSnapshot } from '../../src/activity/contracts';
+import { localDateAt } from '../../src/activity/drafts/dates';
 import { createActivitySession } from '../../src/integration/activitySession';
 import { createActivityRenderer } from '../../src/activity/presentation';
 import { activityPresentation } from '../../src/activity/presentation/presentation';
@@ -126,8 +127,19 @@ async function mount(options: Parameters<typeof fixture>[0] = {}) {
 async function tap(label: string) { await act(async () => { await fireEvent.press(screen.getByText(label)); }); }
 async function type(label: string, value: string) { await act(async () => { await fireEvent.changeText(screen.getByLabelText(label), value); }); }
 async function draft() {
-  await type('Civil date (YYYY-MM-DD)', '2026-11-10'); await tap('Load date'); await tap('Log activity');
-  await tap('Press'); await tap('I confirm the load is unknown');
+  await openDay(); await tap('Log activity');
+  await tap('Press'); await tap('I don’t remember');
+}
+async function openDay() {
+  await tap('Pick a date'); await type('Date (YYYY-MM-DD)', '2026-11-10'); await tap('Show this day');
+}
+/** IDs and revisions stay out of the interface, so check the exact record behind the words a person sees. */
+function expectDetail(context: ActivityRuntimeContext, id: string, revision: number, status: 'recorded' | 'voided') {
+  const { route, detail } = activityPresentation(context).getSnapshot();
+  expect(route).toBe('detail'); expect(detail).toMatchObject({ status: 'ready', value: { id, revision, status } });
+  expect(screen.getByText('Activity details')).toBeTruthy();
+  expect(screen.queryByText(status === 'recorded' ? 'You removed this activity. It no longer counts.' : 'Edit')).toBeNull();
+  expect(screen.queryByText(new RegExp(id))).toBeNull();
 }
 afterEach(async () => {
   await cleanup();
@@ -137,80 +149,105 @@ afterEach(async () => {
 test('actual controls complete Basic manual backdate/review/save/server detail/fresh correction/reviewed void', async () => {
   const f = await mount(); await draft();
   expect(f.writes()).toHaveLength(0);
-  expect(screen.queryByLabelText('Exercise 1 reported set count')).toBeNull();
-  await tap('Show optional details for exercise 1');
-  await type('Exercise 1 reported set count', '3');
-  expect(screen.queryByLabelText('Set 1 repetitions')).toBeNull();
-  await tap('Review activity');
-  expect(screen.getByText('Reported set count: 3')).toBeTruthy();
-  expect(screen.getByText('America/New_York')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+  expect(screen.queryByLabelText('Exercise 1 sets (optional)')).toBeNull();
+  await tap('Add sets, time or distance');
+  await type('Exercise 1 sets (optional)', '3');
+  expect(screen.queryByLabelText('Set 1 reps')).toBeNull();
+  await tap('Review');
+  expect(screen.getByText('3 sets · Weight not remembered')).toBeTruthy();
+  expect(screen.getByText('Tuesday, November 10')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
   await tap('Save activity');
-  expect(screen.getByText('Entry entry-one; revision 1; status recorded')).toBeTruthy();
+  expectDetail(f.context, 'entry-one', 1, 'recorded');
   expect(f.writes()[0].body).toMatchObject({ performedConfirmed: true, date: { localDate: '2026-11-10', confirmed: true } });
   const reads = f.calls.filter(call => call.path.endsWith('/entry-one') && call.method === 'GET').length;
-  await tap('Correct activity');
+  await tap('Edit');
   expect(f.calls.filter(call => call.path.endsWith('/entry-one') && call.method === 'GET')).toHaveLength(reads + 1);
-  expect(screen.getByLabelText('Exercise 1 reported set count')).toBeTruthy();
-  await type('Exercise 1 reported set count', '4'); await tap('Review activity'); await tap('Save activity');
-  expect(screen.getByText('Entry entry-one; revision 2; status recorded')).toBeTruthy();
-  await tap('Review void'); expect(f.writes()).toHaveLength(2);
-  expect(screen.getByText(/does not erase data, retire an exercise/)).toBeTruthy();
-  await tap('Confirm void activity');
-  expect(screen.getByText('Entry entry-one; revision 3; status voided')).toBeTruthy();
-  expect(screen.queryByText('Correct activity')).toBeNull();
+  expect(screen.getByLabelText('Exercise 1 sets (optional)')).toBeTruthy();
+  await type('Exercise 1 sets (optional)', '4'); await tap('Review'); await tap('Save activity');
+  expectDetail(f.context, 'entry-one', 2, 'recorded');
+  await tap('Remove'); expect(f.writes()).toHaveLength(2);
+  expect(screen.getByText(/stays in your list marked Removed/)).toBeTruthy();
+  await tap('Remove activity');
+  expectDetail(f.context, 'entry-one', 3, 'voided');
+  expect(screen.queryByText('Edit')).toBeNull();
   expect(f.calls.some(call => call.path.endsWith('/retire'))).toBe(false);
 });
 test('Basic disclosure exposes zero/unit/basis and observed sets; populated values survive Review Back', async () => {
   await mount(); await draft();
-  await tap('Enter a known load, including zero');
-  await type('Exercise 1 load value', '0'); await tap('lb'); await tap('assistance');
-  await tap('Show optional details for exercise 1'); await tap('Add observed set to exercise 1');
-  await type('Set 1 repetitions', '8');
-  const unknowns = screen.getAllByText('I confirm the load is unknown');
+  await tap('Enter weight');
+  await type('Exercise 1 weight (kg)', '0'); await tap('lb');
+  await tap('Add sets, time or distance'); await tap('Add a set');
+  await type('Set 1 reps', '8');
+  const unknowns = screen.getAllByText('I don’t remember');
   await act(async () => { await fireEvent.press(unknowns[1]); });
-  await tap('Review activity');
-  expect(screen.getByText(/reported value 0 lb; basis: assistance/)).toBeTruthy();
-  expect(screen.getByText('Repetitions: 8')).toBeTruthy();
-  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit draft')); });
-  expect(screen.getByLabelText('Set 1 repetitions').props.value).toBe('8');
+  await tap('Review');
+  expect(screen.getByText(/0 lb/)).toBeTruthy();
+  expect(screen.getByText('Set 1 · 8 reps · Weight not remembered')).toBeTruthy();
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit')); });
+  expect(screen.getByLabelText('Set 1 reps').props.value).toBe('8');
 });
 test('pending removes navigation/new intent controls; unknown offers only original retry and no certainty guarantee', async () => {
   const pending = deferred<ActivityEntry>(); const f = await mount({ pending });
-  await draft(); await tap('Review activity');
+  await draft(); await tap('Review');
   await act(async () => { await fireEvent.press(screen.getByText('Save activity')); });
   expect(f.writes()).toHaveLength(1);
   expect(screen.queryByTestId('a-back')).toBeNull(); expect(screen.queryByText('Log activity')).toBeNull();
   expect(screen.queryByText('Save activity')).toBeNull();
   await act(async () => { pending.reject({ status: 503, code: 'unavailable' }); });
-  expect(screen.getByText('Retry original entry request')).toBeTruthy();
+  expect(screen.getByText('Try again')).toBeTruthy();
   expect(screen.queryByTestId('a-back')).toBeNull();
-  expect(screen.queryByText(/won.t be saved twice/)).toBeNull();
+  expect(screen.getByText(/won.t be saved twice/)).toBeTruthy();
+  expect(f.close).not.toHaveBeenCalled(); await tap('Leave without confirming'); expect(f.close).toHaveBeenCalledTimes(1);
+  expect(f.writes()).toHaveLength(1);
 });
-test('failed calendar read never exposes setup; log action stays visibly disabled with a reason', async () => {
+test('failed calendar read never exposes setup or logging, and offers a fresh read', async () => {
   const f = await mount({ calendarFailure: true });
-  expect(screen.queryByText('Set up Activity calendar')).toBeNull();
-  expect(screen.getByText('Log activity')).toBeTruthy();
-  expect(screen.getByTestId('activity-log').props.accessibilityState.disabled).toBe(true);
-  await act(async () => { await fireEvent.press(screen.getByTestId('activity-log')); });
-  expect(f.writes()).toHaveLength(0); expect(screen.queryByText('Edit activity draft')).toBeNull();
+  expect(screen.queryByText('Set up Activity')).toBeNull(); expect(screen.queryByTestId('activity-log')).toBeNull();
+  expect(screen.getByText('Your activity didn’t load. Try again. Nothing you logged is affected.')).toBeTruthy();
+  const reads = f.calls.filter(call => call.path.endsWith('/calendar')).length;
+  await tap('Try again');
+  expect(f.calls.filter(call => call.path.endsWith('/calendar'))).toHaveLength(reads + 1); expect(f.writes()).toHaveLength(0);
+});
+test('Activity opens on today in the saved time zone without a typed date', async () => {
+  const f = await mount();
+  const today = localDateAt(new Date().toISOString(), calendar.timeZone)!;
+  expect(f.calls.some(call => call.path.endsWith('/entries'))).toBe(true);
+  expect(activityPresentation(f.context).getSnapshot().selectedDate).toBe(today);
+  expect(screen.queryByText('Next day')).toBeNull(); expect(screen.getByText('Nothing logged for this day.')).toBeTruthy();
+  await tap('Previous day'); expect(screen.getByText('Next day')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+});
+test('leaving the app keeps a typed draft and an unconfirmed save; the retry sends the original request once', async () => {
+  const pending = deferred<ActivityEntry>(), f = await mount({ pending }); await draft();
+  await act(async () => { await f.context.activity.background(); });
+  expect(screen.getByTestId('activity-review')).toBeTruthy();
+  await tap('Review'); await act(async () => { await fireEvent.press(screen.getByText('Save activity')); });
+  await act(async () => { await f.context.activity.background(); pending.reject({ status: 0, code: 'network_unavailable', effectUnknown: true }); });
+  await act(async () => { await f.context.activity.background(); });
+  const keys = f.keyCount(); await tap('Try again');
+  expect(f.writes()).toHaveLength(2); expect(f.writes()[1]).toEqual(f.writes()[0]); expect(f.keyCount()).toBe(keys);
+});
+test('Advanced shows and keeps how a weight was counted', async () => {
+  const f = fixture(); await render(renderer({ ...f.context, appMode: 'advanced' })); await act(async () => {}); await draft();
+  await tap('Enter weight'); await type('Exercise 1 weight (kg)', '0'); await tap('lb'); await tap('Assistance'); await tap('Review');
+  expect(screen.getByText('0 lb assistance')).toBeTruthy();
 });
 test('authoritative null calendar requires zone review and explicit confirmation before logging', async () => {
   const f = await mount({ calendar: null });
-  await tap('Set up Activity calendar'); await type('IANA time zone', 'America/New_York');
-  expect(f.writes()).toHaveLength(0); expect(screen.queryByText('Confirm Activity calendar')).toBeNull();
-  await tap('Review calendar zone'); expect(f.writes()).toHaveLength(0);
-  await tap('Confirm Activity calendar'); expect(f.writes()).toHaveLength(1);
+  await tap('Set up Activity'); await type('Time zone', 'America/New_York');
+  expect(f.writes()).toHaveLength(0); expect(screen.queryByText('Confirm time zone')).toBeNull();
+  await tap('Use this time zone'); expect(f.writes()).toHaveLength(0);
+  await tap('Confirm time zone'); expect(f.writes()).toHaveLength(1);
   expect(f.writes()[0]).toMatchObject({ path: '/v1/activity/calendar', body: { timeZone: 'America/New_York', confirmed: true } });
 });
 test('saved then failed detail read retains actual receipt and reports latest detail unavailable', async () => {
-  const f = await mount({ failedDetail: true }); await draft(); await tap('Review activity'); await tap('Save activity');
-  expect(screen.getByText('Saved: entry entry-one, revision 1.')).toBeTruthy();
-  expect(screen.getByText('Saved; latest detail unavailable. The save receipt below is retained.')).toBeTruthy();
-  expect(f.writes()).toHaveLength(1); expect(screen.queryByText('Retry original entry request')).toBeNull();
+  const f = await mount({ failedDetail: true }); await draft(); await tap('Review'); await tap('Save activity');
+  expect(screen.getByText('Saved to Tue, Nov 10.')).toBeTruthy();
+  expect(screen.getByText('Saved, but the latest details didn’t load.')).toBeTruthy();
+  expect(f.writes()).toHaveLength(1); expect(screen.queryByText('Try again')).toBeNull();
 });
 test.each([false, true])('malformed receipt retains original controller unknown custody and exact retry confirms once (edit=%s)', async correction => {
-  const f = await mount({ mismatch: correction ? 'PATCH' : 'POST' }); await draft(); await tap('Review activity');
-  if (correction) { await tap('Save activity'); await tap('Correct activity'); await tap('Review activity'); }
+  const f = await mount({ mismatch: correction ? 'PATCH' : 'POST' }); await draft(); await tap('Review');
+  if (correction) { await tap('Save activity'); await tap('Edit'); await tap('Review'); }
   const controller = f.context.activity.controller;
   const issuedTarget = controller.getState().editTarget;
   expect(issuedTarget).toEqual(correction ? { id: 'entry-one', expectedRevision: 1 } : null);
@@ -228,56 +265,54 @@ test.each([false, true])('malformed receipt retains original controller unknown 
     error: { code: 'activity_receipt_unconfirmed', originalEffectUnknown: true } });
   expect(pending.key).toBe(original.key); expect(pending.target).toEqual(issuedTarget);
   expect(original.body).toEqual(correction ? { ...pending.payload, expectedRevision: issuedTarget!.expectedRevision } : pending.payload);
-  expect(screen.getByText('Retry original entry request')).toBeTruthy();
-  expect(screen.queryByText(/Integrity unavailable:/)).toBeNull(); expect(screen.queryByText(/Saved: entry/)).toBeNull();
+  expect(screen.getByText('Try again')).toBeTruthy();
+  expect(screen.queryByText(/couldn’t match the reply/)).toBeNull(); expect(screen.queryByText(/^Saved to/)).toBeNull();
   expect(screen.queryByTestId('a-back')).toBeNull(); expect(screen.queryByText('Log activity')).toBeNull();
-  expect(screen.queryByText('Save activity')).toBeNull(); expect(screen.queryByText('Correct activity')).toBeNull();
+  expect(screen.queryByText('Save activity')).toBeNull(); expect(screen.queryByText('Edit')).toBeNull();
   expect(confirmations).toBe(0); expect(f.close).not.toHaveBeenCalled();
   const writes = f.writes().length, keys = f.keyCount();
   await f.unmount(); const remount = await render(renderer(f.context)); await act(async () => {});
-  expect(controller.getState().pending).toEqual(pending); expect(screen.getByText('Retry original entry request')).toBeTruthy();
-  await tap('Retry original entry request');
+  expect(controller.getState().pending).toEqual(pending); expect(screen.getByText('Try again')).toBeTruthy();
+  await tap('Try again');
   expect(f.writes()).toHaveLength(writes + 1); expect(f.writes().at(-1)).toEqual(original); expect(f.keyCount()).toBe(keys);
   expect(JSON.stringify(f.writes().at(-1)!.body)).toBe(originalBody);
   expect(controller.getState()).toMatchObject({ phase: 'saved', pending: null });
   expect(controller.getState().saved).toEqual(f.receipt());
-  expect(screen.getByText(`Entry entry-one; revision ${correction ? 2 : 1}; status recorded`)).toBeTruthy();
-  expect(screen.queryByText('Retry original entry request')).toBeNull(); expect(confirmations).toBe(1);
+  expectDetail(f.context, 'entry-one', correction ? 2 : 1, 'recorded');
+  expect(screen.queryByText('Try again')).toBeNull(); expect(confirmations).toBe(1);
   await expect(controller.retryUnknown()).rejects.toThrow('unknown_retry_unavailable');
   expect(f.writes()).toHaveLength(writes + 1); expect(confirmations).toBe(1);
   subscription.remove(); await remount.unmount();
 });
 test('real renderer reattachment keeps distinct B detail, confirmable B void review and a later A correction editor', async () => {
-  const f = await mount(); await draft(); await tap('Review activity'); await tap('Save activity');
+  const f = await mount(); await draft(); await tap('Review'); await tap('Save activity');
   const b = { ...f.receipt(), id: 'entry-two', draftId: 'distinct-draft-two', revision: 7 }; f.seed(b);
-  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Activity date')); });
-  await tap('Load date');
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Activity')); });
+  await openDay();
   await act(async () => { await fireEvent.press(screen.getByTestId('activity-entry-entry-two')); });
-  expect(screen.getByText('Entry entry-two; revision 7; status recorded')).toBeTruthy();
+  expectDetail(f.context, 'entry-two', 7, 'recorded');
   await f.unmount(); const detailView = await render(renderer(f.context)); await act(async () => {});
-  expect(screen.getByText('Entry entry-two; revision 7; status recorded')).toBeTruthy();
-  expect(screen.queryByText('Entry entry-one; revision 1; status recorded')).toBeNull();
-  await tap('Review void');
-  expect(screen.getByText('Freshly read entry entry-two, revision 7')).toBeTruthy();
+  expectDetail(f.context, 'entry-two', 7, 'recorded');
+  await tap('Remove');
+  expect(activityPresentation(f.context).getSnapshot().consumer!.voidIntent).toMatchObject({ phase: 'review', entry: { id: 'entry-two', revision: 7 } });
   await detailView.unmount(); const voidView = await render(renderer(f.context)); await act(async () => {});
-  expect(screen.getByText('Freshly read entry entry-two, revision 7')).toBeTruthy();
-  expect(screen.getByText('Confirm void activity')).toBeTruthy(); expect(f.writes()).toHaveLength(1);
-  await tap('Confirm void activity');
+  expect(activityPresentation(f.context).getSnapshot().consumer!.voidIntent).toMatchObject({ phase: 'review', entry: { id: 'entry-two', revision: 7 } });
+  expect(screen.getByText('Remove activity')).toBeTruthy(); expect(f.writes()).toHaveLength(1);
+  await tap('Remove activity');
   expect(f.writes()[1]).toMatchObject({ path: '/v1/activity/entries/entry-two/void', body: { expectedRevision: 7 } });
-  expect(screen.getByText('Entry entry-two; revision 8; status voided')).toBeTruthy();
-  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Activity date')); });
+  expectDetail(f.context, 'entry-two', 8, 'voided');
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Activity')); });
   await act(async () => { await fireEvent.press(screen.getByTestId('activity-entry-entry-one')); });
-  await tap('Correct activity');
+  await tap('Edit');
   const originalDraft = f.context.activity.controller.getState();
   expect(originalDraft.editTarget).toEqual({ id: 'entry-one', expectedRevision: 1 });
   await voidView.unmount(); await render(renderer(f.context)); await act(async () => {});
-  expect(screen.getByText('Edit activity draft')).toBeTruthy(); expect(screen.getByText('Review activity')).toBeTruthy();
-  expect(screen.queryByText('Entry entry-two; revision 8; status voided')).toBeNull();
+  expect(screen.getByText('Edit activity')).toBeTruthy(); expect(screen.getByText('Review')).toBeTruthy();
   expect(f.context.activity.controller.getState()).toEqual(originalDraft);
   expect(activityPresentation(f.context).getSnapshot().route).toBe('editor');
-  await tap('Review activity'); await tap('Save activity');
+  await tap('Review'); await tap('Save activity');
   expect(f.writes()[2]).toMatchObject({ path: '/v1/activity/entries/entry-one', method: 'PATCH', body: { expectedRevision: 1 } });
-  expect(screen.getByText('Entry entry-one; revision 2; status recorded')).toBeTruthy();
+  expectDetail(f.context, 'entry-one', 2, 'recorded');
 });
 test('actual root Back calls close; the retained detached and expired callbacks remain inert', async () => {
   const f = await mount(); const oldBack = pressHandler(screen.getByTestId('a-back'), 'Back');
@@ -290,53 +325,53 @@ test('actual root Back calls close; the retained detached and expired callbacks 
 });
 test('same-binding remount retains original unknown controller; same-account replacement cannot expose it', async () => {
   const pending = deferred<ActivityEntry>(), f = await mount({ pending });
-  await draft(); await tap('Review activity');
+  await draft(); await tap('Review');
   await act(async () => { await fireEvent.press(screen.getByText('Save activity')); });
   await f.unmount();
   const remount = await render(renderer(f.context)); await act(async () => {});
   await act(async () => { pending.reject({ status: 503 }); });
-  expect(screen.getByText('Retry original entry request')).toBeTruthy(); expect(f.writes()).toHaveLength(1);
+  expect(screen.getByText('Try again')).toBeTruthy(); expect(f.writes()).toHaveLength(1);
   f.expire(); const next = fixture();
   await remount.rerender(renderer(next.context)); await act(async () => {});
-  expect(screen.queryByText('Retry original entry request')).toBeNull();
+  expect(screen.queryByText('Try again')).toBeNull();
   expect(next.writes()).toHaveLength(0); expect(f.writes()).toHaveLength(1);
 });
 
 test('deferred real speech startup survives actual unmount/remount and fresh Stop/transcript/edit/review controls complete once', async () => {
   const speech = deferredSpeech(), f = await mount({ speech: speech.port });
-  await type('Civil date (YYYY-MM-DD)', '2026-11-10'); await tap('Load date');
-  const oldStart = control('Use existing speech input'), oldBack = control('Back to Today');
-  await tap('Use existing speech input');
+  await openDay();
+  const oldStart = control('Log by voice'), oldBack = control('Back to Today');
+  await tap('Log by voice');
   const controller = f.context.activity.controller, capture = controller.getState(), keys = f.keyCount();
   expect(capture).toMatchObject({ phase: 'capture', sessionId: 'renderer-speech-one' });
-  expect(screen.getByText(/Waiting for the current Activity operation/)).toBeTruthy();
-  expect(screen.queryByText('Stop speech')).toBeNull(); expect(f.writes()).toHaveLength(0);
+  expect(screen.getByText('Loading…')).toBeTruthy();
+  expect(screen.queryByText('Stop')).toBeNull(); expect(f.writes()).toHaveLength(0);
   await f.unmount(); const remount = await render(renderer(f.context)); await act(async () => {});
   await act(async () => { speech.starting.resolve('renderer-speech-one'); });
   expect(activityPresentation(f.context).getSnapshot().route).toBe('speech');
   expect(controller.getState().context).toEqual(capture.context); expect(controller.getState().epoch).toBe(capture.epoch);
-  expect(screen.getByRole('button', { name: 'Stop speech' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
   await act(async () => { oldStart(); oldBack(); });
   expect(speech.calls.starts).toEqual(['en-US']); expect(f.keyCount()).toBe(keys); expect(f.close).not.toHaveBeenCalled();
-  const oldStop = control('Stop speech'); await remount.unmount();
+  const oldStop = control('Stop'); await remount.unmount();
   const stopView = await render(renderer(f.context)); await act(async () => {});
   await act(async () => { oldStop(); }); expect(speech.calls.stops).toBe(0);
-  await tap('Stop speech'); expect(speech.calls.stops).toBe(1);
+  await tap('Stop'); expect(speech.calls.stops).toBe(1);
   expect(controller.getState().phase).toBe('transcriptReview');
-  expect(screen.getByLabelText('Final transcript to review').props.value).toBe('press unknown load');
-  const oldAccept = control('Accept reviewed transcript'); await stopView.unmount();
+  expect(screen.getByLabelText('What we heard').props.value).toBe('press unknown load');
+  const oldAccept = control('Continue'); await stopView.unmount();
   await render(renderer(f.context)); await act(async () => {});
   await act(async () => { oldAccept(); oldStop(); oldStart(); });
   expect(controller.getState().phase).toBe('transcriptReview'); expect(speech.calls.accepts).toHaveLength(0);
-  await type('Final transcript to review', 'press unknown load'); await tap('Accept reviewed transcript');
-  expect(screen.getByText('Edit activity draft')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+  await type('What we heard', 'press unknown load'); await tap('Continue');
+  expect(screen.getByTestId('activity-review')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
   expect(controller.getState()).toMatchObject({ phase: 'structuredReview', epoch: capture.epoch,
     result: { context: capture.context, candidate: { source: 'nativeSpeech', performedConfirmed: false } } });
-  await tap('Enter a known load, including zero'); await type('Exercise 1 load value', '0');
-  await tap('lb'); await tap('assistance'); await tap('Review activity');
-  expect(screen.getByText(/reported value 0 lb; basis: assistance/)).toBeTruthy(); expect(f.writes()).toHaveLength(0);
+  await tap('Enter weight'); await type('Exercise 1 weight (kg)', '0');
+  await tap('lb'); await tap('Review');
+  expect(screen.getByText(/0 lb/)).toBeTruthy(); expect(f.writes()).toHaveLength(0);
   await tap('Save activity');
-  expect(screen.getByText('Entry entry-one; revision 1; status recorded')).toBeTruthy(); expect(f.writes()).toHaveLength(1);
+  expectDetail(f.context, 'entry-one', 1, 'recorded'); expect(f.writes()).toHaveLength(1);
   expect(f.writes()[0].body).toMatchObject({ source: 'nativeSpeech', draftId: capture.context!.draftId,
     performedConfirmed: true, date: { localDate: '2026-11-10', capturedAt: capture.context!.capturedAt, confirmed: true } });
   expect(controller.getState().saved).toEqual(f.receipt());
@@ -344,7 +379,7 @@ test('deferred real speech startup survives actual unmount/remount and fresh Sto
 });
 test.each(['failure', 'unbound', 'background', 'dispose'] as const)('deferred speech %s stays cancelled with no fabricated Stop/review/save controls after remount', async boundary => {
   const speech = deferredSpeech(), f = await mount({ speech: speech.port });
-  const oldStart = control('Use existing speech input'); await tap('Use existing speech input');
+  const oldStart = control('Log by voice'); await tap('Log by voice');
   await f.unmount(); await render(renderer(f.context)); await act(async () => {});
   await act(async () => {
     if (boundary === 'background') await f.context.activity.background();
@@ -353,32 +388,32 @@ test.each(['failure', 'unbound', 'background', 'dispose'] as const)('deferred sp
     else speech.starting.resolve(boundary === 'unbound' ? 'different-speech-session' : 'renderer-speech-one');
   });
   expect(f.context.activity.controller.getState()).toMatchObject({ phase: 'cancelled', sessionId: null, context: null, result: null });
-  expect(screen.getByText(/Speech input ended without a reviewable transcript/)).toBeTruthy();
-  expect(screen.queryByText('Stop speech')).toBeNull(); expect(screen.queryByText('Accept reviewed transcript')).toBeNull();
+  expect(screen.getByText(/We didn’t catch that/)).toBeTruthy();
+  expect(screen.queryByText('Stop')).toBeNull(); expect(screen.queryByText('Continue')).toBeNull();
   expect(screen.queryByText('Save activity')).toBeNull(); expect(f.writes()).toHaveLength(0);
   await act(async () => { oldStart(); }); expect(speech.calls.starts).toEqual(['en-US']);
   expect(speech.calls.stops).toBe(0); expect(speech.calls.accepts).toHaveLength(0);
   if (boundary !== 'dispose') {
-    await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Discard unsaved input')); });
-    await tap('Load Activity calendar'); await tap('Log activity');
+    await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Cancel')); });
+    await tap('Log activity');
     const unrelated = f.context.activity.controller.getState();
     await act(async () => { speech.lateFinal(); oldStart(); });
-    expect(screen.getByText('Edit activity draft')).toBeTruthy(); expect(f.context.activity.controller.getState()).toEqual(unrelated);
-    expect(screen.queryByLabelText('Final transcript to review')).toBeNull();
+    expect(screen.getByTestId('activity-review')).toBeTruthy(); expect(f.context.activity.controller.getState()).toEqual(unrelated);
+    expect(screen.queryByLabelText('What we heard')).toBeNull();
     expect(screen.queryByText('old private speech')).toBeNull(); expect(speech.calls.starts).toEqual(['en-US']);
   }
 });
 test.each(['renderer-activity-one', 'renderer-activity-two'])('replacement root with generation %s never adopts deferred old capture or late private results', async sessionGeneration => {
   const speech = deferredSpeech(), f = await mount({ speech: speech.port });
-  const oldStart = control('Use existing speech input'), oldBack = control('Back to Today');
-  await tap('Use existing speech input'); await f.unmount(); f.expire();
+  const oldStart = control('Log by voice'), oldBack = control('Back to Today');
+  await tap('Log by voice'); await f.unmount(); f.expire();
   const next = fixture({ sessionGeneration }); await render(renderer(next.context)); await act(async () => {}); await draft();
   const unrelated = next.context.activity.controller.getState();
   await act(async () => { speech.starting.resolve('renderer-speech-one'); speech.lateFinal(); oldStart(); oldBack(); });
   expect(activityPresentation(f.context).getSnapshot().available).toBe(false);
   expect(activityPresentation(f.context).getSnapshot().consumer).toBeNull();
-  expect(next.context.activity.controller.getState()).toEqual(unrelated); expect(screen.getByText('Edit activity draft')).toBeTruthy();
-  expect(screen.queryByText('Stop speech')).toBeNull(); expect(screen.queryByLabelText('Final transcript to review')).toBeNull();
+  expect(next.context.activity.controller.getState()).toEqual(unrelated); expect(screen.getByTestId('activity-review')).toBeTruthy();
+  expect(screen.queryByText('Stop')).toBeNull(); expect(screen.queryByLabelText('What we heard')).toBeNull();
   expect(screen.queryByText('old private speech')).toBeNull(); expect(next.writes()).toHaveLength(0); expect(f.writes()).toHaveLength(0);
   expect(speech.calls.starts).toEqual(['en-US']); expect(speech.calls.stops).toBe(0); expect(speech.calls.accepts).toHaveLength(0);
   expect(f.close).not.toHaveBeenCalled(); expect(next.close).not.toHaveBeenCalled();

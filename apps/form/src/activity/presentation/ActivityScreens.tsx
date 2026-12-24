@@ -1,12 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { AccountRow, Gutter, Nav, Notice, PlainAction, PrimaryAction, RowGroup, Screen, Subtitle, TextAnswer, Title, Txt } from '../../features/shared/ui';
 import { t } from '../../features/shared/tokens';
 import type { ActivityEntry, ActivityItemInput } from '../contracts';
 import type { ActivityDraft, DraftItem, DraftLoad } from '../drafts/model';
-import { loadText } from '../screens/model';
-import { parseCivilDate, validTimeZone } from '../drafts/dates';
-import { sameValue } from './draftEditing';
+import { ACTIVITY_COPY, distanceText, durationText, formatCivilDate, loadText, paceText, relativeDayLabel, speedText, streakPresentation, zoneName } from '../screens/model';
+import { addCivilDays, localDateAt, parseCivilDate, validTimeZone } from '../drafts/dates';
 import { failureText, pendingChannels, type ActivityActions, type ActivitySnapshot } from './presentation';
 
 export function ActivityAction({ label, onPress, reason, busy, secondary, id }: {
@@ -14,7 +13,7 @@ export function ActivityAction({ label, onPress, reason, busy, secondary, id }: 
 }) {
   const disabled = !!reason || !!busy;
   return <View accessible={disabled} accessibilityLabel={disabled ? label : undefined}
-    accessibilityHint={disabled ? reason ?? 'Wait for the current request.' : undefined}
+    accessibilityHint={disabled ? reason ?? 'Wait a moment.' : undefined}
     accessibilityState={{ disabled, busy: !!busy }} style={{ gap: t.space.s4 }}>
     {secondary ? <PlainAction label={label} captureId={id} disabled={disabled} onPress={() => { if (!disabled) onPress(); }} chevron={null} />
       : <PrimaryAction label={label} captureId={id} disabled={disabled} loading={busy} onPress={() => { if (!disabled) onPress(); }} />}
@@ -26,129 +25,127 @@ export function ActivityFrame({ title, back, onBack, children }: { title: string
     <Gutter style={{ gap: t.space.s16 }}><Title text={title} />{children}</Gutter>
   </Screen>;
 }
+const UNCONFIRMED: Record<string, string> = {
+  entry: ACTIVITY_COPY.unknownSave,
+  void: 'We couldn’t confirm this was removed. Try again.',
+  calendar: 'We couldn’t confirm your time zone was saved. Try again.',
+};
 export function ActivityStatus({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
   const state = snapshot.consumer;
-  if (!snapshot.available || !state) return <Notice announce kind="warning" text={snapshot.notice ?? 'The account session changed. This Activity view is unavailable.'} />;
+  if (!snapshot.available || !state) return <Notice announce kind="warning" text={snapshot.notice ?? 'You’ve been signed out. Sign in again to see your activity.'} />;
   const channels = pendingChannels(state);
+  const lost = snapshot.integrityUnavailable || snapshot.custodyUnavailable;
+  const unresolved = lost || channels.some(channel => !channelSaving(state, channel));
   return <>
-    {snapshot.notice ? <Notice announce kind={snapshot.integrityUnavailable || snapshot.custodyUnavailable ? 'warning' : 'info'} text={snapshot.notice} /> : null}
-    {snapshot.busy && channels.length === 0 ? <Notice announce kind="info" text="Waiting for the current Activity operation. Navigation is temporarily unavailable." /> : null}
+    {snapshot.notice ? <Notice announce kind={lost ? 'warning' : 'info'} text={snapshot.notice} /> : null}
+    {snapshot.busy && channels.length === 0 ? <Txt role="body" tone="secondary">Loading…</Txt> : null}
     {(state.draft.phase === 'saved' || state.voidIntent.phase === 'voided') && snapshot.receipt && snapshot.route !== 'detail' && !snapshot.integrityUnavailable
-      ? <ActivityAction label="Show saved server receipt" busy={snapshot.busy} onPress={() => { void actions.showReceipt(); }} /> : null}
-    {channels.map(channel => {
-      const phase = channel === 'entry' ? state.draft.phase : channel === 'void' ? state.voidIntent.phase
-        : channel === 'calendar' ? state.calendarIntent.phase : channel === 'schedule' ? state.scheduleIntent.phase
-          : channel === 'personal-create' ? state.personalCreateIntent.phase : state.personalChangeIntent.phase;
-      return <View key={channel} style={{ gap: t.space.s8 }}>
-        <Notice announce kind="warning" text={phase === 'saving' ? `Waiting for the ${channel} request. Navigation and new intents are unavailable.`
-          : `The ${channel} outcome is unknown. Only the retained original intent may be retried while its controller survives. Backgrounding, disposal or restart can lose this recovery.`} />
-        {phase === 'unknown' && !snapshot.integrityUnavailable && !snapshot.custodyUnavailable
-          ? <ActivityAction label={`Retry original ${channel} request`} onPress={() => { void actions.retry(channel); }}
-            busy={snapshot.busy} reason={channels.length !== 1 ? 'Multiple unresolved command channels need their owning flow.' : null} /> : null}
-      </View>;
-    })}
-    {state.draft.phase === 'rejected' || state.draft.phase === 'stale'
-      ? <Notice announce kind="warning" text={failureText(state.draft.error?.code)} /> : null}
-    {state.draft.phase === 'unknown' && state.draft.error?.code === 'activity_persistability_unavailable'
-      ? <Notice kind="warning" text={failureText(state.draft.error.code)} /> : null}
+      ? <ActivityAction label="Show saved activity" busy={snapshot.busy} onPress={() => { void actions.showReceipt(); }} /> : null}
+    {channels.map(channel => <View key={channel} style={{ gap: t.space.s8 }}>
+      {channelSaving(state, channel) ? <Txt role="body" tone="secondary">Saving…</Txt> : <>
+        <Notice announce kind="warning" text={UNCONFIRMED[channel] ?? 'We couldn’t confirm your last change. Try again.'} />
+        {!lost ? <ActivityAction label="Try again" id={`activity-retry-${channel}`} onPress={() => { void actions.retry(channel); }}
+          busy={snapshot.busy} reason={channels.length !== 1 ? 'More than one change is waiting. Go back and open Activity again.' : null} /> : null}
+      </>}
+    </View>)}
+    {unresolved ? <View style={{ gap: t.space.s4 }}>
+      <ActivityAction secondary label="Leave without confirming" id="activity-leave" busy={snapshot.busy} onPress={() => { actions.leaveUnconfirmed(); }} />
+      <Txt role="meta" tone="secondary">If you leave, check that day’s activity before you log it again.</Txt>
+    </View> : null}
+    {!snapshot.notice && (state.draft.phase === 'rejected' || state.draft.phase === 'stale')
+      ? <Notice announce kind="warning" text={state.draft.phase === 'stale' && state.draft.editTarget === null
+        ? ACTIVITY_COPY.duplicateDraft : failureText(state.draft.error?.code, state.draft.error?.status)} /> : null}
     {(state.draft.phase === 'stale' && state.draft.editTarget !== null) || state.voidIntent.phase === 'stale'
-      ? <ActivityAction secondary label="Load fresh review" onPress={() => { void actions.freshReview(); }} /> : null}
-    {state.draft.phase === 'stale' && state.draft.editTarget === null
-      ? <Notice kind="warning" text="This create intent was rejected as conflicting. No entry-target or receipt-lookup interface is available for a fresh review here. Do not replace it with a manual resend." /> : null}
+      ? <ActivityAction secondary label="Load the latest version" onPress={() => { void actions.freshReview(); }} /> : null}
   </>;
 }
-export function draftLoadText(load: DraftLoad): string {
-  if (load.state === 'missing') return 'Missing — choose a load disposition before saving';
-  const text = loadText(load) ?? '';
-  if (load.state === 'knownValue') return `${text}; reported value ${load.value} ${load.unit}; basis: ${load.basis}`;
-  if (load.state === 'notApplicable') return `${text}; not applicable: ${load.reason}`;
-  return `${text}; explicitly confirmed unknown`;
+function channelSaving(state: NonNullable<ActivitySnapshot['consumer']>, channel: string): boolean {
+  const phase = channel === 'entry' ? state.draft.phase : channel === 'void' ? state.voidIntent.phase
+    : channel === 'calendar' ? state.calendarIntent.phase : channel === 'schedule' ? state.scheduleIntent.phase
+      : channel === 'personal-create' ? state.personalCreateIntent.phase : state.personalChangeIntent.phase;
+  return phase === 'saving';
 }
-function Metrics({ item }: { item: Pick<ActivityItemInput, 'durationSeconds' | 'distance' | 'pace' | 'speed'> }) {
-  return <>
-    {item.durationSeconds !== undefined ? <Txt role="body">{`Duration: ${item.durationSeconds} seconds`}</Txt> : null}
-    {item.distance ? <Txt role="body">{`Distance: ${item.distance.value} ${item.distance.unit}`}</Txt> : null}
-    {item.pace ? <Txt role="body">{`Pace: ${item.pace.secondsPerUnit} seconds per ${item.pace.unit}`}</Txt> : null}
-    {item.speed ? <Txt role="body">{`Speed: ${item.speed.value} ${item.speed.unit}`}</Txt> : null}
-  </>;
+export const kindText = (kind: ActivityEntry['kind']) => kind === 'workout' ? 'Workout' : 'Exercise snack';
+type Metrics = Pick<ActivityItemInput, 'durationSeconds' | 'distance' | 'pace' | 'speed'>;
+function metricsText(item: Metrics): string[] {
+  return [durationText(item.durationSeconds), item.distance ? distanceText(item.distance) : null,
+    item.pace ? paceText(item.pace) : null, item.speed ? speedText(item.speed) : null].filter((part): part is string => !!part);
+}
+const weightText = (load: DraftLoad) => loadText(load) ?? 'Weight not chosen yet';
+export function exerciseName(item: ActivityEntry['items'][number] | DraftItem): string {
+  if ('snapshot' in item) return item.snapshot.name;
+  if (!('state' in item.exercise)) return 'Exercise';
+  return item.exercise.state === 'selected' ? item.exercise.snapshot.name : item.exercise.mention || 'No exercise chosen';
 }
 export function ActivityValues({ value }: { value: ActivityDraft | ActivityEntry }) {
   return <>
-    <RowGroup heading="Date and capture provenance">
-      <AccountRow label="Activity date" value={value.date?.localDate ?? 'Unresolved'} />
-      <AccountRow label="Activity zone" value={value.date?.timeZone ?? 'Unavailable'} />
-      <AccountRow label="Date source" value={value.date?.source ?? 'Unresolved'} />
-      <AccountRow label="Captured at" value={value.date?.capturedAt ?? 'Unavailable'} />
-      <AccountRow label="Frozen reference date" value={value.date?.referenceLocalDate ?? 'Unavailable'} last />
+    <RowGroup>
+      <AccountRow label="Day" value={value.date ? formatCivilDate(value.date.localDate, { long: true }) : 'Not chosen'} />
+      <AccountRow label="Type" value={kindText(value.kind)} last />
     </RowGroup>
-    <Txt role="body">{`Kind: ${value.kind}; source: ${value.source}; draft: ${value.draftId}`}</Txt>
-    <Txt role="meta" tone="secondary">Capture provenance is device-observed context, not authoritative subject-today evidence.</Txt>
-    {value.items.map((raw, index) => {
-      const draft = 'state' in raw.exercise;
-      const item = raw as DraftItem;
-      const snapshot = 'snapshot' in raw ? raw.snapshot : item.exercise.state === 'selected' ? item.exercise.snapshot : null;
-      const ref = draft ? item.exercise.state === 'selected' ? item.exercise.ref : null : (raw as ActivityItemInput).exercise;
-      return <View key={raw.id} style={{ gap: t.space.s8 }}>
-        <Subtitle text={`${index + 1}. ${snapshot?.name ?? (item.exercise.state !== 'selected' ? item.exercise.mention : 'Unresolved exercise')}`} />
-        <Txt role="meta">{`Item: ${raw.id}; exercise: ${ref ? `${ref.source}/${ref.id}${ref.source === 'personal' ? ` revision ${ref.revision}` : ''}` : 'unresolved'}`}</Txt>
-        {snapshot ? <>
-          <Txt role="body">{snapshot.description || 'No description reported'}</Txt>
-          <Txt role="meta">{`Movement: ${snapshot.movement ?? 'unspecified'}; measurement: ${snapshot.measurementType}; kind: ${snapshot.kind}; load applicability: ${snapshot.loadApplicability}; load label: ${snapshot.loadLabel ?? 'none'}`}</Txt>
-          <Txt role="meta">{`Guidance: ${snapshot.guidance}; cues: ${snapshot.cueStatus}; safety assessment: ${snapshot.safetyAssessment}`}</Txt>
-        </> : null}
-        <Txt role="body">{`Load: ${draftLoadText(raw.load)}`}</Txt>
-        {raw.reportedSetCount !== undefined ? <Txt role="body">{`Reported set count: ${raw.reportedSetCount}`}</Txt> : null}
-        {(raw.sets ?? []).map((set, setIndex) => <View key={set.id}>
-          <Txt role="body">{`Set ${setIndex + 1} (${set.id}): ${draftLoadText(set.load)}`}</Txt>
-          {set.repetitions !== undefined ? <Txt role="body">{`Repetitions: ${set.repetitions}`}</Txt> : null}
-          {set.durationSeconds !== undefined ? <Txt role="body">{`Set duration: ${set.durationSeconds} seconds`}</Txt> : null}
-        </View>)}
-        <Metrics item={raw} />
-        {raw.splitCoverage ? <Txt role="body">{`Split coverage: ${raw.splitCoverage}`}</Txt> : null}
-        {(raw.splits ?? []).map(split => <View key={split.id}>
-          <Txt role="body">{`Split ${split.sequence} (${split.id})`}</Txt><Metrics item={split} />
-        </View>)}
-      </View>;
-    })}
-    {'acknowledgedIssues' in value ? value.acknowledgedIssues.map((issue, index) => <Txt role="body" key={index}>{`Acknowledged: ${issue.fieldPath} — ${issue.code}`}</Txt>) : null}
+    {value.items.map(item => <View key={item.id} style={{ gap: t.space.s4 }}>
+      <Txt role="sectionTitle">{exerciseName(item)}</Txt>
+      <Txt role="body">{[item.reportedSetCount !== undefined ? `${item.reportedSetCount} ${item.reportedSetCount === 1 ? 'set' : 'sets'}` : null,
+        weightText(item.load), ...metricsText(item)].filter(Boolean).join(' · ')}</Txt>
+      {(item.sets ?? []).map((set, index) => <Txt role="body" key={set.id}>{[`Set ${index + 1}`,
+        set.repetitions !== undefined ? `${set.repetitions} ${set.repetitions === 1 ? 'rep' : 'reps'}` : null,
+        durationText(set.durationSeconds), weightText(set.load)].filter(Boolean).join(' · ')}</Txt>)}
+      {(item.splits ?? []).map(split => <Txt role="body" key={split.id}>{[`Split ${split.sequence}`, ...metricsText(split)].join(' · ')}</Txt>)}
+    </View>)}
   </>;
 }
 export function ActivityList({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
+  const [choosing, setChoosing] = useState(false);
   const [date, setDate] = useState(snapshot.selectedDate);
   const state = snapshot.consumer!;
-  const calendar = state.calendar;
-  const calendarReady = calendar.status === 'ready' && calendar.value !== null;
-  const reason = !calendarReady ? 'Load and explicitly configure the Activity calendar first.' : null;
+  const calendar = state.calendar.status === 'ready' ? state.calendar.value : null;
+  const today = calendar ? localDateAt(new Date().toISOString(), calendar.timeZone) : null;
+  const selected = snapshot.selectedDate;
+  // Open on today. Nothing is read until the day boundary is known from the saved time zone.
+  const openToday = today && !selected ? today : null;
+  useEffect(() => { if (openToday) void actions.loadDay(openToday); }, [openToday]);
+  // Cancelling a draft or leaving speech clears what was read, so read it again on the way back.
+  const unread = state.calendar.status === 'idle';
+  useEffect(() => { if (unread) void actions.initialize(); }, [unread]);
+  if (state.calendar.status === 'unavailable') return <Notice announce kind="warning" text={state.calendar.error.code === 'activity_persistability_unavailable'
+    ? failureText(state.calendar.error.code) : ACTIVITY_COPY.listError}
+    action={{ label: 'Try again', onPress: () => { void actions.reloadCalendar(); } }} />;
+  if (state.calendar.status !== 'ready') return <Txt role="body" tone="secondary">Loading…</Txt>;
+  if (!calendar) return <>
+    <Subtitle text="Log workouts and short bursts of exercise you did outside a Form session." />
+    <Txt role="body">First, choose the time zone your days are counted in.</Txt>
+    <ActivityAction label="Set up Activity" onPress={() => { void actions.setupCalendar(); }} id="activity-setup" />
+  </>;
+  const loading = snapshot.listStatus === 'loading';
+  const open = (next: string) => { setChoosing(false); void actions.loadDay(next); };
+  const typed = parseCivilDate(date) ? !today || date <= today ? null : ACTIVITY_COPY.futureDate : 'Use the form 2026-01-31.';
+  const streak = state.adherence.status === 'ready' && state.adherence.value.coverageStart !== null && today
+    ? streakPresentation(state.adherence.value, today) : null;
   return <>
-    <Subtitle text="Record performed activity using the fixed Activity calendar zone. Choose an explicit civil date to backdate." />
-    {calendar.status === 'ready' ? calendar.value === null
-      ? <Notice kind="info" text="The server reports no Activity calendar. Review a zone before creating one." action={{ label: 'Set up Activity calendar', onPress: () => { void actions.setupCalendar(); } }} />
-      : <Txt role="body">{`Fixed calendar: ${calendar.value.timeZone}; activated ${calendar.value.activationDate}; revision ${calendar.value.revision}`}</Txt>
-      : <Notice kind="warning" text={calendar.status === 'loading' ? 'Loading Activity calendar.' : 'Activity calendar has not been established. A read failure does not mean setup is missing.'}
-        action={calendar.status === 'loading' ? null : { label: 'Load Activity calendar', onPress: () => { void actions.reloadCalendar(); } }} />}
-    <TextAnswer label="Civil date (YYYY-MM-DD)" value={date} onChangeText={setDate} testID="activity-list-date" autoCapitalize="none" />
-    <ActivityAction secondary label="Load date" reason={!parseCivilDate(date) ? 'Enter a civil date in YYYY-MM-DD form.' : null} onPress={() => { void actions.loadDay(date); }} busy={snapshot.listStatus === 'loading'} />
-    <ActivityAction label="Log activity" reason={reason ?? (date !== snapshot.selectedDate ? 'Load the entered civil date before logging.' : null)} onPress={() => { void actions.beginManual(); }} id="activity-log" />
-    <ActivityAction secondary label="Use existing speech input" reason={reason ?? (date !== snapshot.selectedDate ? 'Load the entered date first.' : null)} onPress={() => { void actions.beginSpeech(); }} />
-    <RowGroup heading={`Entries${snapshot.selectedDate ? ` for ${snapshot.selectedDate}` : ''}`}>
-      {snapshot.rows.map(entry => <AccountRow key={entry.id} label={`${entry.date.localDate} · ${entry.kind === 'workout' ? 'Workout' : 'Exercise snack'}`}
-        detail={`${entry.items.map(item => item.snapshot.name).join(', ')} · ${entry.status} · revision ${entry.revision}`}
+    <Subtitle text={selected ? today ? relativeDayLabel(selected, today) : formatCivilDate(selected) : 'Your activity'} />
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: t.space.s24 }}>
+      {selected ? <ActivityAction secondary label="Previous day" busy={loading} onPress={() => open(addCivilDays(selected, -1))} /> : null}
+      {selected && today && selected < today ? <ActivityAction secondary label="Next day" busy={loading} onPress={() => open(addCivilDays(selected, 1))} /> : null}
+      <ActivityAction secondary label="Pick a date" id="activity-pick-date" onPress={() => { setDate(selected); setChoosing(value => !value); }} />
+    </View>
+    {choosing ? <>
+      <TextAnswer label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} testID="activity-list-date" autoCapitalize="none" />
+      <ActivityAction secondary label="Show this day" reason={typed} onPress={() => open(date)} />
+    </> : null}
+    <ActivityAction label="Log activity" busy={loading} onPress={() => { void actions.beginManual(); }} id="activity-log" />
+    <ActivityAction secondary label="Log by voice" busy={loading} onPress={() => { void actions.beginSpeech(); }} />
+    {snapshot.rows.length ? <RowGroup heading="Logged">
+      {snapshot.rows.map((entry, index) => <AccountRow key={entry.id} label={entry.items.map(exerciseName).join(', ')}
+        detail={kindText(entry.kind)} value={entry.status === 'voided' ? 'Removed' : null} last={index === snapshot.rows.length - 1}
         testID={`activity-entry-${entry.id}`} onPress={() => { void actions.openEntry(entry.id); }} />)}
-    </RowGroup>
-    {snapshot.listStatus === 'idle' ? <Txt role="body">Choose and load a civil date to read entries.</Txt> : null}
-    {snapshot.listStatus === 'loading' ? <Notice kind="info" text="Loading dated entries." /> : null}
-    {snapshot.listStatus === 'ready' && !snapshot.rows.length ? <Txt role="body">No entries were returned for this date.</Txt> : null}
-    {snapshot.listError ? <Notice announce kind="warning" text={snapshot.listError} /> : null}
-    {snapshot.nextCursor ? <ActivityAction secondary label="Load more entries" busy={snapshot.more} onPress={() => { void actions.loadMore(); }} /> : null}
-    <Subtitle text="Adherence" />
-    {state.adherence.status === 'ready' ? <>
-      <Txt role="body">{`As of ${state.adherence.value.asOf}, zone ${state.adherence.value.timeZone}; through ${state.adherence.value.throughDate}`}</Txt>
-      <Txt role="body">{`Coverage starts: ${state.adherence.value.coverageStart ?? 'unknown'}; current plan days: ${state.adherence.value.currentPlanDays}; longest: ${state.adherence.value.longestPlanDays}`}</Txt>
-      <Txt role="body">{`Satisfied: ${state.adherence.value.satisfiedDaysInCurrentStreak}; protected: ${state.adherence.value.protectedDaysInCurrentStreak}; allowance ${state.adherence.value.monthlyAllowance.month}: ${state.adherence.value.monthlyAllowance.remaining} remaining; protected date ${state.adherence.value.monthlyAllowance.protectedDate ?? 'none reported'}`}</Txt>
-      <Txt role="meta">{`Source activity generation ${state.adherence.value.sourceGeneration.activity}; projection ${state.adherence.value.sourceGeneration.projectionRevision}; legacy coverage ${state.adherence.value.sourceGeneration.legacyAvailable ? 'bound, unverified' : 'unavailable'}`}</Txt>
-      {state.adherence.value.days.map(day => <Txt role="body" key={day.localDate}>{`${day.localDate}: ${day.state}; actual ${day.actual}; ${day.timeZone}; revision ${day.revision}${day.state === 'unknownPlan' ? ' — plan coverage is unknown' : ''}`}</Txt>)}
-    </> : <Notice kind="info" text={state.adherence.status === 'loading' ? 'Loading adherence independently.' : 'Adherence is unavailable or has not been read. Entry rows do not establish adherence.'} />}
-    <ActivityAction secondary label="Refresh adherence" reason={!snapshot.selectedDate ? 'Load a date first.' : null} onPress={() => { void actions.reloadAdherence(); }} />
+    </RowGroup> : null}
+    {loading ? <Txt role="body" tone="secondary">Loading…</Txt> : null}
+    {snapshot.listStatus === 'ready' && !snapshot.rows.length ? <Txt role="body" tone="secondary">Nothing logged for this day.</Txt> : null}
+    {snapshot.listError ? <Notice announce kind="warning" text={snapshot.listError}
+      action={selected ? { label: 'Try again', onPress: () => { void actions.loadDay(selected); } } : null} /> : null}
+    {snapshot.nextCursor ? <ActivityAction secondary label="Show more" busy={snapshot.more} onPress={() => { void actions.loadMore(); }} /> : null}
+    {streak ? <Txt role="body">{streak.kind === 'counting' ? `${streak.count} ${streak.unit}. ${streak.through}` : streak.text}</Txt> : null}
+    <Txt role="meta" tone="secondary">{ACTIVITY_COPY.privacy}</Txt>
   </>;
 }
 export function ActivityCalendarScreen({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
@@ -158,73 +155,66 @@ export function ActivityCalendarScreen({ snapshot, actions }: { snapshot: Activi
   const [reviewed, setReviewed] = useState<string | null>(null);
   return <>
     {intent.phase === 'configured' ? <>
-      <Notice announce kind="success" text={`The server confirmed the Activity calendar in ${intent.calendar.timeZone}.`} />
-      <ActivityAction label="Return to Activity" onPress={() => { void actions.calendarDone(); }} />
+      <Notice announce kind="success" text={`Your days are counted in ${zoneName(intent.calendar.timeZone)} time.`} />
+      <ActivityAction label="Continue" onPress={() => { void actions.calendarDone(); }} />
     </> : null}
-    <Subtitle text="This zone is fixed for the Activity calendar. The device zone below is only a starting value to review; it is never saved automatically." />
-    <TextAnswer label="IANA time zone" value={zone} onChangeText={value => { setZone(value); setReviewed(null); void actions.invalidateCalendarReview(); }} autoCapitalize="none" testID="activity-calendar-zone" />
-    {calendar.status !== 'ready' ? <Notice kind="warning" text="Read the calendar before reviewing setup. A failed read does not establish a missing calendar."
-      action={{ label: 'Read calendar', onPress: () => { void actions.reloadCalendar(); } }} /> : null}
-    <ActivityAction secondary label="Review calendar zone" reason={calendar.status !== 'ready' || calendar.value !== null ? 'Setup requires a successful server read reporting no calendar.' : !validTimeZone(zone) ? 'Enter a valid IANA time zone.' : null}
-      onPress={() => { setReviewed(zone); void actions.reviewCalendar(zone); }} />
+    <Subtitle text={ACTIVITY_COPY.zoneFixed} />
+    <TextAnswer label="Time zone" value={zone} onChangeText={value => { setZone(value); setReviewed(null); void actions.invalidateCalendarReview(); }} autoCapitalize="none" testID="activity-calendar-zone" />
+    {calendar.status !== 'ready' ? <Notice kind="warning" text={ACTIVITY_COPY.network}
+      action={{ label: 'Try again', onPress: () => { void actions.reloadCalendar(); } }} /> : null}
     {intent.phase === 'review' && reviewed === zone && intent.timeZone === zone ? <>
-      <Notice kind="info" text={`Create the fixed Activity calendar in ${intent.timeZone}. Its activation date will come from the server.`} />
-      <ActivityAction label="Confirm Activity calendar" onPress={() => { void actions.confirmCalendar(); }} />
-    </> : null}
-    {intent.phase === 'rejected' ? <Notice announce kind="warning" text={failureText(intent.error.code)} /> : null}
+      <Txt role="bodyStrong">{`Count your days in ${zoneName(intent.timeZone)} time?`}</Txt>
+      <ActivityAction label="Confirm time zone" id="activity-confirm-zone" onPress={() => { void actions.confirmCalendar(); }} />
+    </> : <ActivityAction label="Use this time zone" id="activity-use-zone" reason={calendar.status !== 'ready' || calendar.value !== null ? 'This can only be set once.'
+      : !validTimeZone(zone) ? 'Enter a time zone such as America/New_York.' : null}
+      onPress={() => { setReviewed(zone); void actions.reviewCalendar(zone); }} />}
+    {intent.phase === 'rejected' ? <Notice announce kind="warning" text={failureText(intent.error.code, intent.error.status)} /> : null}
   </>;
 }
 export function ActivityDetail({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
   const entry = snapshot.detail.status === 'ready' ? snapshot.detail.value : snapshot.receipt;
   return <>
-    {snapshot.receipt ? <Notice announce kind="success" text={snapshot.receipt.status === 'voided'
-      ? `Server receipt: entry ${snapshot.receipt.id} voided at revision ${snapshot.receipt.revision}. History is retained.`
-      : `Saved: entry ${snapshot.receipt.id}, revision ${snapshot.receipt.revision}.`} /> : null}
-    {snapshot.detail.status === 'loading' ? <Notice kind="info" text="Reading server entry detail." /> : null}
-    {snapshot.detail.status === 'unavailable' && !snapshot.notice ? <Notice kind="warning" text="Entry detail unavailable." /> : null}
+    {snapshot.receipt ? <Notice announce kind="success" text={snapshot.receipt.status === 'voided' ? 'Removed.'
+      : `Saved to ${formatCivilDate(snapshot.receipt.date.localDate)}.`} /> : null}
+    {snapshot.detail.status === 'unavailable' && !snapshot.notice ? <Notice kind="warning" text={ACTIVITY_COPY.network} /> : null}
     {entry ? <>
-      {snapshot.receipt && snapshot.detail.status === 'ready' && !sameValue(snapshot.receipt, snapshot.detail.value) ? <>
-        <Subtitle text="Saved server receipt" /><ActivityValues value={snapshot.receipt} /><Subtitle text="Fresh server entry detail" />
-      </> : null}
-      <Txt role="body">{`Entry ${entry.id}; revision ${entry.revision}; status ${entry.status}`}</Txt>
-      <Txt role="meta">{`Created ${entry.createdAt}; updated ${entry.updatedAt}`}</Txt>
       <ActivityValues value={entry} />
       {entry.status === 'recorded' ? <>
-        <ActivityAction secondary label="Correct activity" busy={snapshot.busy} reason={snapshot.busy ? 'Wait for the current entry read.' : null} onPress={() => { void actions.correction(); }} />
-        <ActivityAction secondary label="Review void" busy={snapshot.busy} reason={snapshot.busy ? 'Wait for the current entry read.' : null} onPress={() => { void actions.beginVoid(); }} />
-      </> : <Notice kind="info" text="This entry is voided. It no longer counts as active activity; history is retained. This is not exercise retirement or erasure." />}
+        <ActivityAction secondary label="Edit" id="activity-edit" busy={snapshot.busy} onPress={() => { void actions.correction(); }} />
+        <ActivityAction secondary label="Remove" id="activity-remove" busy={snapshot.busy} onPress={() => { void actions.beginVoid(); }} />
+      </> : <Notice kind="info" text="You removed this activity. It no longer counts." />}
     </> : null}
-    <ActivityAction secondary label="Read entry again" busy={snapshot.busy} reason={!entry ? 'Return to the dated list and choose an entry.' : snapshot.busy ? 'Wait for the current entry read.' : null} onPress={() => { void actions.refreshDetail(); }} />
+    {snapshot.detail.status === 'unavailable' ? <ActivityAction secondary label="Load again" busy={snapshot.busy}
+      reason={!entry ? 'Go back and choose the activity again.' : null} onPress={() => { void actions.refreshDetail(); }} /> : null}
   </>;
 }
 export function ActivityVoidReview({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
   const intent = snapshot.consumer!.voidIntent;
   return <>
-    <Notice kind="warning" text="Void removes this entry from active activity and adherence while retaining history. It does not erase data, retire an exercise or undo another change." />
     {intent.phase === 'review' ? <>
-      <Txt role="body">{`Freshly read entry ${intent.entry.id}, revision ${intent.entry.revision}`}</Txt>
+      <Subtitle text="It will stop counting, but it stays in your list marked Removed. You can’t undo this." />
       <ActivityValues value={intent.entry} />
-      <ActivityAction label="Confirm void activity" onPress={() => { void actions.confirmVoid(); }} id="activity-confirm-void" />
+      <ActivityAction label="Remove activity" onPress={() => { void actions.confirmVoid(); }} id="activity-confirm-void" />
     </> : null}
-    {intent.phase === 'rejected' ? <Notice kind="warning" text={failureText(intent.error.code)} /> : null}
+    {intent.phase === 'rejected' ? <Notice kind="warning" text={failureText(intent.error.code, intent.error.status)} /> : null}
   </>;
 }
 export function ActivitySpeech({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
   const draft = snapshot.consumer!.draft;
   const [text, setText] = useState<string | null>(null);
   return <>
-    <Notice kind="info" text="Speech uses the existing configured Activity input. Review the final transcript, then review editable structured values. Accepting a transcript does not save activity." />
+    <Subtitle text={`${ACTIVITY_COPY.voiceNothingSaved} ${ACTIVITY_COPY.voiceTranscriptLocal}`} />
     {draft.phase === 'capture' ? <>
-      <Txt role="body">{draft.transcript || 'Waiting for speech.'}</Txt>
-      <ActivityAction label="Stop speech" onPress={() => { void actions.stopSpeech(); }} />
+      <Txt role="body">{draft.transcript || 'Listening…'}</Txt>
+      <ActivityAction label="Stop" onPress={() => { void actions.stopSpeech(); }} />
     </> : null}
     {draft.phase === 'transcriptReview' ? <>
       <Transcript key={draft.sessionId} initial={draft.transcript} onChange={setText} />
-      <ActivityAction label="Accept reviewed transcript" onPress={() => { void actions.acceptTranscript(text ?? draft.transcript); }} />
+      <ActivityAction label="Continue" onPress={() => { void actions.acceptTranscript(text ?? draft.transcript); }} />
     </> : null}
   </>;
 }
 function Transcript({ initial, onChange }: { initial: string; onChange: (text: string) => void }) {
   const [text, setText] = useState(initial);
-  return <TextAnswer label="Final transcript to review" value={text} multiline onChangeText={value => { setText(value); onChange(value); }} testID="activity-transcript" />;
+  return <TextAnswer label="What we heard" value={text} multiline onChangeText={value => { setText(value); onChange(value); }} testID="activity-transcript" />;
 }

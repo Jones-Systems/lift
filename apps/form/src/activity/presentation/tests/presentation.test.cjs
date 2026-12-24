@@ -299,13 +299,23 @@ test('same-account replacement denies old private actions and results without re
   assert.equal(f.state().available, false); assert.equal(f.state().consumer, null); assert.equal(f.state().receipt, null);
   assert.equal(next.writes().length, 0);
 });
-test('root background exposes the volatile-custody limit and never fabricates a retry or replacement', async () => {
+test('root background keeps the unconfirmed save; only its original request can be retried', async () => {
   const f = fixture({ intercept: call => call.method === 'POST' && call.pathname.endsWith('/entries') ? Promise.reject({ status: 503 }) : undefined });
   await manual(f); await f.actions().review(); await f.actions().save();
+  const pending = f.state().consumer.draft.pending; assert.ok(pending);
   await f.context.activity.background();
+  assert.equal(f.state().custodyUnavailable, false); assert.deepEqual(f.state().consumer.draft.pending, pending);
+  await f.actions().beginManual(); assert.equal(f.writes().length, 1);
+  await f.actions().retry('entry'); assert.equal(f.writes().length, 2);
+  assert.equal(f.writes()[1].key, f.writes()[0].key); assert.deepEqual(f.writes()[1].body, f.writes()[0].body);
+});
+test('a cancelled original request reports the loss and never fabricates a retry or replacement', async () => {
+  const f = fixture({ intercept: call => call.method === 'POST' && call.pathname.endsWith('/entries') ? Promise.reject({ status: 503 }) : undefined });
+  await manual(f); await f.actions().review(); await f.actions().save();
+  await f.context.activity.controller.cancel();
   assert.equal(f.state().custodyUnavailable, true); assert.equal(f.state().consumer.draft.pending, null);
   await f.actions().retry('entry'); await f.actions().beginManual(); assert.equal(f.writes().length, 1);
-  assert.match(f.state().notice, /lost its pending/);
+  assert.match(f.state().notice, /before your last change was confirmed/);
 });
 test('malformed create/edit receipt stays unknown with immutable original custody; valid exact retry confirms once', async () => {
   for (const correction of [false, true]) for (const mutate of [value => ({ ...value, draftId: 'wrong-draft' }),
@@ -491,7 +501,7 @@ test('saved receipt followed by failed detail read remains saved, never becomes 
     ? Promise.reject({ status: 503, code: 'unavailable' }) : undefined });
   await manual(f); await f.actions().review(); await f.actions().save();
   assert.equal(f.state().receipt.status, 'recorded'); assert.equal(f.state().detail.status, 'unavailable');
-  assert.match(f.state().notice, /Saved; latest detail unavailable/); assert.equal(f.writes().length, 1);
+  assert.match(f.state().notice, /Saved, but the latest details didn’t load/); assert.equal(f.writes().length, 1);
 });
 test('failed pagination retains prior date rows and cursor; empty and unavailable remain distinct', async () => {
   const value = existing();
@@ -621,7 +631,7 @@ test('failed or unbound speech startup never fabricates a live capture or loses 
     await starting;
     assert.equal(f.state().busy, false); assert.equal(f.state().consumer.draft.phase, 'cancelled');
     assert.equal(f.state().consumer.draft.sessionId, null); assert.equal(f.state().consumer.draft.context, null);
-    assert.match(f.state().notice, /ended without a reviewable transcript/);
+    assert.match(f.state().notice, /We didn’t catch that/);
     await old.stopSpeech(); await old.acceptTranscript('old private speech');
     assert.equal(speech.calls.stops, 0); assert.equal(speech.calls.accepts.length, 0); assert.equal(f.writes().length, 0);
     await f.actions().back(); await f.actions().initialize(); await f.actions().beginManual();
@@ -633,7 +643,7 @@ test('failed or unbound speech startup never fabricates a live capture or loses 
   }
   const absent = fixture(); await absent.actions().initialize(); await absent.actions().beginSpeech();
   assert.equal(absent.state().route, 'list'); assert.equal(absent.state().consumer.draft.phase, 'idle');
-  assert.match(absent.state().notice, /Speech is unavailable/); await absent.context.activity.dispose();
+  assert.match(absent.state().notice, /Voice isn’t available here/); await absent.context.activity.dispose();
 });
 test('background or disposal cancels deferred speech custody; late startup cannot repave an unrelated manual route', async () => {
   for (const boundary of ['background', 'dispose']) {
@@ -642,7 +652,7 @@ test('background or disposal cancels deferred speech custody; late startup canno
     await f.context.activity[boundary](); f.attach(); speech.starting.resolve('speech-one'); await starting;
     assert.equal(f.state().consumer.draft.phase, 'cancelled'); assert.equal(f.state().consumer.draft.sessionId, null);
     assert.equal(f.state().consumer.draft.result, null); assert.equal(f.state().busy, false);
-    assert.match(f.state().notice, /ended without a reviewable transcript/);
+    assert.match(f.state().notice, /We didn’t catch that/);
     await old.stopSpeech(); await old.acceptTranscript('old private speech');
     assert.equal(speech.calls.stops, 0); assert.equal(speech.calls.accepts.length, 0); assert.equal(f.writes().length, 0);
     if (boundary === 'background') {

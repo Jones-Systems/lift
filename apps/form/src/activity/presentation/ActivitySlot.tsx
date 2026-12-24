@@ -18,18 +18,18 @@ export function ActivitySlot({ context }: { context: ActivityRuntimeContext }) {
     return () => presentation.detach(attached);
   }, [presentation]);
   useEffect(() => { if (!context.isCurrentSession()) presentation.retire(); });
-  if (!context.isCurrentSession()) return <ActivityFrame title="Activity"><Notice kind="warning" text="The account session changed. This Activity view is unavailable." /></ActivityFrame>;
+  if (!context.isCurrentSession()) return <ActivityFrame title="Activity"><Notice kind="warning" text="You’ve been signed out. Sign in again to see your activity." /></ActivityFrame>;
   if (!view || view.context.activity !== context.activity || view.context.sessionGeneration !== context.sessionGeneration) return null;
   const actions = presentation.actions(view);
   const blocked = snapshot.busy || snapshot.integrityUnavailable || snapshot.custodyUnavailable
     || (snapshot.consumer ? pendingChannels(snapshot.consumer).length > 0 : true);
   const showReceiptWhileReading = snapshot.busy && snapshot.route === 'detail' && snapshot.receipt !== null
     && !snapshot.integrityUnavailable && !snapshot.custodyUnavailable && snapshot.consumer !== null && pendingChannels(snapshot.consumer).length === 0;
-  const title = snapshot.route === 'list' ? 'Activity' : snapshot.route === 'calendar' ? 'Activity calendar'
-    : snapshot.route === 'editor' ? 'Edit activity draft' : snapshot.route === 'review' ? 'Review activity'
-      : snapshot.route === 'detail' ? 'Activity entry' : snapshot.route === 'void' ? 'Review void' : 'Review speech';
-  const back = blocked ? undefined : snapshot.route === 'list' ? 'Today' : snapshot.route === 'review' ? 'Edit draft'
-    : ['editor', 'speech', 'void', 'calendar'].includes(snapshot.route) ? 'Discard unsaved input' : 'Activity date';
+  const correcting = !!snapshot.consumer?.draft.editTarget;
+  const title = { list: 'Activity', calendar: 'Your time zone', editor: correcting ? 'Edit activity' : 'Log activity', review: 'Check and save',
+    detail: 'Activity details', void: 'Remove this activity?', speech: 'Log by voice' }[snapshot.route];
+  const back = blocked ? undefined : snapshot.route === 'list' ? 'Today' : snapshot.route === 'review' ? 'Edit'
+    : ['editor', 'speech', 'void'].includes(snapshot.route) ? 'Cancel' : 'Activity';
   return <ActivityFrame title={title} back={back} onBack={() => { void actions.back(); }}>
     <ActivityStatus snapshot={snapshot} actions={actions} />
     {(!blocked || showReceiptWhileReading) && snapshot.available ? <>

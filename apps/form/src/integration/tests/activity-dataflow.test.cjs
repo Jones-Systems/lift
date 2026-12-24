@@ -180,11 +180,13 @@ test('unknown retry after generation replacement clears volatile tuple and canno
   assert.equal(f.session.controller.getState().pending, null); assert.equal(calls, 1);
   await assert.rejects(f.session.controller.retryUnknown(), /unknown_retry_unavailable/); f.flow.dispose(); await f.session.dispose();
 });
-test('key loss through background/cancel/disposal cannot recreate an unknown tuple or silently save', async () => {
+test('background keeps the unknown tuple; key loss through cancel/disposal cannot recreate an unknown tuple or silently save', async () => {
   let calls = 0; const f = fixture(async () => { calls++; throw new ApiError(0, 'unknown', 'Unconfirmed', true); });
   f.session.controller.beginManual(context(), exercise); f.session.controller.edit(confirmed(f.session.controller.getState().result));
   await f.session.controller.save(); assert.equal(f.keys(), 1);
-  await f.session.background(); assert.equal(f.session.controller.getState().pending, null);
+  const { pending } = f.session.controller.getState();
+  await f.session.background(); assert.deepEqual(f.session.controller.getState().pending, pending);
+  await f.session.controller.cancel(); assert.equal(f.session.controller.getState().pending, null);
   await assert.rejects(f.session.controller.retryUnknown(), /unknown_retry_unavailable/);
   f.flow.dispose(); await f.session.dispose(); await assert.rejects(f.session.controller.save(), /explicit_structured_save_required/);
   assert.equal(calls, 1); assert.equal(f.keys(), 1);

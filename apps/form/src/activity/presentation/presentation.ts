@@ -4,6 +4,7 @@ import type { ActivityEntry, ExerciseRef } from '../contracts';
 import type { PendingActivityCommand } from '../drafts/controller';
 import type { DraftResult } from '../drafts/model';
 import { instantMilliseconds, localDateAt, parseCivilDate, validTimeZone } from '../drafts/dates';
+import { ACTIVITY_COPY, errorNotice } from '../screens/model';
 import { clone, invalidateReview, receiptMatches, reviewProblems, sameValue, validEntry, validSnapshot } from './draftEditing';
 
 export type ActivityView = { readonly context: ActivityRuntimeContext; readonly attachment: number };
@@ -25,15 +26,12 @@ export function pendingChannels(state: ActivityEntryState): string[] {
     ['schedule', state.scheduleIntent.phase], ['personal-create', state.personalCreateIntent.phase], ['personal-change', state.personalChangeIntent.phase],
   ].filter(([, phase]) => unresolved(phase)).map(([channel]) => channel);
 }
-export function failureText(code?: string): string {
+export function failureText(code?: string, status = 0): string {
   switch (code) {
-    case 'activity_persistability_unavailable': return 'Activity saving is unavailable in this configuration. Your draft has not been confirmed saved.';
-    case 'stale_revision': return 'This entry changed. Explicitly load a fresh correction or void review before continuing.';
-    case 'exercise_retired': return 'An exercise is no longer available for selection. Choose a current exercise and review again.';
-    case 'not_found': return 'This entry is unavailable to this session.';
-    case 'invalid_entry_response': return 'Entry integrity could not be established. No editable entry was admitted.';
-    case 'speech_unavailable': return 'Speech is unavailable through the configured Activity ports. You can enter activity manually.';
-    default: return 'The request could not be completed. Check the details and current availability before continuing.';
+    case 'activity_persistability_unavailable': return 'Activity logging isn’t available right now. Nothing was saved.';
+    case 'invalid_entry_response': return ACTIVITY_COPY.listError;
+    case 'speech_unavailable': return 'Voice isn’t available here. You can type your activity instead.';
+    default: return errorNotice(code ? { code, status } : null).text;
   }
 }
 
@@ -162,7 +160,7 @@ export class ActivityPresentation {
     this.retired = true; this.view = null; this.viewEpoch += 1; this.review = null;
     this.rows = []; this.detail = { status: 'idle' }; this.receipt = null; this.issued = null;
     this.voidIssued = null; this.origin = { route: 'list', entry: null }; this.selectedDate = ''; this.nextCursor = null; this.listError = null;
-    this.notice = 'The account session changed. Old Activity actions are unavailable. Any unconfirmed original request remains unresolved; do not repeat it under another sign-in.';
+    this.notice = 'You’ve been signed out. If a change was still saving, check your activity when you sign in again.';
     this.publish();
   }
   getSnapshot = (): ActivitySnapshot => this.snapshot;
@@ -175,7 +173,7 @@ export class ActivityPresentation {
     if (state.draft.pending) this.issued = { epoch: state.draft.epoch, command: clone(state.draft.pending) };
     if (this.route === 'speech' && previous && ['capture', 'transcriptReview'].includes(previous.draft.phase)
       && state.draft.phase === 'cancelled' && state.draft.epoch !== previous.draft.epoch) {
-      this.notice = 'Speech input ended without a reviewable transcript. Return to Activity and check input availability before continuing.';
+      this.notice = 'We didn’t catch that. Go back and try again, or type it.';
     }
     if (state.draft.phase === 'saved' && state.draft.saved && previous?.draft.phase !== 'saved') {
       if (!this.issued || this.issued.epoch !== state.draft.epoch || !receiptMatches(state.draft.saved, this.issued.command)) {
@@ -184,7 +182,7 @@ export class ActivityPresentation {
     }
     if (previous && unresolved(previous.draft.phase) && state.draft.phase === 'cancelled') {
       this.custodyUnavailable = true; this.review = null;
-      this.notice = 'The original controller lost its pending activity intent during backgrounding or cancellation. Its server effect is unresolved. Exact retry and restart recovery are unavailable here; do not start a replacement intent.';
+      this.notice = 'Form stopped before your last change was confirmed.';
     }
     if (state.draft.phase === 'saved' && !this.integrityUnavailable && state.draft.saved && previous?.draft.phase !== 'saved') {
       // A remount may show the validated receipt; it does not replay a detached navigation callback.
@@ -307,6 +305,11 @@ export class ActivityPresentation {
         if (voidTarget && this.state.voidIntent.phase === 'review' && sameValue(voidTarget, this.state.voidIntent.entry)) await this.confirmVoid(stamp);
       }),
       retry: (channel: string) => this.retry(stamp, channel),
+      // Closing disposes this session's draft and any retry; the server may still have applied the change.
+      leaveUnconfirmed: () => {
+        if (!this.admit(stamp) || this.busy) return;
+        if (this.integrityUnavailable || this.custodyUnavailable || pendingChannels(this.state).length > 0) stamp.view.context.close();
+      },
       freshReview: () => this.perform(stamp, () => this.freshReview(stamp)),
       back: () => this.perform(stamp, async () => {
         if (this.route === 'review' && this.state.draft.result) {
@@ -345,7 +348,7 @@ export class ActivityPresentation {
       this.nextCursor = result.value.nextCursor; this.listStatus = 'ready';
     } else {
       this.listStatus = more && this.rows.length > 0 ? 'ready' : 'unavailable';
-      this.listError = 'Entries are unavailable for this date. Previously loaded rows are retained; this is not an empty result.';
+      this.listError = 'Your activity didn’t load. Try again. Nothing you logged is affected.';
     }
     this.more = false; this.publish(); await adherence;
   }
@@ -391,7 +394,7 @@ export class ActivityPresentation {
       const code = this.state.draft.error?.code;
       if (this.state.draft.phase === 'rejected' && this.state.draft.result) this.consumer.edit(invalidateReview(this.state.draft.result, true));
       this.navigate('editor');
-      this.notice = failureText(code); this.publish();
+      this.notice = failureText(code, this.state.draft.error?.status); this.publish();
     }
   }
   private async saved(stamp: ActionStamp, receipt: ActivityEntry): Promise<void> {
@@ -421,7 +424,7 @@ export class ActivityPresentation {
       if ((error as { status?: number })?.status === 401 || (error as { code?: string })?.code === 'session_changed') { this.retire(); return; }
       if (this.admit(stamp)) {
         this.detail = { status: 'unavailable', error: { code: (error as { code?: string }).code ?? 'detail_unavailable', status: (error as { status?: number }).status ?? 0 } };
-        this.notice = this.receipt ? 'Saved; latest detail unavailable. The save receipt below is retained.' : 'Entry detail unavailable. Try a fresh read.';
+        this.notice = this.receipt ? 'Saved, but the latest details didn’t load.' : 'This activity didn’t load. Try again.';
       }
     } finally { this.busy = false; this.publish(); }
   }
@@ -435,7 +438,7 @@ export class ActivityPresentation {
       if (!this.admit(stamp)) return;
       if (operation === 'edit' && this.state.draft.editTarget?.id === entry.id && this.state.entry.status === 'ready') this.navigate('editor');
       else if (operation === 'void' && this.state.voidIntent.phase === 'review' && this.state.voidIntent.entry.id === entry.id) this.navigate('void');
-      else { this.notice = failureText(this.state.entry.status === 'unavailable' ? this.state.entry.error.code : undefined); }
+      else { this.notice = this.state.entry.status === 'unavailable' ? failureText(this.state.entry.error.code, this.state.entry.error.status) : failureText(); }
     } finally { this.readTicket = null; this.busy = false; this.publish(); }
   }
   private matchesDetail(target: ActivityEntry): boolean {
@@ -452,7 +455,7 @@ export class ActivityPresentation {
   }
   private integrityFailure(): void {
     this.integrityUnavailable = true; this.review = null;
-    this.notice = 'Integrity unavailable: the returned receipt does not establish the issued activity intent. The server effect is unconfirmed here. The original command owner no longer retains an exact retry; do not manually resend this intent.';
+    this.notice = 'We couldn’t match the reply to your change, so we can’t confirm it was saved.';
   }
   private async voidSaved(stamp: ActionStamp, receipt: ActivityEntry): Promise<void> {
     if (!this.validVoidReceipt(receipt)) { this.integrityFailure(); this.publish(); return; }
@@ -483,14 +486,14 @@ export class ActivityPresentation {
       else if (channel === 'schedule' && this.state.scheduleIntent.phase === 'unknown') await this.consumer.retrySchedule();
       else if (channel === 'personal-create' && this.state.personalCreateIntent.phase === 'unknown') await this.consumer.retryPersonalExercise();
       else if (channel === 'personal-change' && this.state.personalChangeIntent.phase === 'unknown') await this.consumer.retryPersonalExerciseChange();
-    } catch { if (this.admit(stamp)) this.notice = 'The original retry is unavailable. No replacement intent was issued.'; }
+    } catch { if (this.admit(stamp)) this.notice = 'That can’t be tried again. Leave and check your activity.'; }
     finally { this.busy = false; this.publish(); }
     if (!this.admit(stamp)) return;
     if (channel === 'entry' && this.state.draft.phase === 'saved' && this.state.draft.saved && !this.integrityUnavailable) await this.saved(stamp, this.state.draft.saved);
     else if (channel === 'entry' && ['rejected', 'stale'].includes(this.state.draft.phase)) {
       const code = this.state.draft.error?.code;
       if (this.state.draft.phase === 'rejected' && this.state.draft.result) this.consumer.edit(invalidateReview(this.state.draft.result, true));
-      this.navigate('editor'); this.notice = failureText(code); this.publish();
+      this.navigate('editor'); this.notice = failureText(code, this.state.draft.error?.status); this.publish();
     }
     if (channel === 'void' && this.state.voidIntent.phase === 'voided') await this.voidSaved(stamp, this.state.voidIntent.entry);
     if (channel === 'calendar' && this.state.calendarIntent.phase === 'configured') this.navigate('list');

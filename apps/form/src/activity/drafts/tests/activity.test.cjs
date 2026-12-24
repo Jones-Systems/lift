@@ -1526,8 +1526,8 @@ test('edit qualifies the original historical receipt after later entry changes a
   await controller.dispose();
 });
 
-test('late valid or invalid receipts cannot restore private state after cancel, background, session replacement or disposal', async () => {
-  for (const end of ['cancel', 'background', 'accountChanged', 'dispose']) for (const valid of [true, false]) {
+test('late valid or invalid receipts cannot restore private state after cancel, session replacement or disposal', async () => {
+  for (const end of ['cancel', 'accountChanged', 'dispose']) for (const valid of [true, false]) {
     const fixture = deferredActivityReceipt(), saving = fixture.controller.save(), receipt = fixture.receipt();
     if (!valid) receipt.revision = 99;
     if (end === 'accountChanged') {

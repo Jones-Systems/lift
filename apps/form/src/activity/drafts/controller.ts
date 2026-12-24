@@ -144,7 +144,13 @@ export class DraftController {
     this.detachSpeech(); this.dispatch({ type: 'cancel', accountGeneration: this.state.accountGeneration });
     await this.speech?.cancel();
   }
-  background(): Promise<void> { return this.cancel(); }
+  /**
+   * Leaving the app ends live speech. A typed draft and an unconfirmed save stay in memory: iOS reports the same
+   * change for a notification or a phone lock, and dropping the original key would leave no safe way to retry.
+   */
+  background(): Promise<void> {
+    return ['structuredReview', 'saving', 'unknown', 'rejected', 'stale'].includes(this.state.phase) ? Promise.resolve() : this.cancel();
+  }
   async accountChanged(accountGeneration: string): Promise<void> {
     if (this.requiresGenerationRefresh && accountGeneration === this.state.accountGeneration) throw new Error('account_generation_refresh_required');
     this.requiresGenerationRefresh = false; this.detachSpeech(); this.dispatch({ type: 'cancel', accountGeneration }); await this.speech?.cancel();
