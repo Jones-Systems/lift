@@ -11,7 +11,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - The **Plan** tab is never selected: it pushes the Plans route.
 - Pushed routes hide the home instead of unmounting it, so a Today `testID` can still be in the tree under another screen.
 - `a-tabbar` and `a-tab-*` exist only in the design gallery. In the app, select tabs by their labels.
-- The routes `health`, `community`, `feature-requests`, `context-confirmation` and `source-plan-detail` exist in code, but nothing supplies their renderers. `activity` is supplied only with `EXPO_PUBLIC_FORM_ACTIVITY=1`.
+- The routes `health`, `community`, `feature-requests` and `source-plan-detail` exist in code, but nothing supplies their renderers. `activity` is supplied only with `EXPO_PUBLIC_FORM_ACTIVITY=1`, and `context-confirmation` only with `EXPO_PUBLIC_FORM_NEW_PLAN=1`.
 
 ## App entry and runtime
 
@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [App.tsx](../App.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx)
 - States: product; gallery (web `?gallery=1`)
 - Test ids: `form2-root-frame`
-- Note: App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach, adaptive changes and activity.
+- Note: App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach, adaptive changes, activity and new plan.
 
 ## Loading and restoring phase
 

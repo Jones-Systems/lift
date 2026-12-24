@@ -27,9 +27,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Today, below the primary action
 - Reachable: Shipped, in part
 - Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: body only (shipped); activity and body (with the activity switch); community (unmounted)
-- Test ids: `a-entry-activity` `a-entry-community` `a-entry-body`
-- Note: The shipped app supplies only `a-entry-body`. `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on.
+- States: body only (shipped); new plan and body (with the new-plan switch); activity and body (with the activity switch); community (unmounted)
+- Test ids: `a-entry-context-review` `a-entry-activity` `a-entry-community` `a-entry-body`
+- Note: The shipped app supplies only `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on.
 
 ## Coach tab: "not available yet"
 

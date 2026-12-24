@@ -39,6 +39,7 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 | `EXPO_PUBLIC_FORM_MEMBERSHIP=<sandbox configuration>` (iPhone) | The membership screen |
 | `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` (development builds) | Account closure and its signed-out recovery |
 | `EXPO_PUBLIC_FORM_ACTIVITY=1` (with a server that has activity on) | Logging activity done outside a Form session |
+| `EXPO_PUBLIC_FORM_NEW_PLAN=1` (with a server that has starter plans on) | New plan from your details, on Today |
 
 Phone, Apple and Google sign-in, password reset and changing email depend on what the server says it offers, not on a build switch.
 

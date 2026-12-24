@@ -45,3 +45,22 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx)
 - States: new movement; existing movement
 - Test ids: `a-move-sheet` `a-move-close` `a-move-save` `a-move-weight` `a-move-rep-min` `a-move-rep-max` `a-move-sets` `a-move-remove`
+
+## Check your training details
+
+- Map id: `plans.context-review`
+- How you get there: Today > New plan from your details
+- Reachable: Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true`
+- Source: [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx)
+- States: loading; ready; details missing; unreadable or changed; saving; save unconfirmed
+- Test ids: `screen-context-review` `a-context-title` `a-context-confirm` `a-context-notice` `a-context-retry` `a-context-recheck` `a-context-missing` `a-context-settings`
+- Note: No Back while a save has no answer.
+
+## Your plan is saved
+
+- Map id: `plans.context-saved`
+- How you get there: Check your training details > Make my plan
+- Reachable: Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true`
+- Source: [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx)
+- States: saved; opening; open failed; plan changed since; cannot open in this version
+- Test ids: `screen-context-saved` `a-context-title` `a-context-notice` `a-context-open` `a-context-another`

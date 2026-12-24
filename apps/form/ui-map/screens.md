@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 114 in all. 70 are in the shipped setup, 33 need a switch, 9 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 116 in all. 70 are in the shipped setup, 35 need a switch, 9 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -85,6 +85,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 114 in all. 70 are in 
 | Plan edit and create | Plans > Create a plan, Edit plan or a plan row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Movement picker sheet | Plan edit > Add a movement; Opens by itself on a new plan | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Movement sheet | Movement picker > a movement; Plan edit > a movement row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+| Check your training details | Today > New plan from your details | [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true` |
+| Your plan is saved | Check your training details > Make my plan | [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true` |
 
 ## [Cues](cues.md)
 

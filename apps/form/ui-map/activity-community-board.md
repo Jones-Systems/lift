@@ -124,7 +124,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [mascot/lifecycle.ts](../src/mascot/lifecycle.ts)
 - States: idle; thinking; retrieving; responding; answered; ready; error
 
-## Context confirmation and source plan screens (never supplied)
+## Source plan screen (never supplied)
 
 - Map id: `shell.context-source-slots`
 - How you get there: none

@@ -4,12 +4,12 @@
   "mapId": "form-native-app",
   "repository": "lift",
   "declaredScope": "apps/form (the Form native app source and its web export)",
-  "sourceRevision": "3f6fe40549ed31a5aa5f15ef7d4c67f7f3203c34",
+  "sourceRevision": "7d27f2f1dbcbff7393a3afefa32c772e88ae7ca7",
   "coverageBasis": "Static reading of App.tsx and the source under apps/form/src at sourceRevision: the app's switches, its routes and step lists, and every Screen, Sheet and Modal drawn outside the gallery variants.",
   "completeness": "partial",
   "completenessReason": "Read from source only. No screen was opened on a device, simulator or browser at this revision, and code with no screen (headless features) is listed as inventory only.",
   "freshness": "current",
-  "lastVerifiedRevision": "3f6fe40549ed31a5aa5f15ef7d4c67f7f3203c34",
+  "lastVerifiedRevision": "7d27f2f1dbcbff7393a3afefa32c772e88ae7ca7",
   "lastMaintenanceResult": "clean",
   "evidenceEnum": [
     "unverified",
@@ -52,7 +52,7 @@
         "The **Plan** tab is never selected: it pushes the Plans route.",
         "Pushed routes hide the home instead of unmounting it, so a Today `testID` can still be in the tree under another screen.",
         "`a-tabbar` and `a-tab-*` exist only in the design gallery. In the app, select tabs by their labels.",
-        "The routes `health`, `community`, `feature-requests`, `context-confirmation` and `source-plan-detail` exist in code, but nothing supplies their renderers. `activity` is supplied only with `EXPO_PUBLIC_FORM_ACTIVITY=1`."
+        "The routes `health`, `community`, `feature-requests` and `source-plan-detail` exist in code, but nothing supplies their renderers. `activity` is supplied only with `EXPO_PUBLIC_FORM_ACTIVITY=1`, and `context-confirmation` only with `EXPO_PUBLIC_FORM_NEW_PLAN=1`."
       ]
     },
     {
@@ -241,7 +241,7 @@
         "body": "body.flow",
         "community": "community.lane",
         "activity": "activity.screen",
-        "context-confirmation": "shell.context-source-slots",
+        "context-confirmation": "plans.context-review",
         "feature-requests": "feature-board.lane"
       },
       "excluded": []
@@ -420,6 +420,10 @@
         ],
         "apps/form/src/features/training/WorkoutScreen.tsx": [
           "workout.active"
+        ],
+        "apps/form/src/features/training/context-review/ContextReviewScreen.tsx": [
+          "plans.context-saved",
+          "plans.context-review"
         ],
         "apps/form/src/features/training/screens.tsx": [
           "today.screen",
@@ -643,6 +647,10 @@
           "workout.edit-set-sheet",
           "workout.finish-sheet"
         ],
+        "apps/form/src/features/training/context-review/ContextReviewScreen.tsx": [
+          "plans.context-saved",
+          "plans.context-review"
+        ],
         "apps/form/src/features/training/screens.tsx": [
           "today.screen",
           "workout.start",
@@ -726,7 +734,7 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
-      "notes": "App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach, adaptive changes and activity."
+      "notes": "App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach, adaptive changes, activity and new plan."
     },
     {
       "id": "shell.phase-loading",
@@ -2550,6 +2558,10 @@
       ],
       "selectors": [
         {
+          "testID": "a-entry-context-review",
+          "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        },
+        {
           "testID": "a-entry-activity",
           "file": "apps/form/src/features/training/TrainingSlot.tsx"
         },
@@ -2568,6 +2580,7 @@
       ],
       "states": [
         "body only (shipped)",
+        "new plan and body (with the new-plan switch)",
         "activity and body (with the activity switch)",
         "community (unmounted)"
       ],
@@ -2579,7 +2592,7 @@
       "mounted": "partial",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
-      "notes": "The shipped app supplies only `a-entry-body`. `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
+      "notes": "The shipped app supplies only `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
     },
     {
       "id": "today.coach-tab",
@@ -3305,6 +3318,130 @@
         "dynamicType": "system"
       },
       "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/plans.md",
+      "screen": true
+    },
+    {
+      "id": "plans.context-review",
+      "kind": "surface",
+      "title": "Check your training details",
+      "area": "plans",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx",
+          "symbol": "export function ContextReviewScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-context-review",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-title",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-confirm",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-notice",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-retry",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-recheck",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-missing",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-settings",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Today > New plan from your details"
+      ],
+      "states": [
+        "loading",
+        "ready",
+        "details missing",
+        "unreadable or changed",
+        "saving",
+        "save unconfirmed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true`",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/plans.md",
+      "screen": true,
+      "notes": "No Back while a save has no answer."
+    },
+    {
+      "id": "plans.context-saved",
+      "kind": "surface",
+      "title": "Your plan is saved",
+      "area": "plans",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx",
+          "symbol": "export function ContextReviewScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-context-saved",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-title",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-notice",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-open",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        },
+        {
+          "testID": "a-context-another",
+          "file": "apps/form/src/features/training/context-review/ContextReviewScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Check your training details > Make my plan"
+      ],
+      "states": [
+        "saved",
+        "opening",
+        "open failed",
+        "plan changed since",
+        "cannot open in this version"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "`EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true`",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/plans.md",
       "screen": true
@@ -6752,13 +6889,9 @@
     {
       "id": "shell.context-source-slots",
       "kind": "transition",
-      "title": "Context confirmation and source plan screens (never supplied)",
+      "title": "Source plan screen (never supplied)",
       "area": "activity-community-board",
       "sourceAnchors": [
-        {
-          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
-          "symbol": "case 'context-confirmation':"
-        },
         {
           "path": "apps/form/src/features/shell/FormAccountApp.tsx",
           "symbol": "case 'source-plan-detail':"
