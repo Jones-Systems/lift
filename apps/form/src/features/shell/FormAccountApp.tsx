@@ -657,8 +657,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const contextNavigationBlocked = () => {
     const retained = contextConfirmation.current;
     if (retained?.session !== accountSession) return false;
-    const state = retained.confirmation.snapshot();
-    return state.status === 'pending' || state.effect === 'pending' || state.effect === 'unknown';
+    return !retained.confirmation.mayLeave();
   };
   const push = (route: Route) => {
     if (!currentView() || contextNavigationBlocked()) return;
@@ -959,10 +958,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
         ? props.renderContextConfirmation(Object.freeze({
           sessionGeneration: sessionKey, isCurrentSession: currentView, confirmation: retained.confirmation,
           savedFirstPlanDestination: homeCtx.savedFirstPlanDestination,
+          openSettings: homeCtx.openSettings,
           close() {
             if (!currentView() || contextNavigationBlocked()) return;
+            const sent = retained.confirmation.snapshot().effect !== 'none';
             retained.confirmation.cancel();
             pop();
+            // Today must offer a saved plan even when it was never opened from here.
+            if (sent) void scopedReload();
           },
         })) : null;
       break;
