@@ -8,6 +8,7 @@ import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
 import { renderHealth } from './src/health';
 import { SettingsSlot } from './src/settings';
+import { ActivityHomeEntry, createActivityRenderer } from './src/activity/presentation';
 import { TrainingSlot } from './src/features/training';
 import { AccountSecurityScreen } from './src/features/credentials/account-security/AccountSecurityScreen';
 
@@ -17,6 +18,7 @@ const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, chi
     {children}
   </MembershipHost>
 );
+const renderActivity = createActivityRenderer();
 
 // The shell ends the visit when this identity changes, so it must stay stable across renders.
 const renderAccountSecurity: FormAccountAppProps['renderAccountSecurity'] = ctx =>
@@ -48,10 +50,12 @@ export default function App() {
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
         accountClosure={__DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined}
         {...(process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? { renderHealth } : {})}
+        {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
         renderAccountSecurity={renderAccountSecurity}
-        renderHome={ctx => <TrainingSlot {...ctx} adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
-          adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />}
+        renderHome={ctx => <ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
+          adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
+          adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />} />}
       />) : <View style={styles.fill} />}
     </SafeAreaProvider>
   );
