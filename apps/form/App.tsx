@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFormFonts } from './src/fonts';
 import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
+import { renderHealth } from './src/health';
 import { SettingsSlot } from './src/settings';
 import { ActivityHomeEntry, createActivityRenderer } from './src/activity/presentation';
 import { TrainingSlot } from './src/features/training';
@@ -50,6 +51,7 @@ export default function App() {
       {fontsReady ? (gallery ? <GalleryShell /> : <FormRuntime
         {...(membership ? { renderMembership, wrapMembership } : {})}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
+        {...(process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? { renderHealth } : {})}
         {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
         {...(process.env.EXPO_PUBLIC_FORM_NEW_PLAN === '1' ? { renderContextConfirmation } : {})}

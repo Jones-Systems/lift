@@ -26,6 +26,7 @@ export type SavedScanState = Readonly<
 export type SavedScanControls = Readonly<{
   saved: SavedScanState;
   remove: (() => Promise<boolean>) | undefined;
+  reload: () => void;
 }>;
 
 function valid(session: PhotoSession, accountId: string) {
@@ -42,17 +43,25 @@ function useSavedScan(session: PhotoSession | undefined, accountId: string, stor
   const owner = useRef(0);
   const live = useCallback((token: number) => owner.current === token && !!session && valid(session, accountId),
     [session, accountId]);
-  useEffect(() => {
-    const token = ++owner.current;
-    setSaved({ status: store && session ? 'loading' : 'unavailable', scan: null });
-    if (!store || !session) return;
-    store.latest().then(scan => { if (live(token)) setSaved({ status: 'ready', scan }); }, error => {
+  const read = useCallback(async (from: BodyScanStore, token: number) => {
+    try {
+      const scan = await from.latest();
+      if (live(token)) setSaved({ status: 'ready', scan });
+    } catch (error) {
       if (!live(token)) return;
       const unavailable = error instanceof ApiError && (error.status === 501 || error.code === 'body_scan_persistence_unavailable');
       setSaved({ status: unavailable ? 'unavailable' : 'error', scan: null });
-    });
+    }
+  }, [live]);
+  const reload = useCallback(() => {
+    const token = ++owner.current;
+    setSaved({ status: store && session ? 'loading' : 'unavailable', scan: null });
+    if (store && session) void read(store, token);
+  }, [store, session, read]);
+  useEffect(() => {
+    reload();
     return () => { owner.current++; };
-  }, [store, session, live]);
+  }, [reload]);
   // A save that resolves after a sign-in change belongs to the earlier session and is not shown.
   const showing = useRef({ session, accountId });
   showing.current = { session, accountId };
@@ -66,14 +75,13 @@ function useSavedScan(session: PhotoSession | undefined, accountId: string, stor
     const token = owner.current;
     try {
       await store.remove(scan.id, session.createRequestId());
-      if (!live(token)) return false;
-      // The next latest scan, if any, takes its place.
-      const next = await store.latest();
-      if (live(token)) setSaved({ status: 'ready', scan: next });
-      return true;
     } catch { return false; }
+    if (!live(token)) return false;
+    // The next latest scan, if any, takes its place. A failed read here is a failed load, not a failed delete.
+    await read(store, token);
+    return true;
   } : undefined;
-  return { saved, remember, remove };
+  return { saved, remember, remove, reload };
 }
 
 export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, generation }: CaptureFence,
@@ -86,7 +94,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
   const retiring = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const [cleanup, setCleanup] = useState<'pending' | 'unknown' | null>(null);
-  const { saved, remember, remove } = useSavedScan(session, accountId, store);
+  const { saved, remember, remove, reload } = useSavedScan(session, accountId, store);
   const finish = useCallback((reason: CaptureCloseReason, issue?: string) => {
     // Background, account change and unmount also clear a finished result held on screen.
     const original = owner.current;
@@ -186,7 +194,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
       onRetake={() => { setFinished(null); setRetake(true); }}
       onDone={() => setFinished(null)} />
   ) : null;
-  const controls: SavedScanControls = { saved, remove };
+  const controls: SavedScanControls = { saved, remove, reload };
   return {
     screen, finish, allowed, savedScan: controls,
     start: allowed && !cleanup ? () => start(false) : undefined,

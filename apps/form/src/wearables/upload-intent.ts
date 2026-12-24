@@ -1,4 +1,4 @@
-import type { HealthType, ImportAck, ImportPage } from './model.js';
+import type { HealthType, ImportAck, ImportPage } from './model.ts';
 
 export type HealthImportInput = { connectionId:string; generation:number; type:HealthType; from:string; to:string; cursor:string|null };
 export type UploadIntentBinding = Omit<HealthImportInput,'cursor'> & { accountId:string; sessionGeneration:string; stream:string };
