@@ -19,10 +19,13 @@ import {
   ToggleRow, Txt,
 } from '../shared/ui';
 import {
-  AREAS, CM_PER_IN, COACH_STYLES, DAYS, EQUIPMENT, EXPERIENCE, GOALS, KG_PER_LB, MAX_GOALS, MINUTES, TEXT_LIMITS,
+  AREAS, CM_PER_IN, COACH_STYLES, DAYS, GOALS, KG_PER_LB, MINUTES, TEXT_LIMITS,
   areasPhrase, coachStyleOf, hasInjuryDetail, parseInjury, resumeScreen, serializeInjury,
   type InjuryAnswer, type InjuryArea, type OnboardingScreen,
 } from './model';
+import {
+  QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
+} from './questions';
 import { firstPlanGap } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 
@@ -37,7 +40,7 @@ const NO_PLAN = {
 } as const;
 
 /** DGR-013: the first stepper tap on an empty answer starts here. An untouched answer shows a dash and is never saved. */
-const START = { age: 40, heightCm: 170, weightKg: 70 } as const;
+const START = { heightCm: 170, weightKg: 70 } as const;
 
 const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   age: 'Name', body: 'Age', 'outcome-pain': 'Height', goals: 'Back', 'outcome-plans': 'Goals', experience: 'Back',
@@ -174,6 +177,17 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         && latest.experienceNote === edits.experienceNote) advance(next);
     });
   });
+
+  /** Saves an answer the button itself sets, such as "I'd rather not say", then moves on. */
+  const saveEdited = (edit: { answers?: Answers; injury?: InjuryAnswer }, patch: Patch, next: OnboardingScreen) => {
+    // A second tap while the first is saving must not count as a new local edit.
+    if (blocked()) return;
+    // The save guard must capture the submitted draft before React commits its queued state.
+    localDraft.current = { ...localDraft.current, ...edit };
+    if (edit.answers) setAnswers(edit.answers);
+    if (edit.injury) setInjury(edit.injury);
+    void save(patch, next);
+  };
 
   /* ---------------- completion: review PATCH → keyed complete → optional first plan ---------------- */
 
@@ -375,11 +389,11 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={1} /><Title text="What should your coach call you?" /><Subtitle text="First name or a nickname. You can change it later." /></Gutter>
+          <Gutter><StepMeta n={1} /><Title text={QUESTION.name} /><Subtitle text="First name or a nickname. You can change it later." /></Gutter>
           <Section>
             {notice}
-            <TextAnswer value={answers.name ?? ''} onChangeText={(v) => setAnswers({ ...answers, name: v })} testID="a-name-field" micTestID="a-name-mic"
-              onMic={mic((text) => setAnswers((a) => ({ ...a, name: text })), TEXT_LIMITS.name)} autoComplete="given-name" maxLength={TEXT_LIMITS.name} />
+            {nameAnswer(answers.name ?? '', (v) => setAnswers({ ...answers, name: v }),
+              mic((text) => setAnswers((a) => ({ ...a, name: text })), TEXT_LIMITS.name))}
             <View style={s.helper}>
               <Txt role="meta" tone="secondary">Tap the mic to say it instead.</Txt>
             </View>
@@ -394,18 +408,17 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={2} /><Title text="How old are you?" /><Subtitle text="Age helps set a sensible starting point. Only you and your coach see it." /></Gutter>
+          <Gutter><StepMeta n={2} /><Title text={QUESTION.age} /><Subtitle text="Age helps set a sensible starting point. Only you and your coach see it." /></Gutter>
           <Section>
             {notice}
-            <StepperField label="Age, years" value={age === null ? '—' : String(age)} testID="a-age-field" focused full
-              onStep={(d) => setAnswers({ ...answers, age: age === null ? START.age : clamp(age + d, 13, 120) })} />
+            {ageAnswer(age, (next) => setAnswers({ ...answers, age: next }))}
           </Section>
         </>
       );
       footer = (
         <StepFooter label="Continue" loading={busy} disabled={age === null} secondary="I’d rather not say"
           onPress={() => void save({ step: 'measurements', answers: { age } }, 'body')}
-          onSecondary={() => { setAnswers({ ...answers, age: null }); void save({ step: 'measurements', answers: { age: null } }, 'body'); }} />
+          onSecondary={() => saveEdited({ answers: { ...answers, age: null } }, { step: 'measurements', answers: { age: null } }, 'body')} />
       );
       break;
     }
@@ -472,18 +485,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={4} /><Title text="What do you want strength for?" /><Subtitle text="Pick up to three." /></Gutter>
+          <Gutter><StepMeta n={4} /><Title text={QUESTION.goals} /><Subtitle text={QUESTION.goalsHint} /></Gutter>
           <Section>
             {notice}
-            <Choices multi>
-              {GOALS.map((g, i) => {
-                const on = goals.includes(g.key);
-                return (
-                  <ChoiceRow key={g.key} title={g.title} detail={g.detail} selected={on} multi testID={`a-goal-${i}`}
-                    onPress={() => setAnswers({ ...answers, goals: on ? goals.filter((k) => k !== g.key) : goals.length < MAX_GOALS ? [...goals, g.key] : goals })} />
-                );
-              })}
-            </Choices>
+            {goalsAnswer(goals, (next) => setAnswers({ ...answers, goals: next }))}
           </Section>
         </>
       );
@@ -516,19 +521,13 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={5} /><Title text="How much strength training have you done?" /></Gutter>
+          <Gutter><StepMeta n={5} /><Title text={QUESTION.experience} /></Gutter>
           <Section>
             {notice}
-            <Choices>
-              {EXPERIENCE.map((e) => (
-                <ChoiceRow key={e.value} title={e.title} detail={e.detail} selected={answers.trainingBackground === e.value}
-                  testID={`a-exp-${e.value === 'returning' ? 'some' : e.value}`} onPress={() => setAnswers({ ...answers, trainingBackground: e.value })} />
-              ))}
-            </Choices>
+            {experienceAnswer(answers.trainingBackground, (value) => setAnswers({ ...answers, trainingBackground: value }))}
             <View style={s.tight}>
-              <Txt role="meta" tone="secondary">Anything else? Sports, jobs, past programs.</Txt>
-              <TextAnswer value={experienceNote} onChangeText={setExperienceNote} placeholder="Say or type it" testID="a-exp-notes"
-                onMic={mic((text) => setExperienceNote(text), TEXT_LIMITS.trainingContext)} multiline maxLength={TEXT_LIMITS.trainingContext} />
+              <Txt role="meta" tone="secondary">{QUESTION.experienceNote}</Txt>
+              {experienceNoteAnswer(experienceNote, setExperienceNote, mic((text) => setExperienceNote(text), TEXT_LIMITS.trainingContext))}
             </View>
           </Section>
         </>
@@ -545,7 +544,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing"
-            onPress={() => { const skipped = { ...injury, skipped: true }; setInjury(skipped); void save({ step: 'injuries', answers: { injuryHistory: '' } }, 'coach'); }} />)}
+            onPress={() => saveEdited({ injury: { ...injury, skipped: true } }, { step: 'injuries', answers: { injuryHistory: '' } }, 'coach')} />)}
           <Gutter><StepMeta n={6} /><Title text="Anything we should work around?" /><Subtitle text="Old injuries, sore spots or surgeries. This isn’t a diagnosis." /></Gutter>
           <Section>
             {notice}
@@ -570,10 +569,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       footer = (
         <StepFooter label="Continue" disabled={injuryTooLong} loading={busy} onPress={() => {
           const answer = { ...injury, skipped: false };
-          // The save guard must capture the submitted draft before React commits its queued state.
-          localDraft.current = { ...localDraft.current, injury: answer };
-          setInjury(answer);
-          void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(answer) } }, hasInjuryDetail(answer) ? 'injury-check' : 'coach');
+          saveEdited({ injury: answer }, { step: 'injuries', answers: { injuryHistory: serializeInjury(answer) } },
+            hasInjuryDetail(answer) ? 'injury-check' : 'coach');
         }} />
       );
       break;
@@ -665,26 +662,20 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={8} /><Title text="How should your plan fit your week?" /></Gutter>
+          <Gutter><StepMeta n={8} /><Title text={QUESTION.schedule} /></Gutter>
           <Section style={s.gap24Inner}>
             {notice}
             <View style={s.group}>
-              <Txt role="bodyStrong">Days a week</Txt>
-              <ChipSet>{DAYS.map((d) => <ChipChoice key={d} label={String(d)} selected={days === d} testID={`a-days-${d}`} onPress={() => setPrefs({ ...prefs, trainingDaysPerWeek: d })} />)}</ChipSet>
+              <Txt role="bodyStrong">{QUESTION.days}</Txt>
+              {daysAnswer(days, (d) => setPrefs({ ...prefs, trainingDaysPerWeek: d }))}
             </View>
             <View style={s.group}>
-              <Txt role="bodyStrong">Minutes a session</Txt>
-              <ChipSet>{MINUTES.map((m) => <ChipChoice key={m} label={String(m)} selected={minutes === m} testID={`a-minutes-${m}`} onPress={() => setPrefs({ ...prefs, sessionMinutes: m })} />)}</ChipSet>
+              <Txt role="bodyStrong">{QUESTION.minutes}</Txt>
+              {minutesAnswer(minutes, (m) => setPrefs({ ...prefs, sessionMinutes: m }))}
             </View>
             <View style={s.group}>
-              <Txt role="bodyStrong">Equipment you have</Txt>
-              <ChipSet>
-                {EQUIPMENT.map((e) => {
-                  const on = equipment.includes(e.key);
-                  return <ChipChoice key={e.key} label={e.label} selected={on} testID={`a-equipment-${e.key}`}
-                    onPress={() => setPrefs({ ...prefs, equipment: on ? equipment.filter((k) => k !== e.key) : [...equipment, e.key] })} />;
-                })}
-              </ChipSet>
+              <Txt role="bodyStrong">{QUESTION.equipment}</Txt>
+              {equipmentAnswer(equipment, (next) => setPrefs({ ...prefs, equipment: next }))}
             </View>
           </Section>
           <Gutter><Txt role="meta" tone="secondary" style={s.gap16}>You can edit every plan later, down to reps and weight.</Txt></Gutter>

@@ -32,8 +32,9 @@ portable runner contract also needs Node 24, without installed npm dependencies.
 | `lifecycle-wire-v2` | New API wire-v2 suite; APP contracts-v2 interop and existing v1 lifecycle suites | Unmounted v2 syntax, bounds, subject/evidence consistency, actual backend encoder to independent client parser and v1 compatibility; no producer, transport or evidence-authority qualification |
 | `plan-revision` | API `tests/planning/plan-revision-port.test.ts` and `tests/backend.test.ts` after compilation | Legacy unmounted PLAN16 transactional revision, receipt/replay/undo and test-only backend disposal role/identity assertions; no arbitrary asynchronous-hook safety or mounted product acceptance |
 | `grounding-synthetic` | API `tests/grounding/ranked-matching.test.ts` after compilation | Ranked question matching, abstention, filters, repeatable order and unchanged keyword lookup over invented entries; no private corpus, retrieval-quality or clinical claim |
+| `cohort-report` | API `tests/cohort-report.test.ts` after compilation | Cohort counts against a made-up database, including a real server deletion, unfinished workouts, time limits and read-only access; no live database |
 | `api-compile` | `node node_modules/typescript/bin/tsc -p tsconfig.json` in `services/api` | TypeScript compilation and fresh emitted API/test modules |
-| `app-static` | `npm run typecheck`; `npm run check:tokens`; `node --test scripts/check-token-styles.test.cjs` in `apps/form` | App TypeScript; token styles across `App.tsx` and `src/` with strict `src/variants`, ratcheted product debt in `scripts/token-style-baseline.json` and a planted-canary contract |
+| `app-static` | `node --test` on `scripts/ship-config.test.cjs`, `scripts/app-config.test.cjs` and `scripts/check-token-styles.test.cjs`; `npm run typecheck`; `npm run check:tokens` in `apps/form` | Expo config for development, internal and release builds, without a prebuild or native build; App TypeScript; token styles across `App.tsx` and `src/` with strict `src/variants`, ratcheted product debt in `scripts/token-style-baseline.json` and a planted-canary contract |
 | `form104-139` | Every `*.test.mjs` recursively in API `tests/wearables/` and `tests/direct-provider-transport/` | Synthetic wearable ingestion/providers/suggestions, persistence/checkpoints, upload/purge, canonical consumer and provider transport/auth coverage present at this SHA |
 | `form196` | API board `correction`, `board`, `persistence-races`; APP feature-board `controller` | Board correction and controller state, persistence and race regressions |
 | `form203` | APP API `community-group-role-controller`; community matching `controller` | Community role and matching controller regressions |
@@ -43,7 +44,7 @@ portable runner contract also needs Node 24, without installed npm dependencies.
 | `native-e2e-app` | APP integration `account-switch-session`, `settings-mode-http`, `manual-progress-session`, `runtime-lifecycle-composition`; renderer `tests/renderer/onboarding-save.test.tsx` | App authentication, settings/manual-session lifecycle and injury save/navigation concurrency regressions affected by native journeys |
 
 To run a group, use `--group GROUP_ID` (repeatable). Board, Standard interop and
-both native E2E groups, `lifecycle-runtime`, `lifecycle-wire-v2`, `plan-revision` and `grounding-synthetic` automatically include `api-compile` first: workers and app tests load
+both native E2E groups, `lifecycle-runtime`, `lifecycle-wire-v2`, `plan-revision`, `grounding-synthetic` and `cohort-report` automatically include `api-compile` first: workers and app tests load
 fresh emitted JavaScript. Tests execute serially; intentional worker races
 remain intact. The only exception is `lifecycle-runtime`: it starts right after `api-compile` as
 duration-balanced whole-file shards beside the serial groups. Each shard runs its files with

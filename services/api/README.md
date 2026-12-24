@@ -15,7 +15,7 @@ node scripts/audit.mjs
 
 Installation runs `npm install --no-fund --no-audit` with a unique cache and `TMPDIR` below `.scratch`, removed on success, failure and handled cancellation. `node_modules` and `dist` are intentional task outputs, reused across checkpoints. Tests allocate unique `.scratch/http-*` and `.scratch/migration-*` roots, close database/listener handles and remove their exact root in `finally` and on SIGINT/SIGTERM. Unconditional host/process termination cannot run cleanup. Production audit evidence is retained in `evidence/npm-audit-production.json`; the script never applies updates. No `/tmp` scratch is required.
 
-`createServer(config)` is exported by `src/server.ts` / `dist/src/server.js`. It returns `app`, `auth`, `domain`, `db`, `handleRequest(request, directPeerAddress)`, `migrationBackups` and `close()`. `handleRequest` replaces untrusted forwarded-IP headers with the direct peer address. Use it for an actual HTTP listener; `app.fetch` is the framework seam. The CLI handles SIGINT/SIGTERM and closes the listener before the database.
+`createServer(config)` is exported by `src/server.ts` / `dist/src/server.js`. It returns `app`, `auth`, `domain`, `db`, `handleRequest(request, directPeerAddress)`, `migrationBackups` and `close()`. `handleRequest` removes forwarded-IP headers and counts request limits by the direct peer address, or by the visitor address from a configured `trustedProxy`. Use it for an actual HTTP listener; `app.fetch` is the framework seam. The CLI handles SIGINT/SIGTERM and closes the listener before the database.
 
 ## Runtime configuration
 
@@ -32,6 +32,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_PROMOS` | Strict JSON array of `{code,entitlement:"form_plus",days,maxRedemptions,expiresAt}`; default empty |
 | `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google:{clientId,clientSecret,disableSignUp?}` and `apple:{clientId,clientSecret,appBundleIdentifier?,disableSignUp?}`; default `{}` |
 | `FORM_BROWSER_ORIGINS` | Strict JSON array of up to20 unique exact canonical HTTPS browser origins; default `[]`; no credentials/path/query/fragment/wildcard. HTTPS browser/API transport and actual cookie behavior must be qualified before web credentials are enabled |
+| `FORM_TRUSTED_PROXY` | Optional strict `{addresses,header?}` for a reverse proxy in front of the server, e.g. `{"addresses":["127.0.0.1"]}`. `addresses` is 1 to 8 exact IPs the proxy connects from; `header` is `x-forwarded-for` (default) or `x-real-ip`. Absent means limits use the direct peer address, so everyone behind one proxy shares them. When set, a request from a listed address is counted by the last address in that header; anything else, or a missing or malformed value, uses the direct peer. The proxy must append to or overwrite the header itself; if it passes a visitor’s own header through unchanged, visitors can choose their address. Behind several proxies only the last hop is read. Any process that can connect from a listed address is trusted |
 | `FORM_PHONE` | Optional strict server-only managed Verify configuration; see [phone contract](phone.md). Absent means no SMS/check effects |
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
@@ -123,6 +124,32 @@ node dist/src/storage-cli.js backup /path/to/Form /path/to/Form
 
 `backup` refuses an existing destination and verifies an isolated restore. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
 
+
+## First-user cohort report
+
+After compiling, one command shows how far each sign-up week got. Give it the absolute path of the server's database:
+
+```sh
+node dist/src/cohort-report-cli.js /path/to/form.sqlite
+```
+
+It only reads: the connection is read-only and the output is week dates and counts, with no name, email, account ID, injury or weight. It can run beside the server. Run it as the server's own user: when the server is stopped, SQLite creates empty `-wal` and `-shm` files beside the database, and it fails if it cannot.
+
+All times are the server's UTC timestamps. A time limit is elapsed time (7 days = 168 hours), so nobody's local time zone changes it.
+
+| Column | Definition |
+| --- | --- |
+| Sign-up week | The Monday that starts, at 00:00 UTC, the week the sign-in account was created. |
+| Accounts | Sign-in accounts, including people who never opened the app after signing up. |
+| Onboarded | Onboarding is completed. |
+| Plan | At least one plan exists, starter or hand-made, archived or not. |
+| Workout | At least one workout was finished. A started, unfinished workout does not count. A finished workout counts even if no set was saved, as in the app's own total. |
+| 2nd in 7 days | Of the accounts with a finished workout: `yes` finished a second within 7 days of the first (the same day counts); `no` did not and the 7 days are over; `open` has not yet and still can. |
+| Active week 2 | Of all accounts: `yes` finished a workout 7 days or more, and less than 14 days, after sign-up; `no` did not and day 14 has passed; `open` has not yet and still can. |
+
+Accounts the server has disabled for deletion are left out of every column and counted on their own line. A deletion that was requested but not confirmed is not disabled. An account whose rows have been removed altogether cannot be counted. The report does not read the separate suppression ledger, so after restoring an older database, start the server first so it re-applies deletions.
+
+A week is printed only if it has at least 5 accounts. Smaller weeks are still in `Total`. If their accounts add up to fewer than 5, the smallest printed week is also folded into `Total`, so they cannot be worked out by subtraction. With fewer than 5 accounts in all, only `Total` is printed. The report does not filter out your own or test accounts.
 
 ## Account-scoped module source integration
 

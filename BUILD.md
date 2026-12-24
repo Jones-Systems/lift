@@ -237,6 +237,78 @@ and API origin can change without invalidating that fingerprint. Native identity
 and transport security settings do invalidate it. Settings and the offline
 sign-in screen expose the build stamp and a training service diagnostic.
 
+## Release configuration
+
+`apps/form/app.config.js` holds the policy for a build that people outside the
+team can install. `scripts/ship-config.cjs` applies it, then adds the ship
+caller's identifiers and build stamps. With `FORM_BUILD_PROFILE` unset or
+`development`, the result is exactly `app.json`.
+
+A release needs these two variables at prebuild **and** at the archive's
+JavaScript bundle step:
+
+| Variable | Release value |
+| --- | --- |
+| `FORM_BUILD_PROFILE` | `release` |
+| `EXPO_PUBLIC_FORM_API_URL` | Exact `https://` origin with a public host name. Anything else fails config evaluation. |
+
+Do not set `FORM_PRIVATE_OVERLAY_FILE` for a release. An overlay selects an
+internal build and **skips this policy completely**, even with
+`FORM_BUILD_PROFILE=release`. The bundle identifier and URL scheme default to
+the values in `app.json`; the API trusts `formprivacy://` as an exact origin, so
+changing the scheme needs a matching API change.
+
+Compared with development, a release:
+
+- removes the local-network and Apple Health purpose strings;
+- sets App Transport Security to explicit defaults with no exceptions, because
+  the Expo prebuild template otherwise keeps `NSAllowsLocalNetworking`;
+- leaves `modules/form-health`, and with it HealthKit, out of the Podfile;
+- uses the project slug `form`;
+- adds the privacy manifest below.
+
+The camera, microphone and speech strings stay: Form Check uses the camera, and
+onboarding offers dictation. Form Check picks videos through the system picker,
+which needs no photo permission, but the photo string also stays because the
+linked `expo-file-system` references photo library APIs.
+
+Use `expo prebuild --clean`. Reusing an `ios` directory from a development build
+keeps its removed Info.plist entries.
+
+### Privacy manifest
+
+No tracking and no tracking domains.
+
+| Required-reason API | Reason | Source |
+| --- | --- | --- |
+| User defaults | `CA92.1` | React Native, `expo-constants` |
+| File timestamp | `C617.1` | React Native, Folly, glog, boost |
+| System boot time | `35F9.1` | React Native, boost, guided photo motion check |
+| Disk space | `E174.1` | `expo-file-system`, linked through `expo` |
+
+Every collected type is linked to the account, not used for tracking, and
+declared for App Functionality only. This is the draft for the App Store
+Connect privacy answers, which the app owner submits.
+
+| Data type | What the release app can send |
+| --- | --- |
+| Email address | Email sign-in |
+| Name | Profile name; Sign in with Apple name |
+| Phone number | Phone sign-in, shown only when the server offers it |
+| User ID | Account identifier |
+| Fitness | Plans, schedule, workouts, sets, and saved Form Check results (joint angles, tempo, bar path, cues) |
+| Health | Injury answers and notes; height and body weight |
+| Other data types | Age, goals, equipment and other onboarding answers |
+
+Not declared, because the default release does not send them: photos or videos
+(Form Check analyzes video on the device and saves only derived numbers), audio
+(dictation is transcribed on the device), manual body measurements (kept for the
+session), purchases, product interaction, diagnostics and advertising data.
+Recheck both tables before setting `EXPO_PUBLIC_FORM_MEMBERSHIP`,
+`EXPO_PUBLIC_FORM_GUIDED_PHOTOS`, `EXPO_PUBLIC_FORM_ADAPTIVE_COACH` or
+`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES`, and before mounting Coach, voice coaching,
+Community, Activity or Apple Health.
+
 ## Synthetic installed-app journeys
 
 `Lift native E2E` (`lift-ios-e2e.yml`) is advisory and runs nightly at

@@ -19,7 +19,7 @@ prove that a new test was selected.
 | Existing hosted | Current public runner selection, native identity and CI placement contracts; retain their existing triggers. |
 | `api-breadth` | Compile API TypeScript with `tsc`; run emitted TS tests and original MJS/CJS tests using the existing source hook. Never run the private projection build. |
 | `app-breadth` | Compile the transport compatibility output, then run explicit CJS files serially. Phone sign-in embeds the standalone transport suite exactly once. |
-| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx` and the shared foundation, paper figure and gallery registry suites; onboarding remains in the existing hosted group. |
+| `app-renderer` | Existing Jest renderer command selects `runtime-auth.test.tsx`, `phone-recovery.test.tsx`, `voice-permission-recovery.test.tsx` and the shared foundation, paper figure and gallery registry suites; onboarding remains in the existing hosted group. |
 | `website` | Explicit recursive Node test paths include nested voice modules. Require the real portable session-controller source before execution. |
 | `adapter-unit` | Same four files and serial Node options as adapter `npm test`, with explicit TAP reporting. |
 | `breadth-contract` | This runner's selection, result and lifecycle contract runs inside the breadth job. |
@@ -70,6 +70,9 @@ async-hook safety, runtime activation or authenticated product acceptance.
 The default `grounding-synthetic` group runs the ranked question-matching suite over
 invented entries, serially from fresh emissions. The suites that read private
 research inputs stay in the blocked `private-grounding` group.
+The `app-static` group runs `apps/form/scripts/app-config.test.cjs`, which evaluates
+the release build policy through Expo's config loader. It does not run prebuild or
+compile native code.
 These are source selection counts, not executed case counts or proof of passing
 tests. The blocked files remain intact: the `private-grounding` group needs private
 research/projection inputs, one needs the internal website route inventory, one needs

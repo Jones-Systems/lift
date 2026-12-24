@@ -7,6 +7,7 @@
       "placement": "existing-hosted",
       "reason": "The public runner, native identity, CI placement and public boundary tests already run in hosted workflows.",
       "files": [
+        "apps/form/scripts/app-config.test.cjs",
         "apps/form/scripts/check-token-styles.test.cjs",
         "apps/form/scripts/ci-ios-simulator.test.py",
         "apps/form/scripts/ios_e2e.test.py",
@@ -29,6 +30,7 @@
         "scripts/static-ratchet.test.py",
         "services/api/tests/backend.test.ts",
         "services/api/tests/bug-intake/lifecycle-chain.test.ts",
+        "services/api/tests/cohort-report.test.ts",
         "services/api/tests/community/board/board.test.ts",
         "services/api/tests/community/board/correction.test.ts",
         "services/api/tests/community/board/persistence-races.test.ts",
@@ -326,7 +328,9 @@
         "apps/form/tests/renderer/account-closure.test.tsx",
         "apps/form/tests/renderer/account-security.test.tsx",
         "apps/form/tests/renderer/adaptive-coach.test.tsx",
+        "apps/form/tests/renderer/body-details-save.test.tsx",
         "apps/form/tests/renderer/coach-navigation.test.tsx",
+        "apps/form/tests/renderer/cues-leave.test.tsx",
         "apps/form/tests/renderer/signed-out-recovery.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
@@ -351,8 +355,10 @@
         "apps/form/tests/renderer/pose/proportions.test.tsx",
         "apps/form/tests/renderer/pose/thresholds.test.tsx",
         "apps/form/tests/renderer/runtime-auth.test.tsx",
+        "apps/form/tests/renderer/settings-details.test.tsx",
         "apps/form/tests/renderer/starter-recovery.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
+        "apps/form/tests/renderer/voice-permission-recovery.test.tsx",
         "apps/form/tests/renderer/workout-recovery.test.tsx"
       ]
     },

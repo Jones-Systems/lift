@@ -27,10 +27,10 @@ name: 06-settings
     id: a-row-name
 - extendedWaitUntil:
     visible:
-      id: screen-account
+      id: a-name-close
     timeout: 30000
 - tapOn:
-    id: a-back
+    id: a-name-close
 - extendedWaitUntil:
     visible:
       id: screen-settings

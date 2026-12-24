@@ -1,3 +1,4 @@
+import { BlockList, isIP } from 'node:net';
 import { z } from 'zod';
 
 const clientId = z.string().trim().min(1).max(512);
@@ -16,5 +17,27 @@ export const browserOrigin = z.string().min(1).max(2048).refine(value => {
 }, { message: 'Supply one exact HTTPS browser origin without a path, credentials, query, fragment or wildcard.' });
 export const browserOriginsConfiguration = z.array(browserOrigin).max(20).refine(origins => new Set(origins).size === origins.length,
   { message: 'Browser origins must be unique.' });
+
+const ipFamily = (value: string): 'ipv4' | 'ipv6' | null => value.includes('%') ? null : isIP(value) === 4 ? 'ipv4' : isIP(value) === 6 ? 'ipv6' : null;
+export const trustedProxyConfiguration = z.object({
+  addresses: z.array(z.string().refine(value => ipFamily(value) !== null, { message: 'Supply exact proxy IP addresses.' })).min(1).max(8),
+  header: z.enum(['x-forwarded-for', 'x-real-ip']).default('x-forwarded-for'),
+}).strict();
+export type TrustedProxyConfiguration = z.input<typeof trustedProxyConfiguration>;
+
+/** Returns the address that request limits count: the direct peer, unless that peer is the configured proxy and names a visitor. */
+export function clientAddressReader(input?: TrustedProxyConfiguration): (peerAddress: string, headers: Headers) => string {
+  if (input === undefined) return peerAddress => peerAddress;
+  const { addresses, header } = trustedProxyConfiguration.parse(input);
+  const proxies = new BlockList();
+  for (const address of addresses) proxies.addAddress(address, ipFamily(address)!);
+  return (peerAddress, headers) => {
+    const family = ipFamily(peerAddress);
+    if (!family || !proxies.check(peerAddress, family)) return peerAddress;
+    // The proxy adds the last entry. Earlier entries came from the visitor and could be invented.
+    const visitor = headers.get(header)?.split(',').at(-1)?.trim() ?? '';
+    return ipFamily(visitor) ? visitor : peerAddress;
+  };
+}
 
 export { runtimeModulesConfiguration, parseRuntimeModules } from './runtime-modules/configuration.js';

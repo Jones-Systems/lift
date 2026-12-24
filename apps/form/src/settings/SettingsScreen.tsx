@@ -13,7 +13,8 @@ import {
 import { LoadingSkeleton } from '../variants/a/components';
 import { useTextScale } from '../variants/a/theme';
 import { securityActions } from '../features/credentials/model';
-import { createSettingsController, type CommandState, type SessionCommand, type SettingsScreenProps } from './model';
+import { DetailSheets, type Detail } from './DetailSheets';
+import { createSettingsController, type CommandState, type SessionCommand, type SettingsRow, type SettingsScreenProps } from './model';
 
 export function useSettingsScreenModel(ctx: SettingsSlotContext) {
   const [controller] = useState(() => createSettingsController(ctx));
@@ -57,6 +58,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const [page, setPage] = useState<'settings' | 'privacy'>('settings');
   const [showClosure, setShowClosure] = useState(false);
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
   const [otherSessionsSaved, setOtherSessionsSaved] = useState(false);
   const { snapshot } = model;
 
@@ -88,6 +90,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const credentialActions = securityActions(ctx.settings, account.accountId);
   const openSecurity = ctx.openAccountSecurity && (credentialActions.changePassword || credentialActions.changeEmail)
     ? () => { if (!blocked) ctx.openAccountSecurity?.(); } : undefined;
+  // A host edit port keeps priority; without one these answers are edited here, on the screen that shows them.
+  const openDetail = (row: SettingsRow, target: Detail) => { if (ctx.openEdit) model.onRow(row); else setDetail(target); };
   const sessionState = confirmation && snapshot.session?.command === confirmation ? snapshot.session.state : null;
   const closeConfirmation = () => setConfirmation(null);
   const closure = ctx.lifecycle?.accountClosureEnabled && ctx.lifecycle.context.isCurrent() ? ctx.lifecycle.context : null;
@@ -105,7 +109,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
       <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
-          <View testID="a-settings-identity"><Subtitle text={[facts.displayName, facts.email].filter(Boolean).join(' · ')} /></View>
+          <View testID="a-settings-identity"><Subtitle text={[profile.name, facts.email].filter(Boolean).join(' · ')} /></View>
         </Gutter>
         <SettingsGroup heading="App experience" first testID="a-mode-group">
           <View style={s.choiceGroup}>
@@ -131,13 +135,13 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
         <SettingsGroup heading="Profile">
           <View>
-            <AccountRow label="Name" value={profile.name} testID="a-row-name" onPress={() => model.onRow('profile.name')} />
-            <AccountRow label="Age" value={profile.age === null ? 'Not shared' : String(profile.age)} testID="a-row-age" onPress={() => model.onRow('profile.age')} />
+            <AccountRow label="Name" value={profile.name} testID="a-row-name" onPress={() => openDetail('profile.name', 'name')} />
+            <AccountRow label="Age" value={profile.age === null ? 'Not shared' : String(profile.age)} testID="a-row-age" onPress={() => openDetail('profile.age', 'age')} />
             <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => model.onRow('profile.body')} />
             <AccountRow label="Experience" value={EXPERIENCE.find(item => item.value === profile.trainingBackground)?.title ?? 'Not set'}
-              testID="a-row-experience" onPress={() => model.onRow('profile.background')} />
+              testID="a-row-experience" onPress={() => openDetail('profile.background', 'experience')} />
             <AccountRow label="Goals" value={profile.goals.slice(0, MAX_GOALS).map(goal => GOALS.find(item => item.key === goal)?.title ?? goal).join(', ') || 'Not set'}
-              testID="a-row-goals" onPress={() => model.onRow('profile.goals')} />
+              testID="a-row-goals" onPress={() => openDetail('profile.goals', 'goals')} />
             <AccountRow label="Work around" value={injury.areas.length ? areasList(injury.areas) : injury.note ? 'Noted' : 'Nothing noted'}
               testID="a-row-injury" onPress={() => model.onRow('profile.injuries')} last />
           </View>
@@ -146,9 +150,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           <View>
             <AccountRow label="Plans" testID="a-row-plans" onPress={() => model.onRow('training.plans')} />
             <AccountRow label="Schedule" value={`${preferences.trainingDaysPerWeek} days · ${preferences.sessionMinutes} min`}
-              testID="a-row-schedule" onPress={() => model.onRow('training.schedule')} />
-            <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ')}
-              testID="a-row-equipment" onPress={() => model.onRow('training.equipment')} />
+              testID="a-row-schedule" onPress={() => openDetail('training.schedule', 'schedule')} />
+            <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ') || 'Not set'}
+              testID="a-row-equipment" onPress={() => openDetail('training.equipment', 'equipment')} />
             <AccountRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
               onPress={() => model.onRow('training.coach')} last={!ctx.openCuesIndex} />
             {ctx.openCuesIndex ? <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
@@ -223,6 +227,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
       </Screen>
     )}
+    <DetailSheets open={detail} profile={profile} preferences={preferences} onClose={() => setDetail(null)}
+      saveProfile={ctx.saveProfile} savePreferences={ctx.savePreferences} reload={ctx.reload} />
     <Sheet visible={confirmation !== null} title={confirmation ? sessionTitles[confirmation] : ''}
       onClose={closeConfirmation} testID="a-signout-sheet" closeTestID="a-signout-close"
       actions={<>
