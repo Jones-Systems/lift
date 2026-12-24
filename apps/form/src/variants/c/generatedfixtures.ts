@@ -1,4 +1,4 @@
-// Generated from the sealed c/v3 package by generate-source.py. Do not edit.
+// Generated from the sealed c/v3 package. The generator is not kept in this repository.
 export const fixtures = {
   "$schema_note": "Fictional, static demo data for Form 2 Variation C (Margin). No real person, account, health or API data. Builders import values verbatim; copy strings in pages.md reference these keys.",
   "person": {
