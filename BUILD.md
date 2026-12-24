@@ -206,6 +206,42 @@ Screenshot capture permits two 60-second attempts with a five-second gap and
 separate output paths/logs. A successful PNG capture is still required. Inspect
 the resulting `launch.png` before claiming that the initial screen rendered.
 
+## Review Harbor and Tempo
+
+In a public build with the API disabled, tap **Explore Harbor & Tempo** at
+sign-in. If that build cannot restore a session, for example on an unsigned
+simulator without Keychain access, the chooser opens directly. Select a design
+to start a local sample or choose **Retry sign-in** to retry account access.
+A configured service always keeps its account recovery path.
+
+To request the chooser at launch, set `FORM_EXPERIMENT_KEY=form-journeys-v1`
+at build time. In a web export, use `?journey=harbor`, `?journey=tempo` or
+`?journey=compare`. Append `&sample=week` for the returning-user example.
+Each design keeps separate first-visit and sample-week journals on the device.
+Reset a journal in its own Settings. Keep personal data out of the samples.
+
+In a build configured with a service, either design uses the existing sign-in,
+plans and workout history. An unavailable service leaves the account in its
+normal recovery flow. The standard web gallery still uses `?gallery=1`.
+
+To create an offline comparison, start in `apps/form` with Node 24 and the
+locked dependencies. Use the public build defaults, without an API override or
+private overlay. Leave `APP_MANIFEST` unset and give Metro a new, isolated
+`TMPDIR` so it cannot reuse another app’s cached manifest. Use a fresh output
+directory for each export. A single bundle keeps lazy modules local when the
+HTML file is opened directly.
+
+```sh
+EXPO_NO_DOTENV=1 EXPO_NO_BUNDLE_SPLITTING=1 npm run web -- --max-workers 1 --output-dir dist/compare
+node scripts/package-journeys.cjs dist/compare dist/compare/Form.html
+```
+
+Open `Form.html` in a browser. Desktop shows both versions together. On a phone,
+use the top bar to switch between them. The page embeds the app, fonts, images
+and license notices. Its content security policy blocks network connections.
+Storage availability and speech depend on the browser. This preview exercises
+sample data and cannot certify installed-app behavior or account services.
+
 ## Local shipping hooks
 
 `apps/form/ship.profile.json` supplies the app directory, Node version and

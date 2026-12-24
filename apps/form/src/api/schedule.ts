@@ -30,7 +30,7 @@ const count = (value: unknown, min: number, max: number): number =>
 const list = <T>(value: unknown, item: (entry: unknown) => T, max = 500): T[] =>
   Array.isArray(value) && value.length <= max ? value.map(item) : invalid();
 
-function time(value: unknown): ScheduleTime {
+export function decodeScheduleTime(value: unknown): ScheduleTime {
   const row = record(value, ['kind'], ['at']);
   if (row.kind === 'exact') return { kind: 'exact', at: text(record(value, ['kind', 'at']).at, /^(?:[01]\d|2[0-3]):[0-5]\d$/) };
   if (Object.hasOwn(row, 'at') || !['any', 'morning', 'afternoon', 'evening'].includes(row.kind as string)) return invalid();
@@ -39,7 +39,7 @@ function time(value: unknown): ScheduleTime {
 function entry(value: unknown): ScheduleTemplateEntry {
   const row = record(value, ['weekday', 'planId'], ['time']);
   return { weekday: count(row.weekday, 1, 7) as ScheduleTemplateEntry['weekday'], planId: text(row.planId),
-    ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
+    ...(Object.hasOwn(row, 'time') ? { time: decodeScheduleTime(row.time) } : {}) };
 }
 export function decodeScheduleChange(value: unknown): ScheduleChange {
   const base = record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['toDate', 'onConflict', 'days']);
@@ -59,7 +59,7 @@ function day(value: unknown): ScheduleDay {
   if (!['planned', 'done', 'skipped'].includes(row.status as string)) return invalid();
   return { date: date(row.date), planId: text(row.planId), planName: text(row.planName), status: row.status as ScheduleDay['status'],
     ...(Object.hasOwn(row, 'movedFrom') ? { movedFrom: date(row.movedFrom) } : {}),
-    ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}),
+    ...(Object.hasOwn(row, 'time') ? { time: decodeScheduleTime(row.time) } : {}),
     ...(Object.hasOwn(row, 'changeId') ? { changeId: text(row.changeId) } : {}) };
 }
 export function decodeSchedule(value: unknown): Schedule {
