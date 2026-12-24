@@ -190,6 +190,8 @@ test('every equipment answer gets a plan that uses only that equipment, fits the
     ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-leg-curl']);
   assert.deepEqual(ids(await plan(['barbell'], ['stronger'], 'new')),
     ['starter-barbell-hinge', 'starter-push-up', 'starter-barbell-row', 'starter-squat']);
+  assert.deepEqual(ids(await plan(['dumbbells', 'machines', 'barbell'], ['stronger'], 'regular')),
+    ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-barbell-hinge']);
   // "Body weight only" ticked beside dumbbells still means the person has dumbbells.
   assert.deepEqual(await plan(['bodyweight', 'dumbbells'], ['stronger'], 'new'), await plan(['dumbbells'], ['stronger'], 'new'));
 

@@ -22,15 +22,17 @@ const catalogSource: SourceReference = freeze({
   id: 'form-catalog-seed', revision: key('seed', seed), locator: 'services/api/src/catalog.ts#exerciseSeed',
   currentness: 'current', qualification: 'Built-in exercise identities only.',
 });
-const movements = {
-  dumbbells: ['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge'],
-  machines: ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-leg-curl'],
-  // Nobody is asked about a rack or bench, so the barbell plan needs neither.
-  barbell: ['starter-barbell-hinge', 'starter-push-up', 'starter-barbell-row', 'starter-squat'],
-  bands: ['starter-band-squat', 'starter-band-press', 'starter-band-row', 'starter-band-hinge'],
-  bodyweight: ['starter-squat', 'starter-push-up', 'starter-glute-bridge', 'starter-bird-dog', 'calf-raise'],
-} as const;
-type StarterEquipment = keyof typeof movements;
+type StarterEquipment = 'dumbbells' | 'machines' | 'barbell' | 'bands' | 'bodyweight';
+// One movement per pattern, best choice first, from whatever the person ticked.
+// Nobody is asked about a rack or bench, so no barbell movement here needs either.
+const patterns: readonly (readonly (readonly [StarterEquipment, string])[])[] = [
+  [['machines', 'starter-leg-press'], ['dumbbells', 'goblet-squat'], ['bands', 'starter-band-squat'], ['bodyweight', 'starter-squat']],
+  [['machines', 'starter-chest-press'], ['dumbbells', 'floor-press'], ['bands', 'starter-band-press'], ['bodyweight', 'starter-push-up']],
+  [['machines', 'starter-machine-row'], ['dumbbells', 'supported-row'], ['barbell', 'starter-barbell-row'], ['bands', 'starter-band-row'],
+    ['bodyweight', 'starter-glute-bridge']],
+  [['dumbbells', 'dumbbell-hinge'], ['machines', 'starter-leg-curl'], ['barbell', 'starter-barbell-hinge'], ['bands', 'starter-band-hinge'],
+    ['bodyweight', 'starter-bird-dog']],
+];
 const starterNames: Record<StarterEquipment, string> = {
   dumbbells: 'Dumbbell starter', machines: 'Machine starter', barbell: 'Barbell starter', bands: 'Band starter',
   bodyweight: 'Bodyweight starter',
@@ -51,17 +53,26 @@ function starterCandidate({ profile, preferences }: PlanningContext, equipment: 
   // People who are not training regularly and want everyday function start gently: one set each, plus balance practice.
   const everyday = profile.goals.some(goal => goal === 'independent' || goal === 'keep-up-family');
   const gentle = everyday && profile.trainingBackground !== 'regular' && !profile.goals.includes('build-muscle');
-  const available = [...movements[equipment], ...(gentle && slots > 5 ? ['starter-march'] : [])];
-  // Five minutes for setup, then three per set with its rest and the change to the next movement.
   const most = gentle ? 1 : profile.trainingBackground === 'regular' ? 3 : 2;
-  const selected = available.slice(0, Math.max(3, slots));
+  // A trained lifter can load a barbell hinge further than the alternatives.
+  const barbellHinge = profile.trainingBackground === 'regular' && preferences.equipment.includes('barbell');
+  const main = patterns.map(options => options.find(([id, exercise]) => exercise === 'starter-barbell-hinge' ? preferences.equipment.includes(id)
+    : id === 'bodyweight' || (preferences.equipment.includes(id) && !(barbellHinge && options === patterns[3])))!);
+  const loaded = main.filter(([id]) => id !== 'bodyweight');
+  // Start with a weighted leg movement. Swapping, not sorting, also keeps the hinge and the bent-over row apart.
+  if (main[0]![0] === 'bodyweight' && main[3]![0] !== 'bodyweight') [main[0], main[3]] = [main[3]!, main[0]!];
+  const ordered: string[] = main.map(([, exercise]) => exercise);
+  if (equipment === 'bodyweight') ordered.push('calf-raise');
+  if (gentle && slots > 5) ordered.push('starter-march');
+  // Five minutes for setup, then three per set with its rest and the change to the next movement.
+  const selected = ordered.slice(0, Math.max(3, slots));
   const total = Math.max(selected.length, Math.min(slots, selected.length * most));
   // Earlier movements take the spare sets.
   const sets = selected.map((_, i) => Math.floor(total / selected.length) + (i < total % selected.length ? 1 : 0));
   return {
     id: `starter-${equipment}-${sets.join('-')}`, qualification: 'qualified', source: template,
     plan: {
-      name: starterNames[equipment],
+      name: new Set(loaded.map(([id]) => id)).size > 1 ? 'Mixed equipment starter' : starterNames[equipment],
       minutes: setupMinutes + setMinutes * total,
       // Repetition range only: Physical Activity Guidelines for Americans, 2nd edition, p. 61.
       // Zero means no weight was chosen: the app shows body weight, or asks the person to find a weight.
@@ -108,7 +119,7 @@ export function createStarterPreparation(domain?: Domain): FirstPlanPreparationP
   return async (actor, context): Promise<PreparedFirstPlan> => {
     if (domain) assertActive(domain.db, actor);
     // Equipment ticked beside "body weight only" is still equipment the person has.
-    const equipment = (Object.keys(movements) as StarterEquipment[])
+    const equipment = (Object.keys(starterNames) as StarterEquipment[])
       .find(id => context.preferences.equipment.includes(id)) ?? 'bodyweight';
     const normalized = normalizeFirstPlanInput({ context, confirmation: { accountId: actor.accountId,
       profileRevision: context.profile.revision, preferencesRevision: context.preferences.revision },
