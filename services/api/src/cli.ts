@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
 import { browserOriginsConfiguration, socialProviderConfiguration } from './configuration.js';
+import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
@@ -38,6 +39,8 @@ function readStartupConfiguration() {
   const trustedOrigins = browserOriginsConfiguration.parse(jsonConfiguration('FORM_BROWSER_ORIGINS', []));
   const phoneInput = jsonConfiguration('FORM_PHONE', undefined);
   const phone = phoneInput === undefined ? undefined : phoneConfiguration.parse(phoneInput);
+  const mailInput = jsonConfiguration('FORM_CREDENTIAL_MAIL', undefined);
+  const credentialMail = mailInput === undefined ? undefined : credentialMailConfiguration.parse(mailInput);
   const starterFirstPlan = z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false));
   const appleSandboxCheckout = z.boolean().parse(jsonConfiguration('FORM_APPLE_SANDBOX_CHECKOUT', false));
   const appleInput = jsonConfiguration('FORM_APPLE_PURCHASES', undefined);
@@ -50,7 +53,7 @@ function readStartupConfiguration() {
       throw new Error('Authority must be outside deployment source');
     assertSeparate(modules.authorityDirectory, dbPath);
   }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
+  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
 }
 
 async function start(): Promise<void> {
@@ -59,7 +62,7 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
+    grok, trustedOrigins, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
@@ -68,7 +71,8 @@ async function start(): Promise<void> {
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
-      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(applePurchases ? { applePurchases } : {}) });
+      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}),
+      ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}) });
   } catch (error) {
     owner?.close(false);
     throw error;
@@ -106,6 +110,7 @@ if (args.length === 0) {
       appleSignInConfigured: config.socialProviders.apple !== undefined,
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,
+      credentialMailConfigured: config.credentialMail !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
     }) + '\n');
   } catch {

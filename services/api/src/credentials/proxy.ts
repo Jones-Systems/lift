@@ -44,6 +44,7 @@ const schemas: Record<string, z.ZodType> = {
   '/email-otp/request-email-change': z.object({ newEmail: email, currentPassword }).strict(),
   '/email-otp/change-email': z.object({ newEmail: email, otp }).strict(),
 };
+const ineligibleReset = 'ineligible-reset@form.invalid';
 const phonePaths = new Set(['/phone-number/challenge', '/phone-number/resend', '/phone-number/verify']);
 export function supportedAuthRoute(method: string, path: string, providers: readonly string[]): boolean {
   if (method === 'GET' && path === '/get-session') return true;
@@ -77,8 +78,10 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       const user = deps.db.prepare('SELECT id FROM "user" WHERE email=? COLLATE NOCASE').get(input!.email) as { id: string } | undefined;
       if (user) assertPrincipalActive(deps.db, user.id);
     }
-    if (path === '/email-otp/reset-password' && !eligibleCredential(deps.db, input!.email as string)) return result = json({ code: 'INVALID_OTP', message: 'Invalid OTP' }, 400);
-    const anonymous = resetRequest || path === '/email-otp/reset-password';
+    const resetSubmit = path === '/email-otp/reset-password';
+    // An ineligible address still spends the same rate budget: skipping it would show which emails have a password.
+    if (resetSubmit && !eligibleCredential(deps.db, input!.email as string)) input = { ...input, email: ineligibleReset };
+    const anonymous = resetRequest || resetSubmit;
     const before = anonymous ? null : await deps.auth.api.getSession({ headers: request.headers });
     if (before) assertPrincipalActive(deps.db, before.user.id);
     if (path === '/change-password') input = { ...input, revokeOtherSessions: true };
@@ -114,6 +117,11 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
     }
     if (issuedSessionId && request.signal.aborted) return result = json({ code: 'invalid_google_proof' }, 401);
     if (resetRequest && result.status !== 429) result = json({ success: true });
+    // Only a real password account can have an expired or exhausted code, so every refused code gets this one response.
+    if (resetSubmit && result.status >= 400) {
+      const { code } = await result.clone().json().catch(() => ({})) as { code?: unknown };
+      if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED' || code === 'TOO_MANY_ATTEMPTS') result = json({ code: 'INVALID_OTP', message: 'Invalid OTP' }, 400);
+    }
     return result;
   } finally {
     if (resetRequest && result?.status !== 429) {

@@ -97,12 +97,13 @@ test('three incorrect codes lock out a correct fourth code, then consume; expiry
   const code = f.sent[0]!.otp, wrong = code === '00000000' ? '11111111' : '00000000';
   for (let i = 0; i < 3; i++) { const result = await f.request('/api/auth/email-otp/reset-password', { email: emails[0], otp: wrong, password: nextPassword }); assert.equal(result.status, 400); assert.equal(result.body.code, 'INVALID_OTP'); }
   const row = f.backend.db.prepare("SELECT value FROM verification WHERE identifier LIKE '%forget-password%'").get() as { value: string }; assert.ok(row.value.endsWith(':3')); assert.ok(!row.value.includes(code));
-  const fourth = await f.request('/api/auth/email-otp/reset-password', { email: emails[0], otp: code, password: nextPassword }); assert.equal(fourth.status, 403); assert.equal(fourth.body.code, 'TOO_MANY_ATTEMPTS');
+  const fourth = await f.request('/api/auth/email-otp/reset-password', { email: emails[0], otp: code, password: nextPassword }); assert.equal(fourth.status, 400); assert.equal(fourth.body.code, 'INVALID_OTP');
   assert.equal(f.backend.db.prepare("SELECT 1 FROM verification WHERE identifier LIKE '%forget-password%'").get(), undefined);
   f.clearRate(); await f.request('/api/auth/email-otp/request-password-reset', { email: emails[0] });
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 601000 });
   const expired = await f.request('/api/auth/email-otp/reset-password', { email: emails[0], otp: f.sent.at(-1)!.otp, password: nextPassword });
-  assert.equal(expired.body.code, 'OTP_EXPIRED'); t.mock.timers.reset();
+  assert.equal(expired.status, 400); assert.equal(expired.body.code, 'INVALID_OTP'); t.mock.timers.reset();
+  assert.equal((await f.request('/api/auth/sign-in/email', { email: emails[0], password: nextPassword })).status, 401);
 });
 
 test('password change forces session replacement even when opt-out is submitted', async t => {
