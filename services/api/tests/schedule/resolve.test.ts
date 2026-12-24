@@ -57,8 +57,8 @@ test('conflict choices swap the two sessions or shift the rest; finished workout
   const shift = change({ kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-03', onConflict: 'shift' });
   assert.deepEqual(brief(resolve([shift])).slice(0, 4), ['2027-03-03 plan-a planned from 2027-03-01',
     '2027-03-04 plan-b planned from 2027-03-03', '2027-03-06 plan-a planned from 2027-03-05', '2027-03-09 plan-a planned from 2027-03-08']);
-  assert.deepEqual(plannedOn(template, [], plans, '2027-03-03'), [{ planId: 'plan-b' }]);
-  assert.deepEqual(plannedOn(template, [swap], plans, '2027-03-03'), [{ planId: 'plan-a' }]);
+  assert.deepEqual(plannedOn(template, [], plans, '2027-03-03'), [{ sessionId: 't:2027-03-03:plan-b', date: '2027-03-03', planId: 'plan-b', originDate: '2027-03-03' }]);
+  assert.deepEqual(plannedOn(template, [swap], plans, '2027-03-03').map(entry => [entry.sessionId, entry.planId]), [['t:2027-03-01:plan-a', 'plan-a']]);
   const days = resolve([swap], new Set(['2027-03-03|plan-a', '2027-03-04|plan-b']));
   assert.equal(days[1]!.status, 'done');
   assert.equal(days.some(day => day.date === '2027-03-04'), false, 'a finished workout without a planned session adds no day');
@@ -130,7 +130,7 @@ test('a stored document with no time change resolves exactly as before the time 
   ];
   const resolved = resolve(legacy);
   assert.equal(resolved.some(day => day.time !== undefined && day.planId !== 'plan-a'), false);
-  assert.deepEqual(resolved.map(day => ({ ...day, changeId: undefined })), [
+  assert.deepEqual(resolved.map(({ sessionId: _added, ...day }) => ({ ...day, changeId: undefined })), [
     { date: '2027-03-02', planId: 'plan-a', planName: 'Upper', status: 'planned', movedFrom: '2027-03-01', time: { kind: 'morning' }, changeId: undefined },
     { date: '2027-03-03', planId: 'plan-b', planName: 'Lower', status: 'skipped', changeId: undefined },
     { date: '2027-03-05', planId: 'plan-a', planName: 'Upper', status: 'planned', changeId: undefined },

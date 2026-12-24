@@ -7,7 +7,8 @@ import type { AccountContext } from '../lifecycle/types.js';
 import { createPlanItemMoves } from '../planning/item-moves.js';
 import type { SavedPlan } from '../schemas.js';
 import { command, type CommandResult } from '../storage.js';
-import { changeCreate, changeDeleteQuery, itemMove, itemMoveUndo, scheduleQuery, templatePut } from './schemas.js';
+import { installedAppReceipt, installedAppView } from './installed-app.js';
+import { changeCreate, changeDeleteQuery, itemMove, itemMoveUndo, scheduleQuery, scheduleWriteQuery, templatePut } from './schemas.js';
 import { createScheduleService } from './service.js';
 
 export type ScheduleRouteBindings<E extends Env> = Readonly<{
@@ -37,33 +38,35 @@ export function mountScheduleRoutes<E extends Env>(app: Hono<E>, bindings: Sched
   const service = createScheduleService(domain, bindings.clock ? { clock: bindings.clock } : {});
   const moves = createPlanItemMoves(domain, writer, { afterPlanWriteWithinWrite: bindings.afterPlanWriteWithinWrite });
   const actor = (c: Context<E>) => { const context = Object.freeze({ ...bindings.context(c) }); writer.lifecycle.assertActive(context); return context; };
-  const receipt = (c: Context<E>, operation: string, intent: unknown, effect: (context: AccountContext) => CommandResult, required = true) => {
+  const receipt = (c: Context<E>, operation: string, intent: unknown, full: boolean,
+    effect: (context: AccountContext) => CommandResult, required = true) => {
     const context = actor(c), key = c.req.header('idempotency-key');
     const result = writer.lifecycle.withActiveWrite(context, () => key || required
       ? command(db, context.accountId, operation, key, intent, () => {}, () => effect(context))
       : db.transaction(() => effect(context)).immediate());
     writer.lifecycle.assertActive(context);
-    return c.json(result.body as Record<string, unknown>, result.status);
+    const body = result.body as Record<string, unknown>;
+    return c.json(full ? body : installedAppReceipt(body), result.status);
   };
 
   app.get('/v1/schedule', c => {
-    const context = actor(c), query = valid(scheduleQuery, c.req.query());
+    const context = actor(c), { include, ...query } = valid(scheduleQuery, c.req.query());
     const view = service.read(context.accountId, query);
     writer.lifecycle.assertActive(context);
-    return c.json(view);
+    return c.json(include ? view : installedAppView(view));
   });
   app.put('/v1/schedule/template', async c => {
-    const input = await parse(c, templatePut);
-    return receipt(c, 'schedule.template.put', input, context => ({ status: 200, body: service.putTemplate(context.accountId, input) }), false);
+    const { include } = valid(scheduleWriteQuery, c.req.query()), input = await parse(c, templatePut);
+    return receipt(c, 'schedule.template.put', input, !!include, context => ({ status: 200, body: service.putTemplate(context.accountId, input) }), false);
   });
   app.post('/v1/schedule/changes', async c => {
-    const input = await parse(c, changeCreate);
-    return receipt(c, 'schedule.change.create', input, context => ({ status: 201, body: service.addChange(context.accountId, input) }));
+    const { include } = valid(scheduleWriteQuery, c.req.query()), input = await parse(c, changeCreate);
+    return receipt(c, 'schedule.change.create', input, !!include, context => ({ status: 201, body: service.addChange(context.accountId, input) }));
   });
   app.delete('/v1/schedule/changes/:changeId', c => {
-    const changeId = c.req.param('changeId'), query = valid(changeDeleteQuery, c.req.query());
+    const changeId = c.req.param('changeId'), { include, ...query } = valid(changeDeleteQuery, c.req.query());
     if (!/^[0-9a-f-]{36}$/.test(changeId)) throw new DomainError(404, 'schedule_change_not_found');
-    return receipt(c, `schedule.change.delete:${changeId}`, query,
+    return receipt(c, `schedule.change.delete:${changeId}`, query, !!include,
       context => ({ status: 200, body: service.removeChange(context.accountId, changeId, query.expectedRevision) }), false);
   });
   app.post('/v1/plans/item-moves', async c => {

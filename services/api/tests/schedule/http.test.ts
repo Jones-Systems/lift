@@ -1,42 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { createServer, type FormServer } from '../../src/server.js';
-
-const baseURL = 'http://127.0.0.1:47851';
-const emails = ['schedule-one@synthetic.invalid', 'schedule-two@synthetic.invalid'];
-const password = 'Synthetic-schedule-password-1234';
-type Reply = { status: number; headers: Headers; body: any };
-
-async function fixture(run: (f: { backend: FormServer; request: (path: string, init?: { token?: string; method?: string; body?: unknown; key?: string; headers?: Record<string, string> }) => Promise<Reply> }) => Promise<void>) {
-  const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
-  const root = mkdtempSync(join(parent, 'schedule-http-'));
-  let backend: FormServer | undefined;
-  const cleanup = () => { try { if (backend?.db.open) backend.close(); } finally { rmSync(root, { recursive: true, force: true }); } };
-  const interrupted = () => { cleanup(); process.exit(130); };
-  const terminated = () => { cleanup(); process.exit(143); };
-  process.once('SIGINT', interrupted); process.once('SIGTERM', terminated);
-  try {
-    backend = await createServer({ dbPath: join(root, 'synthetic.sqlite'), baseURL,
-      secret: 'synthetic-schedule-secret-more-than-32-characters', registration: { mode: 'allowlist', emails } });
-    const server = backend;
-    const request = async (path: string, init: { token?: string; method?: string; body?: unknown; key?: string; headers?: Record<string, string> } = {}) => {
-      const response = await server.handleRequest(new Request(baseURL + path, {
-        method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-        headers: { origin: baseURL, ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
-          ...(init.key ? { 'idempotency-key': init.key } : {}), ...(init.token ? { authorization: `Bearer ${init.token}` } : {}), ...init.headers },
-        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      }), '192.0.2.40');
-      const text = await response.text();
-      return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
-    };
-    await run({ backend, request });
-  } finally {
-    process.removeListener('SIGINT', interrupted); process.removeListener('SIGTERM', terminated);
-    cleanup(); assert.equal(existsSync(root), false);
-  }
-}
+import { emails, httpFixture as fixture, password } from './http-fixture.js';
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
@@ -95,6 +59,29 @@ test('schedule HTTP surface: derived read, template, idempotent changes, conflic
   assert.deepEqual(after.days, before.days, 'undo restores the previous resolution exactly');
   assert.equal((await request(`/v1/schedule/changes/${changeId}?expectedRevision=3`, { token: one, method: 'DELETE' })).status, 404);
   assert.equal((await request(`/v1/schedule?${range}`, { token: two })).body.revision, 0, 'another account sees only its own schedule');
+
+  // Every day already has a session; a one-off joins it, after the template's session.
+  const oneOff = { expectedRevision: 3, kind: 'add', toDate: day(4), planId: lower.id };
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...oneOff, onConflict: 'shift' }, key: 'one-off-shift' })).body.error.code, 'invalid_request');
+  const added = await request('/v1/schedule/changes', { token: one, body: oneOff, key: 'one-off' });
+  assert.equal(added.status, 201); assert.equal(added.body.change.kind, 'add');
+  const withOneOff = (await request(`/v1/schedule?${range}&include=sessions`, { token: one })).body;
+  assert.deepEqual(withOneOff.template, before.template, 'a one-off leaves the weekly template alone');
+  assert.deepEqual(withOneOff.days.filter((entry: { date: string }) => entry.date === day(4)).map((entry: { added?: boolean }) => entry.added ?? false), [false, true]);
+  const putBack = await request('/v1/schedule/changes', { token: one, body: { expectedRevision: 4, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back' });
+  assert.equal(putBack.status, 201); assert.equal(putBack.body.change.fromDate, day(4));
+  assert.deepEqual((await request(`/v1/schedule?${range}`, { token: one })).body.days, before.days, 'Put back removes the one-off');
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { expectedRevision: 5, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back-again' })).body.error.code, 'put_back_conflict');
+  assert.equal((await request(`/v1/schedule/changes/${putBack.body.change.id}?expectedRevision=5`, { token: one, method: 'DELETE' })).status, 200);
+  assert.equal((await request(`/v1/schedule/changes/${added.body.change.id}?expectedRevision=6`, { token: one, method: 'DELETE' })).status, 200);
+  const bounded = { expectedRevision: 7, kind: 'shift', fromDate: day(1), days: 1, until: day(1) };
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...bounded, until: 'soon' }, key: 'bounded-bad' })).body.error.code, 'invalid_request');
+  const overflow = await request('/v1/schedule/changes', { token: one, body: bounded, key: 'bounded' });
+  assert.equal(overflow.status, 422); assert.equal(overflow.body.error.code, 'shift_overflow');
+  assert.deepEqual(overflow.body.error.details.sessions.map((entry: { date: string; toDate: string }) => [entry.date, entry.toDate]), [[day(1), day(2)]]);
+  const later = await request('/v1/schedule/template?include=sessions', { token: one, method: 'PUT', body: { expectedRevision: 7, zone: 'UTC', template: everyDay, effectiveFrom: day(7) } });
+  assert.equal(later.status, 200); assert.equal(later.body.effectiveFrom, day(7));
+  assert.equal((await request('/v1/schedule/template', { token: one, method: 'PUT', body: { expectedRevision: 8, zone: 'UTC', template: everyDay, effectiveFrom: day(-1) } })).body.error.code, 'schedule_date_in_past');
 
   const moved = await request('/v1/plans/item-moves', { token: one, key: 'exercise-move',
     body: { fromPlanId: upper.id, itemId: 'u2', toPlanId: lower.id, position: 0, expectedRevisions: { [upper.id]: 1, [lower.id]: 1 } } });
