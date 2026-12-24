@@ -327,8 +327,8 @@ export function InjurySheet({ visible, profile, onClose, save }: {
 
 /* ---------------- access ---------------- */
 
-export function AccessScreen({ resources, entitlements, backLabel, onBack, onChanged, onMemberships, onUnauthenticated }: {
-  resources: FormResources; entitlements: Entitlements | null; backLabel: string; onBack: () => void;
+export function AccessScreen({ resources, entitlements, backLabel = 'Settings', onBack, onChanged, onMemberships, onUnauthenticated }: {
+  resources: FormResources; entitlements: Entitlements | null; backLabel?: string; onBack: () => void;
   onChanged: (entitlements: Entitlements) => void; onMemberships?: () => void; onUnauthenticated: () => void;
 }) {
   const [code, setCode] = useState('');
