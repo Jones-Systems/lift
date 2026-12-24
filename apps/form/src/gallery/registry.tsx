@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { FeatureFlowsGallery } from '../features/feature-flows/FeatureFlowsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 
@@ -25,6 +26,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
     Component: FigureGallery,
+  },
+  {
+    id: 'feature-flows',
+    title: 'Feature flows',
+    description: 'Body form review and measurements, voice coaching v3, Community v7, Margin Note and Membership v2, every screen.',
+    Component: FeatureFlowsGallery,
   },
 ];
 
