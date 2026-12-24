@@ -133,7 +133,7 @@ async function composition({ unknown = false, delayed = false, malformed = false
     provider: { enabled: true,
       async transcribe(scope, input) { events.push('transcribe'); assert.deepEqual(scope.actor, actor);
         assert.deepEqual(new Uint8Array(await input.audio.arrayBuffer()), wave()); return { kind: 'succeeded', value: 'É🧘 synthetic' }; },
-      async complete() { events.push('complete'); return { kind: 'succeeded', value: '' }; },
+      async complete() { events.push('complete'); return { kind: 'succeeded', value: 'synthetic reply' }; },
       async synthesize() { events.push('synthesize'); return { kind: 'succeeded', value: { audio: wave(), mediaType: 'audio/wav' } }; },
     },
     usage: { reserve() {
@@ -187,7 +187,7 @@ test('real server controller and shared voice consumer compose through wire with
       assert.equal(f.consumer.snapshot().accounting, unknown ? 'unknown' : 'settled');
       assert.equal(f.events.filter(event => event === 'play').length, unknown ? 0 : 1);
       assert.equal(f.events.filter(event => event === 'exchange').length, 1);
-      assert.deepEqual(f.consumer.review(), { transcript: 'É🧘 synthetic', reply: '' });
+      assert.deepEqual(f.consumer.review(), { transcript: 'É🧘 synthetic', reply: 'synthetic reply' });
       assert.equal(JSON.stringify(f.states).includes('synthetic'), false);
     } finally { await f.consumer.dispose(); }
   }

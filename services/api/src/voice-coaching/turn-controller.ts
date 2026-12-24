@@ -39,14 +39,20 @@ export type StandardTurnPolicy = Readonly<{
   intent: UsageIntent;
   resolve(evidence: StandardTurnEvidence): StandardTurnResolution;
   /**
-   * When set, a turn that returns no written reply (failed, cancelled or uncertain) is closed without a charge under
-   * this evidence id, and a turn that returns one is resolved by `resolve`, even when its speech failed. Without it,
+   * When set, the turn is charged only for an answer that was handed over, in the order written at the top of
+   * `usage-limits/ledger.ts`: the result carries a `delivery` that its caller must finish. Every turn that delivers no
+   * written reply is closed without a charge. Without it, `resolve` settles before the result is returned, and
    * uncertain provider effects stay held as `unknown` for reconciliation.
    */
-  undeliveredEvidenceId?: string;
+  delivery?: Readonly<{ deliveredEvidenceId: string; undeliveredEvidenceId: string }>;
 }>;
 export type StandardTurnAccounting = 'not_reserved' | 'replay' | 'released' | 'settled'
   | 'not_consumed' | 'unknown' | 'unresolved';
+/**
+ * Ends a turn whose answer is ready but not charged yet. Only the first call counts, and cancelling the turn before
+ * then abandons it. Neither throws: a write that fails leaves the turn to the ledger's recovery, which never charges.
+ */
+export type StandardTurnDelivery = Readonly<{ delivered(): void; abandoned(): void }>;
 /** Ephemeral successful-stage text for the current original scope; never cached for replay. */
 export type StandardTurnReview = Readonly<{ transcript: string; reply?: string }>;
 /** Preparation supplies authorized context; provider dispatch still requires the completion permit. */
@@ -55,12 +61,17 @@ export type StandardCompletionPreparation = (
 ) => Promise<StandardTextInput>;
 export type StandardTurnResult = Readonly<{
   outcome: ProviderOutcome<StandardSpeech>;
+  /** `settled` with a `delivery` means the answer is charged once it has been handed over. */
   accounting: StandardTurnAccounting;
   review?: StandardTurnReview;
+  delivery?: StandardTurnDelivery;
 }>;
 export type StandardTurnController = Readonly<{
   run(scope: CoachingRequestScope, input: StandardAudioInput): Promise<StandardTurnResult>;
 }>;
+
+// Spaces, line breaks and invisible characters alone are not an answer.
+const visible = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 function snapshotMetadata(stage: StandardTurnStage, metadata?: StandardProviderMetadata): StandardProviderMetadata | undefined {
   if (!metadata || metadata.operation !== stage) return undefined;
@@ -107,7 +118,7 @@ export function createStandardTurnController(options: Readonly<{
     dispatchStages: Object.freeze([...supplied.intent.dispatchStages]),
   });
   const resolve = supplied?.resolve;
-  const undeliveredEvidenceId = supplied?.undeliveredEvidenceId;
+  const deliveryPolicy = supplied?.delivery && Object.freeze({ ...supplied.delivery });
   const prepareCompletion = options.prepareCompletion;
   const observeStages = options.observeStages;
   const canDeliver = options.canDeliver;
@@ -215,7 +226,11 @@ export function createStandardTurnController(options: Readonly<{
         if (prepared.kind !== 'succeeded') {
           outcome = prepared;
         } else {
-          const reply = await dispatch('complete', () => provider.complete(scope, prepared.value));
+          const reply = await dispatch('complete', async () => {
+            const result = await provider.complete(scope, prepared.value);
+            return result.kind === 'succeeded' && !visible.test(result.value)
+              ? { kind: 'unknown', reason: 'blank_reply', ...(result.metadata ? { metadata: result.metadata } : {}) } : result;
+          });
           if (reply.kind === 'succeeded') {
             review = Object.freeze({ transcript: transcript.value, reply: reply.value });
             outcome = await dispatch('synthesize', () => provider.synthesize(scope, { text: reply.value }));
@@ -243,7 +258,43 @@ export function createStandardTurnController(options: Readonly<{
         if (!fits()) { outcome = { kind: 'unknown', reason: 'standard_reply_undeliverable' }; review = undefined; }
         return review?.reply !== undefined;
       }
-      const delivered = deliverable();
+      function closeUndelivered(evidenceId: string): StandardTurnAccounting {
+        // A refused first permit leaves the reservation undispatched, which the ledger closes by release only.
+        if (!stages.some(stage => stage.permit === 'granted')) {
+          try { trusted.release(handle); return 'released'; } catch { /* The permit may have committed. */ }
+        }
+        try { trusted.reconcile(handle, { outcome: 'not_consumed', evidenceId }); return 'not_consumed'; }
+        catch { return 'unresolved'; }
+      }
+      if (deliveryPolicy) {
+        const { deliveredEvidenceId, undeliveredEvidenceId } = deliveryPolicy;
+        const withhold = (reason: string): StandardTurnResult =>
+          ({ outcome: { kind: 'unknown', reason }, accounting: closeUndelivered(undeliveredEvidenceId) });
+        if (!deliverable()) {
+          const accounting = closeUndelivered(undeliveredEvidenceId);
+          try { current(scope); } catch { return { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting }; }
+          return { outcome, accounting, ...(review ? { review } : {}) };
+        }
+        let settlement: UsageSettlement;
+        try {
+          const decision = resolve(evidence);
+          if (decision.kind !== 'settle') return withhold('usage_accounting_unresolved');
+          settlement = decision.settlement;
+          // Recorded before the answer can leave. If this fails, or another server closed the turn, there is no answer.
+          trusted.markUnknown(handle);
+        } catch { return withhold('usage_accounting_unresolved'); }
+        try { current(scope); } catch { return withhold('scope_not_current'); }
+        let open = true;
+        const finish = (effect: () => unknown): void => {
+          if (!open) return;
+          open = false; scope.signal.removeEventListener('abort', abandoned);
+          try { effect(); } catch { /* The ledger's recovery closes it without a charge. */ }
+        };
+        const abandoned = () => finish(() => closeUndelivered(undeliveredEvidenceId));
+        const delivered = () => finish(() => trusted.reconcile(handle, { outcome: 'settled', evidenceId: deliveredEvidenceId, settlement }));
+        scope.signal.addEventListener('abort', abandoned, { once: true });
+        return { outcome, accounting: 'settled', ...(review ? { review } : {}), delivery: Object.freeze({ delivered, abandoned }) };
+      }
       function markUnknown(original: UsageReservationHandle): StandardTurnAccounting {
         try { trusted.markUnknown(original); return 'unknown'; } catch { return 'unresolved'; }
       }
@@ -251,16 +302,7 @@ export function createStandardTurnController(options: Readonly<{
         if (!permitAttempted) {
           try { trusted.release(handle); return 'released'; } catch { return 'unresolved'; }
         }
-        if (undeliveredEvidenceId !== undefined && !delivered) {
-          // A refused first permit leaves the reservation undispatched, which the ledger closes by release only.
-          if (!stages.some(stage => stage.permit === 'granted')) {
-            try { trusted.release(handle); return 'released'; } catch { /* The permit may have committed. */ }
-          }
-          try { trusted.reconcile(handle, { outcome: 'not_consumed', evidenceId: undeliveredEvidenceId }); return 'not_consumed'; }
-          catch { return 'unresolved'; }
-        }
-        if (undeliveredEvidenceId === undefined
-          && stages.some(stage => stage.permit === 'uncertain' || stage.outcome === 'unknown')) return markUnknown(handle);
+        if (stages.some(stage => stage.permit === 'uncertain' || stage.outcome === 'unknown')) return markUnknown(handle);
         let decision: StandardTurnResolution;
         try { decision = resolve!(evidence); } catch { return markUnknown(handle); }
         if (decision.kind === 'unknown') return markUnknown(handle);

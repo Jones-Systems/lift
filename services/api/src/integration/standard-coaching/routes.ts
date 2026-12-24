@@ -3,7 +3,24 @@ import { DomainError } from '../../errors.js';
 import type { AccountContext, LifecycleBindings } from '../../lifecycle/types.js';
 import { createCoachingRequestScope } from '../../voice-coaching/request-scope.js';
 import { StandardWireError } from '../../voice-coaching/standard/wire-codec.js';
-import { createStandardCoachingComposition, type StandardCoachingConfiguration, type StandardCoachingLedger } from './composition.js';
+import type { StandardTurnDelivery } from '../../voice-coaching/turn-controller.js';
+import { createStandardCoachingComposition, type StandardCoachingAnswer, type StandardCoachingConfiguration,
+  type StandardCoachingLedger } from './composition.js';
+
+/**
+ * Writes the answer, then settles the turn when the connection asks for more, which it does only after accepting the
+ * bytes. A connection that closes first abandons the turn. `finished` runs once, after either.
+ */
+function deliveredBody(body: string, delivery: StandardTurnDelivery, finished: () => void): ReadableStream<Uint8Array> {
+  let written = false;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (!written) { written = true; controller.enqueue(new TextEncoder().encode(body)); return; }
+      delivery.delivered(); finished(); controller.close();
+    },
+    cancel() { delivery.abandoned(); finished(); },
+  }, { highWaterMark: 0 });
+}
 
 /** Unmounted source router. Mount under /v1/coaching/standard after independent authenticated account middleware. */
 export function createStandardCoachingRoutes<E extends Env>(bindings: Readonly<{
@@ -28,6 +45,8 @@ export function createStandardCoachingRoutes<E extends Env>(bindings: Readonly<{
     originalSignal.addEventListener('abort', cancel, { once: true });
     if (originalSignal.aborted) cancel();
     const timer = setTimeout(cancel, composition.deadlineMs);
+    const finished = () => { clearTimeout(timer); originalSignal.removeEventListener('abort', cancel); };
+    let handedOver = false, answer: Promise<StandardCoachingAnswer> | undefined;
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     const interrupted = new Promise<never>((_, reject) => {
       abort.signal.addEventListener('abort', () => {
@@ -57,17 +76,24 @@ export function createStandardCoachingRoutes<E extends Env>(bindings: Readonly<{
       let request: string;
       try { request = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
       catch { throw new DomainError(400, 'invalid_json'); }
-      const response = await wait(composition.run(scope, request, idempotencyKey === undefined ? undefined : { idempotencyKey }));
+      answer = composition.run(scope, request, idempotencyKey === undefined ? undefined : { idempotencyKey });
+      const { body, delivery } = await wait(answer);
       scope.assertCurrent();
-      return new Response(response, { status: 200, headers: {
-        'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-      } });
+      const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+      if (!delivery) return new Response(body, { status: 200, headers });
+      // The deadline and the client's cancellation keep applying until the answer is handed over. Chunked encoding stops
+      // the HTTP adapter from reading the whole body, which would settle the turn, before it writes any of it.
+      const response = new Response(deliveredBody(body, delivery, finished), { status: 200, headers: { ...headers, 'Transfer-Encoding': 'chunked' } });
+      handedOver = true;
+      return response;
     } catch (error) {
+      // The answer may be ready although this request can no longer return it.
+      void answer?.then(value => value.delivery?.abandoned(), () => {});
       if (abort.signal.aborted) throw new DomainError(503, 'standard_coaching_interrupted');
       if (error instanceof StandardWireError) throw new DomainError(error.code === 'size' ? 413 : 422, 'invalid_standard_wire');
       throw error;
     } finally {
-      clearTimeout(timer); originalSignal.removeEventListener('abort', cancel);
+      if (!handedOver) finished();
       if (reader) void reader.cancel().catch(() => {});
       else if (c.req.raw.body && !c.req.raw.body.locked) void c.req.raw.body.cancel().catch(() => {});
     }

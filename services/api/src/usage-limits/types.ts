@@ -95,6 +95,8 @@ export type UsageRights = Readonly<{
   capabilities: readonly string[];
   configuredOperations: readonly string[];
 }>;
+/** Operations whose turns cannot outlive `abandonedAfterMs`, and the evidence recorded when one is closed uncharged. */
+export type UsageRecovery = Readonly<Record<string, Readonly<{ abandonedAfterMs: number; evidenceId: string }>>>;
 export type UsageLedgerOptions = Readonly<{
   db: Sqlite;
   lifecycle: LifecycleBindings;
@@ -102,6 +104,8 @@ export type UsageLedgerOptions = Readonly<{
   resolveRights?: (actor: AccountContext) => UsageRights;
   /** The account's saved time zone, read only when the policy has an `accountPeriodResolver`. */
   timeZoneFor?: (accountId: string) => string | undefined;
+  /** Needed with limits on or off: without it, an interrupted turn holds its unit and blocks account deletion. */
+  recovery?: UsageRecovery;
   lifecycleControl?: Readonly<{
     assertSuppression: (accountId: string, epoch: number) => void;
     assertPurge: (requestId: string, accountId: string) => void;
@@ -113,8 +117,8 @@ export type UsageLedger = Readonly<{
   trusted: TrustedUsageControls;
   lifecycle: LifecycleAdapter;
   /**
-   * Returns every unfinished unit of one operation to its account, for all accounts. Call only at startup, before
-   * serving, for an operation whose result cannot be delivered after a restart.
+   * Closes abandoned turns of every account without a charge and returns how many. Pass `true` only when every other
+   * server that used this database is proven stopped; otherwise only turns past their deadline are closed.
    */
-  releaseInterrupted: (operation: string, evidenceId: string) => number;
+  recoverInterrupted: (othersStopped: boolean) => number;
 }>;

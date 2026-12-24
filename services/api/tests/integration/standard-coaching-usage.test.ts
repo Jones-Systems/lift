@@ -3,13 +3,17 @@ import { createHash } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
 import Database from 'better-sqlite3';
 import { Hono } from 'hono';
+import { serve } from '@hono/node-server';
+import { once } from 'node:events';
+import { connect, type AddressInfo } from 'node:net';
 import { DomainError } from '../../src/errors.js';
 import type { AccountContext, LifecycleBindings } from '../../src/lifecycle/types.js';
 import type { createGroundedAnswerHost } from '../../src/integration/grounded-answer.js';
 import { createStandardCoachingRoutes } from '../../src/integration/standard-coaching/routes.js';
 import type { StandardCoachingConfiguration, StandardCoachingTurnRequest } from '../../src/integration/standard-coaching/composition.js';
 import {
-  createStandardTurnUsageBinding, standardUndeliveredEvidenceId, standardVoiceTurnOperation,
+  createStandardTurnUsageBinding, standardDeliveredEvidenceId, standardTurnMaxDeadlineMs, standardTurnRecovery, standardUndeliveredEvidenceId,
+  standardVoiceTurnOperation,
 } from '../../src/integration/standard-coaching/usage-binding.js';
 import { createUsageLedger, createUsageLimitsConfiguration, usageMigrationSql, usageOwnedTables } from '../../src/usage-limits/index.js';
 import type { UsageIntent, UsageLedger, UsageReservationResult } from '../../src/usage-limits/index.js';
@@ -52,7 +56,7 @@ function refusal(action: () => unknown, code: string, status: number, label: str
 }
 
 type Row = { operation: string; state: string; idempotency_key: string; account_epoch: number; evidence_id: string | null };
-function fixture(t: TestContext, options: { cap?: number; configured?: boolean; deadlineMs?: number } = {}) {
+function fixture(t: TestContext, options: { cap?: number; configured?: boolean; deadlineMs?: number; limits?: typeof limits } = {}) {
   const db = new Database(':memory:');
   t.after(() => { if (db.open) db.close(); });
   db.pragma('foreign_keys = ON');
@@ -71,33 +75,44 @@ function fixture(t: TestContext, options: { cap?: number; configured?: boolean; 
     policy: exampleUsagePolicyConfig({ limits: { live_voice_ms: 9_000_000, coach_messages: options.cap ?? 1000, workout_generations: 100 } }),
     grants: exampleGrants(grantState, ['standard_voice_turn']),
   });
-  const ledger: UsageLedger = createUsageLedger({ db, lifecycle, now: () => clock.ms, ...(configuration ?? {}) });
+  // Another server on the same database, with limits on or off.
+  const openLedger = (limited = true): UsageLedger => createUsageLedger({ db, lifecycle, now: () => clock.ms, recovery: standardTurnRecovery,
+    lifecycleControl: { assertSuppression() {}, assertPurge() {} }, ...(limited ? configuration ?? {} : {}) });
+  const ledger = openLedger();
 
   const calls: string[] = [], scopes: CoachingRequestScope[] = [], intents: UsageIntent[] = [], turns: { authorized: boolean }[] = [];
   const turnRequests: StandardCoachingTurnRequest[] = [];
   const script: { transcribe?: Behaviour<string>; complete?: Behaviour<string>; synthesize?: Behaviour<StandardSpeech> } = {};
   const gates: Partial<Record<StageName, Promise<void>>> = {};
-  const hooks: { afterReserve?: (result: UsageReservationResult) => void } = {};
+  const hooks: { afterReserve?: (result: UsageReservationResult) => void; step?: (point: string) => void } = {};
+  const around = <T>(name: string, effect: () => T): T => {
+    hooks.step?.(`before ${name}`); const result = effect(); hooks.step?.(`after ${name}`); return result;
+  };
   const provider: StandardProvider = {
     enabled: true,
     async transcribe() {
-      calls.push('transcribe'); if (gates.transcribe) await gates.transcribe;
+      calls.push('transcribe'); hooks.step?.('during transcribe'); if (gates.transcribe) await gates.transcribe;
       return script.transcribe ? script.transcribe() : { kind: 'succeeded', value: markers.transcript };
     },
     async complete() {
-      calls.push('complete'); if (gates.complete) await gates.complete;
+      calls.push('complete'); hooks.step?.('during complete'); if (gates.complete) await gates.complete;
       return script.complete ? script.complete() : { kind: 'succeeded', value: markers.reply };
     },
     async synthesize() {
-      calls.push('synthesize'); if (gates.synthesize) await gates.synthesize;
+      calls.push('synthesize'); hooks.step?.('during synthesize'); if (gates.synthesize) await gates.synthesize;
       return script.synthesize ? script.synthesize() : { kind: 'succeeded', value: speech };
     },
   };
   const wrapped: Pick<UsageLedger, 'usage' | 'trusted'> = {
-    trusted: ledger.trusted,
-    usage: { ...ledger.usage, reserve(received, intent) {
+    trusted: { ...ledger.trusted,
+      markUnknown: handle => around('hand-over', () => ledger.trusted.markUnknown(handle)),
+      release: handle => around('close', () => ledger.trusted.release(handle)),
+      reconcile: (handle, evidence) => around(evidence.outcome === 'settled' ? 'charge' : 'close', () => ledger.trusted.reconcile(handle, evidence)) },
+    usage: { ...ledger.usage,
+      markDispatching: (handle, stage) => around(`dispatch ${stage}`, () => ledger.usage.markDispatching(handle, stage)),
+      reserve(received, intent) {
       intents.push(intent);
-      const result = ledger.usage.reserve(received, intent);
+      const result = around('reserve', () => ledger.usage.reserve(received, intent));
       hooks.afterReserve?.(result);
       return result;
     } },
@@ -106,7 +121,7 @@ function fixture(t: TestContext, options: { cap?: number; configured?: boolean; 
   const host = { configured: true, answer(received: AccountContext, _request: unknown, assertCurrent: (actor: AccountContext) => void) {
     assertCurrent(received); return { status: 'informative' };
   } } as unknown as ReturnType<typeof createGroundedAnswerHost>;
-  const configurationForRoutes: StandardCoachingConfiguration = { limits, deadlineMs: options.deadlineMs ?? 5000, forTurn(scope, turn) {
+  const configurationForRoutes: StandardCoachingConfiguration = { limits: options.limits ?? limits, deadlineMs: options.deadlineMs ?? 5000, forTurn(scope, turn) {
     scopes.push(scope); turnRequests.push(turn);
     const authority = { authorized: true }; turns.push(authority);
     return {
@@ -123,12 +138,14 @@ function fixture(t: TestContext, options: { cap?: number; configured?: boolean; 
   app.onError((error, c) => error instanceof DomainError ? c.json({ error: { code: error.code } }, error.status) : c.json({ error: 'unexpected' }, 500));
   app.route('/v1/coaching/standard', createStandardCoachingRoutes({ context: () => state.actor, lifecycle, configuration: configurationForRoutes }));
 
-  const send = (key?: string, body: string = defaultRequest, signal?: AbortSignal) => app.fetch(new Request(url, { method: 'POST',
+  const raw = async (key?: string, body: string = defaultRequest, signal?: AbortSignal) => app.fetch(new Request(url, { method: 'POST',
     headers: { 'content-type': 'application/json', ...(key === undefined ? {} : { 'idempotency-key': key }) }, body, ...(signal ? { signal } : {}) }));
+  /** Like a client that reads the whole answer; until something does, the turn is not charged. */
+  const send = async (...request: Parameters<typeof raw>) => { const response = await raw(...request); return new Response(await response.text(), response); };
   const snapshot = () => usageOwnedTables.map(table => ({ table, rows: db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all() }));
   const rows = () => db.prepare('SELECT operation,state,idempotency_key,account_epoch,evidence_id FROM usage_reservations ORDER BY rowid').all() as Row[];
   const metrics = () => ledger.usage.status(actor).metrics ?? assert.fail('no metrics');
-  return { db, state, clock, grantState, ledger, calls, scopes, intents, turns, turnRequests, script, gates, hooks, app, send, snapshot, rows, metrics, configuration: configurationForRoutes };
+  return { db, state, clock, grantState, ledger, openLedger, raw, calls, scopes, intents, turns, turnRequests, script, gates, hooks, app, send, snapshot, rows, metrics, configuration: configurationForRoutes };
 }
 type Fixture = ReturnType<typeof fixture>;
 const decode = async (response: Response) => codec.decodeResult(await response.text());
@@ -151,7 +168,7 @@ test('a successful turn settles exactly one coach message against the real ledge
   assert.deepEqual(result.review, { transcript: markers.transcript, reply: markers.reply });
   assert.deepEqual(f.calls, ['transcribe', 'complete', 'synthesize']);
   assert.deepEqual(f.metrics().coach_messages, { limit: 5, settled: 1, reserved: 0, unknown: 0, remaining: 4 });
-  assert.deepEqual(f.rows(), [{ operation: 'standard_voice_turn', state: 'settled', idempotency_key: 'key-success-1', account_epoch: 1, evidence_id: null }]);
+  assert.deepEqual(f.rows(), [{ operation: 'standard_voice_turn', state: 'settled', idempotency_key: 'key-success-1', account_epoch: 1, evidence_id: 'standard-turn-delivered-v1' }]);
   assert.deepEqual(f.db.prepare('SELECT metric,amount,settled_amount FROM usage_charges').all(), [{ metric: 'coach_messages', amount: 1, settled_amount: 1 }]);
   assert.deepEqual(f.intents.map(intent => [intent.operation, intent.dispatchStages, intent.charges]),
     [[standardVoiceTurnOperation, ['transcribe', 'complete', 'synthesize'], [{ metric: 'coach_messages', amount: 1 }]]]);
@@ -356,21 +373,134 @@ test('a retry sent while the first attempt is still running neither dispatches n
   assert.equal(f.calls.length, 3); assert.equal(f.metrics().coach_messages.settled, 1);
 });
 
-test('units held by turns a restart cut off are returned once, without touching finished or live work', async t => {
-  const f = fixture(t, { cap: 5 });
-  await f.send('key-finished-01');
-  const intent = f.intents[0] ?? assert.fail('the finished intent exists');
-  f.ledger.usage.reserve(actor, { ...intent, idempotencyKey: 'key-cut-reserved' });
-  for (const key of ['key-cut-dispatch', 'key-cut-unknown']) {
-    const cut = f.ledger.usage.reserve(actor, { ...intent, idempotencyKey: key });
-    f.ledger.usage.markDispatching(cut.handle, 'transcribe');
-    if (key === 'key-cut-unknown') f.ledger.trusted.markUnknown(cut.handle);
+const heldRows = (f: Fixture) => f.rows().filter(row => ['reserved', 'dispatching', 'unknown'].includes(row.state)).length;
+function cutOff(f: Fixture): void {
+  const intent = f.intents[0] ?? assert.fail('a finished intent exists');
+  for (const state of ['reserved', 'dispatching', 'unknown']) {
+    const cut = f.ledger.usage.reserve(actor, { ...intent, idempotencyKey: `key-cut-${state}` });
+    if (state !== 'reserved') f.ledger.usage.markDispatching(cut.handle, 'transcribe');
+    if (state === 'unknown') f.ledger.trusted.markUnknown(cut.handle);
   }
+}
+
+test('another server returns a cut-off turn only once its owner is proven stopped or its deadline has passed', async t => {
+  const f = fixture(t, { cap: 5 });
+  await f.send('key-finished-01'); cutOff(f);
   assert.equal(f.metrics().coach_messages.remaining, 1);
-  assert.equal(f.ledger.releaseInterrupted('live_voice_session', 'restart'), 0);
-  assert.equal(f.ledger.releaseInterrupted(standardVoiceTurnOperation, standardUndeliveredEvidenceId), 3);
+  const second = f.openLedger();
+  assert.equal(second.recoverInterrupted(false), 0, 'a live turn of another server keeps its unit');
+  f.clock.ms += standardTurnMaxDeadlineMs;
+  assert.equal(second.recoverInterrupted(false), 0, 'a turn may still finish at its deadline');
+  assert.equal(second.recoverInterrupted(true), 3);
   assert.deepEqual(f.metrics().coach_messages, { limit: 5, settled: 1, reserved: 0, unknown: 0, remaining: 4 });
-  assert.equal(f.ledger.releaseInterrupted(standardVoiceTurnOperation, standardUndeliveredEvidenceId), 0);
+  assert.equal(second.recoverInterrupted(true), 0);
+});
+
+test('a turn past its deadline is returned whenever the person asks, checks their usage or is deleted, with limits on or off', async t => {
+  for (const path of ['startup', 'status', 'reserve', 'suppress', 'purge'] as const) for (const limited of [true, false]) {
+    if (path === 'reserve' && !limited) continue;
+    const label = `${path} ${limited ? 'on' : 'off'}`, f = fixture(t, { cap: 4 });
+    await f.send('key-finished-01'); cutOff(f);
+    const other = f.openLedger(limited);
+    const purge = () => other.lifecycle.purge('request-1', actor.accountId);
+    if (path === 'purge') { other.lifecycle.suppress(actor.accountId, 2); assert.equal(purge().status, 'pending', label); }
+    f.clock.ms += standardTurnMaxDeadlineMs + 1;
+    if (path === 'startup') assert.equal(other.recoverInterrupted(false), 3, label);
+    else if (path === 'status') other.usage.status(actor);
+    else if (path === 'reserve') assert.equal((await decode(await f.send('key-after-0001'))).accounting, 'settled', label);
+    else if (path === 'suppress') assert.equal(other.lifecycle.suppress(actor.accountId, 2).reason, 'admission_suppressed', label);
+    else assert.equal(purge().status, 'complete', label);
+    assert.equal(heldRows(f), 0, label);
+  }
+});
+
+const stepNames = ['reserve', 'dispatch transcribe', 'dispatch complete', 'dispatch synthesize', 'hand-over', 'charge'];
+const points = [...stepNames.flatMap(name => [`before ${name}`, `after ${name}`]), ...stageList.map(stage => `during ${stage}`)];
+
+test('whatever goes wrong at any step, nobody is charged without an answer and no unit stays held', async t => {
+  const events = {
+    'database error': () => { throw new Error('synthetic database failure'); },
+    'sign-out': (f: Fixture) => { f.state.epoch = 2; },
+    'authority lost': (f: Fixture) => { f.turns[0]!.authorized = false; },
+    cancel: (_f: Fixture, abort: AbortController) => { abort.abort(); },
+    'second server starts': (f: Fixture) => { assert.equal(f.openLedger().recoverInterrupted(false), 0); },
+    'recovered as stopped': (f: Fixture) => { f.openLedger(false).recoverInterrupted(true); },
+    crash: (f: Fixture) => { f.hooks.step = () => { throw new Error('the process is gone'); }; throw new Error('the process is gone'); },
+  } satisfies Record<string, (f: Fixture, abort: AbortController) => void>;
+  for (const [event, act] of Object.entries(events)) for (const point of points) {
+    const label = `${event} ${point}`, f = fixture(t, { cap: 1 }), abort = new AbortController();
+    let reached = false;
+    f.hooks.step = at => { if (at === point && !reached) { reached = true; act(f, abort); } };
+    const text = await f.raw('key-step-00001', defaultRequest, abort.signal).then(response => response.text());
+    await drain();
+    assert.ok(reached, `${label} was never reached`);
+    delete f.hooks.step;
+    const answered = text.includes(markers.reply);
+    if (event === 'second server starts') assert.deepEqual([answered, f.rows()[0]?.state], [true, 'settled'], label);
+    const charged = () => f.rows().some(row => row.state === 'settled');
+    if (charged()) assert.ok(answered, `${label}: charged without an answer`);
+    // What a dead or disconnected server left behind is closed without a charge.
+    const before = charged();
+    f.openLedger(false).recoverInterrupted(true);
+    assert.equal(heldRows(f), 0, label); assert.equal(charged(), before, label);
+    if (answered && !before) assert.ok(['database error', 'crash', 'recovered as stopped', 'cancel'].includes(event), `${label}: unexpectedly free`);
+    // A repeat runs nothing and says what became of the first turn; a new question can use the unit if it came back.
+    if (event === 'sign-out' || !f.rows().length) continue;
+    const calls = f.calls.length;
+    assert.deepEqual(await decode(await f.send('key-step-00001')), { accounting: 'replay',
+      outcome: { kind: 'not_dispatched', reason: before ? 'usage_replay_charged' : 'usage_replay_not_charged' } }, label);
+    assert.equal(f.calls.length, calls, label);
+    assert.equal((await decode(await f.send('key-step-00002'))).accounting, before ? 'not_reserved' : 'settled', label);
+  }
+});
+
+test('an answer nobody reads is not charged, and its unit returns at the deadline', async t => {
+  const f = fixture(t, { cap: 1, deadlineMs: 40 });
+  const dropped = await f.raw('key-dropped-01');
+  assert.equal(dropped.status, 200); assert.equal(f.rows()[0]?.state, 'unknown');
+  assert.equal((await decode(await f.send('key-dropped-02'))).outcome.kind, 'not_dispatched');
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(f.rows()[0]?.state, 'released');
+  const cancelled = await f.raw('key-dropped-03');
+  await cancelled.body?.cancel();
+  assert.deepEqual(f.metrics().coach_messages, { limit: 1, settled: 0, reserved: 0, unknown: 0, remaining: 1 });
+});
+
+test('a blank answer is not charged and is never spoken', async t => {
+  for (const blank of ['', '   ', '\n\t', '\u200b\u2060 ']) {
+    const f = fixture(t, { cap: 5 });
+    f.script.complete = () => ({ kind: 'succeeded', value: blank });
+    const result = await decode(await f.send('key-blank-0001'));
+    assert.equal(result.outcome.kind, 'unknown'); assert.equal(result.accounting, 'not_consumed');
+    assert.deepEqual(result.review, { transcript: markers.transcript });
+    assert.deepEqual(f.calls, ['transcribe', 'complete']); assert.deepEqual(f.metrics().coach_messages, uncharged);
+  }
+});
+
+test('over a real connection the turn is charged only after the answer has been written out', async t => {
+  const large = { maxAudioBytes: 6_000_000, maxEnvelopeBytes: 10_000_000, maxTextCharacters: 128 };
+  const f = fixture(t, { cap: 5, limits: large, deadlineMs: 60_000 });
+  const server = serve({ fetch: f.app.fetch, port: 0, hostname: '127.0.0.1' });
+  t.after(() => new Promise(resolve => { server.close(resolve); if ('closeAllConnections' in server) server.closeAllConnections(); }));
+  if (!server.listening) await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  const reply = await fetch(`http://127.0.0.1:${port}/v1/coaching/standard/turn`, { method: 'POST', body: defaultRequest,
+    headers: { 'content-type': 'application/json', 'idempotency-key': 'key-socket-0001' } });
+  assert.equal(codec.decodeResult(await reply.text()).accounting, 'settled');
+  assert.equal(f.rows()[0]?.state, 'settled');
+
+  // More than the connection can buffer, to a client that stops reading and then goes away.
+  f.script.synthesize = () => ({ kind: 'succeeded', value: { audio: new Uint8Array(large.maxAudioBytes), mediaType: 'audio/wav' } });
+  const client = connect(port, '127.0.0.1');
+  t.after(() => client.destroy());
+  client.write(`POST /v1/coaching/standard/turn HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nIdempotency-Key: key-socket-0002\r\nContent-Length: ${Buffer.byteLength(defaultRequest)}\r\n\r\n${defaultRequest}`);
+  await once(client, 'readable');
+  await drain();
+  assert.equal(f.rows()[1]?.state, 'unknown', 'not charged while the answer is still being sent');
+  client.destroy();
+  for (let i = 0; i < 200 && f.rows()[1]?.state === 'unknown'; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(f.rows()[1]?.state, 'released');
+  assert.equal(f.metrics().coach_messages.settled, 1);
 });
 
 test('trusted per-turn authority revoked right after reservation releases the unit before any provider call', async t => {
@@ -543,5 +673,5 @@ test('the binding charges a turn with a written reply once and nothing else', ()
     assert.deepEqual(policy.resolve(stageEvidence('succeeded', 'succeeded', speechOutcome)), policy.resolve(all));
   for (const evidence of [stageEvidence(), stageEvidence('rejected'), stageEvidence('succeeded', 'rejected'), stageEvidence('succeeded', 'unknown')])
     assert.deepEqual(policy.resolve(evidence), { kind: 'not_consumed', evidenceId: 'standard-turn-undelivered-v1' });
-  assert.equal(policy.undeliveredEvidenceId, 'standard-turn-undelivered-v1');
+  assert.deepEqual(policy.delivery, { deliveredEvidenceId: 'standard-turn-delivered-v1', undeliveredEvidenceId: 'standard-turn-undelivered-v1' });
 });
