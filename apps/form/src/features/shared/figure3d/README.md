@@ -1,7 +1,7 @@
 # 3D figure engine
 
 One body, many exercises. The app loads one anatomical model
-(`assets/figure/`, 4.4 MB) and each exercise is a JSON file of about 1–3 KB with
+(`assets/figure/`, 2 MB) and each exercise is a JSON file of about 1–3 KB with
 movement patterns, contacts and timing. No video or images are generated.
 
 ```text

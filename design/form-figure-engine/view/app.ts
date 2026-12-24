@@ -1,5 +1,7 @@
-import { createBody } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise, type Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { MotionPlayer } from '../../../apps/form/src/features/shared/figure3d/player';
-import { readAsset, type Header } from './asset'; import { LOOKS, type Look } from './looks'; import { FormRenderer, rgb, type View } from './renderer';
+import anatomy from '../../../apps/form/assets/figure/anatomy.json';
+import { createBody, type AnatomyHeader } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise, type Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { MotionPlayer } from '../../../apps/form/src/features/shared/figure3d/player';
+import { readFigure, type Figure, type FigureHeader } from './asset'; import { LOOKS, type Look } from './looks'; import { FormRenderer, rgb, type View } from './renderer';
+import { Names } from './names';
 import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
 const EXERCISES = EXERCISE_FILES as Record<string, Exercise>;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -8,20 +10,21 @@ const ORDER = ['back-squat', 'deadlift', 'romanian-deadlift', 'reverse-lunge', '
 const PHASE: Record<string, string> = { start: 'Start', lower: 'Lower', lift: 'Lift', end: 'Hold' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
-  const header = await (await fetch('anatomy.json')).json() as Header, res = await fetch(`anatomy.bin?v=${header.adler}`);
+async function load(): Promise<Figure> {
+  const header = await (await fetch('figure.json')).json() as FigureHeader, res = await fetch(`figure.bin?v=${header.adler}`);
   if (!res.ok || !res.body) throw new Error('The figure did not download');
   const rd = res.body.getReader(), parts: Uint8Array[] = []; let n = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $('wait').textContent = `Loading the figure, ${(n / 1e6).toFixed(1)} of ${(header.bytes / 1e6).toFixed(1)} MB`; }
   const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
-  return { header, bin: all.buffer };
+  return readFigure(header, all.buffer);
 }
 
 (async () => {
-  const { header, bin } = await load(), asset = readAsset(header, bin), body = createBody(header), canvas = $<HTMLCanvasElement>('figure');
+  const figure = await load(), body = createBody(anatomy as unknown as AnatomyHeader), canvas = $<HTMLCanvasElement>('figure');
   const player = new MotionPlayer(body, { cache: 12, onError: (id, errors) => { $('note').textContent = `${id} could not load: ${errors[0]}`; } });
   let look: Look = LOOKS[0], mode: 'pair' | 'turn' = 'pair', current = 'back-squat', dirty = true;
-  const renderer = new FormRenderer(canvas, asset, body, look);
+  const renderer = new FormRenderer(canvas, figure, body, look);
+  const names = new Names($('stage'), renderer, figure); let named = true;
   const HOME = { pair: [[0, 0.06], [Math.PI / 2, 0.06]], turn: [[0.62, 0.1]] }, cams = { pair: HOME.pair.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), turn: HOME.turn.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })) };
   const maxScale = Math.min(2, devicePixelRatio || 1); renderer.scale = maxScale;
   const views = (): View[] => { const W = canvas.clientWidth, H = canvas.clientHeight, c = cams[mode], w = W / c.length; const vs: View[] = c.map((v, i) => ({ x: i * w, y: 0, w, h: H, yaw: v.yaw, pitch: v.pitch, zoom: v.zoom })), distance = Math.max(...vs.map((v) => renderer.fit(v))); return vs.map((v) => ({ ...v, distance })); };
@@ -37,6 +40,7 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
     $('name').textContent = e.name; $('note').textContent = '';
     const list = (m: string[]) => m.map((k) => MUSCLE[k] ?? k).join(', ');
     $('main').textContent = list(e.muscles.primary); $('help').textContent = list(e.muscles.secondary) || 'None'; $('help').parentElement!.hidden = !e.muscles.secondary.length; $('hold').textContent = list(e.muscles.stabilizer);
+    names.set({ main: e.muscles.primary, help: e.muscles.secondary }, (g) => MUSCLE[g] ?? g);
     $('cues').innerHTML = ''; for (const c of e.cues) { const li = document.createElement('li'); li.textContent = c; $('cues').append(li); }
     const T = e.tempo, seg: [string, number][] = [[PHASE.start, T.start], [T.first === 'lower' ? 'Lower' : 'Lift', T.out], ['Hold', T.end], [T.first === 'lower' ? 'Lift' : 'Lower', T.back]];
     $('phases').innerHTML = seg.map(([n, s]) => `<span style="flex:${s} 0 0">${s >= 0.8 ? `${n} ${s} s` : ''}</span>`).join('');
@@ -51,7 +55,8 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
     const [a, b, c] = rgb(look.primary); r.setProperty('--on', a * 0.3 + b * 0.59 + c * 0.11 > 0.55 ? '#111' : '#fff');
     $('line').textContent = look.line;
   };
-  const setMode = (m: 'pair' | 'turn') => { mode = m; mark($('modes'), m); $('stage').dataset.mode = m; dirty = true; };
+  const setMode = (m: 'pair' | 'turn') => { mode = m; names.clear(); mark($('modes'), m); $('stage').dataset.mode = m; dirty = true; };
+  $('named').onclick = () => { named = !named; $('named').setAttribute('aria-pressed', String(named)); dirty = true; };
   const playLabel = () => { $('play').textContent = player.playing ? 'Pause' : 'Play'; };
   chips.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) setExercise(b.dataset.id!); };
   looks.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) { setLook(b.dataset.id!); history.replaceState(null, '', '#' + b.dataset.id); } };
@@ -63,16 +68,16 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
   scrub.oninput = () => { if (!held) { held = player.playing; } player.pause(); player.seek(+scrub.value / 1000 * 0.9999); dirty = true; }; scrub.onchange = () => { if (held) player.play(); held = false; playLabel(); };
 
   // Drag to turn, two fingers or the wheel to come closer, double tap to go back to the standard angle.
-  let goal: { yaw: number; pitch: number } | null = null; const touch = new Map<number, [number, number]>(); let pane = 0, lastTap = 0, pinch = 0;
+  let goal: { yaw: number; pitch: number } | null = null; const touch = new Map<number, [number, number]>(); let moved = 0, pane = 0, lastTap = 0, pinch = 0;
   const which = (x: number) => Math.min(cams[mode].length - 1, Math.max(0, Math.floor((x - canvas.getBoundingClientRect().left) / canvas.clientWidth * cams[mode].length)));
-  canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); if (!touch.size) pane = which(e.clientX); touch.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; goal = null; cams[mode][pane].spin = 0; const now = performance.now(); if (touch.size === 1 && now - lastTap < 300) { const h = HOME[mode][pane]; Object.assign(cams[mode][pane], { yaw: h[0], pitch: h[1], zoom: 1 }); dirty = true; } lastTap = now; };
+  canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); if (!touch.size) pane = which(e.clientX); touch.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; moved = touch.size > 1 ? 99 : 0; goal = null; cams[mode][pane].spin = 0; const now = performance.now(); if (touch.size === 1 && now - lastTap < 300) { const h = HOME[mode][pane]; Object.assign(cams[mode][pane], { yaw: h[0], pitch: h[1], zoom: 1 }); dirty = true; } lastTap = now; };
   canvas.onpointermove = (e) => {
     const p = touch.get(e.pointerId); if (!p) return; const c = cams[mode][pane], dx = e.clientX - p[0], dy = e.clientY - p[1]; touch.set(e.pointerId, [e.clientX, e.clientY]);
-    if (Math.abs(dx) + Math.abs(dy) > 3) lastTap = 0;
+    moved += Math.abs(dx) + Math.abs(dy); if (moved > 6) lastTap = 0;
     if (touch.size === 1) { c.yaw -= dx * 0.011; c.pitch = Math.min(1.35, Math.max(-0.25, c.pitch + dy * 0.008)); c.spin = -dx * 0.011; } else { const [a, b] = [...touch.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) c.zoom = Math.min(4, Math.max(0.8, c.zoom * d / pinch)); pinch = d; }
     dirty = true;
   };
-  const up = (e: PointerEvent) => { touch.delete(e.pointerId); pinch = 0; }; canvas.onpointerup = up; canvas.onpointercancel = up;
+  const up = (e: PointerEvent) => { touch.delete(e.pointerId); pinch = 0; }; canvas.onpointerup = (e) => { up(e); if (moved > 6) return; const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; $('said').textContent = names.tap(x, y, views()[which(e.clientX)]) ?? ''; dirty = true; }; canvas.onpointercancel = up;
   canvas.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const c = cams[mode][which(e.clientX)]; c.zoom = Math.min(4, Math.max(0.8, c.zoom * Math.exp(-e.deltaY * 0.004))); dirty = true; }, { passive: false });
   canvas.onkeydown = (e) => { const c = cams[mode][pane], k = e.key; if (k === 'ArrowLeft') c.yaw -= 0.12; else if (k === 'ArrowRight') c.yaw += 0.12; else if (k === 'ArrowUp') c.pitch = Math.min(1.35, c.pitch + 0.08); else if (k === 'ArrowDown') c.pitch = Math.max(-0.25, c.pitch - 0.08); else if (k === ' ') $('play').click(); else return; e.preventDefault(); dirty = true; };
 
@@ -90,11 +95,11 @@ async function load(): Promise<{ header: Header; bin: ArrayBuffer }> {
     // Sharpness gives way before smoothness: a device that cannot keep up draws fewer pixels, not fewer frames.
     if (dt > 24) { slow += 1; fast = 0; } else { fast += 1; slow = Math.max(0, slow - 0.25); } if (slow > 14 && renderer.scale > 1) { renderer.scale = Math.max(1, renderer.scale - 0.25); slow = 0; } else if (fast > 900 && renderer.scale < maxScale) { renderer.scale = Math.min(maxScale, renderer.scale + 0.25); fast = 0; }
     const vs = views(), f = player.frame;
-    renderer.render(f, vs);
+    renderer.render(f, vs); names.draw(vs, named);
     if (!held) scrub.value = String(Math.round(f.t * 1000)); scrub.style.setProperty('--at', `${f.t * 100}%`); $('phase').textContent = PHASE[f.phase]; stats.frames += 1; stats.worst = Math.max(stats.worst, dt);
   };
-  setExercise(current, true); setLook(location.hash.slice(1)); setMode('pair'); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
-  // Shape the other forms one at a time while nothing else is happening, so changing look is instant.
+  setExercise(current, true); setLook(location.hash.slice(1)); setMode('turn'); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
+  // Build the other bodies one at a time while nothing else is happening, so changing look is instant.
   const later = LOOKS.slice(), warm = () => { const l = later.shift(); if (l) { renderer.prepare(l); setTimeout(warm, 120); } }; setTimeout(warm, 900);
-  $('wait').remove(); (window as any).form = { player, renderer, setExercise, setLook, setMode, stats, exercises: EXERCISES }; requestAnimationFrame(tick); document.title = document.title;
+  $('wait').remove(); (window as any).form = { player, renderer, names, views, setExercise, setLook, setMode, stats, exercises: EXERCISES }; requestAnimationFrame(tick); document.title = document.title;
 })().catch((e) => { $('wait').textContent = e instanceof Error ? e.message : 'The figure could not load'; });

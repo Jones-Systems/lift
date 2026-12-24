@@ -1,18 +1,18 @@
 // Contact-sheet page for looking at poses: ?look=..&ex=a,b&t=0,.5&yaw=0,90
 import header from '../../../apps/form/assets/figure/anatomy.json';
 import { createBody } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { compileTrack, sampleTrack } from '../../../apps/form/src/features/shared/figure3d/track';
-import { readAsset } from './asset'; import { LOOKS } from './looks'; import { FormRenderer } from './renderer';
+import { readFigure } from './asset'; import { LOOKS } from './looks'; import { FormRenderer } from './renderer';
 import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
 const EXERCISES = EXERCISE_FILES;
 const q = new URLSearchParams(location.search), num = (k: string, d: string) => (q.get(k) ?? d).split(',').map(Number);
 (async () => {
   try {
-    const bin = await (await fetch('anatomy.bin?' + (header as any).adler)).arrayBuffer(), asset = readAsset(header as any, bin), body = createBody(header as any);
-    const canvas = document.querySelector('canvas')!, looks = (q.get('look') ?? 'soft').split(','), exs = (q.get('ex') ?? 'back-squat').split(','), ds = num('d', '0,1'), yaws = num('yaw', '0,90'), W = +(q.get('w') ?? 300), H = +(q.get('h') ?? 420), zoom = +(q.get('zoom') ?? 1), pitch = +(q.get('pitch') ?? 4);
+    const index = await (await fetch('figure.json')).json(), fig = readFigure(index, await (await fetch('figure.bin?' + index.adler)).arrayBuffer()), body = createBody(header as any);
+    const canvas = document.querySelector('canvas')!, looks = (q.get('look') ?? 'chart').split(','), exs = (q.get('ex') ?? 'back-squat').split(','), ds = num('d', '0,1'), yaws = num('yaw', '0,90'), W = +(q.get('w') ?? 300), H = +(q.get('h') ?? 420), zoom = +(q.get('zoom') ?? 1), pitch = +(q.get('pitch') ?? 4);
     const cells: { look: string; ex: string; d: number; yaw: number }[] = []; for (const look of looks) for (const ex of exs) for (const d of ds) for (const yaw of yaws) cells.push({ look, ex, d, yaw });
     const cols = +(q.get('cols') ?? ds.length * yaws.length), out = document.createElement('canvas'); out.width = cols * W; out.height = Math.ceil(cells.length / cols) * H; const cx = out.getContext('2d')!;
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    const r = new FormRenderer(canvas, asset, body, LOOKS[0]);
+    const r = new FormRenderer(canvas, fig, body, LOOKS[0]);
     cells.forEach((c, i) => {
       const p = parseExercise((EXERCISES as any)[c.ex]); if (!p.ok) throw new Error(p.errors.join()); const e = p.exercise, tr = compileTrack(body, e), row = new Float32Array(tr.row);
       sampleTrack(tr, (e.tempo.start + e.tempo.out * c.d * 0.9999) / tr.seconds, row); r.look = LOOKS.find((l) => l.id === c.look)!; r.setTrack(tr, true);

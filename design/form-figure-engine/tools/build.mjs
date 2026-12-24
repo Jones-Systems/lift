@@ -16,6 +16,6 @@ for (const name of ['app', 'shot']) {
   buildSync({ entryPoints: [join(view, `${name}.ts`)], bundle: true, minify: name === 'app', format: 'iife', target: 'es2022', outfile: join(out, `${name}.js`) });
 }
 copyFileSync(join(view, 'index.html'), join(out, 'index.html'));
-for (const name of ['anatomy.json', 'anatomy.bin']) copyFileSync(join(asset, name), join(out, name));
+for (const name of ['figure.json', 'figure.bin']) copyFileSync(join(asset, name), join(out, name));
 writeFileSync(join(out, 'shot.html'), '<!doctype html><meta charset=utf-8><style>*{margin:0}canvas{display:block}</style><canvas></canvas><script src=shot.js></script>\n');
 console.log(out, 'app.js', statSync(join(out, 'app.js')).size, 'bytes');

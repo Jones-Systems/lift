@@ -32,6 +32,7 @@ const files = part('exercises/index').EXERCISE_FILES;
 
 const assets = join(__dirname, '../../../../../assets/figure');
 const header = JSON.parse(readFileSync(join(assets, 'anatomy.json'), 'utf8'));
+const figure = JSON.parse(readFileSync(join(assets, 'figure.json'), 'utf8'));
 const body = createBody(header);
 const ids = Object.keys(files);
 const copy = id => structuredClone(files[id]);
@@ -47,12 +48,23 @@ function jump(a, b) {
 }
 
 test('the mesh and its index belong together', () => {
-  const mesh = readFileSync(join(assets, 'anatomy.bin'));
-  assert.equal(mesh.length, header.bytes);
+  const mesh = readFileSync(join(assets, 'figure.bin'));
+  assert.equal(mesh.length, figure.bytes);
   let a = 1, b = 0;
   for (const byte of mesh) { a = (a + byte) % 65521; b = (b + a) % 65521; }
-  assert.equal(((b << 16) | a) >>> 0, header.adler);
-  assert.match(header.attribution, /BodyParts3D.*CC Attribution 4\.0/);
+  assert.equal(((b << 16) | a) >>> 0, figure.adler);
+  assert.deepEqual(figure.bones, body.names, 'the figure is bound to this skeleton');
+  for (const file of [header, figure]) assert.match(file.attribution, /BodyParts3D.*CC Attribution 4\.0/);
+});
+
+test('every main and helping muscle has a place on both sides of the body', () => {
+  const mesh = readFileSync(join(assets, 'figure.bin')), [at, count] = figure.views.label;
+  const points = new Array(figure.labels.length).fill(0);
+  for (const label of mesh.subarray(at, at + count)) points[label] += 1;
+  for (const id of ids) for (const muscle of [...files[id].muscles.primary, ...files[id].muscles.secondary]) for (const side of ['L', 'R']) {
+    const area = figure.labels.reduce((n, l, i) => n + (l.side === side && (l.group === muscle || l.over === muscle) ? points[i] : 0), 0);
+    assert.ok(area >= 40, `${id}: ${muscle} ${side} covers ${area} points`);
+  }
 });
 
 test('every exercise file is in the catalog under its own id', () => {
