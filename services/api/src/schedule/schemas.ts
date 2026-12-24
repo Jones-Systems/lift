@@ -7,9 +7,9 @@ export const scheduleRangeMaxDays = 62;
 export const scheduleMoveMaxDays = 62;
 export const scheduleShiftMaxDays = 7;
 export const scheduleChangesMax = 200;
-/** How far ahead a one-off session may be added, and how long a bounded shift may run. */
+/** How far ahead any date in a change or weekly save may be. */
 export const scheduleHorizonDays = 366;
-/** Weekly saves kept in one document. The oldest give way first, once they describe only long-past days. */
+/** Weekly saves kept in one document. Past days are records, so saves that decide only those are dropped first. */
 export const scheduleSavesMax = 200;
 /** Sessions one read may hold: installed apps refuse a longer list. */
 export const scheduleSessionsMax = 200;
@@ -60,10 +60,21 @@ export const scheduleChange = z.union([
  * plans the weeks from `effectiveFrom` and leaves every earlier day, and every session a change placed, as it was.
  */
 export const scheduleSave = z.object({ template: scheduleTemplate, effectiveFrom: civilDate, after: z.uuid().nullable() }).strict();
+/** A session as it stood when its day passed or its workout started. Nothing changes it afterwards. */
+export const fixedSession = z.object({ date: civilDate, sessionId, planId: resourceId, skipped: z.literal(true).optional(), movedFrom: civilDate.optional(),
+  time: scheduleTime.optional(), changeId: z.uuid().optional(), added: z.literal(true).optional(), workoutId: resourceId.optional() }).strict();
+/**
+ * Every day that has passed, written before each change to the schedule. The log decides only later days. `sessions`
+ * holds each session from `from` through `through`, and any later one whose workout has started. Days before `from`
+ * had no dated change: they follow the weekly plan `before`, with workouts dated in `zone`.
+ */
+export const fixedDays = z.object({ from: civilDate, through: civilDate, zone: zoneName, before: scheduleTemplate, sessions: z.array(fixedSession),
+  /** Set by a time zone change: workouts completed earlier already have their day. */
+  workoutsFrom: z.iso.datetime().optional() }).strict();
 export const scheduleDocument = z.object({
   // `template` is the weekly plan before the first save. Documents stored before saves were kept have only this one.
   zone: zoneName, template: scheduleTemplate, changes: z.array(scheduleChange).max(scheduleChangesMax),
-  saves: z.array(scheduleSave).max(scheduleSavesMax).optional(),
+  saves: z.array(scheduleSave).max(scheduleSavesMax).optional(), fixed: fixedDays.optional(),
 }).strict();
 
 /** `effectiveFrom` defaults to today; "from next week" passes next Monday. See `putTemplate` for installed apps. */
@@ -92,6 +103,7 @@ export const changeDeleteQuery = z.object({ expectedRevision: z.coerce.number().
 export type ScheduleTime = z.infer<typeof scheduleTime>;
 export type TemplateEntry = z.infer<typeof templateEntry>;
 export type ScheduleChange = z.infer<typeof scheduleChange>;
+export type FixedDays = z.infer<typeof fixedDays>;
 export type ScheduleDocument = z.infer<typeof scheduleDocument>;
 export type TemplatePut = z.infer<typeof templatePut>;
 export type ChangeCreate = z.infer<typeof changeCreate>;

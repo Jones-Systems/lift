@@ -135,6 +135,10 @@ node dist/src/storage-cli.js backup /path/to/Form /path/to/Form
 `backup` refuses an existing destination and verifies an isolated restore. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
 
 
+### Schedule documents
+
+A schedule is one revisioned `documents` row. Passed days, and sessions whose workout has started, are written into it as records before each change; the dated changes and weekly saves decide only later days. Schedules written by the previous server open unchanged. **The previous server cannot open a schedule this one has written** (`503 stored_schedule_invalid`). Deploy the API before the app, and read [Schedule rollout and rollback](../../BUILD.md#schedule-rollout-and-rollback) before rolling back.
+
 ## First-user cohort report
 
 After compiling, one command shows how far each sign-up week got. Give it the absolute path of the server's database:

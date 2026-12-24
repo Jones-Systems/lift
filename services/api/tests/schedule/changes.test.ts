@@ -129,11 +129,11 @@ test('streak inputs are identical with and without schedule changes', t => {
   const snapshot = () => ({ stats: f.domain.stats(f.one.accountId), history: f.domain.history(f.one.accountId, 50),
     rows: Object.fromEntries(tables.map(table => [table, f.db.prepare(`SELECT * FROM ${table} WHERE account_id=? ORDER BY rowid`).all(f.one.accountId)])) });
   const before = snapshot();
-  const move = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 0, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }));
+  f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 0, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }));
   f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'skip', fromDate: '2027-03-05' }));
-  f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 2, kind: 'shift', fromDate: '2027-03-08', days: 7 }));
+  const shift = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 2, kind: 'shift', fromDate: '2027-03-08', days: 7 }));
   assert.deepEqual(snapshot(), before);
-  f.within(() => f.service.removeChange(f.one.accountId, move.change.id, 3));
+  f.within(() => f.service.removeChange(f.one.accountId, shift.change.id, 3));
   assert.deepEqual(snapshot(), before);
 });
 
@@ -368,23 +368,25 @@ test('Put back refuses a session changed since, started or logged, a past date a
   const upper = f.createPlan('Upper'), extra = f.createPlan('Extra');
   mondayWednesdayFriday(f, upper.id);
   const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
-  // A one-off moved by a later change has been altered.
+  // A one-off can be taken off wherever it was moved to, once.
   const oneOff = add({ expectedRevision: 1, kind: 'add', toDate: '2027-03-06', planId: extra.id });
-  const moved = add({ expectedRevision: 2, kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-07' });
-  rejects(() => add({ expectedRevision: 3, kind: 'putBack', changeId: oneOff.change.id }), 409, 'put_back_conflict', details =>
-    assert.deepEqual(details, { changeId: oneOff.change.id, reason: 'superseded', conflictingChangeId: moved.change.id }));
+  add({ expectedRevision: 2, kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-07' });
+  const removal = add({ expectedRevision: 3, kind: 'putBack', changeId: oneOff.change.id });
+  assert.equal(removal.change.kind === 'putBack' && removal.change.fromDate, '2027-03-07');
+  rejects(() => add({ expectedRevision: 4, kind: 'putBack', changeId: oneOff.change.id }), 409, 'put_back_conflict', details =>
+    assert.deepEqual(details, { changeId: oneOff.change.id, reason: 'superseded', conflictingChangeId: removal.change.id }));
   // Today's one-off has been started; a logged (finished) workout is refused the same way.
-  const today = add({ expectedRevision: 3, kind: 'add', toDate: '2027-03-03', planId: extra.id });
+  const today = add({ expectedRevision: 4, kind: 'add', toDate: '2027-03-03', planId: extra.id });
   f.start(extra.id, '2027-03-03T14:00:00.000Z');
-  rejects(() => add({ expectedRevision: 4, kind: 'putBack', changeId: today.change.id }), 409, 'put_back_conflict', details =>
+  rejects(() => add({ expectedRevision: 5, kind: 'putBack', changeId: today.change.id }), 409, 'put_back_conflict', details =>
     assert.deepEqual(details, { changeId: today.change.id, reason: 'started' }));
-  const shift = add({ expectedRevision: 4, kind: 'shift', fromDate: '2027-03-08', days: 1 });
-  rejects(() => add({ expectedRevision: 5, kind: 'putBack', changeId: shift.change.id }), 422, 'put_back_unsupported');
-  rejects(() => add({ expectedRevision: 5, kind: 'putBack', changeId: '00000000-0000-4000-8000-000000000000' }), 404, 'schedule_change_not_found');
-  const skip = add({ expectedRevision: 5, kind: 'skip', fromDate: '2027-03-05' });
+  const shift = add({ expectedRevision: 5, kind: 'shift', fromDate: '2027-03-08', days: 1 });
+  rejects(() => add({ expectedRevision: 6, kind: 'putBack', changeId: shift.change.id }), 422, 'put_back_unsupported');
+  rejects(() => add({ expectedRevision: 6, kind: 'putBack', changeId: '00000000-0000-4000-8000-000000000000' }), 404, 'schedule_change_not_found');
+  const skip = add({ expectedRevision: 6, kind: 'skip', fromDate: '2027-03-05' });
   f.setNow('2027-03-06T09:00:00.000Z');
   const snapshot = f.scheduleRows();
-  rejects(() => add({ expectedRevision: 6, kind: 'putBack', changeId: skip.change.id }), 422, 'schedule_date_in_past');
+  rejects(() => add({ expectedRevision: 7, kind: 'putBack', changeId: skip.change.id }), 422, 'schedule_date_in_past');
   assert.deepEqual(f.scheduleRows(), snapshot, 'refusals write nothing');
 });
 

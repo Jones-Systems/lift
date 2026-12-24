@@ -17,7 +17,7 @@ function driver(f: Fixture) {
     change: (fields: Fields) => f.within(() => f.service.addChange(account, { expectedRevision: revision(), ...fields } as Change)).change,
     undo: (id: string) => f.within(() => f.service.removeChange(account, id, revision())),
     save: (template: Entry[], effectiveFrom?: string) => f.within(() => f.service.putTemplate(account,
-      { expectedRevision: revision(), zone: 'UTC', template: template as never, ...(effectiveFrom ? { effectiveFrom } : {}) })),
+      { expectedRevision: revision(), zone: read('2027-03-03', '2027-03-03').zone, template: template as never, ...(effectiveFrom ? { effectiveFrom } : {}) })),
     brief: (from: string, to: string) => read(from, to).days.map(day => `${day.date.slice(5)} ${day.planName} ${day.status}`),
   };
 }
@@ -76,20 +76,20 @@ test('taking off one of two equal sessions never hands its completed workout to 
   f.finish(upper, '2027-03-03T10:00:00.000Z');
   const before = s.read('2027-03-03', '2027-03-03').days;
   rejects(() => s.change({ kind: 'putBack', changeId: first.id }), 409, 'put_back_conflict', details => assert.deepEqual(details, { changeId: first.id, reason: 'logged' }));
-  rejects(() => s.undo(first.id), 409, 'schedule_session_finished');
+  rejects(() => s.undo(first.id), 409, 'schedule_undo_not_latest');
   assert.deepEqual(s.read('2027-03-03', '2027-03-03').days, before);
   s.change({ kind: 'putBack', changeId: second.id });
 });
 
-test('putting back a skipped session is refused when it would take over a completed extra', t => {
+test('putting back a skipped session never takes over a completed extra', t => {
   const f = scheduleFixture(t), { upper } = plansOf(f), s = driver(f);
   s.save([{ weekday: 3, planId: upper }]);
   const skip = s.change({ kind: 'skip', fromDate: '2027-03-03' });
   s.change({ kind: 'add', toDate: '2027-03-03', planId: upper });
   f.finish(upper, '2027-03-03T10:00:00.000Z');
   assert.deepEqual(s.brief('2027-03-03', '2027-03-03'), ['03-03 Upper skipped', '03-03 Upper done']);
-  rejects(() => s.change({ kind: 'putBack', changeId: skip.id }), 409, 'put_back_conflict');
-  rejects(() => s.undo(skip.id), 409, 'schedule_session_finished');
+  s.change({ kind: 'putBack', changeId: skip.id });
+  assert.deepEqual(s.brief('2027-03-03', '2027-03-03'), ['03-03 Upper planned', '03-03 Upper done']);
 });
 
 test('undo is refused when it would undo a completed, started or past day', t => {
@@ -108,7 +108,7 @@ test('undo is refused when it would undo a completed, started or past day', t =>
   s.change({ kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-05' });
   f.setNow('2027-03-06T09:00:00.000Z');
   const before = s.read('2027-03-01', '2027-03-07').days;
-  rejects(() => s.undo(extra.id), 422, 'schedule_date_in_past');
+  rejects(() => s.undo(extra.id), 409, 'schedule_undo_not_latest');
   assert.deepEqual(s.read('2027-03-01', '2027-03-07').days, before);
 });
 
@@ -134,15 +134,103 @@ test('a day resolves the same whatever window asks for it', t => {
   s.change({ kind: 'time', fromDate: '2027-03-11', time: { kind: 'evening' } });
 });
 
-test('undoing a skip is refused when a bounded push back has no room for the session', t => {
+test('only the newest change can be undone, so a later one is never cancelled silently', t => {
   const f = scheduleFixture(t), { upper } = plansOf(f), s = driver(f);
   s.save([3, 4, 5].map(weekday => ({ weekday, planId: upper })));
-  const skip = s.change({ kind: 'skip', fromDate: '2027-03-12' });
-  const shift = s.change({ kind: 'shift', fromDate: '2027-03-10', days: 1, until: '2027-03-12' });
-  const before = s.read('2027-03-08', '2027-03-14').days;
-  rejects(() => s.undo(skip.id), 409, 'schedule_change_conflict', details => assert.equal((details as { conflictingChangeId: string }).conflictingChangeId, shift.id));
+  const move = s.change({ kind: 'move', fromDate: '2027-03-10', toDate: '2027-03-13' });
+  const skip = s.change({ kind: 'skip', fromDate: '2027-03-13' }), before = s.read('2027-03-08', '2027-03-14').days;
+  rejects(() => s.undo(move.id), 409, 'schedule_undo_not_latest');
   assert.deepEqual(s.read('2027-03-08', '2027-03-14').days, before);
-  s.undo(shift.id); s.undo(skip.id);
+  s.undo(skip.id); s.save([], '2027-03-20');
+  rejects(() => s.undo(move.id), 409, 'schedule_undo_not_latest'); // a weekly save came after it
+});
+
+test('undoing moves out of order cannot send a session into the past', t => {
+  const f = scheduleFixture(t), { upper } = plansOf(f), s = driver(f);
+  s.save([{ weekday: 6, planId: upper }]);
+  const first = s.change({ kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-05' }), second = s.change({ kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06' });
+  s.change({ kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-03' });
+  rejects(() => s.undo(second.id), 409, 'schedule_undo_not_latest');
+  f.setNow('2027-03-05T09:00:00.000Z');
+  rejects(() => s.undo(first.id), 409, 'schedule_undo_not_latest');
+  assert.deepEqual(s.brief('2027-03-02', '2027-03-07'), ['03-03 Upper planned']);
+});
+
+test('a schedule stored by the previous server reads as it did there, before and after its first new change', t => {
+  const f = scheduleFixture(t), { upper, lower } = plansOf(f), s = driver(f);
+  // Wednesday Upper and Thursday Lower were swapped, then Upper was archived: that server then showed Lower on Thursday.
+  f.db.prepare('INSERT INTO documents VALUES (?,?,1,?)').run(s.account, 'schedule', JSON.stringify({ zone: 'UTC',
+    template: [{ weekday: 3, planId: upper }, { weekday: 4, planId: lower }, { weekday: 5, planId: lower }],
+    changes: [{ id: '00000000-0000-4000-8000-000000000001', createdAt: '2027-03-02T08:00:00.000Z', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', onConflict: 'swap' },
+      { id: '00000000-0000-4000-8000-000000000002', createdAt: '2027-03-02T08:00:01.000Z', kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-04' }] }));
+  f.db.prepare('UPDATE plans SET archived=1 WHERE id=?').run(upper);
+  f.finish(lower, '2027-03-04T10:00:00.000Z');
+  f.setNow('2027-03-05T09:00:00.000Z');
+  // One workout marked every session of its plan that day.
+  assert.deepEqual(s.brief('2027-02-22', '2027-03-07'), ['02-25 Lower planned', '02-26 Lower planned', '03-04 Lower done', '03-04 Lower done']);
+  const before = s.read('2027-02-01', '2027-03-04').days;
+  s.save([{ weekday: 1, planId: lower }], '2027-03-08');
+  f.within(() => f.domain.archivePlan(s.account, lower, 1));
+  assert.deepEqual(s.read('2027-02-01', '2027-03-04').days, before);
+});
+
+test('a time zone change never reopens or reassigns a passed, completed or started day', t => {
+  const f = scheduleFixture(t, '2027-03-02T12:00:00.000Z'), { upper, lower, core } = plansOf(f), s = driver(f);
+  s.save([{ weekday: 2, planId: core }]);
+  s.change({ kind: 'add', toDate: '2027-03-03', planId: upper });
+  const extra = s.change({ kind: 'add', toDate: '2027-03-03', planId: lower });
+  f.finish(upper, '2027-03-03T00:40:00.000Z'); f.start(lower, '2027-03-03T00:50:00.000Z');
+  f.setNow('2027-03-03T01:00:00.000Z');
+  const before = s.read('2027-02-22', '2027-03-03').days;
+  assert.deepEqual(s.brief('2027-03-02', '2027-03-03'), ['03-02 Core planned', '03-03 Upper done', '03-03 Lower planned']);
+  // It is still Tuesday in Los Angeles.
+  f.within(() => f.service.putTemplate(s.account, { expectedRevision: s.revision(), zone: 'America/Los_Angeles', template: [{ weekday: 2, planId: core }] }));
+  assert.equal(s.read('2027-03-01', '2027-03-07').today, '2027-03-02');
+  assert.deepEqual(s.read('2027-02-22', '2027-03-03').days, before);
+  rejects(() => s.change({ kind: 'skip', fromDate: '2027-03-02' }), 422, 'schedule_date_in_past');
+  rejects(() => s.change({ kind: 'skip', fromDate: '2027-03-03', sessionId: `a:${extra.id}` }), 409, 'schedule_session_started');
+  rejects(() => s.change({ kind: 'putBack', changeId: extra.id }), 409, 'put_back_conflict');
+  assert.deepEqual(s.read('2027-02-22', '2027-03-03').days, before);
+});
+
+test('any number of weekly saves keeps the oldest completed day', t => {
+  const f = scheduleFixture(t, '2027-03-01T09:00:00.000Z'), { upper, core } = plansOf(f), s = driver(f), all = [1, 2, 3, 4, 5, 6, 7];
+  s.save(all.map(weekday => ({ weekday, planId: upper })));
+  f.finish(upper, '2027-03-01T10:00:00.000Z');
+  const day = (offset: number) => new Date(Date.UTC(2027, 2, 1 + offset)).toISOString().slice(0, 10);
+  for (let offset = 1; offset <= 230; offset++) { f.setNow(`${day(offset)}T09:00:00.000Z`); s.save(all.map(weekday => ({ weekday, planId: offset % 2 ? core : upper }))); }
+  assert.deepEqual(s.brief('2027-03-01', '2027-03-03'), ['03-01 Upper done', '03-02 Core planned', '03-03 Upper planned']);
+});
+
+test('archiving a scheduled plan keeps its past days and makes older requests stale', t => {
+  const f = scheduleFixture(t), { upper, lower } = plansOf(f), s = driver(f);
+  s.save([{ weekday: 5, planId: lower }]);
+  s.change({ kind: 'add', toDate: '2027-03-05', planId: upper });
+  const seen = s.revision();
+  f.within(() => f.domain.archivePlan(s.account, lower, 1));
+  rejects(() => f.within(() => f.service.addChange(s.account, { expectedRevision: seen, kind: 'skip', fromDate: '2027-03-05' })), 409, 'stale_revision');
+  f.setNow('2027-03-06T09:00:00.000Z');
+  const before = s.read('2027-03-02', '2027-03-05').days;
+  f.within(() => f.domain.archivePlan(s.account, upper, 1));
+  assert.deepEqual(before.map(day => day.planName), ['Upper']);
+  assert.deepEqual(s.read('2027-03-02', '2027-03-05').days, before);
+});
+
+test('an extra session can be taken off after any number of moves', t => {
+  const f = scheduleFixture(t), { upper, core } = plansOf(f), s = driver(f);
+  s.save([{ weekday: 1, planId: core }]);
+  const extra = s.change({ kind: 'add', toDate: '2027-03-05', planId: upper });
+  s.change({ kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06' }); s.change({ kind: 'move', fromDate: '2027-03-06', toDate: '2027-03-05' });
+  s.change({ kind: 'putBack', changeId: extra.id });
+  assert.deepEqual(s.brief('2027-03-03', '2027-03-07'), []);
+});
+
+test('no date in a change may be more than a year ahead', t => {
+  const f = scheduleFixture(t), { upper } = plansOf(f), s = driver(f);
+  s.save([1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: upper })));
+  for (const fields of [{ kind: 'skip', fromDate: '2028-03-04' }, { kind: 'time', fromDate: '9999-12-31', time: { kind: 'any' } }, { kind: 'shift', fromDate: '2028-03-04', days: 1 },
+    { kind: 'move', fromDate: '2028-03-03', toDate: '2028-03-04' }] as Fields[]) rejects(() => s.change(fields), 422, 'schedule_date_too_far');
+  s.change({ kind: 'skip', fromDate: '2028-03-03' });
 });
 
 test('waiting weekly plans never change the days before them, however many are saved', t => {
@@ -200,12 +288,14 @@ test('any order of saves, changes, undos and workouts keeps ids unique, history 
   const date = (offset: number) => new Date(Date.UTC(2027, 2, 1 + offset)).toISOString().slice(0, 10);
   const from = date(-7), to = date(54);
   s.save([1, 3, 5].map((weekday, index) => ({ weekday, planId: plans[index]! })));
-  let today = 0;
+  // The clock stops three times a day, so the zones below are often on different dates.
+  const hours = ['02:00', '09:00', '20:00'];
+  let today = 0, hour = 1, zone = 'UTC', zones = 0;
   const history = new Map<string, unknown>(), settled = (days: ReturnType<typeof s.read>['days']) =>
-    days.filter(day => day.status === 'done' || day.date < date(today)).map(({ changeId: _change, ...day }) => day);
+    days.filter(day => day.status === 'done' || day.date < date(today - 1)).map(({ changeId: _change, ...day }) => day);
   for (let step = 0; step < 140; step++) {
     const before = s.read(from, to), planned = before.days.filter(day => day.status === 'planned' && day.date >= date(today));
-    const session = planned.length ? pick(planned) : undefined, action = random(12);
+    const session = planned.length ? pick(planned) : undefined, action = random(14);
     let start: string | undefined;
     try {
       if (action === 0) {
@@ -217,14 +307,24 @@ test('any order of saves, changes, undos and workouts keeps ids unique, history 
       } else if (action === 5 && session) s.change({ kind: 'skip', fromDate: session.date, sessionId: session.sessionId });
       else if (action === 6) s.change({ kind: 'shift', fromDate: date(today + random(7)), days: 1 + random(2), ...(random(2) ? { until: date(today + 7 + random(7)) } : {}) });
       else if (action === 7) s.change({ kind: 'add', toDate: date(today + random(10)), planId: pick(plans) });
-      else if (action <= 9 && before.changes.length) s.undo(pick(before.changes).id);
+      else if (action === 8 && before.changes.length) s.undo(random(4) ? before.changes.at(-1)!.id : pick(before.changes).id);
+      else if (action === 9 && !random(3)) {
+        const spare = f.createPlan(`Spare${step}`);
+        if (random(2)) s.change({ kind: 'add', toDate: date(today + random(4)), planId: spare.id });
+        f.within(() => f.domain.archivePlan(s.account, spare.id, 1));
+      } else if (action === 9) {
+        zone = pick(['UTC', 'America/Los_Angeles', 'Pacific/Auckland']); zones++;
+        start = f.within(() => f.service.putTemplate(s.account, { expectedRevision: s.revision(), zone, template: before.template })).effectiveFrom;
+      }
       else if (action === 10) {
         const skips = before.changes.filter(change => change.kind === 'skip' || change.kind === 'add');
         if (skips.length) s.change({ kind: 'putBack', changeId: pick(skips).id });
       } else if (action === 11) {
-        const due = planned.find(day => day.date === date(today));
-        if (due && random(3)) f.finish(due.planId, `${date(today)}T08:00:00.000Z`);
-        else if (today < 40) f.setNow(`${date(++today)}T09:00:00.000Z`);
+        const due = planned.find(day => day.date === before.today);
+        if (due) f.finish(due.planId, `${date(today)}T${hours[hour]}:00.000Z`);
+      } else if (action >= 12 && today < 40) {
+        if (++hour === hours.length) { hour = 0; today++; }
+        f.setNow(`${date(today)}T${hours[hour]}:00.000Z`);
       }
       applied++;
     } catch (error) { assert.ok(error instanceof Error && 'code' in error && !['stored_schedule_invalid'].includes(String(error.code)), String(error)); }
@@ -237,5 +337,5 @@ test('any order of saves, changes, undos and workouts keeps ids unique, history 
     const first = random(50), last = first + random(12);
     assert.deepEqual(s.read(date(first - 7), date(last - 7)).days, after.days.filter(day => day.date >= date(first - 7) && day.date <= date(last - 7)), `${label}: windows agree`);
   }
-  assert.ok(applied > 60 && today > 2, `the sequence did real work: ${applied} steps, ${today} days`);
+  assert.ok(applied > 60 && today > 2 && zones > 1, `the sequence did real work: ${applied} steps, ${today} days`);
 });

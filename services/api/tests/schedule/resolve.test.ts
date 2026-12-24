@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { civilFromDay, dayNumber, derivedWeekdays, plannedOn, resolveSchedule, weekdayOf } from '../../src/schedule/resolve.js';
+import { civilFromDay, dayNumber, derivedWeekdays, idOf, resolveSchedule, timeline, weekdayOf } from '../../src/schedule/resolve.js';
 import type { ScheduleChange, TemplateEntry } from '../../src/schedule/schemas.js';
 
 // Monday 2027-03-01 .. Sunday 2027-03-14; US clocks change on Sunday 2027-03-14.
@@ -10,7 +10,7 @@ let sequence = 0;
 const change = (fields: Record<string, unknown>): ScheduleChange =>
   ({ id: `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`, createdAt: '2027-03-01T08:00:00.000Z', ...fields }) as ScheduleChange;
 const resolve = (changes: ScheduleChange[] = [], finished = new Set<string>(), from = '2027-03-01', to = '2027-03-14') =>
-  resolveSchedule({ template, changes, plans, finished, from, to });
+  resolveSchedule({ template, changes, plans, workouts: [...finished].map(key => ({ id: key, date: key.slice(0, 10), planId: key.slice(11) })), from, to });
 const brief = (days: ReturnType<typeof resolve>) => days.map(day => `${day.date} ${day.planId} ${day.status}${day.movedFrom ? ` from ${day.movedFrom}` : ''}`);
 
 test('civil day arithmetic and ISO weekdays are zone free', () => {
@@ -57,8 +57,8 @@ test('conflict choices swap the two sessions or shift the rest; finished workout
   const shift = change({ kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-03', onConflict: 'shift' });
   assert.deepEqual(brief(resolve([shift])).slice(0, 4), ['2027-03-03 plan-a planned from 2027-03-01',
     '2027-03-04 plan-b planned from 2027-03-03', '2027-03-06 plan-a planned from 2027-03-05', '2027-03-09 plan-a planned from 2027-03-08']);
-  assert.deepEqual(plannedOn({ template, changes: [] }, plans, '2027-03-03'), [{ sessionId: 't:2027-03-03:plan-b', date: '2027-03-03', planId: 'plan-b', originDate: '2027-03-03' }]);
-  assert.deepEqual(plannedOn({ template, changes: [swap] }, plans, '2027-03-03').map(entry => [entry.sessionId, entry.planId]), [['t:2027-03-01:plan-a', 'plan-a']]);
+  const day = dayNumber('2027-03-03');
+  assert.deepEqual(timeline({ template, changes: [swap] }, plans, day, day).sessions(day, day).map(slot => [idOf(slot), slot.planId]), [['t:2027-03-01:plan-a', 'plan-a']]);
   const days = resolve([swap], new Set(['2027-03-03|plan-a', '2027-03-04|plan-b']));
   assert.equal(days[1]!.status, 'done');
   assert.equal(days.some(day => day.date === '2027-03-04'), false, 'a finished workout without a planned session adds no day');
@@ -67,7 +67,7 @@ test('conflict choices swap the two sessions or shift the rest; finished workout
 test('archived plans drop out and a change whose session disappeared has no effect', () => {
   const move = change({ kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' });
   const active = new Map([['plan-a', { name: 'Upper' }]]);
-  const days = resolveSchedule({ template, changes: [move], plans: active, finished: new Set(), from: '2027-03-01', to: '2027-03-07' });
+  const days = resolveSchedule({ template, changes: [move], plans: active, workouts: [], from: '2027-03-01', to: '2027-03-07' });
   assert.deepEqual(days.map(day => day.date), ['2027-03-01', '2027-03-05']);
   assert.equal(days.every(day => day.changeId === undefined), true);
 });
