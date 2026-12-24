@@ -44,12 +44,18 @@ function instant(value: unknown): number {
   if (!Number.isFinite(result)) fail();
   return result;
 }
+let calendar: { timeZone: string; format: Intl.DateTimeFormat } | null = null;
 function localDate(value: string, timeZone: string): { day: string; midnight: boolean } {
-  const fields = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
-  const get = (type: string) => fields.find(field => field.type === type)?.value;
-  return { day: [get('year'), get('month'), get('day')].join('-'),
-    midnight: get('hour') === '00' && get('minute') === '00' && get('second') === '00' && instant(value) % 1000 === 0 };
+  if (calendar?.timeZone !== timeZone) {
+    calendar = { timeZone, format: new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }) };
+  }
+  const at = instant(value), { format } = calendar;
+  const dayAt = (time: number) => {
+    const fields = format.formatToParts(new Date(time)), get = (type: string) => fields.find(field => field.type === type)?.value;
+    return [get('year'), get('month'), get('day')].join('-');
+  };
+  // The first instant of the day, as the phone counts it. Where the clocks change at midnight, that is not 00:00.
+  return { day: dayAt(at), midnight: dayAt(at - 1) !== dayAt(at) };
 }
 function context(value: unknown): HealthKitQueryContext {
   closed(value, contextKeys);

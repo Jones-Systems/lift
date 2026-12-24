@@ -12,12 +12,18 @@ export type HealthDeviceRecord = {
   connectKey: string;
   /** Null until the server confirms the connection. */
   generation: number | null;
-  /** Null when the connection was made on another phone. */
+  /** The window being read now. Null when the connection was made on another phone. */
   reader: { deviceGeneration: string; from: string; to: string; timeZone: string } | null;
+  /** The window before it, still read for late changes. Records saved before windows followed on have none. */
+  earlier?: { from: string; to: string } | null;
   /** The phone's own reading position, needed to clear it after disconnecting. */
   journal: { context: HealthKitQueryContext; journalId: string; serial: number } | null;
   /** The type being read. The phone reader refuses every other type until an interrupted one finishes. */
   reading: HealthType | null;
+  /** True when the unfinished type belongs to the earlier window. */
+  readingEarlier?: boolean;
+  /** The server's time when this round of reading began. */
+  since?: string | null;
   /** Set before a disconnect is sent, so an unconfirmed one is retried with the same key. */
   disconnectKey: string | null;
 };
