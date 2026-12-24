@@ -1,3 +1,5 @@
+import { importedHealthDeletion } from '../wearables/persistence/deletion.js';
+
 export type LifecycleCoverageCohort = 'runtime16' | 'source17' | 'source18' | 'source20' | 'source21' | 'source23' | 'source24' | 'source25' | 'source26' | 'source27' |
   'optional-account-deletion' | 'optional-body-scans' | 'optional-movement-assessments' | 'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
 export type LifecycleTableCoverage = Readonly<{
@@ -201,8 +203,8 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
   ...rows(['wearable_connections', 'wearable_measures', 'wearable_cursors', 'wearable_receipts', 'wearable_suggestions', 'wearable_provider_intents'], {
     cohort: 'optional-wearables', owner: 'Wearable persistence', attribution: 'account_id with composite connection/generation FKs',
     limits: 'Measure provenance stays unqualified_import/aiEligible:false; provider intents, cursors and receipt results are restricted.', disposition: 'account-purge',
-    mechanism: 'Adapter requires root transaction, canonical readiness/suppression and external lifecycle completion before fixed wearablePurgeOrder and readback.',
-    residual: 'Unnumbered/optional; absent external lifecycle holds purge. Local absence never proves remote deletion or export qualification.', evidence: 'wearables/persistence/schema.ts; wearables/persistence/lifecycle.ts' }),
+    mechanism: 'Adapter requires root transaction, canonical readiness/suppression and external lifecycle completion before fixed wearablePurgeOrder and readback. Account deletion uses importedHealthDeletion instead, which refuses accounts with a provider other than Apple Health.',
+    residual: 'Unnumbered/optional; absent external lifecycle holds purge. Local absence never proves remote deletion or export qualification.', evidence: 'wearables/persistence/schema.ts; wearables/persistence/lifecycle.ts; wearables/persistence/deletion.ts' }),
   ...rows(['wearable_provider_auth_state'], { cohort: 'optional-wearable-auth', owner: 'Wearable direct-provider auth store',
     attribution: 'account_id FK plus JSON scope.accountId/key/revision constraints', limits: 'Restricted auth-state bytes; exact record revision is required for deletion.',
     disposition: 'account-purge', mechanism: 'Auth lifecycle requires current transaction, readiness and suppression, deletes exact store keys/revisions and verifies absence.',
@@ -242,3 +244,7 @@ export const lifecycleSeparateAuthorities = Object.freeze([
     mechanism: 'Storage backup integrity/admission and external lifecycle are separate mechanisms; core purge does not erase them.',
     residual: 'No qualified expiry/destruction/provider witness; whole export/deletion stays incomplete.', evidence: 'storage.ts#backupAndVerify; lifecycle/export.ts; lifecycle/service.ts' }),
 ]);
+
+/** Modules whose stored records must stay inside the module. Account deletion asks them to delete by account ID and gets
+ *  back only counts and yes or no, so nothing in lifecycle or the server reads a record or names one of their tables. */
+export const moduleDeletions = Object.freeze([importedHealthDeletion]);

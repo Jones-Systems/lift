@@ -50,6 +50,7 @@ import { usageOwnedTables } from './usage-limits/migration.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
 import { DomainError } from './errors.js';
+import { moduleDeletions } from './lifecycle/coverage.js';
 import { writeLine } from './safe-output.js';
 import { createErrorLog } from './error-log.js';
 import * as s from './schemas.js';
@@ -249,8 +250,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const derivedAdapters = config.lifecycle ? (['bodyScans', 'movementAssessments'] as const)
       .filter(category => !!config.accountDeletion || derivedResultTables[category].some(tableInstalled))
       .map(category => createDerivedResultAdapter(db, category)) : [];
-    // The health tables have no numbered migration; a server that never had them has nothing to clear.
-    if (config.accountDeletion && derivedResultTables.wearables.some(tableInstalled)) derivedAdapters.push(createDerivedResultAdapter(db, 'wearables'));
+    if (config.accountDeletion) derivedAdapters.push(...moduleDeletions.filter(module => module.installed(db)).map(module => module.createAdapter(db)));
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,

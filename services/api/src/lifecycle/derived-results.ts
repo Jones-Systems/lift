@@ -1,14 +1,11 @@
 import type { Sqlite } from '../storage.js';
 import { bodyScanOwnedTables } from '../body/scans.js';
 import { movementAssessmentOwnedTables } from '../movement-assessments/assessments.js';
-import { wearablePurgeOrder } from '../wearables/persistence/schema.js';
 import type { LifecycleAdapter, LifecycleResult } from './types.js';
 
-export const derivedResultTables = Object.freeze({ bodyScans: bodyScanOwnedTables, movementAssessments: movementAssessmentOwnedTables,
-  // Apple Health imports. Apple holds nothing for Form to revoke; accounts with another provider are not offered deletion.
-  wearables: wearablePurgeOrder });
+export const derivedResultTables = Object.freeze({ bodyScans: bodyScanOwnedTables, movementAssessments: movementAssessmentOwnedTables });
 
-/** Deletion coverage for saved Body Scan and form-check results and imported health data. Tables may be absent. */
+/** Deletion coverage for saved Body Scan and form-check results. Tables may be absent. */
 export function createDerivedResultAdapter(db: Sqlite, category: keyof typeof derivedResultTables): LifecycleAdapter {
   const present = () => derivedResultTables[category].filter(table =>
     !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));

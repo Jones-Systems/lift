@@ -6,7 +6,7 @@ import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
 import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
 import { feedbackOwnedTables } from '../training-feedback/migration.js';
 import { usageOwnedTables } from '../usage-limits/migration.js';
-import { lifecycleTableCoverage } from './coverage.js';
+import { lifecycleTableCoverage, moduleDeletions } from './coverage.js';
 import { derivedResultTables } from './derived-results.js';
 import { suppressionAuthority } from './guards.js';
 import { issueLocalPurgeAuthority } from './purge-executor.js';
@@ -41,12 +41,12 @@ const classified = new Set(lifecycleTableCoverage.map(row => row.table));
 const alwaysCleared = [...localCoreTables, 'apple_purchase_grants', 'phone_challenges', 'account', 'session', 'account_action_grants'];
 const clearedBy: Readonly<Record<string, readonly string[]>> = Object.freeze({ ...derivedResultTables, usage_limits: usageOwnedTables,
   bugIntake: bugIntakeOwnedTables, activity: activityOwnedTables, trainingFeedback: feedbackOwnedTables, progressComparison: progressComparisonOwnedTables,
-  body: ['body_manual_measurements', 'body_manual_receipts', ...manualRetentionOwnedTables] });
+  body: ['body_manual_measurements', 'body_manual_receipts', ...manualRetentionOwnedTables],
+  ...Object.fromEntries(moduleDeletions.map(module => [module.category, module.tables])) });
 // Rows whose adapter waits for something outside this server. A person cannot finish that, so it must never start.
 const waits = [
   ['usage_reservations', "account_id=? AND state IN('dispatching','unknown')"],
   ['bug_intake_reports', "account_id=? AND state IN('dispatch_unknown','dispatched')"],
-  ['wearable_connections', "account_id=? AND json_extract(data,'$.provider') IS NOT 'healthkit'"],
 ] as const;
 
 export function tombstoneEmail(authUserId: string): string {
@@ -94,7 +94,8 @@ export function deletionOffer(db: Sqlite, accountId: string, authUserId: string,
   if (communityMentions(db, accountId, authUserId)) return 'communityHeld';
   const present = new Set(tables(db)), cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
   if (residualTable(db, accountId, authUserId, cleared)) return 'unavailable';
-  return waits.some(([table, row]) => present.has(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE ${row} LIMIT 1`).get(accountId)) ? 'unavailable' : 'offered';
+  const waiting = waits.some(([table, row]) => present.has(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE ${row} LIMIT 1`).get(accountId));
+  return waiting || moduleDeletions.some(module => module.holds(db, accountId)) ? 'unavailable' : 'offered';
 }
 
 /** Stands in for the Community adapter while deletion is on. That adapter closes an owner's groups and blanks other
