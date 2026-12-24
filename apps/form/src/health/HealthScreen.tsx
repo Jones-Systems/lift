@@ -42,12 +42,12 @@ function Connected({ view, connection, onDisconnect }: { view: Extract<HealthVie
     </View>
     {elsewhere || view.ended ? null : <PrimaryAction label={view.syncing ? 'Syncing' : view.problem === 'sync' ? 'Try again' : 'Sync now'}
       captureId="health-sync" loading={view.syncing} disabled={view.syncing} onPress={() => { void connection.sync(); }} />}
-    {elsewhere ? null : view.readsUntil ? <Stack gap="s8">
+    {elsewhere ? null : view.readsUntil ? <Stack gap="s16">
       <Txt testID="health-agree">{`${view.ended ? 'Form has stopped reading' : 'Form stops reading after that day'}, as you agreed. It can go on instead, reading new entries whenever you open Form until you disconnect. You keep everything already synced.`}</Txt>
       {view.ended ? <PrimaryAction label={view.syncing ? 'Syncing' : 'Keep syncing'} captureId="health-keep-reading" loading={view.syncing} disabled={view.syncing}
         onPress={() => { void connection.keepReading(); }} />
         : <PlainAction label="Keep syncing after that" chevron={null} captureId="health-keep-reading" disabled={view.syncing} onPress={() => { void connection.keepReading(); }} />}
-    </Stack> : <Footnote testID="health-automatic" text="Form also syncs by itself when you open it." />}
+    </Stack> : <Footnote testID="health-automatic" text="Form also syncs when you open it." />}
     <View>
       <Txt role="meta" tone="secondary" accessibilityRole="header">What Form reads</Txt>
       {HEALTH_TYPES.map((type, index) => <AccountRow key={type} label={LABELS[type]} testID={`health-type-${type}`}

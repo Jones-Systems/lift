@@ -388,7 +388,7 @@ test('an older connection stops on the day it agreed to, keeps its data, and goe
   await press('health-keep-reading'); await label('health-sync-problem', 'couldn’t save that');
   expect(h.server.state.connections[0].consentVersion).toBe('apple-health-connect-v1');
   h.server.state.fault = () => null;
-  await press('health-keep-reading'); await label('health-automatic', 'by itself');
+  await press('health-keep-reading'); await label('health-automatic', 'also syncs when');
   await label('health-sync', 'Sync now');
   expect(heldDays(h)).toEqual(daysFrom('2026-01-18', 93));
   expect(h.server.state.connections).toMatchObject([{ connected: true, generation: 1, consentVersion: HEALTH_CONSENT_VERSION }]);
