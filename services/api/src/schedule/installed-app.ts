@@ -1,3 +1,4 @@
+import { DomainError } from '../errors.js';
 import type { ScheduleChange, ScheduleView } from './schemas.js';
 
 /**
@@ -8,8 +9,8 @@ import type { ScheduleChange, ScheduleView } from './schemas.js';
 const newerKind = (change: ScheduleChange) => change.kind === 'add' || change.kind === 'putBack';
 
 export function installedAppChange(change: ScheduleChange): ScheduleChange {
-  const { sessionId: _session, planId: _plan, until: _until, ...known } = change as ScheduleChange & { sessionId?: string; planId?: string; until?: string };
-  return newerKind(change) ? change : known as ScheduleChange;
+  const { sessionId: _session, until: _until, ...known } = change as ScheduleChange & { sessionId?: string; until?: string };
+  return known as ScheduleChange;
 }
 
 export function installedAppView(view: ScheduleView) {
@@ -20,9 +21,17 @@ export function installedAppView(view: ScheduleView) {
     days: days.map(({ sessionId: _session, added: _added, changeId, ...day }) => ({ ...day, ...(changeId && !hidden.has(changeId) ? { changeId } : {}) })) };
 }
 
-/** Template, change and undo receipts. Stored receipts stay complete; only the answer is reduced. */
+/**
+ * Template, change and undo receipts. Stored receipts stay complete; only the answer is reduced. An answer about a
+ * newer kind of change has no older shape, so it is refused; run inside the write, that refuses the write as well.
+ */
 export function installedAppReceipt(body: Record<string, unknown>): Record<string, unknown> {
   const { effectiveFrom: _from, ...known } = body;
-  for (const key of ['change', 'removed'] as const) if (known[key]) known[key] = installedAppChange(known[key] as ScheduleChange);
+  for (const key of ['change', 'removed'] as const) {
+    const change = known[key] as ScheduleChange | undefined;
+    if (!change) continue;
+    if (newerKind(change)) throw new DomainError(409, 'schedule_update_required', 'Update the app to make this change.');
+    known[key] = installedAppChange(change);
+  }
   return known;
 }

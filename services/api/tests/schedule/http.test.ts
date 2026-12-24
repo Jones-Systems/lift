@@ -63,17 +63,22 @@ test('schedule HTTP surface: derived read, template, idempotent changes, conflic
   // Every day already has a session; a one-off joins it, after the template's session.
   const oneOff = { expectedRevision: 3, kind: 'add', toDate: day(4), planId: lower.id };
   assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...oneOff, onConflict: 'shift' }, key: 'one-off-shift' })).body.error.code, 'invalid_request');
-  const added = await request('/v1/schedule/changes', { token: one, body: oneOff, key: 'one-off' });
+  // Without include=sessions the answer could not describe a one-off, so nothing is stored.
+  const old = await request('/v1/schedule/changes', { token: one, body: oneOff, key: 'one-off-old' });
+  assert.deepEqual([old.status, old.body.error.code], [409, 'schedule_update_required']);
+  const added = await request('/v1/schedule/changes?include=sessions', { token: one, body: oneOff, key: 'one-off' });
   assert.equal(added.status, 201); assert.equal(added.body.change.kind, 'add');
   const withOneOff = (await request(`/v1/schedule?${range}&include=sessions`, { token: one })).body;
   assert.deepEqual(withOneOff.template, before.template, 'a one-off leaves the weekly template alone');
   assert.deepEqual(withOneOff.days.filter((entry: { date: string }) => entry.date === day(4)).map((entry: { added?: boolean }) => entry.added ?? false), [false, true]);
-  const putBack = await request('/v1/schedule/changes', { token: one, body: { expectedRevision: 4, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back' });
+  assert.equal((await request('/v1/schedule/changes', { token: one, body: oneOff, key: 'one-off' })).body.error.code, 'schedule_update_required', 'nor can a repeat of it');
+  const putBack = await request('/v1/schedule/changes?include=sessions', { token: one, body: { expectedRevision: 4, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back' });
   assert.equal(putBack.status, 201); assert.equal(putBack.body.change.fromDate, day(4));
   assert.deepEqual((await request(`/v1/schedule?${range}`, { token: one })).body.days, before.days, 'Put back removes the one-off');
-  assert.equal((await request('/v1/schedule/changes', { token: one, body: { expectedRevision: 5, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back-again' })).body.error.code, 'put_back_conflict');
-  assert.equal((await request(`/v1/schedule/changes/${putBack.body.change.id}?expectedRevision=5`, { token: one, method: 'DELETE' })).status, 200);
-  assert.equal((await request(`/v1/schedule/changes/${added.body.change.id}?expectedRevision=6`, { token: one, method: 'DELETE' })).status, 200);
+  assert.equal((await request('/v1/schedule/changes?include=sessions', { token: one, body: { expectedRevision: 5, kind: 'putBack', changeId: added.body.change.id }, key: 'put-back-again' })).body.error.code, 'put_back_conflict');
+  assert.equal((await request(`/v1/schedule/changes/${putBack.body.change.id}?expectedRevision=5&include=sessions`, { token: one, method: 'DELETE' })).status, 200);
+  assert.equal((await request(`/v1/schedule/changes/${added.body.change.id}?expectedRevision=6`, { token: one, method: 'DELETE' })).body.error.code, 'schedule_update_required');
+  assert.equal((await request(`/v1/schedule/changes/${added.body.change.id}?expectedRevision=6&include=sessions`, { token: one, method: 'DELETE' })).status, 200);
   const bounded = { expectedRevision: 7, kind: 'shift', fromDate: day(1), days: 1, until: day(1) };
   assert.equal((await request('/v1/schedule/changes', { token: one, body: { ...bounded, until: 'soon' }, key: 'bounded-bad' })).body.error.code, 'invalid_request');
   const overflow = await request('/v1/schedule/changes', { token: one, body: bounded, key: 'bounded' });

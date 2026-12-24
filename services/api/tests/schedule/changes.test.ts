@@ -96,7 +96,7 @@ test('archived plans drop out of resolution and their changes have no effect', t
     template: [{ weekday: 3, planId: upper.id }, { weekday: 5, planId: lower.id }] }));
   f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06' }));
   f.within(() => f.domain.archivePlan(f.one.accountId, lower.id, lower.revision));
-  const view = f.service.read(f.one.accountId, week);
+  const view = f.service.read(f.one.accountId, { ...week, from: '2027-03-02' });
   assert.deepEqual(view.days.map(day => `${day.date} ${day.planName}`), ['2027-03-03 Upper', '2027-03-10 Upper']);
   assert.equal(view.changes.length, 1, 'the change is kept, not rejected');
 });
@@ -278,9 +278,10 @@ test('a one-off add onto an occupied day keeps both sessions, existing first the
   add({ expectedRevision: 2, kind: 'add', toDate: '2027-03-05', planId: extra.id });
   const friday = () => f.service.read(f.one.accountId, week).days.filter(day => day.date === '2027-03-05').map(day => day.planName);
   assert.deepEqual(friday(), ['Upper', 'Mobility', 'Extra']);
-  // A move onto Friday still asks, and a skip on Friday applies to the template's session first.
+  // A move onto Friday still asks, and a skip on Friday has to name its session.
   rejects(() => add({ expectedRevision: 3, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-05' }), 409, 'schedule_date_occupied');
-  add({ expectedRevision: 3, kind: 'skip', fromDate: '2027-03-05' });
+  rejects(() => add({ expectedRevision: 3, kind: 'skip', fromDate: '2027-03-05' }), 409, 'schedule_session_ambiguous');
+  add({ expectedRevision: 3, kind: 'skip', fromDate: '2027-03-05', sessionId: `t:2027-03-05:${upper.id}` });
   assert.deepEqual(f.service.read(f.one.accountId, week).days.filter(day => day.date === '2027-03-05').map(day => `${day.planName} ${day.status}`),
     ['Upper skipped', 'Mobility planned', 'Extra planned']);
   rejects(() => add({ expectedRevision: 4, kind: 'add', toDate: '2027-03-02', planId: upper.id }), 422, 'schedule_date_in_past');
@@ -352,11 +353,11 @@ test('Put back restores a skipped session or removes a one-off, as its own undoa
 
   const oneOff = add({ expectedRevision: 4, kind: 'add', toDate: '2027-03-06', planId: extra.id });
   const removal = add({ expectedRevision: 5, kind: 'putBack', changeId: oneOff.change.id });
-  assert.equal(f.service.read(f.one.accountId, week).days.some(day => day.planId === extra.id), false, 'the one-off is removed');
+  assert.equal(f.service.read(f.one.accountId, week).days.some(day => day.date === '2027-03-06'), false, 'the one-off is removed');
   rejects(() => add({ expectedRevision: 6, kind: 'putBack', changeId: oneOff.change.id }), 409, 'put_back_conflict', details =>
     assert.deepEqual(details, { changeId: oneOff.change.id, reason: 'superseded', conflictingChangeId: removal.change.id }));
   f.within(() => f.service.removeChange(f.one.accountId, removal.change.id, 6));
-  assert.equal(f.service.read(f.one.accountId, week).days.find(day => day.planId === extra.id)?.added, true, 'undo brings the one-off back');
+  assert.equal(f.service.read(f.one.accountId, week).days.find(day => day.date === '2027-03-06')?.added, true, 'undo brings the one-off back');
   f.within(() => f.service.removeChange(f.one.accountId, oneOff.change.id, 7));
   f.within(() => f.service.removeChange(f.one.accountId, skip.change.id, 8));
   assert.deepEqual(strip(f.service.read(f.one.accountId, week)), strip(before));
@@ -405,13 +406,13 @@ test('stable session ids survive moves and re-reads and target one session on a 
   const back = add({ expectedRevision: 3, kind: 'putBack', sessionId: extraId });
   assert.equal(back.change.kind === 'putBack' && back.change.changeId, skip.change.id, 'Put back by session reverses its latest change');
   const move = add({ expectedRevision: 4, kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', sessionId: extraId });
-  assert.deepEqual(move.change.kind === 'move' && [move.change.sessionId, move.change.planId], [extraId, extra.id]);
+  assert.equal(move.change.kind === 'move' && move.change.sessionId, extraId);
   const saturday = f.service.read(f.one.accountId, week).days.find(day => day.date === '2027-03-06')!;
   assert.equal(saturday.sessionId, extraId, 'the id survives the move');
   assert.deepEqual(friday().map(day => day.sessionId), [template]);
-  // Without a session id a move takes the date's first session and records it.
+  // Without a session id a move takes the date's only session and records it.
   const plain = add({ expectedRevision: 5, kind: 'move', fromDate: '2027-03-08', toDate: '2027-03-09' });
-  assert.deepEqual(plain.change.kind === 'move' && [plain.change.sessionId, plain.change.planId], [`t:2027-03-08:${upper.id}`, upper.id]);
+  assert.equal(plain.change.kind === 'move' && plain.change.sessionId, `t:2027-03-08:${upper.id}`);
   rejects(() => add({ expectedRevision: 6, kind: 'skip', fromDate: '2027-03-05', sessionId: extraId }), 409, 'schedule_no_session_on_date');
   rejects(() => add({ expectedRevision: 6, kind: 'putBack', sessionId: template }), 422, 'put_back_unsupported');
   rejects(() => add({ expectedRevision: 6, kind: 'putBack', sessionId: `t:2027-03-04:${upper.id}` }), 404, 'schedule_session_not_found');
@@ -422,8 +423,7 @@ test('Put back of a logged session reports logged', t => {
   const upper = f.createPlan('Upper'), extra = f.createPlan('Extra');
   mondayWednesdayFriday(f, upper.id);
   const oneOff = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'add', toDate: '2027-03-03', planId: extra.id }));
-  const session = f.start(extra.id, '2027-03-03T10:00:00.000Z');
-  f.within(() => f.domain.completeSession(f.one.accountId, session, f.domain.session(f.one.accountId, session).revision));
+  f.finish(extra.id, '2027-03-03T10:00:00.000Z');
   rejects(() => f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 2, kind: 'putBack', changeId: oneOff.change.id })),
     409, 'put_back_conflict', details => assert.deepEqual(details, { changeId: oneOff.change.id, reason: 'logged' }));
 });
@@ -437,12 +437,11 @@ test('dated changes on or after effectiveFrom are kept and win over the new temp
   add({ expectedRevision: 1, kind: 'move', fromDate: '2027-03-08', toDate: '2027-03-09' });
   add({ expectedRevision: 2, kind: 'skip', fromDate: '2027-03-10' });
   add({ expectedRevision: 3, kind: 'add', toDate: '2027-03-11', planId: extra.id });
-  f.setNow('2027-03-03T16:00:00.000Z');
   f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 4, zone: 'UTC', effectiveFrom: '2027-03-08',
     template: [2, 3, 4].map(weekday => ({ weekday: weekday as 2, planId: lower.id })) }));
-  const view = f.service.read(f.one.accountId, fortnight);
+  const view = f.service.read(f.one.accountId, { ...fortnight, from: '2027-03-02' });
   assert.deepEqual(view.days.map(day => `${day.date} ${day.planName} ${day.status}${day.movedFrom ? ` from ${day.movedFrom}` : ''}`), [
-    '2027-03-01 Upper planned', '2027-03-03 Upper planned', '2027-03-05 Upper planned',
+    '2027-03-03 Upper planned', '2027-03-05 Upper planned',
     '2027-03-09 Upper planned from 2027-03-08', '2027-03-09 Lower planned', // the moved session keeps its plan
     '2027-03-10 Lower skipped', // the skip still clears Wednesday
     '2027-03-11 Lower planned', '2027-03-11 Extra planned', // the one-off stays beside the new template
@@ -466,7 +465,7 @@ test('two sessions of the same plan on one day each need their own finished work
   assert.deepEqual(today(), ['done', 'planned'], 'one workout finishes one session');
   // The unfinished extra can still be moved, skipped or taken off; the finished one cannot.
   const sessionId = `a:${extra.change.id}`;
-  rejects(() => add({ expectedRevision: 2, kind: 'skip', fromDate: '2027-03-03' }), 409, 'schedule_session_finished');
+  rejects(() => add({ expectedRevision: 2, kind: 'skip', fromDate: '2027-03-03', sessionId: `t:2027-03-03:${upper.id}` }), 409, 'schedule_session_finished');
   add({ expectedRevision: 2, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', sessionId });
   add({ expectedRevision: 3, kind: 'move', fromDate: '2027-03-04', toDate: '2027-03-06', sessionId });
   const second = add({ expectedRevision: 4, kind: 'add', toDate: '2027-03-03', planId: upper.id });
@@ -483,7 +482,8 @@ test('a shift or a swap never moves a session already finished today', t => {
   f.finish(extra.id, '2027-03-03T10:00:00.000Z');
   const rows = f.scheduleRows();
   rejects(() => add({ expectedRevision: 2, kind: 'shift', fromDate: '2027-03-03', days: 1 }), 409, 'schedule_session_finished');
-  rejects(() => add({ expectedRevision: 2, kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-03', onConflict: 'swap' }), 409, 'schedule_session_finished');
+  rejects(() => add({ expectedRevision: 2, kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-03', onConflict: 'swap', sessionId: `t:2027-03-05:${upper.id}` }),
+    409, 'schedule_session_finished');
   assert.deepEqual(f.scheduleRows(), rows, 'refusals write nothing');
   add({ expectedRevision: 2, kind: 'shift', fromDate: '2027-03-04', days: 1 });
 });
@@ -494,8 +494,8 @@ test('a one-off whose workout has started cannot be undone, by Put back or by re
   mondayWednesdayFriday(f, upper.id);
   const oneOff = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'add', toDate: '2027-03-03', planId: extra.id }));
   f.start(extra.id, '2027-03-03T14:00:00.000Z');
-  rejects(() => f.within(() => f.service.removeChange(f.one.accountId, oneOff.change.id, 2)), 409, 'put_back_conflict',
-    details => assert.deepEqual(details, { changeId: oneOff.change.id, reason: 'started' }));
+  rejects(() => f.within(() => f.service.removeChange(f.one.accountId, oneOff.change.id, 2)), 409, 'schedule_session_started');
+  rejects(() => f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 2, kind: 'putBack', changeId: oneOff.change.id })), 409, 'put_back_conflict');
 });
 
 test('a skip or time change kept from before a weekly change never lands on another session', t => {
@@ -504,9 +504,8 @@ test('a skip or time change kept from before a weekly change never lands on anot
   mondayWednesdayFriday(f, upper.id);
   const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
   add({ expectedRevision: 1, kind: 'add', toDate: '2027-03-08', planId: extra.id });
-  add({ expectedRevision: 2, kind: 'skip', fromDate: '2027-03-08' }); // skips Upper; Extra stays
+  add({ expectedRevision: 2, kind: 'skip', fromDate: '2027-03-08', sessionId: `t:2027-03-08:${upper.id}` }); // Extra stays
   add({ expectedRevision: 3, kind: 'time', fromDate: '2027-03-10', time: { kind: 'evening' } });
-  f.setNow('2027-03-03T16:00:00.000Z');
   f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 4, zone: 'UTC', effectiveFrom: '2027-03-08',
     template: [{ weekday: 3, planId: lower.id }] })); // no Monday session any more
   const days = f.service.read(f.one.accountId, { from: '2027-03-08', to: '2027-03-14' }).days;
@@ -522,7 +521,6 @@ test('adds, bounded shifts and a weekly start date keep civil dates across a clo
   const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
   add({ expectedRevision: 1, kind: 'add', toDate: '2027-03-12', planId: extra.id }); // still today there, though UTC says Saturday
   add({ expectedRevision: 2, kind: 'shift', fromDate: '2027-03-13', days: 2, until: '2027-03-15' });
-  f.setNow('2027-03-13T04:45:00.000Z');
   f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 3, zone, effectiveFrom: '2027-03-14', template: [{ weekday: 7, planId: extra.id }] }));
   assert.deepEqual(brief(f.service.read(f.one.accountId, { from: '2027-03-12', to: '2027-03-21' }).days), [
     '2027-03-12 planned', '2027-03-14 planned', '2027-03-15 planned from 2027-03-13', '2027-03-21 planned']);
@@ -538,13 +536,11 @@ test('a weekly change starts as saved even after an earlier push back, and re-sa
   add({ expectedRevision: 2, kind: 'shift', fromDate: '2027-03-08', days: 1 });
   const days = () => f.service.read(f.one.accountId, { from: '2027-03-04', to: '2027-03-14' }).days.map(day => `${day.date.slice(8)} ${day.planName}`);
   assert.deepEqual(days(), ['04 Upper', '05 Lower', '09 Upper', '12 Lower', '13 Upper']);
-  f.setNow('2027-03-03T16:00:00.000Z');
   // The same days again, only with a time: the swap and the push back still hold.
   f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 3, zone: 'UTC',
     template: [{ weekday: 1, planId: upper.id, time: { kind: 'evening' } }, { weekday: 4, planId: lower.id }, { weekday: 5, planId: upper.id }] }));
   assert.deepEqual(days(), ['04 Upper', '05 Lower', '09 Upper', '12 Lower', '13 Upper']);
   // New days from next Monday are the days chosen, not one later.
-  f.setNow('2027-03-03T17:00:00.000Z');
   f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 4, zone: 'UTC', effectiveFrom: '2027-03-08',
     template: [{ weekday: 2, planId: upper.id }, { weekday: 6, planId: lower.id }] }));
   assert.deepEqual(days(), ['04 Upper', '05 Lower', '09 Upper', '13 Lower']);
