@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { createRequire } from 'node:module';
+import { exerciseSeed } from '../../../src/catalog.js';
 import * as storage from '../../../src/storage.js';
 import type { ActivityService } from '../../../src/activity/service.js';
 import type { ActivityEntry, ActivityPlanSnapshot, PersonalExercise } from '../../../src/activity/types.js';
@@ -71,7 +72,7 @@ test('composed service supports catalog, plans, dated schedules, manual/voice, b
   const lease = f.integration.openOwnerRequest(f.contexts.A); const a = lease.context;
   service.createCalendar(a, 'calendar-key', { timeZone: 'America/New_York', confirmed: true });
   const catalog = service.catalog(a);
-  assert.equal(catalog.items.length, 5); assert.ok(catalog.items.every(item => item.kind === 'resistance'));
+  assert.equal(catalog.items.length, exerciseSeed.length); assert.ok(catalog.items.every(item => item.kind === 'resistance'));
   const exercise = service.createExercise(a, 'exercise-key', personalFields).body as PersonalExercise;
   const fields = { name: 'Explicit target plan', minutes: null, items: [{ id: 'plan-item',
     exercise: { source: 'personal', id: exercise.id, revision: exercise.revision }, target: { load: unknownLoad } }] };

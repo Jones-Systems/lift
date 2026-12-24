@@ -9,6 +9,7 @@ import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
 import { createServer, type ServerConfig } from '../src/server.js';
 import { backupAndVerify, integrity, migrate, migrations, command, hash, type Migration } from '../src/storage.js';
+import { exerciseSeed } from '../src/catalog.js';
 import { Domain } from '../src/domain.js';
 import { DomainError } from '../src/errors.js';
 import { ApplePurchaseService } from '../src/purchases/service.js';
@@ -281,7 +282,7 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
     });
     await t.test('catalog provenance, multiple editable plans, duplicate and stale command conflicts', async () => {
       const catalog = (await request('/v1/exercises', first)).body.items;
-      assert.equal(catalog.length, 5); assert.equal(catalog[0].provenance.source, 'apps/form/src/variants/a/generatedfixtures.ts');
+      assert.equal(catalog.length, exerciseSeed.length); assert.equal(catalog[0].provenance.source, 'apps/form/src/variants/a/generatedfixtures.ts');
       assert.deepEqual((await request('/v1/history', first)).body.items, []);
       assert.equal((await request('/v1/stats', first)).body.confirmedSets, 0);
       assert.equal((await request('/v1/plans', first, 'POST', planBody)).status, 400);
@@ -408,7 +409,7 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
       assert.deepEqual((await request('/v1/history', first)).body, previousHistory);
       assert.deepEqual((await request('/v1/exercises/goblet-squat/cue-preferences', first)).body, previousCues);
       assert.deepEqual((await request('/v1/entitlements', first)).body, previousGrants);
-      assert.equal((await request('/v1/exercises', first)).body.items.length, 5);
+      assert.equal((await request('/v1/exercises', first)).body.items.length, exerciseSeed.length);
       assert.equal(f.backend.migrationBackups.length, 0);
       assert.equal((await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password })).status, 403);
       assert.equal((await request('/api/auth/sign-out', first, 'POST', {})).status, 200);

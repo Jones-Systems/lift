@@ -54,3 +54,6 @@ export const starterSeed: Exercise[] = starterRows.map(({ id, name, loadLabel, c
   cues: [{ id: 'how-to', text: cue, required: false }],
 }));
 export const exerciseSeed: readonly Exercise[] = [...catalogSeed, ...starterSeed];
+const builtIn = new Set(exerciseSeed.map(exercise => exercise.id));
+/** Every built-in exercise is strength or balance work, so activity history records each as resistance. */
+export const builtInExerciseKind = (id: string): 'resistance' | null => builtIn.has(id) ? 'resistance' : null;

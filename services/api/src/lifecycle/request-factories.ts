@@ -1,6 +1,7 @@
 import type { CanonicalAccountWriter } from '../integration/account-modules/canonical-writer.js';
 import { assertRuntimeOwner, type RuntimeOwner } from '../runtime-modules/admission.js';
 import { CommunityLimiter } from '../runtime-modules/limiter.js';
+import { builtInExerciseKind } from '../catalog.js';
 import { DomainError } from '../errors.js';
 import type { ActivityLifecycleControl } from '../activity/types.js';
 import { createActivityIntegration } from '../activity/integration/index.js';
@@ -44,8 +45,6 @@ function composeFactories(input: FactoryInput) {
     throw new DomainError(503, 'request_factory_bindings_required');
   suppressionAuthority(db);
   const now = () => new Date();
-  // Retained catalog/framing names only these five global resistance identities.
-  const resistanceIds = new Set(['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge', 'calf-raise']);
   const lifecycleControl: ActivityLifecycleControl = {
       assertSuppression(accountId, epoch) {
         if (!db.inTransaction || !Number.isSafeInteger(epoch) || epoch < 1)
@@ -63,7 +62,7 @@ function composeFactories(input: FactoryInput) {
     ? createActivityIntegration({ db, lifecycle, lifecycleControl, now }) : undefined;
   const activityService = activityIntegration?.service ?? createActivityService({
     db, lifecycle, now, lifecycleControl,
-    globalExerciseKind: id => resistanceIds.has(id) ? 'resistance' : null,
+    globalExerciseKind: builtInExerciseKind,
     assertPersistable: () => { throw new DomainError(503, 'activity_persistability_unavailable'); },
   });
   const activity = configuration.activityProjection === 'read-only' ? activityService : undefined;
