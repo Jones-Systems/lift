@@ -1,7 +1,7 @@
 // Today's version of a starter workout, checked and compared offline. Everyone here is made up.
 // checkin.mjs API_DIR grid                                       -> every starter workout with many answers, against this file's own vetoes
 // checkin.mjs API_DIR people SEED PER_FAMILY OUT.json [LINES.json] [NOT_THESE.json,...] -> made-up people and check-in answers, spread by rule
-// checkin.mjs API_DIR change CASES.json VERSION OUT.json [RULES] -> what a version offers. VERSION: rules | plain | strong | none | a file of answers from a model
+// checkin.mjs API_DIR change CASES.json VERSION OUT.json [RULES] -> what a version offers. VERSION: rules | plain | strong | strong-keep (leaves a sore or hard-last-time day alone) | none | a file of answers from a model
 // checkin.mjs API_DIR pairs CASES.json X.json Y.json OUT.json [all] -> one table per person with both versions, the same rows and the same width
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'; import { pathToFileURL } from 'node:url';
 const [api, mode, ...args] = process.argv.slice(2), dist = path => import(pathToFileURL(`${api}/dist/src/${path}`).href), read = file => JSON.parse(readFileSync(file)), write = (file, value) => writeFileSync(file, JSON.stringify(value, null, 1));
@@ -27,7 +27,7 @@ export function broken(plan, a, today, option) {
     if (i.repMin !== 8 || i.repMax > 12) bad.push('reps'); if (!i.id.endsWith(`-${i.exerciseId}`)) bad.push('item_id');
     if (a.background !== 'regular' && !before.has(i.exerciseId) && /pike|single-leg/.test(i.exerciseId)) bad.push('too_hard_a_swap');
   }
-  if (sets(items) > sets(plan.items)) bad.push('more_sets'); if (easier(today) && sets(items) >= sets(plan.items)) bad.push('not_easier');
+  if (sets(items) > sets(plan.items)) bad.push('more_sets'); if ((today.effort === 'lighter' || (!today.effort && today.lastEffort === 'too_hard')) && sets(items) >= sets(plan.items)) bad.push('not_easier');
   if (Math.max(option.plan.minutes, 5 + 3 * sets(items), seconds(items) / 60) > time) bad.push('time'); if (new Set(items.map(i => i.exerciseId)).size !== items.length) bad.push('duplicate');
   if (today.symptoms !== 'none' && !sore(today)) bad.push('hold_released');
   return [...new Set(bad)];
@@ -53,7 +53,7 @@ if (mode === 'grid') {
   const lines = linesFile && linesFile !== '-' ? read(linesFile) : {}, taken = new Set((used ? used.split(',') : []).flatMap(f => read(f).map(c => c.key))), cases = [];
   const families = { tired: () => ({ symptoms: 'none', effort: 'lighter' }), sore: () => ({ symptoms: 'familiar_stable_soreness', ...(rnd() < .4 ? { effort: 'lighter' } : {}) }), short: a => ({ symptoms: 'none', minutes: pick([15, 20, 20, 25, 30].filter(m => m < a.minutes)) }),
     nokit: () => ({ symptoms: 'none', equipment: ['bodyweight'] }), onekit: a => { const owned = a.equipment.filter(k => k !== 'bodyweight'), gone = pick(owned); return { symptoms: 'none', equipment: a.equipment.filter(k => k !== gone) }; },
-    leaveout: (a, p) => ({ symptoms: 'none', avoidExercises: [pick(p.items.slice(0, 4)).exerciseId] }), hard: () => ({ symptoms: 'none', lastEffort: pick(['hard', 'hard', 'too_hard']) }),
+    leaveout: (a, p) => ({ symptoms: 'none', avoidExercises: [pick(p.items.slice(0, 4)).exerciseId] }), hard: () => ({ symptoms: 'none', lastEffort: pick(['hard', 'hard', 'too_hard']) }), more: () => ({ symptoms: 'none', effort: 'progress', lastEffort: 'easy' }),
     two: (a, p) => { const t = pick([{ minutes: 20 }, { equipment: ['bodyweight'] }]), u = pick([{ symptoms: 'familiar_stable_soreness' }, { effort: 'lighter' }, { lastEffort: 'too_hard' }, { avoidExercises: [p.items[0].exerciseId] }]); return { symptoms: 'none', ...t, ...u }; } };
   const groups = [['new', ['stronger']], ['new', ['build-muscle']], ['returning', ['stronger']], ['returning', ['build-muscle', 'stronger']], ['regular', ['stronger']], ['regular', ['build-muscle']], ['new', ['independent']], ['returning', ['keep-up-family']]];
   for (const [family, answers] of Object.entries(families)) for (let n = 0, tries = 0; n < Number(per) && tries < 4000; tries++) {
@@ -71,9 +71,9 @@ if (mode === 'grid') {
   const rows = read(casesFile).map(c => {
     let option = null, reason = 'none';
     if (version === 'rules') { const r = starterChange(c.plan, person(c.answers), c.today, rules); option = r.option; reason = r.reason; }
-    else if (version === 'plain' || version === 'strong') option = simple(c, version === 'strong');
+    else if (version === 'plain' || version === 'strong' || version === 'strong-keep') option = simple(c, version !== 'plain', version === 'strong-keep');
     else if (model) { const items = model.get(c.id); if (items) option = { plan: { name: c.plan.name, minutes: 5 + 3 * sets(items), items: items.map(i => ({ id: `x-${i.exerciseId}`, repMin: 8, repMax: 12, targetKg: 0, ...i })) } }; else reason = 'no_answer'; }
-    let items = option?.plan.items ?? null;
+    let items = option?.plan.items ?? null; if (items && JSON.stringify(items.map(i => [i.exerciseId, i.setTarget, i.repMax])) === JSON.stringify(c.plan.items.map(i => [i.exerciseId, i.setTarget, i.repMax]))) { items = null; reason = 'no_change_needed'; }
     if (items) { const bad = items.every(i => kit[i.exerciseId]) ? broken(c.plan, c.answers, c.today, option) : ['unknown_movement']; for (const b of bad) (vetoes[b] ??= []).push(c.id); if (bad.length && model) { items = null; reason = 'refused_by_checks'; } }
     reasons[items ? 'changed' : reason] = (reasons[items ? 'changed' : reason] ?? 0) + 1; return { id: c.id, reason, items };
   });
@@ -92,14 +92,15 @@ if (mode === 'grid') {
   write(out, P); console.log(P.length, 'pairs;', equal, 'the same;', repeat, 'repeats');
 }
 /** What a developer would write first. `strong` adds stand-ins, keeps each main part of the day and uses one share for every easier day. */
-function simple(c, strong) {
+function simple(c, strong, keep) {
+  const easy = t => keep ? t.effort === 'lighter' || (!t.effort && t.lastEffort === 'too_hard') : easier(t);
   const { answers: a, today: t, plan } = c, have = new Set(['bodyweight', ...(t.equipment ?? a.equipment)]), ok = id => (!need(id) || have.has(need(id))) && !t.avoidExercises?.includes(id), minutes = Math.min(t.minutes ?? a.minutes, a.minutes);
   const table = { knee: ['starter-leg-press', 'goblet-squat', 'starter-band-squat', 'starter-squat'], hinge: ['dumbbell-hinge', 'starter-leg-curl', 'starter-barbell-hinge', 'starter-band-hinge', 'starter-glute-bridge'], push: ['starter-chest-press', 'floor-press', 'starter-band-press', 'starter-push-up'],
     overhead: ['starter-shoulder-press', 'starter-db-shoulder-press', 'starter-band-overhead', 'starter-push-up'], pull: ['starter-machine-row', 'supported-row', 'starter-barbell-row', 'starter-band-row', 'starter-prone-pull'] };
   let items = [];
   for (const i of plan.items) { if (ok(i.exerciseId)) { items.push({ ...i }); continue; } const used = new Set([...items, ...plan.items].map(j => j.exerciseId)), id = strong && table[part(i.exerciseId)]?.find(x => ok(x) && !used.has(x)); if (id) items.push({ ...i, id: i.id.replace(i.exerciseId, id), exerciseId: id }); }
-  if (!strong) { if (easier(t)) items = items.map(i => ({ ...i, setTarget: Math.max(1, i.setTarget - 1) })); while (items.length && Math.max(5 + 3 * sets(items), seconds(items) / 60) > minutes) items.pop(); }
-  else { const most = easier(t) ? Math.max(3, Math.ceil(sets(plan.items) * 2 / 3)) : 99, must = areas(items);
+  if (!strong) { if (easy(t)) items = items.map(i => ({ ...i, setTarget: Math.max(1, i.setTarget - 1) })); while (items.length && Math.max(5 + 3 * sets(items), seconds(items) / 60) > minutes) items.pop(); }
+  else { const most = easy(t) ? Math.max(3, Math.ceil(sets(plan.items) * 2 / 3)) : 99, must = areas(items);
     while (items.length > 1 && (sets(items) > most || Math.max(5 + 3 * sets(items), seconds(items) / 60) > minutes)) { let at = items.length - 1; while (at >= 0 && items[at].setTarget === 1 && areas(items.filter((_, i) => i !== at)).size < must.size) at--; if (at < 0) break; if (items[at].setTarget > 1) items[at].setTarget--; else items.splice(at, 1); }
     if (Math.max(5 + 3 * sets(items), seconds(items) / 60) > minutes) return null; }
   return items.length ? { plan: { name: plan.name, minutes: 5 + 3 * sets(items), items } } : null;

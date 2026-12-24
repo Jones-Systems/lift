@@ -25,7 +25,7 @@ const offered = (person: StarterPerson, today: TodayAnswers, place = 0): PlanFie
 
 test('an easier day has fewer sets, never more, and never touches weights or reps', () => {
   const person = someone(), plan = due(person), usual = total(plan);
-  for (const today of [{ ...fine, effort: 'lighter' }, { ...fine, lastEffort: 'hard' }, { ...fine, lastEffort: 'too_hard' }, { symptoms: 'familiar_stable_soreness' }] as TodayAnswers[]) {
+  for (const today of [{ ...fine, effort: 'lighter' }, { ...fine, lastEffort: 'too_hard' }, { symptoms: 'familiar_stable_soreness', effort: 'lighter' }] as TodayAnswers[]) {
     const result = starterChange(plan, person, today), next = offered(person, today);
     assert.equal(result.easierDay, true);
     assert.ok(total(next) < usual && total(next) >= 3);
@@ -34,8 +34,8 @@ test('an easier day has fewer sets, never more, and never touches weights or rep
       assert.ok(item.setTarget <= before.setTarget && item.repMin === before.repMin && item.repMax === before.repMax && item.targetKg === 0);
     }
   }
-  // Two reasons to do less are not added together.
-  assert.equal(total(offered(person, { symptoms: 'familiar_stable_soreness', effort: 'lighter' })), total(offered(person, { symptoms: 'familiar_stable_soreness' })));
+  // Familiar soreness or one hard session is not by itself a reason to do less. The day still counts as an easier one.
+  for (const today of [{ symptoms: 'familiar_stable_soreness' }, { ...fine, lastEffort: 'hard' }] as TodayAnswers[]) assert.deepEqual(starterChange(plan, person, today), { option: null, reason: 'no_change_needed', easierDay: true });
 });
 
 test('time, missing equipment and left-out movements are respected and the main parts of the day stay', () => {
@@ -102,7 +102,7 @@ function candidate(person: StarterPerson, id: string, effort: AdaptiveCandidate[
 
 test('the planner accepts every kind of change under its own checks, and still stops a warning sign', () => {
   const week: Partial<WeekAnswers>[] = [{}, { background: 'new', equipment: ['bands', 'bodyweight'], days: 2 }, { background: 'returning', days: 4 }, { goals: ['independent'], background: 'new', minutes: 35 }];
-  const days: TodayAnswers[] = [{ ...fine, effort: 'lighter' }, { ...fine, lastEffort: 'too_hard' }, { symptoms: 'familiar_stable_soreness' }, { ...fine, minutes: 20 }, { ...fine, equipment: ['bodyweight'] },
+  const days: TodayAnswers[] = [{ ...fine, effort: 'lighter' }, { ...fine, lastEffort: 'too_hard' }, { symptoms: 'familiar_stable_soreness', effort: 'lighter' }, { ...fine, minutes: 20 }, { ...fine, equipment: ['bodyweight'] },
     { symptoms: 'familiar_stable_soreness', minutes: 20, equipment: ['bodyweight'] }];
   for (const more of week) for (const today of days) {
     const person = someone(more), plan = due(person), change = starterChange(plan, person, today);

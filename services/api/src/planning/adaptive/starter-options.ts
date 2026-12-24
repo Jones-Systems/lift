@@ -14,8 +14,8 @@ export type StarterChange = Readonly<{
   /** True when the day is meant to be easier: nothing shown with this workout may then suggest more weight, reps or difficulty. */
   easierDay: boolean;
 } & ({ option: null; reason: StarterRefusal } | { option: Readonly<{ effort: Effort; plan: PlanFields }>; reason: 'changed' })>;
-export type Rules = Readonly<{ easier: number; easiest: number; order: 'sets' | 'mains'; swaps: boolean; two: boolean; moreReps: boolean }>;
-export const startingRules: Rules = { easier: 2 / 3, easiest: 1 / 2, order: 'sets', swaps: true, two: false, moreReps: false };
+export type Rules = Readonly<{ lighter: number; tooHard: number; hard: number; sore: number; fill: boolean; order: 'sets' | 'mains'; swaps: boolean; two: boolean; moreReps: boolean }>;
+export const startingRules: Rules = { lighter: 2 / 3, tooHard: 1 / 2, hard: 1, sore: 1, fill: true, order: 'sets', swaps: true, two: false, moreReps: false };
 
 type Pattern = 'knee' | 'hinge' | 'push' | 'overhead' | 'pull' | 'trunk' | 'calf' | 'balance' | 'arms';
 type Kit = 'machines' | 'dumbbells' | 'bands' | 'barbell' | 'bodyweight';
@@ -115,7 +115,7 @@ export function starterChange(plan: PlanFields, person: StarterPerson, today: To
     if (allowed(item.exerciseId)) { items.push(item); continue; }
     const left = avoidExercises.includes(item.exerciseId), part = pattern(item.exerciseId);
     const used = new Set([...items, ...stays].map(row => row.exerciseId));
-    if (!rules.swaps || (left && (sore || covers([...items, ...stays], must.find(group => group.includes(part)) ?? [])))) continue;
+    if (!rules.swaps || (left && (sore || (!rules.fill && covers([...items, ...stays], must.find(group => group.includes(part)) ?? []))))) continue;
     const choices = (standIns[part] ?? []).flatMap(id => regular && harderFloor[id] ? [harderFloor[id]!, id] : part === 'overhead' && regular && id === 'starter-push-up' ? ['starter-pike-push-up', id] : [id]);
     const pulls = [...items, ...stays].some(row => pattern(row.exerciseId) === 'pull');
     const id = part === 'arms' ? (/curl/.test(item.exerciseId) ? ['starter-db-curl', 'starter-band-curl'] : []).find(other => allowed(other) && !used.has(other))
@@ -132,7 +132,7 @@ export function starterChange(plan: PlanFields, person: StarterPerson, today: To
   // 2. Fewer sets for an easier day, then whatever the time allows. Cuts are counted from the full workout and never stack.
   const least = rules.two && minutes < 14 ? 2 : wanted;
   const less = easierDay && effort !== 'steady' && effort !== 'progress';
-  const share = !less ? 1 : sore || lastEffort === 'too_hard' ? rules.easiest : rules.easier;
+  const share = !less ? 1 : Math.min(effort === 'lighter' ? rules.lighter : 1, sore ? rules.sore : 1, lastEffort === 'too_hard' ? rules.tooHard : lastEffort === 'hard' ? rules.hard : 1);
   const target = Math.max(least, Math.ceil(share * setsOf(plan.items) - 1e-9));
   const enough = () => setsOf(items) <= target && fits(items, minutes);
   const lastWhere = (test: (item: PlanItem) => boolean) => items.findLastIndex(test);
