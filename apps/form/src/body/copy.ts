@@ -37,7 +37,7 @@ export const BODY_COPY = {
   },
   protocol: {
     title: 'Photo setup',
-    subtitle: 'Form can’t take photos yet, so nothing is taken here. Use these steps to set up the same way each time.',
+    subtitle: 'This checklist doesn’t take photos. Use these steps to set up the same way each time.',
     front: 'Front',
     side: 'Side',
     note: 'This checklist is for you. Form doesn’t look at photos or check your setup.',
@@ -76,7 +76,7 @@ export const BODY_COPY = {
   },
   choices: {
     title: 'Body data choices',
-    subtitle: 'Each choice is separate. None is on, because saving body data isn’t available yet.',
+    subtitle: 'Each choice is separate. You can’t save the lengths you enter or progress photos yet.',
     session: 'Body sessions',
     sessionDetail: 'Form’s body screens don’t save or upload what you enter, and clear it when you leave. Form hasn’t yet checked what your phone itself may keep.',
     footnote: 'These are separate choices. Turning one on never turns on another.',
@@ -103,7 +103,7 @@ export const UNAVAILABLE_COPY: Record<UnavailableReason, string> = {
   requires_native_camera: 'Body Scan needs the Form iPhone app with camera access. You can still enter measurements.',
   no_qualified_method: 'No method has been tested for Form, so it doesn’t estimate lengths or angles from photos.',
   construct_not_observable: 'Photos and tape measurements can’t show these reliably, so Form doesn’t assess them.',
-  no_qualified_storage_or_deletion: 'Form can’t yet store body data and fully delete it later, so these screens don’t offer saving.',
+  no_qualified_storage_or_deletion: 'You can’t save the lengths you enter or progress photos yet.',
   not_offered: 'Not offered. These screens don’t send what you enter to outside services or use it to train Form’s systems.',
 };
 

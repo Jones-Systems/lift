@@ -20,6 +20,7 @@ apps/form-website/tests/member-sample-privacy.test.mjs
 apps/form-website/tests/member-sample-session.test.mjs
 apps/form-website/tests/member-sample-shell.test.mjs
 apps/form-website/tests/member-sample-transport.test.mjs
+apps/form-website/tests/policy-pages.test.mjs
 apps/form-website/tests/presentation-model.test.mjs
 apps/form-website/tests/privacy.test.mjs
 apps/form-website/tests/resource-client.test.mjs

@@ -9,7 +9,7 @@ export function captureAccountSecuritySession(resources: FormResources, scope: R
   isOwnerCurrent(): boolean;
   onForeignAuth(): void;
 }>, originalAuth: AuthAttemptGuard) {
-  let live = originalAuth.isCurrent(), foreign = false, replacing = false;
+  let live = originalAuth.isCurrent(), foreign = false, replacing = false, passwordUnconfirmed = false;
   let auth = originalAuth;
   let acquisition: ReturnType<typeof reacquire> | null = null;
   const ownerCurrent = () => {
@@ -31,7 +31,13 @@ export function captureAccountSecuritySession(resources: FormResources, scope: R
       if (replacing) return Object.freeze({ status: 'failed' as const,
         issue: Object.freeze({ code: 'operation_pending' as const, status: 409, effectUnknown: false }) });
       replacing = true;
-      try { return await port.changePassword(input); }
+      try {
+        const result = await port.changePassword(input);
+        // A later refusal does not settle an earlier lost response; only a confirmed change does.
+        if (result.status === 'unknown') passwordUnconfirmed = true;
+        if (result.status === 'saved') passwordUnconfirmed = false;
+        return result;
+      }
       finally {
         if (ownerCurrent()) auth = resources.api.captureAuthContext();
         replacing = false;
@@ -50,6 +56,8 @@ export function captureAccountSecuritySession(resources: FormResources, scope: R
     } catch { return null; }
   }
   return Object.freeze({ accountId: scope.accountId, sessionGeneration: scope.sessionGeneration, credentials, isCurrentSession,
+    /** The server may hold a new password whose reply never arrived. */
+    passwordUnconfirmed: () => passwordUnconfirmed,
     /** Reconciliation reads are shared while pending; no credential mutation is repeated. */
     reacquire() {
       if (acquisition) return acquisition;

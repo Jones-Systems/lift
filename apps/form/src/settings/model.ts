@@ -114,7 +114,7 @@ export function settingsFacts(ctx: SettingsScreenProps): SettingsFacts {
     notificationPermission: 'unsupported',
     reminders: { value: typeof prefs.remindersEnabled === 'boolean' ? prefs.remindersEnabled : null,
       interactive: false, description: settings?.policies?.reminders?.effect === 'preferenceOnly'
-        ? 'Saved to your account only. Notification permission, scheduling and delivery are not verified.'
+        ? 'Form saves this choice, but it can’t send reminders yet.'
         : 'Reminder details are not available yet.' },
     sessionCommands: commands,
     accountDeletion: { available: false, description: 'Account deletion is not available yet.' },

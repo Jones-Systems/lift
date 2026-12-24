@@ -16,10 +16,13 @@ import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
 import {
   Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
+import { PolicyConsent } from '../shared/policyLinks';
 import type { SignInButtons } from './NativeSignInButtons';
+import { ForgotPasswordScreen, passwordRecoveryAvailable } from './ForgotPasswordScreen';
 
 type Provider = 'apple' | 'google' | 'phone';
-type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' } | { name: 'phone' };
+type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create'; email?: string; notice?: string }
+  | { name: 'forgot-password'; email: string } | { name: 'phone' };
 
 export function AuthFlow({ resources, capabilities, identity, notice, onAuthenticated, onRetryCapabilities, onOpenClosureStatus }: {
   resources: FormResources;
@@ -58,8 +61,12 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   }, [capabilities, identity?.apple, identity?.google, auth, resources.api]);
 
   const showPhone = route.name === 'phone' && available.phone;
-  const entry = route.name === 'email' ? (
-    <EmailScreen auth={auth} capabilities={capabilities} mode={route.mode}
+  const entry = route.name === 'forgot-password' ? (
+    <ForgotPasswordScreen api={resources.api} initialEmail={route.email}
+      onSignIn={(email, notice) => navigate({ name: 'email', mode: 'sign-in', email, notice })} />
+  ) : route.name === 'email' ? (
+    <EmailScreen auth={auth} capabilities={capabilities} mode={route.mode} initialEmail={route.email} notice={route.notice}
+      onForgotPassword={passwordRecoveryAvailable(capabilities) ? (email) => navigate({ name: 'forgot-password', email }) : undefined}
       onMode={(mode) => navigate({ name: 'email', mode })} onBack={() => navigate({ name: 'sign-in' })} onAuthenticated={onAuthenticated} />
   ) : !showPhone ? (
     <SignInScreen available={available} capabilitiesLoaded={!!capabilities} notice={notice} invalidate={auth.invalidate}
@@ -164,7 +171,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
           )}
         </Stack>
         {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
-        <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
+        <PolicyConsent />
         {onOpenClosureStatus ? <PlainAction label="Check an account closure request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
         {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
@@ -175,12 +182,16 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
 
 /* ---------------- email ---------------- */
 
-function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated }: {
+function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onForgotPassword, onMode, onBack, onAuthenticated }: {
   auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create';
+  /** Carried back from a password reset. */
+  initialEmail?: string; notice?: string;
+  /** Present only while the server reports password recovery as available. */
+  onForgotPassword?: (email: string) => void;
   onMode: (mode: 'sign-in' | 'create') => void; onBack: () => void; onAuthenticated: () => void;
 }) {
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -210,7 +221,8 @@ function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated
         <Subtitle text={create ? 'Form is invite-only for now. Use the email address you were invited with.' : 'Use the email and password for your Form account.'} />
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
-        {error ? <Notice kind="error" text={error.text} captureId="a-email-error" announce /> : null}
+        {error ? <Notice kind="error" text={error.text} captureId="a-email-error" announce />
+          : notice ? <Notice kind="info" text={notice} captureId="a-email-notice" announce /> : null}
         {create ? (
           <TextAnswer label="First name" value={name} onChangeText={setName} testID="a-name-field"
             autoComplete="given-name" textContentType="givenName" maxLength={100} />
@@ -227,6 +239,10 @@ function EmailScreen({ auth, capabilities, mode, onMode, onBack, onAuthenticated
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
         <PrimaryAction label={create ? 'Create account' : 'Sign in'} captureId="a-email-submit" onPress={() => void submit()}
           disabled={!valid} loading={busy} />
+        {onForgotPassword && !create ? (
+          <PlainAction label="Forgot password?" captureId="a-forgot-password" chevron={null} placement="centered"
+            disabled={busy} onPress={() => onForgotPassword(email.trim())} />
+        ) : null}
         {registrationOpen || create ? (
           <PlainAction label={create ? 'I already have an account' : 'Create an account'} captureId="a-email-mode" chevron={null}
             placement="centered" onPress={() => { setError(null); onMode(create ? 'sign-in' : 'create'); }} />

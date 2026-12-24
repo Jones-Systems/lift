@@ -429,6 +429,11 @@ test('visitors behind the configured proxy get separate limits, and only the pro
   assert.equal(await askForReset(f, '192.0.2.77', { 'x-forwarded-for': '203.0.113.30' }), 429, 'a direct visitor cannot name an address');
   assert.equal(await via('203.0.113.20'), 200, 'and cannot use up another visitor’s limit');
 
+  const signin = await f.request('/api/auth/sign-in/email', { email, password }, undefined, { 'x-forwarded-for': '203.0.113.9, 198.51.100.7' }, undefined, proxyAddress);
+  assert.equal(signin.status, 200, signin.text);
+  assert.equal((f.backend.db.prepare('SELECT ipAddress FROM session WHERE token=?').get(signin.body.token) as { ipAddress: string }).ipAddress,
+    '198.51.100.7', 'the visitor address is stored on the session');
+
   for (const value of ['unknown', '198.51.100.3:443', '198.51.100.3,']) assert.equal(await via(value), 200);
   assert.equal(await askForReset(f, proxyAddress), 429, 'missing or malformed values share the proxy’s own limit');
 }, { credentialMail: resetMail, trustedProxy: { addresses: [proxyAddress] } }, { seeded: true }));
