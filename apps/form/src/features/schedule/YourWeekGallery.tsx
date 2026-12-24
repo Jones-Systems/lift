@@ -4,7 +4,8 @@ import type { Schedule } from '../../api/domain';
 import type { ScheduleStore } from '../../api/schedule';
 import { YourWeekScreen } from './YourWeekScreen';
 
-const plans = [{ id: 'upper', name: 'Upper body' }, { id: 'lower', name: 'Lower body' }, { id: 'mobility', name: 'Mobility' }];
+const plans = [{ id: 'upper', name: 'Upper body' }, { id: 'lower', name: 'Lower body' }, { id: 'mobility', name: 'Mobility' }].map(plan => ({ ...plan, archived: false }));
+const loadPlans = async () => plans;
 const week: Schedule = {
   revision: 5, derived: false, zone: 'America/New_York', today: '2027-03-03', effectiveFrom: '2027-03-08',
   template: [{ weekday: 1, planId: 'upper' }, { weekday: 3, planId: 'lower' }, { weekday: 5, planId: 'upper' }],
@@ -30,5 +31,5 @@ const store: ScheduleStore = { read: async () => week, undo: refuse, saveWeekly:
 const nothing = () => {};
 
 export function YourWeekGallery() {
-  return <YourWeekScreen store={store} plans={plans} backLabel="Settings" onBack={nothing} onUnauthenticated={nothing} />;
+  return <YourWeekScreen store={store} loadPlans={loadPlans} backLabel="Settings" onBack={nothing} onUnauthenticated={nothing} />;
 }

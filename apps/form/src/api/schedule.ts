@@ -143,13 +143,20 @@ export function createScheduleStore(request: (path: string, method?: string, bod
     if (!isCurrent()) throw changed(method !== 'GET');
     return result;
   };
+  /** A success that cannot be read may still have been stored, so it stays unconfirmed and can be repeated with its key. */
+  const confirm = <T>(decode: (value: unknown) => T, result: unknown): T => {
+    try { return decode(result); } catch (error) {
+      if (error instanceof ApiError) throw new ApiError(error.status, error.code, error.message, true);
+      throw error;
+    }
+  };
   return Object.freeze<ScheduleStore>({
     read: async (from, to, zone) => decodeSchedule(await call(`/v1/schedule?${scheduleQuery(from, to, zone)}&${FULL}`)),
-    change: async (current, change, key) => decodeScheduleChangeReceipt(await call(`/v1/schedule/changes?${FULL}`, 'POST',
+    change: async (current, change, key) => confirm(decodeScheduleChangeReceipt, await call(`/v1/schedule/changes?${FULL}`, 'POST',
       { ...change, expectedRevision: current.revision, zone: current.zone }, key)),
-    undo: async (current, changeId, key) => decodeScheduleUndoReceipt(await call(
+    undo: async (current, changeId, key) => confirm(decodeScheduleUndoReceipt, await call(
       `/v1/schedule/changes/${encodeURIComponent(changeId)}?expectedRevision=${current.revision}&${FULL}`, 'DELETE', undefined, key)),
-    saveWeekly: async (current, template, effectiveFrom, key) => decodeScheduleTemplateReceipt(await call(`/v1/schedule/template?${FULL}`, 'PUT',
+    saveWeekly: async (current, template, effectiveFrom, key) => confirm(decodeScheduleTemplateReceipt, await call(`/v1/schedule/template?${FULL}`, 'PUT',
       { expectedRevision: current.revision, zone: current.zone, template, effectiveFrom }, key)),
   });
 }

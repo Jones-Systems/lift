@@ -15,6 +15,7 @@ export const YW = {
   rest: 'Rest',
   movedFrom: (day: string) => `Moved from ${day}`,
   loadFailed: 'Couldn’t load your week.',
+  unavailable: 'Your week isn’t available yet. Check back after the next update.',
   staleWeek: 'Showing your last loaded week.',
   tryAgain: 'Try again',
   undo: 'Undo',
@@ -66,7 +67,15 @@ export const YW = {
   startNextWeek: 'Next week',
   startPick: 'Pick a date',
   startsOn: (day: string) => `Starts ${day}`,
-  weeklyNote: 'Days before this keep the plan they have. Sessions you moved, skipped or added stay as you set them.',
+  weeklyNote: 'Days before this keep the plan they have. Sessions you added or moved one at a time stay, and skipped days stay skipped. Sessions pushed back or moved in a date range can change.',
+  weeklyChanged: (now: string) => `Your weekly schedule changed since you opened this. It’s now ${now}.`,
+  weeklyReview: 'Show the current schedule',
+  weekChanged: 'Your week changed since you opened this. Your edits are still here. Check them before you save.',
+  weekReview: 'Keep editing',
+  weeklyStarting: (week: string, day: string) => `${week}, starting ${day}`,
+  archivedDays: (days: readonly string[]) => days.length === 1 ? `The plan for ${days[0]} isn’t available anymore, so that day is off.`
+    : `The plans for ${days.join(' and ')} aren’t available anymore, so those days are off.`,
+  currentPlan: 'Current plan',
   // Results
   moved: (plan: string, day: string) => `${plan} moved to ${day}.`,
   skippedResult: (plan: string) => `${plan} skipped.`,
@@ -87,13 +96,14 @@ const FAILURE: Readonly<Record<string, string>> = Object.freeze({
   schedule_session_finished: 'You’ve already done a session on that day, so it stays there.',
   schedule_session_started: 'You’ve started a session on that day, so it stays there.',
   put_back_conflict: 'That session was started, done or changed since, so it stays as it is.',
-  schedule_change_conflict: 'A later change leaves no room for that session, so this can’t be undone.',
+  schedule_undo_not_latest: 'Something changed after that, so it can’t be undone. Make a new change instead.',
   schedule_session_limit: 'There are too many sessions around that day. Remove one first.',
   schedule_weekly_limit: 'Too many weekly changes are waiting to start. Pick an earlier start date.',
   schedule_change_limit: 'Your week has too many one-off changes. Change your weekly schedule instead.',
   schedule_change_not_found: 'That change was already undone.',
   schedule_move_too_far: 'Pick a day within the next two months.',
   schedule_add_too_far: 'Pick a day within the next year.',
+  schedule_date_too_far: 'Pick a day within the next year.',
   schedule_effective_too_far: 'Pick a start date within the next year.',
   plan_archived: 'That plan isn’t available anymore.',
   unknown_schedule_plan: 'That plan isn’t available anymore.',
@@ -102,6 +112,10 @@ const FAILURE: Readonly<Record<string, string>> = Object.freeze({
 /** Schedule wording for a refusal; anything else keeps the app's shared error copy. */
 export const failureText = (error: unknown, shared: (error: unknown) => string): string =>
   (error instanceof ApiError && Object.hasOwn(FAILURE, error.code) ? FAILURE[error.code] : null) ?? shared(error);
+
+/** An API from before this screen refuses the full answer it asks for. */
+export const notAvailable = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 404 || (error.status === 422 && error.code === 'invalid_request'));
 
 /** The longest read the server allows, starting a week early so it covers the schedule zone's week whatever the device zone is. */
 export const readWindow = (deviceToday: CivilDate) => {
@@ -128,14 +142,16 @@ export function weekSections(view: Schedule, weeks: number): WeekSection[] {
   });
 }
 
-export type DayAction = { kind: 'move'; toDate: CivilDate } | { kind: 'putBack' | 'remove'; changeId: string };
-/** How this session can be put back: a skip restored, a one-off removed, or a moved session returned to its own day. */
+export type DayAction = { kind: 'move'; toDate: CivilDate } | { kind: 'putBack'; changeId: string };
+/** How this session can be put back: a skip restored, or a moved session returned to its own day. */
 export function putBackFor(view: Schedule, day: ScheduleDay): DayAction | null {
   const change = view.changes.find(entry => entry.id === day.changeId);
   if (day.status === 'skipped') return change?.kind === 'skip' ? { kind: 'putBack', changeId: change.id } : null;
-  if (day.added && change?.kind === 'add') return { kind: 'remove', changeId: change.id };
   return day.movedFrom && day.movedFrom >= view.today ? { kind: 'move', toDate: day.movedFrom } : null;
 }
+
+/** The change that added this extra session. Its id names it wherever the session was moved since. */
+export const addedBy = (day: ScheduleDay): string | null => day.added && day.sessionId?.startsWith('a:') ? day.sessionId.slice(2) : null;
 
 /** Names of the sessions still planned on a day; swapping or pushing back moves all of them. */
 export const plannedOn = (view: Schedule, date: CivilDate, except?: ScheduleDay): string[] =>
@@ -154,4 +170,10 @@ export const WEEKDAYS: readonly { value: ScheduleWeekday; short: string; long: s
 ];
 export const weeklySummary = (template: readonly ScheduleTemplateEntry[]): string =>
   WEEKDAYS.filter(day => template.some(entry => entry.weekday === day.value)).map(day => day.short).join(', ') || YW.noDays;
+/** The weekly schedule in one line, with its plans, for comparing it with an open draft. */
+export const weeklyNow = (view: Schedule, name: (planId: string) => string): string => {
+  const week = WEEKDAYS.flatMap(day => { const entry = view.template.find(item => item.weekday === day.value); return entry ? [`${day.short} ${name(entry.planId)}`] : []; }).join(', ')
+    || YW.noDays.toLowerCase();
+  return view.effectiveFrom && view.effectiveFrom > view.today ? YW.weeklyStarting(week, short(view.effectiveFrom)) : week;
+};
 export const short = (date: CivilDate) => formatDay(date, 'short');

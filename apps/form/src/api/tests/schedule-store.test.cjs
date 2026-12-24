@@ -70,3 +70,10 @@ test('every request asks for sessions, carries the revision and key, and is refu
   await assert.rejects(store.read('2027-02-22', '2027-04-24', 'UTC'), { code: 'session_changed' });
   assert.equal(calls.length, 4);
 });
+
+test('a success that cannot be read counts as unconfirmed for a change, and as a failed read otherwise', async () => {
+  const store = codec.createScheduleStore(async () => ({ revision: 8 }), () => true), current = { revision: 7, zone: 'UTC' };
+  for (const write of [() => store.change(current, { kind: 'add', toDate: '2027-03-06', planId: 'lower' }, 'key'), () => store.undo(current, 'add-1', 'key'),
+    () => store.saveWeekly(current, [], '2027-03-08', 'key')]) await assert.rejects(write(), { code: 'invalid_response', effectUnknown: true });
+  await assert.rejects(store.read('2027-02-22', '2027-04-24', 'UTC'), { code: 'invalid_response', effectUnknown: false });
+});

@@ -951,7 +951,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'week': {
       const { YourWeekSlot } = require('../schedule/YourWeekScreen') as typeof import('../schedule/YourWeekScreen');
-      screen = <YourWeekSlot resources={scopedResources} plans={data.plans.filter(plan => !plan.archived)} backLabel="Settings"
+      screen = <YourWeekSlot resources={scopedResources} backLabel="Settings"
         onBack={pop} onUnauthenticated={unauthenticated} />;
       break;
     }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo } from 'react-native';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, AppState, Dimensions } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '../../src/api/client';
 import type { Schedule, ScheduleDay } from '../../src/api/domain';
 import { createScheduleStore } from '../../src/api/schedule';
@@ -11,7 +11,7 @@ import { YourWeekScreen } from '../../src/features/schedule/YourWeekScreen';
 jest.mock('expo-crypto', () => { let next = 0; return { randomUUID: () => `key-${++next}` }; });
 
 type Write = { path: string; method: string; body: Record<string, unknown>; key: string };
-const PLANS = [{ id: 'upper', name: 'Upper' }, { id: 'lower', name: 'Lower' }];
+const PLANS = [{ id: 'upper', name: 'Upper', archived: false }, { id: 'lower', name: 'Lower', archived: false }];
 const session = (date: string, planId: 'upper' | 'lower', extra: Partial<ScheduleDay> = {}): ScheduleDay =>
   ({ date, sessionId: `t:${date}:${planId}`, planId, planName: planId === 'upper' ? 'Upper' : 'Lower', status: 'planned', ...extra });
 const change = (id: string, fields: Record<string, unknown>) => ({ id, createdAt: '2027-03-02T08:00:00.000Z', ...fields }) as Schedule['changes'][number];
@@ -23,13 +23,15 @@ beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRe
 afterEach(async () => { await cleanup(); });
 
 /** The real client over a synthetic server that checks revisions and replays keys, as the API does. */
-async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS) {
+async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>) {
   const week = base(); edit(week);
-  const writes: Write[] = [], replies: (ApiError | 'lose-reply' | { effectiveFrom: string })[] = [];
+  const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | { effectiveFrom: string })[] = [];
   const receipts = new Map<string, unknown>();
-  let reads = 0;
+  let reads = 0, readFails: ApiError | null = null;
+  let resume: (state: 'active') => void = () => {};
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => { resume = listener as typeof resume; return { remove() {} } as never; });
   const store = createScheduleStore(async (path, method = 'GET', body, key) => {
-    if (method === 'GET') { reads++; return JSON.parse(JSON.stringify(week)); }
+    if (method === 'GET') { reads++; if (readFails) throw readFails; return JSON.parse(JSON.stringify(week)); }
     writes.push({ path, method, body: body as Write['body'], key: key! });
     if (receipts.has(key!)) return receipts.get(key!);
     const reply = replies.shift();
@@ -44,12 +46,13 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS) {
       : method === 'DELETE' ? { revision: week.revision, removed: change('new-change', { kind: 'skip', fromDate: week.today }) }
         : { revision: week.revision, change: stored };
     receipts.set(key!, receipt);
+    if (reply === 'garble') return { revision: week.revision };
     if (reply === 'lose-reply') throw new ApiError(503, 'unavailable', 'lost', true);
     return receipt;
   }, () => true);
-  await render(<YourWeekScreen store={store} plans={plans} backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
-  await screen.findByTestId('a-week-row-2027-03-03');
-  return { week, writes, replies, reads: () => reads };
+  await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return plans; }} backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
+  if (!hold) await screen.findByTestId('a-week-row-2027-03-03');
+  return { week, writes, replies, reads: () => reads, failReads: (error: ApiError | null) => { readFails = error; }, resume: () => act(async () => { resume('active'); }) };
 }
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
 const step = async (label: string, times = 1) => { for (let i = 0; i < times; i++) await fireEvent.press(screen.getByLabelText(`Increase ${label}`)); };
@@ -109,9 +112,10 @@ test('a weekly change starts on the chosen day and says so when today was alread
   await result('You’ve already trained today, so it starts Thu, Mar 4.');
 });
 
-test('days of an archived plan are not saved again', async () => {
-  const f = await open(undefined, [PLANS[0]]);
+test('days of an archived plan are named and not saved again', async () => {
+  const f = await open(undefined, [PLANS[0], { ...PLANS[1], archived: true }]);
   await press('a-week-weekly');
+  expect(screen.getByText('The plan for Friday isn’t available anymore, so that day is off.')).toBeTruthy();
   await press('a-week-weekly-save');
   await result('Weekly schedule updated.');
   expect(f.writes[0].body.template).toEqual([{ weekday: 3, planId: 'upper' }]);
@@ -200,4 +204,175 @@ test('the choice on a shared day names every session it would move', async () =>
   await press('a-week-move');
   expect(screen.getByText('Fri, Mar 5 already has Lower and Upper.')).toBeTruthy();
   expect(screen.getByText('Lower and Upper move to Wed, Mar 3.')).toBeTruthy();
+});
+
+const text = (id: string) => screen.getByTestId(id);
+const act_ = (id: string, actionName: string) => fireEvent(screen.getByTestId(`${id}-value`), 'accessibilityAction', { nativeEvent: { actionName } });
+
+test('an open weekly draft never replaces a schedule another device saved', async () => {
+  const f = await open();
+  await press('a-week-weekly'); await press('a-week-weekly-day-1');
+  Object.assign(f.week, { revision: 9, template: [{ weekday: 2, planId: 'lower' }] });
+  await f.resume();
+  await waitFor(() => expect(text('a-week-weekly-changed')).toHaveTextContent('It’s now Tue Lower.', { exact: false }));
+  expect(screen.getByTestId('a-week-weekly-save')).toBeDisabled();
+  expect(screen.getByTestId('a-week-weekly-day-3')).toBeDisabled();
+  await press('a-week-weekly-review');
+  expect(screen.queryByTestId('a-week-weekly-changed')).toBeNull();
+  await press('a-week-weekly-day-4'); await press('a-week-weekly-save');
+  await result('Weekly schedule updated.');
+  expect(f.writes.map(write => write.body)).toMatchObject([{ expectedRevision: 9, template: [{ weekday: 2, planId: 'lower' }, { weekday: 4, planId: 'lower' }] }]);
+});
+
+test('a refused weekly draft waits for a review before it can be sent again', async () => {
+  const f = await open();
+  await press('a-week-weekly'); await press('a-week-weekly-day-1');
+  f.week.revision = 9; // Another device skipped a session, so the weekly schedule itself is the same.
+  await press('a-week-weekly-save');
+  await waitFor(() => expect(text('a-week-weekly-changed')).toHaveTextContent('Your edits are still here.', { exact: false }));
+  await press('a-week-weekly-save');
+  expect(f.writes).toHaveLength(1);
+  await press('a-week-weekly-review'); await press('a-week-weekly-save');
+  await result('Weekly schedule updated.');
+  expect(f.writes[1].body).toMatchObject({ expectedRevision: 9, template: [{ weekday: 1 }, { weekday: 3 }, { weekday: 5 }] });
+});
+
+test('a weekly draft left open overnight does not slide to another start day', async () => {
+  const f = await open();
+  await press('a-week-weekly');
+  f.week.today = '2027-03-04';
+  await f.resume();
+  await waitFor(() => expect(screen.getByTestId('a-week-weekly-save')).toBeDisabled());
+  await press('a-week-weekly-review'); await press('a-week-weekly-save');
+  await result('It starts Thu, Mar 4.');
+});
+
+test('nothing can be edited until the plans have arrived, and a plan the list does not know keeps its day', async () => {
+  let arrive!: () => void;
+  const f = await open(undefined, [PLANS[0]], new Promise(resolve => { arrive = resolve; }));
+  expect(screen.queryByTestId('a-week-weekly')).toBeNull();
+  await act(async () => { arrive(); });
+  await screen.findByTestId('a-week-weekly');
+  await press('a-week-weekly');
+  expect(text('a-week-weekly-plan-5')).toHaveTextContent('Lower', { exact: false });
+  await press('a-week-weekly-save');
+  await result('Weekly schedule updated.');
+  expect(f.writes[0].body.template).toEqual([{ weekday: 3, planId: 'upper' }, { weekday: 5, planId: 'lower' }]);
+});
+
+test('Undo uses the revision of its own change after a failed refresh, and goes once something newer changed', async () => {
+  const f = await open();
+  await press('a-week-row-2027-03-03');
+  f.failReads(new ApiError(503, 'unavailable', 'down'));
+  await press('a-week-skip');
+  await result('Upper skipped.');
+  await screen.findByTestId('a-week-error');
+  await press('a-week-undo');
+  await result('Change undone.');
+  expect(f.writes[1].path).toContain('expectedRevision=5&');
+
+  f.failReads(null);
+  await press('a-week-reload');
+  await waitFor(() => expect(screen.queryByTestId('a-week-error')).toBeNull());
+  await press('a-week-row-2027-03-03'); await press('a-week-skip');
+  await result('Upper skipped.');
+  expect(screen.getByTestId('a-week-undo')).toBeTruthy();
+  f.week.revision++;
+  await f.resume();
+  await waitFor(() => expect(screen.queryByTestId('a-week-undo')).toBeNull());
+});
+
+test('a success that cannot be read is repeated with the same key, never as a second session', async () => {
+  const f = await open();
+  f.replies.push('garble');
+  await press('a-week-add'); await press('a-week-add-plan-lower'); await press('a-week-add-save');
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeTruthy());
+  expect(screen.getByTestId('a-week-add-save')).toBeDisabled();
+  await press('a-week-retry');
+  await result('Lower added to Wed, Mar 3.');
+  expect(f.writes[1]).toEqual(f.writes[0]);
+  expect(f.week.revision).toBe(5);
+});
+
+test('a later refusal that says nothing about the change leaves it unconfirmed', async () => {
+  const f = await open();
+  f.replies.push(new ApiError(503, 'unavailable', 'lost', true), new ApiError(429, 'rate_limited', 'slow down'));
+  await press('a-week-add'); await press('a-week-add-plan-lower'); await press('a-week-add-save');
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeTruthy());
+  await press('a-week-retry');
+  await waitFor(() => expect(f.writes).toHaveLength(2));
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeTruthy());
+  await press('a-week-retry');
+  await result('Lower added to Wed, Mar 3.');
+  expect(new Set(f.writes.map(write => write.key)).size).toBe(1);
+});
+
+test('no control changes a request that is still unconfirmed', async () => {
+  const f = await open();
+  f.replies.push('lose-reply');
+  await press('a-week-add'); await press('a-week-add-plan-lower'); await press('a-week-add-save');
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeTruthy());
+  await step('Day', 2); await act_('a-week-add-day', 'increment'); await press('a-week-add-plan-upper');
+  expect(screen.getByLabelText('Increase Day')).toBeDisabled();
+  expect(text('a-week-add-day')).toHaveTextContent('Wed, Mar 3', { exact: false });
+  expect(screen.getByTestId('a-week-add-plan-lower')).toBeChecked();
+  await press('a-week-retry');
+  await result('Lower added to Wed, Mar 3.');
+
+  f.replies.push('lose-reply');
+  await press('a-week-weekly'); await press('a-week-weekly-save');
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeTruthy());
+  for (const id of ['a-week-weekly-day-1', 'a-week-weekly-start-next']) expect(screen.getByTestId(id)).toBeDisabled();
+  await act_('a-week-weekly-plan-3', 'increment');
+  expect(text('a-week-weekly-plan-3')).toHaveTextContent('Upper', { exact: false });
+  await press('a-week-retry');
+  await result('Weekly schedule updated.');
+});
+
+test('an unconfirmed undo has to be settled before another change', async () => {
+  const f = await open();
+  await press('a-week-row-2027-03-05'); await press('a-week-skip');
+  await result('Lower skipped.');
+  f.replies.push('lose-reply');
+  await press('a-week-undo');
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeTruthy());
+  for (const id of ['a-week-row-2027-03-03', 'a-week-add', 'a-week-range', 'a-week-weekly']) expect(screen.getByTestId(id).props.accessibilityRole).not.toBe('button');
+  await press('a-week-retry');
+  await result('Change undone.');
+  expect(f.writes[2]).toEqual(f.writes[1]);
+});
+
+test('an extra session can be removed after it was moved, moved back or skipped', async () => {
+  const extra = (date: string, more: Partial<ScheduleDay>) => session(date, 'lower', { sessionId: 'a:add-1', added: true, ...more });
+  const changes = [change('add-1', { kind: 'add', toDate: '2027-03-06', planId: 'lower' }), change('later', { kind: 'skip', fromDate: '2027-03-06' })];
+  for (const day of [extra('2027-03-06', { changeId: 'later' }), extra('2027-03-07', { changeId: 'later', movedFrom: '2027-03-06' }),
+    extra('2027-03-06', { changeId: 'later', status: 'skipped' })]) {
+    const f = await open(week => { week.changes = changes; week.days.push(day); });
+    await press(`a-week-row-${day.date}`); await press('a-week-remove');
+    await result('Lower removed.');
+    expect(f.writes[0].body).toMatchObject({ kind: 'putBack', changeId: 'add-1' });
+    await cleanup();
+  }
+});
+
+test('an older server gets one clear message, and the week opens once it is updated', async () => {
+  const f = await open();
+  f.failReads(new ApiError(422, 'invalid_request', 'Check the submitted fields.'));
+  await f.resume();
+  await waitFor(() => expect(text('a-week-unavailable')).toHaveTextContent('Your week isn’t available yet.', { exact: false }));
+  expect(screen.queryByTestId('a-week-reload')).toBeNull();
+  expect(screen.queryByTestId('a-week-add')).toBeNull();
+  f.failReads(null);
+  await f.resume();
+  await screen.findByTestId('a-week-row-2027-03-03');
+});
+
+test('large text puts the session under its date instead of beside it', async () => {
+  const window = Dimensions.get('window'), scale = (fontScale: number) => act(async () => { Dimensions.set({ window: { ...window, fontScale } }); });
+  try {
+    await scale(2); await open();
+    expect(screen.getByText('Upper · Today')).not.toHaveStyle({ textAlign: 'right' });
+    await scale(1);
+    expect(screen.getByText('Upper · Today')).toHaveStyle({ textAlign: 'right' });
+  } finally { await scale(window.fontScale); }
 });
