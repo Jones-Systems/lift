@@ -82,7 +82,7 @@ function solveGirdle(body: Body, bones: Bones, S: Side, elevation: number, s: Sh
 }
 
 /** Share of a forearm's sideways lean that the hand takes up by letting the bar cross the palm at a slant. */
-const DIAGONAL = 0.6;
+const DIAGONAL = 0.8;
 
 /** Elbow angle of an arm the engine calls straight. Fully locked would leave the solve no room to correct. */
 const STRAIGHT = 5 * RAD;

@@ -5,7 +5,7 @@
   "group": "Legs",
   "root": {
     "mode": "stand",
-    "over": 0
+    "over": 0.085
   },
   "hands": {
     "mode": "sides"

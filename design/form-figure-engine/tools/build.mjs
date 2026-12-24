@@ -22,7 +22,8 @@ writeFileSync(join(out, 'shot.html'), '<!doctype html><meta charset=utf-8><style
 console.log(out, 'app.js', statSync(join(out, 'app.js')).size, 'bytes');
 
 // One file per look with everything inside, for places that cannot serve files next to the page.
-const page = readFileSync(join(view, 'index.html'), 'utf8'), code = readFileSync(join(out, 'app.js'), 'utf8').replaceAll('</script', '<\\/script');
+// Nothing is fetched, so the web font is left out and the system one is used.
+const page = readFileSync(join(view, 'index.html'), 'utf8').replace(/<link href="https:\/\/fonts[^>]*>/, ''), code = readFileSync(join(out, 'app.js'), 'utf8').replaceAll('</script', '<\\/script');
 const packed = `window.FIGURE={header:${readFileSync(join(asset, 'figure.json'), 'utf8')},data:"${gzipSync(readFileSync(join(asset, 'figure.bin')), { level: 9 }).toString('base64')}"}`;
 for (const [name, body, set] of [['full', '', ''], ['live-chart', ' class="live"', 'window.LOOK="chart";'], ['live-evening', ' class="live"', 'window.LOOK="evening";']]) {
   writeFileSync(join(out, `${name}.html`), (set ? page.replace('min(66svh,680px)', '560px') : page).replace('<body>', `<body${body}>`).replace('<script src="app.js"></script>', () => `<script>${set}${packed}</script><script>${code}</script>`));

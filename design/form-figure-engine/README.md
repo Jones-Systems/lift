@@ -37,6 +37,9 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
 - The lower back and the rows of the abdominals are placed from landmarks. The
   shoulder blade, triceps and a few others are let through from a few
   millimetres deeper, where the scan buries them.
+- Every exercise was compared with photos of real lifters at the start, middle
+  and end. `REFERENCES.md` lists the sources, what was wrong and what still
+  differs.
 - Earlier looks are in this branch's history.
 
 ## Run the viewer

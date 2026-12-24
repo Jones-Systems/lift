@@ -165,7 +165,7 @@ test('a loaded wrist stays in line with the forearm, and the thumb closes round 
     for (let i = 0; i < 60; i += 1) {
       const p = clip.pose(i / 60), bar = p.props.bar ?? p.props.fixedBar;
       for (const S of ['L', 'R']) {
-        assert.ok(p.angles[S].deviation < 10, `${id}: the wrist is bent ${p.angles[S].deviation.toFixed(0)} degrees sideways`);
+        assert.ok(p.angles[S].deviation < 6, `${id}: the wrist is bent ${p.angles[S].deviation.toFixed(0)} degrees sideways`);
         // The thumb's last joint is beside the bar, on the index finger's side of the hand.
         const t = p.bones['thC' + S].p, near = Math.hypot(t[1] - bar[1], t[2] - bar[2]), x = Math.abs(t[0]);
         assert.ok(near > 0.02 && near < 0.045, `${id}: the thumb is ${(near * 1000).toFixed(0)} mm from the bar`);
@@ -174,6 +174,69 @@ test('a loaded wrist stays in line with the forearm, and the thumb closes round 
       }
     }
   }
+});
+
+// Joint rules read off photos of real lifters. design/form-figure-engine/REFERENCES.md lists the source of each one.
+// The pose at the start, part-way and at the end of the first half of a rep.
+const moment = (id, x) => { const clip = createClip(body, files[id]), t = files[id].tempo; return clip.pose((t.start + t.out * Math.min(x, 0.9999)) / clip.seconds); };
+const steps = Array.from({ length: 21 }, (_, i) => i / 20);
+const cm = metres => metres * 100;
+// How far a forearm leans from upright, in degrees, seen from the front and from the side.
+const lean = (p, S) => { const a = p.bones['ulna' + S].p, b = p.bones['hand' + S].p, y = Math.abs(b[1] - a[1]); return [0, 2].map(k => Math.abs(Math.atan2(b[k] - a[k], y)) * 180 / Math.PI); };
+
+test('forearms stay close to upright under a bar, and the hand stays on their line', () => {
+  for (const id of ['overhead-press', 'pull-up', 'bent-over-row', 'bench-press']) for (const x of steps) {
+    const p = moment(id, x);
+    for (const S of ['L', 'R']) {
+      const [front, side] = lean(p, S);
+      assert.ok(front < 17 && side < 18, `${id} at ${x}: the forearm leans ${front.toFixed(0)} degrees sideways and ${side.toFixed(0)} front to back`);
+      assert.ok(p.angles[S].wrist < 17, `${id} at ${x}: the wrist is bent ${p.angles[S].wrist.toFixed(0)} degrees`);
+    }
+  }
+});
+
+test('a pull-up hangs under the bar and ends with the chin over it', () => {
+  for (const x of steps) {
+    const p = moment('pull-up', x);
+    assert.ok(Math.abs(cm(p.com[2] - p.props.fixedBar[2])) < 0.5, `the body's weight is ${cm(p.com[2] - p.props.fixedBar[2]).toFixed(1)} cm from below the bar`);
+  }
+  const top = moment('pull-up', 1);
+  // The head bone starts at the base of the skull, level with the chin.
+  assert.ok(top.bones.head.p[1] > top.props.fixedBar[1], 'the chin does not clear the bar');
+});
+
+test('an overhead press locks out over the shoulders and the middle of the foot', () => {
+  const p = moment('overhead-press', 1), z = p.props.bar[2];
+  assert.ok(Math.abs(cm(z - p.bones.humL.p[2])) < 3, 'over the shoulders');
+  assert.ok(Math.abs(cm(z - p.midfoot[2])) < 3, 'over the middle of the foot');
+  assert.ok(Math.abs(cm(p.com[2] - p.midfoot[2])) < 3, 'the lifter is balanced');
+});
+
+test('arms hang close to straight down before a row, and a deadlift starts with the hips between knees and shoulders', () => {
+  const row = moment('bent-over-row', 0), lift = moment('deadlift', 0), b = lift.bones;
+  const behind = p => cm(p.bones.humL.p[2] - p.props.bar[2]);
+  assert.ok(behind(row) >= 0 && behind(row) < 9, `the row bar hangs ${behind(row).toFixed(0)} cm behind the shoulders`);
+  assert.ok(behind(lift) > 2 && behind(lift) < 10, `the shoulders are ${behind(lift).toFixed(0)} cm in front of the deadlift bar`);
+  assert.ok(cm(b.femL.p[1] - b.tibL.p[1]) > 14, 'the hips are well above the knees, not in a squat');
+  assert.ok(cm(b.humL.p[1] - b.femL.p[1]) > 18, 'the shoulders are well above the hips');
+});
+
+test('dumbbells start beside the legs, and a lateral raise ends level', () => {
+  for (const id of ['lateral-raise', 'biceps-curl', 'calf-raise', 'reverse-lunge']) assert.ok(lean(moment(id, 0), 'L')[1] < 13, `${id}: the arms do not hang at the sides`);
+  const top = moment('lateral-raise', 1);
+  assert.ok(Math.abs(top.props.bells[0].dir[1]) < 0.1, 'the handles are level');
+  assert.ok(Math.abs(cm(top.bones.handL.p[1] - top.bones.humL.p[1])) < 9, 'the hands are at shoulder height');
+});
+
+test('a calf raise moves the weight over the balls of the feet', () => {
+  const p = moment('calf-raise', 1);
+  assert.ok(Math.abs(cm(p.com[2] - p.bones.toeL.p[2])) < 3);
+});
+
+test('a reverse lunge plants the back foot before it drops', () => {
+  const end = moment('reverse-lunge', 1).bones.toeR.p;
+  const planted = steps.map(x => moment('reverse-lunge', x)).find(p => Math.hypot(...p.bones.toeR.p.map((v, i) => v - end[i])) < 0.002);
+  assert.ok(planted.angles.L.knee < 72, `the foot lands with the front knee already at ${planted.angles.L.knee.toFixed(0)} degrees`);
 });
 
 test('the audit catches movements a body cannot do', () => {
@@ -194,6 +257,9 @@ test('the audit catches movements a body cannot do', () => {
   // Hands so close that the forearms lean in and the wrists have to make up for it.
   const narrow = copy('pull-up'); narrow.hands.grip = 0.9;
   assert.ok(audit(body, narrow).findings.some(f => f.code === 'wrist-side'));
+  // Standing still under a press leaves the bar locked out in front of the shoulders.
+  const front = copy('overhead-press'); front.root.over = 0; front.pose.lumbar = -3; front.pose.pelvis = 0;
+  assert.ok(audit(body, front).findings.some(f => f.code === 'lockout'));
 });
 
 test('bad files are refused with a reason, and never throw', () => {

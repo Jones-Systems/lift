@@ -77,11 +77,19 @@ function legFront(bones: Bones, y: number): number {
 /** The larger of two lengths, rounded where they cross, so a bar never kinks when what holds it in front changes. */
 const larger = (a: number, b: number): number => (a + b + Math.hypot(a - b, 0.012)) / 2;
 
-/** Root of a rising or falling function on [lo, hi] by bisection. Always lands in range, even if no root exists. */
-function solve1(f: (x: number) => number, lo: number, hi: number, steps = 22): number {
-  const up = f(hi) > f(lo);
-  for (let i = 0; i < steps; i += 1) { const m = (lo + hi) / 2; if ((f(m) < 0) === up) lo = m; else hi = m; }
-  return (lo + hi) / 2;
+/**
+ * Root of a rising or falling function on [lo, hi]. Follows the slope, and halves an end that stays put, so it needs about
+ * a third of the steps of plain halving. Always lands in range: with no root it returns the end that comes closest.
+ */
+function solve1(f: (x: number) => number, lo: number, hi: number): number {
+  let a = lo, b = hi, fa = f(a), fb = f(b), side = 0;
+  if (fa * fb > 0) return Math.abs(fa) < Math.abs(fb) ? a : b;
+  for (let i = 0; i < 40 && Math.abs(b - a) > 1e-7; i += 1) {
+    const x = i % 8 === 7 ? (a + b) / 2 : (a * fb - b * fa) / (fb - fa || 1), fx = f(x);
+    if (Math.abs(fx) < 1e-6) return x;
+    if (fx * fb > 0) { b = x; fb = fx; if (side < 0) fa /= 2; side = -1; } else { a = x; fa = fx; if (side > 0) fb /= 2; side = 1; }
+  }
+  return (a + b) / 2;
 }
 
 /**
@@ -107,6 +115,8 @@ export function createClip(body: Body, e: Exercise): Clip {
   const straight = body.arm.L.upper + len(sub(body.arm.L.elbow, body.arm.L.grip)) - 0.003;
   // Last straight-arm drops, reused only as a first guess within one pose.
   const reach: Record<number, number | undefined> = {};
+  // How far behind the shoulders a hanging bar may be drawn back toward the legs.
+  const behind = 'behind' in h ? h.behind ?? 0.12 : 0.12;
   const barDir: Vec = 'underhand' in h && h.underhand ? [-1, 0, 0] : [1, 0, 0];
   const elbows = e.elbows ?? [[0.5, 0, -1], [0.5, 0, -1]];
   const ch = (name: keyof Exercise['pose'], d: number, fallback = 0) => read(e.pose[name], d, fallback);
@@ -135,7 +145,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     // The unknown is only how far below or above the shoulder the bar is; everything else follows from that.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - 0.12), mid[2] - 0.03)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - behind), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
@@ -230,7 +240,7 @@ export function createClip(body: Body, e: Exercise): Clip {
       }
       return { bones, palm: z };
     };
-    const pitch = (d: number, palm: number | null) => solve1((x) => measure(body, build(x, d, palm).bones, 'L').elbow - ch('elbow', d), 58, 94, 18);
+    const pitch = (d: number, palm: number | null) => solve1((x) => measure(body, build(x, d, palm).bones, 'L').elbow - ch('elbow', d), 58, 94);
     const palm = build(pitch(0, null), 0, null).palm;
     return (d: number): Solvedish => ({ bones: build(pitch(d, palm), d, palm).bones, props: NO_PROPS });
   };
@@ -238,13 +248,23 @@ export function createClip(body: Body, e: Exercise): Clip {
   // Hanging: hands fixed on the bar, body raised until the elbows reach their channel.
   const hanging = () => {
     const bar: Vec = [0, body.rest.humL[1] + straight + 0.16, 0.12];
-    const build = (y: number, d: number): Bones => {
-      const bones = solveTrunk(body, [0, y, bar[2] - 0.1 - 0.05 * d], trunkAt(d));
+    const place = (y: number, z: number, d: number): Bones => {
+      const bones = solveTrunk(body, [0, y, z], trunkAt(d));
       for (const S of SIDES) solveLegAngles(body, bones, S, ch('hip', d), ch('abduction', d), ch('knee', d), ch('ankle', d, -20));
       grab(bones, bar, d);
       return bones;
     };
+    // Nothing but the hands holds a hanging body, so its weight settles straight below the bar. Moving the pelvis moves
+    // nearly all of that weight with it, so a few corrections land it.
+    let z = 0;
+    const build = (y: number, d: number): Bones => {
+      let bones = place(y, z, d);
+      for (let i = 0; i < 8; i += 1) { const off = bar[2] - centreOfMass(body, bones)[2]; if (Math.abs(off) < 1e-6) break; z += off * 1.05; bones = place(y, z, d); }
+      return bones;
+    };
     return (d: number): Solvedish => {
+      // Kept only from one try to the next within this pose, so a pose never depends on the one drawn before it.
+      z = bar[2] - 0.1;
       const y = solve1((v) => measure(body, build(v, d), 'L').elbow - ch('elbow', d), body.rest.pelvis[1] - 0.05, body.rest.pelvis[1] + bar[1] - body.rest.humL[1] - 0.05);
       return { bones: build(y, d), props: { ...NO_PROPS, fixedBar: bar } };
     };
