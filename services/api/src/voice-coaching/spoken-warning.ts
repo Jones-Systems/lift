@@ -123,13 +123,17 @@ function stopFor(symptoms: ReadonlySet<Symptom>): string | null {
   return length(stop.message) <= spokenLimit ? stop.message : shorten(symptoms, stop.route);
 }
 
-/** The fixed reply for warnings the model named, or null when it coached instead. Its own wording is never used. */
-export function namedStop(reply: string): string | null {
-  const text = reply.trim();
-  if (!text.toUpperCase().startsWith(prefix)) return null;
-  const names = (text.toLowerCase().match(/[a-z_]+/g) ?? []).filter(name => Object.hasOwn(nameable, name)) as Symptom[];
+/** Reads the model's reply. `stop` is the fixed wording for any sign it named; its own wording is never used.
+ * `coaching` is false when the reply is only warning syntax, such as "WARNING: NONE", and must not be read aloud. */
+export function readWarning(reply: string): { stop: string | null; coaching: boolean } {
+  const text = reply.toLowerCase();
+  const names = (text.match(/[a-z]+(?:_[a-z]+)+/g) ?? []).filter(name => Object.hasOwn(nameable, name)) as Symptom[];
+  if (names.length) return { stop: stopFor(new Set(names)), coaching: false };
+  const rest = /^[^a-z]*warnings?\b(.*)$/s.exec(text)?.[1];
+  const none = /^[^a-z]*(?:none|no|nothing|n\/a|no warnings?|no signs?)[^a-z]*$/;
+  if (rest === undefined ? none.test(text) : none.test(rest) || !/[a-z]/.test(rest)) return { stop: null, coaching: false };
   // A warning with no usable name still pauses training.
-  return stopFor(new Set(names.length ? names : ['new_or_unusual' as const]));
+  return rest === undefined ? { stop: null, coaching: true } : { stop: stopFor(new Set(['new_or_unusual' as const])), coaching: false };
 }
 
 /** Fallback for when the model cannot answer. It recognizes common wording only and misses indirect descriptions. */

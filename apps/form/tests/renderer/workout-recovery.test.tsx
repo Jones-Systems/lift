@@ -197,5 +197,8 @@ test('an unset weight asks the person to find one and says how, until the first 
   expect(screen.getByTestId('a-workout-target')).toHaveTextContent(/choose your weight/);
   expect(screen.getByTestId('a-workout-start-guide')).toHaveTextContent(START_GUIDE.weight);
   await press('a-workout-primary');
+  expect(screen.getByTestId('a-workout-start-guide')).toBeTruthy(); // 0 kg is not a chosen weight, so nothing was saved
+  await fireEvent.press(screen.getByRole('button', { name: 'Increase Weight, kg' }));
+  await press('a-workout-primary');
   expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
 });

@@ -437,7 +437,7 @@ function editable(reply: (receipt: ChangeReceipt, attempt: number) => unknown = 
     : { status: 'undone', changeId: body.changeId, planId: plan.id, fromRevision: 5, toRevision: 6 }, ++attempts));
   const refresh = jest.fn();
   const props = { ...f.props, plan: original, changesEnabled: true, onPlanChanged: refresh,
-    exercises: [...f.props.exercises, { id: 'squat', name: 'Squat' }, { id: 'bridge', name: 'Bridge' }] };
+    exercises: [...f.props.exercises, { id: 'squat', name: 'Squat' }, { id: 'bridge', name: 'Bridge', loadLabel: 'Bodyweight' }] };
   return { ...f, props, refresh };
 }
 
@@ -583,7 +583,7 @@ test('Basic reviews all targets before separate consent, keeps Undo through a re
   expect(screen.getByText('3 sets · 8–10 reps · 15 kg')).toBeTruthy();
   expect(screen.getByText('Added')).toBeTruthy();
   expect(screen.getByText('New · 2. Bridge')).toBeTruthy();
-  expect(screen.getByText('2 sets · 10 reps · 0 kg')).toBeTruthy();
+  expect(screen.getByText('2 sets · 10 reps · body weight')).toBeTruthy();
   expect(screen.getByText('Keeps your goal within the available time.')).toBeTruthy();
   expect(screen.getByText('Duration and effort are estimates.')).toBeTruthy();
   expect(calls).toHaveLength(2);

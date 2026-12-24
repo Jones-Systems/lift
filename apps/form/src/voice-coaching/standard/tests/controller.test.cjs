@@ -455,6 +455,17 @@ test('unsettled audio may retain review but cannot play or change accounting int
   }
 });
 
+test('a fixed safety reply is played once even when accounting is unclear, which is still reported', async () => {
+  for (const accounting of ['unknown', 'unresolved']) {
+    const result = { ...success(), accounting, review: { transcript: 'synthetic', reply: 'Stop exercising. Call local emergency services now. Do not drive yourself.' } };
+    const f = fixture({ turn: () => result });
+    await f.consumer.start(); await f.consumer.finishAndSend();
+    assert.equal(count(f, 'play'), 1); assert.equal(f.consumer.snapshot().phase, 'unknown');
+    assert.equal(f.consumer.snapshot().accounting, accounting); assert.equal(f.consumer.snapshot().failure, 'accounting_unresolved');
+    await f.consumer.stop('user_stop');
+  }
+});
+
 test('absent, malformed or throwing optional review is unavailable without leaking text or rewriting valid outcome', async () => {
   const throwing = success();
   Object.defineProperty(throwing, 'review', { get() { throw new Error('private review getter'); } });

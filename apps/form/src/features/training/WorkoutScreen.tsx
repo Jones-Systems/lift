@@ -83,6 +83,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const baseKg = last?.weightKg ?? target.targetKg;
   const current = draft && draft.occurrenceId === occurrence.id ? draft : { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
   const next = occurrences[index + 1];
+  // An unset weight must be chosen, or the first set would be saved as 0 kg.
+  const needsWeight = !!exercise && loadKind(exercise.loadLabel) === 'weight' && target.targetKg === 0 && !last && current.weightKg === 0;
 
   const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
@@ -101,7 +103,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     if (!active) return null;
     if (reachedTarget && next) return { label: `Next: ${exercises[next.exerciseId]?.name ?? 'Movement'}`, onPress: () => focus(next.id) };
     if (reachedTarget) return { label: 'Finish workout', onPress: () => setFinishOpen(true) };
-    return { label: TC.confirm, onPress: logSet, disabled: finishUnresolved };
+    return { label: TC.confirm, onPress: logSet, disabled: finishUnresolved || needsWeight };
   })();
 
   const stepReps = (d: -1 | 1) => setDraft({ ...current, reps: Math.min(100, Math.max(0, current.reps + d)) });

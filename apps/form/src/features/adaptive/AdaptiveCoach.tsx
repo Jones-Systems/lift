@@ -3,7 +3,8 @@ import type { AdaptiveDecision, AdaptiveOption, AdaptiveRequest } from '../../..
 import type { Account, AppMode, Exercise, Plan, Preferences, Profile, StoredPlan } from '../../api/domain';
 import { ApiError, type AuthAttemptGuard } from '../../api/transport';
 import { Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Section, Stack, Subtitle, Title, Txt } from '../shared/ui';
-import { loadLabel, plural, repsRange } from '../training/model';
+import { plural, repsRange } from '../training/model';
+import { targetLoad } from '../shared/copy';
 import { CheckIn, Summary, WarningChoices } from './CheckIn';
 import { ChangeConfirmation, ReviewChanges } from './PlanChange';
 import { readReply, type ChangeCommand, type Choice, type Offer, type Reply, type Selection } from './replies';
@@ -18,7 +19,7 @@ export type AdaptiveCoachProps = Readonly<{
   };
   appMode: AppMode;
   plan: StoredPlan | null;
-  exercises: readonly Pick<Exercise, 'id' | 'name'>[];
+  exercises: readonly (Pick<Exercise, 'id' | 'name'> & Partial<Pick<Exercise, 'loadLabel'>>)[];
   workoutState: 'checking' | 'unavailable' | 'active' | 'idle';
   sessionGeneration: string;
   isCurrentSession(): boolean;
@@ -138,6 +139,7 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
     return () => { owner.current = null; };
   }, [state]);
   const names = new Map(exercises.map(item => [item.id, item.name]));
+  const loads = new Map(exercises.map(item => [item.id, item.loadLabel]));
   const { request } = state;
   const current = (expected: State) => owner.current === expected && isCurrentSession();
   const report = (value: Warning) => {
@@ -195,7 +197,7 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
   }
   if (state.step === 'review' && onApply) {
     return <ReviewChanges plan={plan} option={state.option} limitations={state.offer.limitations}
-      unit={account.preferences.loadUnit} names={names} onWarning={report}
+      unit={account.preferences.loadUnit} names={names} loads={loads} onWarning={report}
       onKeep={() => { if (current(state)) transition({ step: 'result', request, reply: state.offer }); }}
       onApply={() => {
         if (current(state) && safeCheckIn(request)) onApply({ request, decision: state.decision }, plan, state.option);
@@ -225,14 +227,14 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
           ? <PlainAction label="Correct answers" onPress={() => { if (current(state)) transition({ step: 'edit', request }); }} />
           : <Txt>This check-in has reached its update limit.</Txt>}
       </Section>
-      {offer && <Suggestions offer={offer} names={names} appMode={appMode} unit={account.preferences.loadUnit}
+      {offer && <Suggestions offer={offer} names={names} loads={loads} appMode={appMode} unit={account.preferences.loadUnit}
         decide={decision => void send(request, { offer, decision })} />}
     </Screen>
   );
 }
 
-function Suggestions({ offer, names, appMode, unit, decide }: {
-  offer: Offer; names: ReadonlyMap<string, string>; appMode: AppMode; unit: Preferences['loadUnit'];
+function Suggestions({ offer, names, loads, appMode, unit, decide }: {
+  offer: Offer; names: ReadonlyMap<string, string>; loads: ReadonlyMap<string, string | undefined>; appMode: AppMode; unit: Preferences['loadUnit'];
   decide: (decision: AdaptiveDecision) => void;
 }) {
   const { proposalId, recommended, alternatives } = offer;
@@ -254,7 +256,7 @@ function Suggestions({ offer, names, appMode, unit, decide }: {
             <Stack key={item.id} gap="s4">
               <Txt role="bodyStrong">{names.get(item.exerciseId) ?? item.exerciseId}</Txt>
               {appMode === 'advanced' && <Txt tone="secondary">
-                {`${plural(item.setTarget, 'set', 'sets')} · ${repsRange(item.repMin, item.repMax)} · ${loadLabel(item.targetKg, unit)}`}
+                {`${plural(item.setTarget, 'set', 'sets')} · ${repsRange(item.repMin, item.repMax)} · ${targetLoad(item.targetKg, unit, loads.get(item.exerciseId))}`}
               </Txt>}
             </Stack>
           ))}

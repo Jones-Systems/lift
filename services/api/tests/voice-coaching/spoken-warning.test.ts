@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGroundedCompletionPreparation } from '../../src/voice-coaching/grounded-preparation.js';
-import { namedStop, spokenStop, warningInstruction } from '../../src/voice-coaching/spoken-warning.js';
+import { readWarning, spokenStop, warningInstruction } from '../../src/voice-coaching/spoken-warning.js';
 
 type Binding = NonNullable<Parameters<typeof createGroundedCompletionPreparation>[0]>;
 const names = [...warningInstruction.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map(match => match[0]);
@@ -9,12 +9,16 @@ const names = [...warningInstruction.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map(ma
 test('every nameable warning has a fixed stop short enough to speak', () => {
   assert.equal(names.length, 16);
   for (const a of names) for (const b of names) {
-    const stop = namedStop(`WARNING: ${a}, ${b}`)!;
+    const stop = readWarning(`WARNING: ${a}, ${b}`).stop!;
     assert.match(stop, /^(?:Stop|Pause training)/);
     assert.ok(Array.from(stop).length <= 200, `${a} ${b}`);
   }
-  assert.match(namedStop('warning: something else')!, /healthcare professional/);
-  assert.equal(namedStop('Nice work. Rest a minute.'), null);
+  assert.match(readWarning('warning: something else').stop!, /healthcare professional/);
+  for (const text of ['**WARNING:** fainted_during_exercise', 'WARNING fainted_during_exercise', 'fainted_during_exercise'])
+    assert.match(readWarning(text).stop!, /emergency services now/, text);
+  for (const text of ['NONE', 'WARNING: NONE', '**Warning:** no signs.', 'WARNING:'])
+    assert.deepEqual(readWarning(text), { stop: null, coaching: false }, text);
+  for (const text of ['Nice work. Rest a minute.', 'No, keep the same weight.']) assert.deepEqual(readWarning(text), { stop: null, coaching: true }, text);
 });
 
 test('the fallback catches common wording and leaves ordinary training talk alone', () => {

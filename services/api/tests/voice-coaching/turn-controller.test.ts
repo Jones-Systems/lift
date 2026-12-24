@@ -933,9 +933,27 @@ test('without matching research any reply other than a warning is discarded', as
   }
 });
 
+test('warning syntax is never read aloud, and an unusable or screening-only reply falls back to the wording rules', async () => {
+  const fainted = 'I passed out on that last set';
+  for (const [value, screenOnly] of [['WARNING: NONE', false], ['NONE', true], ['**WARNING:** fainted_during_exercise', false]] as const) {
+    const turn = warned(fainted, { kind: 'succeeded', value }, screenOnly);
+    assert.equal((await turn.run()).outcome.kind, 'succeeded'); assert.deepEqual(turn.spoken, [emergency]);
+  }
+  const plain = warned('What now?', { kind: 'succeeded', value: 'WARNING: NONE' });
+  assert.equal((await plain.run()).outcome.kind, 'not_dispatched'); assert.deepEqual(plain.spoken, []);
+});
+
+test('a session that ends during preparation leaves no unclear usage, even when the words match a warning', async () => {
+  const f = fixture();
+  const result = await createStandardTurnController({ ...f, prepareCompletion: async () => { f.expire(); throw new Error('gap'); },
+    provider: { ...f.provider, async transcribe() { return { kind: 'succeeded', value: 'I passed out on that last set' }; } } }).run(f.scope, audio());
+  assert.deepEqual(result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
+});
+
 test('common warning wording still gets a reply when the model or its preparation fails', async () => {
   const failed = await warned('My chest feels tight and it hurts, should I do the next set?', { kind: 'unknown', reason: 'timeout' }).run();
   assert.equal(failed.review!.reply, emergency);
+  assert.equal(failed.accounting, 'unknown'); assert.equal(failed.outcome.kind, 'succeeded', 'unclear accounting must not silence it');
   const f = fixture(); const spoken: string[] = [];
   const result = await createStandardTurnController({ ...f, prepareCompletion: async () => { throw new Error('gap'); }, provider: { ...f.provider,
     async transcribe() { return { kind: 'succeeded', value: 'I passed out on that last set' }; },

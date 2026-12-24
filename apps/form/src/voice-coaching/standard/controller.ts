@@ -237,12 +237,17 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
           result.outcome.kind === 'unknown' ? 'unknown' : 'failed');
           return;
         }
-        if (result.accounting !== 'settled') { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
+        // The server's fixed safety replies all open this way. They are played even when accounting is unclear, then it is reported.
+        const settled = result.accounting === 'settled';
+        if (!settled && !/^(?:Stop|Pause training)\b/.test(acceptedReview?.reply ?? '')) {
+          await finishFailure(op, 'accounting_unresolved', 'unknown'); return;
+        }
         const speech = new Blob([new Uint8Array(result.outcome.value.audio).buffer], { type: 'audio/wav' });
         publish({ ...state, phase: 'playing' });
         assertCurrent(op);
         await op.handle!.play(speech);
         assertCurrent(op);
+        if (!settled) { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
         publish({ ...state, phase: 'completed' });
       } catch {
         if (op.cleanup) { await op.cleanup; return; }

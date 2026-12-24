@@ -283,7 +283,7 @@ function MovementSheet({ editing, name, previousKg, loadUnit, onClose, onSave, o
         <StepperField label="Sets" value={String(item.setTarget)} testID="a-move-sets"
           onStep={(d) => update({ setTarget: Math.min(20, Math.max(1, item.setTarget + d)) })} />
       </Fields>
-      {previousKg !== null && previousKg !== item.targetKg ? <Txt role="meta" tone="secondary">{`Was ${loadText(previousKg, loadUnit)}.`}</Txt> : null}
+      {previousKg !== null && previousKg > 0 && previousKg !== item.targetKg ? <Txt role="meta" tone="secondary">{`Was ${loadText(previousKg, loadUnit)}.`}</Txt> : null}
     </Sheet>
   );
 }

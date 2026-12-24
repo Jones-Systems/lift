@@ -1,5 +1,5 @@
 import type { CoachingRequestScope, ProviderOutcome } from './contracts.js';
-import { namedStop, spokenStop } from './spoken-warning.js';
+import { readWarning, spokenStop } from './spoken-warning.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import type {
   StandardAudioInput, StandardOutcome, StandardProvider, StandardProviderMetadata, StandardSpeech, StandardTextInput,
@@ -171,9 +171,9 @@ export function createStandardTurnController(options: Readonly<{
       // Permits are ordered, so speech needs the completion permit even though no completion is sent.
       function skipCompletion(): ProviderOutcome<never> | null {
         const index = standardTurnStages.indexOf('complete');
+        try { current(scope); } catch { return { kind: 'not_dispatched', reason: 'scope_not_current' }; }
         stages[index] = { stage: 'complete', permit: 'uncertain', outcome: 'not_dispatched' };
         try {
-          current(scope);
           const permit = usage.markDispatching(handle, 'complete');
           if (permit.reservationId !== handle.reservationId || permit.stage !== 'complete')
             return { kind: 'not_dispatched', reason: 'usage_permit_mismatch' };
@@ -199,6 +199,7 @@ export function createStandardTurnController(options: Readonly<{
       const transcript = await dispatch('transcribe', () => provider.transcribe(scope, input));
       let outcome: ProviderOutcome<StandardSpeech>;
       let review: StandardTurnReview | undefined;
+      let stop: string | null = null;
       if (transcript.kind !== 'succeeded') {
         outcome = transcript;
       } else {
@@ -207,15 +208,19 @@ export function createStandardTurnController(options: Readonly<{
         const reply = prepared.kind === 'succeeded'
           ? await dispatch('complete', () => provider.complete(scope, Object.freeze({ text: prepared.value.text }))) : prepared;
         // The model may name a warning sign. The words always come from the app's own rules.
-        const stop = reply.kind === 'succeeded' ? namedStop(reply.value) : spokenStop(transcript.value);
-        if (stop) {
+        const named = reply.kind === 'succeeded' ? readWarning(reply.value) : null;
+        const screened = prepared.kind === 'succeeded' && prepared.value.screenOnly;
+        // A usable coaching reply means the model read the transcript and found no sign. Otherwise the wording rules decide.
+        const warning = named?.stop ?? (named?.coaching && !screened ? null : spokenStop(transcript.value));
+        stop = warning;
+        if (warning) {
           // Kept in the review even if speech or accounting then fails.
-          review = Object.freeze({ transcript: transcript.value, reply: stop });
+          review = Object.freeze({ transcript: transcript.value, reply: warning });
           const permitted = prepared.kind === 'succeeded' ? null : skipCompletion();
-          outcome = permitted ?? await dispatch('synthesize', () => provider.synthesize(scope, { text: stop }));
+          outcome = permitted ?? await dispatch('synthesize', () => provider.synthesize(scope, { text: warning }));
         } else if (reply.kind !== 'succeeded') {
           outcome = reply;
-        } else if (prepared.kind === 'succeeded' && prepared.value.screenOnly) {
+        } else if (screened || !named?.coaching) {
           outcome = { kind: 'not_dispatched', reason: 'completion_preparation_failed' };
         } else {
           review = Object.freeze({ transcript: transcript.value, reply: reply.value });
@@ -258,7 +263,8 @@ export function createStandardTurnController(options: Readonly<{
         outcome = { kind: 'unknown', reason: 'scope_not_current' };
         review = undefined;
       }
-      if (outcome.kind === 'succeeded' && accounting !== 'settled') {
+      // Unclear accounting must not silence a safety reply. Nothing else is spoken without settled accounting.
+      if (outcome.kind === 'succeeded' && accounting !== 'settled' && !stop) {
         outcome = { kind: 'unknown', reason: accounting === 'unresolved' ? 'usage_accounting_unresolved' : 'usage_accounting_unknown' };
       }
       return { outcome, accounting, ...(review ? { review } : {}) };

@@ -466,6 +466,9 @@ test('An effort label never outranks the current plan. Heavier or longer options
   }
   refused('progress', { targetKg: 30 }, 'load_jump');
   refused('progress', { setTarget: 5 }, 'load_jump');
+  refused('progress', { repMax: 100 }, 'load_jump');
+  refused('progress', { targetKg: 0 }, 'load_jump');
+  refused('steady', { targetKg: 0, repMax: 100 }, 'effort_label_mismatch');
   refused('progress', { targetKg: 7, setTarget: 4 }, 'load_jump');
   for (const step of [{ targetKg: 8 }, { setTarget: 4 }, { repMax: 10 }]) assert.equal(offer('progress', step).status, 'proposed');
 });
