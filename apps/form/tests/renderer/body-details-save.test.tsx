@@ -5,9 +5,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import type { Preferences, Profile } from '../../src/api/domain';
 import { ApiError } from '../../src/api/transport';
 import type { SaveResult } from '../../src/features/contract';
-import {
-  BodySheet, bodyOutcomeReport, recoverBodyDetails, saveBodyDetails, type BodySaveOutcome,
-} from '../../src/features/account/AccountScreens';
+import { BodySheet } from '../../src/features/account/AccountScreens';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 
 // The body editor saves in two phases (units, then measurements) and reports partial and unconfirmed outcomes separately.
@@ -43,67 +41,6 @@ function ports(prefs: (changes: Partial<Preferences>) => Promise<SaveResult<Pref
   return { savePreferences: jest.fn(prefs), saveProfile: jest.fn(prof) };
 }
 
-describe('saveBodyDetails keeps the unit and measurement outcomes apart', () => {
-  const units = { heightUnit: 'ft-in', loadUnit: 'lb' } as const;
-  const measurements = { heightCm: 172.7, weightKg: 69.9 };
-
-  test('an unknown unit result is never flattened into a failure: nothing else is sent and the exact retry is kept', async () => {
-    const exactRetry = jest.fn(async (): Promise<SaveResult<Preferences>> => savedPrefs(units));
-    const p = ports(async () => ({ status: 'unknown', retry: exactRetry }));
-    const outcome = await saveBodyDetails(units, measurements, p);
-    expect(outcome).toMatchObject({ phase: 'units', status: 'unknown', units, measurements });
-    expect(outcome.phase === 'units' && outcome.status === 'unknown' && outcome.retry).toBe(exactRetry);
-    expect(p.saveProfile).not.toHaveBeenCalled();
-    const recovered = await recoverBodyDetails(outcome, p);
-    expect(exactRetry).toHaveBeenCalledTimes(1);
-    expect(p.savePreferences).toHaveBeenCalledTimes(1);
-    expect(p.saveProfile).toHaveBeenCalledWith(measurements);
-    expect(recovered).toEqual({ phase: 'complete', unitsSaved: units });
-  });
-
-  test('units saved but measurements unknown: the profile retry is replayed and the units are never resent', async () => {
-    const profileRetry = jest.fn(async (): Promise<SaveResult<Profile>> => savedProfile(measurements));
-    const p = ports(async changes => savedPrefs(changes), async () => ({ status: 'unknown', retry: profileRetry }));
-    const outcome = await saveBodyDetails(units, measurements, p);
-    expect(outcome).toMatchObject({ phase: 'measurements', status: 'unknown', unitsSaved: units });
-    expect(bodyOutcomeReport(outcome as Exclude<BodySaveOutcome, { phase: 'complete' }>).units)
-      .toEqual({ tone: 'success', message: 'Units: saved as feet and pounds' });
-    await recoverBodyDetails(outcome, p);
-    expect(profileRetry).toHaveBeenCalledTimes(1);
-    expect(p.savePreferences).toHaveBeenCalledTimes(1);
-    expect(p.saveProfile).toHaveBeenCalledTimes(1);
-  });
-
-  test('units saved but measurements refused: Try again resends only the captured measurements', async () => {
-    let first = true;
-    const p = ports(async changes => savedPrefs(changes), async changes => {
-      if (first) { first = false; return { status: 'failed', error: refused() }; }
-      return savedProfile(changes);
-    });
-    const outcome = await saveBodyDetails(units, measurements, p);
-    expect(outcome).toMatchObject({ phase: 'measurements', status: 'failed', unitsSaved: units });
-    expect(await recoverBodyDetails(outcome, p)).toEqual({ phase: 'complete', unitsSaved: units });
-    expect(p.savePreferences).toHaveBeenCalledTimes(1);
-    expect(p.saveProfile.mock.calls).toEqual([[measurements], [measurements]]);
-  });
-
-  test('a refused or stale unit change sends no measurements; stale has no retry action', async () => {
-    const failed = await saveBodyDetails(units, measurements, ports(async () => ({ status: 'failed', error: refused() })));
-    expect(failed).toMatchObject({ phase: 'units', status: 'failed' });
-    const stale = await saveBodyDetails(units, measurements, ports(async () => ({ status: 'stale', latest: preferences() })));
-    expect(stale).toMatchObject({ phase: 'units', status: 'stale' });
-    expect(bodyOutcomeReport(stale as Exclude<BodySaveOutcome, { phase: 'complete' }>).notice.action).toBeNull();
-    expect(bodyOutcomeReport(failed as Exclude<BodySaveOutcome, { phase: 'complete' }>).measurements.message)
-      .toBe('Height and weight: not sent yet');
-  });
-
-  test('without a unit change only the measurements are written', async () => {
-    const p = ports(async changes => savedPrefs(changes));
-    expect(await saveBodyDetails(null, measurements, p)).toEqual({ phase: 'complete', unitsSaved: null });
-    expect(p.savePreferences).not.toHaveBeenCalled();
-  });
-});
-
 function renderBody(p: Ports, over: { onClose?: () => void } = {}) {
   const onClose = over.onClose ?? jest.fn();
   return render(
@@ -130,6 +67,7 @@ describe('BodySheet partial and unknown saves', () => {
     const p = ports(async () => ({ status: 'unknown', retry: exactRetry }));
     const onClose = jest.fn();
     await renderBody(p, { onClose });
+    await fireEvent.press(screen.getByLabelText('Increase Weight, kg'));
     await tap('a-edit-body-units-imperial');
     await tap('a-edit-body-save');
     expect(p.savePreferences.mock.calls).toEqual([[{ heightUnit: 'ft-in', loadUnit: 'lb' }]]);
@@ -143,7 +81,7 @@ describe('BodySheet partial and unknown saves', () => {
     await tap('a-edit-body-retry');
     expect(exactRetry).toHaveBeenCalledTimes(1);
     expect(p.savePreferences).toHaveBeenCalledTimes(1);
-    expect(p.saveProfile.mock.calls).toEqual([[{ heightCm: 170, weightKg: 70 }]]);
+    expect(p.saveProfile.mock.calls).toEqual([[{ weightKg: 70.5 }]]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -152,6 +90,7 @@ describe('BodySheet partial and unknown saves', () => {
     const p = ports(async changes => savedPrefs(changes), async () => ({ status: 'unknown', retry: profileRetry }));
     const onClose = jest.fn();
     await renderBody(p, { onClose });
+    await fireEvent.press(screen.getByLabelText('Increase Weight, kg'));
     await tap('a-edit-body-units-imperial');
     await tap('a-edit-body-save');
     expect(text('a-edit-body-units-status')).toContain('Units: saved as feet and pounds');
@@ -172,6 +111,7 @@ describe('BodySheet partial and unknown saves', () => {
     });
     const onClose = jest.fn();
     await renderBody(p, { onClose });
+    await fireEvent.press(screen.getByLabelText('Increase Weight, kg'));
     await tap('a-edit-body-units-imperial');
     await tap('a-edit-body-save');
     expect(text('a-edit-body-units-status')).toContain('Units: saved as feet and pounds');
@@ -192,5 +132,41 @@ describe('BodySheet partial and unknown saves', () => {
     expect(text('a-edit-body-units-status')).toContain('Units: changed on another device');
     expect(screen.queryByTestId('a-edit-body-retry')).toBeNull();
     expect(screen.getByTestId('a-edit-body-units-metric').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('a refused unit change sends no measurements, and Try again sends both', async () => {
+    let first = true;
+    const p = ports(async changes => {
+      if (first) { first = false; return { status: 'failed', error: refused() }; }
+      return savedPrefs(changes);
+    });
+    const onClose = jest.fn();
+    await renderBody(p, { onClose });
+    await fireEvent.press(screen.getByLabelText('Increase Weight, kg'));
+    await tap('a-edit-body-units-imperial');
+    await tap('a-edit-body-save');
+    expect(p.saveProfile).not.toHaveBeenCalled();
+    expect(text('a-edit-body-units-status')).toContain('Units: didn’t save');
+    expect(text('a-edit-body-measurements-status')).toContain('Height and weight: not sent yet');
+    await tap('a-edit-body-retry');
+    expect(p.savePreferences).toHaveBeenCalledTimes(2);
+    expect(p.saveProfile.mock.calls).toEqual([[{ weightKg: 70.5 }]]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('each save sends only what changed', async () => {
+    const units = ports(async changes => savedPrefs(changes));
+    const view = await renderBody(units);
+    await tap('a-edit-body-units-imperial');
+    await tap('a-edit-body-save');
+    expect(units.savePreferences).toHaveBeenCalledTimes(1);
+    expect(units.saveProfile).not.toHaveBeenCalled();
+    await view.unmount();
+    const height = ports(async changes => savedPrefs(changes));
+    await renderBody(height);
+    await fireEvent.press(screen.getByLabelText('Increase Height, cm'));
+    await tap('a-edit-body-save');
+    expect(height.saveProfile.mock.calls).toEqual([[{ heightCm: 171 }]]);
+    expect(height.savePreferences).not.toHaveBeenCalled();
   });
 });

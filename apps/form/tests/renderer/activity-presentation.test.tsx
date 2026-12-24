@@ -80,7 +80,8 @@ function account(): Account {
 }
 type Call = { path: string; method: string; body?: unknown; key?: string };
 function fixture(options: { calendar?: ActivityCalendar | null; calendarFailure?: boolean; pending?: ReturnType<typeof deferred<ActivityEntry>>;
-  failedDetail?: boolean; mismatch?: 'POST' | 'PATCH'; speech?: SpeechPort; sessionGeneration?: string } = {}) {
+  failedDetail?: boolean; mismatch?: 'POST' | 'PATCH'; speech?: SpeechPort; sessionGeneration?: string;
+  read?: (url: string) => unknown } = {}) {
   const calls: Call[] = [];
   let saved: ActivityEntry | null = null, current = true, keys = 0, mismatches = 0;
   const stored = new Map<string, ActivityEntry>();
@@ -91,6 +92,8 @@ function fixture(options: { calendar?: ActivityCalendar | null; calendarFailure?
     api: { async request<T>(url: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
       const path = url.split('?')[0]; calls.push({ path, method, body, key });
       let value: unknown;
+      const replaced = method === 'GET' ? options.read?.(url) : undefined;
+      if (replaced !== undefined) return replaced as T;
       if (method === 'GET') {
         if (path.endsWith('/calendar')) {
           if (options.calendarFailure) throw { status: 503, code: 'unavailable' };
@@ -486,4 +489,45 @@ test('Home asks the server nothing when the build has Activity off', async () =>
   await renderEntry(home);
   expect(request).not.toHaveBeenCalled();
   expect(entryShown()).toBe(false);
+});
+test('a streak that fails to load says so and loads on retry without rereading the day', async () => {
+  let failing = true;
+  const f = await mount({ read: url => {
+    if (!url.includes('/adherence')) return undefined;
+    if (failing) throw { status: 503, code: 'unavailable' };
+    return { policyVersion: 'activity-adherence-v1', asOf: '2026-11-13T10:00:00Z', timeZone: calendar.timeZone,
+      coverageStart: '2026-11-01', throughDate: '2026-11-12', currentPlanDays: 4, longestPlanDays: 4, satisfiedDaysInCurrentStreak: 4,
+      protectedDaysInCurrentStreak: 0, monthlyAllowance: { month: '2026-11', protectedDate: null, remaining: 1 }, days: [],
+      sourceGeneration: { activity: 1, projectionRevision: 1, legacyAvailable: false, legacy: [] } };
+  } });
+  expect(screen.getByText('Your streak didn’t load. Try again. Nothing you logged is affected.')).toBeTruthy();
+  expect(screen.getByText('Nothing logged for this day.')).toBeTruthy();
+  const days = f.calls.filter(call => call.path.endsWith('/entries')).length;
+  failing = false; await tap('Try again');
+  expect(screen.queryByText(/Your streak didn’t load/)).toBeNull();
+  expect(screen.getByText(/^4 plan days in a row/)).toBeTruthy();
+  expect(f.calls.filter(call => call.path.endsWith('/entries'))).toHaveLength(days);
+});
+test('a failed Show more keeps the loaded rows, and its retry asks for the same page', async () => {
+  let failing = true;
+  const reads: string[] = [], rows: ActivityEntry[] = [];
+  const f = await mount({ read: url => {
+    if (!url.includes('/entries?') || !rows.length) return undefined;
+    reads.push(url);
+    if (!url.includes('cursor=')) return { items: [rows[0]], nextCursor: 'page-two' };
+    if (failing) throw { status: 503, code: 'unavailable' };
+    return { items: [rows[1]], nextCursor: null };
+  } });
+  await draft(); await tap('Review'); await tap('Save activity');
+  rows.push(f.receipt(), { ...f.receipt(), id: 'entry-two', draftId: 'distinct-draft-two' });
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Activity')); });
+  await openDay();
+  await tap('Show more');
+  expect(screen.getByText('Your activity didn’t load. Try again. Nothing you logged is affected.')).toBeTruthy();
+  expect(screen.getByTestId('activity-entry-entry-one')).toBeTruthy();
+  failing = false; reads.length = 0; await tap('Try again');
+  expect(reads).toHaveLength(1); expect(reads[0]).toContain('cursor=page-two');
+  expect(screen.getByTestId('activity-entry-entry-one')).toBeTruthy();
+  expect(screen.getByTestId('activity-entry-entry-two')).toBeTruthy();
+  expect(screen.queryByText(/Your activity didn’t load/)).toBeNull();
 });

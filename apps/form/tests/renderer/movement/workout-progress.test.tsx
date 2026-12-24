@@ -183,3 +183,42 @@ test('Progress: a failed load offers a retry', async () => {
   await act(async () => {});
   expect(screen.getByText(MC.emptyTitle)).toBeTruthy();
 });
+
+test('Progress: a failed refresh keeps the last loaded scores, says so and offers a retry', async () => {
+  const { store } = fakeStore([savedFor('a-1', 'set-1'), savedFor('a-2', 'set-2')], capabilities);
+  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
+    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
+  await act(async () => {});
+  expect(screen.queryByTestId('movement-capabilities-stale')).toBeNull();
+
+  store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
+  await press('movement-recent-a-1');
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  await act(async () => {});
+  const notice = within(screen.getByTestId('movement-capabilities-stale'));
+  expect(notice.getByText(MC.capabilitiesStale)).toBeTruthy();
+  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
+  // The confirmed delete is not undone by the failed refresh.
+  expect(screen.queryByTestId('movement-recent-a-1')).toBeNull();
+  expect(screen.getByTestId('movement-recent-a-2')).toBeTruthy();
+
+  await fireEvent.press(notice.getByText(MC.tryAgain));
+  await act(async () => {});
+  expect(store.getMovementCapabilities).toHaveBeenCalledTimes(3);
+  expect(screen.queryByTestId('movement-capabilities-stale')).toBeNull();
+  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
+});
+
+test('Progress: a failed refresh never repeats an earlier empty answer', async () => {
+  const { store } = fakeStore();
+  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
+    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
+  await act(async () => {});
+  await press('movement-capabilities-start');
+  store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
+  await press('movement-close');
+  await act(async () => {});
+  expect(screen.queryByText(MC.emptyTitle)).toBeNull();
+  expect(screen.getByText(MC.capabilitiesFailed)).toBeTruthy();
+});
