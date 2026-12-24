@@ -10,7 +10,18 @@ import type { ActivityCalendar, ActivityEntry, ActivityWrite, ExerciseSnapshot }
 import { localDateAt } from '../../src/activity/drafts/dates';
 import { createActivitySession } from '../../src/integration/activitySession';
 import { createActivityRenderer } from '../../src/activity/presentation';
+import { ActivityHomeEntry } from '../../src/activity/presentation';
+import { ApiError } from '../../src/api/transport';
+import type { HomeSlotContext } from '../../src/features/contract';
+import App from '../../App';
 import { activityPresentation } from '../../src/activity/presentation/presentation';
+
+// Only the App switch tests render these; the screen tests never do.
+const mockRuntime = jest.fn((_props: object) => null), mockHome = jest.fn((_props: object) => null);
+jest.mock('../../src/FormRuntime', () => ({ FormRuntime: (props: object) => mockRuntime(props) }));
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureHandlerRootView' }));
+jest.mock('../../src/fonts', () => ({ useFormFonts: () => true }));
+jest.mock('../../src/features/training', () => ({ TrainingSlot: (props: object) => mockHome(props) }));
 
 const exercise: ExerciseSnapshot = { ref: { source: 'global', id: 'press' }, name: 'Press', description: 'Synthetic exercise', movement: null,
   measurementType: 'repetitions', kind: 'resistance', loadApplicability: 'applicable', loadLabel: 'Weight',
@@ -417,4 +428,62 @@ test.each(['renderer-activity-one', 'renderer-activity-two'])('replacement root 
   expect(screen.queryByText('old private speech')).toBeNull(); expect(next.writes()).toHaveLength(0); expect(f.writes()).toHaveLength(0);
   expect(speech.calls.starts).toEqual(['en-US']); expect(speech.calls.stops).toBe(0); expect(speech.calls.accepts).toHaveLength(0);
   expect(f.close).not.toHaveBeenCalled(); expect(next.close).not.toHaveBeenCalled();
+});
+
+function homeContext(session: string, capabilities: () => Promise<unknown>) {
+  const request = jest.fn((path: string) => { expect(path).toBe('/v1/activity/capabilities'); return capabilities(); });
+  const openActivity = jest.fn();
+  const ctx = { sessionGeneration: session, isCurrentSession: () => true, resources: { api: { request } }, openActivity } as unknown as HomeSlotContext;
+  return { ctx, request, openActivity };
+}
+const entryShown = () => (mockHome.mock.calls.at(-1)![0] as HomeSlotContext).openActivity !== undefined;
+const renderEntry = (ctx: HomeSlotContext) => render(<ActivityHomeEntry ctx={ctx} render={home => { mockHome(home); return null; }} />);
+
+test('the Activity build switch is off by default and mounts the screens only when it is 1', async () => {
+  const before = process.env.EXPO_PUBLIC_FORM_ACTIVITY;
+  try {
+    for (const [value, mounted] of [[undefined, false], ['0', false], ['1', true]] as const) {
+      if (value === undefined) delete process.env.EXPO_PUBLIC_FORM_ACTIVITY; else process.env.EXPO_PUBLIC_FORM_ACTIVITY = value;
+      mockRuntime.mockClear();
+      await render(<App />);
+      expect('renderActivity' in mockRuntime.mock.calls.at(-1)![0]).toBe(mounted);
+      await cleanup();
+    }
+  } finally {
+    if (before === undefined) delete process.env.EXPO_PUBLIC_FORM_ACTIVITY; else process.env.EXPO_PUBLIC_FORM_ACTIVITY = before;
+  }
+});
+
+test('Home shows Activity only after the server says it is on, and remembers that for the session', async () => {
+  const reply = deferred<unknown>(), home = homeContext('entry-on', () => reply.promise);
+  await renderEntry(home.ctx);
+  expect(entryShown()).toBe(false);
+  await act(async () => { reply.resolve({}); });
+  expect(entryShown()).toBe(true);
+  await cleanup(); mockHome.mockClear();
+  await renderEntry(home.ctx);
+  expect((mockHome.mock.calls[0]![0] as HomeSlotContext).openActivity).toBe(home.openActivity);
+});
+
+test('Home hides Activity when the server has it off, but not for a passing network failure', async () => {
+  const answers: (() => Promise<unknown>)[] = [() => Promise.reject(new ApiError(503, 'activity_persistability_unavailable', 'off'))];
+  const off = homeContext('entry-off', () => answers.at(-1)!());
+  await renderEntry(off.ctx);
+  expect(off.request).toHaveBeenCalledTimes(1);
+  expect(entryShown()).toBe(false);
+  await cleanup();
+  answers.push(() => Promise.reject(new ApiError(0, 'network_unavailable', 'offline')));
+  await renderEntry(off.ctx);
+  expect(entryShown()).toBe(false);
+  await cleanup();
+  await renderEntry(homeContext('entry-offline', () => Promise.reject(new ApiError(0, 'network_unavailable', 'offline'))).ctx);
+  expect(entryShown()).toBe(true);
+});
+
+test('Home asks the server nothing when the build has Activity off', async () => {
+  const { ctx, request } = homeContext('entry-disabled', () => Promise.resolve({}));
+  const { openActivity: _off, ...home } = ctx;
+  await renderEntry(home);
+  expect(request).not.toHaveBeenCalled();
+  expect(entryShown()).toBe(false);
 });

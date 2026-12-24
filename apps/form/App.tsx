@@ -7,7 +7,7 @@ import { useFormFonts } from './src/fonts';
 import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
 import { SettingsSlot } from './src/settings';
-import { createActivityRenderer } from './src/activity/presentation';
+import { ActivityHomeEntry, createActivityRenderer } from './src/activity/presentation';
 import { TrainingSlot } from './src/features/training';
 
 const membership = Platform.OS === 'ios' ? membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP) : null;
@@ -43,10 +43,11 @@ export default function App() {
         {...(membership ? { renderMembership, wrapMembership } : {})}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
         accountClosure={__DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined}
-        renderActivity={renderActivity}
+        {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
-        renderHome={ctx => <TrainingSlot {...ctx} adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
-          adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />}
+        renderHome={ctx => <ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
+          adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
+          adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />} />}
       />) : <View style={styles.fill} />}
     </SafeAreaProvider>
   );

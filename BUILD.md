@@ -305,9 +305,9 @@ Not declared, because the default release does not send them: photos or videos
 (dictation is transcribed on the device), manual body measurements (kept for the
 session), purchases, product interaction, diagnostics and advertising data.
 Recheck both tables before setting `EXPO_PUBLIC_FORM_MEMBERSHIP`,
-`EXPO_PUBLIC_FORM_GUIDED_PHOTOS`, `EXPO_PUBLIC_FORM_ADAPTIVE_COACH` or
-`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES`, and before mounting Coach, voice coaching,
-Community, Activity or Apple Health.
+`EXPO_PUBLIC_FORM_GUIDED_PHOTOS`, `EXPO_PUBLIC_FORM_ADAPTIVE_COACH`,
+`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES` or `EXPO_PUBLIC_FORM_ACTIVITY`, and before
+mounting Coach, voice coaching, Community or Apple Health.
 
 ## Synthetic installed-app journeys
 
