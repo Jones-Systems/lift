@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
-import { afterEach, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import App from '../../App';
 import type { Account, Plan } from '../../src/api/domain';
@@ -18,7 +18,12 @@ jest.mock('../../src/FormRuntime', () => {
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
 jest.mock('../../src/fonts', () => ({ useFormFonts: () => true }));
 
-afterEach(async () => { await cleanup(); mockResources = undefined; });
+const buildSwitch = process.env.EXPO_PUBLIC_FORM_NEW_PLAN;
+const setSwitch = (value: string | undefined) => {
+  if (value === undefined) delete process.env.EXPO_PUBLIC_FORM_NEW_PLAN; else process.env.EXPO_PUBLIC_FORM_NEW_PLAN = value;
+};
+beforeEach(() => setSwitch('1'));
+afterEach(async () => { await cleanup(); mockResources = undefined; setSwitch(buildSwitch); });
 
 const origin = 'https://form.renderer.invalid', at = '2026-01-02T12:00:00.000Z';
 const planNamed = (id: string, name: string, updatedAt = at): Plan => ({ id, name, minutes: 30, revision: 1, archived: false, createdAt: at, updatedAt,
@@ -89,6 +94,18 @@ async function openApp(backend: ReturnType<typeof server>) {
   await settle();
 }
 const openReview = async (backend: ReturnType<typeof server>) => { await openApp(backend); await press('a-entry-context-review'); };
+
+test('Today hides the new plan entry by default', async () => {
+  setSwitch(undefined);
+  await openApp(server());
+  expect(screen.getByText('Morning session')).toBeTruthy();
+  expect(screen.queryByTestId('a-entry-context-review')).toBeNull();
+});
+
+test('Today shows the new plan entry when the build switch is 1', async () => {
+  await openApp(server());
+  expect(screen.getByTestId('a-entry-context-review')).toBeTruthy();
+});
 
 test('Today opens the details a plan is built from, and Make my plan saves one plan that opens and reaches Today', async () => {
   const backend = server();

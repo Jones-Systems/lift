@@ -19,6 +19,8 @@ const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, chi
   </MembershipHost>
 );
 const renderActivity = createActivityRenderer();
+const renderContextConfirmation: FormAccountAppProps['renderContextConfirmation'] = ctx =>
+  <ContextReviewScreen key={ctx.sessionGeneration} ctx={ctx} />;
 
 // The shell ends the visit when this identity changes, so it must stay stable across renders.
 const renderAccountSecurity: FormAccountAppProps['renderAccountSecurity'] = ctx =>
@@ -51,7 +53,7 @@ export default function App() {
         accountClosure={__DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined}
         {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
-        renderContextConfirmation={ctx => <ContextReviewScreen key={ctx.sessionGeneration} ctx={ctx} />}
+        {...(process.env.EXPO_PUBLIC_FORM_NEW_PLAN === '1' ? { renderContextConfirmation } : {})}
         renderAccountSecurity={renderAccountSecurity}
         renderHome={ctx => <ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
           adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
