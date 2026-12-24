@@ -5,7 +5,7 @@
 // position no body can take, and the bar would have to fly there.
 import type { Body } from './body';
 import { parseExercise, type Exercise } from './exercise';
-import { compileTrack, phaseAt, sampleTrack, type Phase, type Track } from './track';
+import { compileTrack, EXTRA, phaseAt, sampleTrack, STRIDE, type Phase, type Track } from './track';
 
 export type PlayerFrame = { /** Goes up once per new pose. Views compare it to know whether to redraw. */ version: number; row: Float32Array; t: number; rep: number; phase: Phase; depth: number; track: Track | null; /** How much of the figure to show: 1 in normal play, 0 at the moment one exercise gives way to the next. */ opacity: number };
 export type PlayerOptions = { cache?: number; /** Whole change of exercise, out and in. 0 cuts straight across. */ changeMs?: number; onError?: (id: string, errors: string[]) => void };
@@ -29,7 +29,7 @@ export class MotionPlayer {
   constructor(body: Body, options: PlayerOptions = {}) {
     this.body = body;
     this.options = { cache: Math.max(1, options.cache ?? 4), changeMs: Math.max(0, options.changeMs ?? 420), onError: options.onError };
-    const row = body.names.length * 7 + 23;
+    const row = body.names.length * STRIDE + EXTRA;
     this.frame = { version: 0, row: new Float32Array(row), t: 0, rep: 0, phase: 'start', depth: 0, track: null, opacity: 1 };
   }
 

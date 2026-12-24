@@ -149,6 +149,16 @@ test('a loaded bar bends, and its plates never sink into the floor', () => {
   }
 });
 
+test('the player hands on every number a view draws from', () => {
+  for (const id of ids) {
+    const player = new MotionPlayer(body);
+    player.load(files[id]); player.seek(0.4);
+    const { row, track } = player.frame, direct = new Float32Array(track.row);
+    sampleTrack(track, player.frame.t, direct);
+    assert.deepEqual(row, direct, `${id}: the live pose lost part of its row`);
+  }
+});
+
 test('the audit catches movements a body cannot do', () => {
   const far = copy('reverse-lunge');
   far.feet.rear.back = [[0, 0], [0.3, 1.2], [1, 1.2]];
