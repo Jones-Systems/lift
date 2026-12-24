@@ -184,14 +184,18 @@ test('a reached limit reports when coaching resets, and an unhelpful usage reply
   const rows = [[() => json(usage), 2_000], [() => json(reset), undefined, true], [() => json({ ...usage, metrics: null }), undefined],
     [() => json({ ...usage, metrics: left('0') }), undefined], [() => json({ ...usage, period: null }), undefined], [() => json({ ...usage, serverTimeMs: 2_000 }), undefined],
     [() => json({ ...usage, period: { endMs: '2000' } }), undefined], [() => new Response('{}', { status: 404 }), undefined],
-    [() => { throw new TypeError('network down'); }, undefined]];
-  for (const [reply, expected, available] of rows) {
+    [() => { throw new TypeError('network down'); }, undefined],
+    // An unfinished question holds the last request: this month is not used up.
+    [() => json({ ...usage, metrics: { coach_messages: { limit: 3, settled: 2, reserved: 1, unknown: 0, remaining: 0 } } }), undefined, undefined, true],
+    [() => json({ ...usage, metrics: { coach_messages: { limit: 3, settled: 0, reserved: 1, unknown: 2, remaining: 0 } } }), undefined, undefined, true],
+    [() => json({ ...usage, metrics: { coach_messages: { limit: 3, settled: 3, reserved: 0, unknown: 0, remaining: 0 } } }), 2_000]];
+  for (const [reply, expected, available, held] of rows) {
     const urls = [], f = await fixture(async (_init, url) => { urls.push(new URL(url).pathname);
       return url.endsWith('/v1/usage') ? reply() : new Response(codec.encodeResult(refused)); });
     const turn = await createStandardCoachingTransport(f.api, { limits, deadlineMs }).run(input());
     assert.deepEqual(urls, ['/v1/coaching/standard/turn', '/v1/usage']);
     assert.equal(turn.usage, 'limit_reached'); assert.equal(turn.usageResetsAtMs, expected);
-    assert.equal(turn.usageAvailableNow, available);
+    assert.equal(turn.usageAvailableNow, available); assert.equal(turn.usageHeld, held);
   }
   const f = await fixture(async () => new Response(codec.encodeResult({ ...refused, outcome: { kind: 'not_dispatched', reason: 'usage_not_entitled' } })));
   assert.equal((await createStandardCoachingTransport(f.api, { limits, deadlineMs }).run(input())).usage, 'not_entitled');

@@ -438,7 +438,8 @@ function SpokenCoachingBoundary({ ctx, fallback, retainDisposal, standardHost, s
   }, [resources, accountId, sessionGeneration, voiceScope, isCurrentSession, retainDisposal, standardHost, standardTurn]);
   if (!coaching) return <>{fallback}</>;
   const { StandardCoach } = require('./features/adaptive/StandardCoach') as typeof import('./features/adaptive/StandardCoach');
-  return <StandardCoach readUsage={() => resources.api.request('/v1/usage')} create={coaching.create} fallback={fallback} />;
+  return <StandardCoach canRecord={async () => await standardHost.standardReady?.() === true}
+    readUsage={() => resources.api.request('/v1/usage')} create={coaching.create} fallback={fallback} />;
 }
 
 function ActivityBoundary({ ctx, render, speech, retainDisposal, standardHost, standardTurn }: {

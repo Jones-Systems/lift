@@ -6,6 +6,8 @@ import { standardCoachingNotice, type StandardVoiceSnapshot } from '../../voice-
 import { Gutter, Nav, Notice, OutlineAction, PrimaryAction, Screen, Section, Title, Txt } from '../shared/ui';
 
 export type StandardCoachProps = Readonly<{
+  /** Whether this device can record a question now; false until native recording is qualified. */
+  canRecord(): Promise<boolean>;
   /** Reads `/v1/usage`, which exists only while the server has coaching limits turned on. */
   readUsage(): Promise<unknown>;
   create(onManual: () => void): StandardCoachingSession | null;
@@ -22,17 +24,16 @@ const progress: Partial<Record<StandardVoiceSnapshot['phase'], string>> = {
   playing: 'Your coach is answering.', stopping: 'Stopping…',
 };
 
-/** Spoken coaching on the Coach tab. It stays hidden until the server confirms that coaching limits are on. */
-export function StandardCoach({ readUsage, create, fallback }: StandardCoachProps) {
-  const ports = useRef({ readUsage, create });
+/** Spoken coaching on the Coach tab. It stays hidden until this device can record and the server confirms that coaching limits are on. */
+export function StandardCoach({ canRecord, readUsage, create, fallback }: StandardCoachProps) {
+  const ports = useRef({ canRecord, readUsage, create });
   const [session, setSession] = useState<StandardCoachingSession | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
-  // Stopping the audio must not take away a written reply that was already charged.
-  const [kept, setKept] = useState<string | null>(null);
   useEffect(() => {
     let mounted = true, subscription: { remove(): void } | undefined;
-    void ports.current.readUsage().then(value => {
-      const next = mounted && limitsOn(value) ? ports.current.create(manual) : null;
+    const { current } = ports;
+    void current.canRecord().then(ready => ready && mounted ? current.readUsage() : null).then(value => {
+      const next = mounted && limitsOn(value) ? current.create(manual) : null;
       if (!next) return;
       const { consumer } = next.props;
       const show = (snapshot: StandardVoiceSnapshot) => {
@@ -41,24 +42,20 @@ export function StandardCoach({ readUsage, create, fallback }: StandardCoachProp
       subscription = consumer.subscribe(show);
       setSession(next);
       show(consumer.snapshot());
-    }).catch(() => { /* Limits are off or cannot be confirmed: spoken coaching stays hidden. */ });
+    }).catch(() => { /* Recording or limits cannot be confirmed: spoken coaching stays hidden. */ });
     return () => { mounted = false; subscription?.remove(); };
   }, []);
   if (!session || !shown) return <>{fallback}</>;
 
   const { consumer } = session.props, { snapshot, review } = shown, { phase } = snapshot;
   const ask = async () => {
-    setKept(null);
     try {
       if ((await consumer.stop('user_stop')).status === 'released') await consumer.start();
     } catch { /* The consumer publishes the state that explains a refused start. */ }
   };
   const send = () => { void consumer.finishAndSend().catch(() => {}); };
-  const stop = () => {
-    setKept(review?.reply ?? null);
-    void consumer.stop('user_stop').catch(() => {});
-  };
-  const working = progress[phase], notice = standardCoachingNotice(snapshot), reply = review?.reply ?? kept;
+  const stop = () => { void consumer.stop('user_stop').catch(() => {}); };
+  const working = progress[phase], notice = standardCoachingNotice(snapshot), reply = review?.reply;
   const closed = phase === 'stopping' || phase === 'cleanup_incomplete' || phase === 'disposed';
   const panel = (
     <Section tight>

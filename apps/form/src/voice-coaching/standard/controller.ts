@@ -57,7 +57,7 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
   const onManual = options.onManual;
   const observers = new Set<(snapshot: StandardVoiceSnapshot) => void>();
   let state: StandardVoiceSnapshot = Object.freeze({ phase: 'idle', cleanup: 'not_started', reviewAvailable: false });
-  let currentReview: Readonly<{ op: Operation; value: StandardTurnReview }> | undefined;
+  let currentReview: Readonly<{ op: Operation; value: StandardTurnReview; paid: boolean }> | undefined;
   let active: Operation | undefined;
   let disposed = false;
   let manualRequested = false;
@@ -86,19 +86,26 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
     const captured = currentReview;
     if (!captured) return null;
     try {
-      assertCurrent(captured.op);
+      // A paid reply belongs to the signed-in session, not to the audio that read it out.
+      if (!captured.paid) assertCurrent(captured.op);
+      else if (disposed || !scopeCurrent()) throw fail('standard_session_stale');
       return currentReview === captured ? captured.value : null;
     } catch {
       if (currentReview === captured) { clearReview(); publish(state); }
       return null;
     }
   }
+  /** These end the audio while the person stays signed in and on this screen. */
+  function audioOnly(reason: TeardownReason): boolean {
+    return !disposed && !manualRequested && scopeCurrent()
+      && reason !== 'account_changed' && reason !== 'logout' && reason !== 'navigation';
+  }
   function sameAccount(fence: VoiceFence): boolean {
     return fence.accountId === account.accountId && fence.authSessionId === account.authSessionId
       && fence.accountEpoch === account.accountEpoch && Number.isSafeInteger(fence.generation) && fence.generation > 0;
   }
   function beginCleanup(op: Operation, reason: TeardownReason): Promise<LocalTeardownResult> {
-    if (currentReview?.op === op) clearReview();
+    if (currentReview?.op === op && !(currentReview.paid && audioOnly(reason))) clearReview();
     if (op.cleanup) return op.cleanup;
     op.valid = false;
     let resolve!: (result: LocalTeardownResult) => void;
@@ -150,6 +157,7 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
     if (disposed) return Promise.reject(fail('standard_consumer_disposed'));
     if (active) return Promise.reject(fail('standard_consumer_busy'));
     manualRequested = false;
+    clearReview();
     if (!scopeCurrent()) {
       publish({ phase: 'failed', cleanup: 'not_started', failure: 'session_changed' });
       return Promise.resolve();
@@ -230,14 +238,16 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
         if (!acceptedResult(result)) { await terminate(op, 'turn_unknown', 'unknown'); return; }
         const acceptedReview = reviewFrom(result);
         assertCurrent(op);
-        currentReview = acceptedReview ? Object.freeze({ op, value: acceptedReview }) : undefined;
+        currentReview = acceptedReview ? Object.freeze({ op, value: acceptedReview,
+          paid: result.accounting === 'settled' && acceptedReview.reply !== undefined }) : undefined;
         op.terminal = true;
         const usage = result.outcome.kind === 'not_dispatched' && result.usage !== undefined && usageValues.has(result.usage)
           ? result.usage : undefined;
         publish({ ...state, outcome: result.outcome.kind, accounting: result.accounting, ...(usage ? { usage } : {}),
           ...(usage === 'limit_reached' && Number.isSafeInteger(result.usageResetsAtMs) && result.usageResetsAtMs! > 0
             ? { usageResetsAtMs: result.usageResetsAtMs } : {}),
-          ...(usage === 'limit_reached' && result.usageAvailableNow === true ? { usageAvailableNow: true as const } : {}) });
+          ...(usage === 'limit_reached' && result.usageAvailableNow === true ? { usageAvailableNow: true as const } : {}),
+          ...(usage === 'limit_reached' && result.usageHeld === true ? { usageHeld: true as const } : {}) });
         assertCurrent(op);
         if (result.outcome.kind !== 'succeeded') {
           await finishFailure(op, result.outcome.kind === 'unknown' ? 'turn_unknown'
@@ -267,13 +277,21 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
   }
 
   function stop(reason: TeardownReason): Promise<LocalTeardownResult> {
-    clearReview();
+    if (!currentReview?.paid || !audioOnly(reason)) clearReview();
     const op = active;
     if (op) {
-      if (!op.cleanup) op.afterStop = disposed ? 'disposed' : manualRequested ? 'manual' : 'idle';
+      if (!op.cleanup) {
+        op.afterStop = disposed ? 'disposed' : manualRequested ? 'manual' : 'idle';
+        // The person did not ask for this, so say that the reply could not be played and can still be read.
+        if (currentReview?.paid && reason !== 'user_stop' && state.phase !== 'completed') {
+          op.failure = 'playback_failed'; op.afterStop = 'failed';
+        }
+      }
       return beginCleanup(op, reason);
     }
-    publish({ ...state, phase: disposed ? 'disposed' : manualRequested ? 'manual' : 'idle', cleanup: 'released' });
+    // With no audio left, the notice beside a kept reply stays until the person moves on.
+    const kept = currentReview?.paid && reason !== 'user_stop' ? state.phase : 'idle';
+    publish({ ...state, phase: disposed ? 'disposed' : manualRequested ? 'manual' : kept, cleanup: 'released' });
     return lastCleanup ?? Promise.resolve(released());
   }
   function useManual(): Promise<LocalTeardownResult> {

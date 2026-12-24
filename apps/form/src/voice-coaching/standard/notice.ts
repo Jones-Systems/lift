@@ -27,6 +27,7 @@ export function standardCoachingNotice(snapshot: StandardVoiceSnapshot, timeZone
   switch (snapshot.usage) {
     case 'limit_reached':
       if (snapshot.usageAvailableNow) return notice('You can ask your coach again now', `${notCounted} Ask your question again.`);
+      if (snapshot.usageHeld) return notice('Your last question is still finishing', `${notCounted} Ask again in a few minutes.`);
       return notice('You’ve reached your coaching limit', (snapshot.usageResetsAtMs === undefined
         ? 'You can ask your coach again when your next month starts.'
         : `You can ask your coach again on ${resetTime(snapshot.usageResetsAtMs, timeZone)}.`)

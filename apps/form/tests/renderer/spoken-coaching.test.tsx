@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { Account } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
@@ -39,7 +39,8 @@ function json(value: unknown) {
   return response;
 }
 
-async function mount({ readUsage = limitsOn, turn, play = async () => {}, adaptiveCoach = false, spoken = true }: {
+async function mount({ canRecord = async () => true, interrupted, readUsage = limitsOn, turn, play = async () => {}, adaptiveCoach = false, spoken = true }: {
+  canRecord?: () => Promise<boolean>; interrupted?: (stop: (reason: 'interruption' | 'background' | 'account_changed') => void) => void;
   readUsage?: () => Promise<unknown>; turn?: () => StandardClientTurnResult | Promise<StandardClientTurnResult>;
   play?: () => Promise<void>; adaptiveCoach?: boolean; spoken?: boolean;
 } = {}) {
@@ -62,6 +63,7 @@ async function mount({ readUsage = limitsOn, turn, play = async () => {}, adapti
         return turn ? turn() : { outcome: speech, accounting: 'settled', review };
       } },
     });
+    interrupted?.(reason => { void consumer.stop(reason); });
     return { props: { consumer }, dispose: () => consumer.dispose() };
   };
   const api = new FormTransport('https://form.renderer.invalid', {
@@ -83,7 +85,7 @@ async function mount({ readUsage = limitsOn, turn, play = async () => {}, adapti
     exercises={[]} entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}}
     openSettings={() => {}} savedFirstPlanDestination={() => null} reload={async () => {}}
     {...(spoken ? { renderSpokenCoaching: (fallback: React.ReactNode) =>
-      <StandardCoach readUsage={readUsage} create={create} fallback={fallback} /> } : {})} />, {
+      <StandardCoach canRecord={canRecord} readUsage={readUsage} create={create} fallback={fallback} /> } : {})} />, {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
   });
   await fireEvent.press(screen.getByRole('tab', { name: 'Coach' }));
@@ -98,8 +100,8 @@ const refused = (extra: Partial<StandardClientTurnResult>): StandardClientTurnRe
   ({ outcome: { kind: 'not_dispatched', reason: 'synthetic' }, accounting: 'not_reserved', ...extra });
 afterEach(async () => { await cleanup(); });
 
-test('spoken coaching stays hidden without a transport, while limits are off and when the server cannot say', async () => {
-  for (const options of [{ spoken: false }, { readUsage: async () => { throw new Error('404'); } },
+test('spoken coaching stays hidden without a transport or a way to record, while limits are off and when the server cannot say', async () => {
+  for (const options of [{ spoken: false }, { canRecord: async () => false }, { canRecord: async () => { throw new Error('native'); } }, { readUsage: async () => { throw new Error('404'); } },
     { readUsage: async () => ({ configured: false }) }, { readUsage: async () => null }]) {
     const { calls } = await mount(options);
     expect(await screen.findByText('Coach chat isn’t available yet.')).toBeTruthy();
@@ -132,6 +134,28 @@ test('a limit that reset in between offers the question again instead of another
   await askOnce();
   expect(await screen.findByText(/You can ask your coach again now/)).toBeTruthy();
   expect(await screen.findByRole('button', { name: 'Ask another question' })).toBeTruthy();
+});
+
+test('an earlier question that is still finishing is not shown as a used-up month', async () => {
+  await mount({ turn: () => refused({ usage: 'limit_reached', usageHeld: true }) });
+  await askOnce();
+  expect(await screen.findByText(/Your last question is still finishing\. This request didn’t count\. Ask again in a few minutes/)).toBeTruthy();
+  expect(screen.queryByText(/reached your coaching limit/)).toBeNull();
+});
+
+test('a charged reply and its notice outlive an interruption or the background, but not an account change', async () => {
+  for (const reason of ['interruption', 'background'] as const) {
+    let stop = (_: typeof reason | 'account_changed') => {};
+    await mount({ play: () => new Promise(() => {}), interrupted: next => { stop = next; } });
+    await askOnce();
+    await screen.findByText('Your coach is answering.');
+    await act(async () => { stop(reason); });
+    expect(await screen.findByText(/couldn’t play your coach’s reply\. This request counted\. You can read the reply here/)).toBeTruthy();
+    expect(screen.getByText(reply)).toBeTruthy();
+    await act(async () => { stop('account_changed'); });
+    expect(screen.queryByText(reply)).toBeNull();
+    await cleanup();
+  }
 });
 
 test('a charged reply that cannot be played shows its text and says it counted', async () => {

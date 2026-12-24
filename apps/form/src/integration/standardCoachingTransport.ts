@@ -18,7 +18,7 @@ export function standardResultUnknown(error: unknown): boolean {
 }
 
 const USAGE_READ_MS = 5_000;
-type LimitStatus = Pick<StandardClientTurnResult, 'usageResetsAtMs' | 'usageAvailableNow'>;
+type LimitStatus = Pick<StandardClientTurnResult, 'usageResetsAtMs' | 'usageAvailableNow' | 'usageHeld'>;
 /**
  * When a refused person can ask again, or nothing when the server cannot say in time. Never fails the turn.
  * The limit can reset between the refusal and this read, so what is left now is checked before the next reset.
@@ -32,11 +32,13 @@ async function limitStatus(api: FormTransport, signal: AbortSignal): Promise<Lim
     if (signal.aborted) return {};
     const status = await Promise.race([
       api.request<{ serverTimeMs?: unknown; period?: { endMs?: unknown } | null;
-        metrics?: { coach_messages?: { remaining?: unknown } | null } | null }>('/v1/usage').catch(() => undefined), stopped]);
+        metrics?: { coach_messages?: { limit?: unknown; settled?: unknown; remaining?: unknown } | null } | null }>('/v1/usage').catch(() => undefined), stopped]);
     const endMs = status?.period?.endMs, now = status?.serverTimeMs;
-    const remaining = status?.metrics?.coach_messages?.remaining;
+    const { limit, settled, remaining } = status?.metrics?.coach_messages ?? {};
     if (typeof remaining !== 'number') return {};
     if (remaining > 0) return { usageAvailableNow: true };
+    // Nothing is left, but not everything was used: an unfinished question holds the rest and may give it back.
+    if (typeof limit === 'number' && typeof settled === 'number' && settled < limit) return { usageHeld: true };
     return typeof endMs === 'number' && Number.isSafeInteger(endMs) && typeof now === 'number' && endMs > now
       ? { usageResetsAtMs: endMs } : {};
   } finally { clearTimeout(timer); signal.removeEventListener('abort', finish); }

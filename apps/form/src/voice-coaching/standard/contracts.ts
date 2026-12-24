@@ -5,6 +5,8 @@ export type StandardVoiceHandle = Awaited<ReturnType<ReturnType<typeof createSha
   & Readonly<{ assertCurrent(): void }>;
 export type StandardVoiceHost = Readonly<{
   startStandard(scope: SharedVoiceScope, sessionId: string, signal: AbortSignal): Promise<StandardVoiceHandle>;
+  /** False means `startStandard` would be refused, so spoken coaching must not be offered. */
+  standardReady?(): Promise<boolean>;
 }>;
 export type StandardClientAccounting = 'not_reserved' | 'replay' | 'released' | 'settled' | 'not_consumed' | 'unknown' | 'unresolved';
 export type StandardClientOutcome =
@@ -20,6 +22,8 @@ export type StandardClientTurnResult = Readonly<{
   usageResetsAtMs?: number;
   /** `limit_reached` was refused, but the server now has requests left: the limit reset in between. */
   usageAvailableNow?: true;
+  /** `limit_reached` only because an earlier question that is not finished yet holds the last request. */
+  usageHeld?: true;
 }>;
 export type StandardClientTurnPort = Readonly<{
   run(input: Readonly<{
@@ -56,6 +60,7 @@ export type StandardVoiceSnapshot = Readonly<{
   usage?: StandardUsageOutcome;
   usageResetsAtMs?: number;
   usageAvailableNow?: true;
+  usageHeld?: true;
 }>;
 export type StandardVoiceConsumer = Readonly<{
   start(): Promise<void>;
@@ -63,6 +68,7 @@ export type StandardVoiceConsumer = Readonly<{
   stop(reason: TeardownReason): Promise<LocalTeardownResult>;
   useManual(): Promise<LocalTeardownResult>;
   dispose(): Promise<LocalTeardownResult>;
+  /** A charged written reply outlives its audio: it stays until the next question, manual entry, or the end of the session. */
   review(): StandardTurnReview | null;
   snapshot(): StandardVoiceSnapshot;
   subscribe(observer: (snapshot: StandardVoiceSnapshot) => void): { remove(): void };
