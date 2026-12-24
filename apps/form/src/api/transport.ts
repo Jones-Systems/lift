@@ -132,7 +132,7 @@ export class FormTransport {
     this.sessionGeneration++;
     for (const observer of this.authObservers) observer(source);
   }
-  constructor(public readonly baseURL: string, private readonly storage: SessionStorage, private readonly fetcher: typeof fetch = fetch) {
+  constructor(public readonly baseURL: string, private readonly storage: SessionStorage, private readonly fetcher: typeof fetch = (input, init) => fetch(input, init)) {
     const url = new URL(baseURL);
     if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
       throw new Error('Form API configuration must be an exact origin.');
