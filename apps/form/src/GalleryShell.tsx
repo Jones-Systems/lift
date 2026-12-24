@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useGalleryFonts } from './fonts';
 import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
@@ -95,6 +96,7 @@ export function GalleryShell() {
 }
 
 function GalleryShellContent() {
+  const fontsReady = useGalleryFonts();
   // Native waits for the launch URL so a deep link never flashes the hub.
   const [route, setRoute] = useState<Route | null>(initialWebRoute);
   const [mount, setMount] = useState(0);
@@ -139,7 +141,7 @@ function GalleryShellContent() {
     [route],
   );
 
-  if (!route) return <View style={styles.fill} />;
+  if (!route || !fontsReady) return <View style={styles.fill} />;
   if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
   const Variant = VARIANTS[route.direction];
